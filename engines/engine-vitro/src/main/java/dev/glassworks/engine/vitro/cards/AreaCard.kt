@@ -19,9 +19,11 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -122,12 +124,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // `image_tap_action` (more-info on the camera for display_type camera), else the card's.
         val nav = raw.text("navigation_path")
         val tap = when {
-            raw.has("tap_action") -> ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
+            raw.has("tap_action") -> ActionConfig.parse(raw.actionOf("tap_action"), "none")
             nav != null -> ActionConfig("navigate", navigationPath = nav)
             else -> ActionConfig("none")
         }
         val imageTap = when {
-            raw.has("image_tap_action") -> ActionConfig.parse(raw.optJSONObject("image_tap_action"), "none")
+            raw.has("image_tap_action") -> ActionConfig.parse(raw.actionOf("image_tap_action"), "none")
             displayType == "camera" -> ActionConfig("more-info")
             else -> null
         }
@@ -281,6 +283,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private fun render() {
         val area = HaDisplay.areas[areaId]
+        // hui-area-card: hui-warning instead of the card for an area Home Assistant doesn't have, deleted while it's on
+        // screen too. Until the area list is in, the card waits under the area's id.
+        if (showEntityNotFound(area == null && HaDisplay.areasIn, HaText.ui("ui.card.area.area_not_found"))) return
         // hui-area-card: `this._config.name || computeAreaName(area)`, so an empty name is the area's.
         nameView.text = config.name(null)?.ifEmpty { null } ?: area?.name ?: areaName(config)
         // ha-tile-info.twoline: --_tile-info-fixed-primary-line-height: var(--ha-space-4) (fixed 16 px, unscaled by fontScale) inside the 32 px box.

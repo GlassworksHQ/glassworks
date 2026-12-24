@@ -14,12 +14,17 @@ import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssBackground
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 private val T = Catalog("vitro")
 
@@ -100,6 +105,12 @@ object WebFallback {
         CardRouter.viewRoots(view).firstOrNull { BubblePopUps.hasStrayLink(it.card.raw, hashes) }?.let {
             return Decision(T("vitro.handoff.pop_up_missing"), it.card.type, CompatChecker.position(it))
         }
+        // Static `custom:mod-card` wrapper setting an unsupported face background on an analog clock.
+        if (analogClockCards(view).any { (_, card, inherited) ->
+                inherited.isNotEmpty() && hasUnsupportedAnalogFaceBackground(card, emptyMap(), inherited, deferUnresolvedVar = true)
+            }) {
+            return Decision(T("vitro.fallback.analogFaceBackground"), "clock")
+        }
         return null
     }
 
@@ -142,6 +153,10 @@ object WebFallback {
             if (type == "custom:mod-card") CardCompat.cardModReasons(card).firstOrNull()?.let { return Decision(it, type) }
         }
         if (type == "markdown") CardCompat.markdownReasons(card.raw.optString("content", "")).firstOrNull()?.let { return Decision(it, type) }
+        if (type == "clock" && card.raw.text("clock_style") == "analog" &&
+            hasUnsupportedAnalogFaceBackground(card, deferUnresolvedVar = true)) {
+            return Decision(T("vitro.fallback.analogFaceBackground"), type)
+        }
         if (type == "entity-filter" && EntityFilterConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.nestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasUnsafeRegex(card.raw)) return Decision(T("vitro.fallback.autoEntitiesNestedRegex"), type)
         if (type == AUTO_ENTITIES && AutoEntitiesConfig.hasDynamicOptions(card.raw)) return Decision(T("vitro.fallback.autoEntitiesDynamicOptions"), type)
@@ -219,6 +234,70 @@ object WebFallback {
     }
 
     internal const val AUTO_ENTITIES = "custom:auto-entities"
+
+    /**
+     * True when `--ha-clock-card-analog-face-background` is an image or unsupported gradient (`url()`, `image-set()`,
+     * `conic-gradient()`, `repeating-*`, or a layered/gradient background [CssBackground.parse] cannot draw completely).
+     * Solid colors and fully supported `linear-gradient()` / `radial-gradient()` values are drawn natively by
+     * [dev.glassworks.engine.vitro.ui.CssBackgroundDrawable].
+     */
+    internal fun isUnsupportedAnalogFaceBackground(value: String?): Boolean {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        val v = raw.lowercase(Locale.ROOT)
+        if ("url(" in v || "image-set(" in v || "conic-gradient" in v || "repeating-" in v) return true
+        return "gradient(" in v && CssBackground.parse(raw, strict = true) == null
+    }
+
+    private val CSS_VAR_REF = Regex("""var\(\s*--([a-zA-Z0-9_-]+)""")
+    private val FACE_BG_DECL = Regex("""--ha-clock-card-analog-face-background\s*:\s*([^;{}]+)""", RegexOption.IGNORE_CASE)
+
+    private fun hasUnresolvedVar(raw: String, vars: Map<String, String>): Boolean =
+        CSS_VAR_REF.findAll(raw).any { m -> m.groupValues[1] !in vars }
+
+    /**
+     * Analog `clock` cards in [view] with their inherited theme name and inherited static `custom:mod-card` CSS
+     * blocks, for theme- and wrapper-dependent face-background checks.
+     */
+    internal fun analogClockCards(view: ViewConfig): List<Triple<String?, CardConfig, List<String>>> {
+        val out = ArrayList<Triple<String?, CardConfig, List<String>>>()
+        fun walk(card: CardConfig, inheritedTheme: String?, inheritedCss: List<String>) {
+            val t = card.theme ?: inheritedTheme
+            val nextCss = if (card.type == "custom:mod-card") {
+                val css = ThemeResolver.cardStyle(card.raw, emptyMap())?.takeIf { "{{" !in it && "{%" !in it }
+                if (css != null) inheritedCss + css else inheritedCss
+            } else {
+                inheritedCss
+            }
+            if (card.type == "clock" && card.raw.text("clock_style") == "analog") out += Triple(t, card, nextCss)
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, t, nextCss) }
+        }
+        CardRouter.viewRoots(view).forEach { walk(it.card, view.theme, emptyList()) }
+        return out
+    }
+
+    internal fun hasUnsupportedAnalogFaceBackground(
+        card: CardConfig,
+        themeVars: Map<String, String> = emptyMap(),
+        inheritedCss: List<String> = emptyList(),
+        deferUnresolvedVar: Boolean = false,
+    ): Boolean {
+        var vars = themeVars
+        var rawFaceDecl: String? = null
+        for (css in inheritedCss) {
+            FACE_BG_DECL.findAll(css).lastOrNull()?.let { rawFaceDecl = it.groupValues[1].trim() }
+            val modVars = ThemeResolver.parseCardMod(css, vars).customProperties
+            if (modVars.isNotEmpty()) vars = vars + modVars
+        }
+        val css = ThemeResolver.cardStyle(card.raw, vars)?.takeIf { "{{" !in it && "{%" !in it }
+        if (css != null) {
+            FACE_BG_DECL.findAll(css).lastOrNull()?.let { rawFaceDecl = it.groupValues[1].trim() }
+            val modVars = ThemeResolver.parseCardMod(css, vars).customProperties
+            if (modVars.isNotEmpty()) vars = vars + modVars
+        }
+        val resolvedBg = vars["ha-clock-card-analog-face-background"] ?: return false
+        if (deferUnresolvedVar && rawFaceDecl?.let { hasUnresolvedVar(it, vars) } == true) return false
+        return isUnsupportedAnalogFaceBackground(ThemeResolver.resolveValue(resolvedBg, vars, 0))
+    }
 
     private const val MAX_WRAP_DEPTH = 32
 
@@ -324,7 +403,7 @@ object WebFallback {
      */
     private fun shortcutReason(card: CardConfig): String? {
         val raw = card.raw
-        val tap = raw.optJSONObject("tap_action")
+        val tap = raw.actionOf("tap_action")
         val action = tap?.optString("action", "none") ?: "none"
         val needsLabel = raw.truthyText("label") == null
         val needsIcon = raw.truthyText("icon") == null

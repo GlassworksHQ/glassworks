@@ -362,6 +362,10 @@ class VitroView(
      * the page goes. Main thread.
      */
     var session: VitroSession? = null
+        set(value) {
+            field = value
+            value?.stateDraws?.sheetOpen = { sheetOpen }
+        }
 
     /**
      * The page's walk generation (the engine's, bumped with each dashboard config): a view build records it in its
@@ -377,7 +381,7 @@ class VitroView(
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
         val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
-        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }))
+        return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebarOpen = { sidebar.docked }, sidebarDock = { sidebar.dock }))
     }
 
     private val screenChecks = LinkedHashSet<Runnable>()
@@ -461,7 +465,7 @@ class VitroView(
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
-            for (child in insetViews) {
+            for (child in insetViews + listOfNotNull(popUps.sheet)) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset
                 lp.resolveLayoutDirection(layoutDirection)
@@ -655,13 +659,17 @@ class VitroView(
         localeRebuilds++
         // An open More Info sheet built its words once: it opens again in the new language.
         val reopen = moreInfoEntityId?.takeIf { moreInfo != null }
+        val parents = moreInfo?.parents
         // HA's page re-renders in place: the view stays where it was scrolled.
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
         dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
-        reopen?.let { openMoreInfo(it) }
+        reopen?.let {
+            backToParents = parents
+            openMoreInfo(it)
+        }
     }
 
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
@@ -708,9 +716,16 @@ class VitroView(
         return true
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        session?.stateDraws?.acted()
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.here()
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
+        session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
+        dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         val c = clarity ?: return super.dispatchTouchEvent(ev)
         val handled = super.dispatchTouchEvent(ev)
         c.touched(ev)
@@ -733,8 +748,12 @@ class VitroView(
 
     internal fun backFromMoreInfo() = moreInfo?.exitCameraFullscreen() == true || closeMoreInfo()
 
+    /** The parents of the dialog about to open, when it's one the user goes back to ([MoreInfoSheet.parents]). */
+    private var backToParents: List<String>? = null
+
     fun closeMoreInfo(): Boolean {
         moreInfoRequest++
+        backToParents = null
         val sheet = moreInfo ?: return false
         moreInfo = null
         sheet.dismiss()
@@ -809,12 +828,16 @@ class VitroView(
     }
 
     private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+        // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
+        val before = moreInfo
+        val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
+        moreInfo = null
         closeMoreInfo()
         moreInfoEntityId = entityId
         // HA's dialogs live outside the view: a view's `theme` never reaches them, the user's theme does (#885).
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
-        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return
+        val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return before?.dismiss() ?: Unit
         var sheetRef: MoreInfoSheet? = null
         // A sheet that throws as it's built or opened (it guards itself once open, MoreInfoGuardFrame) opens nothing:
         // it's reported as a card's failure is, and the dashboard stays as it was.
@@ -829,6 +852,11 @@ class VitroView(
             }
             sheetRef = sheet
             sheet.trace = trace
+            sheet.parents = parents
+            sheet.onParent = {
+                backToParents = parents.dropLast(1)
+                openMoreInfo(parents.last())
+            }
             // What only HA's dialog has (an Activity entry's detail): its dialog, on the same view, over this one.
             if (onMoreInfoInFrontend != null) sheet.inFrontend = { id, moreInfoView, reason ->
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
@@ -849,6 +877,9 @@ class VitroView(
             if (moreInfo === sheetRef) moreInfo = null
             moreInfoEntityId = null
             blockDashboardFocus(false)
+        } finally {
+            // Last, so that what this one follows too (the member that was tapped) stays all along.
+            before?.dismiss()
         }
     }
 
@@ -971,6 +1002,9 @@ class VitroView(
             followPeriodicChecks()
         }
 
+    /** Whether the panel's screensaver hides the dashboard, whose native cards then wait too. */
+    internal val cover = DashboardCover(this)
+
     /** True while [drawCurrent] draws the dashboard with the activity behind: its cards are brought up to date for it. */
     internal var drawingCurrent = false
         private set
@@ -980,7 +1014,7 @@ class VitroView(
      * behind, they wait ([updateCardsHidden]), so they catch up first and wait again after. Islands are left as they are.
      */
     fun drawCurrent(draw: () -> Unit) {
-        if (activityShown || !dashboardShown) return draw()
+        if (nativeShown || !dashboardShown) return draw()
         drawingCurrent = true
         try {
             updateCardsHidden()
@@ -1053,33 +1087,7 @@ class VitroView(
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        // Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
-        // and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
-        // keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
-        if (view.type == "panel" && view.cards.isNotEmpty()) {
-            val card = view.cards.first()
-            val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
-            val wrapped = wrapVisibility(card, built, ctx)
-            // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
-            // card's conditions the card inside it, so returning to the view can't undo a hidden card.
-            val frame: FrameLayout = if (built.unwrapMarginFrame() is dev.glassworks.engine.vitro.cards.IslandCard) {
-                IslandPanelFrame(context).apply { addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
-            } else {
-                PanelScrollView(context).apply {
-                    // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
-                    isFillViewport = card.hasPanelEmptyState()
-                    isVerticalScrollBarEnabled = false
-                    addView(wrapped, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                }
-            }
-            // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.
-            if (!view.subview) return frame
-            return LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            }
-        }
+        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
 
         val scroll = ViewportCull.Scroller(context).apply {
             isFillViewport = true
@@ -1156,9 +1164,18 @@ class VitroView(
     /** Asks for the window's surface again when Android dropped it and the screen stopped changing (#1318). */
     private val surfaceRecovery = SurfaceRecovery(this)
 
+    /**
+     * Numbers that wait go with whatever frame comes next ([StateDraws.frame]). One that needs a new layout holds the frame
+     * back until it's laid out, so no frame shows a text in the place of the one before.
+     */
+    private val drawTogether = android.view.ViewTreeObserver.OnPreDrawListener {
+        session?.stateDraws?.frame() != true || !isLayoutRequested
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         surfaceRecovery.attach()
+        viewTreeObserver.addOnPreDrawListener(drawTogether)
         backdropController.reattach()
         tidyMoreInfo()
         scheduleTick()
@@ -1172,6 +1189,7 @@ class VitroView(
         backdropController.releaseForDetach()
         scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
+        viewTreeObserver.removeOnPreDrawListener(drawTogether)
         removeCallbacks(periodicTick)
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
@@ -1218,10 +1236,9 @@ class VitroView(
          * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
          * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
          */
-        internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
-            movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
-
+        internal fun keepsMoving(card: CardConfig, context: Context): Boolean = movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
         private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "clock" && dev.glassworks.engine.vitro.cards.analogClockMoves(card.raw)) ||
             (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
             card.childCards.any { movesInside(it, context) }
 

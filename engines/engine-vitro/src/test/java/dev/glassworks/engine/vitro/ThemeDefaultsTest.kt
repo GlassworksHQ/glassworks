@@ -194,8 +194,9 @@ class ThemeDefaultsTest {
             "EnergyChart.kt/theme" to 1, "HomeAdminCards.kt/theme" to 1, "ThemeResolver.kt/ThemeDefaults" to 2,
             // The card CSS parser and the graph's series colors have the same method name.
             "BarCard.kt/ButtonCardCss" to 2, "CustomButtonCard.kt/ButtonCardCss" to 1,
+            "ClockWeatherListGrid.kt/ButtonCardCss" to 1, "LegacyWeatherCard.kt/ButtonCardCss" to 1,
             "MiniGraphCompat.kt/ButtonCardCss" to 2, "MiniGraphCard.kt/ButtonCardCss" to 1,
-            "MoreInfoScrim.kt/ButtonCardCss" to 1, "MiniGraphCard.kt/colors" to 8,
+            "MoreInfoScrim.kt/ButtonCardCss" to 1,
         )
         assertEquals("Cover new indirect reads in everyColorVitroReadsHasADefault", known, calls)
     }
@@ -213,6 +214,7 @@ class ThemeDefaultsTest {
             Regex("""^\s*[A-Z_]+\("[^"]*",\s*"mdi:[^"]*",\s*"([a-z0-9_-]+-color)"""", RegexOption.MULTILINE),
             Regex("""\bEnergyColor\("--([a-z0-9_-]+)""""),
             Regex("""\b[A-Z_]+\("[a-z_]+",\s*"--([a-z0-9_-]+)""""),
+            Regex(""""[a-z_]+" to "--([a-z0-9_-]+)""""),
             Regex("""^\s*[A-Z_]+\("mdi:[^"]*",\s*"([a-z0-9_-]+-color)"\)""", RegexOption.MULTILINE),
         )
         // A bare `color("…")` is the theme's only where these files define it so (BubbleCard's reads the card's own).

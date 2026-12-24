@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.ShownChars
@@ -363,6 +364,28 @@ class EntityRowViewTest {
         idle()
         return if (flat) all(card).filterIsInstance<EntityRowView>().single()
             else all(card).filterIsInstance<EntityRowLayout>().single()
+    }
+
+    /** Different from HA on purpose (docs/vitro-differences.md): its row leaves an empty space for a picture that doesn't load. */
+    @Test fun aRowWhosePictureCantBeLoadedKeepsItsIcon() {
+        val json = """{"type": "entities", "entities": ["person.sam"]}"""
+        for (flat in listOf(true, false)) {
+            EntityRowView.enabled = flat
+            put("person.sam", "home", "friendly_name" to "Sam")
+            val (plain, _) = render(json, widthPx = 225)
+            showWindow(activity.window.decorView)
+            idle()
+            val icon = pixels(plain)
+            val broken = "data:image/png;base64,AAAA$flat"
+            put("person.sam", "home", "friendly_name" to "Sam", "entity_picture" to broken)
+            val (card, _) = render(json, widthPx = 225)
+            showWindow(activity.window.decorView)
+            val end = System.nanoTime() + 3_000_000_000L
+            while (System.nanoTime() < end && !PictureFallback.skip(broken)) { idle(); Thread.sleep(5) }
+            assertTrue("the load failed", PictureFallback.skip(broken))
+            idle()
+            assertTrue("flat=$flat: the same row as without a picture", icon.contentEquals(pixels(card)))
+        }
     }
 
     // The 60 px picture in a 100.8 px row starts at 20.4 (20). Subtracting 12 from the snapped SVG's 33 gives 21.
@@ -780,11 +803,10 @@ class EntityRowViewTest {
         assertTrue(rows[0].performClick())
         assertTrue(rows[1].performClick())
         assertEquals(listOf("light.desk", "sensor.temp"), moreInfo)
-        assertTrue(rows[1].performLongClick())
-        assertEquals(listOf("light.desk", "sensor.temp", "sensor.temp"), moreInfo)
+        assertFalse("no hold_action: HA has no hold (#3639)", rows[1].isLongClickable)
         assertFalse("hold_action none: no long press", rows[2].isLongClickable)
         assertTrue(rows[0].switch!!.performClick())
-        assertEquals("light" to "toggle", calls.last().first to calls.last().second)
+        assertEquals("light" to "turn_off", calls.last().first to calls.last().second)
         assertEquals("light.desk", calls.last().third!!.optString("entity_id"))
     }
 
@@ -844,7 +866,8 @@ class EntityRowViewTest {
         root.requests = 0
         for ((v, shown) in listOf("12345" to "12,345\u00A0W", "7" to "7\u00A0W")) {
             put("sensor.power", v, "friendly_name" to "Desk power", "unit_of_measurement" to "W")
-            idle()
+            // The second number comes right after the first: it may wait for others ([dev.glassworks.engine.vitro.ui.StateDraws]).
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(dev.glassworks.engine.vitro.ui.StateDraws.WINDOW_MS))
             assertEquals(shown, row.stateText.toString())
             assertEquals("no layout asked above the row for $v", 0, root.requests)
             assertFalse(root.isLayoutRequested)

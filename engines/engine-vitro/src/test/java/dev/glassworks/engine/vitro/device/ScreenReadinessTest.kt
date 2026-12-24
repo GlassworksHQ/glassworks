@@ -164,6 +164,14 @@ class ScreenReadinessTest {
         // A whole view's case has no count: after 15 s.
         assertFalse(ready(slots = 5, expect = -1, waitedMs = 10_000, loaded = true, otherSlots = null))
         assertTrue(ready(slots = 5, expect = -1, waitedMs = 15_500, loaded = false, otherSlots = null))
+        // Unless something knows how many: exactly that many, on a page that has loaded, held for two seconds.
+        assertTrue(ScreenReadiness.allThere(slots = 5, known = 5, heldMs = 2_000, loaded = true))
+        assertFalse(ScreenReadiness.allThere(slots = 5, known = 5, heldMs = 1_500, loaded = true))
+        assertFalse(ScreenReadiness.allThere(slots = 5, known = 5, heldMs = 9_000, loaded = false))
+        // A reference out of date, either way, or none.
+        assertFalse(ScreenReadiness.allThere(slots = 6, known = 5, heldMs = 9_000, loaded = true))
+        assertFalse(ScreenReadiness.allThere(slots = 4, known = 5, heldMs = 9_000, loaded = true))
+        assertFalse(ScreenReadiness.allThere(slots = 0, known = 0, heldMs = 9_000, loaded = true))
     }
 
     @Test

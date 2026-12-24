@@ -41,7 +41,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
     /** `.fill=${layout !== "horizontal"}` (media-player-card.ts:267, 277). */
     private val fill = !horizontal
     /** `.actions`' `gap: var(--control-spacing)`: 12 px, or `--spacing` (10 px) beside the info or with no content. */
-    private val actionsGap = ctx.px(if (horizontal || appearance.noContent) 10f else 12f)
+    private val actionsGap = ctx.px(controlGap)
     private val buttonPx = ctx.px(controlHeight)
 
     /** media-player-card.ts:111-114 `_onControlTap`'s choice, kept while the state still has it (`updateActiveControl`). */
@@ -223,6 +223,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                             it.put("volume_level", vol)
                         }
                     }
+                    sl.showWhileSliding({ eid?.let { ctx.store[it] } }, { st, at -> st.with("volume_level", Math.round(at * 100f) / 100.0) }) { setSecondary(stateLine(it)) }
                     slider = sl
                     // `mushroom-slider { flex: 1 }`.
                     volumeGroup.addView(sl, LinearLayout.LayoutParams(0, buttonPx, 1f))

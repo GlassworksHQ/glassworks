@@ -1,0 +1,23 @@
+{
+ "title": "modern-circular-gauge: a running timer on a full gauge, over its duration (#3366)",
+ "card": {
+  "type": "custom:modern-circular-gauge",
+  "entity": "timer.tea",
+  "gauge_type": "full"
+ },
+ "fixture": {
+  "states": {
+   "timer.tea": {
+    "state": "active",
+    "last_changed": "-2m",
+    "attributes": {
+     "duration": "0:10:00",
+     "editable": true,
+     "friendly_name": "Tea",
+     "remaining": "0:10:00",
+     "finishes_at": "@+7m30.499s"
+    }
+   }
+  }
+ }
+}

@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HomeSummaries
+import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -55,8 +56,8 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
             addView(View(ctx.context).apply { background = wash; alpha = 0.3f; isClickable = false; isFocusable = false }, 0,
                 LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
         }
-        val tap = ActionConfig.parse(raw.optJSONObject("tap_action"), "none")
-        val hold = ActionConfig.parse(raw.optJSONObject("hold_action"), "none")
+        val tap = ActionConfig.parse(raw.actionOf("tap_action"), "none")
+        val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
         val doubleTap = ActionConfig.doubleTap(raw)
         if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
             isClickable = true

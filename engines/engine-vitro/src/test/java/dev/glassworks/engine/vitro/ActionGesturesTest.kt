@@ -261,7 +261,7 @@ class ActionGesturesTest {
         HaConfirmDialog.lastView!!.confirmButton.performClick()
         looper.idle()
         after(1000)
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         assertEquals("the double tap alone: no tap", emptyList<String>(), events)
     }
 
@@ -318,7 +318,7 @@ class ActionGesturesTest {
         quickTap(tile, 250f, 20f)
         after(1000)
         assertEquals(listOf("light.porch"), moreInfo)
-        assertEquals(listOf("light.toggle light.porch"), calls)
+        assertEquals(listOf("light.turn_on light.porch"), calls)
         // The icon: interactive with only a hold and a double tap. Its double tap and hold are its own; its tap is the
         // card's tap_action (hui-tile-card's _handleIconAction), once the icon's own window ends.
         val icon = icon(tile)
@@ -328,13 +328,13 @@ class ActionGesturesTest {
         quickTap(icon, 10f, 10f)
         quickTap(icon, 10f, 10f)
         after(1000)
-        assertEquals("the icon's double tap: its own toggle", listOf("light.toggle light.porch"), calls)
+        assertEquals("the icon's double tap: its own toggle", listOf("light.turn_off light.porch"), calls)
         assertEquals("no tap with it", emptyList<String>(), moreInfo)
         touch(icon, MotionEvent.ACTION_DOWN, 10f, 10f)
         after(ActionGestures.HOLD_MS)
         touch(icon, MotionEvent.ACTION_UP, 10f, 10f)
         looper.idle()
-        assertEquals("the icon's hold: its own", listOf("light.toggle light.porch", "script.turn_on script.night"), calls)
+        assertEquals("the icon's hold: its own", listOf("light.turn_off light.porch", "script.turn_on script.night"), calls)
         tap(icon, 10f, 10f)
         after(1000)
         assertEquals("the icon's tap: the card's more-info", listOf("light.porch"), moreInfo)
@@ -444,4 +444,23 @@ class ActionGesturesTest {
 
     /** The tile's icon box (HA's ha-tile-icon). */
     private fun icon(tile: TileCardView): View = all(tile).single { tile.isIconView(it) }
+
+    /** A Bubble menu's tap may move within Android's slop, but not past a state that changed during the press (#3544, #3959). */
+    @Test
+    fun aMenusTapThatMovesALittleOpensUnlessTheStateChangedDuringThePress() {
+        val slop = android.view.ViewConfiguration.get(activity).scaledTouchSlop
+        for ((hold, double) in listOf(true to false, false to true)) for (changes in listOf(false, true)) for (moved in listOf(0f, 7f, slop + 1f)) {
+            var state = "a"
+            val v = target(hold, double, ActionGestures.Style.BUBBLE_MENU)
+            ActionGestures.style(v, ActionGestures.Style.BUBBLE_MENU)
+            ActionGestures.guardTap(v) { state }
+            events.clear()
+            touch(v, MotionEvent.ACTION_DOWN)
+            touch(v, MotionEvent.ACTION_MOVE, x = 50f + moved)
+            if (changes) state = "b"
+            touch(v, MotionEvent.ACTION_UP, x = 50f + moved)
+            after(400)
+            assertEquals("hold $hold, double tap $double, moved $moved, changed $changes", if (changes || moved > slop) emptyList() else listOf("tap"), events)
+        }
+    }
 }

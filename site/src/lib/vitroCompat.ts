@@ -7,7 +7,7 @@
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, gapReason, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -688,14 +688,19 @@ function subButtons(card: Obj): Obj[] {
 }
 
 /**
- * What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select` or `input_select`
- * entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text.
+ * What no option says alone (BubbleSubButtons.menuReason and shortReason): a menu of a list Vitro doesn't know, or with its icon
+ * over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's.
  */
 function bubbleSubReasons(card: Obj): string[] {
   const buttons = subButtons(card);
-  const menu = /^(input_)?select\./.test(typeof card.entity === "string" ? card.entity : "") && buttons.some((b) => b.entity == null && b.sub_button_type == null);
-  const short = card.card_layout === "large-2-rows" && buttons.some((b) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom");
-  return [menu && "bubbleSubMenu", short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
+  const stacked = (b: Obj) => b.content_layout === "icon-top" || b.content_layout === "icon-bottom";
+  const domain = (b: Obj) => String(b.entity || card.entity || "").split(".")[0];
+  const menus = buttons.filter((b) => (b.sub_button_type == null ? /^(input_)?select$/.test(domain(b)) || Boolean(b.select_attribute) : b.sub_button_type === "select"));
+  const lists: Record<string, string[] | undefined> = NATIVE_OPTIONS.bubbleMenus;
+  const unknown = menus.some((b) => !lists[domain(b)]?.includes(String(b.select_attribute || "")));
+  const menu = unknown ? "bubbleSubMenu" : menus.some(stacked) && "bubbleMenuStack";
+  const short = card.card_layout === "large-2-rows" && buttons.some(stacked);
+  return [menu, short && "bubbleShortStack"].flatMap((name) => (name ? [gapReason(NATIVE_OPTIONS, BUBBLE, "sub_button", name)] : []));
 }
 
 /** A pop-up with a `trigger` opens by itself, which needs Bubble's own script. */
@@ -817,7 +822,7 @@ function verdict(card: Obj): Verdict {
   const type = cardType(card);
   const reasons = new Set<string>();
   const notes = new Set<string>();
-  // A built-in card Vitro has no renderer for (`map`, the energy tables): the island can't draw it, so its view opens in
+  // A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view opens in
   // HA's frontend (WebFallback). A custom card goes to its island.
   if (!type.startsWith("custom:") && !CORE.has(type)) return { native: false, frontend: true, reasons: [`the built-in \`${type}\` card`], notes: [] };
   // A shortcut whose default label or icon only HA's frontend knows, and an iframe of HA's own pages (WebFallback).
@@ -843,12 +848,14 @@ function verdict(card: Obj): Verdict {
   // can't draw sends its view to HA's frontend for it (WebFallback); any other card goes to its island.
   const options = cardOptionReasons(NATIVE_OPTIONS, type, card, HA_READS);
   const frontendOnly = staysNative(card, type);
+  const refused = type === "custom:mini-graph-card" && miniGraphRefuses(card);
   if (frontendOnly) {
     const modCardReasons = new Set<string>();
     if (type === "custom:mod-card") checkCardMod(card, type, modCardReasons, new Set());
     const frontend = [
       ...options,
       ...(type === "markdown" ? markdownReasons(optString(card, "content", "")) : []),
+      ...(type === "clock" && card.clock_style === "analog" && hasUnsupportedAnalogFaceBackground(card) ? ["a gradient or image on the analog clock face"] : []),
       ...(type === "entity-filter" && hasUnsafeEntityFilterRegex(card) ? ["an entity-filter regex with nested quantifiers"] : []),
       ...(type === "custom:auto-entities" && hasUnsafeAutoEntitiesRegex(card) ? ["an auto-entities regex with nested quantifiers"] : []),
       ...(type === "custom:auto-entities" && hasAutoEntitiesDynamicOptions(card) ? ["auto-entities options with this.entity_id or eval_js"] : []),
@@ -856,9 +863,10 @@ function verdict(card: Obj): Verdict {
     ];
     if (frontend.length > 0) return { native: false, frontend: true, reasons: frontend, notes: [] };
   } else {
-    for (const r of options) reasons.add(r);
+    if (!refused) for (const r of options) reasons.add(r);
   }
-  checkOptions(card, type, reasons);
+  if (!refused) checkOptions(card, type, reasons);
+  if (type === "entities") for (const note of confirmationNotes(NATIVE_OPTIONS, card)) notes.add(note);
   checkCardMod(card, type, reasons, notes);
   // The island runs a custom card's own code but has no HA frontend, so a built-in card there would be a plain
   // summary. A built-in card stays native for its card_mod, and so does a custom card Vitro draws with a built-in card
@@ -869,6 +877,8 @@ function verdict(card: Obj): Verdict {
     return { native: true, reasons: [], notes: [...notes] };
   }
   if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
+  // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
+  if (reasons.size === 0 && type === BUBBLE && optString(card, "styles", "").toLowerCase().includes("var(")) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 
@@ -1045,13 +1055,16 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       if ("pagination" in params) {
         const p = params.pagination;
         const t = isObj(p) && typeof p.type === "string" && p.type ? p.type : "bullets";
-        if (t !== "bullets" && t !== "fraction") reasons.add("swipe-card `pagination.type` isn't one Vitro draws natively");
+        if (t !== "bullets" && t !== "fraction") reasons.add("swipe-card `pagination.type` isn't drawn natively");
         if (isObj(p) && p.dynamicBullets === true) reasons.add("swipe-card `dynamicBullets` isn't drawn natively");
+        if (isObj(p) && p.hideOnClick) reasons.add("swipe-card `hideOnClick` isn't drawn natively");
       }
       if ("slidesPerView" in params) {
         const v = params.slidesPerView;
-        if (v !== "auto" && !(typeof v === "number" && v > 0)) reasons.add("swipe-card `slidesPerView` isn't a value Vitro draws natively");
+        if (v !== "auto" && !(typeof v === "number" && v > 0)) reasons.add("swipe-card `slidesPerView` isn't drawn natively");
       }
+      if (typeof params.spaceBetween === "string" && !/^\s*\d+(?:\.\d+)?%\s*$/.test(params.spaceBetween)) reasons.add("swipe-card `spaceBetween` isn't drawn natively");
+      if (isObj(params.autoplay) && params.autoplay.pauseOnMouseEnter) reasons.add("swipe-card `pauseOnMouseEnter` isn't drawn natively");
       if ("card_width" in card) reasons.add("swipe-card `card_width` isn't drawn natively");
       break;
     }
@@ -1145,23 +1158,20 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
         }
         return null;
       };
-      const optBool = (o: Obj, k: string) => o[k] === true || (typeof o[k] === "string" && o[k].toLowerCase() === "true");
       const entities = Array.isArray(card.entities) ? card.entities : null;
-      if (!entities || entities.length === 0) reasons.add("mini-graph-card without `entities` (the card shows an error)");
+      if (!entities || entities.length === 0) reasons.add("mini-graph-card with an empty `entities` list (the card shows nothing)");
       const hours = mgNum(card.hours_to_show) ?? 24;
       if (Number.isNaN(hours) || (Number.isFinite(hours) && !Number.isInteger(hours)) || hours < 1) {
         reasons.add("mini-graph-card `hours_to_show` that isn't a whole number of hours");
       }
-      const show = isObj(card.show) ? card.show : {};
-      const extrema = optBool(show, "extrema") || optBool(show, "average");
-      if (extrema && hours > 24) reasons.add("mini-graph-card `show.extrema` over more than 24 hours");
+      const map = Array.isArray(card.state_map) ? card.state_map : [];
+      if (map.some((m) => m == null)) reasons.add("mini-graph-card with an empty `state_map` entry (the card shows an error)");
       if (entities) {
-        let secondaries = 0;
-        for (let i = 1; i < entities.length; i++) {
-          const e = entities[i];
-          if (isObj(e) && optBool(e, "show_state")) secondaries++;
-        }
-        if (secondaries > 1) reasons.add("mini-graph-card with `show_state` on more than one secondary entity");
+        const numeric = (e: unknown) => {
+          const id = isObj(e) ? e.entity : e;
+          return typeof id !== "string" || ["sensor", "input_number", "number", "counter"].includes(id.split(".")[0]);
+        };
+        if (map.length === 0 && !entities.every(numeric)) reasons.add("mini-graph-card graphs only numbers without a `state_map`");
       }
       if (Array.isArray(card.color_thresholds) && card.color_thresholds.length > 0) {
         const th = card.color_thresholds;
@@ -1189,16 +1199,42 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
           }
         }
       }
-      const drawable = (raw: string) => {
-        const v = kotlinTrim(raw).replace(/ /g, "");
-        return v === "var(--accent-color)" || v === "var(--primary-color)" || isPlainCssColor(raw);
+      // MiniGraphCompat.drawableColor: a plain color, `currentColor`, a variable (with a fallback that is one too), or
+      // `rgb()` and `hsl()` of variables.
+      const drawable = (raw: string): boolean => {
+        const v = kotlinTrim(raw);
+        if (v.toLowerCase() === "currentcolor" || isPlainCssColor(v)) return true;
+        if (!v.includes("var(") || v.length > 200) return false;
+        if (MINI_GRAPH_OF_VARIABLES.test(v)) return true;
+        const m = MINI_GRAPH_VARIABLE.exec(v);
+        return m !== null && (kotlinTrim(m[1] ?? "") === "" || drawable(m[1]));
       };
-      if (colors.some((c) => !drawable(c))) {
-        reasons.add("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+      if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
+      const own = [card.card_mod, card.style].map((v) => (v == null ? "" : coerce(v))).join(" ");
+      if (colors.some((c) => [...c.matchAll(/var\([ \t\r\n]*(--[A-Za-z0-9_-]+)/g)].some((m) => own.includes(m[1])))) {
+        reasons.add("mini-graph-card color from a variable its own card_mod sets");
       }
       break;
     }
   }
+}
+
+/** MiniGraphCompat's patterns of the same names. */
+const MINI_GRAPH_VARIABLE = /^var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*(?:,(.+))?\)$/;
+const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
+
+/**
+ * Whether mini-graph-card's own `buildConfig` throws for [card] (MiniGraphCompat.refused): Home Assistant draws its error
+ * card then, and so does Vitro, whatever else is in the config.
+ */
+function miniGraphRefuses(card: Obj): boolean {
+  if (!Array.isArray(card.entities)) return true;
+  if (card.line_color_above || card.line_color_below) return true;
+  if (Array.isArray(card.state_map) && card.state_map.some((m) => m == null)) return false;
+  const stops = card.color_thresholds;
+  if (!Array.isArray(stops) || stops.length === 0) return false;
+  const ends = [stops[0], stops[stops.length - 1]];
+  return !ends.some((s) => s == null) && ends.some((s) => !isObj(s) || s.value == null);
 }
 
 /** CSS Color Module 4 named colors plus `transparent`, matching ButtonCardCss.CSS_NAMED_COLORS (not HA palette `amber`). */
@@ -1458,13 +1494,96 @@ function markdownReasons(content: string): string[] {
     const tag = m[1].toLowerCase();
     if (has(UNDRAWN_MARKDOWN_TAGS, tag)) reasons.add(`Markdown \`<${tag}>\` (${UNDRAWN_MARKDOWN_TAGS[tag]}) isn't drawn natively`);
   }
+  for (const reason of markdownFormReasons(content)) reasons.add(reason);
   return [...reasons];
+}
+
+const MD_ALERT = /\[!(?:caution|important|note|tip|warning)\]/i;
+const MD_ITEM = /^( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|$)/;
+const MD_FENCE = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/;
+const MD_HEADING = /^ {0,3}#{1,6}(?: |$)/;
+
+/** A rule across the card: three or more of one mark. */
+const isRule = (s: string) => /^ {0,3}[-*_]/.test(s) && /^(?:-{3,}|\*{3,}|_{3,})$/.test(s.replace(/ /g, ""));
+
+/** Whether [rest] ends the paragraph above it. */
+const startsBlock = (rest: string) =>
+  /^ {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])/.test(rest) || MD_HEADING.test(rest) || MD_FENCE.test(rest) || isRule(rest);
+
+/**
+ * GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
+ * the audit script's markdown_form_reasons). An alert is a quote whose first line says so.
+ */
+function markdownFormReasons(content: string): string[] {
+  let alert = false;
+  let task = false;
+  let paragraph = false;
+  let fence: { mark: string; depth: number; first: boolean } | null = null;
+  // The quotes (width 0) and list items the line is in, and whether each still waits for its first line.
+  const boxes: { width: number; first: boolean }[] = [];
+  for (const raw of content.split("\n")) {
+    let rest = raw.replace(/\t/g, "    ").trimEnd();
+    const spaces = () => rest.length - rest.trimStart().length;
+    let inside = 0;
+    for (; inside < boxes.length; inside++) {
+      const { width } = boxes[inside];
+      const quote = width === 0 ? /^ {0,3}> ?/.exec(rest) : null;
+      if (width === 0 ? !quote : rest !== "" && spaces() < width) break;
+      rest = rest.slice(quote ? quote[0].length : width);
+    }
+    if (fence && inside < fence.depth) fence = null;
+    if (fence) {
+      const code = rest.trimStart();
+      if (spaces() < 4 && code.length >= fence.mark.length && code === fence.mark[0].repeat(code.length)) fence = null;
+      else if (fence.first && MD_ALERT.test(rest)) alert = true;
+      continue;
+    }
+    if (inside < boxes.length) {
+      // A paragraph goes on without its quote's or item's marks.
+      if (paragraph && rest !== "" && !startsBlock(rest) && !MD_ITEM.test(rest)) continue;
+      boxes.length = inside;
+      paragraph = false;
+    }
+    while (rest !== "") {
+      const quote = /^ {0,3}> ?/.exec(rest);
+      const item = quote || isRule(rest) || (paragraph && !startsBlock(rest)) ? null : MD_ITEM.exec(rest);
+      if (!quote && !item) break;
+      for (const box of boxes) box.first = false;
+      paragraph = false;
+      const spacing = item?.[2].length ?? 0;
+      const width = item ? item[1].length + (spacing > 4 || spacing === 0 ? 1 : spacing) : 0;
+      boxes.push({ width, first: !item });
+      rest = rest.slice(quote ? quote[0].length : width);
+      if (item && /^ {0,3}\[[ xX]\] +[^ ]/.test(rest)) task = true;
+    }
+    if (rest === "") {
+      paragraph = false;
+      continue;
+    }
+    const box = boxes[boxes.length - 1];
+    const first = box?.first ?? false;
+    if (box) box.first = false;
+    const open = MD_FENCE.exec(rest);
+    if (open) {
+      fence = { mark: open[1] ?? open[2], depth: boxes.length, first };
+    } else if (first && MD_ALERT.test(rest)) {
+      alert = true;
+    }
+    paragraph = !open && !isRule(rest) && !MD_HEADING.test(rest) && (paragraph || spaces() < 4);
+  }
+  return [
+    ...(alert ? ["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] : []),
+    ...(task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : []),
+  ];
 }
 
 // ---- card_mod ----
 
 /** Which CSS a sheet holds, so selectors and properties are checked against what Vitro draws there. */
 type Sheet = "card" | "stack" | "markdownCard" | "markdownContent" | "clockCard" | "clockDigital";
+
+/** Whether a style's Jinja, first opening mark to last closing one, names card-mod's `browser` (`CardModTemplate.named`). */
+const namesBrowser = (css: string) => /\bbrowser\b/.test(css.match(/\{[{%][\s\S]*[}%]\}/)?.[0] ?? "");
 
 function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<string>) {
   const cardMod = card.card_mod;
@@ -1494,6 +1613,8 @@ function checkCardMod(card: Obj, type: string, reasons: Set<string>, notes: Set<
       continue;
     }
     if (css.trim() === "") continue;
+    // An ID card-mod makes up for each browser: only its own script has one.
+    if (namesBrowser(css)) reasons.add(`card_mod \`${key}\` \`browser\` isn't supported here`);
     const sheet: Sheet =
       key === "ha-markdown$"
         ? "markdownContent"
@@ -1826,7 +1947,8 @@ function placementRank(selector: string, card: Obj, type: string): number {
 
 function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string> {
   const names = new Set<string>();
-  const enabled = (key: string, fallback = false) => isObj(card[key]) ? card[key].action !== "none" : fallback;
+  const enabled = (key: string, fallback = false) =>
+    isObj(card[key]) ? card[key].action !== "none" : typeof card[key] === "string" && card[key] !== "" ? true : fallback;
   const action = (tap = true) => enabled("tap_action", tap) || enabled("hold_action") || enabled("double_tap_action");
   if (type === "custom:button-card") {
     for (const name of host) names.add(name);
@@ -1978,7 +2100,16 @@ function checkDeclarations(
     // A templated or var() value can't be checked here: the property alone decides.
     const checkable = !value.includes(TPL) && !value.includes("var(");
     if (name.startsWith("--")) {
-      if (!cascade && !CARD_VARIABLES.has(name.slice(2))) notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
+      if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
+        const problem = value.includes("url(") || value.includes("image-set(")
+          ? "isn't drawn natively (background images)"
+          : value.includes("conic-gradient") || value.includes("repeating-") || (value.includes("gradient(") && !isSupportedStrictGradient(rawValue))
+            ? "isn't drawn natively (unsupported gradient)"
+            : null;
+        if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
+      } else if (!cascade && !CARD_VARIABLES.has(name.slice(2))) {
+        notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
+      }
       continue;
     }
     const asCard =
@@ -2138,6 +2269,146 @@ function backgroundProblem(value: string, allowGradient: boolean): string | null
   return null;
 }
 
+const GRADIENT_FN = /^(repeating-)?(linear|radial)-gradient\(([\s\S]*)\)$/i;
+const GRADIENT_LEN = /^(-?[\d.]+)(px|%)?$/;
+
+function isGradientColor(token: string): boolean {
+  const t = token.trim().toLowerCase();
+  if (!t) return false;
+  if (t === "transparent" || t === "currentcolor") return true;
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(t)) return true;
+  if (/^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color)\(/.test(t)) return true;
+  if (t.startsWith("var(")) return true;
+  return /^[a-z]+$/.test(t) && !["to", "at", "circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner", "left", "right", "top", "bottom", "center"].includes(t);
+}
+
+function validGradientStops(args: string[]): boolean {
+  let stops = 0;
+  let lastWasHint = false;
+  for (const a of args) {
+    const toks = splitTopLevel(a.trim(), " ").map((x) => x.trim()).filter(Boolean);
+    if (!toks.length) continue;
+    if (isGradientColor(toks[0])) {
+      if (toks.length > 3) return false;
+      for (const p of toks.slice(1)) if (!GRADIENT_LEN.test(p)) return false;
+      stops++;
+      lastWasHint = false;
+    } else if (toks.length === 1 && GRADIENT_LEN.test(toks[0]) && stops > 0 && !lastWasHint) {
+      lastWasHint = true;
+    } else {
+      return false;
+    }
+  }
+  return stops >= 2 && !lastWasHint;
+}
+
+function validRadialPosition(pos: string): boolean {
+  const toks = pos.trim().split(/\s+/).filter(Boolean);
+  if (toks.length === 0 || toks.length > 2) return false;
+  const ok = (t: string) => t === "left" || t === "center" || t === "right" || t === "top" || t === "bottom" || GRADIENT_LEN.test(t);
+  return toks.every(ok);
+}
+
+function validLinearGradient(body: string): boolean {
+  const args = splitTopLevel(body, ",").map((x) => x.trim());
+  if (!args.length) return false;
+  const first = args[0].toLowerCase();
+  const hasDir =
+    /^(-?[\d.]+)(deg|turn|rad)$/.test(first) ||
+    (first.startsWith("to ") && first.slice(3).trim().split(/\s+/).every((w) => ["top", "bottom", "left", "right"].includes(w)));
+  return validGradientStops(hasDir ? args.slice(1) : args);
+}
+
+function validRadialGradient(body: string): boolean {
+  const args = splitTopLevel(body, ",").map((x) => x.trim());
+  if (!args.length) return false;
+  const head = args[0].toLowerCase();
+  const firstTok = splitTopLevel(head, " ")[0]?.trim() ?? "";
+  const isShape = !isGradientColor(head) && !isGradientColor(firstTok);
+  if (isShape) {
+    const atIdx = head.startsWith("at ") ? 0 : head.indexOf(" at ");
+    const shapePart = (atIdx === 0 ? "" : atIdx > 0 ? head.slice(0, atIdx) : head).trim();
+    const posPart = (atIdx === 0 ? head.slice(3) : atIdx > 0 ? head.slice(atIdx + 4) : "").trim();
+    for (const tok of shapePart.split(/\s+/).filter(Boolean)) {
+      if (tok !== "circle" && tok !== "ellipse" && tok !== "closest-side" && tok !== "closest-corner" && tok !== "farthest-side" && tok !== "farthest-corner" && !GRADIENT_LEN.test(tok)) {
+        return false;
+      }
+    }
+    if (posPart && !validRadialPosition(posPart)) return false;
+  }
+  return validGradientStops(isShape ? args.slice(1) : args);
+}
+
+function isSupportedStrictGradient(raw: string): boolean {
+  const s = raw.replace(/\s+/g, " ").trim();
+  const parts = splitTopLevel(s, ",");
+  let layers = 0;
+  for (let i = 0; i < parts.length; i++) {
+    let p = parts[i].trim();
+    if (!p) return false;
+    let m = GRADIENT_FN.exec(p);
+    let layerColor = false;
+    if (!m && i === parts.length - 1) {
+      const toks = splitTopLevel(p, " ").map((x) => x.trim()).filter(Boolean);
+      const image = toks.find((t) => GRADIENT_FN.test(t));
+      const others = toks.filter((t) => t !== image);
+      if (others.length > 1) return false;
+      if (others.length === 1) {
+        if (!isGradientColor(others[0])) return false;
+        layerColor = true;
+      }
+      if (image) {
+        p = image;
+        m = GRADIENT_FN.exec(p);
+      }
+    }
+    if (!m) {
+      if (!layerColor) return false;
+      continue;
+    }
+    if (m[1]) return false;
+    const ok = m[2].toLowerCase() === "linear" ? validLinearGradient(m[3]) : validRadialGradient(m[3]);
+    if (!ok) return false;
+    layers++;
+  }
+  return layers > 0;
+}
+
+function selectorMatchesClockClasses(rawSelector: string, classes: Set<string>): boolean {
+  return splitTopLevel(rawSelector, ",").some((raw) => {
+    const s = raw.trim().toLowerCase().replace(/\s+/g, " ");
+    if (!isHostSelector(s)) return false;
+    const needed = [...s.matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+    return needed.every((c) => classes.has(c));
+  });
+}
+
+/** True when an analog clock's static `card_mod` paints `--ha-clock-card-analog-face-background` with an unsupported image or gradient. */
+function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
+  const cm = card.card_mod;
+  if (!cm || typeof cm !== "object" || Array.isArray(cm)) return false;
+  const style = (cm as Obj).style;
+  const css = typeof style === "string" ? style : style && typeof style === "object" && !Array.isArray(style) ? (style as Obj)["."] : undefined;
+  if (typeof css !== "string" || css.includes("{{") || css.includes("{%")) return false;
+  const classes = new Set<string>(card.no_background === true ? ["no-background"] : []);
+  let last: string | null = null;
+  for (const { selector, decls } of cssRules(css)) {
+    if (!selectorMatchesClockClasses(selector, classes)) continue;
+    for (const d of decls) {
+      if (d.name === "--ha-clock-card-analog-face-background") last = d.value.trim();
+    }
+  }
+  if (!last) return false;
+  const lower = last.toLowerCase();
+  if (lower.includes("var(")) return false;
+  if (lower.includes("url(") || lower.includes("image-set(") || lower.includes("conic-gradient") || lower.includes("repeating-")) return true;
+  return lower.includes("gradient(") && !isSupportedStrictGradient(last);
+}
+
+/** The checker sees the dashboard, not what's in a theme it names. */
+const THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel";
+const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
+
 // ---- The dashboard (CompatChecker.walk) ----
 
 /**
@@ -2157,6 +2428,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2281,6 +2553,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     // view option checks run, replacing any saved `cards`. Generated cards can still send the view to HA's frontend
     // (`map` when a `geo_location` exists),
     // so report it as "check on the panel" instead of PASS.
+    if (namesTheme(v)) view.warnings.push(`${name}: ${THEME_CARD_MOD_NOTE}`);
     const originalStates = isOriginalStates(v);
     let viewForCheck = v;
     if (originalStates) {

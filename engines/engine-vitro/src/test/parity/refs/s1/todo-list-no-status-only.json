@@ -1,0 +1,165 @@
+{
+ "case": "todo-list-no-status-only",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "29c26f75bfa2c0d86857d153dac59a02159436d070816ecd1eb240f0c934ae29",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 167
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 150.78,
+   "type": "hui-todo-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "No status",
+   "x": 17,
+   "y": 24.8,
+   "w": 60.52,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ask about the boiler",
+   "x": 65,
+   "y": 72,
+   "w": 124.09,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sort the garage shelf",
+   "x": 65,
+   "y": 118.39,
+   "w": 129.47,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "0",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 12
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Ask about the boiler",
+       "uid": "item-1",
+       "status": null,
+       "due": null,
+       "description": null
+      },
+      {
+       "summary": "Sort the garage shelf",
+       "uid": "item-2",
+       "status": null,
+       "due": null,
+       "description": null
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

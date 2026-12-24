@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.os.Looper
 import dev.glassworks.engine.vitro.cards.ECharts
+import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.StatisticsChartData
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
@@ -157,7 +158,7 @@ class StatisticsGraphMonthPeriodTest {
         assertTrue(xLabels.all { !it.bold })
 
         // A short 2-day window without a month or day-17 boundary (Oct 2 17:00..Oct 4 17:00 PDT) gets the same 4 ticks.
-        val shortTicks = ECharts.timeTicks(bucketStart - ECharts.DAY, bucketStart + ECharts.DAY, minInterval = 28 * ECharts.DAY)
+        val shortTicks = TimeAxis.timeTicks(bucketStart - ECharts.DAY, bucketStart + ECharts.DAY, minInterval = 28 * ECharts.DAY)
         val niceTicks = shortTicks.filter { !it.notNice }
         assertEquals(4, niceTicks.size)
         assertTrue(shortTicks.first().notNice)
@@ -201,12 +202,10 @@ class StatisticsGraphMonthPeriodTest {
     }
 
     @Test
-    fun nativeOptionsAcceptsPeriodMonthAndRejectsUnknownOrBar() {
+    fun nativeOptionsAcceptsPeriodMonthAndRejectsUnknown() {
         val monthLine = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"month"}""")
-        val monthBar = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"month","chart_type":"bar"}""")
         val badPeriod = JSONObject("""{"type":"statistics-graph","entities":["sensor.temp"],"period":"year"}""")
         assertTrue(NativeOptions.cardReasons("statistics-graph", monthLine).isEmpty())
-        assertFalse(NativeOptions.cardReasons("statistics-graph", monthBar).isEmpty())
         assertFalse(NativeOptions.cardReasons("statistics-graph", badPeriod).isEmpty())
     }
 }

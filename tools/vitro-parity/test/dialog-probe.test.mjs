@@ -202,6 +202,19 @@ test('actionDialog clicks tile card inside ha-tile-container shadow root and det
   });
 });
 
+test("actionDialog clicks an entities row's own button for confirm, not the row (#3886)", async () => {
+  let clicked = 0;
+  let rowClicks = 0;
+  const button = makeEl('ha-button', { onClick: () => { clicked++; } });
+  const generic = makeEl('hui-generic-entity-row', { children: [button], onClick: () => { rowClicks++; } });
+  const row = makeEl('hui-script-entity-row', { shadow: [generic] });
+  await withFakeDom([makeEl('hui-entities-card', { shadow: [row] })], () => {
+    assert.equal(actionDialog({ dialogKind: 'confirm' }), null);
+    assert.equal(clicked, 1);
+    assert.equal(rowClicks, 0);
+  });
+});
+
 test('actionDialog triggers alarm-modes and lock-commands features and detects dialog-enter-code (#2212)', async () => {
   let alarmClicks = 0;
   const optCur = makeEl('div', { attrs: { class: 'option selected' }, selected: true, onClick: () => { alarmClicks += 100; } });

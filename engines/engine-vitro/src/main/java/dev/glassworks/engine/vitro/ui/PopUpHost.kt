@@ -63,14 +63,20 @@ internal class PopUpHost(private val owner: VitroView) {
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
     fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
 
+    /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
+    private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
+
     /** Why [popUp] opens in Home Assistant's frontend, or null when Vitro draws it with everything in it. */
     fun reason(view: ViewConfig, popUp: BubblePopUp): String? {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
+        bubblePopUpReason(themeOf(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        return IslandBudget.reason(
-            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) }, owner.islandBudget,
-        )
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
+        return owner.webCardReason(
+            IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
+            owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
+        )?.reason
     }
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
@@ -229,11 +235,11 @@ internal class PopUpHost(private val owner: VitroView) {
         val built = owner.runGuarded("build") {
             val cards = PopUpCards.of(owner, popUp, ctx)
             lateinit var made: Open
-            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) })
+            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset })
             made = Open(view.index, popUp.hash, sheet, cards)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
-            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = owner.sidebar.inset })
             owner.blockDashboardFocus(owner.openSheet != null)
             then(sheet, cards)
             owner.updateIslandsShown()

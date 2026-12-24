@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONArray
 import org.json.JSONObject
@@ -181,7 +182,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 val default = defaults(card, state)
                 val typeMin = minimums(card, state)
                 merged["columns"] = default.columns ?: "full"
-                merged["rows"] = default.rows ?: "auto"
+                merged["rows"] = default.rowSize ?: "auto"
                 typeMin.columns?.let { merged["min_columns"] = it }
                 typeMin.rows?.let { merged["min_rows"] = it }
             }
@@ -346,7 +347,7 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
 
         /** hui-button-card's getGridOptions: 6 x 2 with an icon and a name or state (its defaults: icon, name), else 3 x 1. */
         private fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean =
-            raw.optBoolean("show_icon", true) && (raw.optBoolean("show_name", true) || raw.optBoolean("show_state", false))
+            raw.defaultOn("show_icon") && (raw.defaultOn("show_name") || raw.optBoolean("show_state", false))
 
         /**
          * Whether a Mushroom card draws its row of controls (Mushroom's `hasControls`): an option that is on and that

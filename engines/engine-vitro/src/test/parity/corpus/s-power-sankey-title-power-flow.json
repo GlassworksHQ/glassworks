@@ -1,0 +1,351 @@
+{
+ "title": "card:power-sankey: title = \"Power flow\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "power-flow"
+  }
+ ],
+ "card": {
+  "type": "power-sankey",
+  "title": "Power flow"
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid low tariff"
+    }
+   },
+   "sensor.grid_export": {
+    "state": "312.70",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid export"
+    }
+   },
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Roof solar"
+    }
+   },
+   "sensor.battery_out": {
+    "state": "589.60",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery discharge"
+    }
+   },
+   "sensor.battery_in": {
+    "state": "642.40",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery charge"
+    }
+   },
+   "sensor.grid_cost": {
+    "state": "301.67",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "USD",
+     "device_class": "monetary",
+     "friendly_name": "Grid cost"
+    }
+   },
+   "sensor.kitchen": {
+    "state": "904.32",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Kitchen circuit"
+    }
+   },
+   "sensor.fridge": {
+    "state": "377.49",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Fridge energy"
+    }
+   },
+   "sensor.heat_pump": {
+    "state": "5122.35",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Heat pump energy"
+    }
+   },
+   "sensor.car_charger": {
+    "state": "3304.10",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Car charger energy"
+    }
+   },
+   "sensor.gas_pump": {
+    "state": "77.10",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Gas pump energy"
+    }
+   },
+   "sensor.lights": {
+    "state": "45.38",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Lights energy"
+    }
+   },
+   "sensor.kitchen_w": {
+    "state": "620",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Kitchen circuit"
+    }
+   },
+   "sensor.fridge_w": {
+    "state": "85",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Fridge power"
+    }
+   },
+   "sensor.heat_pump_w": {
+    "state": "410",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Heat pump power"
+    }
+   },
+   "sensor.car_charger_w": {
+    "state": "0",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Car charger power"
+    }
+   },
+   "sensor.gas_pump_w": {
+    "state": "3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Gas pump power"
+    }
+   },
+   "sensor.lights_w": {
+    "state": "140",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Lights power"
+    }
+   },
+   "sensor.grid_w": {
+    "state": "-740",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Grid power"
+    }
+   },
+   "sensor.roof_w": {
+    "state": "2900",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Roof power"
+    }
+   },
+   "sensor.battery_w": {
+    "state": "-600",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Battery power"
+    }
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": "sensor.grid_cost",
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "name": "Low tariff",
+     "stat_rate": "sensor.grid_w"
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.roof",
+     "config_entry_solar_forecast": null,
+     "stat_rate": "sensor.roof_w"
+    },
+    {
+     "type": "battery",
+     "stat_energy_from": "sensor.battery_out",
+     "stat_energy_to": "sensor.battery_in",
+     "stat_rate": "sensor.battery_w"
+    }
+   ],
+   "device_consumption": [
+    {
+     "stat_consumption": "sensor.kitchen",
+     "stat_rate": "sensor.kitchen_w"
+    },
+    {
+     "stat_consumption": "sensor.fridge",
+     "included_in_stat": "sensor.kitchen",
+     "name": "Fridge",
+     "stat_rate": "sensor.fridge_w"
+    },
+    {
+     "stat_consumption": "sensor.heat_pump",
+     "stat_rate": "sensor.heat_pump_w"
+    },
+    {
+     "stat_consumption": "sensor.car_charger",
+     "name": "Car charger",
+     "stat_rate": "sensor.car_charger_w"
+    },
+    {
+     "stat_consumption": "sensor.gas_pump",
+     "stat_rate": "sensor.gas_pump_w"
+    },
+    {
+     "stat_consumption": "sensor.lights",
+     "name": "Lights and everything else upstairs",
+     "stat_rate": "sensor.lights_w"
+    }
+   ],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  },
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "garage",
+    "name": "Garage",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "first"
+   }
+  ],
+  "entities": [
+   {
+    "ei": "sensor.kitchen_w",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.fridge_w",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.car_charger_w",
+    "pl": "esphome",
+    "ai": "garage"
+   },
+   {
+    "ei": "sensor.lights_w",
+    "pl": "esphome",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "sensor.heat_pump_w",
+    "pl": "esphome"
+   },
+   {
+    "ei": "sensor.gas_pump_w",
+    "pl": "esphome"
+   }
+  ]
+ }
+}

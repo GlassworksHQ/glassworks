@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -10,6 +11,11 @@ from pathlib import Path
 from test_check import REPO, Repo, check, write
 import tolgee
 import tolgee_glossary
+
+sys.path.insert(0, str(REPO / 'tools'))
+import scratch_git  # noqa: E402
+
+scratch_git.leave_the_real_one()
 
 
 SHARDS = {

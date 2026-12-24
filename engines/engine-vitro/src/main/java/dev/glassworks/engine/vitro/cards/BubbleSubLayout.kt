@@ -8,6 +8,12 @@ import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import kotlin.math.floor
 
 /**
+ * What a card's row keeps for its icon and margins, CSS px, when its sub-buttons and buttons need the rest; nothing with
+ * sub-buttons along the bottom ([pinned]: `.fixed-top .bubble-content-container { overflow: hidden }`).
+ */
+internal fun bubbleRowLeast(pinned: Boolean, showIcon: Boolean, large: Boolean): Float = if (pinned) 0f else if (!showIcon) 32f else if (large) 76f else 70f
+
+/**
  * Where Bubble's stylesheet (components/sub-button/styles.css) puts a card's sub-buttons, in CSS px from the card's start
  * edge and top. [natural]: a button's own width (its text and icon with their padding), null while it is hidden. [grid]:
  * the card's layout puts the ones at its end in a grid, [rowSize] rows of the card tall (`--row-size`), each [rowHeight]
@@ -42,10 +48,10 @@ internal class BubbleSubLayout(
     /** The width of what stands at the card's end, 0 with nothing there. */
     val mainWidth: Float get() = cells()?.width ?: shown(subs.main).map(::width).let { w -> if (w.isEmpty()) 0f else if (subs.mainRows) w.max() else w.sum() + GAP * (w.size - 1) }
 
-    /** Places everything on a card [width] by [height]. [top]: where `main` starts, centered when null. [from]: the least it may start at. */
-    fun place(width: Float, height: Float, top: Float?, from: Float) {
+    /** Places everything on a card [width] by [height]. [top]: where `main` starts, centered when null. [from]: the least it may start at. [after]: what a card has after it, its own buttons. */
+    fun place(width: Float, height: Float, top: Float?, from: Float, after: Float = 0f) {
         boxes.clear()
-        placeMain(maxOf(from, width - EDGE - mainWidth), height, top)
+        placeMain(maxOf(from, width - EDGE - after - mainWidth), height, top)
         placeBottom(width - 2 * EDGE, height - EDGE)
     }
 

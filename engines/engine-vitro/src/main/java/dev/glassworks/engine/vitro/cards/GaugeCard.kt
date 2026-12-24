@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
@@ -33,10 +32,9 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.bindHoldAction
-import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.bindHaActions
 import org.json.JSONArray
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -77,6 +75,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
     private var warning: ErrorCardRow? = null
     private var warningTitle: String? = null
+    /** Whether the card has a hold of its own, given back with the gauge after a warning. */
+    private var holds = false
 
     init {
         // `ha-card { padding: var(--ha-space-3); justify-content: center }`.
@@ -89,9 +89,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val eid = config.entity
         if (eid != null) {
             isClickable = true
-            setGuardedClickListener { ctx.performAction(ActionConfig.parse(raw.optJSONObject("tap_action")), eid) }
-            bindHoldAction(holdFor(raw, eid), eid)
-            bindDoubleTapAction(ActionConfig.doubleTap(raw), eid)
+            bindHaActions(ctx, raw, eid, defaultTap = "more-info", defaultHold = "none")
+            holds = isLongClickable
             // hui-gauge-card: hui-warning instead of the gauge while the entity doesn't exist.
             observe(eid) { s -> if (!showEntityNotFound(eid, s)) render(s) }
         }
@@ -140,7 +139,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         warning = null
         col.visibility = if (title == null) VISIBLE else GONE
         isClickable = title == null && config.entity != null
-        isLongClickable = isClickable
+        isLongClickable = isClickable && holds
         if (title == null) return
         val w = errorCardContent(ctx, HaErrorSeverity.WARNING, title, over = ctx.theme.cardBackgroundColor)
         addView(w, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(-paddingLeft, -paddingTop, -paddingRight, -paddingBottom) })
@@ -266,12 +265,15 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         const val SEVERITY_RED = 0xFFDB4437.toInt()
         const val INFO = 0xFF039BE5.toInt()
 
-        /** Reads `severity: { green, yellow, red }` into `(threshold, color)` pairs, highest threshold first. */
+        /**
+         * Reads `severity: { green, yellow, red }` into `(threshold, color)` pairs, highest threshold first. HA sorts them
+         * as the card writes them and takes the last one reached, so of two equal thresholds the later one counts.
+         */
         fun parseSeverity(raw: JSONObject?, color: (String) -> Int? = ::defaultSeverityColor): List<Pair<Double, Int>> {
             if (raw == null) return emptyList()
-            return listOf("green", "yellow", "red")
+            return raw.keys().asSequence().toList().asReversed()
                 .mapNotNull { key ->
-                    if (!raw.has(key) || raw.isNull(key)) return@mapNotNull null
+                    if (raw.isNull(key)) return@mapNotNull null
                     val c = color(key) ?: return@mapNotNull null
                     raw.optDouble(key).takeIf { !it.isNaN() }?.let { it to c }
                 }

@@ -42,8 +42,8 @@ import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
-import { brokenHoldFailure, configHoldNote } from './lib/confighold.mjs';
+import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
+import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
@@ -501,7 +501,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}) })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: current.card_tap } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -587,6 +587,12 @@ async function main() {
         const c0 = byId.get(current.cases[0]);
         // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
         current.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
+        // A whole view has no planned count, and waited 15 s on each side for whatever it draws. Its first draw goes on
+        // once it holds a count something knows: the committed reference's on HA's side, HA's own on Vitro's.
+        // A screen of cards has one, the cards at every width, but some cards draw nothing at some widths: 133 of 1183
+        // screens drew fewer on both sides, and Vitro waited out the 15 s for cards HA's page had just shown not to come.
+        const count = countKnown(current, c0);
+        current.byCount = count.vitro;
         current.expectBefore = current.transition ? (c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
         // Content-addressed web render cache: skip GeckoView when an identical screen was already rendered.
         let skipWeb = false;
@@ -599,7 +605,7 @@ async function main() {
             dashboardTemplates, home, globalHash: webGlobalHash,
           });
           current.webCacheKey = cacheKey;
-          if (webCacheRead) {
+          if (webCacheRead && current.redrawn !== 'count') {
             const hit = readWebCache(webCacheDir, cacheKey, current);
             if (hit) {
               const dir = join(out, current.id);
@@ -623,6 +629,7 @@ async function main() {
               }
               skipWeb = true;
               cachedWebSlots = restored.dump.slots.length;
+              current.webDraw = { slots: cachedWebSlots, byCount: !!restored.byCount };
               webWholeTops = webWholeTopsFromDump(restored.dump);
               webCalendarScrolls = (!current.more_info && !current.toast && !current.popup && !current.dialog) ? webCalendarScrollsFromDump(restored.dump) : {};
               webCacheStats.hits++;
@@ -646,6 +653,7 @@ async function main() {
           frontendApp: fakeApp,
           dark: c0.dark !== false,
           expect: current.expectSlots, timeoutMs,
+          ...(current.byCount ? { byCount: true, knownSlots: countKnown(current, byId.get(current.cases[0])).web ? refOf(current.cases[0])?.slots?.length ?? 0 : 0 } : {}),
           canvasW: Math.round(canvas.width * canvas.density),
           canvasH: Math.round(canvas.height * canvas.density),
           ...(current.viewport ? { viewport: current.viewport } : {}),
@@ -678,6 +686,8 @@ async function main() {
           ...(current.toast ? { toast: current.toast } : {}),
           // The `#hash` of a pop-up to open over the view (#3362).
           ...(current.popup ? { popup: current.popup } : {}),
+          // A tap on the screen's card once it has drawn (lib/cardtap.mjs).
+          ...(current.card_tap ? { cardTap: current.card_tap } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
@@ -795,6 +805,8 @@ async function main() {
           // Cards that run past the screen's bottom aren't in its screenshot: the screen is drawn again in halves (the
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
+          batch.textsLate = textsMissing(r.dump);
+          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount };
           const dpr = r.dump.dpr ?? CANVAS.density;
           const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
           if (bottom > r.screen.h && batch.cases.length > 1) {
@@ -871,13 +883,21 @@ async function main() {
           }
           const redraw = (why) => {
             batch.blank = false;
+            batch.textsLate = false;
             batch.redrawn = why;
             queue.unshift(batch);
             console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
             current = null;
             return send(res, 200, {});
           };
-          if (step === 'blank') return redraw('blank');
+          if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
+          if (step === 'untexted') {
+            const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
+            Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
+            console.warn(`::warning title=Vitro device parity::${batch.id}: ${why}: ${batch.cases.length} card(s) not judged (${batch.cases.join(', ')})`);
+            current = null;
+            return send(res, 200, {});
+          }
           if (step === 'overflow') {
             try {
               await splitAgain(batch, 'overflow');

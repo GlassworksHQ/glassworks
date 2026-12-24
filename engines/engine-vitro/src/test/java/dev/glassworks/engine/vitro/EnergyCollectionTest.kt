@@ -187,6 +187,26 @@ class EnergyCollectionTest {
         }
     }
 
+    /** A gas chart that joins a page waits for its own fetch, also when a choice hands the old data out again (#3678). */
+    @Test fun aCardThatAskedForMoreGetsNoDataWithoutIt() {
+        grids = listOf("sensor.grid_in", "sensor.grid_night")
+        val c = collection()
+        val plain = ArrayList<EnergyData>()
+        c.subscribe { plain += it }
+        runDue()
+        hold = true
+        val gas = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.GAS)) { gas += it }
+        c.setCombineSources(true)
+        assertEquals("the page's other cards have it at once", true, plain.last().combineSources)
+        assertEquals("nothing yet", 0, gas.size)
+        hold = false
+        release()
+        runDue()
+        assertTrue("then with its part, and the choice", gas.isNotEmpty() && gas.all { EnergyPart.GAS in it.parts } && gas.last().combineSources == true)
+        tasks.clear()
+    }
+
     @Test fun aCollectionStartsFromTheSavedPreset() {
         fun period(preset: String?) = collection(preset).let { it.start to it.end }
         fun days(first: String, last: String) = ms("${first}T23:00:00Z") to ms("${last}T22:59:59.999Z")
@@ -556,6 +576,34 @@ class EnergyCollectionTest {
         c.subscribe { later += it }
         runDue()
         assertTrue(calls.isEmpty() && later.size == 1)
+    }
+
+    /** A badge of the power right now shows only what the settings say (#3829). */
+    @Test fun oneThatShowsTheSettingsAloneReadsNoStatisticsButGetsTheOthersData() {
+        val c = collection()
+        val badge = ArrayList<EnergyData>()
+        c.subscribe(energy = false) { badge += it }
+        runDue()
+        assertEquals(listOf("energy/get_prefs"), types())
+        assertEquals(1, badge.single().prefs.sources.size)
+        val card = ArrayList<EnergyData>()
+        val off = c.subscribe { card += it }
+        runDue()
+        assertEquals("the settings aren't read again", listOf("energy/get_prefs", "energy/info", "recorder/get_statistics_metadata", "recorder/statistics_during_period"), types())
+        assertEquals(1.75, card.single().usedTotal(), 1e-9)
+        assertEquals(2, badge.size)
+        // One more badge takes the data there is, and once the card goes, the next hour asks for nothing.
+        calls.clear()
+        val late = ArrayList<EnergyData>()
+        c.subscribe(energy = false) { late += it }
+        runDue()
+        assertEquals(1, late.size)
+        off()
+        advanceTo(clock + 3_600_000)
+        assertEquals(emptyList<String>(), types())
+        c.subscribe { card += it }
+        runDue()
+        assertEquals("a card that comes back has its energy", 1.75, card.last().usedTotal(), 1e-9)
     }
 
     @Test fun aHomeWithoutACo2SignalAsksForNoFossilFuel() {

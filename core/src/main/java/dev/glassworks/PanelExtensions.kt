@@ -57,6 +57,9 @@ interface PanelExtensions {
 
         /** Opens Assist listening, as its microphone button does; false if it can't now. */
         fun startVoice(): Boolean
+
+        /** The screensaver covers the whole page, or is about to go ([dev.glassworks.engine.Page.setCovered]). */
+        fun setCovered(covered: Boolean) {}
     }
 
     interface Layer {

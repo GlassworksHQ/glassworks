@@ -13,6 +13,11 @@ it("includes live frames, panes, libraries, and technical overview links", () =>
   expect(txt).toContain("https://www.glassworks.dev/docs/libraries/esphome-api");
   expect(txt).toContain("Clarity D");
   expect(txt).toContain("https://github.com/GlassworksHQ/glassworks/issues/790");
+  expect(txt).toContain("https://www.glassworks.dev/docs/airplay");
+  expect(txt).toContain("https://www.glassworks.dev/docs/video");
+  expect(txt).toContain("https://www.glassworks.dev/docs/blueprints");
+  expect(txt).toContain("https://play.google.com/store/apps/details?id=dev.glassworks.play");
+  expect(txt).toContain("1.2 (shipped) - Shards (beta)");
 });
 
 it("points agents at the Vitro page and its checker, with the card counts the checker uses", () => {
@@ -20,8 +25,8 @@ it("points agents at the Vitro page and its checker, with the card counts the ch
   expect(txt).toContain("(https://www.glassworks.dev/vitro)");
   expect(txt).toContain("https://www.glassworks.dev/vitro#vitro-check");
   expect(txt).toContain("Settings → Home Assistant & dashboard → Vitro (Beta)");
-  expect(txt).toMatch(/draws 60 built-in Home Assistant cards/);
-  expect(txt).toMatch(/draws 31 popular HACS cards/);
+  expect(txt).toMatch(/draws 68 built-in Home Assistant cards/);
+  expect(txt).toMatch(/draws 33 popular HACS cards/);
 });
 
 it("links a library only to a docs page that exists, and still lists it", () => {

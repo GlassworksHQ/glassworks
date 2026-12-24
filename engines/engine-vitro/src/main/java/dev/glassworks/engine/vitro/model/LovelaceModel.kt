@@ -105,7 +105,7 @@ data class DashboardConfig(
 
 data class ViewConfig(
     val index: Int,
-    val title: String,
+    val title: String, // the config's, empty without one, as a subview's header is then ([tab] has its own words)
     val path: String?,
     val icon: String?,
     val type: String, // "masonry", "sections", "panel", "sidebar"
@@ -170,7 +170,7 @@ data class ViewConfig(
         val colors = mutableMapOf<String?, MutableMap<String, String>>()
         fun walk(card: CardConfig, inherited: String?, parent: CardConfig? = null) {
             val theme = card.theme ?: inherited
-            if (card.type == "entities" || card.type == "glance" && card.raw.optBoolean("show_icon", true)) {
+            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
                 val default = EntityRowConfig.explicitStateColor(card.raw)
                 fun record(override: RowStateColor?) {
                     val color = (override ?: default) as? RowStateColor.Custom ?: return
@@ -214,7 +214,7 @@ data class ViewConfig(
      * title, or [unnamed] (HA's "Unnamed view") when it has none.
      */
     fun tab(unnamed: () -> String): ViewTab {
-        val title = raw.optString("title", "").ifEmpty { null }
+        val title = title.ifEmpty { null }
         val both = icon != null && title != null && truthy(raw.opt("show_icon_and_title"))
         return when {
             both -> ViewTab(icon, title, title)
@@ -346,20 +346,20 @@ data class ActionConfig(
          * too, which runs nothing but still makes a tap wait for a second one. Null with none.
          */
         fun doubleTap(raw: JSONObject?, key: String = "double_tap_action"): ActionConfig? {
-            val o = raw?.optJSONObject(key) ?: return null
+            val o = raw?.actionOf(key) ?: return null
             if (o.opt("action") == "none") return null
             return parse(o, "none")
         }
 
+        /** [raw] ([actionOf]), or [defaultAction] without one. A map with no `action` is "": HA runs nothing for it. */
         fun parse(raw: JSONObject?, defaultAction: String = "more-info"): ActionConfig {
             if (raw == null) return ActionConfig(defaultAction)
-            val action = raw.optString("action", defaultAction).ifEmpty { defaultAction }
             // `perform_action || service`, `if (navigation_path)`, `if (url_path)`: a key left empty (JSON null) is none,
             // never the text "null" (#1659).
             val service = raw.text("perform_action") ?: raw.text("service")
             val data = raw.optJSONObject("data") ?: raw.optJSONObject("service_data")
             return ActionConfig(
-                action = action,
+                action = raw.text("action").orEmpty(),
                 navigationPath = raw.text("navigation_path"),
                 service = service,
                 serviceData = data,
@@ -374,25 +374,6 @@ data class ActionConfig(
             )
         }
     }
-}
-
-/**
- * HA's `confirmation:` on an action (`ConfirmationRestrictionConfig`): the dialog's [text], [title] and button words
- * ([dismissText], [confirmText]), each null for HA's own, and who is never asked ([exemptions], the users' ids; null
- * with none, as HA's `exemptions` is absent).
- */
-data class ActionConfirmation(
-    val text: String? = null,
-    val title: String? = null,
-    val dismissText: String? = null,
-    val confirmText: String? = null,
-    val exemptions: List<String?>? = null,
-) {
-    /**
-     * Whether [userId] (the signed-in user, null while unknown) is exempt: HA's `exemptions.some((e) => e.user ===
-     * hass.user?.id)`. An exemption without a user matches while no user is known, as it does in HA.
-     */
-    fun exempts(userId: String?): Boolean = exemptions?.any { it == userId } == true
 }
 
 sealed class VisibilityCondition {
@@ -827,6 +808,7 @@ data class CardConfig(
     val theme: String? = raw.text("theme"),
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
+    val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
 ) {
     val entity: String? get() = raw.text("entity")
     val title: String? get() = raw.text("title")
@@ -884,7 +866,7 @@ data class CardConfig(
     fun entities(): List<EntityRowConfig> {
         val arr = raw.optJSONArray("entities") ?: return emptyList()
         val out = ArrayList<EntityRowConfig>(arr.length())
-        for (i in 0 until arr.length()) EntityRowConfig.parse(arr.opt(i))?.let { out += it }
+        for (i in 0 until arr.length()) EntityRowConfig.parse(if (type == "glance") EntityRowConfig.untyped(arr.opt(i)) else arr.opt(i))?.let { out += it }
         return out
     }
 
@@ -933,8 +915,8 @@ object CardRouter {
         else -> CardTier.WEB_ISLAND
     }
 
-    /** Counts how many cards in [view] fall into each [CardTier] (flattening layout containers). */
-    fun tierCounts(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY): Map<CardTier, Int> {
+    /** Counts how many cards in [view] fall into each [CardTier] (flattening layout containers). [web]: ones the theme makes web cards. */
+    fun tierCounts(view: ViewConfig, scripts: IslandScripts = IslandScripts.ANY, web: List<CardConfig> = emptyList()): Map<CardTier, Int> {
         val counts = linkedMapOf(
             CardTier.NATIVE_CORE to 0,
             CardTier.NATIVE_HACS to 0,
@@ -944,7 +926,7 @@ object CardRouter {
             if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts)) {
                 builtChildren(c).forEach { walk(it.value) }
             } else {
-                val t = tier(c, scripts)
+                val t = if (web.any { it === c }) CardTier.WEB_ISLAND else tier(c, scripts)
                 counts[t] = (counts[t] ?: 0) + 1
             }
         }
@@ -1093,10 +1075,7 @@ object CardRouter {
             el.optString("entity", "").takeIf { isEntityId(it) }?.let { out += it }
             addMediaImageEntity(el.opt("image"), out)
             addMediaImageEntity(el.opt("dark_mode_image"), out)
-            el.optJSONObject("state_image")?.let { map ->
-                val keys = map.keys()
-                while (keys.hasNext()) addMediaImageEntity(map.opt(keys.next()), out)
-            }
+            el.stateImages().forEach { addMediaImageEntity(it, out) }
             VisibilityCondition.parseList(el.optJSONArray("conditions")).forEach { it.referencedEntities(out) }
             scanElements(el.optJSONArray("elements"), out)
         }
@@ -1149,6 +1128,7 @@ object CardRouter {
             c.entities().forEach { it.referencedEntities(out) }
             actionTargets(c.raw)
             addMediaImageEntity(c.raw.opt("image"), out)
+            c.raw.stateImages().forEach { addMediaImageEntity(it, out) }
             c.raw.optJSONArray("entities")?.let { rows -> for (i in 0 until rows.length()) rowTargets(rows.optJSONObject(i)) }
             // An entities card's `header` and `footer`: a graph's entity, a picture's actions' entities, and the buttons'
             // chips' entities and actions.
@@ -1252,7 +1232,7 @@ object LovelaceParser {
         val backgroundObj = raw.optJSONObject("background")
         return ViewConfig(
             index = index,
-            title = raw.text("title") ?: "View ${index + 1}",
+            title = raw.text("title").orEmpty(),
             path = raw.text("path"),
             icon = raw.text("icon"),
             type = inferredType,
@@ -1329,7 +1309,7 @@ object LovelaceParser {
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
             else -> emptyList()
         }
-        return CardConfig(type = type, raw = raw, childCards = children)
+        return CardConfig(type = type, raw = raw, childCards = children, source = json)
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {

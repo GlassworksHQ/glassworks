@@ -171,6 +171,15 @@ class Home(unittest.TestCase):
         self.assertEqual(rows[0]["lu"], round(H.NOW - 86400, 6))
         self.assertNotIn("a", rows[0])
 
+    def test_a_window_before_the_kept_history_has_no_rows(self):
+        self.case({"states": {}, "history": {"sensor.t": {"steps": [["-10d", "20"], ["-1d", "21"]], "kept": "-3d"}}})
+
+        def rows(start, end):
+            return H.history(["sensor.t"], H.iso(H.NOW - start * 86400), H.iso(H.NOW - end * 86400)).get("sensor.t")
+        self.assertIsNone(rows(7, 4))
+        self.assertEqual([r["s"] for r in rows(7, 3)], ["20"], "it ends where the kept history begins")
+        self.assertEqual([(r["s"], r["lu"]) for r in rows(7, 0)], [("20", round(H.NOW - 3 * 86400, 6)), ("21", round(H.NOW - 86400, 6))])
+
     def test_a_wave_is_the_same_every_time_and_keeps_its_quantum(self):
         spec = {"wave": {"min": 1010, "max": 1020, "period": "12h", "step": "10m", "decimals": 1, "quantum": 1}}
         self.case({"states": {}, "history": {"sensor.p": spec}})
@@ -813,6 +822,11 @@ class Cameras(unittest.TestCase):
         H.CASE.update(id="t", fixture={"states": {self.CAM: {"state": "streaming", "attributes": {
             "entity_picture": "/local/vitro-harness-fixtures/images/person.png?token=x"}}}})
         self.assertEqual(H.http_get(f"/api/camera_proxy/{self.CAM}", {}), (200, self.fixture_bytes("images/person.png"), "image/png"))
+
+    def test_an_image_entitys_picture_is_its_fixture_picture(self):
+        H.CASE.update(id="t", fixture={"states": {"image.door": {"state": "2026-11-12T14:08:00+00:00", "attributes": {
+            "entity_picture": "/local/vitro-harness-fixtures/images/album.png"}}}})
+        self.assertEqual(H.http_get("/api/image_proxy/image.door", {}), (200, self.fixture_bytes("images/album.png"), "image/png"))
 
     def test_a_camera_without_a_picture_of_its_own_shows_the_harness_still(self):
         camera = self.fixture_bytes("images/camera.png")

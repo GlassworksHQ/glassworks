@@ -1,7 +1,11 @@
 {
  "frontend": "20261125.5",
  "browser": "141.0.7390.37",
+ "date-styleFirefox": "159.0",
+ "formatsFirefox": "159.0",
+ "currencyFirefox": "159.0",
  "rangesFirefox": "159.0",
+ "dateStyleFirefox": "159.0",
  "node": {
   "icu": "78.3",
   "cldr": "48.0"
@@ -152,5 +156,24 @@
   "vi",
   "zh-Hans",
   "zh-Hant"
+ ],
+ "wholeCurrencies": [
+  "BIF",
+  "CLP",
+  "DJF",
+  "GNF",
+  "ISK",
+  "JPY",
+  "KMF",
+  "KRW",
+  "PYG",
+  "RWF",
+  "UGX",
+  "UYI",
+  "VND",
+  "VUV",
+  "XAF",
+  "XOF",
+  "XPF"
  ]
 }

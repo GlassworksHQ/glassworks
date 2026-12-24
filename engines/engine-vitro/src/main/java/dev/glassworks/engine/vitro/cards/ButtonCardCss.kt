@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT
  *
- * Ported from button-card: custom-cards/button-card, tag v7.0.1. Copyright (c) 2018, Alexandre Garcia.
+ * Ported from button-card: custom-cards/button-card, tag v7.1.1. Copyright (c) 2018, Alexandre Garcia.
  * The licence text is in THIRD-PARTY-NOTICES.md and LICENSES/MIT.txt.
  * Changes: rewritten in Kotlin for Vitro's native views; its `styles:` lists read as lit's styleMap would, plus what Vitro draws. */
 
@@ -344,21 +344,26 @@ object ButtonCardCss {
     /** `box-shadow` layers Vitro draws as an elevation (outer, not inset). */
     private fun shadowOk(lv: String): Boolean = "inset" !in lv
 
-    /** `animation: blink 2s ease infinite`: button-card's own keyframes, as the name and its duration in ms. */
-    fun animation(lv: String): Pair<String, Long>? {
+    /** One of button-card's own keyframes ([name]), [ms] long and run [times] over, null for `infinite`. */
+    data class Animation(val name: String, val ms: Long, val times: Int?)
+
+    /** `animation: blink 2s ease infinite`. A part of a run counts as one: `animation-iteration-count: 1.5` is two. */
+    fun animation(lv: String): Animation? {
         var name: String? = null
         var ms = 0L
+        var times: Int? = 1
         for (t in lv.trim().split(SPACES)) {
             when {
                 t in VitroSupport.BUTTON_CARD_ANIMATIONS -> name = t
                 t.endsWith("ms") && t.removeSuffix("ms").toFloatOrNull() != null -> if (ms == 0L) ms = t.removeSuffix("ms").toFloat().toLong()
                 t.endsWith("s") && t.removeSuffix("s").toFloatOrNull() != null -> if (ms == 0L) ms = (t.removeSuffix("s").toFloat() * 1000).toLong()
-                t in setOf("infinite", "linear", "ease", "ease-in", "ease-out", "ease-in-out", "normal", "both", "forwards") -> Unit
-                t.toFloatOrNull() != null -> Unit
+                t == "infinite" -> times = null
+                t in setOf("linear", "ease", "ease-in", "ease-out", "ease-in-out", "normal", "both", "forwards") -> Unit
+                t.toFloatOrNull() != null -> times = kotlin.math.ceil(t.toFloat()).toInt()
                 else -> return null
             }
         }
-        return name?.let { it to ms }
+        return name?.let { Animation(it, ms, times) }
     }
 
     /** Splits on spaces outside brackets (`1px solid rgba(0, 0, 0, 0.4)` is three tokens). */

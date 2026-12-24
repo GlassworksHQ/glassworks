@@ -10,7 +10,6 @@
    "arm": "analog"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "clock",
   "clock_style": "analog"

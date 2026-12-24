@@ -15,8 +15,12 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.endOnDrop
+import dev.glassworks.engine.vitro.ui.nextChevron
+import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
@@ -28,10 +32,11 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
  * 400 title on a 32 px line (-0.288 px letter spacing) and a 16 px / 400 subtitle in the secondary color on a 24 px
  * line, 8 px apart (`--title-spacing`). Each can come from the theme's `--mush-title-*` / `--mush-subtitle-*`
  * variables; `alignment` aligns the text; a tap action puts a chevron after its line. Both lines may be templates,
- * and wrap (`white-space: pre-wrap`).
+ * and wrap (`white-space: pre-wrap`); a word wider than the card runs past its edge ([WholeWordText]).
  */
 class MushroomTitleCardView(private val ctx: VitroCardContext, private val config: CardConfig) : LinearLayout(ctx.context) {
     private val spacing: Int
+    private val alignment = config.raw.optString("alignment", "")
     private val unsubs = ArrayList<() -> Unit>()
     private val binders = ArrayList<() -> (() -> Unit)>()
 
@@ -49,10 +54,11 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             ?: floatArrayOf(24f, 12f, 8f, 12f)
         setPadding(ctx.px(pad[3]), ctx.px(pad[0]), ctx.px(pad[1]), ctx.px(pad[2]))
         spacing = ctx.px(dp("mush-title-spacing", 8f))
-        val gravityX = when (config.raw.optString("alignment", "")) {
+        val byHand = rtlByHand(this)
+        val gravityX = when (alignment) {
             "center" -> Gravity.CENTER_HORIZONTAL
-            "end" -> Gravity.END
-            else -> Gravity.START
+            "end" -> if (byHand) Gravity.LEFT else Gravity.END
+            else -> if (byHand) Gravity.RIGHT else Gravity.START
         }
         val title = config.raw.truthyText("title").orEmpty()
         val subtitle = config.raw.truthyText("subtitle").orEmpty()
@@ -84,21 +90,25 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private class Line(val text: String, val actionKey: String, val sizeDp: Float, val weight: Int, val lineDp: Float, val color: Int, val letterDp: Float)
 
     private fun lineView(line: Line, gravityX: Int): View {
-        val tv = TextView(ctx.context).apply {
+        val tv = WholeWordText(ctx.context).apply {
             val scaled = ctx.scaledSp(line.sizeDp)
             textSize = scaled
             cssTypeface = VitroFonts.typeface(ctx.context, line.weight, scaled)
             includeFontPadding = false
             setTextColor(line.color)
             gravity = gravityX
+            // The arrow after the text is on its left where the page reads right to left, whatever the text's letters.
+            transformationMethod = PageParagraph
+            // `.align-justify`: every line but the last. Before Android 8 it stays at the start.
+            if (alignment == "justify" && Platform.hasTextJustification) Api26.justify(this)
             setCssLetterSpacing(if (line.sizeDp > 0f) line.letterDp / line.sizeDp else 0f)
         }
-        val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it, "none") }
+        val action = config.raw.optJSONObject(line.actionKey)?.let { ActionConfig.parse(it) }
         val actionable = action != null && action.action != "none"
         fun show(value: String) {
             if (value.isEmpty()) {
                 tv.visibility = GONE
-                tv.text = ""
+                tv.showText("")
                 return
             }
             tv.visibility = VISIBLE
@@ -118,7 +128,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
                 text.setSpan(android.text.style.ImageSpan(icon, android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM), at, at + 1, 0)
             }
             text.setSpan(CssLineBoxSpan(emptyList(), strut), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            tv.text = text
+            tv.showText(text)
         }
         if (isTemplate(line.text)) {
             show("")
@@ -136,7 +146,7 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private fun chevron(line: Line): android.graphics.Bitmap {
         val px = ctx.px(line.sizeDp).coerceAtLeast(1)
         val bmp = android.graphics.Bitmap.createBitmap(px, px, android.graphics.Bitmap.Config.ARGB_8888)
-        val v = MdiIconView(ctx.context).apply { setIcon("mdi:chevron-right", line.color) }
+        val v = MdiIconView(ctx.context).apply { setIcon(nextChevron(this@MushroomTitleCardView), line.color) }
         v.measure(MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY))
         v.layout(0, 0, px, px)
         v.draw(android.graphics.Canvas(bmp))
@@ -167,6 +177,11 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
 
     private fun colorOf(raw: String?): Int? =
         raw?.takeIf { it.isNotBlank() }?.let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseColor(it) }
+
+    private object Api26 {
+        @android.annotation.TargetApi(26)
+        fun justify(view: TextView) { view.justificationMode = android.text.Layout.JUSTIFICATION_MODE_INTER_WORD }
+    }
 
     companion object {
         /** A CSS padding shorthand in CSS px, as (top, right, bottom, left), or null when Vitro can't read it all. */

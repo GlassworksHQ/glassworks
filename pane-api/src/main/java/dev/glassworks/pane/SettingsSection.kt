@@ -292,6 +292,8 @@ sealed interface SettingsItem {
         val max: Float,
         val step: Float,
         val shown: (Float) -> String,
+        /** A line under the title: when to move it, for a number that doesn't say so itself. Empty for none. */
+        val detail: String = "",
         val save: (Float, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 

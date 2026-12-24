@@ -31,9 +31,12 @@ import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.ClientRequests
+import dev.glassworks.engine.vitro.data.EntityFollows
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
@@ -125,18 +128,8 @@ class VitroEngine(
     /** Whether a page starts from what the last start kept on disk ([WarmStart]); tests and measurements turn it off. */
     internal var warmStart: Boolean = true
 
-    /** The app, once Vitro has seen it: where the island server keeps its port ([islandPort]). */
+    /** The app, once Vitro has seen it: where the island server keeps its port ([IslandPort]). */
     @Volatile private var appContext: Context? = null
-
-    /**
-     * The island server's port between app starts, in the app's preferences: the islands keep one origin, and the
-     * storage their cards keep there (#881). Before Vitro has seen the app, nothing is kept (a new port).
-     */
-    private val islandPort = object : VitroIslandServer.PortMemory {
-        private fun prefs() = appContext?.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE)
-        override fun load(): Int = prefs()?.getInt(ISLAND_PORT, 0) ?: 0
-        override fun save(port: Int) { prefs()?.edit()?.putInt(ISLAND_PORT, port)?.apply() }
-    }
 
     /**
      * The island proxy's session again after Home Assistant refused its token (a 401 on a proxied `/api/` request): a
@@ -157,7 +150,7 @@ class VitroEngine(
         session = { activePage?.islandSession() ?: (null to null) },
         log = { msg -> Log.d(logTag, "island: ${forLog(msg)}") },
         resources = { activePage?.resourceUrls().orEmpty() },
-        portMemory = islandPort,
+        portMemory = IslandPort { appContext },
         // A request Home Assistant refused (401) is tried once more with the token this renews.
         renewSession = { done -> renewIslandSession(done) },
         // The Inter Vitro's own cards draw, for the island page's `@font-face` (a theme that names Inter): from the copy
@@ -442,6 +435,21 @@ class VitroEngine(
          * config for never is): where Back and Reload dashboard return from the fallback.
          */
         private var lastNativeUrl: String? = null
+            set(value) {
+                if (field == value) return
+                field = value
+                pageWatchers.forEach { it() }
+            }
+
+        /** Styles whose template reads the address ([VitroSession.watchPage]). */
+        private val pageWatchers = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+        /** card-mod's `panel` for the view [viewIndex] of the dashboard on screen. */
+        private fun cardModPanel(viewIndex: Int): JSONObject {
+            val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
+            val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+        }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
 
@@ -601,6 +609,12 @@ class VitroEngine(
             subscribeSelectedView()
         }
 
+        /** What the page's dialogs follow while they're open, on the current client. */
+        private val follows = EntityFollows(main)
+
+        /** What the page's session asks of the current client. */
+        private val requests = ClientRequests({ vitroView.session?.stateDraws?.acted() }) { client }
+
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
@@ -672,6 +686,7 @@ class VitroEngine(
             // closeIslands() cancels the pending builds too; closeMoreInfo() dismisses the sheet and makes a script-fields
             // lookup still out answer into nothing, so a disposed page opens no sheet.
             vitroView.closeMoreInfo()
+            follows.settle()
             vitroView.closeIslands()
             curtain.finish(runSettle = false)
             fallbackPage?.close()
@@ -737,7 +752,9 @@ class VitroEngine(
             accessToken = { tokenFor(haBase) },
             haConfig = { client?.haConfig ?: JSONObject() },
             pageUrl = { lastNativeUrl ?: currentUrl },
-            haUser = { client?.currentUser ?: JSONObject() },
+            watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
+            cardModPanel = { view -> cardModPanel(view.viewIndex) },
+            haUser = { client?.currentUser ?: JSONObject() }, knownUserId = { client?.knownUserId },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
@@ -752,33 +769,22 @@ class VitroEngine(
                 callService(domain, service, data, target) { done(it == ServiceCallOutcome.ACCEPTED) }
             },
             callServiceWithOutcome = ::callService,
-            callWs = { msg, done ->
-                val c = client
-                if (c != null) c.callWs(msg, done) else done(false, null, null)
-            },
+            callServiceWithError = ::callServiceWithError,
+            followWhile = follows::follow,
+            callWs = requests::call,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
+            fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
             subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
-            subscribeWs = { msg, onEvent, onError ->
-                val c = client
-                if (c != null) c.subscribeWs(msg, onEvent, onError) else { onError(null); {} }
-            },
-            subscribeWsFresh = { message, onEvent, onError ->
-                val c = client
-                if (c != null) c.subscribeWsFresh(message, onEvent, onError) else { onError(null); {} }
-            },
+            subscribeWs = requests::subscribe,
+            subscribeWsFresh = requests::subscribeFresh,
             subscribeTemplate = { tpl, onRendered ->
                 client?.subscribeTemplate(tpl, onRendered) ?: {}
             },
-            subscribeWsStarted = { msg, onStarted, onEvent, onError ->
-                val c = client
-                // On this connection only: the island starts its subscriptions again itself after a reconnect (each
-                // page's own `resubscribe` and `preCheck`), so the client doesn't hold them.
-                if (c != null) c.subscribeWs(msg, onEvent, onError, resubscribe = false, onStarted = onStarted) else { onError(null); {} }
-            },
+            subscribeWsStarted = requests::subscribeStarted,
             // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
             // so WebRTC's counts once it registers.
             cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase) }, { client }, store),
@@ -836,6 +842,7 @@ class VitroEngine(
             cameraTalk.setActive(active)
             assist.setActive(active)
         }
+        override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
@@ -1113,6 +1120,7 @@ class VitroEngine(
             )
             listener.ownClient = wsClient
             client = wsClient
+            follows.source = wsClient::followWhile
             configured = listener::onDashboardConfig
             // Islands holding the registries keep them, now from this Home Assistant.
             if (registryFeed.held) registryFeed.attach()
@@ -1252,6 +1260,7 @@ class VitroEngine(
                 fallbackFresh = true
             }
             // The island server stays up: a locked-down fallback allows its port, and only it, for the process.
+            follows.settle()
             retireClient()
             client?.close()
             client = null
@@ -1304,14 +1313,14 @@ class VitroEngine(
             NativePanels.close(vitroView)
             VitroCardContext.clearImageCache()
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(base)
-            retireClient(); registryFeed.detach()
+            follows.settle(); retireClient(); registryFeed.detach()
             client?.close(); client = null
         }
 
         /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
         private fun forgetServer() {
-            if (currentOrigin != null) vitroView.resetForServer()
-            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.ServiceNames.forget(it) }
+            if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
+            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
             cachedToken = null; cachedSession = null
             islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
@@ -1334,9 +1343,13 @@ class VitroEngine(
         }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
-        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) {
-            client?.let { return it.callServiceWithOutcome(domain, service, data, target, done) }
-            done(ServiceCallOutcome.REFUSED)
+        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
+            callServiceWithError(domain, service, data, target) { outcome, _ -> done(outcome) }
+
+        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            vitroView.session?.stateDraws?.acted() // TalkBack and a web card act without a touch: what comes next may be the answer
+            client?.let { return it.callServiceWithError(domain, service, data, target, done) }
+            done(ServiceCallOutcome.REFUSED, null)
             if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
@@ -1588,6 +1601,7 @@ class VitroEngine(
 
             override fun onAccessKnown() {
                 warm.onAccessKnown()
+                pageWatchers.forEach { it() } // the panel's name came with them
                 post { vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
             }
 
@@ -1826,10 +1840,6 @@ class VitroEngine(
 
     companion object {
         const val VERSION_NAME = "Vitro 0.0.1 (experimental)"
-
-        /** The preferences that keep the island server's port, and its key ([islandPort]). */
-        private const val ISLAND_PREFS = HaPageData.ISLAND_PREFS // the factory reset clears it
-        private const val ISLAND_PORT = "port"
 
         /** How long a view's first build waits for its first states. */
         private const val FIRST_STATES_WAIT_MS = 1_000L

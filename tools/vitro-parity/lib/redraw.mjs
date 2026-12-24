@@ -3,12 +3,24 @@
 
 import { batchView, halves, splitFixture } from './batches.mjs';
 
+/**
+ * On which side [screen]'s first draw may go on once it holds a count of cards something knows, instead of waiting 15 s
+ * for more (`byCount`, DeviceParityRun): Vitro's, for HA's page has just shown its own, and HA's when it's a whole view,
+ * from its committed reference. Not a transition, a dialog, a panel or another screen of one slot, nor any redraw:
+ * those wait as planned. [c0]: its first case.
+ */
+export function countKnown(screen, c0) {
+  const vitro = !screen.redrawn && !screen.transition && !screen.more_info && !screen.dialog
+    && !(c0.panel || c0.chrome || c0.toast || c0.popup);
+  return { vitro, web: vitro && !!c0.view_config && screen.expectSlots === -1 };
+}
+
 /** Split a retry into halves, named frontend cases, or individual cards after a crash. */
 export function splitBatch(b, byId, why, named = []) {
   const halved = why === 'frontend' || why === 'overflow' || why === 'unframed';
   // A card Vitro's log names as the one it hands to HA's frontend goes to a screen of its own at once, the rest stay
   // together; without a name, halves until the card is alone.
-  const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])]
+  const groups = named.length ? [b.cases.filter((id) => !named.includes(id)), ...named.map((id) => [id])].filter((ids) => ids.length)
     : halved ? halves(b.cases) : b.cases.map((id) => [id]);
   return groups.map((ids, k) => {
     const cs = ids.map((id) => byId.get(id));
@@ -29,6 +41,11 @@ export function splitBatch(b, byId, why, named = []) {
  * result. Each screen is drawn again at most once, whatever the reason ([batch].redrawn holds the first one's):
  * - `blank`: a capture stayed one flat fill though its page held cards, on either side ([batch].blank, set by the
  *   result that said so);
+ * - `texts`: HA's page went on without its texts ([batch].textsLate, set by the web result: lib/confighold.mjs,
+ *   textsMissing), so its cards may keep an empty or a raw one (#3777). Never compared: see [vitroStep].
+ * - `count`: a whole view was taken early on either side for holding a known count of slots (`byCount`,
+ *   DeviceParityRun), and the two sides then drew different counts: a reference out of date, or cards that came later.
+ *   The second draw waits the full time on both.
  * - `islands`: an island Vitro laid out wasn't drawn at the capture (`missedIslands`: composited only down to a line,
  *   a page that never finished within the island wait, or one that drew and lost its surface, #1442). Mostly CI's busy
  *   emulator, which draws every island on the next try; a Vitro island bug looks the same and stays missed. A card still
@@ -41,6 +58,8 @@ export function splitBatch(b, byId, why, named = []) {
 export function redrawReason(batch, r) {
   if (batch.redrawn) return null;
   if (batch.blank) return 'blank';
+  if (batch.textsLate) return 'texts';
+  if (r?.ready && r.dump?.native !== false && (batch.webDraw?.byCount || r.byCount) && batch.webDraw?.slots !== (r?.dump?.slots?.length ?? 0)) return 'count';
   if (r && r.ready && Array.isArray(r.missedIslands) && r.missedIslands.length) return 'islands';
   if (r && r.ready && unsettledWait(r.islands)) return 'unsettled';
   return null;
@@ -59,6 +78,8 @@ export function unsettledWait(w) {
 export function redrawNote(id, why, r, counts) {
   const changes = counts ? `, ${mountChangesNote(counts)}` : '';
   if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
+  if (why === 'texts') return `${id}: HA's page went on without its texts: drawing it once more${changes}`;
+  if (why === 'count') return `${id}: Vitro drew ${r?.dump?.slots?.length ?? 0} slots, HA's page another count, after one side was taken as soon as its known count was there: drawing it once more, with the full wait${changes}`;
   if (why === 'unsettled') {
     return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
   }
@@ -70,6 +91,9 @@ export function redrawNote(id, why, r, counts) {
 /**
  * What device.mjs does with Vitro's result [r] for screen [batch], in this order (the first that applies):
  * - `blank`: draw it once more ([redrawReason]), before anything else, since a blank capture shows nothing to split by;
+ * - `texts`: HA's page went on without its texts: draw it once more, before any split by what it shows;
+ * - `count`: the two sides' counts of a view taken early differ: draw it once more with the full wait;
+ * - `untexted`: and again on that second draw: its cards are reported as not judged, never compared;
  * - `overflow`: its cards ran past the screen on the web side: split in halves;
  * - `unframed`: Vitro drew no frame after its layout, with more than one card, while the shard's redraws for that
  *   aren't spent ([unframedSpent]): split in halves;
@@ -80,7 +104,8 @@ export function redrawNote(id, why, r, counts) {
  */
 export function vitroStep(batch, r, { unframedSpent = false } = {}) {
   const why = redrawReason(batch, r);
-  if (why === 'blank') return 'blank';
+  if (why === 'blank' || why === 'texts' || why === 'count') return why;
+  if (batch.textsLate) return 'untexted';
   if (batch.overflow) return 'overflow';
   const many = batch.cases.length > 1;
   if (r.ready && r.framed === false && many && !unframedSpent) return 'unframed';
@@ -127,7 +152,7 @@ export function mountChangesNote(counts) {
  * their islands (`islandIds`) and section; [sections] the screen's ({case}, by section: batches.mjs's batchSections), or
  * null for a whole view, whose one case is the screen's. A looping island no slot names fails every card on the screen.
  */
-const REDRAWS = ['blank', 'islands', 'unsettled'];
+const REDRAWS = ['blank', 'texts', 'count', 'islands', 'unsettled'];
 
 export function widthLoopFailures({ batch, step, r, counts, sections }) {
   const draw = REDRAWS.includes(step) ? 'first' : batch.redrawn ? 'second' : null;
@@ -185,6 +210,7 @@ frameStall.newStart = (state) => { state.run = []; };
 export function freshDraw(batch) {
   batch.redrawn = undefined;
   batch.blank = false;
+  batch.textsLate = false;
   return batch;
 }
 

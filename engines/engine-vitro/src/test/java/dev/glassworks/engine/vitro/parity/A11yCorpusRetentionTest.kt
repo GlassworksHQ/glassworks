@@ -27,6 +27,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.time.Duration
 import java.util.Base64
 import java.util.Locale
@@ -126,6 +127,40 @@ class A11yCorpusRetentionTest {
         } finally {
             org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idle()
             awaitImageLoads(before)
+        }
+    }
+
+    @Test
+    fun aPictureOnlyASheetAsksForIsMissedByItsOwnCase() {
+        // #3936: the update entity's sheet asked the case's closed server for its picture, whose port was another test
+        // process's by then, and its own case never failed for it. The heading card itself doesn't show the picture.
+        val (committed, shared, frame) = A11yWalk.setUp()
+        val case = A11yWalk.corpus(committed, frame, selected = false).first { it.id == "heading-badges-options" }
+        val refs = "refs/${frame.id}/${case.id}"
+        val gone = "/static/images/not-in-the-corpus.png"
+        val reference = File(committed, "$refs.json").readText()
+        val held = "/local/vitro-harness-fixtures/images/brand-dark.png"
+        assertTrue("the case's update entity has the corpus's picture", held in reference)
+        val locale = Locale.getDefault()
+        val root = java.nio.file.Files.createTempDirectory("a11y-pictures").toFile()
+        fun walk(json: String): List<String> {
+            File(root, "$refs.json").apply { parentFile!!.mkdirs() }.writeText(json)
+            File(committed, "$refs.png").copyTo(File(root, "$refs.png"), overwrite = true)
+            return A11yWalk.case(root, frame, shared, case).missingLines(case)
+        }
+        File(committed, "assets").copyRecursively(File(root, "assets")) // the other sheets' own pictures
+        try {
+            Locale.setDefault(Locale.US)
+            RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            val lacking = org.json.JSONObject(reference.replace(held, gone))
+            assertEquals(listOf("${case.id}: $gone"), walk(lacking.toString()))
+            // One HA couldn't load either is no gap, as in VitroParityHarnessTest.
+            assertEquals(emptyList<String>(), walk(lacking.put("imagesHaMissing", org.json.JSONArray().put(gone)).toString()))
+            // And with the picture the corpus holds, nothing is missing.
+            assertEquals(emptyList<String>(), A11yWalk.case(committed, frame, shared, case).missingLines(case))
+        } finally {
+            Locale.setDefault(locale)
+            root.deleteRecursively()
         }
     }
 

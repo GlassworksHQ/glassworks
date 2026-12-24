@@ -46,13 +46,23 @@ class VitroA11yCorpusTest {
         val (root, shared, frame) = A11yWalk.setUp()
         val cases = A11yWalk.corpus(root, frame)
         val problems = LinkedHashSet<String>()
+        val missing = ArrayList<String>()
         val locale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
             RuntimeEnvironment.setQualifiers(frame.qualifiers)
-            for (case in cases) problems += A11yWalk.case(root, frame, shared, case).problems
+            for (case in cases) {
+                val walked = A11yWalk.case(root, frame, shared, case)
+                problems += walked.problems
+                missing += walked.missingLines(case)
+            }
         } finally {
             Locale.setDefault(locale)
+        }
+        // As in VitroParityHarnessTest: a picture Vitro asks for and the corpus doesn't have is a gap in the inputs. The
+        // walk also opens every More Info sheet, whose pictures nothing else asks for.
+        if (missing.isNotEmpty()) {
+            fail("${missing.size} picture(s) Vitro asked for, on a card or in a More Info sheet, that the corpus doesn't have:\n" + missing.joinToString("\n"))
         }
         // Known problems, each with its issue (a11y-open.json): reported, never a failure until they're fixed, when
         // the line must go.
@@ -73,8 +83,14 @@ class VitroA11yCorpusTest {
 
 /** The walk: what makes a control usable without sight or touch. */
 internal object A11yWalk {
-    /** A case walked: the [problems] found, named by the case, and its view, which nothing should keep ([view]). */
-    class Walked(val problems: List<String>, val view: WeakReference<View>)
+    /**
+     * A case walked: the [problems] found, named by the case, its view, which nothing should keep ([view]), and the
+     * pictures its own server was asked for and didn't have, less those HA couldn't load either ([picturesMissing]).
+     */
+    class Walked(val problems: List<String>, val view: WeakReference<View>, val picturesMissing: List<String>) {
+        /** What the walk fails with for [case]: each of its missing pictures, named by the case that asked for it. */
+        fun missingLines(case: ParityCase): List<String> = picturesMissing.map { "${case.id}: $it" }
+    }
 
     /** The committed corpus, its shared HA data and the S1 frame the walk draws on, with Inter loaded as on a panel. */
     fun setUp(): Triple<File, ParityShared?, ParityFrame> {
@@ -113,12 +129,13 @@ internal object A11yWalk {
         val activity = controller.get()
         val renderer = ParityRenderer(activity, frame, root, shared)
         var view: VitroView? = null
+        val picturesMissing = ArrayList<String>()
         val result = runCatching {
             // TalkBack on: VitroView gives its controls their focus and roles as it would on a panel.
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val found = ArrayList<String>()
             val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false)
+            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
             val v = render.root as VitroView
             view = v
             found += problems(v).map { "${case.id}: $it" }
@@ -134,7 +151,7 @@ internal object A11yWalk {
                 v.layout(0, 0, v.width, v.height)
                 found += problems(v).map { "${case.id} more-info ${id.substringBefore('.')}: $it" }
             }
-            Walked(found, WeakReference(v))
+            Walked(found, WeakReference(v), picturesMissing)
         }
         val drainError = try {
             // Close any open sheet and drain pending async work before tearing down the activity so no job leaks into
@@ -149,6 +166,9 @@ internal object A11yWalk {
                 }.exceptionOrNull()
             }
         } finally {
+            // Only now: the sheets above ask it for their pictures too.
+            val asked = renderer.stopServing()
+            picturesMissing += ParityReference.find(root, frame, case)?.let { ParityInputs.missingImages(asked, it).first } ?: asked.distinct().sorted()
             // Whatever the case did, even a throw: Robolectric's AccessibilityManager keeps every event sent while
             // TalkBack is on (sentAccessibilityEvents, static), and each event its view's whole tree, every case's for
             // the whole run (#1943). Its reset lets this case's go; the next case's activity turns TalkBack on again.

@@ -134,6 +134,9 @@ KEEP_FOR = {"card:weather-forecast": {"forecast_type"}, "feature:numeric-input":
             # without `item_tap_action: toggle` a row tap opens HA's item dialog, which Vitro hands to HA's frontend
             "card:todo-list": {"item_tap_action"}, "card:shopping-list": {"item_tap_action"}}
 
+# A target HA draws with another's code and options, and Vitro too: its minimal config is swept, the options are the other's.
+SAME_CODE = {"card:gas-sankey": "card:water-sankey", "card:gas-flow-sankey": "card:water-flow-sankey"}
+
 LIGHT, SWITCH = ("light", "on-dimmed"), ("switch", "on")
 
 
@@ -201,6 +204,10 @@ def bases():
         "card:energy-solar-graph": "energy-solar-graph", "card:energy-gas-graph": "energy-gas-graph",
         "card:energy-water-graph": "energy-water-graph-light", "card:energy-devices-graph": "energy-devices-graph",
         "card:energy-devices-detail-graph": "energy-devices-detail-graph", "card:power-sources-graph": "power-sources-graph",
+        "card:energy-sources-table": "energy-sources-table", "card:energy-grid-balance": "energy-grid-balance",
+        "card:energy-sankey": "energy-sankey", "card:power-sankey": "power-sankey",
+        "card:water-sankey": "water-sankey", "card:gas-sankey": "gas-sankey",
+        "card:water-flow-sankey": "water-flow-sankey", "card:gas-flow-sankey": "gas-flow-sankey",
     }.items():
         card, fx, expect = hand(case_id)
         if target == "card:shopping-list":
@@ -247,7 +254,11 @@ def bases():
         "feature:climate-swing-modes": ({"type": "climate-swing-modes"}, ("climate", "modes")),
         "feature:climate-swing-horizontal-modes": ({"type": "climate-swing-horizontal-modes"}, ("climate", "modes")),
         "feature:target-temperature": ({"type": "target-temperature"}, ("climate", "heat")),
+        "feature:target-humidity": ({"type": "target-humidity"}, ("humidifier", "on")),
+        "feature:humidifier-toggle": ({"type": "humidifier-toggle"}, ("humidifier", "on")),
+        "feature:humidifier-modes": ({"type": "humidifier-modes"}, ("humidifier", "on")),
         "feature:cover-position": ({"type": "cover-position"}, ("cover", "open-position")),
+        "feature:cover-position-favorite": ({"type": "cover-position-favorite"}, ("cover", "open-position")),
         "feature:light-color": ({"type": "light-color"}, ("light", "on-color")),
         "feature:light-color-temp": ({"type": "light-color-temp"}, ("light", "on-ct")),
         "feature:alarm-modes": ({"type": "alarm-modes"}, ("alarm_control_panel", "disarmed")),
@@ -258,6 +269,27 @@ def bases():
     }
     for target, (feat, pair) in features.items():
         b[target] = mat({"type": "tile", "entity": E(*pair), "features": [feat]}, pair)
+    fan_fx = view_fixture("tile-fan-features")
+    for feat_type in ("fan-direction", "fan-oscillate", "fan-preset-modes"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "fan.bedroom_tower", "features": [{"type": feat_type}]},
+            copy.deepcopy(fan_fx),
+            {"fan.bedroom_tower": "on"},
+        )
+    cover_tilt_fx = view_fixture("tile-cover-tilt-features")
+    for feat_type in ("cover-tilt", "cover-tilt-position", "cover-tilt-favorite"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "cover.venetian_blinds", "features": [{"type": feat_type}]},
+            copy.deepcopy(cover_tilt_fx),
+            {"cover.venetian_blinds": "open"},
+        )
+    valve_fx = view_fixture("tile-valve-features")
+    for feat_type in ("valve-open-close", "valve-position", "valve-position-favorite"):
+        b["feature:" + feat_type] = (
+            {"type": "tile", "entity": "valve.garden_main", "features": [{"type": feat_type}]},
+            copy.deepcopy(valve_fx),
+            {"valve.garden_main": "open"},
+        )
     chips = {
         "chip:entity": ({"type": "entity", "entity": E(*LIGHT)}, [LIGHT]),
         "chip:template": ({"type": "template", "entity": E(*LIGHT), "content": "Reading"}, [LIGHT]),
@@ -374,6 +406,7 @@ FIELD_SAMPLES = {
     # HA's tile features: the modes, controls and commands each shows instead of its defaults (the base climate has
     # off, heat, cool and heat_cool; the base player plays and supports every control; the base vacuum every command)
     ("feature:climate-hvac-modes", "hvac_modes"): ["heat", "off"],
+    ("feature:humidifier-modes", "modes"): ["eco"],
     ("feature:alarm-modes", "modes"): ["armed_home", "disarmed"],
     ("feature:media-player-playback", "controls"): ["media_play_pause", "media_stop", "volume_mute", "shuffle"],
     ("feature:vacuum-commands", "commands"): ["start_pause", "clean_spot", "locate"],
@@ -772,6 +805,11 @@ def plan(native=None):
                     arms.append({"target": target, "field": f, "arm": a["value"], "claimed": f in claimed, "skip": "HA draws nothing for its minimal config: no card to compare"})
             continue
         base_case[target] = add(target, f"{target}: minimal config (branch sweep)", card, fx, expect, [{"field": None, "arm": "base"}])
+        if target in SAME_CODE:
+            for f, spec in sorted(fields.items()):
+                for a in spec["arms"]:
+                    arms.append({"target": target, "field": f, "arm": a["value"], "claimed": f in claimed, "skip": f"covered by {SAME_CODE[target]}'s: one class in HA and one in Vitro"})
+            continue
         for f, spec in sorted(fields.items()):
             values = list(spec["arms"])
             # Mushroom defaults content_info with ??, but its enum omits the empty string that hides the label.

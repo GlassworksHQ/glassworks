@@ -13,6 +13,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -39,8 +40,8 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toEqual(kotlinSet("CORE_CARD_TYPES"));
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
-    expect(published.nativeCoreTypes).toHaveLength(61);
-    expect(published.nativeHacsTypes).toHaveLength(31);
+    expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -220,6 +221,13 @@ describe("auditDashboard and custom:button-card", () => {
     expect(swipe({ effect: "cube" }, [{ type: "custom:button-card" }]).tier3).toBe(1);
     expect(swipe({ pagination: { type: "progressbar" } }, [{ type: "custom:button-card" }]).tier3).toBe(1);
     expect(swipe({ slidesPerView: 0 }, [{ type: "custom:button-card" }]).tier3).toBe(1);
+    const web = (parameters: unknown) => swipe(parameters, [{ type: "custom:button-card" }]).tier3;
+    for (const spaceBetween of [10, "10%", " 2.5% "]) expect(web({ spaceBetween }), String(spaceBetween)).toBe(0);
+    for (const spaceBetween of ["10", "10px", "%"]) expect(web({ spaceBetween }), spaceBetween).toBe(1);
+    expect(web({ autoplay: { delay: "2000", enabled: false, disableOnInteraction: false, reverseDirection: true, stopOnLastSlide: true, waitForTransition: false } })).toBe(0);
+    expect(web({ autoplay: { pauseOnMouseEnter: true } })).toBe(1);
+    expect(web({ pagination: { hideOnClick: true } })).toBe(1);
+    expect(web({ pagination: { hideOnClick: false } })).toBe(0);
     // A built-in card anywhere inside keeps it native: the island can't draw built-in cards.
     expect(swipe({ effect: "cube" }, [{ type: "tile" }])).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
     expect(swipe({ effect: "cube" }, [{ type: "custom:swipe-card", cards: [{ type: "tile" }] }]).tier3).toBe(0);
@@ -562,10 +570,11 @@ describe("parseYaml", () => {
 });
 
 describe("auditDashboard and the cards built from a configuration", () => {
-  it("draws Bubble Card's separator and plain buttons, sends the rest to its island, and an unknown layout to the island or HA's frontend by what it holds", () => {
+  it("draws Bubble Card's separator, plain buttons and media player, sends the rest to its island, and an unknown layout to the island or HA's frontend by what it holds", () => {
     const r = auditDashboard(
       JSON.stringify({
         views: [{ cards: [
+          { type: "custom:bubble-card", card_type: "climate" },
           { type: "custom:bubble-card", card_type: "media-player" },
           { type: "custom:bubble-card", card_type: "separator" },
           { type: "custom:bubble-card" },
@@ -573,7 +582,7 @@ describe("auditDashboard and the cards built from a configuration", () => {
         ] }],
       }),
     );
-    // Vitro draws Bubble Card 3.4.3's separator and its switch, state and name buttons; a media player goes to the island.
+    // Vitro draws Bubble Card 3.4.3's separator, its switch, state and name buttons and its media player; a climate card goes to the island.
     expect(r.triggers.map((t) => [t.type, t.reasons[0].split(": ")[0]])).toEqual([
       ["custom:bubble-card", "`custom:bubble-card` `card_type"],
     ]);
@@ -785,6 +794,35 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     });
   });
 
+  it("says that a named theme's other card-mod styles aren't drawn", () => {
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    expect(warnings({}, {})).toEqual([]);
+    expect(warnings({}, { theme: "default" })).toEqual([]);
+    expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
+  });
+
+  it("says that a Bubble Card's colors from the theme are for the panel to check", () => {
+    const styled = (styles: string) => native({ type: "custom:bubble-card", card_type: "separator", name: "Den", styles });
+    expect(styled(".bubble-line { background: VAR(--my-panel) }").join()).toMatch(/colors from your theme: check on the panel$/);
+    expect(styled(".bubble-line { background: red }")).toEqual([]);
+  });
+
+  it("says which rows of an entities card don't ask for their confirmation", () => {
+    const rows = (...entities: unknown[]) => native({ type: "entities", entities });
+    const sure = { text: "Sure?" };
+    expect(rows(...["script.a", "scene.a", "button.a", "input_button.a", "lock.a"].map((entity) => ({ entity, confirmation: sure })))).toEqual([]);
+    const [note, ...more] = rows("sun.sun", { entity: "switch.pump", confirmation: sure });
+    expect(note).toMatch(/`entities\[1\]`: Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either\./);
+    expect(more).toEqual([]);
+    expect(rows({ type: "conditional", conditions: [], row: { entity: "switch.pump", confirmation: true } }).join()).toContain("`entities[0].row`");
+    expect(rows({ type: "button", entity: "scene.a", confirmation: true })).toHaveLength(1);
+    expect(rows({ entity: "switch.pump", confirmation: false })).toEqual([]);
+    expect(rows({ type: "custom:slider-entity-row", entity: "light.a", confirmation: true })).toHaveLength(1);
+    const noted = (type: string) => confirmationNotes(published.nativeOptions, { entities: [{ type, entity: "lock.a", confirmation: true }] });
+    for (const type of ["lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"]) expect(noted(type), type).toEqual([]);
+  });
+
   it("notes the known gaps of a native card without sending it to an island", () => {
     expect(
       native({
@@ -925,7 +963,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("names both reasons of a Bubble card's sub-buttons", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
-    island(card, "opens a menu");
+    island(card, "squeezes the arrow");
     island(card, "too short for both");
   });
 
@@ -947,6 +985,27 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
     frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
+    // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
+    for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
+      for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
+        frontend({ type: "markdown", content }, "Markdown alerts");
+      }
+    }
+    for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
+      frontend({ type: "markdown", content }, "Markdown alerts");
+    }
+    for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+      "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {
+      frontend({ type: "markdown", content }, "Markdown checkboxes");
+    }
+    for (const content of [
+      "```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a", "[!NOTE] no quote",
+      "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+      "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+      "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code",
+    ]) {
+      native({ type: "markdown", content });
+    }
     // auto-entities builds an entities card: a filter it doesn't evaluate sends the view to HA's frontend.
     frontend({ type: "custom:auto-entities", filter: { include: [{ domain: "light", area: "kitchen" }] } }, "`filter.include[0].area`");
   });
@@ -954,7 +1013,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("routes the options of the custom cards Vitro draws", () => {
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "quickbar" }] }, "`chips[0].type: quickbar`");
     island({ type: "custom:mushroom-chips-card", chips: [{ type: "conditional", chip: { type: "conditional" } }] }, "`chips[0]");
-    island({ type: "custom:bubble-card", card_type: "media-player" }, "`card_type: media-player`");
+    island({ type: "custom:bubble-card", card_type: "climate" }, "`card_type: climate`");
     island({ type: "custom:mushroom-entity-card", entity: "light.a", icon_color: "amber" }, "`icon_color`");
     island({ type: "custom:layout-card", layout_type: "custom:foo-layout", cards: [] }, "`layout_type: custom:foo-layout`");
     native({ type: "custom:layout-card", layout_type: "custom:vertical-layout", cards: [{ type: "tile" }, { type: "custom:layout-break" }, { type: "tile" }] });
@@ -1060,7 +1119,6 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("matches Kotlin toDoubleOrNull() semantics for mini-graph-card numbers", () => {
-    const extrema = "mini-graph-card `show.extrema` over more than 24 hours";
     const wholeHours = "mini-graph-card `hours_to_show` that isn't a whole number of hours";
     const missingEndpoints = "mini-graph-card `color_thresholds` without a first and last `value`";
     const run = (card: Record<string, unknown>) => {
@@ -1068,43 +1126,77 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       expect(r.ok).toBe(true);
       return r.triggers[0].reasons;
     };
-    expect(run({ hours_to_show: "48d", show: { extrema: true } })).toContain(extrema);
+    expect(run({ hours_to_show: "48.5d" })).toContain(wholeHours);
     expect(run({ hours_to_show: "NaN" })).toContain(wholeHours);
-    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "Infinity", show: { extrema: true } })).not.toContain(wholeHours);
-    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "0x30p0", show: { extrema: true } })).not.toContain(wholeHours);
-    expect(run({ hours_to_show: "48\u0001", show: { extrema: true } })).toContain(extrema);
-    expect(run({ hours_to_show: "48\ufeff", show: { extrema: true } })).not.toContain(extrema);
-    expect(run({ hours_to_show: "48\u0085", show: { extrema: true } })).not.toContain(extrema);
+    expect(run({ hours_to_show: "Infinity" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30.8p0" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "0x30p0" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\u0001" })).toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\ufeff" })).not.toContain(wholeHours);
+    expect(run({ hours_to_show: "48.5\u0085" })).not.toContain(wholeHours);
     expect(run({ color_thresholds: [{ value: "1_0", color: "#00ff00" }, { value: 30, color: "#ff0000" }] })).toContain(missingEndpoints);
     // Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
     expect(run({ entities: [{ entity: "sensor.a", color: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
     );
     // Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
     const trailing = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", entities: ["sensor.a"], line_color: ["rgb(1., 2, 3)", "hsl(180., 50.%, 50.%)"] }] }] }));
     expect(trailing.ok).toBe(true);
     expect(trailing.triggers).toHaveLength(0);
-    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "rgb(., 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     // Hue unit conversion overflow (`1e308turn` -> Infinity) is rejected by CssColor4.parseHue on the panel.
-    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
+    expect(run({ line_color: "hsl(1e308turn 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: "hsl(1e308rad 100% 50%)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: "rgb(1.2.3, 2, 3)" })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
     // Object colors with non-callable toString must not throw.
     expect(run({ entities: [{ entity: "sensor.a", color: { toString: null } }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
     );
     expect(run({ line_color: [{ toString: null }] })).toContain(
-      "mini-graph-card color that isn't a CSS color or the theme's accent or primary color",
+      "mini-graph-card color that isn't a CSS color or a theme's variable",
     );
     // Long invalid inputs must not backtrack quadratically.
     const longDigits = "1".repeat(32000);
     const t0 = performance.now();
-    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or the theme's accent or primary color");
-    expect(run({ hours_to_show: `${longDigits}x` })).not.toContain(extrema);
+    expect(run({ line_color: `rgb(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ line_color: `hsl(${longDigits}x)` })).toContain("mini-graph-card color that isn't a CSS color or a theme's variable");
+    expect(run({ hours_to_show: `${longDigits}.5x` })).not.toContain(wholeHours);
     expect(performance.now() - t0).toBeLessThan(500);
+  });
+
+  it("draws mini-graph-card's theme colors, several states and its own config errors", () => {
+    const reasons = (card: Record<string, unknown>) => {
+      const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "custom:mini-graph-card", ...card }] }] }));
+      expect(r.ok).toBe(true);
+      return r.triggers.flatMap((t) => t.reasons);
+    };
+    const color = "mini-graph-card color that isn't a CSS color or a theme's variable";
+    for (const c of ["var(--p1-color)", "var(--x, red)", "var( --x , var(--y, #fff) )", "rgb(var(--rgb-x))", "rgba(var(--rgb-x), 0.5)", "currentColor", " #f00"]) {
+      expect(reasons({ entities: [{ entity: "sensor.a", color: c }] }), c).toEqual([]);
+      expect(reasons({ entities: ["sensor.a"], line_color: [c] }), c).toEqual([]);
+    }
+    for (const c of ["notacolor", "inherit", "var(--x, notacolor)", "rgb(1, 2)", "color-mix(in srgb, var(--x), red)", `rgb(${"var(--x) ".repeat(9999)})`]) {
+      expect(reasons({ entities: ["sensor.a"], line_color: c }), c.slice(0, 40)).toEqual([color]);
+    }
+    expect(reasons({ entities: ["sensor.a"], line_color: "var(--mine)", card_mod: { style: "ha-card { --mine: red }" } })).toContain(
+      "mini-graph-card color from a variable its own card_mod sets",
+    );
+    const three = ["sensor.a", "sensor.b", "sensor.c"].map((entity) => ({ entity, show_state: true, show: { labels: true } }));
+    expect(reasons({ entities: three })).toEqual([]);
+    // The card throws for these, so Home Assistant draws its error card, whatever else is in them.
+    const refused: Record<string, unknown>[] = [
+      { entity: "sensor.a", nonsense: 1 },
+      { entities: "sensor.a" },
+      { entities: null },
+      { entities: ["sensor.a"], line_color_above: [] },
+      { entities: ["sensor.a"], color_thresholds: [{ color: "red" }, { value: 3, color: "blue" }] },
+      { entities: ["sensor.a"], color_thresholds: ["red", "blue"] },
+    ];
+    for (const card of refused) expect(reasons(card), JSON.stringify(card)).toEqual([]);
+    // It doesn't for these: they stay web cards.
+    expect(reasons({ entities: [] })).toContain("mini-graph-card with an empty `entities` list (the card shows nothing)");
+    expect(reasons({ entities: ["sensor.a"], line_color_above: "" })).not.toEqual([]);
+    expect(reasons({ entities: ["sensor.a"], state_map: [null] })).toContain("mini-graph-card with an empty `state_map` entry (the card shows an error)");
   });
 
   it("sends entity-filter regexes with nested quantifiers or repeated alternations to HA's frontend (card-level and per-entry)", () => {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
+import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
 import { planBatches } from '../lib/batches.mjs';
 
 test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
@@ -331,4 +331,48 @@ test('waitForIslands passes the artwork check into the decision to accept a stil
   assert.match(wait, /val artPending = try\s*\{\s*IslandArtwork\.pending\(islands, states,/);
   assert.match(wait, /val why = IslandArtwork\.waitOutcome\(crops == prevCrops, artPending, now - inSince, ISLAND_HOLD_MS\)/);
   assert.match(wait, /if \(why != null\)\s*\{\s*outcome = IslandMiss\.waitOutcome\(why,/);
+});
+
+test("a screen HA's page drew without its texts is drawn once more, then not judged: never split, never kept (#3777)", () => {
+  const r = { ready: true, framed: true, dump: { native: true } };
+  const batch = { id: 'b864', cases: ['a', 'b'], textsLate: true };
+  assert.equal(vitroStep(batch, r), 'texts');
+  assert.match(redrawNote('b864', 'texts', r), /^b864: HA's page went on without its texts: drawing it once more/);
+  // Not split by what such a page shows, either.
+  assert.equal(vitroStep({ ...batch, overflow: true }, r), 'texts');
+  assert.equal(vitroStep({ ...batch, redrawn: 'texts' }, r), 'untexted');
+  assert.equal(vitroStep({ ...batch, redrawn: 'islands' }, r), 'untexted');
+  assert.equal(vitroStep({ ...batch, redrawn: 'texts', textsLate: false }, r), 'keep');
+  // A capture that stayed blank comes first, as before.
+  assert.equal(vitroStep({ ...batch, blank: true }, r), 'blank');
+  assert.equal(freshDraw({ ...batch }).textsLate, false);
+});
+
+test('a whole view taken early by its count is drawn again, with the full wait, when the two sides differ', () => {
+  const r = (slots, byCount) => ({ ready: true, framed: true, byCount, dump: { native: true, slots: Array(slots).fill({}) } });
+  const batch = (slots, byCount, more = {}) => ({ id: 'b9', cases: ['v'], webDraw: { slots, byCount }, ...more });
+  assert.equal(vitroStep(batch(4, true), r(4, true)), 'keep');
+  // The reference had 4, HA's page draws 5 a little later, and Vitro shows all 5.
+  assert.equal(vitroStep(batch(4, true), r(5, false)), 'count');
+  assert.equal(vitroStep(batch(5, false), r(4, true)), 'count');
+  assert.match(redrawNote('b9', 'count', r(5, false)), /drawing it once more, with the full wait/);
+  // Handed to HA's frontend, or never ready: no count to compare.
+  assert.equal(vitroStep(batch(4, true), { ...r(0, false), dump: { native: false, slots: [] } }), 'keep');
+  assert.equal(vitroStep(batch(4, true), { ...r(0, false), ready: false }), 'keep');
+  // Both waited the full time, or this is the second draw: a difference is the report's to tell.
+  assert.equal(vitroStep(batch(4, false), r(5, false)), 'keep');
+  assert.equal(vitroStep(batch(4, true, { redrawn: 'count' }), r(5, true)), 'keep');
+});
+
+test('a known count of cards ends the wait on Vitro\'s side of any card screen, and on HA\'s only of a whole view', () => {
+  const cards = { cases: ['conditional', 'tile-light'], expectSlots: 8 };
+  assert.deepEqual(countKnown(cards, { card: { type: 'conditional' } }), { vitro: true, web: false });
+  assert.deepEqual(countKnown({ cases: ['d-sections-home'], expectSlots: -1 }, { view_config: {} }), { vitro: true, web: true });
+  // Drawn once more, or a screen that counts something else: the full wait, on both sides.
+  for (const more of [{ redrawn: 'count' }, { transition: {} }, { more_info: 'light.a' }, { dialog: {} }]) {
+    assert.deepEqual(countKnown({ ...cards, ...more }, {}), { vitro: false, web: false }, JSON.stringify(more));
+  }
+  for (const kind of ['panel', 'chrome', 'toast', 'popup']) {
+    assert.deepEqual(countKnown({ ...cards, expectSlots: 1 }, { [kind]: {} }), { vitro: false, web: false }, kind);
+  }
 });

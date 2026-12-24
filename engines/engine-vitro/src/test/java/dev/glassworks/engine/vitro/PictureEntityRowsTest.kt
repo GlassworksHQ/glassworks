@@ -174,11 +174,9 @@ class PictureEntityRowsTest {
         val card = all(vv).filterIsInstance<PictureCardView>().single()
         val inner = card.width - card.paddingLeft - card.paddingRight
         assertTrue("expected wide enough column for 1:1 > 2 rows", inner > slot(2))
-        assertEquals(
-            "conditional does not pass layout=grid, so picture-entity keeps its 1:1 aspect ratio",
-            inner,
-            card.height - card.paddingTop - card.paddingBottom,
-        )
+        // The slot holds the card, and its picture keeps the ratio from the top, cut by the card (picture-conditional-rows).
+        assertEquals("held to its rows", slot(2), card.height)
+        assertEquals("conditional does not pass layout=grid, so picture-entity keeps its 1:1 aspect ratio", inner, image(card).height)
     }
 
     /** [view] (a masonry or sections view holding one picture-entity) laid out at 1280 x 800, its picture loaded at [w] x [h]. */

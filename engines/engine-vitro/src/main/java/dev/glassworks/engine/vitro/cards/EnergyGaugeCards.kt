@@ -94,7 +94,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     override fun stop() {
         super.stop()
         signal = null
-        EnergyTip.close()
+        EnergyTip.closeFrom(this)
     }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {

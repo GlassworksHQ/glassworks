@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -228,6 +229,8 @@ object CardCompat {
 
     private fun checkOptions(card: CardConfig, reasons: MutableSet<String>, notes: MutableSet<String>) {
         val raw = card.raw
+        // Home Assistant draws its error card for a config mini-graph-card refuses, whatever else is in it, and so does Vitro.
+        if (card.type == "custom:mini-graph-card" && HaConfigErrors.of(card) != null) return
         // The strict rule ([NativeOptions]): an option or value the native card doesn't draw as HA does. A card the
         // island can't draw (a built-in card, or a custom one holding built-in cards) goes to HA's frontend for it
         // instead ([WebFallback]), so its reasons aren't the island's.
@@ -295,6 +298,8 @@ object CardCompat {
                 continue
             }
             if (css.isBlank()) continue
+            // An ID card-mod makes up for each browser: only its own script has one.
+            if ("browser" in CardModTemplate.named(css)) reasons += unsupportedHere(key, "`browser`")
             val sheet = when {
                 key == "ha-markdown$" -> Sheet.MARKDOWN_CONTENT
                 key == "hui-clock-card-digital$" -> Sheet.CLOCK_DIGITAL
@@ -313,6 +318,8 @@ object CardCompat {
             }
         }
     }
+
+    private fun unsupportedHere(key: String, what: String) = "card_mod `$key` $what isn't supported here"
 
     private const val TPL = "__vitro_tpl__"
     private val JINJA_BLOCK = Regex("""\{%.*?%\}|\{#.*?#\}""", RegexOption.DOT_MATCHES_ALL)
@@ -683,7 +690,7 @@ object CardCompat {
                     name in VitroSupport.KNOWN_GAP_PROPERTIES -> notes += gap(name, shown())
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
-                    else -> reasons += "card_mod `$key` ${shown()} isn't supported here"
+                    else -> reasons += unsupportedHere(key, shown())
                 }
                 continue
             }
@@ -847,6 +854,7 @@ object CardCompat {
             val tag = m.groupValues[1].lowercase(Locale.ROOT)
             VitroSupport.UNDRAWN_MARKDOWN_TAGS[tag]?.let { reasons += "Markdown `<$tag>` ($it) isn't drawn natively" }
         }
+        reasons += MarkdownForms.reasons(content)
         return reasons.toList()
     }
 

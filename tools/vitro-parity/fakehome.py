@@ -597,7 +597,9 @@ def history(entity_ids, start, end, no_attributes=True, minimal=True):
         # One timeline: the live state comes from the series too (states()), so the series is the history as it is.
         # Without a series, the history is the current state from its last change (or the window's start).
         if s:
-            pts = s.changes_between(t0, t1)
+            # `"kept": "-3d"`: the recorder has purged the states before that, and only the statistics go back further.
+            since = max(t0, at(s.spec["kept"])) if s.spec.get("kept") else t0
+            pts = s.changes_between(since, t1) if since <= t1 else []
         elif cur and cur["last_changed"] <= t1:
             pts = [(max(cur["last_changed"], t0), cur["state"])]
         else:
@@ -1165,6 +1167,8 @@ HANDLERS = {
     # An admin's page reads HA's HTTP settings (a banner about a proxy); the fake has no proxy and no pending change.
     "http/config": _const(lambda: {"config": {}, "pending_config": None}),
     "config/device_registry/list": _const(devices),
+    # The devices Home Assistant split into one per integration: the fixture's, by the old id ({"split_ids": [...]}).
+    "config/device_registry/list_composite_splits": _const(lambda: fixture().get("composite_splits") or {}),
     "config/area_registry/list": _const(areas),
     "config/floor_registry/list": _const(lambda: fixture().get("floors") or []),
     "config/label_registry/list": _const(labels),
@@ -1456,6 +1460,11 @@ def http_get(path, query):
         # A camera's snapshot (HA's poster for a live camera, Vitro's still and its snapshot polling): the camera's
         # one still (camera_still). Without a fixtures folder, Clarity's.
         still = camera_still(urllib_unquote(path[len("/api/camera_proxy/"):]))
+        if still:
+            return 200, still[0], still[1]
+    if path.startswith("/api/image_proxy/"):
+        # An image entity's own picture (HA's computeImageUrl): its fixture picture, as a camera's still is found.
+        still = camera_still(urllib_unquote(path[len("/api/image_proxy/"):]))
         if still:
             return 200, still[0], still[1]
     if path.startswith(FIXTURE_PREFIX) and HOME.get("fixtures_dir"):

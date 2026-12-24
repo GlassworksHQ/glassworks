@@ -13,7 +13,6 @@ import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
-import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -57,6 +56,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
         ?: iconThemeDecision(view)
+        ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
@@ -64,7 +64,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
-            IslandBudget.reason(v.islands, islandBudget)?.let { WebFallback.Decision(it) }
+            webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
 
@@ -77,6 +77,23 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
         val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
         colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+        }
+    }
+    return null
+}
+
+/**
+ * Sends the view to HA's frontend when an analog clock's effective theme or ancestor `custom:mod-card` paints the
+ * face with an unsupported background (including `var(--x, url(...))` whose fallback wins on the effective theme).
+ */
+private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Decision? {
+    val clocks = WebFallback.analogClockCards(view)
+    if (clocks.isEmpty()) return null
+    for ((override, card, inheritedCss) in clocks) {
+        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
+        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
+            return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }
     }
     return null
@@ -204,11 +221,11 @@ internal fun VitroView.updateIslandsShown() {
 /**
  * The cards of a cached view that isn't shown stop rendering live changes, as HA renders only the view on screen,
  * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). Its pinned cards follow it. No view
- * is shown while HA's frontend has the page ([dashboardShown]) or the activity is behind (the screen off all night,
- * [activityShown]): every tree's cards wait then. Only a tree whose state changed is walked.
+ * is shown while HA's frontend has the page ([dashboardShown]), the activity is behind (the screen off all night,
+ * [activityShown]) or the screensaver covers it ([DashboardCover]): every tree's cards wait then. Only a tree whose state changed is walked.
  */
 internal fun VitroView.updateCardsHidden() {
-    val onScreen = dashboardShown && (activityShown || drawingCurrent)
+    val onScreen = nativeShown || dashboardShown && drawingCurrent
     fun follow(root: View) {
         val hidden = !onScreen || root.visibility != VISIBLE
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
@@ -218,6 +235,7 @@ internal fun VitroView.updateCardsHidden() {
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
     popUps.content?.let(::follow)
+    OpenMenus.follow(this, onScreen)
 }
 
 /**

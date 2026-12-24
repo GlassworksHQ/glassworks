@@ -15,6 +15,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CANVAS, fixtureForEngine, profileLanguage } from './batches.mjs';
+import { textsMissing } from './confighold.mjs';
 
 export const WEB_CACHE_SCHEMA = 1;
 
@@ -130,6 +131,7 @@ function hasItsPopUp(batch, webJson) {
 export function isCacheableWebResult(batch, webJson) {
   if (!isWebCacheEligible(batch) || !webJson || typeof webJson !== 'object') return false;
   if (webJson.ready !== true || webJson.blank === true || webJson.loaded === false) return false;
+  if (textsMissing(webJson.dump)) return false; // HA's cards may keep an empty or a raw text (#3777)
   if (hasBatchCamera(batch)) return false;
   if (!Array.isArray(webJson.dump?.slots) || !hasItsPopUp(batch, webJson)) return false;
   if (batch.overflow) return false;
@@ -185,6 +187,7 @@ export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemp
     recorder: batch.recorder ?? null,
     toast: batch.toast ?? null,
     popup: batch.popup ?? null,
+    card_tap: batch.card_tap ?? null,
     more_info: batch.more_info ?? null,
     more_info_tab: batch.more_info_tab ?? null,
     more_info_clean_areas: batch.more_info_clean_areas ?? null,
@@ -243,7 +246,7 @@ export function readWebCache(cacheDir, key, batch) {
   if (!existsSync(png) || !existsSync(json)) return null;
   try {
     const parsed = JSON.parse(readFileSync(json, 'utf8'));
-    if (parsed?.ready !== true || parsed?.blank === true || parsed?.loaded === false || !Array.isArray(parsed?.dump?.slots) || !hasItsPopUp(batch, parsed)) {
+    if (textsMissing(parsed?.dump) || parsed?.ready !== true || parsed?.blank === true || parsed?.loaded === false || !Array.isArray(parsed?.dump?.slots) || !hasItsPopUp(batch, parsed)) {
       return null;
     }
     return { pngPath: png, json: parsed };

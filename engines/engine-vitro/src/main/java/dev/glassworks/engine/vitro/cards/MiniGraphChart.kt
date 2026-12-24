@@ -15,6 +15,9 @@ import android.graphics.PorterDuff
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import dev.glassworks.engine.vitro.ui.runGuarded
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -49,9 +52,44 @@ internal class MiniGraphChart(
         /** `show.graph: bar`: its bars in place of the rest, each in its value's own of [barColors] (`renderSvgBars`). */
         val bars: MiniGraphGraph.Bars? = null,
         val barColors: IntArray? = null,
+        /** Its place in the card's `entities`. */
+        val entity: Int = 0,
+        /** The interval of its first point ([MiniGraphTip.interval]). */
+        val firstInterval: Int = 0,
+        /** Its points have an outline: not where the page can't make out its color ([MiniGraphColors.known]). */
+        val outlined: Boolean = true,
     )
 
+    /** A touched bar or point: number [at] of [series]' own. */
+    class Hit(val series: Series, val at: Int) {
+        val value: Double get() = series.bars?.v?.get(at) ?: series.points!!.v[at]
+        val interval: Int get() = series.firstInterval + at
+    }
+
+    /** Whether the points are drawn, and not only touchable: always, or while the card is touched (`show.points: hover`). */
+    var pointsShown = true
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** Told where a finger tapped: the bar or point there, or null for none. */
+    var onTap: ((Hit?) -> Unit)? = null
+
+    private var tipEntity = -1
+    private var tipAt = -1
+
+    /** Shows bar or point [at] of [entity] as touched, and none of the other entities' lines (`[inactive]`, `style.js:263-275`); -1 for neither. */
+    fun touched(entity: Int, at: Int) {
+        if (tipEntity == entity && tipAt == at) return
+        tipEntity = entity
+        tipAt = at
+        invalidate()
+    }
+
+    private fun inactive(s: Series) = tipEntity >= 0 && s.entity != tipEntity
+
     private var series: List<Series> = emptyList()
+
+    /** Whether it has a graph yet: until its history is in, its place is there but nothing to touch. */
+    val drawn: Boolean get() = series.isNotEmpty()
     private var svgHeight = 100.0
     private var lineWidth = 5.0
     private var filled = true
@@ -95,9 +133,52 @@ internal class MiniGraphChart(
         setMeasuredDimension(w, heightFor(w))
     }
 
-    /** The graph swallows taps, as the card's SVG stops their propagation (`main.js:550`). */
+    private var downX = 0f
+    private var downY = 0f
+
+    /** The graph keeps its taps from the card, as the card's SVG stops their propagation (`main.js:550`). */
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = true
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { downX = event.x; downY = event.y }
+            MotionEvent.ACTION_UP -> {
+                val slop = ViewConfiguration.get(context).scaledTouchSlop
+                if (abs(event.x - downX) <= slop && abs(event.y - downY) <= slop) runGuarded("tap") { onTap?.invoke(hit(event.x, event.y)) }
+            }
+        }
+        return true
+    }
+
+    /**
+     * The bar or point nearest ([x], [y]) px, the one drawn last of two as near. A point is reached from as far as GeckoView's
+     * finger reaches it: [REACH] sideways and [REACH_UP] up or down (docs/research/vitro-mini-graph.md). A bar, which GeckoView's finger must land
+     * on, from [REACH] too: in a narrow card it's a few px wide.
+     */
+    fun hit(x: Float, y: Float): Hit? {
+        val s = width / MiniGraphGraph.SVG_WIDTH
+        if (s <= 0) return null
+        val px = x / s
+        val py = y / s
+        var best = (REACH * resources.displayMetrics.density / s).let { it * it }
+        val up = REACH_UP * resources.displayMetrics.density / s
+        var from: Series? = null
+        var at = -1
+        for (se in series) {
+            val bars = se.bars
+            val points = se.points
+            if (bars != null && bars.width > 0) for (i in 0 until bars.size) {
+                val dx = max(max(bars.x[i] - px, px - bars.x[i] - bars.width), 0.0)
+                val dy = max(max(bars.y[i] - py, py - bars.y[i] - bars.height[i]), 0.0)
+                val d = dx * dx + dy * dy
+                if (d <= best) { best = d; from = se; at = i }
+            }
+            if (points != null && lineWidth > 0) for (i in 0 until points.size) {
+                val d = (points.x[i] - px) * (points.x[i] - px) + (points.y[i] - py) * (points.y[i] - py)
+                if (d <= best && abs(points.y[i] - py) <= up) { best = d; from = se; at = i }
+            }
+        }
+        return from?.let { Hit(it, at) }
+    }
 
     private fun rebuild() {
         builtW = width
@@ -138,7 +219,6 @@ internal class MiniGraphChart(
         linePaint.strokeJoin = if (filled) Paint.Join.MITER else Paint.Join.ROUND
         linePaint.strokeMiter = 4f
         pointRingPaint.strokeWidth = lw / 2
-        pointFillPaint.color = pointFill
     }
 
     /**
@@ -182,38 +262,45 @@ internal class MiniGraphChart(
         if (builtW != width || builtH != height) rebuild()
         for (i in series.indices) {
             val path = fillPaths[i] ?: continue
+            if (inactive(series[i])) continue
             val shader = fillShaders[i]
             fillPaint.shader = shader
             if (shader == null) fillPaint.color = alpha(series[i].color, FILL_OPACITY)
             else fillPaint.color = if (fade) 0xFF000000.toInt() else alpha(0xFF000000.toInt(), FILL_OPACITY)
             canvas.drawPath(path, fillPaint)
         }
-        for (s in series) drawBars(canvas, s.bars ?: continue, s.barColors ?: continue)
+        for (s in series) drawBars(canvas, s.bars ?: continue, s.barColors ?: continue, if (s.entity == tipEntity) tipAt else -1)
         // `stroke-width: 0` and `r: 0` draw nothing in the card's SVG, where Android strokes a width of 0 as a one-pixel
         // hairline: with `line_width: 0` there is no line and no point (main.js:439, 459).
         if (lineWidth <= 0.0) return
         for (i in series.indices) {
             val path = linePaths[i] ?: continue
+            if (inactive(series[i])) continue
             val shader = lineShaders[i]
             linePaint.shader = shader
             linePaint.color = if (shader == null) series[i].color else 0xFF000000.toInt()
             canvas.drawPath(path, linePaint)
         }
+        if (!pointsShown) return
         val r = (lineWidth * width / MiniGraphGraph.SVG_WIDTH).toFloat()
         for (i in series.indices) {
             val xs = pointXs[i] ?: continue
             val ys = pointYs[i] ?: continue
+            if (inactive(series[i])) continue
             val colors = series[i].pointColors
             for (k in xs.indices) {
+                // Of a touched line only the touched point shows, filled with its color (style.js:273-284).
+                if (tipEntity >= 0 && k != tipAt) continue
                 pointRingPaint.color = if (colors != null && k < colors.size) colors[k] else series[i].color
+                pointFillPaint.color = if (k == tipAt) pointRingPaint.color else pointFill
                 canvas.drawCircle(xs[k], ys[k], r, pointFillPaint)
-                canvas.drawCircle(xs[k], ys[k], r, pointRingPaint)
+                if (series[i].outlined) canvas.drawCircle(xs[k], ys[k], r, pointRingPaint)
             }
         }
     }
 
     /** `<rect>`s where the browser puts them, their edges between two px too; one with no width or height draws nothing. */
-    private fun drawBars(canvas: Canvas, bars: MiniGraphGraph.Bars, colors: IntArray) {
+    private fun drawBars(canvas: Canvas, bars: MiniGraphGraph.Bars, colors: IntArray, touched: Int) {
         if (bars.width <= 0) return
         val s = width / MiniGraphGraph.SVG_WIDTH
         val thin = bars.width * s < THIN_BAR
@@ -226,12 +313,17 @@ internal class MiniGraphChart(
             val top = start(bars.y[i] * s)
             val bottom = end((bars.y[i] + bars.height[i]) * s)
             if (left >= right || top >= bottom) continue
-            barPaint.color = colors[i]
+            // `.bar:hover { opacity: .5 }` (style.js:294-297).
+            barPaint.color = if (i == touched) alpha(colors[i], 0.5f) else colors[i]
             canvas.drawRect(left, top, right, bottom, barPaint)
         }
     }
 
     private companion object {
+        /** How far from a bar or a point's middle a tap still means it, dp, and how far over or under a point. */
+        const val REACH = 24f
+        const val REACH_UP = 18f
+
         /** `@keyframes reveal` ends at .15, `reveal-2` (the fade) at .4 (`style.js:398-405`). */
         const val FILL_OPACITY = 0.15f
         const val FADE_OPACITY = 0.4f

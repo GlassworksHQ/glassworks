@@ -1,0 +1,21 @@
+{
+ "title": "modern-circular-gauge: an idle timer on a half gauge (#3366)",
+ "card": {
+  "type": "custom:modern-circular-gauge",
+  "entity": "timer.tea",
+  "gauge_type": "half"
+ },
+ "fixture": {
+  "states": {
+   "timer.tea": {
+    "state": "idle",
+    "last_changed": "-2m",
+    "attributes": {
+     "duration": "0:10:00",
+     "editable": true,
+     "friendly_name": "Tea"
+    }
+   }
+  }
+ }
+}

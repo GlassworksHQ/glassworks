@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
 import android.graphics.Rect
@@ -16,6 +15,8 @@ import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -60,7 +61,7 @@ internal class PictureImageElement(
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
     } else {
-        (raw.optJSONObject("tap_action")?.text("action") ?: "more-info") != "none"
+        (raw.actionOf("tap_action")?.text("action") ?: "more-info") != "none"
     }
 
     private val imageView = ImageView(ctx.context).apply {
@@ -87,12 +88,8 @@ internal class PictureImageElement(
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
-    private var rawBitmap: Bitmap? = null
-    private var filteredBitmap: Bitmap? = null
+    private val filtered = CssFilteredImage(imageView)
     private var appliedFilterCss: String? = null
-    private var renderedSource: Bitmap? = null
-    private var renderedFilterCss: String? = null
-    private var activeFilterSteps: List<ColorMatrix> = emptyList()
     private var natWidth = 0
     private var natHeight = 0
     private var windowVisible = false
@@ -138,12 +135,7 @@ internal class PictureImageElement(
         val mediaEntities = LinkedHashSet<String>()
         MediaSourceResolver.imageEntityId(staticImage)?.let { mediaEntities += it }
         MediaSourceResolver.imageEntityId(darkModeImage)?.let { mediaEntities += it }
-        stateImage?.let { map ->
-            val keys = map.keys()
-            while (keys.hasNext()) {
-                MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(map.opt(keys.next())))?.let { mediaEntities += it }
-            }
-        }
+        for (image in raw.stateImages()) MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(image))?.let { mediaEntities += it }
         mediaEntities.remove(entity)
         mediaEntities.remove(imageEntity)
         for (eid in mediaEntities) observe(eid) { updateVisuals() }
@@ -177,16 +169,7 @@ internal class PictureImageElement(
         var imageFallback = stateImage == null
         val source: String? = when {
             cameraImage != null -> null
-            stateImage != null -> {
-                val matched = MediaSourceResolver.extractImageUrl(stateImage.opt(entityState))
-                if (matched != null) {
-                    imageFallback = false
-                    matched
-                } else {
-                    imageFallback = true
-                    resolvedImage
-                }
-            }
+            stateImage != null -> stateImage(stateImage, stateObj, resolvedImage).also { imageFallback = !it.listed }.url
             darkModeImage != null && ctx.theme.dark -> darkModeImage
             stateObj != null && stateObj.domain == "image" -> imageEntityUrl(stateObj.entityId, stateObj)
             else -> resolvedImage
@@ -216,13 +199,7 @@ internal class PictureImageElement(
 
     private fun clearShownImage() {
         shownUrl = null
-        rawBitmap = null
-        renderedSource = null
-        renderedFilterCss = null
-        filteredBitmap?.recycle()
-        filteredBitmap = null
-        imageView.colorFilter = null
-        imageView.setImageDrawable(null)
+        filtered.show(null)
         if (natWidth != 0 || natHeight != 0) {
             natWidth = 0
             natHeight = 0
@@ -244,47 +221,16 @@ internal class PictureImageElement(
             parts.isNotEmpty() -> parts.joinToString("\u0020")
             else -> null
         }
-        val filterChanged = css != appliedFilterCss
-        if (!filterChanged && rawBitmap === renderedSource) return
-        if (filterChanged) {
-            appliedFilterCss = css
-            activeFilterSteps = CssFilter.steps(css)
-            streamHost?.let { host ->
-                val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
-                if (colorFilter != null) {
-                    host.setLayerType(LAYER_TYPE_HARDWARE, Paint().apply { this.colorFilter = colorFilter })
-                } else if (host.layerType != LAYER_TYPE_NONE) {
-                    host.setLayerType(LAYER_TYPE_NONE, null)
-                }
+        if (css == appliedFilterCss) return
+        appliedFilterCss = css
+        filtered.steps = CssFilter.steps(css)
+        streamHost?.let { host ->
+            val colorFilter = CssFilter.matrix(css)?.let { ColorMatrixColorFilter(it) }
+            if (colorFilter != null) {
+                host.setLayerType(LAYER_TYPE_HARDWARE, Paint().apply { this.colorFilter = colorFilter })
+            } else if (host.layerType != LAYER_TYPE_NONE) {
+                host.setLayerType(LAYER_TYPE_NONE, null)
             }
-        }
-        renderBitmap()
-    }
-
-    private fun renderBitmap() {
-        val src = rawBitmap
-        if (src === renderedSource && appliedFilterCss == renderedFilterCss) return
-        renderedSource = src
-        renderedFilterCss = appliedFilterCss
-        if (src == null) {
-            filteredBitmap?.recycle()
-            filteredBitmap = null
-            imageView.colorFilter = null
-            imageView.setImageDrawable(null)
-            return
-        }
-        if (activeFilterSteps.size <= 1) {
-            filteredBitmap?.recycle()
-            filteredBitmap = null
-            imageView.colorFilter = activeFilterSteps.singleOrNull()?.let { ColorMatrixColorFilter(it) }
-            imageView.setImageBitmap(src)
-        } else {
-            val prev = filteredBitmap
-            val out = CssFilter.applySteps(src, activeFilterSteps, reuse = prev)
-            if (prev != null && prev !== out) prev.recycle()
-            filteredBitmap = out
-            imageView.colorFilter = null
-            imageView.setImageBitmap(out)
         }
     }
 
@@ -310,8 +256,7 @@ internal class PictureImageElement(
 
     private fun showBitmap(bmp: Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
-        rawBitmap = bmp
-        renderBitmap()
+        filtered.show(bmp)
         val (natW, natH) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
         takeNaturalSize(natW, natH)
     }

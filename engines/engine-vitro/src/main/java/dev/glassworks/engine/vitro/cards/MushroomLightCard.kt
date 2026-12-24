@@ -30,9 +30,14 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
     private var activeControl: String? = null
     private val slider = mushroomSlider(mushroomLightColor(ctx)) { frac -> commit(frac) }
     private val switchButtons = LinkedHashMap<String, View>()
+    private val lastState: EntityState? get() = eid?.let { ctx.store[it] }
 
     init {
         addCell(row, slider, fill = true)
+        slider.showWhileSliding({ lastState }, { s, at ->
+            // Only the brightness control says where it is.
+            if (activeControl == "brightness_control") s.with("brightness", BRIGHTNESS.toValue(at).roundToInt() * 255 / 100.0) else s
+        }) { setSecondary(mushroomStateLine(config.type, it)) }
         start()
     }
 
@@ -99,7 +104,7 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             if (available.size > 1) available.forEach { c ->
                 val b = mushroomButton(CONTROL_ICONS.getValue(c), c) { activeControl = c; eid?.let { render(ctx.store[it]) } }
                 switchButtons[c] = b
-                row.addView(b, LinearLayout.LayoutParams(ctx.px(42f), ctx.px(42f)).apply { marginStart = ctx.px(12f) })
+                row.addView(b, LinearLayout.LayoutParams(ctx.px(controlHeight), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) })
             }
         }
         switchButtons.forEach { (c, b) -> b.visibility = if (c == activeControl) GONE else VISIBLE }

@@ -52,6 +52,18 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
     TILE_FIXED_INFO_HEIGHT(2026, 8),
 
+    /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
+    LIGHT_GROUP_MEMBER_COLOR(2026, 11),
+
+    /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
+    STATE_BADGE_PICTURE_CORNERS(2026, 11),
+
+    /**
+     * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
+     * name alone where the entity has an area of its own. Before, the friendly name.
+     */
+    DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
     /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
     SECTION_SIDEBAR_BACKGROUND(2026, 11),
 
@@ -69,6 +81,9 @@ enum class HaChange(val year: Int, val month: Int) {
      * and cover row buttons honor the entity's custom tilt endpoints.
      */
     COVER_BUTTONS(2026, 12),
+
+    /** The `cover-tilt-position` tile slider's slat gradient follows `coverTiltOpenness` and flips in RTL; before, a fixed ramp. */
+    COVER_TILT_GRADIENT(2026, 12),
 
     /** `--state-cover-active-color` is blue; before, purple. */
     COVER_ACTIVE_COLOR(2026, 12),
@@ -121,4 +136,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
     CAMERA_MORE_INFO_FILL(2026, 12),
+
+    /** The clock and date cards accept `date_format` presets (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`. */
+    CLOCK_DATE_PRESETS(2026, 12),
 }

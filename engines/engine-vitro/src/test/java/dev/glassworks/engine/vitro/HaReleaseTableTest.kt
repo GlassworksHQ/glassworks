@@ -91,11 +91,14 @@ class HaReleaseTableTest {
         val older = mapOf(
             "TILE_VERTICAL_ZERO_SIDE_PADDING" to "2026.6",
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
+            "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
+            "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
+            "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
         )
-        val expected = older + HaChange.values().filter { it.name !in older }.associate { it.name to "2026.12" }
+        val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
-        assertEquals(23, table.size)
+        assertEquals(28, table.size)
     }
 
     @Test

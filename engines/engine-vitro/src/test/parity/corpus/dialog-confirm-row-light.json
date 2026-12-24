@@ -1,0 +1,34 @@
+{
+ "title": "Confirmation asked by an entities row's own button, every word its own (#3886)",
+ "frames": [],
+ "dark": false,
+ "dialog": "confirm",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "scene.movie",
+    "confirmation": {
+     "title": "Movie night",
+     "text": "Dim the lights and close the blinds?",
+     "dismiss_text": "Not now",
+     "confirm_text": "Start"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "scene.movie": {
+    "state": "unknown",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Movie"
+    }
+   }
+  }
+ }
+}

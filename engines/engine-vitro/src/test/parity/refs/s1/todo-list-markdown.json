@@ -1,0 +1,361 @@
+{
+ "case": "todo-list-markdown",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "64ffa169c4cdfcfefaea2d34466ea16601c3b43c0c5a21ddc040c2759f2da50c",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 518
+ },
+ "docSize": {
+  "width": 960,
+  "height": 550
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 501.86,
+   "type": "hui-todo-list-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Active",
+   "x": 17,
+   "y": 23.61,
+   "w": 39.23,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Order filters",
+   "x": 65,
+   "y": 77.61,
+   "w": 72.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ask for the",
+   "x": 65,
+   "y": 99,
+   "w": 58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "F7",
+   "x": 125.97,
+   "y": 99,
+   "w": 13.47,
+   "h": 14,
+   "size": 12,
+   "weight": 700,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ones:",
+   "x": 142.41,
+   "y": 99,
+   "w": 28.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "spec",
+   "x": 174.3,
+   "y": 99,
+   "w": 25.56,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pack for the lake",
+   "x": 65,
+   "y": 159.19,
+   "w": 103.88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Towels",
+   "x": 105,
+   "y": 192.58,
+   "w": 37.91,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sunscreen",
+   "x": 105,
+   "y": 211.77,
+   "w": 56.11,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Games",
+   "x": 105,
+   "y": 230.95,
+   "w": 36.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Paint the shed",
+   "x": 65,
+   "y": 303.14,
+   "w": 88.95,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Sand it.",
+   "x": 65,
+   "y": 324.53,
+   "w": 40,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Paint it.",
+   "x": 65,
+   "y": 343.72,
+   "w": 40.45,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Let it dry.",
+   "x": 65,
+   "y": 362.91,
+   "w": 48.66,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "In 3 days",
+   "x": 83,
+   "y": 382.09,
+   "w": 47.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Call the plumber",
+   "x": 65,
+   "y": 442.28,
+   "w": 101.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "About the kitchen tap, mornings only",
+   "x": 65,
+   "y": 463.67,
+   "w": 194.56,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "todo.chores": {
+   "s": "4",
+   "a": {
+    "friendly_name": "Chores",
+    "supported_features": 4
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "todo"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "todo": {
+     "_": {
+      "default": "mdi:clipboard-list"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "todo/item/subscribe",
+    "entity_id": "todo.chores"
+   },
+   "events": [
+    {
+     "items": [
+      {
+       "summary": "Order filters",
+       "uid": "item-1",
+       "status": "needs_action",
+       "due": null,
+       "description": "Ask for the **F7** ones: [spec](https://homeassistant.local/filters)"
+      },
+      {
+       "summary": "Pack for the lake",
+       "uid": "item-2",
+       "status": "needs_action",
+       "due": null,
+       "description": "- Towels\n- Sunscreen\n- *Games*"
+      },
+      {
+       "summary": "Paint the shed",
+       "uid": "item-3",
+       "status": "needs_action",
+       "due": "2026-11-15",
+       "description": "Sand it.\n\nPaint it.\n\nLet it dry.\n\nPaint again."
+      },
+      {
+       "summary": "Call the plumber",
+       "uid": "item-4",
+       "status": "needs_action",
+       "due": null,
+       "description": "About the kitchen tap, mornings only"
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

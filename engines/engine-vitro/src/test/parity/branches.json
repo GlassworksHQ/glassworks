@@ -3858,6 +3858,26 @@
       }
      ]
     },
+    "cover_background": {
+     "kind": "any",
+     "reads": [
+      "src/cards/media-player/changes.js:24"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/cards/media-player/changes.js:24 truthiness"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player/changes.js:24 truthiness"
+       ]
+      }
+     ]
+    },
     "cover_slider_type": {
      "kind": "any",
      "reads": [
@@ -4684,6 +4704,74 @@
         "src/tools/preview-badge.js:93 read(.startsWith)",
         "src/tools/render-template.js:76 read",
         "src/tools/style-processor.js:780 read"
+       ]
+      }
+     ]
+    },
+    "hide": {
+     "kind": "any",
+     "reads": [
+      "src/cards/media-player/changes.js:610",
+      "src/cards/media-player/changes.js:612",
+      "src/cards/media-player/changes.js:613",
+      "src/cards/media-player/changes.js:615",
+      "src/cards/media-player/changes.js:617",
+      "src/cards/media-player/changes.js:622",
+      "src/cards/media-player/changes.js:625"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/cards/media-player/changes.js:610 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:612 truthiness(.previous_button)",
+        "src/cards/media-player/changes.js:613 truthiness(.next_button)",
+        "src/cards/media-player/changes.js:615 truthiness(.volume_button)",
+        "src/cards/media-player/changes.js:617 truthiness(.play_pause_button)",
+        "src/cards/media-player/changes.js:622 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:625 truthiness(.power_button)"
+       ]
+      },
+      {
+       "value": {
+        "next_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:613 truthiness(.next_button)"
+       ]
+      },
+      {
+       "value": {
+        "play_pause_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:617 truthiness(.play_pause_button)"
+       ]
+      },
+      {
+       "value": {
+        "power_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:610 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:622 truthiness(.power_button)",
+        "src/cards/media-player/changes.js:625 truthiness(.power_button)"
+       ]
+      },
+      {
+       "value": {
+        "previous_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:612 truthiness(.previous_button)"
+       ]
+      },
+      {
+       "value": {
+        "volume_button": "$set"
+       },
+       "from": [
+        "src/cards/media-player/changes.js:615 truthiness(.volume_button)"
        ]
       }
      ]
@@ -6979,9 +7067,6 @@
     "compact_mode": [
      "src/cards/sub-buttons/create.js:39"
     ],
-    "cover_background": [
-     "src/cards/media-player/changes.js:24"
-    ],
     "days": [
      "src/cards/calendar/changes.js:51",
      "src/cards/calendar/subscriptions.js:40"
@@ -7018,15 +7103,6 @@
     ],
     "forEach": [
      "src/cards/pop-up/cards/preload.js:24"
-    ],
-    "hide": [
-     "src/cards/media-player/changes.js:610",
-     "src/cards/media-player/changes.js:612",
-     "src/cards/media-player/changes.js:613",
-     "src/cards/media-player/changes.js:615",
-     "src/cards/media-player/changes.js:617",
-     "src/cards/media-player/changes.js:622",
-     "src/cards/media-player/changes.js:625"
     ],
     "hide_button_labels": [
      "src/cards/sub-buttons/create.js:35"
@@ -17747,14 +17823,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:128 => config",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:334 {config}"
@@ -18135,16 +18210,78 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-gas-graph-card.ts:148 => config"
+   ]
+  },
+  "card:energy-grid-balance": {
+   "source": "frontend",
+   "type": "EnergyGridBalanceCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:69",
+      "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:70"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:69 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:70 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:69 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:70 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:69 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:70 read"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:122"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:122 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:122 default"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-grid-balance-card.ts:57 => config"
    ]
   },
   "card:energy-grid-neutrality-gauge": {
@@ -18193,6 +18330,241 @@
    },
    "escapes": [
     "src/panels/lovelace/cards/energy/hui-energy-grid-neutrality-gauge-card.ts:58 => config"
+   ]
+  },
+  "card:energy-sankey": {
+   "source": "frontend",
+   "type": "EnergySankeyCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:144",
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:145"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:144 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:145 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:144 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:145 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:144 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:145 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:324"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:324 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:109 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:324 default",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:109 editor-option"
+       ]
+      }
+     ]
+    },
+    "group_by_area": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:401"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:401 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:401 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:99 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:401 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:99 editor-option"
+       ]
+      }
+     ]
+    },
+    "group_by_floor": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:400"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:400 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:400 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:94 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:400 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:94 editor-option"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:411",
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:412"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:411 compare",
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:412 compare"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergySankeyCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "EnergySankeyCardConfig.layout: type",
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:412 compare"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "EnergySankeyCardConfig.layout: type",
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:411 compare"
+       ]
+      }
+     ]
+    },
+    "max_devices": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:380"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:380 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:380 default"
+       ]
+      }
+     ]
+    },
+    "show_values": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:429"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:429 compare"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:104 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:429 compare",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sankey-card-editor.ts:104 editor-option"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:416"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:416 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:416 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:416 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-sankey-card.ts:136 => config"
    ]
   },
   "card:energy-self-sufficiency-gauge": {
@@ -18387,16 +18759,205 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-solar-graph-card.ts:121 => config"
+   ]
+  },
+  "card:energy-sources-table": {
+   "source": "frontend",
+   "type": "EnergySourcesTableCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:170",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:171"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:170 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:171 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:170 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:171 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:170 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:171 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:554"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:554 default"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/editor/config-elements/hui-energy-sources-table-card-editor.ts:103 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:554 default",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sources-table-card-editor.ts:103 editor-option"
+       ]
+      }
+     ]
+    },
+    "show_only_totals": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:551",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:553",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:642",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:674",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:790",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:877",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:904",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:960",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:1036"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:551 read",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:553 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:642 default",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:674 default",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:790 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:877 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:904 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:960 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:1036 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:553 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:790 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:877 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:904 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:960 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:1036 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sources-table-card-editor.ts:98 editor-option"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:551 read",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:553 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:642 default",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:674 default",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:790 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:877 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:904 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:960 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:1036 truthiness",
+        "src/panels/lovelace/editor/config-elements/hui-energy-sources-table-card-editor.ts:98 editor-option"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:685",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:686"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:685 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:686 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:685 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:686 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:685 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:686 read"
+       ]
+      }
+     ]
+    },
+    "types": {
+     "kind": "array",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:397",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:398",
+      "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:401"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:397 read",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:398 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:401 read(.includes)"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:397 read",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:398 truthiness",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:401 read(.includes)"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:397 read",
+        "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:401 read(.includes)"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-energy-sources-table-card.ts:158 => config"
    ]
   },
   "card:energy-usage-graph": {
@@ -18535,14 +19096,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-usage-graph-card.ts:162 => config"
    ]
@@ -18646,14 +19206,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-water-graph-card.ts:128 => config"
    ]
@@ -19724,6 +20283,438 @@
      ]
     }
    }
+  },
+  "card:gas-flow-sankey": {
+   "source": "frontend",
+   "type": "EnergyCardSankeyConfig",
+   "files": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137",
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:250"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:250 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:250 default"
+       ]
+      }
+     ]
+    },
+    "group_by_area": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348 truthiness"
+       ]
+      }
+     ]
+    },
+    "group_by_floor": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347 truthiness"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358 compare"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358 compare"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358 compare"
+       ]
+      }
+     ]
+    },
+    "max_devices": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:327"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:327 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:327 default"
+       ]
+      }
+     ]
+    },
+    "show_values": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:375"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:375 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:375 compare"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:129 => config"
+   ]
+  },
+  "card:gas-sankey": {
+   "source": "frontend",
+   "type": "EnergyCardSankeyConfig",
+   "files": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116",
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:206"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:206 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:206 default"
+       ]
+      }
+     ]
+    },
+    "group_by_area": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303 truthiness"
+       ]
+      }
+     ]
+    },
+    "group_by_floor": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302 truthiness"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:313",
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:314"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:313 compare",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:314 compare"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:314 compare"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:313 compare"
+       ]
+      }
+     ]
+    },
+    "max_devices": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:282"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:282 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:282 default"
+       ]
+      }
+     ]
+    },
+    "show_values": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:331"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:331 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:331 compare"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:108 => config"
+   ]
   },
   "card:gauge": {
    "source": "frontend",
@@ -24013,6 +25004,223 @@
     }
    }
   },
+  "card:power-sankey": {
+   "source": "frontend",
+   "type": "PowerSankeyCardConfig",
+   "files": [
+    "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:206",
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:207"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:206 truthiness",
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:207 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:206 truthiness",
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:207 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:206 truthiness",
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:207 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:375"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:375 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:375 default"
+       ]
+      }
+     ]
+    },
+    "group_by_area": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:444"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:444 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:444 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:444 truthiness"
+       ]
+      }
+     ]
+    },
+    "group_by_floor": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:443"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:443 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:443 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:443 truthiness"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:454",
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:455"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:454 compare",
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:455 compare"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "PowerSankeyCardConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "PowerSankeyCardConfig.layout: type",
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:455 compare"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "PowerSankeyCardConfig.layout: type",
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:454 compare"
+       ]
+      }
+     ]
+    },
+    "max_devices": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:423"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:423 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:423 default"
+       ]
+      }
+     ]
+    },
+    "show_values": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:472"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:472 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:472 compare"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:459"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:459 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:459 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:459 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/energy/hui-power-sankey-card.ts:198 => config"
+   ]
+  },
   "card:power-sources-graph": {
    "source": "frontend",
    "type": "PowerSourcesGraphCardConfig",
@@ -24152,14 +25360,13 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
-     "src/common/datetime/format_date.ts:159",
-     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
+    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-power-sources-graph-card.ts:106 => config"
    ]
@@ -27184,6 +28391,438 @@
     }
    }
   },
+  "card:water-flow-sankey": {
+   "source": "frontend",
+   "type": "EnergyCardSankeyConfig",
+   "files": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137",
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:137 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:138 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:250"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:250 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:250 default"
+       ]
+      }
+     ]
+    },
+    "group_by_area": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:348 truthiness"
+       ]
+      }
+     ]
+    },
+    "group_by_floor": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:347 truthiness"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358 compare"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358 compare"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:358 compare"
+       ]
+      }
+     ]
+    },
+    "max_devices": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:327"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:327 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:327 default"
+       ]
+      }
+     ]
+    },
+    "show_values": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:375"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:375 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:375 compare"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:362 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-flow-sankey-card.ts:129 => config"
+   ]
+  },
+  "card:water-sankey": {
+   "source": "frontend",
+   "type": "EnergyCardSankeyConfig",
+   "files": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts"
+   ],
+   "availability": [],
+   "fields": {
+    "collection_key": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116",
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:116 truthiness",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:117 read"
+       ]
+      }
+     ]
+    },
+    "combine_sources": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:206"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:206 default"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:206 default"
+       ]
+      }
+     ]
+    },
+    "group_by_area": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:303 truthiness"
+       ]
+      }
+     ]
+    },
+    "group_by_floor": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302 truthiness"
+       ]
+      },
+      {
+       "value": false,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302 truthiness"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:302 truthiness"
+       ]
+      }
+     ]
+    },
+    "layout": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:313",
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:314"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:313 compare",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:314 compare"
+       ]
+      },
+      {
+       "value": "auto",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type"
+       ]
+      },
+      {
+       "value": "horizontal",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:314 compare"
+       ]
+      },
+      {
+       "value": "vertical",
+       "from": [
+        "EnergyCardSankeyConfig.layout: type",
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:313 compare"
+       ]
+      }
+     ]
+    },
+    "max_devices": {
+     "kind": "number",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:282"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:282 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:282 default"
+       ]
+      }
+     ]
+    },
+    "show_values": {
+     "kind": "boolean",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:331"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:331 compare"
+       ]
+      },
+      {
+       "value": true,
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:331 compare"
+       ]
+      }
+     ]
+    },
+    "title": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318"
+     ],
+     "arms": [
+      {
+       "value": "",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318 read"
+       ]
+      },
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:318 read"
+       ]
+      }
+     ]
+    }
+   },
+   "escapes": [
+    "src/panels/lovelace/cards/water-gas/hui-water-gas-sankey-card.ts:108 => config"
+   ]
+  },
   "card:weather-forecast": {
    "source": "frontend",
    "type": "WeatherForecastCardConfig",
@@ -29183,6 +30822,155 @@
    ],
    "fields": {}
   },
+  "feature:cover-position-favorite": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-position-favorite-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {}
+  },
+  "feature:cover-tilt": {
+   "source": "frontend",
+   "type": "CoverTiltCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:125 disabled",
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:138 disabled",
+    "src/panels/lovelace/card-features/hui-cover-tilt-card-feature.ts:151 disabled"
+   ],
+   "fields": {}
+  },
+  "feature:cover-tilt-favorite": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-favorite-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {}
+  },
+  "feature:cover-tilt-position": {
+   "source": "frontend",
+   "type": "CoverTiltPositionCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts:179 disabled",
+    "src/panels/lovelace/card-features/hui-cover-tilt-position-card-feature.ts:179 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:fan-direction": {
+   "source": "frontend",
+   "type": "TConfig",
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-fan-direction-card-feature.ts",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+   ],
+   "fields": {
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:fan-oscillate": {
+   "source": "frontend",
+   "type": "FanOscillateCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-fan-oscillate-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-fan-oscillate-card-feature.ts:145 disabled",
+    "src/panels/lovelace/card-features/hui-fan-oscillate-card-feature.ts:145 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:fan-preset-modes": {
+   "source": "frontend",
+   "type": "TConfig",
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-fan-preset-modes-card-feature.ts",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+   ],
+   "fields": {
+    "preset_modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-fan-preset-modes-card-feature.ts:47"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-fan-preset-modes-card-feature.ts:47 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-fan-preset-modes-card-feature.ts:47 read"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:fan-speed": {
    "source": "frontend",
    "type": "FanSpeedCardFeatureConfig",
@@ -29235,6 +31023,75 @@
      ]
     }
    }
+  },
+  "feature:humidifier-modes": {
+   "source": "frontend",
+   "type": "TConfig",
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-humidifier-modes-card-feature.ts",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+   ],
+   "fields": {
+    "modes": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-humidifier-modes-card-feature.ts:48"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-humidifier-modes-card-feature.ts:48 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-humidifier-modes-card-feature.ts:48 read"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "feature:humidifier-toggle": {
+   "source": "frontend",
+   "type": "HumidifierToggleCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-humidifier-toggle-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-humidifier-toggle-card-feature.ts:154 disabled",
+    "src/panels/lovelace/card-features/hui-humidifier-toggle-card-feature.ts:154 UNAVAILABLE"
+   ],
+   "fields": {}
   },
   "feature:light-brightness": {
    "source": "frontend",
@@ -29506,6 +31363,48 @@
     }
    }
   },
+  "feature:target-humidity": {
+   "source": "frontend",
+   "type": "TargetHumidityCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:175 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:194 disabled",
+    "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:194 UNAVAILABLE"
+   ],
+   "fields": {
+    "style": {
+     "kind": "string",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:168"
+     ],
+     "arms": [
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:168 compare"
+       ]
+      },
+      {
+       "value": "buttons",
+       "from": [
+        "src/panels/lovelace/card-features/hui-target-humidity-card-feature.ts:168 compare",
+        "TargetHumidityCardFeatureConfig.style: type"
+       ]
+      },
+      {
+       "value": "slider",
+       "from": [
+        "TargetHumidityCardFeatureConfig.style: type"
+       ]
+      }
+     ]
+    }
+   }
+  },
   "feature:target-temperature": {
    "source": "frontend",
    "type": "TargetTemperatureCardFeatureConfig",
@@ -29608,6 +31507,42 @@
      ]
     }
    }
+  },
+  "feature:valve-open-close": {
+   "source": "frontend",
+   "type": "ValveOpenCloseCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:165 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:184 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:197 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:221 disabled",
+    "src/panels/lovelace/card-features/hui-valve-open-close-card-feature.ts:221 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:valve-position": {
+   "source": "frontend",
+   "type": "ValvePositionCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-valve-position-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-valve-position-card-feature.ts:151 disabled",
+    "src/panels/lovelace/card-features/hui-valve-position-card-feature.ts:151 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
+  "feature:valve-position-favorite": {
+   "source": "frontend",
+   "type": null,
+   "files": [
+    "src/panels/lovelace/card-features/hui-valve-position-favorite-card-feature.ts"
+   ],
+   "availability": [],
+   "fields": {}
   },
   "row:(entity)": {
    "source": "frontend",

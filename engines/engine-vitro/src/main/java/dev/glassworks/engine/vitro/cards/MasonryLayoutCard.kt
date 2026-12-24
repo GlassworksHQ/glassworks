@@ -33,7 +33,8 @@ internal class MasonryLayoutCard(
     build: CardBuilder,
     private val screenDp: Int = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt(),
 ) : FrameLayout(ctx.context), SpillsPastEdges {
-    private val cards = config.childCards.map { it to build(it) }
+    // hui-masonry-view puts them straight in its columns, with no hui-card of its own, in every release Vitro supports.
+    private val cards = config.childCards.filter { it.type != "custom:layout-break" }.map { it to build(it) }
 
     /** `#columns { margin: 0 4px }` under the view's 4 px; a column is at most 500 px wide, 600 on a screen under 600. */
     private val row = MasonryColumnsLayout(ctx.context, ctx.px(if (screenDp < 600) 600f else 500f)).apply {
@@ -60,7 +61,7 @@ internal class MasonryLayoutCard(
 
     private fun place(open: Boolean) {
         placedOpen = open
-        val (columnOf, count) = HaMasonry.place(cards.map { it.first }, screenDp, { it.entity?.let(ctx.store::get) }, open) { shownNow(ctx, it) }
+        val (columnOf, count) = HaMasonry.place(cards.map { it.first }, screenDp, CardStates(ctx.store), open) { shownNow(ctx, it) }
         // `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, collapsing from card to card. The sides stay on a narrow
         // screen: the media query that drops them loses to the more specific `.column > *:not([hidden])`.
         val m = MushroomTitleCardView.paddingDp(ctx.theme.vars["masonry-view-card-margin"]) ?: floatArrayOf(4f, 4f, 8f, 4f)

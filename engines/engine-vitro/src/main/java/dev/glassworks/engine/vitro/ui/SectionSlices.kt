@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.view.View
+import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -88,7 +89,7 @@ internal fun VitroView.sectionSlices(
     // Only for the cards with `rows: auto` (a placeholder's height, the plan's row), once.
     val autoHeights = sections.map { s -> IntArray(s.cards.size) { -1 } }
     fun autoHeight(i: Int, k: Int): Int = autoHeights[i][k].takeIf { it >= 0 }
-        ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, ::peekState) * 50.0).toFloat()).also { autoHeights[i][k] = it }
+        ?: px((HaCardSize.of(sections[i].cards[k], { shownNow(it, ctx) }, CardStates(store)) * 50.0).toFloat()).also { autoHeights[i][k] = it }
 
     // Each shown section's grid as planned: its rows' tops, its height, and each card's first and last row.
     class Planned(val rowTops: IntArray, val height: Int, val firstRow: IntArray, val lastRow: IntArray)

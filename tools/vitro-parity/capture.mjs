@@ -49,7 +49,8 @@ import { buttonCardTemplates, caseTheme, viewThemeOf, withMjpegToken, withoutMjp
 import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
-import { buildDisplay, capturedAreaIds } from './lib/display.mjs';
+import { buildDisplay, capturedAreaIds, targetEntities, targetNames } from './lib/display.mjs';
+import { cardTap, tapPoint } from './lib/cardtap.mjs';
 import { typePickerSearch } from './lib/pickersearch.mjs';
 import { wsRecorder, snapshotCalls, pendingOneShots, pendingFirstEvents, restHistoryRequest, keepCall, energyEntities } from './lib/wsdata.mjs';
 import { HARNESS, HARNESS_META, MARKER_KEY, MARKER_VALUE, cardElement, navigateFromWarmup, notOurs, warmup } from './lib/harness.mjs';
@@ -857,6 +858,8 @@ async function fullShot(page, opts) {
 }
 
 /** The window each grown page had ([growTo]), to put back. */
+/** The pages whose pointer is on a tapped card ([restoreWindow]). */
+const tapped = new Set();
 const grownPages = new WeakMap();
 
 /** Grows [page]'s window to [height] CSS px (`grow` capture mode), remembering the panel's own. */
@@ -887,6 +890,8 @@ async function setTouch(page, on) {
  * size, and touch emulation back on after a pinned page's full-page shot turned it off.
  */
 async function restoreWindow(page) {
+  // Off the card a `card_tap` clicked: the page is the next case's too, and its card would stand under the pointer.
+  if (tapped.delete(page)) await page.mouse.move(0, 0);
   const vp = grownPages.get(page);
   if (vp) {
     grownPages.delete(page);
@@ -1212,7 +1217,7 @@ async function capture() {
       }
     }
   };
-  const displayFor = async (ids, shown, areaIds) => {
+  const displayFor = async (ids, shown, areaIds, targets) => {
     const first = buildDisplay(ids, registry, devices, () => undefined, () => undefined);
     const { domains, platforms } = first.requested;
     await fetchDisplay('frontend/get_icons', 'entity_component', domains);
@@ -1222,7 +1227,7 @@ async function capture() {
     const deviceClasses = Object.fromEntries(Object.entries(shown).map(([id, st]) => [id, st.a?.device_class]).filter(([, dc]) => dc));
     return buildDisplay(ids, registry, devices,
       (category, n) => displayCache.get(`frontend/get_icons|${category}|${n}|`),
-      (category, n) => displayCache.get(`frontend/get_translations|${category}|${n}|${language}`), deviceClasses, areas, areaIds, floors);
+      (category, n) => displayCache.get(`frontend/get_translations|${category}|${n}|${language}`), deviceClasses, areas, areaIds, floors, targets);
   };
   if (!cardModUrl) log('card-mod is not a Lovelace resource: card_mod styles will not apply in HA');
   const cases = loadCases();
@@ -1351,6 +1356,8 @@ async function capture() {
             const collections = `(() => { const k = document.querySelector('home-assistant')?.hass?.connection; return k ? Object.keys(k).filter((x) => x.startsWith('_energy_')).map((x) => k[x]) : []; })()`;
             await page.waitForFunction(`${collections}.length && ${collections}.every((x) => x.state)`, null, { timeout: 15000 });
             await page.evaluate(`${collections}.forEach((x) => { x.setCompare(${JSON.stringify(c.energy_compare)}); x.refresh(); })`);
+            // It stays on in the page's collection, which another case's card would find: the next case gets a page of its own.
+            loaded = false;
           }
           if (resources.length) {
             // As HA's loadLovelaceResources does for `type: css`: a <link rel=stylesheet> in <head>, per resource.
@@ -1444,6 +1451,14 @@ async function capture() {
               await growTo(page, page.viewportSize().height + Math.ceil(info.slots[0].scrollExcess));
               ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
             }
+            const tap = cardTap(c);
+            if (tap && info.slots.length) {
+              // A mouse's click, which leaves the pointer on the card: what a finger's tap does in GeckoView, and doesn't here.
+              const at = tapPoint(info.slots[0], tap);
+              tapped.add(page);
+              await page.mouse.click(at.x, at.y);
+              ({ info, stable } = await settle(page, c.card ? cardElement(c.card) : null, 15000, false, errorCardOk(c), false, c.panel));
+            }
             if (c.panel && c.panel_action) {
               await panelAction(page, c.panel_action, c.panel_search);
               ({ info, stable } = await settle(page, panelElement(c), 15000, false, errorCardOk(c), false, c.panel));
@@ -1490,6 +1505,8 @@ async function capture() {
             for (const id of Object.keys(c.expect || {})) ids.add(id);
             // An energy card's entities are named by the home's energy preferences, not by its config.
             for (const id of energyEntities(graphs.calls)) if (states[id]) ids.add(id);
+            // A logbook card's target can stand for entities it doesn't name.
+            for (const id of targetEntities(config, graphs.calls)) if (states[id]) ids.add(id);
             drawnStates = snapshotStates(states, ids, allStates);
             // The history and statistics the graphs drew, as of the screenshot (an answer after it would be data HA
             // never showed: the same check as the states).
@@ -1524,7 +1541,7 @@ async function capture() {
             // registry, which a state removed from `hass.states` doesn't touch, and cards read it without a state (the
             // statistic card's display precision, getNumberFormatOptions(undefined, hass.entities[id])).
             display = await displayFor(statesBefore ? new Set([...ids, ...Object.keys(statesBefore)]) : ids, drawnStates,
-              [...capturedAreaIds(config, areas), ...(Array.isArray(c.more_info_clean_areas) ? mappedAreaIds(c) : [])]);
+              [...capturedAreaIds(config, areas), ...(Array.isArray(c.more_info_clean_areas) ? mappedAreaIds(c) : [])], targetNames(config, drawnGraphs));
             // One instant for the PNG, its states and its images: anything that moved meanwhile starts it over.
             const sameStates = JSON.stringify(snapshotStates(states, ids, allStates)) === JSON.stringify(drawnStates);
             const sameImages = JSON.stringify(await page.evaluate(DRAWN_IMAGES_JS, slots)) === JSON.stringify(drawn);

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.util.Log
+import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -72,8 +73,11 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
      */
     private val gaveUpViews = java.util.concurrent.ConcurrentHashMap<String, WebFallback.Decision>()
 
-    /** What [view]'s config says with the dashboard's island scripts: its island pages, and its Bubble reason. */
-    class ScriptVerdict(val scripts: IslandScripts, val islands: Int, val bubble: String?)
+    /**
+     * What [view]'s config says with the dashboard's island scripts: its island pages, its Bubble reason, and the Bubble
+     * cards its theme has a say in.
+     */
+    class ScriptVerdict(val scripts: IslandScripts, val islands: Int, val bubble: String?, val bubbles: ThemedBubbles)
 
     /**
      * [ScriptVerdict]s by view config (its identity; a new dashboard's configs are new objects, and
@@ -110,7 +114,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         VitroThreads.assertMain("IslandCoordinator.scriptVerdict")
         val scripts = IslandScripts.of(resources)
         scriptVerdicts[view]?.let { if (it.scripts == scripts) return it }
-        return ScriptVerdict(scripts, IslandBudget.islandCount(view, scripts), BubbleFallback.reason(view, scripts))
+        return ScriptVerdict(scripts, IslandBudget.islandCount(view, scripts), BubbleFallback.reason(view, scripts), ThemedBubbles.of(view, scripts))
             .also { scriptVerdicts[view] = it }
     }
 
@@ -327,10 +331,11 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         fun holds(c: ViewConfig) = c.cards.any { root -> v.holdsCard(root, card.raw.toString()) }
         val masonry = cfg?.views?.withIndex()?.filter { (i, c) -> v.viewCache[i] != null && v.isMasonry(c) && holds(c) }.orEmpty()
         // A read-only look at the states: this probe isn't a build, and mustn't note guesses for one in progress.
-        val before = masonry.associate { (i, c) -> i to HaMasonry.place(c.cards, width, v::peekState, v.sidebar.docked).let { (p, n) -> p.toList() to n } }
+        val states = CardStates(v.store)
+        val before = masonry.associate { (i, c) -> i to HaMasonry.place(c.cards, width, states, v.sidebar.docked).let { (p, n) -> p.toList() to n } }
         if (!IslandCardSizes.record(card.raw, size)) return
         for ((i, c) in masonry) {
-            val after = HaMasonry.place(c.cards, width, v::peekState, v.sidebar.docked).let { (p, n) -> p.toList() to n }
+            val after = HaMasonry.place(c.cards, width, states, v.sidebar.docked).let { (p, n) -> p.toList() to n }
             if (after == before[i]) continue
             Log.i(TAG, "View '${i + 1}': ${logCardType(card.type)} weighs $size (its getCardSize): its masonry columns are placed again")
             if (i == v.currentViewIndex && v.webViewIndex == null) v.renderView(i, forceRebuild = true, pushHistory = false) else v.viewCache.staleViews += i

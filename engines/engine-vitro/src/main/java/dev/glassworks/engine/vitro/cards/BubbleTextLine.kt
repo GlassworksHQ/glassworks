@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -30,7 +32,7 @@ import kotlin.math.roundToInt
 
 /**
  * One of Bubble's text lines (`.bubble-name`, `.bubble-state`) on its 18 px line. A text wider than its box scrolls as
- * Bubble's marquee (`text-scrolling.js`): the text, a 30% " | " (8 px before, 6 px after), the text again and another
+ * Bubble's marquee (`text-scrolling.js`): the text, a 30% "|" (8 px before, 6 px after), the text again and another
  * separator, moving left by half its width every `width / 16` seconds, faded over 8 px at both edges. With
  * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead (`text-scrolling.js`'s
  * `applyNonScrollingLayout`: `white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; text-overflow:
@@ -40,13 +42,28 @@ import kotlin.math.roundToInt
  */
 internal class BubbleTextLine(
     private val ctx: VitroCardContext,
-    size: Float,
-    private val weight: Int,
+    private val look: BubbleLook.TextLook,
     private val scrolling: Boolean,
     /** Its line's height, CSS px. */
     private val lineHeight: Float = 18f,
+    /** A text larger than its line shows past it ([spill]): a card's name and state, whose size its `styles` set. */
+    spills: Boolean = true,
 ) : GeckoWrapText(ctx.context), HoldsStill, ExactTextClip {
-    private var cssSize = size
+    /** A line a card's `styles` don't reach. */
+    constructor(ctx: VitroCardContext, size: Float, weight: Int, scrolling: Boolean, lineHeight: Float = 18f) :
+        this(ctx, BubbleLook.TextLook(size, weight, 1f, ctx.theme.primaryTextColor, 0f, null), scrolling, lineHeight, spills = false)
+
+    private val cssSize = look.size
+
+    /** What the line says, before its `text-transform`. */
+    var line: String = ""
+        private set
+
+    /**
+     * A text larger than its line is drawn past it, up to the edge of the name's column: this many px of room over and
+     * under the line, which its margins in the column take back.
+     */
+    val spill: Int = if (!spills) 0 else ceil(max(0f, cssSize * TALLEST - lineHeight) / 2f * ctx.dp * ctx.theme.fontScale).toInt()
     private val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var startedAt = -1L
@@ -55,10 +72,16 @@ internal class BubbleTextLine(
     private var held = false
 
     init {
-        setTextColor(ctx.theme.primaryTextColor)
         includeFontPadding = false
         gravity = Gravity.CENTER_VERTICAL
-        setSize(size)
+        val scaled = ctx.scaledSp(cssSize)
+        textSize = scaled
+        cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
+        if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)
+        setTextColor(look.color)
+        alpha = look.opacity
+        if (spill > 0) setPadding(0, spill, 0, spill)
+        visibility = GONE // until it says something
         if (scrolling) {
             maxLines = 1
             setHorizontallyScrolling(true)
@@ -73,20 +96,14 @@ internal class BubbleTextLine(
     var shown: Boolean = true
         set(v) { field = v; updateVisibility() }
 
-    fun setSize(size: Float) {
-        cssSize = size
-        val scaled = ctx.scaledSp(size)
-        textSize = scaled
-        cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
-        wholeText.toString().let { if (it.isNotEmpty()) geckoLineBox(ctx, this, cssSize, lineHeight / cssSize) }
-    }
-
-    fun setLine(value: String) {
+    fun setLine(text: String) {
+        line = text
+        val value = look.show(text, ::pageLocale)
         if (wholeText.toString() == value) return
         val lines = lineCount
         // Each line of text on a line box of its own, and set with it at once: without, it's another height for a moment,
         // and every second of a timer lays the page out. An empty line has no box at all (a flex item with no content).
-        if (value.isEmpty()) { text = value; startedAt = -1L } else geckoLineBox(ctx, this, cssSize, lineHeight / cssSize, value)
+        if (value.isEmpty()) { this.text = value; startedAt = -1L } else geckoLineBox(ctx, this, cssSize, lineHeight / cssSize, value)
         updateVisibility()
         // Its lines are broken as it's measured: one that stays on a single line has none to break.
         if (!scrolling && (lines > 1 || breaks())) requestLayout()
@@ -100,9 +117,17 @@ internal class BubbleTextLine(
     }
 
     /** Its text's width on one line as GeckoView measures it, px (its `max-content` width). */
-    fun naturalWidth(): Float {
+    fun naturalWidth(): Float = geckoWidth(wholeText.toString())
+
+    private fun geckoWidth(text: String): Float {
         val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
-        return GeckoTextCut.cachedAdvances(wholeText.toString(), paint, au).sum() / au.toFloat()
+        return GeckoTextCut.cachedAdvances(text, paint, au).sum() / au.toFloat()
+    }
+
+    /** The same of what it holds where it doesn't fit: twice the text and its separator as it scrolls, in the scroll port's frame ([portShift]). */
+    fun overflowWidth(): Float {
+        measureTexts()
+        return if (scrolling) 2 * (contentPx + sepPx + 14f * ctx.dp - portShift) else contentPx
     }
 
     /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
@@ -110,7 +135,7 @@ internal class BubbleTextLine(
 
     /** Keeps a time that ages, or a running timer, current each second while shown. [relative] is null for a line that stands still. */
     fun tickWith(ctx: VitroCardContext, s: EntityState?, relative: (EntityState, Long) -> String?) = dev.glassworks.engine.vitro.ui.TimestampText.show(
-        this, { wholeText }, { setLine(it.toString()) }, s, wholeText.toString(), ctx.now, { ctx.store[it] }, ctx.main, relative,
+        this, { line }, { setLine(it.toString()) }, s, line, ctx.now, { ctx.store[it] }, ctx.main, relative,
     )
 
     /** The text's width (and [SEP]'s, in [sepPx]), measured again only as the text, size or face change, not each frame. */
@@ -119,7 +144,7 @@ internal class BubbleTextLine(
         val p = paint
         if (t !== widthOf || p.textSize != widthSize || p.typeface !== widthFace) {
             widthPx = p.measureText(t?.toString().orEmpty())
-            sepPx = p.measureText(SEP)
+            sepPx = geckoWidth(SEP)
             contentPx = naturalWidth()
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
         }
@@ -230,7 +255,7 @@ internal class BubbleTextLine(
         // `overflow: hidden` clips its left at the view's.
         val port = portShift
         val clipped = canvas.save()
-        canvas.clipRect(0f, 0f, w - port, h)
+        canvas.clipRect(0f, spill.toFloat(), w - port, h - spill)
         val save = canvas.saveLayer(0f, 0f, w, h, null)
         // The line's own, where it stands when it doesn't scroll.
         val baseline = getBaseline().toFloat()
@@ -300,8 +325,11 @@ internal class BubbleTextLine(
     }
 }
 
-/** The marquee's separator between the text and its copy. */
-private const val SEP = " | "
+/** The most of its font size a letter takes from top to bottom, Roboto's ascent and descent. */
+private const val TALLEST = 1.18f
+
+/** The marquee's separator between the text and its copy: `" | "` in an inline block (`.scrolling-container span`), whose spaces take no room. */
+private const val SEP = "|"
 
 /**
  * [lineBox] with GeckoView's split of the line ([CssLineBoxSpan.geckoAbove]): Bubble's 13 px name on its 18 px line
@@ -324,6 +352,12 @@ internal fun geckoLineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, l
  * 10 (GeckoView: 10.5, drawn from 11) and its 36 px glyph a px up and left (13 into the circle, where GeckoView's
  * 10.5 + 13.5 is 24, and 12 + 13.5 is 25.5, drawn at 26).
  */
+/** The lines beside the icon, in the middle: as tall as they are on a lower card too, which then cuts them at both ends. */
+internal class BubbleLines(context: android.content.Context) : LinearLayout(context) {
+    init { orientation = VERTICAL; gravity = Gravity.CENTER_VERTICAL }
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+}
+
 internal class BubbleRow(context: android.content.Context) : LinearLayout(context) {
     var iconBox: View? = null
     var glyph: View? = null

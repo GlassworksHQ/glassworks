@@ -37,6 +37,7 @@ method HaDashboardClient$Listener.onThemes(dev.glassworks.engine.vitro.theme.The
 method HaDashboardClient$Listener.onUserTheme(dev.glassworks.engine.vitro.theme.ProfileTheme): void
 method HaDashboardClient.accessKnown(): boolean
 method HaDashboardClient.callService(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super java.lang.Boolean, kotlin.Unit>): void
+method HaDashboardClient.callServiceWithError(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function2<? super dev.glassworks.engine.vitro.data.ServiceCallOutcome, ? super org.json.JSONObject, kotlin.Unit>): void
 method HaDashboardClient.callServiceWithOutcome(java.lang.String, java.lang.String, org.json.JSONObject, org.json.JSONObject, kotlin.jvm.functions.Function1<? super dev.glassworks.engine.vitro.data.ServiceCallOutcome, kotlin.Unit>): void
 method HaDashboardClient.callWs(org.json.JSONObject, kotlin.jvm.functions.Function3<? super java.lang.Boolean, java.lang.Object, ? super org.json.JSONObject, kotlin.Unit>): void
 method HaDashboardClient.claimDashboard(java.lang.String): void
@@ -46,13 +47,16 @@ method HaDashboardClient.fetchDashboard(java.lang.String): void
 method HaDashboardClient.fetchHistory(java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.util.Map<java.lang.String, ? extends java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>>, kotlin.Unit>): void
 method HaDashboardClient.fetchHistoryUntil(java.util.List<java.lang.String>, int, long, kotlin.jvm.functions.Function1<? super java.util.Map<java.lang.String, ? extends java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>>, kotlin.Unit>): void
 method HaDashboardClient.fetchResources(): void
+method HaDashboardClient.fetchStateHistory(java.lang.String, int, java.lang.Long, kotlin.jvm.functions.Function1<? super java.lang.String, java.lang.Double>, kotlin.jvm.functions.Function1<? super java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>, kotlin.Unit>): void
 method HaDashboardClient.followEntities(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>, boolean): void
 method HaDashboardClient.followEntitiesIfUnscoped(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>): boolean
+method HaDashboardClient.followWhile(java.util.Set<java.lang.String>): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.getCurrentUser(): org.json.JSONObject
 method HaDashboardClient.getDashboards(): java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>
 method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
+method HaDashboardClient.getKnownUserId(): java.lang.String
 method HaDashboardClient.heldCount(): int
 method HaDashboardClient.isPanel(java.lang.String): boolean
 method HaDashboardClient.loadDisplayFor(java.util.Collection<java.lang.String>): boolean

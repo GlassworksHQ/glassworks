@@ -22,6 +22,42 @@ def run_audit(data: dict) -> tuple[int, str, str]:
 
 
 class AuditVitroDashboardTest(unittest.TestCase):
+    def test_githubs_alerts_and_task_lists_in_markdown_go_to_ha(self):
+        """The same texts as CompatCheckerTest and vitroCompat.test.ts."""
+        def code(content):
+            return run_audit({"views": [{"cards": [{"type": "markdown", "content": content}]}]})[0]
+        for kind in ("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"):
+            for text in (f"> [!{kind}]\n> Door open", f"Hi\n\n>[!{kind}] Door open", f"- a\n    > [!{kind}]\n    > b", f"1. > [!{kind}]"):
+                self.assertEqual(1, code(text), text)
+        for text in ("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"):
+            self.assertEqual(1, code(text), text)
+        for text in ("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
+                     "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"):
+            self.assertEqual(1, code(text), text)
+        for text in ("```\n> [!NOTE]\n- [ ] a\n```", "~~~ md\n> [!NOTE]\n~~~", "````\n```\n> [!NOTE]\n````", "    > [!NOTE]\n    - [ ] a",
+                     "[!NOTE] no quote", "> [!HINT]", "> a quote", "- [link](/a)", "- []", "a - [ ] b", "[ ] a",
+                     "```\n    ```\n- [ ] a\n```", "> ```\n> - [ ] a\n> ```", "- ```\n  - [ ] a\n  ```", "> a\n>\n> [!NOTE]", "> a\n> [!NOTE]",
+                     "> - [!NOTE]", "- [ ]", "a\n2. [ ] b", "- - -", "* a\n\n      - [ ] code"):
+            self.assertEqual(0, code(text), text)
+
+    def test_rows_that_dont_ask_for_their_confirmation_are_noted(self):
+        sure = {"text": "Sure?"}
+        asking = [{"entity": f"{d}.a", "confirmation": sure} for d in ("script", "scene", "button", "input_button", "lock")]
+        self.assertEqual(auditor.confirmation_notes({"entities": asking}), [])
+        notes = auditor.confirmation_notes({"entities": ["sun.sun", {"entity": "switch.pump", "confirmation": sure},
+                                                       {"type": "conditional", "row": {"entity": "switch.pump", "confirmation": True}},
+                                                       {"type": "button", "entity": "scene.a", "confirmation": True},
+                                                       {"entity": "switch.pump", "confirmation": False}]})
+        self.assertEqual([n.split(":")[0] for n in notes], ["`entities[1]`", "`entities[2].row`", "`entities[3]`"])
+        for kind in ("lock-entity", "script-entity", "scene-entity", "button-entity", "input-button-entity", "custom:acme-row"):
+            self.assertEqual(auditor.confirmation_notes({"entities": [{"type": kind, "entity": "lock.a", "confirmation": True}]}), [], kind)
+        self.assertEqual(len(auditor.confirmation_notes({"entities": [{"type": "custom:slider-entity-row", "entity": "light.a", "confirmation": True}]})), 1)
+        warnings = []
+        auditor.walk_card({"type": "entities", "entities": [{"entity": "switch.pump", "confirmation": sure}]}, "v/card[0]",
+                        {"tier1": 0, "tier2": 0, "tier3": 0}, [], warnings)
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("Home Assistant doesn't ask", warnings[0])
+
     def test_host_classes_end_at_the_card(self):
         for selector in (":host(.hero)", ":host(.hero.warn) ha-card", ":host(.hero)>ha-card", ":host(.hero) > ha-card"):
             with self.subTest(selector=selector):
@@ -211,6 +247,14 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
+    def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
+        tile = {"type": "tile", "entity": "light.a"}
+        for view, notes in (({"cards": [tile]}, 0), ({"cards": [{**tile, "theme": "Glass"}]}, 1), ({"theme": "Glass", "cards": [tile]}, 1), ({"theme": "default", "cards": [tile]}, 0)):
+            with self.subTest(view=view):
+                rc, out, _ = run_audit({"views": [view]})
+                self.assertEqual(rc, 0, "a note, not a reason")
+                self.assertEqual(out.count(auditor.THEME_CARD_MOD_NOTE), notes, out)
+
     def test_routes_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
         cases = json.loads(path.read_text(encoding="utf-8"))["cards"]
@@ -310,7 +354,28 @@ class AuditVitroDashboardTest(unittest.TestCase):
         card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
                 "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
         reasons = auditor.option_reasons(card, "custom:bubble-card")
-        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
+        self.assertEqual([True, True], ["squeezes the arrow" in reasons[0], "too short for both" in reasons[1]], reasons)
+
+    def test_bubble_styles_match_engine_shared_cases(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"
+        cases = json.loads(path.read_text(encoding="utf-8"))
+        why = "Vitro draws a fixed list of selectors, properties and values in a Bubble Card's styles"
+        for css, reasons in [(c, []) for c in cases["ok"]] + [(c["css"], [f"it ({c['why']}) isn't drawn natively: {why}"]) for c in cases["no"]]:
+            with self.subTest(css=css):
+                walk = auditor._Walk("it")
+                walk.check(css, "@bubbleStyles", "", None)
+                self.assertEqual(walk.reasons, reasons)
+
+    def test_a_bubble_card_with_colors_from_the_theme_stays_native_with_a_note(self):
+        def audit(styles):
+            return run_audit({"views": [{"path": "home", "cards": [{"type": "custom:bubble-card", "card_type": "separator", "name": "Den", "styles": styles}]}]})
+        rc, out, _ = audit(".bubble-line { background: var(--my-panel) }")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("colors from your theme: check on the panel", out)
+        self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
+
+    def test_a_lone_surrogate_does_not_stop_the_audit(self):
+        self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))
 
     def test_mini_graph_card_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
@@ -334,42 +399,42 @@ class AuditVitroDashboardTest(unittest.TestCase):
                         self.assertIn(f"type='custom:mini-graph-card': {c['reason']}", out)
 
     def test_mini_graph_card_number_parsing_matches_kotlin_double(self):
-        # Huge ints must not crash with OverflowError; +inf satisfies Math.rint(h) == h and h >= 1, and triggers > 24h with extrema.
+        # Huge ints must not crash with OverflowError; +inf satisfies Math.rint(h) == h and h >= 1.
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 10 ** 400, "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": 10 ** 400}),
+            [],
         )
         # Negative huge int fails hours < 1.
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": -(10 ** 400)}),
             ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
-        # Kotlin Double.toDoubleOrNull accepts "48d", "NaN", "Infinity", and rejects Python underscores ("1_0") and Arabic digits.
+        # Kotlin Double.toDoubleOrNull accepts "48.5d", "NaN", "Infinity", and rejects Python underscores ("1_0") and Arabic digits.
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48d", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48.5d"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "NaN"}),
             ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "Infinity"}),
+            [],
         )
         # Hex floats and ASCII control characters <= 0x20 match Kotlin's ScreenFloatValueRegEx; BOM and NEL do not.
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "0x30p0", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "0x30.8p0"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
         self.assertEqual(
-            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48\x01", "show": {"extrema": True}}),
-            ["mini-graph-card `show.extrema` over more than 24 hours"],
+            auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": "48.5\x01"}),
+            ["mini-graph-card `hours_to_show` that isn't a whole number of hours"],
         )
-        for bad_hours in ("48\ufeff", "48\x85"):
+        for bad_hours in ("48.5\ufeff", "48.5\x85"):
             with self.subTest(hours=bad_hours):
                 self.assertEqual(
-                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": bad_hours, "show": {"extrema": True}}),
+                    auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": bad_hours}),
                     [],
                 )
         for bad_val in ("1_0", "١٠"):
@@ -385,7 +450,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         # Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": [{"entity": "sensor.a", "color": None}]}),
-            ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+            ["mini-graph-card color that isn't a CSS color or a theme's variable"],
         )
         # Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
         self.assertEqual(
@@ -396,7 +461,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(color=bad_rgb):
                 self.assertEqual(
                     auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_rgb}),
-                    ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+                    ["mini-graph-card color that isn't a CSS color or a theme's variable"],
                 )
         # Long invalid inputs must not backtrack quadratically.
         long_digits = "1" * 32000
@@ -404,7 +469,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for bad_color in (f"rgb({long_digits}x)", f"hsl({long_digits}x)"):
             self.assertEqual(
                 auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_color}),
-                ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+                ["mini-graph-card color that isn't a CSS color or a theme's variable"],
             )
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": f"{long_digits}x", "show": {"extrema": True}}),
@@ -471,6 +536,30 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertEqual(rc, 0, out)
         self.assertIn("-> NATIVE", out)
+
+    def test_analog_clock_face_background_selector_classes_and_strict_gradients(self):
+        native_cards = [
+            ("unmatched-no-background-class", {"type": "clock", "clock_style": "analog", "no_background": False, "card_mod": {"style": "ha-card.no-background { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}),
+            ("supported-layered-gradient", {"type": "clock", "clock_style": "analog", "card_mod": {"style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(180deg, rgba(255,0,0,0.4), transparent), radial-gradient(circle at center, #112233, #000000); }"}}),
+        ]
+        for label, card in native_cards:
+            with self.subTest(native=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+
+        fallback_cards = [
+            ("matched-no-background-class", {"type": "clock", "clock_style": "analog", "no_background": True, "card_mod": {"style": "ha-card.no-background { --ha-clock-card-analog-face-background: url(/local/dial.png); }"}}),
+            ("four-token-radial-pos", {"type": "clock", "clock_style": "analog", "card_mod": {"style": "ha-card { --ha-clock-card-analog-face-background: radial-gradient(circle at right 20px bottom 30px, red, blue); }"}}),
+            ("mixed-valid-and-invalid-layers", {"type": "clock", "clock_style": "analog", "card_mod": {"style": "ha-card { --ha-clock-card-analog-face-background: linear-gradient(red, blue), radial-gradient(circle at right 20px bottom 30px, red, blue); }"}}),
+        ]
+        for label, card in fallback_cards:
+            with self.subTest(fallback=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [HA FRONTEND]", out)
 
 
 if __name__ == "__main__":

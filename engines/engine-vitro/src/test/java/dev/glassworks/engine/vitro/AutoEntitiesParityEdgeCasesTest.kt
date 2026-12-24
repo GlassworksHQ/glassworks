@@ -47,6 +47,14 @@ class AutoEntitiesParityEdgeCasesTest {
             listOf("light.c", "light.a", "light.b"),
             ids("""{"filter":{"include":[{"domain":"light"}]},"sort":{"count":0}}""", st),
         )
+        // As text "0" is truthy, and `+` joins a text to the start: slice(0, "00"), slice(0, "02"), slice(1, "12").
+        fun counted(sort: String) = ids("""{"filter":{"include":[{"domain":"light"}]},"sort":$sort}""", st)
+        assertEquals(emptyList<String>(), counted("""{"count":"0"}"""))
+        assertEquals(emptyList<String>(), ids("""{"filter":{"include":[{"domain":"light","sort":{"count":"0"}}]}}""", st))
+        assertEquals(listOf("light.c", "light.a"), counted("""{"count":"2"}"""))
+        assertEquals(listOf("light.a", "light.b"), counted("""{"first":1,"count":"2"}"""))
+        assertEquals(listOf("light.a"), counted("""{"first":1,"count":1}"""))
+        assertEquals("from the end", listOf("light.c", "light.a"), counted("""{"count":-1}"""))
         // count: 0 with truthy first slices to empty (`slice(1, 1 + 0)`).
         assertEquals(
             emptyList<String>(),
@@ -126,9 +134,15 @@ class AutoEntitiesParityEdgeCasesTest {
         val innerEntities = inner.raw.getJSONArray("entities")
         assertEquals(4, innerEntities.length())
         assertEquals("section", innerEntities.getJSONObject(0).getString("type"))
-        assertEquals("light.hall", innerEntities.getString(1))
+        assertEquals("light.hall", innerEntities.getJSONObject(1).getString("entity"))
         assertEquals("divider", innerEntities.getJSONObject(2).getString("type"))
-        assertEquals("light.desk", innerEntities.getString(3))
+        assertEquals("light.desk", innerEntities.getJSONObject(3).getString("entity"))
+
+        // Two cards take ids alone.
+        for (type in listOf("calendar", "toggle-group")) {
+            val ids = AutoEntitiesFilter.innerCard(JSONObject(raw.toString()).put("card", JSONObject().put("type", type)), matches).raw.getJSONArray("entities")
+            assertEquals(type, "light.desk", ids.get(3))
+        }
 
         // Only section/divider rows count as hidden/empty for show_empty: false (`main.ts:289-290`).
         val onlyHeaders = AutoEntitiesFilter.evaluate(
@@ -395,5 +409,18 @@ class AutoEntitiesParityEdgeCasesTest {
         assertFalse(AutoEntitiesFilter.matchValue("/a+/", longText))
         assertFalse(AutoEntitiesFilter.matchValue("*a*", longText))
         assertTrue(AutoEntitiesFilter.matchValue("/a+/", "a".repeat(AutoEntitiesFilter.MAX_REGEX_INPUT)))
+    }
+
+    /** The rows are objects, and every card that lists ids draws them as it does plain ids. */
+    @Test
+    fun aMatchIsAnObjectEveryNativeCardReads() {
+        val matches = listOf(AutoEntitiesFilter.Match("light.desk", null, null))
+        for (type in listOf("entities", "glance", "history-graph", "statistics-graph", "logbook", "calendar", "toggle-group", "picture-glance", "map", "custom:bar-card", "custom:mini-graph-card")) {
+            val card = JSONObject().put("type", type).put("image", "/local/a.png")
+            val inner = AutoEntitiesFilter.innerCard(JSONObject().put("card", card), matches)
+            val ids = dev.glassworks.engine.vitro.model.LovelaceParser.parseCard(JSONObject(card.toString()).put("entities", org.json.JSONArray(listOf("light.desk"))))
+            assertEquals(type, dev.glassworks.engine.vitro.compat.WebFallback.matchedReason(ids), dev.glassworks.engine.vitro.compat.WebFallback.matchedReason(inner))
+            assertEquals(type, ids.entities().map { it.entity }, inner.entities().map { it.entity })
+        }
     }
 }

@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.model.SectionConfig
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeDefinition
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaCssGrid
@@ -289,7 +288,8 @@ class SectionsDenseAndBackgroundTest {
         """.trimIndent()
         val catalog = ThemeCatalog(
             themes = mapOf(
-                "custom" to ThemeDefinition(
+                "custom" to ThemeCatalog.ThemeDefinition(
+                    base = emptyMap(),
                     light = mapOf("ha-section-background-color" to "#00ff00"),
                     dark = mapOf("ha-section-background-color" to "#0000ff"),
                 ),

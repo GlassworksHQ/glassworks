@@ -36,6 +36,8 @@ DOWNLOAD = [
     ('Robolectric: a jar fetch failed', re.compile(r'at MavenArtifactFetcher\.java:\d+')),
     # apt: "E: Failed to fetch http://… 503  Service Unavailable", "Unable to fetch some archives".
     ('apt: a mirror failed', re.compile(r'Failed to fetch \S+\s+(?:5\d\d|Connection failed|Could not connect|Temporary failure)|Unable to fetch some archives')),
+    # .github/actions/apt-install stopped its second download, which can hang without a word from apt (#3673).
+    ('apt: a download timed out', re.compile(r'^##\[error\]apt-install: the download timed out after \d+ s', re.M)),
     # Node's fetch (the site's prerender of /blueprints): "TypeError: fetch failed" with "other side closed".
     ('Node: a connection dropped', re.compile(r'fetch failed\][\s\S]{0,200}?(?:other side closed|ECONNRESET|ETIMEDOUT|EAI_AGAIN)|SocketError: other side closed')),
     # npm and other tools: a reset, a timeout or a DNS miss.

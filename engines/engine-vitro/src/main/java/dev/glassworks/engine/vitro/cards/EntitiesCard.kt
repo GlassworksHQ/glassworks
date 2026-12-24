@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -43,6 +44,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.StateDraws
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 
 /**
@@ -85,7 +87,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
     private val nestedStale = ArrayList<() -> Unit>()
     internal val nestedStaleCount: Int get() = nestedStale.size
     /** Row visibility mask pushed by an enclosing [EntityFilterCardView] so match flips toggle rows without rebuilding. */
-    private var externalFilterMask: BooleanArray? = null
+    @Volatile private var externalFilterMask: BooleanArray? = null
     private var applyExternalFilterNow: (() -> Unit)? = null
 
     /** Updates row visibility in place when hosted inside [EntityFilterCardView], preserving touch and TalkBack focus (#3351). */
@@ -221,7 +223,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     if (ids.isEmpty()) return@setGuardedClickListener
                     val turnOn = !masterSwitch.isOn
                     masterSwitch.setOn(turnOn)
-                    ctx.callService("homeassistant", if (turnOn) "turn_on" else "turn_off", JSONObject().put("entity_id", JSONArray(ids)), null)
+                    for ((domain, service, targets) in ToggleCommands.callsFor(ids.mapNotNull { ctx.store[it] }, turnOn)) {
+                        ctx.callService(domain, service, JSONObject().put("entity_id", JSONArray(targets)), null)
+                    }
                 }
                 // `.card-header` is a space-between flex row of the `.name` and `hui-entities-toggle` (a flex box of the
                 // 38 px `ha-switch`), with no gap or margin between them (hui-entities-card.ts and
@@ -239,6 +243,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
         // While the rows are built, each one's first render would refresh the header switch and the filter again for
         // every row before it: they run once, when the card is complete.
         var building = true
+        // `.checked=` is written only when what it computes changes: until then the switch stays where a tap put it. A valve
+        // is never `on`, so a card of them would go back to off, and the next tap would open them again.
+        var masterOn = false
         fun refreshMaster() {
             if (building) return
             if (!nameLine) headerView?.let { header ->
@@ -250,7 +257,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val ids = headerToggleIds()
             val shown = headerToggleOn() && ids.isNotEmpty()
             sw.visibility = if (shown) VISIBLE else GONE
-            sw.setOn(ids.any { ctx.store[it]?.state == "on" })
+            val on = ids.any { ctx.store[it]?.state == "on" }
+            if (on != masterOn) sw.setOn(on)
+            masterOn = on
         }
 
         // `entity-filter` support (for direct callers passing [filter]): evaluate `state_filter` with HA's
@@ -263,6 +272,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 st != null && aimed.getOrPut(id) { EntityFilterConfig.conditionsFor(filterConditions, id) }.all { it.evaluate({ ctx.store[it] }) } } }
             else -> null
         }
+        // Rows that a number may hide, this card's own filter's or an entity filter's around it, draw each one at once ([StateDraws]).
+        val numbersWait = { rowFilter == null && externalFilterMask == null && StateDraws.mayWait(config) }
         val rowViews = ArrayList<View>()
         // One paint for every row this card draws as one view ([EntityRowView]).
         val rowPaint by lazy(LazyThreadSafetyMode.NONE) { EntityRowView.paint(ctx) }
@@ -403,12 +414,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             rowVisible += (rowFilter == null)
             val tap = rowCfg.tapAction ?: ActionConfig("more-info")
             row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
-            row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+            row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
-            switchView?.apply {
-                isClickable = true
-                setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
-            }
+            val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
@@ -439,11 +447,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                         row.spokenName = s?.displayName ?: rowCfg.entity
                         row.setName(rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                         val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
-                        if (dynamicSwitch) row.setSwitchVisible(showSwitch)
-                        if (showSwitch && switchView != null) {
-                            switchView.contentDescription = EntityRowSupport.toggleLabel(row.accessibleName)
-                            switchView.setOn(EntityRowSupport.isToggleChecked(s))
-                            switchView.isEnabled = s?.state != "unavailable"
+                        if (toggle?.bind(s, showSwitch, row.accessibleName) == true) row.endChanged()
+                        if (showSwitch && toggle != null) {
                             if (dynamicSwitch) stopTickers()
                         } else {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
@@ -458,7 +463,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     syncNested?.invoke(null)
                 }
             }
-            observe(rowCfg.entity, bindState)
+            observe(rowCfg.entity, numbersWait, bindState)
             gapRows += row
             return row
         }
@@ -552,13 +557,10 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             } else {
                 val tap = rowCfg.tapAction ?: ActionConfig("more-info")
                 row.setGuardedClickListener { ctx.performAction(tap, rowCfg.entity) }
-                row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("more-info"), rowCfg.entity)
+                row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
                 row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             }
-            switchView?.apply {
-                isClickable = true
-                setGuardedClickListener { EntityRowSupport.toggleRowEntity(ctx, rowCfg.entity, ctx.store[rowCfg.entity]) }
-            }
+            val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
 
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
@@ -577,7 +579,6 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                 control?.empty?.let { row.empty = it(s) }
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
                 spokenName = nameView.text.toString().ifEmpty { s?.displayName ?: rowCfg.entity }
-                switchView?.contentDescription = EntityRowSupport.toggleLabel(spokenName)
                 // A row that doesn't show its name still says it: it's a control of its own.
                 if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) && !control.alone }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
@@ -591,11 +592,9 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     cover != null -> cover.update(s)
                     else -> {
                         val showSwitch = EntityRowSupport.showsSwitch(ctx.store, mode, s)
-                        switchView?.visibility = if (showSwitch) VISIBLE else GONE
+                        toggle?.bind(s, showSwitch, spokenName)
                         valueView?.visibility = if (showSwitch) GONE else VISIBLE
-                        if (showSwitch && switchView != null) {
-                            switchView.setOn(EntityRowSupport.isToggleChecked(s))
-                            switchView.isEnabled = s?.state != "unavailable"
+                        if (showSwitch && toggle != null) {
                             valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
@@ -624,7 +623,7 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
                     syncNested?.invoke(null)
                 }
             }
-            observe(rowCfg.entity, onEntity)
+            observe(rowCfg.entity, numbersWait, onEntity)
             gapRows += shell
             return shell
         }
@@ -782,6 +781,7 @@ internal object EntitiesCardSpec : CardSpec(
     },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
+    optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },
     configError = configError@{
         val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"
         processConfigEntities(e)

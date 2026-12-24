@@ -30,6 +30,7 @@ import org.robolectric.annotation.Config
 /** Mushroom 5's title card: its sizes and spacing, the theme's `--mush-title-*` overrides, alignment, the chevron. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class MushroomTitleCardTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
@@ -106,5 +107,85 @@ class MushroomTitleCardTest {
         assertEquals(listOf(1, 0), chevrons(card("""{"type": "custom:mushroom-title-card", "title": "A", "subtitle": "B",
             "title_tap_action": {"action": "navigate", "navigation_path": "/x"}}""")))
         assertEquals(listOf(0), chevrons(card("""{"type": "custom:mushroom-title-card", "title": "A", "title_tap_action": {"action": "none"}}""")))
+    }
+
+    /** `.align-justify`, and `renderArrow` where the page reads right to left. */
+    @Test
+    fun justifiedTextAndTheArrowInHebrew() {
+        val justified = lines(card("""{"type": "custom:mushroom-title-card", "title": "Hi", "alignment": "justify"}""")).single()
+        assertEquals(android.text.Layout.JUSTIFICATION_MODE_INTER_WORD, justified.justificationMode)
+        val config = """{"type": "custom:mushroom-title-card", "title": "Hi", "alignment": "%s", "title_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""
+        fun gravity(alignment: String) = lines(card(config.format(alignment))).single().gravity and android.view.Gravity.HORIZONTAL_GRAVITY_MASK
+        fun arrow(): android.graphics.Bitmap = lines(card(config.format("start"))).single().let { t ->
+            ((t.text as Spanned).getSpans(0, t.text.length, ImageSpan::class.java).single().drawable as android.graphics.drawable.BitmapDrawable).bitmap
+        }
+        val right = arrow()
+        assertEquals(android.view.Gravity.LEFT, gravity("start") and android.view.Gravity.LEFT)
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            assertEquals(android.view.Gravity.RIGHT, gravity("start"))
+            assertEquals(android.view.Gravity.LEFT, gravity("end"))
+            val title = card(config.format("start")).also(::layout)
+            assertEquals(android.text.Layout.DIR_RIGHT_TO_LEFT, lines(title).single().layout.getParagraphDirection(0))
+            org.junit.Assert.assertFalse("the arrow points left", right.sameAs(arrow()))
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
+    /** `white-space: pre-wrap` alone (#3935): a word wider than the card isn't broken, and nothing cuts it. */
+    @Test
+    fun aWordWiderThanTheCardStaysWholeAndRunsPastIt() {
+        val word = "Schlafzimmertemperatur"
+        fun options(alignment: String) =
+            """{"type": "custom:mushroom-title-card", "title": "Die $word heute", "alignment": "$alignment", "title_tap_action": {"action": "navigate", "navigation_path": "/x"}}"""
+        /** The card at [width] px, 200 px from the left of a 700 px page. */
+        fun page(v: MushroomTitleCardView, width: Int): android.widget.FrameLayout {
+            val page = android.widget.FrameLayout(activity).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+            page.addView(v, android.widget.FrameLayout.LayoutParams(width, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = 200 })
+            activity.setContentView(page)
+            repeat(2) {
+                page.measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+                page.layout(0, 0, 700, 400)
+            }
+            return page
+        }
+        fun shownLines(t: TextView) = (0 until t.lineCount).map { t.text.substring(t.layout.getLineStart(it), t.layout.getLineEnd(it)).trim() }
+        /** The columns of the page with ink on them, on the title's line [line]. */
+        fun ink(page: View, t: TextView, line: Int): IntRange {
+            val b = android.graphics.Bitmap.createBitmap(700, 400, android.graphics.Bitmap.Config.ARGB_8888)
+            page.draw(android.graphics.Canvas(b))
+            val top = (t.parent as View).top + t.top
+            val columns = (0 until 700).filter { x ->
+                (top + t.layout.getLineTop(line) until top + t.layout.getLineBottom(line)).any { y -> android.graphics.Color.red(b.getPixel(x, y)) > 60 }
+            }
+            return columns.first()..columns.last()
+        }
+        for (alignment in listOf("start", "center", "end")) {
+            val card = card(options(alignment))
+            val title = lines(card).single()
+            val page = page(card, 160)
+            assertEquals(alignment, listOf("Die", word), shownLines(title).take(2))
+            assertEquals("$alignment: heute and the arrow", 3, title.lineCount)
+            val wide = title.paint.measureText(word)
+            val drawn = ink(page, title, 1)
+            assertEquals("$alignment: from the box's start", 212f, drawn.first.toFloat(), 3f)
+            assertEquals("$alignment: to its last letter", 212f + wide, drawn.last.toFloat(), 4f)
+            assertTrue("past the card", drawn.last > 360 + 20)
+        }
+        val card = card(options("start"))
+        page(card, 160)
+        (card.parent as android.view.ViewGroup).removeView(card)
+        page(card, 480)
+        assertEquals("wide enough: one line", 1, lines(card).single().lineCount)
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val hebrew = card(options("start"))
+            val drawn = ink(page(hebrew, 160), lines(hebrew).single(), 1)
+            assertEquals("from the right in Hebrew", 348f, drawn.last.toFloat(), 3f)
+            assertTrue("past the card's left", drawn.first < 200)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
     }
 }

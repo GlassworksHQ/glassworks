@@ -14,7 +14,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewParent
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
+import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
@@ -46,6 +48,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         /** A render is queued for it ([requestRender]). Guarded by [renderLock]. */
         var queued = false
 
+        /** The state it last drew: what a new one may wait to replace ([StateDraws]). Written on the main thread, read on the store's. */
+        @Volatile var drawn: EntityState? = null
+
         /** It changed while its view was hidden ([setViewHidden]): it renders when the view shows. Guarded by [renderLock]. */
         var stale = false
     }
@@ -60,6 +65,9 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private val renderLock = Any()
     private val renderQueue = ArrayList<Subscription>()
     private var renderPosted = false
+
+    /** The render pass posted may wait for the page's other numbers ([StateDraws]). Guarded by [renderLock]. */
+    private var renderWaits = false
     private val renderQueued = Runnable { renderQueued() }
 
     /**
@@ -313,9 +321,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * the top of each card's `render()`), and themselves again once it does: a card built while its entity was there
      * shows the warning when HA removes it, and the other way round. [missing] puts the warning in the card's place
      * (every view of the card's own put away, its actions off) or takes it out again (the views as they were). Each
-     * render calls it first, and draws nothing more while it returns true.
+     * render calls it first, and draws nothing more while it returns true. [said] is the warning's text when it isn't
+     * about an entity (the area card's).
      */
-    protected fun showEntityNotFound(missing: Boolean): Boolean {
+    protected fun showEntityNotFound(missing: Boolean, said: String? = null): Boolean {
         if (missing == (notFoundWarning != null)) return missing
         if (missing) {
             for (i in 0 until childCount) {
@@ -323,7 +332,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 hiddenByWarning += c to c.visibility
                 c.visibility = GONE
             }
-            val w = entityNotFoundWarning(ctx)
+            val w = if (said == null) entityNotFoundWarning(ctx) else entityNotFoundWarning(ctx, said)
             addView(w, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             notFoundWarning = w
         } else {
@@ -778,9 +787,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
             apply(null)
-            val entity = config.entity
-            val tpl = if (entity != null && ENTITY_WORD.containsMatchIn(rawStyle)) "{% set entity = '$entity' %}$rawStyle" else rawStyle
-            renewing { ctx.subscribeTemplate(tpl) { r -> ctx.main.post { apply(r) } } }
+            renewing { ctx.subscribeCardModTemplate(rawStyle, config.source, ::apply) }
         } else apply(rawStyle)
     }
 
@@ -879,18 +886,29 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         bindDoubleTapAction(ctx, action, entityId)
     }
 
-    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) {
+    protected fun observe(entityId: String, onState: (EntityState?) -> Unit) = observe(entityId, { false }, onState)
+
+    /**
+     * [observe], where [numbersWait] says that all [onState] does with a sensor's new number is show it: it may wait
+     * ([StateDraws]). Asked for each change, on the store's thread.
+     */
+    protected fun observe(entityId: String, numbersWait: () -> Boolean, onState: (EntityState?) -> Unit) {
         // Subscribed before the first read, so a change between the two isn't missed; each render reads the store
         // then, not the value a dispatch carried, so dispatches posted out of order never leave an older one on screen.
         // A change queues the card's render pass ([requestRender]): every change before it runs renders once.
         lateinit var sub: Subscription
+        fun draw() {
+            val s = ctx.store[entityId]
+            sub.drawn = s
+            onState(s)
+        }
         sub = Subscription(
-            subscribe = { ctx.store.subscribe(entityId) { _ -> requestRender(sub) } },
+            subscribe = { ctx.store.subscribe(entityId) { s -> requestRender(sub, mayWait = StateDraws.mayWait(sub.drawn, s) && numbersWait()) } },
             renewable = !isAttachedToWindow,
-            catchUp = { rendersRun++; guarded("update") { onState(ctx.store[entityId]) } },
+            catchUp = { rendersRun++; guarded("update") { draw() } },
         )
         add(sub)
-        guarded("update") { onState(ctx.store[entityId]) }
+        guarded("update") { draw() }
     }
 
     /**
@@ -910,9 +928,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * [s]'s entity changed (any thread): its render is queued, and the card posts one pass for everything queued
-     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show.
+     * before it runs. Hidden in a cached view, nothing is posted: the render waits for the view to show. [mayWait]: the
+     * pass may be drawn with other cards' ([StateDraws]); one change that may not wait takes the whole pass along.
      */
-    private fun requestRender(s: Subscription) {
+    private fun requestRender(s: Subscription, mayWait: Boolean = false) {
         synchronized(renderLock) {
             if (viewHidden) {
                 s.stale = true
@@ -922,10 +941,11 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
                 s.queued = true
                 renderQueue += s
             }
-            if (renderPosted) return
+            if (renderPosted && (mayWait || !renderWaits)) return
             renderPosted = true
+            renderWaits = mayWait
         }
-        ctx.main.post(renderQueued)
+        ctx.session.stateDraws.draw(renderQueued, mayWait)
     }
 
     private fun renderQueued() {
@@ -997,7 +1017,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             viewHidden = hidden
             if (hidden) emptyList() else subscriptions.filter { it.stale }.onEach { it.stale = false }
         }
-        for (s in due) if (s.handle != null) s.catchUp?.invoke()
+        if (due.isNotEmpty()) HaMotion.settled { for (s in due) if (s.handle != null) s.catchUp?.invoke() }
         if (!hidden) TimestampText.resume(this)
         if (hidden) waitedOutOfSight = !hiddenByView
         onPausedChanged(hidden)
@@ -1077,7 +1097,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             val perPx = Math.round(60f / density).coerceAtLeast(1)
             return (au / perPx).coerceAtLeast(1)
         }
-        private val ENTITY_WORD = Regex("""\bentity\b""")
 
         /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
         fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {

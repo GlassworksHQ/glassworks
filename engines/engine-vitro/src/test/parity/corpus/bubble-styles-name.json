@@ -1,0 +1,50 @@
+{
+ "title": "Bubble Card styles: a name button's background, which Bubble gives no opacity of its own (#3545)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "styles": ".bubble-button-background { background: #7b1fa2 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "styles": ".bubble-button-background { background: #7b1fa2; opacity: .3 }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "button_type": "name",
+    "name": "Hall",
+    "icon": "mdi:sofa",
+    "card_layout": "normal",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     }
+    ],
+    "styles": ".bubble-button-background { background: #7b1fa2 }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

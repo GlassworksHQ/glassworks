@@ -10,6 +10,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
+/** Why an admin's hold on a favorite (a cover's position, a light's color) opens HA's own dialog, for the log. */
+internal const val EDITS_FAVORITES = "favorites (edit mode)"
+
 /**
  * The sheet's body padding around a dialog's content ([MoreInfoSheet]). The History tab has its own (8 px over, 24
  * under, no sides), whatever the domain.
@@ -84,6 +87,9 @@ internal interface MoreInfoHost {
     fun lightMainControl(mode: LightMode) {}
 
     val ctx: VitroCardContext
+
+    /** What the dialog follows until it closes, whichever of its views shows. */
+    val follows: MoreInfoFollows
 
     /** The 45vh controls, limited to 200–320 CSS pixels, in device pixels. */
     val controlHeightPx: Int

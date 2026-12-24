@@ -5,15 +5,19 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
+import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.BubbleConditions
+import dev.glassworks.engine.vitro.model.BubbleMenu
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
-import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -47,6 +51,9 @@ internal class BubbleSubButtonLayer(
         BubbleSubButtonView(ctx, card, b, colors, wire, inBottom = subs.bottom.any { b in it.buttons }, atStart = grid == BubbleSubButtons.Grid.TWO_ROWS).also(::addView)
     }
 
+    /** The ones at the card's end, without those along its bottom. */
+    val atEnd: List<View> get() = subs.main.flatMap { it.buttons }.map(views::getValue)
+
     /** Every entity a sub-button shows or its conditions read. */
     val entities: Set<String> = views.values.flatMapTo(LinkedHashSet()) { it.entities }
 
@@ -67,8 +74,8 @@ internal class BubbleSubButtonLayer(
 
     // ---- conditions on the window's width and on who is signed in, which no entity tells
 
-    private val checksScreen = views.values.any { v -> v.conditions.any { it.dependsOnScreen() } }
-    private val checksUser = views.values.any { v -> v.conditions.any { it.dependsOnUser() } }
+    private val checksScreen = views.values.any { it.conditions.dependsOnScreen }
+    private val checksUser = views.values.any { it.conditions.dependsOnUser }
     private var unwatchUser: (() -> Unit)? = null
     private fun checkAgain() = views.values.forEach { it.check() }
 
@@ -104,13 +111,16 @@ internal class BubbleSubButtonLayer(
 
     private val layout = BubbleSubLayout(subs, grid, rowSize, rowHeight, rowGap) { b -> views.getValue(b).takeIf { it.visibility != GONE }?.naturalWidth() }
 
+    /** What the card has after the ones at its end, CSS px: a media player's own buttons. */
+    var after: () -> Float = { 0f }
+
     /** The width the buttons at the end take, CSS px. */
     fun endWidth(): Float = layout.mainWidth
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec); val h = MeasureSpec.getSize(heightMeasureSpec)
         setMeasuredDimension(w, h)
-        layout.place(w / ctx.dp, h / ctx.dp, top, from = least)
+        layout.place(w / ctx.dp, h / ctx.dp, top, from = least, after = after())
         for ((b, box) in layout.boxes) {
             val v = views.getValue(b)
             v.exact(box)
@@ -147,6 +157,8 @@ internal class BubbleSubButtonView(
     /** The card's own way to give a view its actions (`addActions`), and to find a picture's address. */
     interface Wire {
         fun act(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?): Boolean
+        /** The same for one whose tap does [open] instead of an action. */
+        fun menu(view: View, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?, open: () -> Unit)
         fun action(raw: JSONObject?, default: String, entity: String?): ActionConfig
         fun loadPicture(url: String, view: View, done: (Bitmap?) -> Unit)
     }
@@ -154,12 +166,12 @@ internal class BubbleSubButtonView(
     private val raw = button.raw
     private val cardEntity = card.text("entity")
     private val entity: String? = raw.text("entity") ?: cardEntity
-    val conditions: List<VisibilityCondition> = VisibilityCondition.parseList(raw.optJSONArray("visibility") ?: raw.optJSONObject("visibility")?.let { org.json.JSONArray().put(it) })
+    val conditions = BubbleConditions.of(raw.opt("visibility"))
     private val hidesWithCard = raw.optBoolean("hide_when_parent_unavailable", false) && cardEntity != null
     val entities: Set<String> = LinkedHashSet<String>().apply {
         entity?.let(::add)
         if (hidesWithCard) cardEntity?.let(::add)
-        conditions.forEach { it.referencedEntities(this) }
+        conditions.referencedEntities(this)
     }
 
     /** A press held on it does something of its own. */
@@ -176,6 +188,11 @@ internal class BubbleSubButtonView(
     private val radius = colors.subButtonRadius()
     private val fill = GradientDrawable().apply { cornerRadius = radius * ctx.dp }
 
+    /** The menu a tap opens instead of its `tap_action`, and the arrow that says so (components/dropdown). */
+    private val menu = BubbleMenu.of(raw, entity)?.let { BubbleMenuPopup(ctx, it, this, colors, ::opened) }
+    private val arrow = if (menu != null && raw.opt("show_arrow") !in NO_ARROW) MdiIconView(ctx.context) else null
+    private var openBorder: GradientDrawable? = null
+
     /** The picture on screen, the one on its way, and the last that failed and when. */
     private var pictureShown: String? = null
     private var pictureLoading: String? = null
@@ -184,11 +201,13 @@ internal class BubbleSubButtonView(
 
     init {
         addView(line, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
+        arrow?.let { addView(it, LayoutParams(0, 0)) }
         clipToOutline = true
-        val acts = wire.act(
-            this, wire.action(raw.optJSONObject("tap_action"), "more-info", entity), wire.action(raw.optJSONObject("hold_action"), "none", entity),
-            wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }, entity, radius * ctx.dp,
-        ) { raw.text("name") ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } }
+        val tap = wire.action(raw.optJSONObject("tap_action"), "more-info", entity)
+        val hold = wire.action(raw.optJSONObject("hold_action"), "none", entity)
+        val double = wire.action(raw.optJSONObject("double_tap_action"), "none", entity).takeIf { it.action != "none" }
+        val label = { raw.text("name")?.let(ButtonCardCompat::decodeName) ?: line.wholeText.toString().ifEmpty { null } ?: entity?.let { ctx.store[it]?.friendlyName ?: it } ?: bubbleActionLabel(tap) }
+        val acts = if (menu == null) wire.act(this, tap, hold, double, entity, radius * ctx.dp, label) else true.also { wire.menu(this, hold, double, entity, radius * ctx.dp, label, menu::open) }
         // One without any action keeps the card's from running at the end of the card, and lets it through along the bottom.
         if (!acts) {
             isClickable = !inBottom
@@ -202,30 +221,43 @@ internal class BubbleSubButtonView(
         show(text)
         // A line that stands still needs no clock, but for one that ticked until now.
         if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
-        val look = colors.subButton(s, raw, card, entity == cardEntity, cardColor)
+        val look = colors.subButton(s, raw, card, entity == cardEntity, cardColor, menu != null)
         fill.setColor(look.background ?: 0)
         background = if (look.background == null) null else fill
         line.setTextColor(look.text)
         picture(s?.takeIf { showsIcon }?.let(::pictureOf))
-        val name = if (!showsIcon) "" else raw.text("icon") ?: s?.let { MdiIcons.resolveIconName(null, it) }.orEmpty()
+        val name = if (!showsIcon) "" else raw.text("icon") ?: s?.let { menu?.selectedIcon(it) ?: MdiIcons.resolveIconName(null, it) }.orEmpty()
         if (name.isEmpty()) icon.visibility = GONE else { icon.setIcon(name, look.text); icon.visibility = if (pictureShown != null) GONE else VISIBLE }
+        arrow?.setIcon("mdi:chevron-down", look.text)
+        menu?.refresh()
         check()
+    }
+
+    /** Its menu opened or closed: the arrow turns over 0.2 s, and the border is there at once. */
+    private fun opened(open: Boolean) {
+        arrow?.animate()?.rotation(if (open) 180f else 0f)?.setDuration(200L)?.setInterpolator(EASE)?.start()
+        openBorder = if (!open) null else colors.menuBorder().let { (line, corner) ->
+            line?.let { GradientDrawable().apply { cornerRadius = corner * ctx.dp; setStroke(it.widthPx(ctx.dp), it.color) } }
+        }
+        invalidate()
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        openBorder?.let { it.setBounds(0, 0, width, height); it.draw(canvas) }
     }
 
     /** Shows it or not. Like every other part, it asks for a new layout only where that changes one. */
     fun check() {
         val shows = when {
             hidesWithCard && cardEntity?.let { ctx.store[it] }?.state == "unavailable" -> false
-            conditions.isNotEmpty() -> conditions.all(::holds)
-            else -> line.wholeText.isNotEmpty() || showsIcon
+            conditions.any -> conditions.hold(ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null })
+            else -> line.wholeText.isNotEmpty() || showsIcon || menu != null
         }
+        if (!shows) menu?.close()
         val now = if (shows) VISIBLE else GONE
         if (visibility != now) visibility = now
     }
-
-    private fun holds(c: VisibilityCondition) = VisibilityCondition.evaluateAt(
-        c, ctx.now(), { ctx.store[it] }, ctx.windowWidthDp(), ctx.haUser().optString("id", "").ifEmpty { null }, ctx.scope.viewColumns,
-    )
 
     private val ticking: (EntityState, Long) -> String? = { s, now -> if (content != null && BubbleStateLine.ages(s, content)) text(s, now) else null }
     private fun show(text: String) {
@@ -238,7 +270,7 @@ internal class BubbleSubButtonView(
 
     /** `buildDisplayedState`: the name, then the state line's parts, its first letter a capital. */
     private fun text(s: EntityState?, now: Long): String {
-        val name = raw.nullishText("name") ?: s?.attributes?.get("friendly_name") as? String ?: ""
+        val name = raw.nullishText("name")?.let(ButtonCardCompat::decodeName) ?: s?.attributes?.get("friendly_name") as? String ?: ""
         val parts = ArrayList<String>()
         if (raw.optBoolean("show_name", false) && name.isNotEmpty() && name != "unknown") parts += name
         if (content != null && s != null) parts += BubbleStateLine.parts(s, content, now, ctx.haConfig(), capitalTimes = false, name = name)
@@ -278,12 +310,14 @@ internal class BubbleSubButtonView(
     /** `.icon-with-state` and `.icon-without-state`; a picture is 20 px. */
     private val iconSize get() = if (hasImage) 20f else if (!hasIcon) 0f else if (hasText) 16f else 20f
     private val gap get() = if (iconSize > 0f && hasText && !vertical) 4f else 0f
-    private val fullPicture get() = hasImage && !hasText
+    private val fullPicture get() = hasImage && !hasText && arrow == null
+    /** `.bubble-dropdown-container`, with the arrow in its middle. */
+    private val arrowRoom get() = if (menu == null) 0f else if (!hasText && !showsIcon) 16f else if (arrow == null) 0f else ARROW
 
     /** Its `max-content` width. */
     fun naturalWidth(): Float {
         val text = if (hasText) line.naturalWidth() / ctx.dp else 0f
-        return if (fullPicture) 0f else 2 * PADDING + if (vertical) maxOf(text, iconSize) else text + gap + iconSize
+        return if (fullPicture) 0f else 2 * PADDING + if (vertical) maxOf(text, iconSize) else text + gap + iconSize + arrowRoom
     }
 
     private var box = BubbleSubLayout.Box(0f, 0f, 0f, 0f)
@@ -291,20 +325,39 @@ internal class BubbleSubButtonView(
     private val exactHeight get() = box.h
 
     /** The box it's about to be measured in, on the card, before its edges snapped to device px. */
-    fun exact(b: BubbleSubLayout.Box) { box = b }
+    fun exact(b: BubbleSubLayout.Box) {
+        // As large as before, but a part of a px along: its text can end on another one.
+        if (b.x != box.x || b.w != box.w) forceLayout()
+        box = b
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val room = (exactWidth - 2 * PADDING - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
         val natural = if (hasText) line.naturalWidth() / ctx.dp else 0f
-        // Rounded up, so that a text that fits isn't cut for the part of a px it is wider than the view.
-        line.measure(exactly(kotlin.math.ceil(minOf(natural, room) * ctx.dp - 0.01f).toInt()), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        // Where they don't fit, the text and the arrow's box shrink alike (`flex-shrink: 1`), the text from what it holds then.
+        // It scrolls once it's half a px too wide, and the box as wide as its parts can come out a rounding error narrower.
+        val fits = vertical || natural + arrowRoom <= room + 0.01f
+        val held = if (fits || natural * (1f - room / (natural + arrowRoom)) <= 0.5f) natural else line.overflowWidth() / ctx.dp
+        arrowWidth = if (fits) arrowRoom else arrowRoom * room / (held + arrowRoom)
+        textWidth = if (fits) minOf(natural, room) else room - arrowWidth
+        // Rounded up, so that a text that fits isn't cut for the part of a px it is wider than the view. One that scrolls ends
+        // where its box does, each edge on its device px.
+        val at = box.x + textX
+        val wide = if (scrolls && textWidth < natural) snap(at + textWidth) - snap(at) else kotlin.math.ceil(textWidth * ctx.dp - 0.01f).toInt()
+        line.measure(exactly(wide), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         icon.measure(exactly(dpx(iconSize)), exactly(dpx(iconSize)))
         if (fullPicture) picture.measure(widthMeasureSpec, heightMeasureSpec) else picture.measure(exactly(dpx(20f)), exactly(dpx(20f)))
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-        textWidth = minOf(natural, room)
+        arrow?.measure(exactly(dpx(ARROW)), exactly(dpx(ARROW)))
     }
 
     private var textWidth = 0f
+    private var arrowWidth = 0f
+    private val iconFirst get() = if (vertical) layout == "icon-top" else layout != "icon-right"
+
+    /** Where its content starts, and its text; the arrow is at the text's other end from the icon. */
+    private val startX get() = if (atStart) PADDING else (exactWidth - iconSize - gap - textWidth - arrowWidth) / 2f
+    private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
@@ -329,14 +382,14 @@ internal class BubbleSubButtonView(
         }
         if (vertical) {
             val y = (exactHeight - size - height) / 2f
-            val iconFirst = layout == "icon-top"
             put(mark, (exactWidth - size) / 2f, if (iconFirst) y else y + height, size)
-            text((exactWidth - textWidth) / 2f, if (iconFirst) y + size else y)
+            text(textX, if (iconFirst) y + size else y)
         } else {
-            val x = if (atStart) PADDING else (exactWidth - size - gap - textWidth) / 2f
-            val iconFirst = layout != "icon-right"
-            put(mark, if (iconFirst) x else x + textWidth + gap, (exactHeight - size) / 2f, size)
-            text(if (iconFirst) x + size + gap else x, (exactHeight - height) / 2f)
+            val x = startX
+            val textAt = textX
+            put(mark, if (iconFirst) x else textAt + textWidth + gap, (exactHeight - size) / 2f, size)
+            text(textAt, (exactHeight - height) / 2f)
+            arrow?.let { put(it, (if (iconFirst) textAt + textWidth else x) + (arrowWidth - ARROW) / 2f, (exactHeight - ARROW) / 2f, ARROW) }
         }
     }
 
@@ -346,5 +399,10 @@ internal class BubbleSubButtonView(
 
     private companion object {
         const val PADDING = 8f
+        const val ARROW = 24f
+        /** `show_arrow ?? true`, false to JavaScript. */
+        val NO_ARROW = setOf<Any?>(false, 0, "")
+        /** CSS's `ease`. */
+        val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
     }
 }

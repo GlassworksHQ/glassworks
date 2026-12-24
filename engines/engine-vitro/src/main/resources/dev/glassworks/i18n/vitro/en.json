@@ -1,4 +1,5 @@
 {
+  "vitro.fallback.analogFaceBackground": "a gradient or image on the analog clock face",
   "vitro.fallback.autoEntitiesDynamicOptions": "auto-entities options with this.entity_id or eval_js",
   "vitro.fallback.autoEntitiesNestedRegex": "an auto-entities regex with nested quantifiers",
   "vitro.fallback.iconColor": "an unsupported theme color for an icon",
@@ -11,5 +12,24 @@
   "vitro.handoff.opening_page": "Opening page",
   "vitro.handoff.page_tab": "More Info ({tab})",
   "vitro.handoff.pop_up": "a Bubble Card pop-up",
-  "vitro.handoff.slow": "This is taking longer than usual"
+  "vitro.handoff.slow": "This is taking longer than usual",
+  "vitro.styles.at_rule": "an `@` rule",
+  "vitro.styles.character": "a character it doesn't read",
+  "vitro.styles.declaration": "a declaration it doesn't read",
+  "vitro.styles.nested": "a rule in a rule",
+  "vitro.styles.not_text": "not text",
+  "vitro.styles.open_comment": "a comment that doesn't end",
+  "vitro.styles.open_rule": "a rule that doesn't end",
+  "vitro.styles.other_property": "a property Vitro doesn't list",
+  "vitro.styles.other_selector": "a selector Vitro doesn't list",
+  "vitro.styles.outside": "text outside a rule",
+  "vitro.styles.property": "the property `{name}`",
+  "vitro.styles.selector": "the selector `{name}`",
+  "vitro.styles.selector_text": "a selector it doesn't read",
+  "vitro.styles.template": "a template",
+  "vitro.styles.theme": "a Bubble card takes a color from the theme, which has a gradient or another value there that Vitro doesn't read as a color",
+  "vitro.styles.theme_no_script": "a Bubble card takes a color from the theme, which has a gradient or another value there that Vitro doesn't read as a color, and no Lovelace resource loads Bubble Card's script for an island",
+  "vitro.styles.too_long": "too long",
+  "vitro.styles.too_many": "too many declarations",
+  "vitro.styles.value": "a value of the property `{name}`"
 }

@@ -32,6 +32,7 @@
 //     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
+import { cardTap } from './cardtap.mjs';
 import { within } from './localestrings.mjs';
 import { oracleStamp } from './args.mjs';
 
@@ -67,7 +68,7 @@ const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone'];
  *   - a More Info case with `device_viewports`: those bottom-sheet viewports in addition to its centered `dialog` on [CANVAS];
  *   - any other case: [] (runs on [CANVAS]).
  */
-/** The access token More Info's camera gets: made up, and shaped like no real one (hard rule 2, secret scanners). */
+/** The access token More Info's camera, and an image entity with a fixture picture, get: made up, and shaped like no real one (hard rule 2, secret scanners). */
 export const PARITY_CAMERA_TOKEN = 'parity-fixture-token';
 
 /**
@@ -76,28 +77,41 @@ export const PARITY_CAMERA_TOKEN = 'parity-fixture-token';
  * ([PARITY_CAMERA_TOKEN]). A copy, so the case keeps its own fixture; snapshots (no More Info camera), STREAM
  * cameras, an unavailable camera (HA gives it none) and a camera with a token of its own are left alone. The device batches and the host capture both use it,
  * so both draw the same camera (#2938: the host refs stayed black at "Connecting" without it).
+ *
+ * An `image.*` entity with a picture under the harness's fixtures gets one too, on any case: HA's computeImageUrl
+ * builds `/api/image_proxy/…?token=…` from it, and so does Vitro (#3637).
  */
 export function withMjpegToken(moreInfo, fixture) {
-  const state = moreInfo?.startsWith('camera.') && fixture?.states?.[moreInfo];
-  // An unavailable entity's state has no state_attributes in HA, so an unavailable camera has no access_token either.
-  if (!state || state.state === 'unavailable' || state.attributes?.supported_features & 2 || state.attributes?.access_token) return fixture;
-  return { ...fixture, states: { ...fixture.states, [moreInfo]: { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } } } };
+  const needs = Object.entries(fixture?.states ?? {}).filter(([id, state]) => {
+    // An unavailable entity's state has no state_attributes in HA, so it has no access_token either.
+    if (!state || state.state === 'unavailable' || state.attributes?.access_token) return false;
+    if (id.startsWith('image.')) return String(state.attributes?.entity_picture ?? '').startsWith('/local/vitro-harness-fixtures/');
+    return id === moreInfo && id.startsWith('camera.') && !(state.attributes?.supported_features & 2);
+  });
+  if (!needs.length) return fixture;
+  const tokened = needs.map(([id, state]) => [id, { ...state, attributes: { ...state.attributes, access_token: PARITY_CAMERA_TOKEN } }]);
+  return { ...fixture, states: { ...fixture.states, ...Object.fromEntries(tokened) } };
 }
 
 /**
  * A reference's recorded [states] (`{s, a, …}` per entity) without the access token [withMjpegToken] gave More Info's
- * camera [moreInfo] when the case was served: a reference records the case's own states, as its [fixture] has them,
+ * camera [moreInfo] or an image entity when the case was served: a reference records the case's own states, as its [fixture] has them,
  * not what the harness adds (a token in a committed reference is a private attribute, and a state out of step with
  * its fixture: #2948 review). Only the harness's own token is taken out ([PARITY_CAMERA_TOKEN]): one a transition
  * gives the camera is the case's. A copy when it takes one out; [states] as they are otherwise.
  */
 export function withoutMjpegToken(states, moreInfo, fixture) {
-  if (withMjpegToken(moreInfo, fixture) === fixture) return states;
-  const shown = states?.[moreInfo];
-  if (shown?.a?.access_token !== PARITY_CAMERA_TOKEN) return states;
-  const a = { ...shown.a };
-  delete a.access_token;
-  return { ...states, [moreInfo]: { ...shown, a } };
+  const served = withMjpegToken(moreInfo, fixture);
+  if (served === fixture) return states;
+  const given = Object.keys(served.states).filter((id) => served.states[id] !== fixture.states[id] && states?.[id]?.a?.access_token === PARITY_CAMERA_TOKEN);
+  if (!given.length) return states;
+  const out = { ...states };
+  for (const id of given) {
+    const a = { ...states[id].a };
+    delete a.access_token;
+    out[id] = { ...states[id], a };
+  }
+  return out;
 }
 
 export function caseViewports(c) {
@@ -336,6 +350,8 @@ export function batchKey(c) {
   if (c.toast) return `toast:${c.id}`;
   // A Bubble pop-up covers its whole screen too.
   if (c.popup) return `popup:${c.id}`;
+  // One finger, one touched card on the page.
+  if (cardTap(c)) return `tap:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: viewThemeOf(c),
@@ -600,8 +616,8 @@ export function planBatches(cases, {
       continue;
     }
     // These widths would otherwise be sections of the same viewport. A fixed bar would
-    // cover its own siblings. A view or dialog has a single comparison of its own.
-    if (!c.view_config && !c.more_info && !c.dialog && hasFixedOverlay(c.card)) {
+    // cover its own siblings, and a touch on one ends the one before it. A view or dialog has a single comparison of its own.
+    if (!c.view_config && !c.more_info && !c.dialog && (hasFixedOverlay(c.card) || cardTap(c))) {
       for (const onlyWidth of widthsOf(c)) {
         out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, onlyWidth,
           transition: c.transition ? { ...c.transition.states } : null });
@@ -711,6 +727,7 @@ export function screenExtras(c) {
     ...(c.chrome ? { chrome: c.chrome } : {}),
     ...(c.toast ? { toast: c.toast } : {}),
     ...(c.popup ? { popup: c.popup } : {}),
+    ...(cardTap(c) ? { card_tap: c.card_tap } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -745,6 +762,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.chrome ? { chrome: batch.chrome } : {}),
     ...(batch.toast ? { toast: batch.toast } : {}),
     ...(batch.popup ? { popup: batch.popup } : {}),
+    ...(batch.card_tap ? { card_tap: batch.card_tap } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
@@ -915,11 +933,18 @@ function sectionPlan(cases, onlyWidth) {
  * type in backticks (`custom:auto-entities`, `picture-elements`: a community card, or a built-in one with a hyphen, never
  * a word that is also an option's name) that a case's card config holds. Empty when it names
  * none of them, or all of them (nothing to split out).
+ *
+ * Of a type Vitro draws natively and in islands (a Mushroom card with card-mod styles it can't draw), only the cases in
+ * islands (`islands`): an island that finds its card needs HA's own elements sends every island of that type to HA's
+ * frontend, and no native one. All of them then, too: each gets a screen of its own at once. A screen with six such
+ * cards of 27 was halved until its budget was spent, and two were never judged (#3815).
  */
 export function culprits(reason, cases) {
   const types = [...String(reason || '').matchAll(/`([a-z][a-z0-9_:-]*)`/g)].map((m) => m[1]).filter((t) => /^custom:|-/.test(t));
   if (!types.length) return [];
   const hit = cases.filter((c) => types.some((t) => JSON.stringify(c.card || c.view_config || {}).includes(`"type":"${t}"`)));
+  const inIsland = hit.filter((c) => c.islands);
+  if (inIsland.length && cases.length > 1) return inIsland.map((c) => c.id);
   return hit.length && hit.length < cases.length ? hit.map((c) => c.id) : [];
 }
 

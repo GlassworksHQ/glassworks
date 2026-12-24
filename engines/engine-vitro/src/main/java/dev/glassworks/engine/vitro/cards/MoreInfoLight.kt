@@ -69,6 +69,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     private val slider = VerticalSliderPillView(ctx.context, ctx.theme.activeColor("light")).apply {
         contentDescription = HaText.ui("ui.card.light.brightness")
         min = 1f
+        bubble = SliderBubble(ctx, this)
         // `ha-control-slider` min 1: the slider never turns the light off; `brightness_pct` as HA sends it.
         onRelease = { pct ->
             val p = pct.coerceIn(1, 100)
@@ -94,6 +95,20 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         val end = if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT
         addView(eyedropper, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or end))
     }
+    private var whites: LightWhiteSliders? = null
+
+    /** `_colorBrightnessSliderValue`: kept while the light is off, for as long as the picker shows. */
+    private var colorBrightness: Int? = null
+
+    /**
+     * The channels sent last. A slow light first reports an older change, and the next one sends every channel, so until
+     * it reports these (or [VitroCardContext.OPTIMISTIC_SETTLE_MS] pass) they're what the dialog shows and starts from.
+     */
+    private var sent: EntityState? = null
+    private val forgetSent = Runnable {
+        sent = null
+        if (!released) bind(ctx.store[entityId])
+    }
     private var temp: ColorTempSliderView? = null
     private var tempRange: Pair<Int, Int>? = null
     private val bar = LinearLayout(ctx.context).apply {
@@ -108,9 +123,11 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
     private val power = iconButton("mdi:power", HaText.ui("ui.dialogs.more_info_control.light.toggle")) {
         val s = ctx.store[entityId] ?: return@iconButton
+        forget()
         ctx.callService("light", if (s.state == "on") "turn_off" else "turn_on", JSONObject().put("entity_id", entityId), null)
     }
     private val white = iconButton("mdi:file-word-box", HaText.ui("ui.dialogs.more_info_control.light.set_white")) {
+        forget()
         ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("white", true), null)
     }
     private val modeButtons = LightMode.values().associateWith { LightModeButton(ctx.context, it, ctx.theme) }
@@ -130,6 +147,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 
     init {
         orientation = VERTICAL
+        // The wheel's marker is `svg { overflow: visible }`: a full color's sits on the rim, half of it past the wheel.
+        for (group in listOf(picker, main, controls, this)) group.clipChildren = false
         addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         // `.controls` (flex: 1): centred between the header and the effect menu ([MoreInfoFlex]).
         aboveControls = MoreInfoFlex.addGap(this)
@@ -142,6 +161,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 if (view === picker) lp.width = minOf(h, host.contentWidthPx)
                 view.layoutParams = lp
             }
+            whites?.let { it.layoutParams = it.layoutParams.apply { width = whitesWidth() } }
         }
         belowControls = MoreInfoFlex.addGap(this)
         // `.controls:not(:last-child)`: the select container's `<div>` always follows, so 24 px under the controls.
@@ -162,11 +182,17 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         favorites.onPick = { color ->
             val data = JSONObject().put("entity_id", entityId)
             for (k in color.keys()) data.put(k, color.get(k))
+            forget()
             ctx.callService("light", "turn_on", data, null)
+        }
+        favorites.onHold = {
+            // Editing the favorites is HA's: an admin's hold opens HA's dialog, where it's a hold away, as for a cover's.
+            if (ctx.haUser().optBoolean("is_admin", false)) host.inFrontend(entityId, "info", EDITS_FAVORITES) else null
         }
         effect.onPick = pick@{ v ->
             val s = ctx.store[entityId] ?: return@pick
             if (v.isEmpty() || s.attributes["effect"]?.toString() == v) return@pick
+            forget()
             ctx.callService("light", "turn_on", JSONObject().put("entity_id", entityId).put("effect", v), null)
         }
         askEntry()
@@ -204,6 +230,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     fun release() {
         released = true
         wheel.cancelDrag()
+        temp?.cancelDrag()
+        ctx.main.removeCallbacks(forgetSent)
         colorInput?.dismiss()
     }
 
@@ -243,6 +271,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
                 temp = ColorTempSliderView(ctx.context, minK, maxK).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
+                    bubble = SliderBubble(ctx, this)
+                    onPreview = { k -> setColor(LightColor.kelvinToArgb(k), k, preview = true) }
                     onRelease = { k -> setColor(LightColor.kelvinToArgb(k), k) }
                 }
                 tempRange = minK to maxK
@@ -251,6 +281,9 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 temp = null
             }
             add(main, LayoutParams(MATCH_PARENT, h))
+            whites = if (caps.whites == 0) null else LightWhiteSliders(ctx, caps.whites, ::pickChannel).also {
+                controls.addView(it, LayoutParams(whitesWidth(), WRAP_CONTENT))
+            }
             val b = ctx.px(48f)
             // `ha-icon-button-group`'s flex row, in HA's order from the start: the right end in RTL.
             val buttons = ArrayList<Pair<View, LayoutParams>>()
@@ -273,9 +306,14 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         }
     }
 
-    fun bind(s: EntityState?) {
+    /** `light-color-rgb-picker` is as wide as its wheel, a square of the control's height, where there's room. */
+    private fun whitesWidth() = minOf(host.controlHeightPx, host.contentWidthPx)
+
+    fun bind(reported: EntityState?) {
+        val s = reported?.let(::withSent)
         if (s == null) {
             wheel.cancelDrag()
+            temp?.cancelDrag()
             colorInput?.dismiss()
             return
         }
@@ -296,6 +334,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // The main control: brightness unless the toggles picked another the light has.
         if (mode == LightMode.COLOR && !caps.color || mode == LightMode.TEMP && !caps.colorTemp) mode = LightMode.BRIGHTNESS
         slider.visibility = if (mode == LightMode.BRIGHTNESS && caps.brightness) VISIBLE else GONE
+        if (mode != LightMode.BRIGHTNESS) {
+            slider.cancelDrag()
+            slider.bubble?.hide()
+        }
         picker.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
         wheel.isEnabled = !unavailable
         eyedropper.isEnabled = !unavailable
@@ -304,6 +346,10 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             colorInput?.dismiss()
         }
         temp?.visibility = if (mode == LightMode.TEMP) VISIBLE else GONE
+        if (mode != LightMode.TEMP) {
+            temp?.cancelDrag()
+            temp?.bubble?.hide()
+        }
         modeButtons.forEach { (k, b) ->
             b.chosen = k == mode
             b.isEnabled = !unavailable
@@ -322,13 +368,90 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         // `.showHandle=${stateActive(stateObj)}`.
         slider.showHandle = s.isActive
         if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)
-        (s.attributes["rgb_color"] as? List<*>)?.let { rgb ->
-            val c = rgb.take(3).map { (it as? Number)?.toInt() ?: 0 }
-            if (c.size == 3 && !wheel.dragging) wheel.setColor(LightColor.pack(c[0], c[1], c[2]))
-        }
-        (s.attributes["color_temp_kelvin"] as? Number)?.toInt()?.let { k -> temp?.takeIf { !it.adjusting }?.setKelvin(k) }
+        // `_updateSliderValues`: a light that's off has no color to mark, and only one in `color_temp` mode a temperature.
+        val on = s.state == "on"
+        val channels = currentRgb(s)?.takeIf { on }
+        wheel.setColor(channels?.let { (r, g, b) -> LightColor.pack(r, g, b) })
+        if (caps.color) bindWhites(s, channels, unavailable)
+        temp?.setKelvin((s.attributes["color_temp_kelvin"] as? Number)?.toInt()?.takeIf { on && s.attributes["color_mode"] == "color_temp" })
         bindFavorites(s, caps, unavailable)
         bindEffect(s, unavailable)
+    }
+
+    private fun bindWhites(s: EntityState, channels: List<Int>?, unavailable: Boolean) {
+        // Off, a picker that shows keeps it; HA makes another each time Color is chosen, which starts without one.
+        if (s.state == "on") colorBrightness = channels?.take(3)?.max()?.let(LightChannels::toPercent)
+        else if (mode != LightMode.COLOR) colorBrightness = null
+        val colorMode = s.attributes["color_mode"]
+        val white = channels?.getOrNull(3)?.takeIf { colorMode == "rgbw" }?.let(LightChannels::toPercent)
+        val cold = channels?.getOrNull(3)?.takeIf { colorMode == "rgbww" }?.let(LightChannels::toPercent)
+        val warm = channels?.getOrNull(4)?.takeIf { colorMode == "rgbww" }?.let(LightChannels::toPercent)
+        fun channel(percent: Int) = percent * 255 / 100.0
+        wheel.tint = LightTint(
+            colorBrightness?.let(::channel) ?: 255.0, white?.let(::channel), cold?.let(::channel), warm?.let(::channel),
+            (s.attributes["min_color_temp_kelvin"] as? Number)?.toDouble() ?: LightTint.DEFAULT_MIN_KELVIN,
+            (s.attributes["max_color_temp_kelvin"] as? Number)?.toDouble() ?: LightTint.DEFAULT_MAX_KELVIN,
+        )
+        val sliders = whites ?: return
+        sliders.visibility = if (mode == LightMode.COLOR) VISIBLE else GONE
+        sliders.bind(listOf(colorBrightness) + if (Caps.of(s).whites == 2) listOf(cold, warm) else listOf(white), !unavailable)
+    }
+
+    /** [s] with the channels sent last, while the light hasn't reported them ([sent]). */
+    private fun withSent(s: EntityState): EntityState {
+        val last = sent ?: return s
+        val key = "${last.attributes["color_mode"]}_color"
+        val reported = s !== last && s.attributes["color_mode"] == last.attributes["color_mode"] && s.attributes[key] == last.attributes[key]
+        if (s.state != "on" || reported) {
+            forget()
+            return s
+        }
+        return s.copy(attributes = s.attributes + listOf("color_mode", key, "rgb_color").associateWith { last.attributes[it] })
+    }
+
+    /** [sent] no longer counts: reported, or another command from here replaces it. */
+    private fun forget() {
+        sent = null
+        ctx.main.removeCallbacks(forgetSent)
+    }
+
+    /** `_colorBrightnessSliderChanged` ([slider] 0) and `_wvSliderChanged`: the light's channels with one of them at [percent]. */
+    private fun pickChannel(slider: Int, percent: Int) {
+        val s = ctx.store[entityId]?.let(::withSent) ?: return
+        if (s.state == "unavailable" || released) return
+        val count = Caps.of(s).whites
+        if (count == 0) return
+        val mode = if (count == 2) "rgbww" else "rgbw"
+        val current = currentRgb(s)
+        val channels = if (slider == 0) {
+            // `_setRgbWColor`: the whites from the light's own attribute, whatever its mode.
+            val own = s.attributes["${mode}_color"] as? List<*>
+            LightChannels.atBrightness(current, colorBrightness, percent) + (3 until 3 + count).map { (own?.getOrNull(it) as? Number)?.toInt() ?: 0 }
+        } else LightChannels.withWhite(current, count, slider - 1, percent)
+        sendChannels(s, mode, channels)
+    }
+
+    /**
+     * Sends the light's [channels], which count from now on ([sent]). Under a moving finger ([preview]) the store keeps
+     * the light's own state.
+     */
+    private fun sendChannels(s: EntityState, mode: String, channels: List<Int>, preview: Boolean = false) {
+        val next = s.copy(state = "on", attributes = s.attributes - "color_temp_kelvin" +
+            mapOf("color_mode" to mode, "${mode}_color" to channels, "rgb_color" to channels.take(3)))
+        forget()
+        sent = next
+        ctx.main.postDelayed(forgetSent, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+        val data = JSONObject().put("entity_id", entityId).put("${mode}_color", JSONArray(channels))
+        fun answered(ok: Boolean) {
+            if (!ok && sent === next) {
+                ctx.main.removeCallbacks(forgetSent)
+                forgetSent.run()
+            }
+        }
+        if (preview) {
+            ctx.callServiceThen("light", "turn_on", data, null) { ok -> ctx.main.post { answered(ok) } }
+            bind(ctx.store[entityId])
+        } else ctx.callOptimistic(next, "light", "turn_on", data, answered = ::answered)
     }
 
     /** `showFavoriteColors`: an entry, a light that takes a color or a temperature, and favorites not emptied. */
@@ -362,11 +485,12 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 
     /** Sets a light's color (and color temperature, when [kelvin] is given) optimistically, then calls HA. */
     private fun setColor(color: Int, kelvin: Int?, hs: Pair<Float, Float>? = null, preview: Boolean = false) {
-        val cur = ctx.store[entityId] ?: return
+        val cur = ctx.store[entityId]?.let(::withSent) ?: return
         if (cur.state == "unavailable" || released) return
         val attrs = cur.attributes.toMutableMap()
         val data = JSONObject().put("entity_id", entityId)
         if (kelvin != null) {
+            forget()
             attrs["color_temp_kelvin"] = kelvin
             attrs["color_mode"] = "color_temp"
             attrs["rgb_color"] = channels(color)
@@ -389,14 +513,12 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
                 "rgbww", "rgbw" -> {
                     val key = "${mode}_color"
                     val current = cur.attributes[key] as? List<*>
-                    // HA applies its color-brightness slider only for a nonzero rounded percent.
+                    // `_setRgbWColor`: HA applies its color brightness slider only at a nonzero percent.
                     // Off or white-only lights have no color intensity to carry to the new hue.
-                    val percent = Math.round(peak * 100.0 / 255).toInt()
-                    val value = if (percent in 1..99) rgb.map { Math.round(it * percent / 100.0).toInt() } else rgb
-                    attrs["rgb_color"] = value
+                    val percent = colorBrightness?.takeIf { hs != null && it != 0 }
+                    val value = if (percent != null) LightChannels.adjust(rgb, percent * 255 / 100.0) else rgb
                     val full = value + (3 until mode.length).map { (current?.getOrNull(it) as? Number)?.toInt() ?: 0 }
-                    attrs[key] = full
-                    data.put(key, JSONArray(full))
+                    return sendChannels(cur, mode, full, preview)
                 }
                 "rgb" -> {
                     // _brightnessAdjusted moves a dim RGB peak into brightness, even during a pan.
@@ -427,27 +549,31 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         else ctx.callOptimistic(cur.copy(state = "on", attributes = attrs), "light", "turn_on", data)
     }
 
-    private fun currentRgbPeak(s: EntityState): Int {
+    /** `getLightCurrentModeRgbColor`: the color in the light's own mode, its white channels after the first three. */
+    private fun currentRgb(s: EntityState): List<Int>? {
         val key = when (s.attributes["color_mode"]) {
             "rgbww" -> "rgbww_color"
             "rgbw" -> "rgbw_color"
             else -> "rgb_color"
         }
-        val channels = s.attributes[key] as? List<*> ?: return 0
-        return channels.take(3).mapNotNull { (it as? Number)?.toInt() }.maxOrNull() ?: 0
+        return (s.attributes[key] as? List<*>)?.mapNotNull { (it as? Number)?.toInt() }?.takeIf { it.size >= 3 }
     }
+
+    private fun currentRgbPeak(s: EntityState): Int = currentRgb(s)?.take(3)?.maxOrNull() ?: 0
 
     private fun channels(color: Int) = listOf(LightColor.red(color), LightColor.green(color), LightColor.blue(color))
 
     /** HA's `lightSupports*` (`data/light.ts`), from `supported_color_modes` alone. */
-    internal data class Caps(val brightness: Boolean, val color: Boolean, val colorTemp: Boolean, val white: Boolean) {
+    internal data class Caps(val brightness: Boolean, val color: Boolean, val colorTemp: Boolean, val white: Boolean, val whites: Int = 0) {
         companion object {
             private val COLOR = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
             private val BRIGHTNESS = COLOR + setOf("color_temp", "brightness", "white")
 
             fun of(s: EntityState): Caps {
                 val modes = MoreInfoSheetLists.list(s, "supported_color_modes").toSet()
-                return Caps(modes.any { it in BRIGHTNESS }, modes.any { it in COLOR }, "color_temp" in modes, "white" in modes)
+                return Caps(modes.any { it in BRIGHTNESS }, modes.any { it in COLOR }, "color_temp" in modes, "white" in modes,
+                    // The white channels beside the color, which get sliders: rgbww's two before rgbw's one.
+                    if ("rgbww" in modes) 2 else if ("rgbw" in modes) 1 else 0)
             }
         }
     }
@@ -481,10 +607,14 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
 /**
  * `ha-more-info-favorites` of `ha-more-info-light-favorite-colors`: `ha-favorite-color-button`s, 40 px circles 16 px
  * apart, wrapped and centred within 250 px; a light color (luminosity over 0.8) gets a 1 px `--divider-color` border.
- * A tap turns the light on in that color (`_apply`: the favorite's own keys). In RTL each row runs from the right.
+ * A tap turns the light on in that color (`_apply`: the favorite's own keys); a hold is [onHold]'s (HA's edit mode, for
+ * an admin), and a tap for anyone else, who has none. In RTL each row runs from the right.
  */
 internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     var onPick: ((JSONObject) -> Unit)? = null
+
+    /** Null when the user has no hold. */
+    var onHold: (() -> Unit?)? = null
     private var shown: List<String> = emptyList()
     private var colors: List<JSONObject> = emptyList()
 
@@ -506,6 +636,10 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
                     contentDescription = HaText.ui("ui.dialogs.more_info_control.light.favorite_color.set", "number" to (i + 1))
                     isClickable = true
                     setOnGuardedClick { if (isEnabled) onPick?.invoke(colors[i]) }
+                    setOnGuardedLongClick {
+                        if (isEnabled && onHold?.invoke() == null) onPick?.invoke(colors[i])
+                        true
+                    }
                 })
             }
         }
@@ -597,6 +731,7 @@ internal class HaControlSwitchView(
         setPadding(pad, pad, pad, pad)
         button.addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         addView(button)
+        SliderAccess.lockSheet(this)
         isClickable = true
         contentDescription = HaText.ui("ui.card.common.toggle")
         setOnGuardedClick { if (isEnabled) onToggle?.invoke(!checked) }

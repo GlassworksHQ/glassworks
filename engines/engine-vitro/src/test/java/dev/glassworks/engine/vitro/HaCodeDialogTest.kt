@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -62,7 +63,7 @@ class HaCodeDialogTest {
     private val ws = ArrayList<JSONObject>()
     private var wsAnswer: (JSONObject) -> Any? = { null }
 
-    @Before fun forget() {
+    @Before @After fun forget() {
         HaCodeDialog.lastShown = null
         HaCodeDialog.lastView = null
     }
@@ -657,5 +658,35 @@ class HaCodeDialogTest {
         idle()
         assertEquals("alarm_disarm", calls.single().second)
         assertEquals("abc", calls.single().third!!.getString("code"))
+    }
+
+    /** One touch on [v] that begins now, and lasts [held] ms. */
+    private fun touch(v: View, held: Long = 0) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            if (action == android.view.MotionEvent.ACTION_UP) shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(held))
+            val e = android.view.MotionEvent.obtain(t, t + if (action == android.view.MotionEvent.ACTION_UP) held else 0, action, v.width / 2f, v.height / 2f, 0)
+            v.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun aDoubleTapsSecondTapDoesNotSubmitACode() {
+        for (format in listOf("number", "text")) {
+            val sent = ArrayList<String>()
+            HaCodeDialog.ask(ctx(), format, "Unlock") { sent += it }
+            idle()
+            val view = HaCodeDialog.lastView!!
+            val submit = if (view.numeric) view.keys.getValue("submit") else view.submitButton!!
+            view.codeInput.setText("1234")
+            touch(submit)
+            assertEquals(format, emptyList<String>(), sent)
+            // Held past the 250 ms, it still sends nothing. (That holds for `downTime` and `eventTime` alike: the press is swallowed, so its release is no click.)
+            touch(submit, held = 300)
+            assertEquals("$format, held", emptyList<String>(), sent)
+            touch(submit)
+            assertEquals(format, listOf("1234"), sent)
+        }
     }
 }

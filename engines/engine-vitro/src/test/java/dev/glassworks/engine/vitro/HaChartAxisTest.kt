@@ -12,6 +12,7 @@ import android.graphics.Paint
 import dev.glassworks.engine.vitro.cards.ChartLine
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ECharts
+import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.inWindow
@@ -60,7 +61,7 @@ class HaChartAxisTest {
     fun aMonthsTicksStepAcrossTheClockChange() {
         // Days step by 4 inside each month, so October's run ends on Nov 2 (Oct 29 + 4 days, across the fall back),
         // and November's starts again on Nov 1, the month's tick (one level up).
-        val ticks = ECharts.timeTicks(start, end, minInterval = ECharts.DAY).filter { !it.notNice }
+        val ticks = TimeAxis.timeTicks(start, end, minInterval = ECharts.DAY).filter { !it.notNice }
         val days = ticks.map { java.util.Calendar.getInstance().apply { timeInMillis = it.value }.let { c -> "${c.get(java.util.Calendar.MONTH) + 1}/${c.get(java.util.Calendar.DAY_OF_MONTH)}" } }
         assertEquals(listOf("10/17", "10/21", "10/25", "10/29", "11/1", "11/2", "11/5", "11/9"), days)
         assertEquals(listOf(0, 0, 0, 0, 1, 0, 0, 0), ticks.map { it.level })
@@ -71,8 +72,49 @@ class HaChartAxisTest {
         // A sixth of a year is over two of ECharts' months, which are 30 days.
         val zone = java.time.ZoneId.of("America/Chicago")
         fun at(year: Int) = java.time.LocalDate.of(year, 1, 1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val ticks = ECharts.timeTicks(at(2026), at(2027) - 1, minInterval = 28 * ECharts.DAY).filter { !it.notNice }
+        val ticks = TimeAxis.timeTicks(at(2026), at(2027) - 1, minInterval = 28 * ECharts.DAY).filter { !it.notNice }
         assertEquals(listOf(1, 3, 5, 7, 9, 11), ticks.map { java.time.Instant.ofEpochMilli(it.value).atZone(zone).monthValue })
+    }
+
+    private fun ms(local: String) = java.time.LocalDateTime.parse(local).atZone(java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
+
+    /** ECharts' labelled ticks of an axis, as local times with their level. */
+    private fun nice(from: String, to: String, minInterval: Long? = null) = TimeAxis.timeTicks(ms(from), ms(to), minInterval = minInterval).filter { !it.notNice }
+        .map { java.time.Instant.ofEpochMilli(it.value).atZone(java.time.ZoneId.of("America/Chicago")).toLocalDateTime().toString().substring(5) to it.level }
+
+    /** The expected ticks here are ECharts 6.1.0's own, in America/Chicago. */
+    @Test
+    fun fourHoursStepByTheHour() {
+        // Midnight is a day's tick and an hour's: ECharts counts it for both, and stops before the minutes (#3873).
+        assertEquals(listOf("12-22T21:00" to 0, "12-22T22:00" to 0, "12-22T23:00" to 0, "12-23T00:00" to 1), nice("2026-12-22T20:00:07", "2026-12-23T00:00:07"))
+    }
+
+    @Test
+    fun aDayWithAClockChangeStepsByTheClocksHours() {
+        val hours = listOf("00", "04", "08", "12", "16", "20")
+        assertEquals("fall back", hours.map { "11-01T$it:00" }, nice("2026-11-01T00:00", "2026-11-01T23:59").map { it.first })
+        assertEquals("spring forward", hours.map { "03-08T$it:00" }, nice("2026-03-08T00:00", "2026-03-08T23:59").map { it.first })
+    }
+
+    @Test
+    fun aDaysFirstMidnightCountsNoMoreThanItsHours() {
+        // Both ends are in the same day, so ECharts has no level for days (#3896). The next midnight is one.
+        assertEquals(List(6) { 0 }, nice("2026-11-12T00:00", "2026-11-12T23:59").map { it.second })
+        assertEquals(listOf(1, 0, 0, 0, 0, 0, 1), nice("2026-11-12T00:00", "2026-11-13T00:00").map { it.second })
+    }
+
+    @Test
+    fun aHistoryOverTwoDaysHasOneTickADay() {
+        val (from, to) = ms("2026-11-09T10:30") to ms("2026-11-12T10:30")
+        val ctx = chartTestContext(to)
+        fun bottom(s: dev.glassworks.engine.vitro.cards.ChartScene) = s.texts.filter { it.cy == s.texts.maxOf { t -> t.cy } }.map { it.text }
+        val line = ChartLine(doubleArrayOf(from.toDouble(), to.toDouble()), doubleArrayOf(20.0, 21.0), Color.BLUE, step = true)
+        val spec = LineChartSpec(listOf(line), from, to, "°C", 233f, false)
+        assertEquals("line", listOf("Tue", "Wed", "Thu"), bottom(HaLineChart.scene(spec, 466f, ctx)))
+        val row = dev.glassworks.engine.vitro.cards.TimelineRow("binary_sensor.occupancy", "Occupancy",
+            listOf(dev.glassworks.engine.vitro.cards.TimelineState("off", "Off", from.toDouble())))
+        assertEquals("timeline", listOf("Tue", "Wed", "Thu"),
+            bottom(dev.glassworks.engine.vitro.cards.HaTimelineChart.scene(listOf(row), emptyMap(), from, to, 0f, 466f, ctx)))
     }
 
     @Test
@@ -116,7 +158,7 @@ class HaChartAxisTest {
 
     @Test
     fun theFinalLabelPassDrawsWhatTheEstimateHid() {
-        val ticks = ECharts.timeTicks(start, end, minInterval = ECharts.DAY)
+        val ticks = TimeAxis.timeTicks(start, end, minInterval = ECharts.DAY)
         val minutes = (end - start) / 60_000.0
         // The estimate lays the labels over the grid as configured (1 to 467 px), the final pass over the grid the
         // labels fit in (28.8 to 467 px). Nov 1 and Nov 2 overlap in both.
@@ -138,7 +180,7 @@ class HaChartAxisTest {
         val last = day + 24 * 3_600_000L - 1
         fun labels(estimate: Double, final: Double): List<String> {
             fun over(width: Double): (Long) -> Double = { (it - day).toDouble() / (last - day) * width }
-            return timeLabels(ECharts.timeTicks(day, last), over(final), 1440.0, 0f, Color.WHITE, over(estimate)).map { it.text.replace('\u202F', ' ') }
+            return timeLabels(TimeAxis.timeTicks(day, last), over(final), 1440.0, 0f, Color.WHITE, over(estimate)).map { it.text.replace('\u202F', ' ') }
         }
         assertEquals("324 px", listOf("8:00 AM", "4:00 PM"), labels(288.0, 254.0))
         assertEquals("150 px", listOf("8:00 AM"), labels(114.0, 87.5))
@@ -221,7 +263,7 @@ class HaChartAxisTest {
             labelMinutes = (end - start) / 60_000.0)
         val line = HaLineChart.scene(spec, 324f, ctx)
         val lineLabels = line.texts.filter { it.cy == line.texts.maxOf { t -> t.cy } }
-        assertTrue(lineLabels.size < ECharts.timeTicks(start, end, minInterval = ECharts.DAY).size)
+        assertTrue(lineLabels.size < TimeAxis.timeTicks(start, end, minInterval = ECharts.DAY).size)
         assertEquals(lineLabels.map { ECharts.subPixel(it.x.toDouble(), 1f) }.sorted(), timeTickXs(line, divider))
 
         // The timeline over a day: one tick under each label, none at either end of the bar.

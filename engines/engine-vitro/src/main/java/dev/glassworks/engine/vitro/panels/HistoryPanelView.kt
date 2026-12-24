@@ -46,6 +46,9 @@ internal class HistoryPanelView(
     private var streamed: Map<String, List<dev.glassworks.engine.vitro.cards.HistoryState>>? = null
     private var statsAnswer: JSONObject? = null
 
+    /** What HA says of the external statistics picked, by id: their names and units (`recorder/get_statistics_metadata`). */
+    private var metadata: Map<String, JSONObject> = emptyMap()
+
     /** The statistics' wait for HA's connection to come back (they failed with it), or null. */
     private var statsRetry: (() -> Unit)? = null
 
@@ -85,6 +88,8 @@ internal class HistoryPanelView(
      */
     private fun followTargets(ids: List<String>) {
         for (id in ids) {
+            // Asked for even with a state: a dialog may have brought it, and takes it along when it closes.
+            if (ctx.store[id] != null) ctx.watchEntity(id)
             if (ctx.store[id] != null || id in awaited) continue
             awaited[id] = ctx.store.subscribe(id) { st ->
                 ctx.main.post {
@@ -102,30 +107,40 @@ internal class HistoryPanelView(
 
     /** The charts again from what HA answered, with the states the store has now. */
     private fun recompute() {
-        val ids = sourceIds
-        streamed?.let { stateHistory = HaHistory.compute({ ctx.store[it] }, it, ids, temperatureUnit(), splitDeviceClasses = true) }
-        statsAnswer?.let { statistics = HaHistory.statisticsToHistory({ ctx.store[it] }, it, ids, splitDeviceClasses = true) }
+        val entities = sourceIds.filterNot(HaHistory::isExternal)
+        streamed?.let { stateHistory = HaHistory.compute({ ctx.store[it] }, it, entities, temperatureUnit(), splitDeviceClasses = true) }
+        statsAnswer?.let { statistics = HaHistory.statisticsToHistory({ ctx.store[it] }, it, sourceIds, splitDeviceClasses = true, metadata) }
         render()
     }
 
     // --- The results ------------------------------------------------------------------------------------------------
 
-    /** `_getHistory` and `_getStats`: the stream for the range, and the hourly statistics from an hour before it. */
+    /**
+     * `_getHistory` and `_getStats`: the stream for the range, and the hourly statistics from an hour before it. External
+     * statistics have no states, and HA refuses a stream that names one, for every entity in it (#3782): they're left
+     * out, and with nothing else picked there is no stream to wait for.
+     */
     override fun load() {
         val gen = generation
         val ids = sourceIds
         if (ids.isEmpty()) return showEmpty(hasTargets = query.targetCount > 0)
-        followTargets(ids)
+        val entities = ids.filterNot(HaHistory::isExternal)
+        followTargets(entities)
         showSpinner()
+        loadStatistics(gen, ids)
+        if (entities.isEmpty()) {
+            stateHistory = HistoryResult(emptyList(), emptyList())
+            return render()
+        }
         val s = HaGraph.Stream(null)
         stream = s
-        unsubscribe = ctx.subscribeWsFresh({ streamMessage(ids) }, { ev, first ->
+        unsubscribe = ctx.subscribeWsFresh({ streamMessage(entities) }, { ev, first ->
             ctx.main.post {
                 if (gen != generation || stream !== s) return@post
                 if (first) s.restart()
                 val combined = s.process(ev, ctx.now())
                 streamed = combined
-                stateHistory = HaHistory.compute({ ctx.store[it] }, combined, ids, temperatureUnit(), splitDeviceClasses = true)
+                stateHistory = HaHistory.compute({ ctx.store[it] }, combined, entities, temperatureUnit(), splitDeviceClasses = true)
                 render()
             }
         }, { _ ->
@@ -136,7 +151,6 @@ internal class HistoryPanelView(
                 render()
             }
         })
-        loadStatistics(gen, ids)
     }
 
     /**
@@ -153,6 +167,19 @@ internal class HistoryPanelView(
             .put("statistic_ids", JSONArray(ids))
             .put("period", "hour")
             .put("types", JSONArray(listOf("mean", "state")))
+        // `Promise.all`: both, and without the metadata an external statistic is still drawn, under its id.
+        val external = ids.filter(HaHistory::isExternal)
+        var named = external.isEmpty()
+        var answer: (() -> Unit)? = null
+        if (!named) ctx.callWs(JSONObject().put("type", "recorder/get_statistics_metadata").put("statistic_ids", JSONArray(external))) { ok, result, _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                val rows = (result as? JSONArray)?.takeIf { ok }
+                metadata = (0 until (rows?.length() ?: 0)).mapNotNull { rows?.optJSONObject(it) }.associateBy { it.optString("statistic_id") }
+                named = true
+                answer?.invoke()
+            }
+        }
         ctx.callWs(msg) { ok, result, error ->
             ctx.main.post {
                 if (gen != generation) return@post
@@ -168,11 +195,14 @@ internal class HistoryPanelView(
                     }
                     statsRetry = handle
                 }
-                statsDone = true
-                statsAnswer = (result as? JSONObject)?.takeIf { ok }
-                statistics = if (ok && result is JSONObject) HaHistory.statisticsToHistory({ ctx.store[it] }, result, ids, splitDeviceClasses = true)
-                else HistoryResult(emptyList(), emptyList())
-                render()
+                answer = {
+                    statsDone = true
+                    statsAnswer = (result as? JSONObject)?.takeIf { ok }
+                    statistics = if (ok && result is JSONObject) HaHistory.statisticsToHistory({ ctx.store[it] }, result, ids, splitDeviceClasses = true, metadata)
+                    else HistoryResult(emptyList(), emptyList())
+                    render()
+                }
+                if (named) answer?.invoke()
             }
         }
     }
@@ -235,7 +265,8 @@ internal class HistoryPanelView(
                 // From the chart's exact bottom.
                 origin = { spec.heightCss * ctx.dp - host.height }
                 setItems(legend)
-                onLabel = { id -> ctx.openMoreInfo(id) }
+                // `_handleLegendLabelClick`: an external statistic has no dialog.
+                onLabel = { id -> if (!HaHistory.isExternal(id)) ctx.openMoreInfo(id) }
             }
             box.addView(scrollingLegend(chips), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             results.addView(historyEntry(ctx, box, timeline = false, first = index++ == 0))

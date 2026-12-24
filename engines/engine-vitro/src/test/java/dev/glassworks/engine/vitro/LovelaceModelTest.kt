@@ -107,7 +107,7 @@ class LovelaceModelTest {
     }
 
     @Test
-    fun masonryViewIsTheDefaultAndGetsATitleFromItsPosition() {
+    fun masonryViewIsTheDefaultAndNeedsNoTitle() {
         val dash = LovelaceParser.parseDashboard(
             JSONObject(
                 """{"views": [
@@ -119,7 +119,7 @@ class LovelaceModelTest {
         assertNull(dash.title)
         assertEquals(listOf("masonry", "masonry"), dash.views.map { it.type })
         assertEquals("Home", dash.views[0].title)
-        assertEquals("View 2", dash.views[1].title)
+        assertEquals("as HA leaves it", "", dash.views[1].title)
         assertEquals(1, dash.views[0].cards.size)
         assertEquals(listOf(0, 1), dash.views.map { it.index })
         assertEquals(4, dash.views[0].maxColumns) // default
@@ -233,7 +233,8 @@ class LovelaceModelTest {
     fun actionConfigParsesBothServiceSpellings() {
         assertEquals("more-info", ActionConfig.parse(null).action)
         assertEquals("toggle", ActionConfig.parse(null, "toggle").action)
-        assertEquals("more-info", ActionConfig.parse(JSONObject("""{"action": ""}""")).action)
+        // handleAction has no case for it: it runs nothing, and doesn't take the default (#3680).
+        assertEquals("", ActionConfig.parse(JSONObject("""{"action": ""}""")).action)
 
         val performAction = ActionConfig.parse(
             JSONObject("""{"action": "perform-action", "perform_action": "light.turn_on", "data": {"brightness": 200}, "target": {"entity_id": "light.lounge_lamp"}}"""),
@@ -274,9 +275,12 @@ class LovelaceModelTest {
         for (t in listOf("custom:mushroom-entity-card", "custom:mushroom-template-card", "custom:mushroom-chips-card", "custom:swipe-card")) {
             assertEquals("$t is Tier 2", CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "$t"}""")))
         }
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:bubble-card", "card_type": "media-player", "entity": "media_player.den"}""")))
+        // Without a list of `entities` mini-graph-card throws, and Vitro draws Home Assistant's error card itself (#3944).
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(card("""{"type": "custom:mini-graph-card"}""")))
         // A fast path that doesn't match its card (the strict compat rule) goes to the island when a Lovelace resource
         // provides its script, and is drawn natively only when none does.
-        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "media-player"}""", """{"type": "custom:mini-graph-card"}""", """{"type": "custom:clock-weather-card"}""")) {
+        for (c in listOf("""{"type": "custom:bubble-card", "card_type": "climate"}""", """{"type": "custom:mini-graph-card", "entities": []}""", """{"type": "custom:clock-weather-card"}""")) {
             assertEquals("$c with its script", CardTier.WEB_ISLAND, CardRouter.tier(card(c)))
             assertEquals("$c without one", CardTier.NATIVE_HACS, CardRouter.tier(card(c), dev.glassworks.engine.vitro.compat.IslandScripts.of(emptyList())))
         }
@@ -829,12 +833,16 @@ class LovelaceModelTest {
                 """{"items": [
                   {"uid": "a1", "summary": "Milk", "status": "needs_action"},
                   {"uid": "b2", "summary": "Eggs", "status": "completed"},
-                  {"summary": "No uid"}
+                  {"summary": "No uid"},
+                  {"uid": null, "summary": "Null uid", "status": "needs_action"},
+                  {"uid": "c3", "summary": null, "status": "needs_action"},
+                  {"uid": null, "summary": null}
                 ]}""",
             ),
         )
         assertEquals(
-            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("No uid", "No uid", false)),
+            listOf(TodoItem("a1", "Milk", false), TodoItem("b2", "Eggs", true), TodoItem("", "No uid", false, noStatus = true),
+                TodoItem("", "Null uid", false), TodoItem("c3", "", false)),
             items,
         )
         assertTrue(TodoListCardView.parseItems(null).isEmpty())
@@ -1008,8 +1016,8 @@ class LovelaceModelTest {
         assertEquals(0.35f, els[0].xFrac, 1e-6f)
         assertEquals(0.6f, els[0].yFrac, 1e-6f)
         assertEquals(0.5f, els[1].xFrac, 1e-6f)
-        assertEquals("~…!", PictureElementsCardView.labelText(els[0], null))
-        assertEquals("~21\u00A0°C!", PictureElementsCardView.labelText(els[0], EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C"))))
+        assertEquals("~…!", dev.glassworks.engine.vitro.cards.StateLabelText.of(els[0], null))
+        assertEquals("~21\u00A0°C!", dev.glassworks.engine.vitro.cards.StateLabelText.of(els[0], EntityState("sensor.t", "21", mapOf("unit_of_measurement" to "°C"))))
     }
 
     @Test

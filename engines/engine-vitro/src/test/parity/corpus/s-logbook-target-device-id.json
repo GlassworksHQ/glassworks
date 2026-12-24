@@ -10,7 +10,6 @@
    "arm": "device-id"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "logbook",
   "entities": [

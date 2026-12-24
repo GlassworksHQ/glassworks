@@ -5,9 +5,8 @@
 /*
  * Parts are ported to Kotlin from Apache ECharts 6.1.0 (https://github.com/apache/echarts), Copyright 2017-2026 The Apache
  * Software Foundation, under the Apache License 2.0 (LICENSES/Apache-2.0.txt): `src/util/number.ts` (not its `quantile`),
- * `src/coord/axisNiceTicks.ts`, `src/coord/scaleRawExtentInfo.ts`, `src/scale/Time.ts`, `src/chart/line/helper.ts`,
- * `src/chart/line/poly.ts` and `src/chart/helper/createClipPathFromCoordSys.ts`. The time axis' levels in `scale/Time.ts`
- * were copied from d3.js, Copyright 2010-2016 Mike Bostock, under the BSD 3-Clause License. And from zrender 6.1.0
+ * `src/coord/axisNiceTicks.ts`, `src/coord/scaleRawExtentInfo.ts`, `src/chart/line/helper.ts`,
+ * `src/chart/line/poly.ts` and `src/chart/helper/createClipPathFromCoordSys.ts`. And from zrender 6.1.0
  * (https://github.com/ecomfe/zrender), Copyright (c) 2017, Baidu Inc., under the BSD 3-Clause License
  * (LICENSES/BSD-3-Clause.txt): `src/graphic/helper/subPixelOptimize.ts` and `src/canvas/helper.ts`. Changed: only what
  * Home Assistant's charts use, on Android's own canvas.
@@ -49,7 +48,7 @@ import kotlin.math.sqrt
 /**
  * What Home Assistant's charts get from ECharts 6.1.0 (the version frontend 20261125.1 bundles, as 20261028.x did), ported for the
  * history and statistics graphs: the nice value scale (`util/number.ts` `nice`, `coord/axisNiceTicks.ts`), the
- * calendar-aligned time ticks (`scale/Time.ts`), label overlap hiding (`label/labelLayoutHelper.ts`), step lines
+ * calendar-aligned time ticks ([TimeAxis]), label overlap hiding (`label/labelLayoutHelper.ts`), step lines
  * (`chart/line/helper.ts`) and the smoothed polyline (`chart/line/poly.ts`). Plus HA's own axis rules
  * (`components/chart/y-axis-fraction-digits.ts`, `axis-label.ts`).
  */
@@ -155,101 +154,6 @@ object ECharts {
         return ValueScale(lo, hi, ticks, inverse)
     }
 
-    /** One time-axis tick: its value, level (higher wins overlaps) and whether it's an extent end (no label). */
-    class TimeTick(val value: Long, val level: Int, val notNice: Boolean)
-
-    private fun hourInterval(a: Double): Int { val h = a / HOUR; return if (h > 12) 12 else if (h > 6) 6 else if (h > 3.5) 4 else if (h > 2) 2 else 1 }
-    private fun dateInterval(a: Double): Int { val d = a / DAY; return if (d > 16) 16 else if (d > 7.5) 7 else if (d > 3.5) 4 else if (d > 1.5) 2 else 1 }
-    /** `getMonthInterval` divides by 30 days. The 31 in ECharts is `scaleIntervals`', which only chooses the unit. */
-    private fun monthInterval(a: Double): Int { val m = a / (DAY * 30); return if (m > 6) 6 else if (m > 3) 3 else if (m > 2) 2 else 1 }
-    private fun minSecInterval(a: Double, unit: Long): Int { val v = a / unit; return if (v > 30) 30 else if (v > 20) 20 else if (v > 15) 15 else if (v > 10) 10 else if (v > 5) 5 else if (v > 2) 2 else 1 }
-
-    /**
-     * The ticks of a time axis over [min]..[max] in the default time zone (`calcNiceForTimeScale` and
-     * `createIntervalTicks`): year, month, day and hour boundaries down to the unit the approximate interval
-     * (span / [splitNumber], at least [minInterval]) falls in, stepped by ECharts' interval for that unit inside each
-     * boundary of the level above, plus the extent's ends (not nice, never labelled).
-     */
-    fun timeTicks(min: Long, max: Long, splitNumber: Int = 6, minInterval: Long? = null): List<TimeTick> {
-        if (max <= min) return emptyList()
-        var approx = (max - min).toDouble() / splitNumber
-        if (minInterval != null && approx < minInterval) approx = minInterval.toDouble()
-        // The finest level ECharts goes down to (scaleIntervals' unit just below the approximate interval).
-        val bottom = when {
-            approx < MINUTE -> 5
-            approx < HOUR -> 4
-            approx < DAY -> 3
-            approx < DAY * 28 -> 2
-            approx < DAY * 365 -> 1
-            else -> 0
-        }
-        val target = (max - min) / approx
-        // The zone the labels are written in (HaFormat): ticks fall on its hours and days.
-        val cal = Calendar.getInstance(HaLocale.timeZone())
-        // Level boundaries, coarse to fine: year (0), month (1), day (2), hour (3), minute (4), second (5).
-        var upper: List<Long> = emptyList()
-        val levels = ArrayList<List<Long>>()
-        var count = 0
-        for (level in 0..5) {
-            val starts = if (upper.isEmpty()) listOf(firstOfUnit(min, level, cal), max) else upper + max
-            val out = ArrayList<Long>()
-            for (i in 0 until starts.size - 1) {
-                val from = starts[i]
-                val to = starts[i + 1]
-                if (from == to || to < min || from > max) continue
-                cal.timeInMillis = from
-                var t = from
-                var guard = 0
-                while (t < to && t <= max && guard++ < 3000) {
-                    out += t
-                    when (level) {
-                        0 -> cal.add(Calendar.YEAR, max(1, Math.round(approx / DAY / 365).toInt()))
-                        1 -> cal.add(Calendar.MONTH, monthInterval(approx))
-                        2 -> cal.add(Calendar.DAY_OF_MONTH, dateInterval(approx))
-                        3 -> cal.add(Calendar.HOUR_OF_DAY, hourInterval(approx))
-                        4 -> cal.add(Calendar.MINUTE, minSecInterval(approx, MINUTE))
-                        else -> cal.add(Calendar.SECOND, minSecInterval(approx, SECOND))
-                    }
-                    t = cal.timeInMillis
-                }
-                out += t
-            }
-            val merged = (upper + out).distinct().sorted()
-            val inExtent = merged.count { it in min..max }
-            val previous = count
-            count = inExtent
-            if (count > target * 1.5 && previous > target / 1.5) break
-            levels += merged
-            upper = merged
-            // Stop at the min-interval unit once ticks exist; if an extent shorter than minInterval yielded none at
-            // coarse levels, keep descending (as ECharts' TimeScale.getTicks does when minLevelUnit is "week").
-            if (count > target || (level >= bottom && count > 0)) break
-        }
-        val all = levels.lastOrNull().orEmpty()
-        val maxLevel = levels.size - 1
-        val ticks = ArrayList<TimeTick>()
-        for (v in all) {
-            if (v < min || v > max) continue
-            // The coarsest level a value already belonged to gives it its priority.
-            val lv = levels.indexOfFirst { v in it }
-            ticks += TimeTick(v, maxLevel - lv, false)
-        }
-        if (ticks.isEmpty() || ticks.first().value > min) ticks.add(0, TimeTick(min, 0, true))
-        if (ticks.last().value < max) ticks += TimeTick(max, 0, true)
-        return ticks
-    }
-
-    private fun firstOfUnit(t: Long, level: Int, cal: Calendar): Long {
-        cal.timeInMillis = t
-        if (level <= 0) cal.set(Calendar.MONTH, 0)
-        if (level <= 1) cal.set(Calendar.DAY_OF_MONTH, 1)
-        if (level <= 2) cal.set(Calendar.HOUR_OF_DAY, 0)
-        if (level <= 3) cal.set(Calendar.MINUTE, 0)
-        if (level <= 4) cal.set(Calendar.SECOND, 0)
-        cal.set(Calendar.MILLISECOND, 0)
-        return cal.timeInMillis
-    }
-
     /**
      * zrender's `subPixelOptimize(position, lineWidth, true)`: a [lineWidth] line's center moved to where its edges
      * fall on whole pixels (in CSS px, the chart's own units). ECharts does it for split lines, axis ticks and axis
@@ -319,10 +223,10 @@ object ECharts {
     }
 
     /**
-     * `drawSegment` of `poly.ts` for each run of non-null points, into [path]: straight ([smooth] 0) or smoothed
+     * `drawSegment` of `poly.ts` for each run of non-null points, with [pen]: straight ([smooth] 0) or smoothed
      * with control points clamped to each segment's box. Points with a NaN coordinate break the line.
      */
-    fun polyline(xs: DoubleArray, ys: DoubleArray, smooth: Double, path: Path, scale: Float, reverse: Boolean = false, continuePath: Boolean = false) {
+    internal fun polyline(xs: DoubleArray, ys: DoubleArray, smooth: Double, pen: ChartPen, reverse: Boolean = false, continuePath: Boolean = false) {
         val n = xs.size
         val idx = if (reverse) (n - 1 downTo 0).toList() else (0 until n).toList()
         var k = 0
@@ -332,13 +236,13 @@ object ECharts {
             if (k >= idx.size) break
             var end = k
             while (end < idx.size && !xs[idx[end]].isNaN() && !ys[idx[end]].isNaN()) end++
-            segment(xs, ys, idx.subList(k, end), smooth, path, scale, !(first && continuePath))
+            segment(xs, ys, idx.subList(k, end), smooth, pen, !(first && continuePath))
             first = false
             k = end
         }
     }
 
-    private fun segment(xs: DoubleArray, ys: DoubleArray, idx: List<Int>, smooth: Double, path: Path, s: Float, move: Boolean) {
+    private fun segment(xs: DoubleArray, ys: DoubleArray, idx: List<Int>, smooth: Double, pen: ChartPen, move: Boolean) {
         var prevX = 0.0
         var prevY = 0.0
         var cpx0 = 0.0
@@ -348,7 +252,7 @@ object ECharts {
             var x = xs[idx[i]]
             var y = ys[idx[i]]
             if (i == 0) {
-                if (move) path.moveTo((x * s).toFloat(), (y * s).toFloat()) else path.lineTo((x * s).toFloat(), (y * s).toFloat())
+                if (move) pen.moveTo(x.toFloat(), y.toFloat()) else pen.lineTo(x.toFloat(), y.toFloat())
                 cpx0 = x; cpy0 = y
             } else {
                 val dx = x - prevX
@@ -392,10 +296,10 @@ object ECharts {
                         nextCpy0 = y + vy * lenNext / lenPrev
                         cpx1 = c1x; cpy1 = c1y
                     }
-                    path.cubicTo((cpx0 * s).toFloat(), (cpy0 * s).toFloat(), (cpx1 * s).toFloat(), (cpy1 * s).toFloat(), (x * s).toFloat(), (y * s).toFloat())
+                    pen.cubicTo(cpx0.toFloat(), cpy0.toFloat(), cpx1.toFloat(), cpy1.toFloat(), x.toFloat(), y.toFloat())
                     cpx0 = nextCpx0; cpy0 = nextCpy0
                 } else {
-                    path.lineTo((x * s).toFloat(), (y * s).toFloat())
+                    pen.lineTo(x.toFloat(), y.toFloat())
                 }
             }
             prevX = x; prevY = y
@@ -560,9 +464,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
     private data class LabelKey(
         val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float, val maxWidth: Float, val border: Float, val sx: Float, val sy: Float,
+        val size: Float, val border: Float, val sx: Float, val sy: Float,
     ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.maxWidth, t.border, sx, sy)
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.border, sx, sy)
     }
 
     /** How many labels [rasterize] drew (tests). */
@@ -727,7 +631,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val sx = ECharts.canvasStretch(w, density, shown)
         val sy = ECharts.canvasStretch(h, density)
         canvas.scale(density * sx, density * sy)
-        val stretched = sx != 1f || sy != 1f
+        val stretched = !s.straight && (sx != 1f || sy != 1f)
         // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
         for (item in over?.let { s.order + it.order } ?: s.order) when (item) {
@@ -753,6 +657,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
                 clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
                 paint.pathEffect = null
             }
+            is ChartScene.Lines -> item.draw(canvas, paint)
             is ChartScene.Text -> if (stretched) drawStretchedText(canvas, item, sx, sy) else drawText(canvas, item)
         }
         canvas.restore()
@@ -811,8 +716,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
         textPaint.strokeWidth = t.border
-        var text = t.drawn
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
+        val text = t.drawn
         if (text.isEmpty()) return null
         val by = baselineY(t.cy, t.size, density)
         val width = textPaint.measureText(text)
@@ -890,16 +794,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         textPaint.textAlign = t.align
         textPaint.style = if (t.border > 0f) Paint.Style.STROKE else Paint.Style.FILL
         textPaint.strokeWidth = t.border
-        var text = t.drawn
-        if (t.maxWidth > 0 && textPaint.measureText(text) > t.maxWidth) text = truncate(text, t.maxWidth)
+        val text = t.drawn
         canvas.drawText(text, t.x, baselineY(t.cy, t.size, density), textPaint)
-    }
-
-    /** ECharts' `overflow: 'truncate'`: cut to fit with an ellipsis. */
-    private fun truncate(text: String, maxWidth: Float): String {
-        var end = text.length
-        while (end > 0 && textPaint.measureText(text.substring(0, end) + "…") > maxWidth) end--
-        return if (end <= 0) "" else text.substring(0, end) + "…"
     }
 
     companion object {
@@ -915,17 +811,21 @@ class ChartView(context: Context, private val density: Float) : View(context) {
          * `debug/chart_labels.py`). GeckoView's accelerated canvas, which the device run left on until then, drew some
          * labels a row off from either rule; the .0025 step Vitro had here (0.305417 em) was read from runs with it on.
          * docs/research/vitro-device-parity.md, "Chart labels on GeckoView's accelerated canvas".
+         *
+         * The size it's taken at is the font's rounded to a whole CSS px ([baselineY]): a flow's names, which shrink to fit,
+         * sat where 7 px has them at 7.09 and 7.11 px, and where 8 px has them at 7.875 (75 of 78 labels at w498, 2026-12-23,
+         * against 70 with their own size).
          */
         const val MIDDLE_EM = 1591f / 5402f
 
         /**
          * Where a label's baseline sits (CSS px) when its center is at [cy]: GeckoView draws the glyphs on the bitmap
-         * row nearest the center's, [MIDDLE_EM] under it, in the canvas' own device pixels (zrender's bitmap is whole
+         * row nearest the center's, [MIDDLE_EM] of a whole-px size under it, in the canvas' own device pixels (zrender's bitmap is whole
          * pixels), and the bitmap is stretched over the canvas' box afterwards, so the row is found before the
          * stretch and drawn as that row.
          */
         fun baselineY(cy: Float, size: Float, density: Float): Float =
-            floor((cy + size * MIDDLE_EM).toDouble() * density + 0.5).toFloat() / density
+            floor((cy + Math.round(size) * MIDDLE_EM).toDouble() * density + 0.5).toFloat() / density
 
         /** HA's `measureTextWidth(text, size)`: the width of [text] in its chart font, rounded up (CSS px). */
         fun measure(text: String, size: Float = 12f, bold: Boolean = false): Float =

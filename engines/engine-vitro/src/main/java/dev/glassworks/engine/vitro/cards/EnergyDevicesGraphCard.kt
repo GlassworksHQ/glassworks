@@ -46,9 +46,8 @@ import org.json.JSONArray
 class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, private val config: CardConfig) :
     EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.NAMES)) {
     private val modes: List<String> = (config.raw.opt("modes") as? JSONArray)?.let { a -> (0 until a.length()).map { a.opt(it).toString() } }?.ifEmpty { null } ?: listOf(BAR, PIE)
-    private val chosen = EnergyChartChoice(ctx, "energy-devices-graph-chart-type")
-    private val hiding = EnergyChartChoice(ctx, "energy-devices-pie-hidden-stats")
-    private var mode = chosen.word?.takeIf { it in modes } ?: modes[0]
+    private val choices = EnergyChoices(ctx)
+    private var mode = choices.shape?.takeIf { it in modes } ?: modes[0]
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
     private val glyph = MdiIconView(ctx.context)
@@ -135,19 +134,19 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
 
     override fun stop() {
         super.stop()
-        ChartTips.close()
+        ChartTips.close(chart)
     }
 
     private fun turn() {
         mode = modes[(modes.indexOf(mode) + 1) % modes.size]
-        chosen.word = mode
+        choices.shape = mode
         draw()
     }
 
     private fun toggle(id: String, solo: Boolean) {
         val all = legendIds
-        val hidden = hiding.hidden
-        hiding.hidden = when {
+        val hidden = choices.hiddenInPie
+        choices.hiddenInPie = when {
             !solo -> if (id in hidden) hidden - id else hidden + id
             all.all { (it in hidden) == (it != id) } -> hidden - all.toSet()
             else -> hidden + all - id
@@ -178,6 +177,11 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         draw()
     }
 
+    /** The names beside the chart have less room in a window the size of a phone's. */
+    override fun onMobileSize() {
+        if (data != null) draw()
+    }
+
     private fun draw() {
         val pie = mode == PIE
         glyph.setIcon(if (pie) "mdi:chart-bar" else "mdi:chart-donut", ctx.theme.secondaryTextColor)
@@ -191,7 +195,7 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         val input = EnergyGraphInput(d, local, now, EnergyPeriod.endOfDay(now, dev.glassworks.engine.vitro.energy.Wall(local)), { key, args -> HaText.ui(ENERGY + key, args) }, EnergyStatNames(ctx, d))
         val called = EnergyDeviceGraphs.names(input, "energy_devices_graph.untracked")
         val all = EnergyDeviceGraphs.totals(input, hideCompound = truthy(config.raw.opt("hide_compound_stats")), untracked = pie)
-        val hidden = hiding.hidden
+        val hidden = choices.hiddenInPie
         val total = all.filter { it.id !in hidden }.fold(0.0) { sum, it -> sum + it.value }
         val most = (config.raw.opt("max_devices") as? Number)?.toInt()?.takeIf { it > 0 } ?: all.size
         val listed = all.sortedByDescending { it.value }.take(most)
@@ -209,10 +213,10 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
         if (pie) legend.setItems(listed.zip(slices) { v, s -> LegendItem(v.id, s.name, EnergyChart.see(s.color, 0x7F), EnergySums.kWh(v.value, HaLocale.current), s.opens != null) })
         // Hidden devices are gone from the bars too.
         shown = listed.zip(slices).filter { it.first.id !in hidden }.map { it.second }
-        val mobile = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+        val mobile = mobileSize
         val compared = d.compared != null
         val said = listOf(HaText.ui(PREFIX + "total_energy_usage"), EnergySums.kWh(total, HaLocale.current))
-        ChartTips.close()
+        ChartTips.close(chart)
         val pieces = shown
         val described = shown.joinToString(", ") { it.name + " " + EnergySums.kWh(it.value, HaLocale.current) }.ifEmpty { null }
         answersTaps(described != null)
