@@ -1012,17 +1012,30 @@ SWIPE_CARD_PARAMETERS = {
 
 
 def bubble_sub_reasons(card: dict) -> list[str]:
-    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a sub-button that takes its card's `select`
-    or `input_select` entity is a menu, and one in `large-2-rows` is too short for an icon over or under its text."""
+    """What no option says alone (BubbleSubButtons.menuReason and shortReason): a menu of a list Vitro doesn't know, or with
+    its icon over or under its text, for which one in `large-2-rows` is too short too. One without an entity takes its card's."""
     given = card.get("sub_button")
     sections = [given.get("main"), given.get("bottom")] if isinstance(given, dict) else [given]
     items = [b for section in sections if isinstance(section, list) for b in section]
     buttons = [b for i in items for b in (i["group"] if isinstance(i, dict) and isinstance(i.get("group"), list) else [i])]
     buttons = [b for b in buttons if isinstance(b, dict)]
-    select = re.match(r"(input_)?select\.", card["entity"] if isinstance(card.get("entity"), str) else "")
-    menu = select and any(b.get("entity") is None and b.get("sub_button_type") is None for b in buttons)
-    short = card.get("card_layout") == "large-2-rows" and any(b.get("content_layout") in ("icon-top", "icon-bottom") for b in buttons)
-    return [gap_reason("custom:bubble-card", "sub_button", name) for name, given in (("bubbleSubMenu", menu), ("bubbleShortStack", short)) if given]
+    lists = NATIVE_OPTIONS["bubbleMenus"]
+
+    def domain(b: dict) -> str:
+        return str(b.get("entity") or card.get("entity") or "").split(".")[0]
+
+    def is_menu(b: dict) -> bool:
+        if b.get("sub_button_type") is None:
+            return domain(b) in ("select", "input_select") or bool(b.get("select_attribute"))
+        return b["sub_button_type"] == "select"
+
+    menus = [b for b in buttons if is_menu(b)]
+    stacked = [b for b in buttons if b.get("content_layout") in ("icon-top", "icon-bottom")]
+    unknown = any(str(b.get("select_attribute") or "") not in lists.get(domain(b), []) for b in menus)
+    gaps = ["bubbleSubMenu"] if unknown else ["bubbleMenuStack"] if any(b in menus for b in stacked) else []
+    if card.get("card_layout") == "large-2-rows" and stacked:
+        gaps.append("bubbleShortStack")
+    return [gap_reason("custom:bubble-card", "sub_button", name) for name in gaps]
 
 
 def swipe_card_reason(card: dict) -> str | None:
@@ -2057,6 +2070,194 @@ def _has_auto_entities_dynamic_options(card: dict) -> bool:
     return isinstance(include, list) and any(isinstance(r, dict) and is_dyn(r.get("options")) for r in include)
 
 
+_GRADIENT_FN = re.compile(r"^(repeating-)?(linear|radial)-gradient\((.*)\)$", re.I | re.S)
+_GRADIENT_LEN = re.compile(r"^-?[\d.]+(?:px|%)?$")
+_GRADIENT_KEYWORDS = {
+    "to", "at", "circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner",
+    "left", "right", "top", "bottom", "center",
+}
+
+
+def _split_top_level(s: str, sep: str) -> list[str]:
+    out = []
+    cur = []
+    depth = 0
+    for ch in s:
+        if ch == "(":
+            depth += 1
+            cur.append(ch)
+        elif ch == ")":
+            depth = max(0, depth - 1)
+            cur.append(ch)
+        elif depth == 0 and ch == sep:
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
+
+
+def _is_gradient_color(tok: str) -> bool:
+    t = tok.strip().lower()
+    if not t:
+        return False
+    if t in ("transparent", "currentcolor"):
+        return True
+    if re.fullmatch(r"#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})", t):
+        return True
+    if re.match(r"^(?:rgb|rgba|hsl|hsla|hwb|oklch|oklab|lab|lch|color|var)\(", t):
+        return True
+    return bool(re.fullmatch(r"[a-z]+", t)) and t not in _GRADIENT_KEYWORDS
+
+
+def _valid_gradient_stops(args: list[str]) -> bool:
+    stops = 0
+    last_hint = False
+    for a in args:
+        toks = [x.strip() for x in _split_top_level(a.strip(), " ") if x.strip()]
+        if not toks:
+            continue
+        if _is_gradient_color(toks[0]):
+            if len(toks) > 3 or any(not _GRADIENT_LEN.fullmatch(p) for p in toks[1:]):
+                return False
+            stops += 1
+            last_hint = False
+        elif len(toks) == 1 and _GRADIENT_LEN.fullmatch(toks[0]) and stops > 0 and not last_hint:
+            last_hint = True
+        else:
+            return False
+    return stops >= 2 and not last_hint
+
+
+def _valid_radial_position(pos: str) -> bool:
+    toks = [t for t in pos.strip().split() if t]
+    if not toks or len(toks) > 2:
+        return False
+    return all(t in ("left", "center", "right", "top", "bottom") or _GRADIENT_LEN.fullmatch(t) for t in toks)
+
+
+def _valid_linear_gradient(body: str) -> bool:
+    args = [x.strip() for x in _split_top_level(body, ",")]
+    if not args:
+        return False
+    first = args[0].lower()
+    has_dir = bool(re.fullmatch(r"-?[\d.]+(?:deg|turn|rad)", first)) or (
+        first.startswith("to ") and all(w in ("top", "bottom", "left", "right") for w in first[3:].split())
+    )
+    return _valid_gradient_stops(args[1:] if has_dir else args)
+
+
+def _valid_radial_gradient(body: str) -> bool:
+    args = [x.strip() for x in _split_top_level(body, ",")]
+    if not args:
+        return False
+    head = args[0].lower()
+    first_tok = (_split_top_level(head, " ")[0] if head else "").strip()
+    is_shape = not _is_gradient_color(head) and not _is_gradient_color(first_tok)
+    if is_shape:
+        if head.startswith("at "):
+            shape_part, pos_part = "", head[3:].strip()
+        elif " at " in head:
+            shape_part, pos_part = head.split(" at ", 1)
+            shape_part, pos_part = shape_part.strip(), pos_part.strip()
+        else:
+            shape_part, pos_part = head, ""
+        for tok in shape_part.split():
+            if tok not in ("circle", "ellipse", "closest-side", "closest-corner", "farthest-side", "farthest-corner") and not _GRADIENT_LEN.fullmatch(tok):
+                return False
+        if pos_part and not _valid_radial_position(pos_part):
+            return False
+    return _valid_gradient_stops(args[1:] if is_shape else args)
+
+
+def _is_supported_strict_gradient(raw: str) -> bool:
+    s = re.sub(r"\s+", " ", raw).strip()
+    parts = _split_top_level(s, ",")
+    layers = 0
+    for i, part in enumerate(parts):
+        p = part.strip()
+        if not p:
+            return False
+        m = _GRADIENT_FN.fullmatch(p)
+        layer_color = False
+        if m is None and i == len(parts) - 1:
+            toks = [x.strip() for x in _split_top_level(p, " ") if x.strip()]
+            image = next((t for t in toks if _GRADIENT_FN.fullmatch(t)), None)
+            others = [t for t in toks if t is not image]
+            if len(others) > 1:
+                return False
+            if len(others) == 1:
+                if not _is_gradient_color(others[0]):
+                    return False
+                layer_color = True
+            if image is not None:
+                p = image
+                m = _GRADIENT_FN.fullmatch(p)
+        if m is None:
+            if not layer_color:
+                return False
+            continue
+        if m.group(1):
+            return False
+        ok = _valid_linear_gradient(m.group(3)) if m.group(2).lower() == "linear" else _valid_radial_gradient(m.group(3))
+        if not ok:
+            return False
+        layers += 1
+    return layers > 0
+
+
+def _clock_selector_matches(selectors: str, classes: set[str]) -> bool:
+    for selector, _ in css_parts(selectors.lower(), ","):
+        s = " ".join(selector.split())
+        if not s or not mod_rule_applies(s):
+            continue
+        needed = re.findall(r"\.([\w-]+)", s)
+        if all(c in classes for c in needed):
+            return True
+    return False
+
+
+def _has_unsupported_analog_face_background(card: dict) -> bool:
+    """WebFallback.hasUnsupportedAnalogFaceBackground for static `card_mod` on an analog clock."""
+    cm = card.get("card_mod")
+    if not isinstance(cm, dict):
+        return False
+    style = cm.get("style")
+    css = style if isinstance(style, str) else (style.get(".") if isinstance(style, dict) else None)
+    if not isinstance(css, str) or "{{" in css or "{%" in css:
+        return False
+    classes = {"no-background"} if card.get("no_background") is True else set()
+    last = None
+    depth = 0
+    in_host = False
+    for part, delimiter in css_parts(strip_css_comments(css)):
+        if delimiter == "{":
+            depth += 1
+            if depth == 1:
+                in_host = _clock_selector_matches(part, classes)
+        elif delimiter == "}":
+            if depth == 1 and in_host and ":" in part:
+                k, v = part.split(":", 1)
+                if k.strip().lower() == "--ha-clock-card-analog-face-background":
+                    last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip()
+            depth = max(0, depth - 1)
+            if depth == 0:
+                in_host = False
+        elif depth == 1 and in_host and ":" in part:
+            k, v = part.split(":", 1)
+            if k.strip().lower() == "--ha-clock-card-analog-face-background":
+                last = re.sub(r"\s*!\s*important\s*$", "", v, flags=re.I).strip()
+    if not last:
+        return False
+    lower = last.lower()
+    if "var(" in lower:
+        return False
+    if "url(" in lower or "image-set(" in lower or "conic-gradient" in lower or "repeating-" in lower:
+        return True
+    return "gradient(" in lower and not _is_supported_strict_gradient(last)
+
+
 def own_frontend_reasons(card: dict, ctype: str) -> list[str]:
     """WebFallback's own card rules: a `shortcut` whose default label or icon only HA's frontend knows (a page's title,
     an action's name), and an `iframe` of HA's own pages, which a loopback island page can't frame."""
@@ -2296,6 +2497,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
                          for t in re.findall(r"<([a-zA-Z][a-zA-Z0-9-]*)", str(card.get("content") or ""))
                          if t.lower() in UNDRAWN_MARKDOWN_TAGS]
             frontend += markdown_form_reasons(str(card.get("content") or ""))
+        if ctype == "clock" and card.get("clock_style") == "analog" and _has_unsupported_analog_face_background(card):
+            frontend.append("a gradient or image on the analog clock face")
         if ctype == "entity-filter" and _has_unsafe_entity_filter_regex(card):
             frontend.append("an entity-filter regex with nested quantifiers")
         if ctype == "custom:auto-entities" and _has_unsafe_auto_entities_regex(card):

@@ -839,6 +839,30 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
             _, result = await run("schedule", json.dumps({"sizes": [2] * 10, "seconds": [40] * 10}))
             self.assertIn("count=10\nbig=true", result)
 
+    async def test_the_labels_as_they_are_now_beat_the_events(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stubs, args = os.path.join(tmp, "stubs.bash"), os.path.join(tmp, "args")
+            with open(stubs, "w", encoding="utf-8") as f:
+                f.write('gh() { [[ "$2" == */labels ]] || { echo 0; return; }; printf "%s" "$NOW"; return "$ANSWER"; }\n'
+                        'python3() { printf "%s\\n" "$*" >> "$ARGS"; }\n'
+                        'timeout() { cat >/dev/null; echo \'{"sizes":[],"seconds":[]}\'; }\n')
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args,
+                       GITHUB_OUTPUT=os.path.join(tmp, "out"), GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
+            # (labels now, gh's exit code, the event's labels): the flag the selection gets.
+            for now, answer, event, flag in [("", "0", "device-full", "--pr-no-full"),
+                                             ("device-full\n", "0", "", "--full-label"),
+                                             ("", "1", "device-full", "--full-label"),
+                                             ("", "1", "", "--pr-no-full")]:
+                with self.subTest(now=now, answer=answer, event=event):
+                    open(args, "w").close()
+                    proc = await asyncio.create_subprocess_exec(
+                        "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT,
+                        env=dict(env, NOW=now, ANSWER=answer, LABELS=event),
+                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                    await asyncio.wait_for(proc.communicate(), timeout=30)
+                    with open(args, encoding="utf-8") as fh:
+                        self.assertIn(flag, fh.readline().split())
+
 
 class CorpusTest(unittest.TestCase):
     cases = A.load_cases(A.ROOT)
