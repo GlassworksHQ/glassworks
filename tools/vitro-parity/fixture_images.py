@@ -3,6 +3,8 @@
 
   python3 tools/vitro-parity/fixture_images.py     # writes engines/engine-vitro/src/test/parity/fixtures/images/*.png and plan.svg
 
+  python3 tools/vitro-parity/fixture_images.py photos   # writes its photo-*.jpg, which need Pillow: photos stored turned, with an EXIF orientation
+
 Touches: only those files. The fake HA serves them at /local/vitro-harness-fixtures/images/ (a fixture's
 entity_picture), and Vitro's fixture server hands them over from the same folder.
 """
@@ -101,6 +103,35 @@ PLAN_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 160" widt
 """
 
 
+def photos():
+    """A house at the right under a sun at the top left, stored turned as a phone does (EXIF orientation 6 and 3)."""
+    import io
+    from PIL import Image, ImageDraw
+
+    def scene(w, h):
+        im = Image.new("RGB", (w, h))
+        d = ImageDraw.Draw(im)
+        for y in range(h):
+            f = y / h
+            d.line([(0, y), (w, y)], fill=(int(70 + 90 * f), int(130 + 80 * f), 225) if f < 0.62 else (60, int(150 - 60 * (f - 0.62)), 70))
+        r = min(w, h) // 7
+        d.ellipse([w // 5 - r, h // 5 - r, w // 5 + r, h // 5 + r], fill=(255, 214, 90))
+        x, y, s = int(w * 0.62), int(h * 0.44), int(min(w, h) * 0.26)
+        d.rectangle([x, y, x + s, y + s], fill=(196, 60, 52))
+        d.polygon([(x - s // 6, y), (x + s // 2, y - s // 2), (x + s + s // 6, y)], fill=(90, 48, 40))
+        d.rectangle([x + s // 3, y + s // 2, x + s // 3 + s // 4, y + s], fill=(250, 236, 200))
+        return im
+
+    for name, shown, orientation, turn in (("photo-turned", scene(600, 800), 6, Image.Transpose.ROTATE_90),
+                                           ("photo-upside-down", scene(800, 600), 3, Image.Transpose.ROTATE_180)):
+        exif = Image.Exif()
+        exif[274] = orientation
+        out = io.BytesIO()
+        shown.transpose(turn).save(out, "JPEG", quality=88, exif=exif.tobytes())
+        with open(os.path.join(OUT, name + ".jpg"), "wb") as f:
+            f.write(out.getvalue())
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera), "banner.png": (960, 64, banner),
@@ -114,4 +145,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    photos() if sys.argv[1:] == ["photos"] else main()
