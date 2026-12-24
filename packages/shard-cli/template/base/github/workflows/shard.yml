@@ -23,11 +23,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.2"
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2"
       # Signed with a key made for this run: nobody installs this one.
       - run: ./gradlew --no-daemon testDebugUnitTest checkShard "-Pglassworks.shard.key=$RUNNER_TEMP/throwaway.key"
       - run: cat build/reports/shard/check/check.md >> "$GITHUB_STEP_SUMMARY"
-        if: always()
+        if: ${{ !cancelled() && hashFiles('build/reports/shard/check/check.md') != '' }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -44,16 +44,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: /usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager --install "platforms;android-37.2"
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2"
       - name: Build and sign
         env:
           SHARD_SIGNING_KEY: ${{ secrets.SHARD_SIGNING_KEY }}
         run: |
           [ -n "$SHARD_SIGNING_KEY" ] || { echo "::error::SHARD_SIGNING_KEY isn't set in the release environment"; exit 1; }
           umask 077
-          printf '%s\n' "$SHARD_SIGNING_KEY" > "$RUNNER_TEMP/shard.key"
+          trap 'rm -f "$RUNNER_TEMP/shard.key"' EXIT
+          # The file's own three lines, whatever line ends the secret was pasted with.
+          printf '%s\n' "$SHARD_SIGNING_KEY" | tr -d '\r' | sed '/^$/d' > "$RUNNER_TEMP/shard.key"
           ./gradlew --no-daemon checkShard "-Pglassworks.shard.key=$RUNNER_TEMP/shard.key"
-          rm -f "$RUNNER_TEMP/shard.key"
           file=$(ls build/outputs/shard/*.gwp)
           [ "${file##*-}" = "${GITHUB_REF_NAME#v}.gwp" ] || { echo "::error::the tag is $GITHUB_REF_NAME, and the shard is $file"; exit 1; }
       - name: Release

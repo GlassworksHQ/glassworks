@@ -455,8 +455,8 @@ adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a 
 adb shell am force-stop <package>        # then open the app: the change takes effect at its next start
 ```
 
-Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.Shards`
-(`adb logcat -s Glassworks.Shards Glassworks.ShardDebug`).
+Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.ESPHome`,
+and its crash guard's under `Glassworks.Shards` (`adb logcat -s Glassworks.ESPHome Glassworks.Shards Glassworks.ShardDebug`).
 
 ## When your shard crashes
 

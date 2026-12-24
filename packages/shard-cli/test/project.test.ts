@@ -39,7 +39,7 @@ describe('a new shard', () => {
     expect(problem(options)).toBeUndefined();
     for (const bad of [
       { id: 'Door' }, { id: 'd' }, { id: 'door_bell' }, { id: 'x'.repeat(33) }, { name: '' }, { name: 'x'.repeat(41) }, { name: 'two\nlines' }, { publisher: ' x' },
-      { publisher: 'Glassworks' }, { pkg: 'doorbell' }, { pkg: 'com.new.bell' }, { pkg: 'dev.glassworks.shard.x' }, { pkg: '../../x' }, { template: 'constructor' as Template },
+      { publisher: 'Glassworks' }, { pkg: 'doorbell' }, { pkg: 'com.new.bell' }, { pkg: 'com.final.bell' }, { pkg: 'com.native.bell' }, { pkg: 'dev.glassworks.shard.x' }, { pkg: '../../x' }, { template: 'constructor' as Template },
     ]) expect(problem({ ...options, ...bad }), JSON.stringify(bad)).toBeTypeOf('string');
     expect(() => project({ ...options, id: '../x' })).toThrow(/id/);
   });

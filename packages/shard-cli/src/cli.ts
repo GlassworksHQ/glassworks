@@ -3,13 +3,13 @@
 // `npx @glassworks/shard <command>`. Starting a project and submitting it are this program's own work; everything between
 // is the project's Gradle build, which works the same without it.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { doctor } from './doctor.ts';
 import { install } from './panel.ts';
-import { project, TEMPLATES, type Options, type Template } from './project.ts';
+import { isPackage, project, TEMPLATES, type Options, type Template } from './project.ts';
 import { submit } from './submit.ts';
 
 const HELP = `Glassworks shards: add-ons for a Home Assistant wall panel.
@@ -52,15 +52,16 @@ const [command, ...rest] = positionals;
 /** Runs the project's own Gradle, its output straight to the terminal. */
 function gradle(...tasks: string[]): void {
   const root = process.cwd();
-  const wrapper = join(root, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
-  if (!existsSync(join(root, 'build.gradle.kts')) || !existsSync(wrapper)) throw new Stop("There's no shard in this folder. Run this from a shard's own folder, or start one with: shard new");
+  const windows = process.platform === 'win32';
+  if (!existsSync(join(root, 'build.gradle.kts')) || !existsSync(join(root, windows ? 'gradlew.bat' : 'gradlew'))) throw new Stop("There's no shard in this folder. Run this from a shard's own folder, or start one with: shard new");
   const args = [...tasks, ...(values.local ? ['-Pglassworks.mavenLocal'] : []), ...rest];
-  // cmd.exe runs a .bat file. The arguments are ours or the person's own.
-  const r = process.platform === 'win32'
-    ? spawnSync('cmd.exe', ['/d', '/c', wrapper, ...args], { stdio: 'inherit' })
-    : spawnSync('sh', [wrapper, ...args], { stdio: 'inherit' });
+  // cmd.exe runs a .bat file. By its name here, because a folder with a space or an & in it is more than cmd.exe takes.
+  const r = windows
+    ? spawnSync('cmd.exe', ['/d', '/c', '.\\gradlew.bat', ...args], { stdio: 'inherit' })
+    : spawnSync('sh', ['./gradlew', ...args], { stdio: 'inherit' });
   if (r.error) throw r.error;
-  if (r.status) process.exit(r.status);
+  // Null when something ended it: what an earlier build left isn't this one's.
+  if (r.status !== 0) process.exit(r.status ?? 1);
 }
 
 async function create(): Promise<void> {
@@ -71,17 +72,18 @@ async function create(): Promise<void> {
     return (await ask.question(`${question}${fallback ? ` (${fallback})` : ''}: `)).trim() || (fallback ?? '');
   };
   try {
-    const name = await get(values.name, 'Name', rest[0]);
+    const name = await get(values.name, 'Name', rest[0] && basename(resolve(rest[0])));
     const id = await get(values.id, 'Id, which can never change', name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').replace(/^\d+/, '').slice(0, 32));
     const publisher = await get(values.publisher, 'Publisher, as owners will see it');
     const owner = publisher.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '').replace(/^\d+/, '') || 'example';
-    const pkg = await get(values.package, 'Kotlin package', `com.${owner}.${id}`);
+    const pkg = await get(values.package, 'Kotlin package', isPackage(`com.${owner}.${id}`) ? `com.${owner}.${id}` : `com.example.shard${id}`);
     if (ask && !values.template) for (const [t, what] of Object.entries(TEMPLATES)) console.log(`  ${t.padEnd(12)} ${what}`);
     const template = (await get(values.template, 'Template', 'card')) as Template;
     const options: Options = { id, name, publisher, pkg, template };
     let files: Map<string, Uint8Array>;
     try { files = project(options); } catch (e) { throw new Stop((e as Error).message); }
     const dir = resolve(rest[0] ?? id);
+    if (existsSync(dir) && !statSync(dir).isDirectory()) throw new Stop(`${dir} is a file. Choose another folder.`);
     if (existsSync(dir) && readdirSync(dir).length) throw new Stop(`${dir} isn't empty. Choose another folder.`);
     for (const [path, body] of files) {
       const to = join(dir, path);
