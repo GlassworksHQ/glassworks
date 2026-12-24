@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.SidebarNow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -41,7 +42,7 @@ class LayoutCardColumnsTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        VitroCardContext(page.session, page.scope.copy(sidebarOpen = { sidebarOpen }))
+        VitroCardContext(page.session, page.scope.copy(sidebar = SidebarNow(open = { sidebarOpen })))
     }
 
     private class Block(context: android.content.Context, val title: String?) : View(context) {

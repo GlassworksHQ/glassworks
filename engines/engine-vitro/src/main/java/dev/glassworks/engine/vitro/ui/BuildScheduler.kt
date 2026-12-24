@@ -315,6 +315,9 @@ internal class BuildScheduler(private val view: VitroView) {
     /** Pinned cards collected while [VitroView.buildViewTree] runs, with their layout params in the overlay. */
     var pendingPinned: MutableList<Pair<View, FrameLayout.LayoutParams>>? = null
 
+    /** Every card made, for a builder that must let go of them should the layout round them fail ([IdleBlock]); null to keep none. */
+    var made: MutableList<View>? = null
+
     /** The view build still adding cards ([SlicedBuild]), or null. */
     var building: SlicedBuild? = null
         private set

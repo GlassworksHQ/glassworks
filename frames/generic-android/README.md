@@ -240,7 +240,7 @@ Local release signing reads environment variables (if none are set, Gradle build
 | Time zone | Not supported | Aqara S1 Plus only |
 | Diagnostics | Stable | Included in both builds (no CPU temperature sensor without a frame-defined thermal zone) |
 | Bluetooth proxy | Depends on device | Requires Bluetooth LE; included in both builds |
-| Notifications | Stable | Included in both builds. [Live activities](../../docs/notifications.md#live-activities) are new and not checked on a device yet |
+| Notifications | Stable | Included in both builds, with [live activities](../../docs/notifications.md#live-activities) and [dashboard cards in a notification](../../docs/notifications.md#show-dashboard-cards-in-a-notification) |
 | Video | Depends on device | Requires a speaker. Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge (on a touchscreen, pull it up for the controls); off by default |
 | Camera | Depends on device | Requires a camera; included in both builds |
 | Wall base | Not supported | Aqara S1 Plus only |

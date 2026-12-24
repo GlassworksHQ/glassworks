@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Ongeldig verzoek",
   "panel.http.error": "Er ging iets mis op het paneel.",
   "panel.http.too_many": "Te veel open verbindingen. Probeer het zo opnieuw.",
-  "panel.http.busy": "Het paneel is bezig. Probeer het zo opnieuw."
+  "panel.http.busy": "Het paneel is bezig. Probeer het zo opnieuw.",
+  "panel.screensaver.name": "Screensaver",
+  "panel.screensaver.close": "sluiten"
 }

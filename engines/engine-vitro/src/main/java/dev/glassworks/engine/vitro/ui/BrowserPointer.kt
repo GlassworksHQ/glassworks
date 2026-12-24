@@ -4,7 +4,10 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.app.Activity
 import android.view.InputDevice
+import dev.glassworks.GlassworksApp
+import dev.glassworks.frame.Input
 
 /**
  * Whether HA's page in GeckoView on this device matches `@media (pointer: coarse)`, decided as GeckoView decides it
@@ -35,3 +38,12 @@ object BrowserPointer {
     /** [coarse] for this device's input devices now. */
     fun coarse(): Boolean = coarse(InputDevice.getDeviceIds().toList().mapNotNull { InputDevice.getDevice(it)?.sources })
 }
+
+/**
+ * Whether HA's page in GeckoView on this device styles for a coarse pointer (the chart legend's 40 px rows): never
+ * on a frame without touch ([dev.glassworks.frame.Frame.input]), else as GeckoView reads Android's input devices
+ * ([BrowserPointer]). A touchscreen that also takes a stylus, as the emulator's does, is a fine pointer there, and
+ * HA draws for a mouse.
+ */
+internal fun Activity.touchScreen(): Boolean =
+    (applicationContext as? GlassworksApp)?.glassworks?.frame?.input != Input.NONE && BrowserPointer.coarse()

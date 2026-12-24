@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Richiesta non valida",
   "panel.http.error": "Qualcosa è andato storto nel pannello.",
   "panel.http.too_many": "Troppe connessioni aperte. Riprova tra un momento.",
-  "panel.http.busy": "Il pannello è occupato. Riprova tra un momento."
+  "panel.http.busy": "Il pannello è occupato. Riprova tra un momento.",
+  "panel.screensaver.name": "Salvaschermo",
+  "panel.screensaver.close": "chiudere"
 }

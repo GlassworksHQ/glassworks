@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Bench, safeLines, useBench } from '../src/report/Bench';
+import { Bench } from '../src/report/Bench';
+import { safeLines, useBench } from '../src/report/progress';
 
 afterEach(() => {
   cleanup();
