@@ -13,10 +13,13 @@ import android.graphics.Matrix
  * only from Android 7.
  */
 internal class PhotoTurn private constructor(private val orientation: Int) {
-    /** A quarter turn: the picture is as wide as the file's is high. */
-    val swapsSides: Boolean get() = orientation >= 5
+    /** Whether [shown], what [apply] gave for [stored], is as wide as the file's picture is high: turned by a quarter. */
+    fun swappedSides(stored: Bitmap?, shown: Bitmap?): Boolean = orientation >= 5 && shown !== stored
 
-    /** [stored] as it's meant to be seen; [stored] itself when it isn't turned, else let go. */
+    /**
+     * [stored] as it's meant to be seen, and [stored] let go. [stored] itself when it isn't turned, or when there's no memory
+     * for the second copy: a photo on its side is better than none.
+     */
     fun apply(stored: Bitmap): Bitmap {
         if (orientation == 1) return stored
         val turn = Matrix()
@@ -24,7 +27,12 @@ internal class PhotoTurn private constructor(private val orientation: Int) {
         turn.postRotate(when (orientation) { 3 -> 180f; 5, 6 -> 90f; 7, 8 -> 270f; else -> 0f })
         if (orientation == 2 || orientation == 5 || orientation == 7) turn.postScale(-1f, 1f)
         if (orientation == 4) turn.postScale(1f, -1f)
-        return Bitmap.createBitmap(stored, 0, 0, stored.width, stored.height, turn, false).also { if (it !== stored) stored.recycle() }
+        val turned = try {
+            copy(stored, turn)
+        } catch (_: OutOfMemoryError) {
+            return stored
+        }
+        return turned.also { if (it !== stored) stored.recycle() }
     }
 
     companion object {
@@ -32,6 +40,13 @@ internal class PhotoTurn private constructor(private val orientation: Int) {
         const val HEAD_BYTES = 128 shl 10
 
         val NONE = PhotoTurn(1)
+
+        private val turnedCopy: (Bitmap, Matrix) -> Bitmap = { b, turn -> Bitmap.createBitmap(b, 0, 0, b.width, b.height, turn, false) }
+
+        /** Makes the turned copy; tests have it run out of memory, and [resetCopy] after. */
+        internal var copy: (Bitmap, Matrix) -> Bitmap = turnedCopy
+
+        internal fun resetCopy() { copy = turnedCopy }
 
         /** The turn a JPEG's first [length] bytes say; [NONE] for another format, no EXIF, or one that can't be read. */
         fun of(jpeg: ByteArray, length: Int = jpeg.size): PhotoTurn {

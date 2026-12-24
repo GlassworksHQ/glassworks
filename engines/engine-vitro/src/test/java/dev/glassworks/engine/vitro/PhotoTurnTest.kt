@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.PhotoTurn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.junit.Assert.assertEquals
@@ -96,6 +97,24 @@ class PhotoTurnTest {
         val e = VitroCardContext.decodeEmbeddedRaster("data:image/jpeg;base64," + Base64.encodeToString(jpeg(exif = exif(6)), Base64.NO_WRAP))!!
         assertEquals(80 to 160, e.width to e.height)
         assertEquals(seen.getValue(6), e.bitmap.quarters())
+    }
+
+    /** No memory for the turned copy: the photo as it's stored, laid out by the size it's stored at, rather than none. */
+    @Test fun withoutMemoryForTheTurnThePhotoShowsAsStored() {
+        PhotoTurn.copy = { _, _ -> throw OutOfMemoryError("test") }
+        try {
+            val natural = IntArray(2)
+            val bmp = ImageBody.decodeBytes(jpeg(exif = exif(6)), naturalSizeOut = natural)!!
+            assertEquals(seen.getValue(1), bmp.quarters())
+            assertEquals(160 to 80, bmp.width to bmp.height)
+            assertEquals(160 to 80, natural[0] to natural[1])
+            assertEquals(160 to 80, VitroImageCache.naturalSize(bmp))
+            val e = VitroCardContext.decodeEmbeddedRaster("data:image/jpeg;base64," + Base64.encodeToString(jpeg(exif = exif(6)), Base64.NO_WRAP))!!
+            assertEquals(160 to 80, e.width to e.height)
+            assertEquals(seen.getValue(1), e.bitmap.quarters())
+        } finally {
+            PhotoTurn.resetCopy()
+        }
     }
 
     /** No EXIF, one that's cut short, points outside itself, or has no such orientation: the picture as it's stored. */

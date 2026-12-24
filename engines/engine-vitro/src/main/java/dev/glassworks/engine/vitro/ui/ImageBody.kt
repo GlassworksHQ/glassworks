@@ -257,12 +257,14 @@ internal object ImageBody {
     ): Bitmap? {
         val opts = options(bounds, fullColor, maxDim) ?: return null
         val turned = if (bounds.outMimeType == "image/jpeg") turn() else PhotoTurn.NONE
-        val (width, height) = if (turned.swapsSides) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+        val stored = smoothly(bounds, opts, maxDim, decode)
+        val shown = stored?.let(turned::apply)
+        val (width, height) = if (turned.swappedSides(stored, shown)) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
         if (naturalSizeOut != null && naturalSizeOut.size >= 2) {
             naturalSizeOut[0] = width
             naturalSizeOut[1] = height
         }
-        return smoothly(bounds, opts, maxDim, decode)?.let(turned::apply)?.also { VitroImageCache.recordNaturalSize(it, width, height) }
+        return shown?.also { VitroImageCache.recordNaturalSize(it, width, height) }
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
