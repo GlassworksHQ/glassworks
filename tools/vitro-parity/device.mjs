@@ -874,7 +874,7 @@ async function main() {
             batch.overflow = true;
             console.warn(`  ${r.batch}: its cards run ${Math.round((bottom - r.screen.h) / dpr)} px past the screen`);
           }
-          if (existsSync(join(dir, 'web.png'))) reuse?.drew(r.batch, r, join(dir, 'web.png'));
+          reuse?.drew(r.batch, r, join(dir, 'web.png'));
           if (webCacheWrite && batch.webCacheKey && isCacheableWebResult(batch, r) && existsSync(join(dir, 'web.png'))) {
             try {
               if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), r)) webCacheStats.written++;
@@ -1012,9 +1012,10 @@ async function main() {
           if (step === 'islands' || step === 'unsettled') return redraw(step);
           if (!batch.redrawn && reuse?.wantsAnother(batch.id)) return redraw('reuse');
           batchManifestPath(out, batch.id);
-          const manifest = batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) });
-          writeFileSync(join(dir, 'batch.json'), JSON.stringify(manifest, null, 1));
-          reuse?.settle(batch.id, manifest);
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify({
+            ...batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }),
+          }, null, 1));
+          reuse?.settle(batch.id, batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }));
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and
           // how old that report was at the capture (`age`, ms, as /island/states says it): a page that stopped reporting

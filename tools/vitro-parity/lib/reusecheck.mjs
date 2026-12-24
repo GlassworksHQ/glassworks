@@ -123,7 +123,7 @@ export class ReuseCheck {
   /** A fresh web result of screen [id], its picture at [png]; kept only for a screen being checked, and only when it drew. */
   drew(id, web, png) {
     const h = this.held.get(id);
-    if (h && web.ready === true && Array.isArray(web.dump?.slots)) h.fresh.push({ web: structuredClone(web), png: readFileSync(png) });
+    if (h && web.ready === true && Array.isArray(web.dump?.slots) && existsSync(png)) h.fresh.push({ web: structuredClone(web), png: readFileSync(png) });
   }
 
   /** Whether the reused picture of screen [id], or its texts or places, differ from its one fresh draw's, so it has to be drawn again. */
