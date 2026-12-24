@@ -11,5 +11,8 @@
     "image": "/local/vitro-harness-fixtures/images/photo-large.jpg"
    }
   ]
+ },
+ "fixture": {
+  "states": {}
  }
 }
