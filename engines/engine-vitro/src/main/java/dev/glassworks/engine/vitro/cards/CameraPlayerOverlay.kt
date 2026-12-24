@@ -151,7 +151,9 @@ internal class CameraPlayerOverlay(
         if (width == 0 || height == 0) return
         // Gecko rounds an icon's own exact place, a half up: one in the middle of an odd px goes down, and to the right
         // unless the dialog's side is a little short of the px it's drawn at.
-        for (v in arrayOf(fullscreen, reset, sound)) v.setPadding(if (endFraction() < 0) 0 else 1, 1, 0, 0)
+        for (v in arrayOf(fullscreen, reset)) v.setPadding(if (endFraction() < 0) 0 else 1, 1, 0, 0)
+        // The other side of a dialog in the middle is as far off the other way.
+        sound.setPadding(if (endFraction() > 0) 0 else 1, 1, 0, 0)
         zoom.fit(width.toFloat(), height.toFloat(), pictureWidth, pictureHeight)
         refresh()
     }
