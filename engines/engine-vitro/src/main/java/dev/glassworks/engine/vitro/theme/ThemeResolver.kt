@@ -1104,7 +1104,7 @@ object ThemeResolver {
     }
 
     /** [vars] and, only for a [css] that names one they lack, Home Assistant's own of those names under [theme]. */
-    private fun withPageVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
+    internal fun withPageVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
         if ("var(" !in css) return vars
         var own: HashMap<String, String>? = null
         for (m in VAR_NAME.findAll(css)) {

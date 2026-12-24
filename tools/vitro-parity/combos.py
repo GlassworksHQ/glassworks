@@ -631,6 +631,8 @@ NATIVE_SINCE = {
     "horizontal-stack-cardmod-mushroom-nav", "mushroom-template-cardmod-alert-inner",
     "mushroom-template-cardmod-nav-vertical", "mushroom-template-cardmod-stat", "mushroom-title-cardmod-subtitle",
     "mushroom-title-cardmod",
+    "button-card-picture-background", "button-card-picture-background-no-name",
+    "horizontal-stack-button-card-picture-background",
 }
 
 
