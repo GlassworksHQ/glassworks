@@ -82,6 +82,21 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
     }
 }
 
+/**
+ * [cssVar] as a box's width or height in CSS px, or null for HA's own: nothing sets it, or it's no length that Vitro reads,
+ * which the log says once.
+ */
+internal fun VitroCardContext.cssVarSize(name: String): Float? {
+    val value = cssVar(name) ?: return null
+    val reader = CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale)
+    val size = reader.read()?.singleOrNull()?.takeIf { !reader.unread && !it.isPercent }?.amount?.coerceAtMost(LARGEST)
+    if (size == null) UnreadCss.note(name, value)
+    return size
+}
+
+/** No switch or slider is larger, CSS px. */
+private const val LARGEST = 200f
+
 /** [cssVar] as a `line-height` in CSS px before the font scale: a number or a length, for text of [size]. */
 private fun VitroCardContext.cssVarLine(name: String, size: Float): Float? =
     cssVar(name)?.toFloatOrNull()?.takeIf { it > 0f }?.let { it * size } ?: cssVarFontSize(name, size)?.takeIf { it > 0f }
