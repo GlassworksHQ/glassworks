@@ -95,7 +95,8 @@ class ScreenPictureTest {
         near("the card over it", Color.GREEN, b.getPixel(10, 10))
     }
 
-    @Test fun awakeItIsTheWindowAsItShows() {
+    /** This activity has a title bar above [root], as a device whose system bars stay has a status bar: it's no part of the picture. */
+    @Test fun awakeItIsTheDashboardsPlaceInTheWindow() {
         val shot = take() as PanelScreen.Shot.Picture
         assertFalse(shot.asleep)
         near("the card over the page", Color.GREEN, shot.bitmap().getPixel(10, 10))

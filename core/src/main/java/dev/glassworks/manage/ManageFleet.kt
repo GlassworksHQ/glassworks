@@ -32,16 +32,18 @@ class ManageFleet(
     class Answer(val status: Int, val json: JSONObject? = null, val bytes: ByteArray? = null, val type: String = "", val headers: Map<String, String> = emptyMap())
 
     /**
-     * The picture being drawn, by when it was asked for; one at a time. A second browser, or a page asked twice, gets
+     * The picture being drawn, and since when; one at a time. A second browser, or a page asked twice, gets
      * "busy" rather than a queue on a slow panel, also after the first one gave up waiting: the panel is still at it.
      */
-    private val drawing = AtomicReference<Long?>()
+    private class Drawing(val sinceMs: Long)
 
-    private fun startDrawing(): Long? {
-        val now = monoMs()
+    private val drawing = AtomicReference<Drawing?>()
+
+    private fun startDrawing(): Drawing? {
+        val now = Drawing(monoMs())
         val before = drawing.get()
         // One that never ended (the app's window went meanwhile) doesn't hold the next one off for good.
-        if (before != null && now - before < LOST_MS) return null
+        if (before != null && now.sinceMs - before.sinceMs < LOST_MS) return null
         return now.takeIf { drawing.compareAndSet(before, it) }
     }
 
