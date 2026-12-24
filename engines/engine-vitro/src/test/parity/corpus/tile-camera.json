@@ -1,0 +1,93 @@
+{
+ "title": "Tile: cameras by state, with their picture and with a color",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "camera.porch"
+   },
+   {
+    "type": "tile",
+    "entity": "camera.drive"
+   },
+   {
+    "type": "tile",
+    "entity": "camera.hall"
+   },
+   {
+    "type": "tile",
+    "entity": "camera.attic"
+   },
+   {
+    "type": "tile",
+    "entity": "camera.shed"
+   },
+   {
+    "type": "tile",
+    "entity": "camera.porch",
+    "name": "With its picture",
+    "show_entity_picture": true
+   },
+   {
+    "type": "tile",
+    "entity": "camera.drive",
+    "name": "Red",
+    "color": "red",
+    "vertical": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "camera.porch": {
+    "state": "idle",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   },
+   "camera.drive": {
+    "state": "streaming",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Drive",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   },
+   "camera.hall": {
+    "state": "recording",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Hall",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   },
+   "camera.attic": {
+    "state": "unavailable",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Attic",
+     "supported_features": 0
+    }
+   },
+   "camera.shed": {
+    "state": "unknown",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Shed",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": []
+ }
+}
