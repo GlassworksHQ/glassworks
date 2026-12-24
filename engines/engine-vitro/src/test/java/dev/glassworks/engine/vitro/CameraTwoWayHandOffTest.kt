@@ -506,6 +506,7 @@ class CameraTwoWayHandOffTest {
         button.toggle()
         val seen = List(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); button.alpha }
         assertTrue("it fades: $seen", seen.count { it > 0f && it < 1f } > 5)
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
         settle()
         assertEquals(0f, button.alpha, 0f)
         button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
