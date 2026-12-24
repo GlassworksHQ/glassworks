@@ -5,6 +5,8 @@
   "photos.hint": "Enter a folder in My media in Home Assistant. Leave blank for photos in the main folder.",
   "photos.interval": "Change photo every",
   "photos.clock": "Show clock",
+  "photos.night": "Screensaver night mode",
+  "photos.nightHint": "Dims photos and gives the clock warm, dim digits. Home Assistant can switch it too.",
   "photos.missing": "Can’t load photos from Home Assistant",
   "photos.immich": "Immich",
   "photos.none": "No photos, just a clock",

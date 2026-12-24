@@ -83,7 +83,7 @@ class PhotosShard internal constructor(
             } else if (event is ShardEvent.LanguageChanged) {
                 settings()
             }
-            showing?.refresh()
+            if (key == PhotoKeys.NIGHT) showing?.updateNight() else showing?.refresh()
         }
     }
 
