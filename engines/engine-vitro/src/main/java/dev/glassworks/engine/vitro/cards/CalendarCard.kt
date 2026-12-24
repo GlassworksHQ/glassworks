@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
@@ -35,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.WhileShown
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -263,13 +263,16 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         }
     }
 
+    /** Follows its events while it shows. */
+    private val events = WhileShown(ctx.main, ::subscribe, ::stop)
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        subscribe()
+        events.follow(isShown)
     }
 
     override fun onDetachedFromWindow() {
-        stop()
+        events.end()
         super.onDetachedFromWindow()
     }
 
@@ -277,7 +280,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         if (!isAttachedToWindow) return
-        if (isShown) subscribe() else stop()
+        events.follow(isShown)
+        if (!isShown) closeOverlays()
     }
 
     private fun stop() {
@@ -323,13 +327,13 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun scheduleMidnight() = midnight.schedule((addDays(today, 1, HaLocale.timeZone()) - ctx.now()).coerceAtLeast(1_000L))
 
-    override fun onCardFailed() = stop()
+    override fun onCardFailed() = events.end()
 
     private fun refresh() {
         popover?.dismiss()
         popover = null
         refreshChrome()
-        if (isAttachedToWindow) subscribe() else renderBody()
+        if (events.running) subscribe() else renderBody()
     }
 
     /** Follows the shown range's events, and midnight from now. */
@@ -1106,7 +1110,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 val lineTop = rowY(row) + (rowDayTops[row] + contentCss[i] + pad) * dp + border
                 val left = x.roundToInt()
                 val lineHeight = (if (narrow) NARROW_LINK_LINE else LINK_LINE) * dp
-                (link as? MoreLink)?.cssLineHeightPx = lineHeight
+                (link as? CalendarMoreLink)?.cssLineHeightPx = lineHeight
                 val top = moreLinkTop(link, lineTop, lineHeight) - wy
                 link.layout(left, top, left + link.measuredWidth, top + link.measuredHeight)
                 // The text where HA's is, unrounded: centered in the day when narrow, else at the link's start.
@@ -1159,7 +1163,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     // --------------------------------------------------------------------------------------------- helpers
 
     private fun label(sp: Float, color: Int, weight: Int = Inter.REGULAR, clip: Boolean = false, link: Boolean = false): TextView =
-        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) MoreLink(ctx.context) else TextView(ctx.context)).apply {
+        (if (clip) GeckoCutText(ctx.context).apply { this.clip = true } else if (link) CalendarMoreLink(ctx.context) else TextView(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         setTextColor(color)
@@ -1173,12 +1177,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         addView(MdiIconView(ctx.context).apply { setIcon(icon, ctx.theme.primaryTextColor) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
         applyHaRipple(this, ctx.px(16f).toFloat(), ctx.theme.dark)
         setGuardedClickListener { onClick() }
-    }
-
-
-    /** A "+N" link: drawn by its baseline on the CSS line [moreLinkTop] places it on, which it tells the device run's dump. */
-    private class MoreLink(context: android.content.Context) : TextView(context), CssLineHeight {
-        override var cssLineHeightPx = 0f
     }
 
     companion object {
@@ -1389,13 +1387,6 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val t = HaIntl.of(HaLocale.current.language).dateFormat(name) ?: HaIntl.of("en").dateFormat(name)!!
             return t.format(ms, tz)
         }
-
-        internal fun startOfDay(ms: Long, tz: TimeZone): Long =
-            Calendar.getInstance(tz).apply { timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
-
-        /** The start of the day [days] after [ms]'s: not its hour, as a day whose clocks skip midnight starts at 01:00. */
-        internal fun addDays(ms: Long, days: Int, tz: TimeZone): Long =
-            startOfDay(Calendar.getInstance(tz).apply { timeInMillis = ms; add(Calendar.DAY_OF_MONTH, days) }.timeInMillis, tz)
     }
 }
 

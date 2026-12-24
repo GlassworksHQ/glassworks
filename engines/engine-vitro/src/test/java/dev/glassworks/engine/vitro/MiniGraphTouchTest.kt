@@ -362,6 +362,7 @@ class MiniGraphTouchTest {
         held = answers
         val card = card(""""entities": [{"entity": "sensor.a", "color": "#ff0000"}]""")
         card.visibility = View.INVISIBLE
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         answers[0]()
         card.setCulled(true)
         settle(card)

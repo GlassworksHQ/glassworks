@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /**
@@ -170,7 +171,7 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         val s = HaGraph.Stream(hoursToShow)
         stream = s
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
-        unsubscribe = ctx.subscribeWsFresh({
+        unsubscribe = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(listOf(id), hoursToShow, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {

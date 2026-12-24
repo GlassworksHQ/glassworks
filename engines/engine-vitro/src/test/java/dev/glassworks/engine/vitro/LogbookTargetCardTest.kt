@@ -248,6 +248,7 @@ class LogbookTargetCardTest {
         val before = store.listenerCount(EntityStore.DISPLAY_KEY)
         val c = shown(""""target": {"area_id": "kitchen"}""")
         c.visibility = View.GONE
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         settle()
         assertEquals(before, store.listenerCount(EntityStore.DISPLAY_KEY))
         assertEquals(0, open.size)

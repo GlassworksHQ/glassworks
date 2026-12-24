@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -271,7 +272,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                 val parsedSubType = WeatherForecastHelpers.ForecastType.fromWire(subTypeWire)
                 renewing {
                     val active = java.util.concurrent.atomic.AtomicBoolean(true)
-                    val unsub = ctx.subscribeForecast(eid, subTypeWire) { days ->
+                    val unsub = ctx.whileShown.subscribeForecast(eid, subTypeWire) { days ->
                         ctx.main.post {
                             if (!active.get()) return@post
                             guarded("forecast") {
