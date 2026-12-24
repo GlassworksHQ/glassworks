@@ -12,7 +12,6 @@ import android.content.pm.PackageManager
 import android.util.Log
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
-import dev.glassworks.glassworksRuntime
 
 /**
  * What an app that offers Glassworks Pocket declares for it in its manifest ([dev.glassworks.AppParts.pocket]).
@@ -36,8 +35,11 @@ class PocketParts(
 object PocketMode {
     private const val TAG = "Glassworks"
 
-    /** The app runs as Pocket: it was picked ([choose]), in an app that has it. */
-    fun on(context: Context): Boolean = KioskPrefs(context).pocket && context.glassworksRuntime.app.pocket != null
+    /**
+     * The app runs as Pocket: it was picked ([choose]). Only a setting is read, so asking never makes the runtime with its
+     * engine, whose start the crash guard would count ([dev.glassworks.VitroSentinel]).
+     */
+    fun on(context: Context): Boolean = KioskPrefs(context).pocket
 
     /**
      * Makes the app Pocket, or a wall panel again, from its next start: the caller restarts it, because the engine is
@@ -51,7 +53,8 @@ object PocketMode {
         if (pocket && prefs.haBase == null) return false.also { Log.w(TAG, "Glassworks Pocket needs Home Assistant's address first") }
         prefs.pocket = pocket
         syncEntries(context, parts)
-        if (pocket) context.stopService(Intent(context, runtime.components.service))
+        // Only once it's up: one still on its way ends itself (KioskService.onCreate).
+        if (pocket && runtime.device != null) context.stopService(Intent(context, runtime.components.service))
         Log.i(TAG, "Mode: ${if (pocket) "Glassworks Pocket" else "wall panel"}, from the next start")
         return true
     }

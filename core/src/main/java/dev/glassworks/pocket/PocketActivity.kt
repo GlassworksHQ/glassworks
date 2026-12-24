@@ -55,6 +55,9 @@ class PocketActivity : Activity() {
     private var page: Page? = null
     private var resumed = false
 
+    /** Someone can see the app: only then does it load anything. */
+    private var visible = false
+
     /** The app isn't in Pocket mode: this activity only opened the wall panel's ([onCreate]). */
     private var handedOver = false
 
@@ -98,7 +101,8 @@ class PocketActivity : Activity() {
         setContentView(root)
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
-        if (!applyIntent(intent)) open()
+        // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
+        if (savedInstanceState != null || !applyIntent(intent)) open()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -119,7 +123,14 @@ class PocketActivity : Activity() {
         val vitro = intent.getBooleanExtra("vitro", prefs.vitroEnabled)
         for (extra in listOf("url", "mode", "vitro")) intent.removeExtra(extra) // not again when the activity is recreated
         val before = prefs.engineStart() to prefs.vitroEnabled
-        if (url != null) prefs.urlSetting = url
+        if (url != null) {
+            val old = prefs.urlSetting
+            prefs.urlSetting = url
+            if (prefs.haBase == null) { // "auto" with nothing found: Pocket has no screen to ask on
+                Log.w(TAG, "Pocket: Home Assistant isn't known at that address yet; the dashboard stays")
+                prefs.urlSetting = old
+            }
+        }
         prefs.vitroEnabled = vitro
         val engineChanged = before != prefs.engineStart() to prefs.vitroEnabled
         if ((panel && PocketMode.choose(this, runtime, pocket = false)) || engineChanged) {
@@ -142,8 +153,15 @@ class PocketActivity : Activity() {
     /** An empty page with no history, under everything else, in place of the one there was. */
     private fun newPage() {
         notDrawnAfterAll()
+        pageGone = false
         page?.let { root.removeView(it.view); it.close() }
         page = runtime.engine.open(this, pageHost, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
+    }
+
+    /** Again after a failure, in a new page if the last one's process is gone. */
+    private fun reopen() {
+        if (pageGone) newPage()
+        open()
     }
 
     /** The dashboard, or Home Assistant's login page while nobody is signed in to that Home Assistant. */
@@ -168,8 +186,9 @@ class PocketActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        // Back in front with the last load failed: now, not at the end of a wait nobody saw.
-        if (!handedOver && failed) open()
+        visible = true
+        // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
+        if (!handedOver && failed) reopen()
     }
 
     override fun onResume() {
@@ -185,8 +204,9 @@ class PocketActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        visible = false
         handler.removeCallbacks(retry) // nobody is looking: no more tries until someone is
-        VitroSentinel.leftScreen()
+        if (!isChangingConfigurations) VitroSentinel.leftScreen()
     }
 
     override fun onDestroy() {
@@ -199,11 +219,15 @@ class PocketActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Back through the page, then out of the app, which stays warm behind the launcher: opening it again is instant. */
+    /**
+     * Back through the page, then out of the app, which stays warm behind the launcher: opening it again is instant.
+     * Signed out there's only Home Assistant's login page: Vitro would go back from it to the dashboard, which nobody is
+     * signed in to.
+     */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val p = page
-        if (p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
+        if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
     }
 
     // ---- the loading screen
@@ -211,8 +235,9 @@ class PocketActivity : Activity() {
     /** A page is on screen: a page change keeps it there, with [bar], and doesn't bring [loading] back. */
     private var pageShown = false
 
-    /** The last load failed and [loading] says so. */
+    /** The last load failed and [loading] says so, or its process is gone ([pageGone]). */
     private var failed = false
+    private var pageGone = false
 
     /** Home Assistant's own launch screen is up on the page, and no "ready" yet. */
     private var frontendLoading = false
@@ -255,6 +280,8 @@ class PocketActivity : Activity() {
     /** The page is on screen. [shown]: one to keep there through the next page change, so not a login page. */
     private fun reveal(why: String, shown: Boolean) {
         frontendLoading = false
+        failed = false // Vitro connects again by itself: the page is here, and a try still waiting would load it over
+        handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
         pageShown = shown
         hideBar()
@@ -319,16 +346,17 @@ class PocketActivity : Activity() {
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
             cover(LoadingOverlay.State.Unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS))
             handler.removeCallbacks(retry)
-            handler.postDelayed(retry, RETRY_MS)
+            if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
 
         override fun onContentGone(killed: Boolean) {
             notDrawnAfterAll()
             Log.w(TAG, "Pocket: the page's process ${if (killed) "was ended" else "crashed"}; starting it over")
             handler.post {
-                pageShown = false
-                page?.restart()
-                open()
+                failed = true
+                pageGone = true
+                showConnecting(prefs.url)
+                if (visible) reopen() // in the background, Android would only end it again: as it comes back
             }
         }
 

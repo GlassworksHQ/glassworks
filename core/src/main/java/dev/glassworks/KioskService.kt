@@ -76,6 +76,9 @@ open class KioskService : Service() {
     private var wifiRecovery: WifiDriverRecovery? = null
     private var wifiStates: BroadcastReceiver? = null
 
+    /** The app isn't a wall panel: nothing was started ([onCreate]). */
+    private var pocket = false
+
     override fun onCreate() {
         super.onCreate()
         val notification = buildNotification()
@@ -85,6 +88,14 @@ open class KioskService : Service() {
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
         promote()
+        if (PocketMode.on(this)) {
+            // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. Only now: a service
+            // that ends before it's in the foreground, as its start promised, takes the app down with it.
+            pocket = true
+            Log.i("Glassworks", "KioskService: the app is Glassworks Pocket now, ending")
+            stopSelf()
+            return
+        }
         // The one-time setup check must precede discovery, but can wait until we are foreground.
         glassworks.paneDefinitions(this)
         glassworks.screen.start(this)
@@ -218,6 +229,7 @@ open class KioskService : Service() {
     }
 
     override fun onDestroy() {
+        if (pocket) return super.onDestroy()
         deferred.forEach { it() } // what hasn't started yet doesn't start after the service
         deferred.clear()
         wifiStates?.let { runCatching { unregisterReceiver(it) } }
@@ -277,6 +289,7 @@ open class KioskService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         promote()
+        if (pocket) return START_NOT_STICKY
         ImprovController.handleIntent(intent) // --ez improv / release_device_owner (via ImprovActivity)
         return START_STICKY
     }

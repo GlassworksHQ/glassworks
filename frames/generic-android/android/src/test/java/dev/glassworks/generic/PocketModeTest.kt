@@ -19,14 +19,21 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.camera.CameraStreamFactories
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
+import dev.glassworks.provisioning.ImprovActivity
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.testing.RepoFiles
+import java.time.Duration
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -38,7 +45,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
-import java.time.Duration
 
 /**
  * Glassworks Pocket (#1878), the app's other mode: what picking it changes, that a wall panel never meets it, and that
@@ -59,6 +65,9 @@ class PocketModeTest {
     private val base = "http://192.0.2.10:8123"
     private var opened: ActivityController<PocketActivity>? = null
 
+    /** Vitro's crash guard installs itself as the default handler: the next test gets the old one back. */
+    private val handler = Thread.getDefaultUncaughtExceptionHandler()
+
     @Before fun setUp() {
         GeckoShadows.reset()
         HaAuth.init(app)
@@ -70,6 +79,8 @@ class PocketModeTest {
     @After fun tearDown() {
         opened?.pause()?.stop()?.destroy()
         KioskPrefs(app).auth = null
+        Thread.setDefaultUncaughtExceptionHandler(handler)
+        CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -167,11 +178,22 @@ class PocketModeTest {
         assertEquals("and its activity", listOf(MainActivity::class.java.name), started())
 
         choose(pocket = true)
-        assertEquals("the running service stops", KioskService::class.java.name, shadowOf(app).nextStoppedService?.component?.className)
         for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)) BootReceiver().onReceive(app, Intent(action))
         KioskService.start(app)
         assertNull(shadowOf(app).nextStartedService)
         assertEquals(emptyList<String?>(), started())
+    }
+
+    /** Android ends an app whose service stops between startForegroundService and startForeground. */
+    @Test fun aServiceStillOnItsWayKeepsItsPromiseAndEnds() {
+        KioskPrefs(app).urlSetting = "$base/"
+        choose(pocket = true)
+        assertNull("not stopped before it's in the foreground", shadowOf(app).nextStoppedService)
+        val c = Robolectric.buildService(KioskService::class.java).create()
+        assertNotNull("in the foreground first", shadowOf(c.get()).lastForegroundNotification)
+        assertTrue(shadowOf(c.get()).isStoppedBySelf)
+        assertNull("no panel's device", app.glassworksRuntime.device)
+        c.destroy()
     }
 
     @Test fun thePanelsActivityOpensPocketAndNothingElse() {
@@ -270,6 +292,77 @@ class PocketModeTest {
         assertEquals("at once when it's back", 3, loads().size)
     }
 
+    @Test fun aLoadThatFailsAfterLeavingWaitsForSomeoneToLook() {
+        pocket()
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        opened!!.pause().stop()
+        session.progressDelegate!!.onPageStop(session, false)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        assertEquals("not in the background", 1, loads().size)
+        opened!!.restart().resume()
+        idle()
+        assertEquals("at once when it's back", 2, loads().size)
+    }
+
+    @Test fun aPageAndroidEndsInTheBackgroundComesBackOnlyWithTheApp() {
+        pocket()
+        val first = session
+        opened!!.pause().stop()
+        first.contentDelegate!!.onKill(first)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
+        assertEquals("not in the background", 1, loads().size)
+        opened!!.restart().resume()
+        idle()
+        assertEquals("$base/lovelace/0?external_auth=1", loads().last())
+        assertEquals(2, loads().size)
+        assertTrue("a new page", first !== session)
+    }
+
+    @Test fun aPageThatRecoversByItselfIsNotLoadedAgain() {
+        val a = pocket()
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        session.progressDelegate!!.onPageStop(session, false)
+        idle()
+        val port = GeckoShadows.FakePort("$base/lovelace/0", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
+        assertFalse(loading(a).isShowing)
+        assertEquals("whatever someone opened meanwhile stays", 1, loads().size)
+    }
+
+    // ---- on Vitro, as Pocket starts out
+
+    /** Vitro is picked as the process starts: the setting is there before the app makes its engine. */
+    private fun vitroPocket(): PocketActivity {
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        KioskPrefs(app).urlSetting = "$base/lovelace/0"
+        assertTrue(app.glassworks.engine is VitroEngine)
+        val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
+        opened = c
+        idle()
+        return c.get()
+    }
+
+    @Test fun backOnTheLoginPageLeavesTheAppAndKeepsThePage() {
+        val a = vitroPocket()
+        fun nativeShown() = views(a.window.decorView).any { it.javaClass.simpleName == "VitroView" && it.isShown }
+        assertFalse("the browser shows the login page", nativeShown())
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle()
+        assertTrue("out of the app", shadowOf(a).isTaskMovedToBack)
+        assertFalse("no dashboard that nobody is signed in to", nativeShown())
+    }
+
+    @Test fun startingWithTheDeviceMakesNoEngine() {
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertNull("no start for the crash guard to count", KioskPrefs(app).vitroStart)
+    }
+
+    private fun views(v: android.view.View): List<android.view.View> =
+        listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
+
     // ---- who may change its settings
 
     @Test fun anotherAppsExtrasChangeNothing() {
@@ -282,7 +375,20 @@ class PocketModeTest {
         assertFalse(app.packageManager.getActivityInfo(ComponentName(app, PocketActivity::class.java), 0).exported)
     }
 
-    @Test fun adbsWordThroughThePanelsActivityChangesTheDashboard() {
+    @Test fun anAddressNobodyKnowsYetIsNotTaken() {
+        pocket()
+        opened!!.newIntent(Intent(app, PocketActivity::class.java).putExtra("url", "auto"))
+        idle()
+        assertEquals("$base/lovelace/0", KioskPrefs(app).urlSetting)
+    }
+
+    @Test fun improvStartsNoServiceInIt() {
+        pocket()
+        Robolectric.buildActivity(ImprovActivity::class.java, Intent().putExtra("improv", true)).create().destroy()
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test fun adbsWordChangesTheDashboard() {
         pocket()
         opened!!.newIntent(Intent(app, PocketActivity::class.java).putExtra("url", "$base/dashboard-phone/0"))
         idle()
