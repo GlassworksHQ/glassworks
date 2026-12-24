@@ -135,6 +135,9 @@ class EnergyDateSelectionTest {
     }
 
     private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("vitro_energy", Context.MODE_PRIVATE)
+
+    /** What's kept, without the times beside it. */
+    private fun keptChoices() = prefs().all.filterKeys { !it.startsWith("at:") }
     private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
@@ -195,10 +198,10 @@ class EnergyDateSelectionTest {
             assertEquals(said + "Now", texts(other))
         }
         val base = dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)
-        assertEquals(mapOf("$base/period/energy_lovelace" to "yesterday"), prefs().all)
+        assertEquals(mapOf("$base/period/energy_lovelace" to "yesterday"), keptChoices())
         // Yesterday never has today in it: Now forgets it.
         tap(card, "Now")
-        assertEquals(mapOf("$base/period/energy_lovelace" to "today"), prefs().all)
+        assertEquals(mapOf("$base/period/energy_lovelace" to "today"), keptChoices())
     }
 
     @Test
@@ -478,7 +481,7 @@ class EnergyDateSelectionTest {
             assertEquals("not a period", null, choices.period("energy_b"))
         }
         assertTrue("moved: ${old.all}", old.all.isEmpty())
-        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape"), prefs().all.keys)
+        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape"), keptChoices().keys)
         // The app went after the new one was written and before the old one was removed: what's been chosen since stays.
         EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.TODAY)
         old.edit().putString("kept:$base/energy-default-period-_energy_a", "this_week").commit()
@@ -514,7 +517,7 @@ class EnergyDateSelectionTest {
         choices.hiddenInPie = setOf("sensor.car", "x".repeat(300))
         assertEquals(setOf("sensor.car"), choices.hiddenInPie)
         assertEquals("the two legends hide their own", emptySet<String>(), choices.hiddenByHour)
-        prefs().edit().putString(prefs().all.keys.single(), "{}").commit()
+        prefs().edit().putString(keptChoices().keys.single(), "{}").commit()
         assertEquals("and it's checked as it's read", emptySet<String>(), choices.hiddenInPie)
         dev.glassworks.web.HaPageStorage.closed = true
         try { choices.setCombine("energy_a", true) } finally { dev.glassworks.web.HaPageStorage.closed = false }
@@ -681,7 +684,7 @@ class EnergyDateSelectionTest {
         assertEquals(false, got.last())
         tap(menu(card), word)
         assertEquals(true, got.last())
-        assertEquals("true", prefs().all.entries.single { it.key.endsWith("/combine/energy_c") }.value)
+        assertEquals("true", keptChoices().entries.single { it.key.endsWith("/combine/energy_c") }.value)
         assertEquals(true, EnergyChoices(ctx).combine("energy_c"))
         assertEquals("nobody has chosen", null, EnergyChoices(ctx).combine("energy_d"))
         // Names the filter on the page's storage takes for a credential's (#3678).

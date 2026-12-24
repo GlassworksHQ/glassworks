@@ -456,8 +456,8 @@ class EnergyCollectionTest {
         runDue()
         assertTrue(got.isEmpty())
         failInfo = false
-        advanceTo(ms("2026-11-12T15:20:00Z"))
-        assertEquals(1, got.size)
+        advanceTo(ms("2026-11-12T15:19:00Z"))
+        assertEquals("not only at 20 past", 1, got.size)
     }
 
     // ------------------------------------------------------------------ what only some cards show
@@ -496,7 +496,7 @@ class EnergyCollectionTest {
     private var refuse: (JSONObject) -> Boolean = { false }
     private var refusal: JSONObject? = JSONObject().put("code", "unknown_error")
 
-    private fun JSONObject.compares() = optString("start_time") < "2026-11-11T23"
+    private fun JSONObject.compares() = has("start_time") && getString("start_time") < "2026-11-11T23"
     private fun JSONObject.powers() = optJSONArray("types")?.optString(0) == "mean"
     private fun JSONObject.fossil() = getString("type") == "energy/fossil_energy_consumption"
     private fun secondsOn(s: Long) = advanceTo(clock + s * 1000)
@@ -567,21 +567,18 @@ class EnergyCollectionTest {
     }
 
     @Test fun aRefusalIsAskedAgainSoonAndThenLessAndLess() {
+        // Just after the hour's own fetch: the next one is an hour off.
+        clock = ms("2026-11-12T15:21:00Z")
         refuse = { it.fossil() }
         val c = fullHome()
         val off = c.subscribe(setOf(EnergyPart.FOSSIL)) { }
         runDue(); waiting!!(); runDue()
         fun asked() = calls.count { it.fossil() }
-        // Past the hour's own fetch, whose refusal goes on counting.
-        val at = listOf(30L, 150L).map { secondsOn(it - (clock - ms("2026-11-12T15:08:00Z")) / 1000); asked() }
-        assertEquals(listOf(2, 3), at)
-        secondsOn(599)
-        assertEquals(3, asked())
-        secondsOn(1)
-        assertEquals(4, asked())
+        val after = listOf(29L, 1L, 119L, 1L, 599L, 1L, 599L, 1L).map { secondsOn(it); asked() }
+        assertEquals("30 s, 2 min, then every 10", listOf(1, 2, 2, 3, 3, 4, 4, 5), after)
         off()
         advanceTo(clock + 3_600_000L)
-        assertEquals("no one shows it", 4, asked())
+        assertEquals("no one shows it", 5, asked())
     }
 
     @Test fun backWithinTheGraceTheRestIsAskedForAgain() {

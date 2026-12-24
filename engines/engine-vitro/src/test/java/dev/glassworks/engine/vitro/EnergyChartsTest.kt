@@ -215,6 +215,7 @@ class EnergyChartsTest {
         // The power chart, a new one.
         sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_energy_to", "sensor.out").put("stat_rate", "sensor.watts"))
         growth = growth + ("sensor.watts" to listOf(1.0, 2.0))
+        put("sensor.watts", "Watts", unit = "W")
         refuse = { it.getJSONArray("types").getString(0) == "mean" }
         val power = card("power-sources-graph", ",collection_key:'energy_power'")
         show(power)
