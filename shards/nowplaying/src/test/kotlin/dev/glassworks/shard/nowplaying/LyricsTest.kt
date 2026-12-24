@@ -76,4 +76,18 @@ class LyricsTest {
     @Test fun `an answer that isn't what it should be is no lyrics`() {
         for (odd in listOf("", "<html>", "[]", "null", "{}")) assertNull(odd, source("get" to odd, "search" to odd).find(song))
     }
+
+    @Test fun `whatever a song is called, only LRCLIB is asked`() {
+        val asked = ArrayList<String>()
+        for (name in listOf("@example.com/", "//example.com", "../../x?y=z#", "a&artist_name=b", "Café del Mar")) {
+            LyricsSource { asked += it; null }.find(Song(name, name, name, 200_000))
+        }
+        assertEquals(10, asked.size)
+        for (path in asked) {
+            val url = LyricsSource.address(path)
+            assertEquals(listOf("https", "lrclib.net", null), listOf(url.protocol, url.host, url.userInfo))
+            assertTrue(path, url.path == "/api/get" || url.path == "/api/search")
+            assertEquals("one artist: $path", 1, Regex("artist_name=").findAll(url.query).count())
+        }
+    }
 }
