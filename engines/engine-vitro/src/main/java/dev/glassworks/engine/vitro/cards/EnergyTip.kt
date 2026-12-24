@@ -75,6 +75,7 @@ internal object EnergyTip {
         }
         text.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         val window = PopupWindow(text, WRAP_CONTENT, WRAP_CONTENT, true).apply {
+            asksForInput(ctx.context)
             isOutsideTouchable = true
             elevation = 4f * ctx.dp
             setOnDismissListener { shown = null; this@EnergyTip.from = null }

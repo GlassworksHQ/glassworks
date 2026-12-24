@@ -1,0 +1,29 @@
+{
+ "title": "A Mushroom light card with a thick border (#4125)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.desk",
+  "card_mod": {
+   "style": "ha-card { border: 4px solid orange; }"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}

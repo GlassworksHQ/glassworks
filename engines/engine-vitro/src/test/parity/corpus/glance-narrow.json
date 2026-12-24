@@ -1,0 +1,69 @@
+{
+ "title": "Three glance cards side by side, their columns narrower than an entity's padding at 150 px: the entities go under each other (#3712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "glance",
+    "entities": [
+     "light.n0",
+     "light.n1"
+    ]
+   },
+   {
+    "type": "glance",
+    "entities": [
+     "light.n1",
+     "light.n2"
+    ]
+   },
+   {
+    "type": "glance",
+    "entities": [
+     "light.n2",
+     "light.n0"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.n0": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   },
+   "light.n1": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.n2": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   }
+  }
+ }
+}

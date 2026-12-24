@@ -416,6 +416,17 @@ class HaCodeDialogTest {
     @Test @Config(sdk = [35], qualifiers = "w720dp-h1280dp-port-hdpi")
     fun olderTargetsStillUseTheResizedWindowOnAndroid15() = checkResizedWindow(target = 34)
 
+    /** The Aqara S1 Plus: 960 x 480 CSS px, and its keyboard, 399 px high. The field lay under the button bar, all but its label (#4189). */
+    @Test @Config(sdk = [29], qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aLowScreenKeepsTheWholeFieldAboveTheKeyboard() = checkKeyboard(399)
+
+    @Test @Config(sdk = [30], qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aLowScreenKeepsTheWholeFieldOnAndroid11() = checkKeyboard(399, useInsets = true)
+
+    /** With even less room the title goes, not the field. */
+    @Test @Config(sdk = [29], qualifiers = "w960dp-h480dp-land-hdpi")
+    fun aTallKeyboardTakesTheTitle() = checkKeyboard(480, title = false)
+
     private fun checkResizedWindow(target: Int) {
         activity.applicationInfo.targetSdkVersion = target
         activity.hostBarVisibility(status = false, navigation = true)
@@ -434,7 +445,7 @@ class HaCodeDialogTest {
         .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, bottom))
         .build()
 
-    private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false, barsVisible: Boolean = false) {
+    private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false, barsVisible: Boolean = false, title: Boolean = true) {
         if (useInsets) activity.hostBarVisibility(status = barsVisible, navigation = barsVisible)
         else activity.window.addFlags(FLAG_FULLSCREEN)
         val v = codeDialog("text")
@@ -472,7 +483,18 @@ class HaCodeDialogTest {
             keyboard(keyboardHeight)
             if (barsVisible) assertEquals(imeTop, v.panel.top + v.footerChromeView!!.bottom)
             checkAbove(imeTop)
-            assertTrue(v.codeInput.isFocused)
+            // Whole in the scroller it's in: what a scroller cuts off keeps its bounds.
+            val seen = android.graphics.Rect()
+            val field = v.codeInput.parent as View
+            assertTrue(field.getLocalVisibleRect(seen))
+            assertEquals("the whole field", android.graphics.Rect(0, 0, field.width, field.height), seen)
+            assertEquals(if (title) View.VISIBLE else View.GONE, v.headerChromeView.visibility)
+            // TalkBack has the window's title either way, and goes from the field to Cancel to the action.
+            assertEquals("Disarm", HaCodeDialog.lastShown!!.window!!.attributes.title.toString())
+            fun place(x: View) = android.graphics.Rect().also { x.getDrawingRect(it); v.offsetDescendantRectToMyCoords(x, it) }
+            assertTrue(place(v.codeInput).bottom <= place(v.cancelButton!!).top)
+            assertTrue(place(v.cancelButton!!).right <= place(v.submitButton!!).left)
+            if (v.autofocus) assertTrue(v.codeInput.isFocused)
         } finally {
             keyboard(0)
         }
