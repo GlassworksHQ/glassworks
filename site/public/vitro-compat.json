@@ -1439,6 +1439,36 @@
         "pattern": "^(\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*(,\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*)*)?$",
         "why": "Vitro reads a width or a height in px and the orientation in a media query"
       },
+      "conditionEntityText": {
+        "pattern": "^(?!([\\s\\S]*,)?\\s*[0-9a-f]{32}\\s*(,|$))",
+        "why": "an entity named by its registry ID is one only Home Assistant can look up"
+      },
+      "conditionEntity": {
+        "anyOf": [
+          "@conditionEntityText",
+          {
+            "range": [
+              null,
+              null
+            ],
+            "numberOnly": true
+          },
+          {
+            "list": {
+              "anyOf": [
+                "@conditionEntityText",
+                {
+                  "range": [
+                    null,
+                    null
+                  ],
+                  "numberOnly": true
+                }
+              ]
+            }
+          }
+        ]
+      },
       "visibility": {
         "list": "@condition"
       },
@@ -1452,8 +1482,8 @@
           "state": {
             "keys": {
               "condition": "any",
-              "entity": "any",
-              "entity_id": "text",
+              "entity": "@conditionEntity",
+              "entity_id": "@conditionEntityText",
               "state": "any",
               "state_not": "any",
               "attribute": "any"
@@ -1462,8 +1492,8 @@
           "numeric_state": {
             "keys": {
               "condition": "any",
-              "entity": "any",
-              "entity_id": "text",
+              "entity": "@conditionEntity",
+              "entity_id": "@conditionEntityText",
               "above": "any",
               "below": "any",
               "attribute": "any"
@@ -7570,7 +7600,8 @@
               "day",
               "week",
               "month",
-              "auto"
+              "auto",
+              ""
             ]
           },
           "stat_types": {

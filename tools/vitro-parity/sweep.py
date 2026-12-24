@@ -119,6 +119,9 @@ def mat(card, *pairs):
     return card, fx, expect
 
 
+# Cases whose reference HA's page draws with a bug of its own fixed (oracle-patches/), by id: the issue that has it.
+ORACLE_PATCHES = {"s-statistics-graph-period-null": "#2440", "s-statistics-graph-period-empty": "#2440"}
+
 # The fields a minimal config keeps from its base (besides `type` and the type's required fields): without them the card
 # has nothing to draw, which is one arm, not the start of every other.
 KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "camera_image", "elements", "url", "statistic",
@@ -834,7 +837,7 @@ def plan(native=None):
             entity = explicit["entity"]
             case["warmup_card"] = explicit
             case["expect"] = {entity: fx["states"][entity]["state"]}
-        case["fixture"] = fx
+        case["fixture"] = {"oracle_patch": ORACLE_PATCHES[cid], **fx} if cid in ORACLE_PATCHES else fx
         cases[cid] = case
         by_config[key] = cid
         return cid
