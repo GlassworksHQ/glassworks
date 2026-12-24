@@ -172,7 +172,8 @@ internal class HaControlSelect(
         for (i in views.indices) views[i].second?.takeIf { options[i].label == null }?.let { insets.place(it, card, this, options[i].haIcon) }
     }
 
-    private val fill = ctx.featureCorners().shape(ctx.dp)
+    private val corners = ctx.featureCorners()
+    private val fill = corners.shape(ctx.dp)
     private var options: List<Option> = emptyList()
     private val views = ArrayList<Triple<FrameLayout, MdiIconView?, TextView?>>()
     private var selected: String? = null
@@ -302,7 +303,7 @@ internal class HaControlSelect(
         options.forEachIndexed { i, o ->
             val (box, icon, label) = views[i]
             val on = o.value == selected
-            box.background = if (on) ctx.featureCorners().shape(ctx.dp).apply { setColor(selectColor) } else null
+            box.background = if (on) corners.shape(ctx.dp).apply { setColor(selectColor) } else null
             val fg = if (on) Color.WHITE else text
             o.icon?.let { icon?.setIcon(it, fg) }
             label?.setTextColor(fg)

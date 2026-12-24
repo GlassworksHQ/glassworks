@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -51,6 +53,7 @@ class ThemeCornersTest {
     fun theValuesThemesUseAreRead() {
         assertEquals(12f, corners("12px")!!.even!!, 0f)
         assertEquals(10f, corners("calc(6px + 4px)")!!.even!!, 0f)
+        assertEquals("below 0 is 0", 0f, corners("calc(4px - 8px)")!!.even!!, 0f)
         assertEquals("of the 14 px text around it", 14f, corners("1em")!!.even!!, 0f)
         assertEquals(0f, corners("0")!!.even!!, 0f)
         check("8px 16px", 36f, 36f, 8f, 8f, 16f, 16f, 8f, 8f, 16f, 16f)
@@ -82,6 +85,15 @@ class ThemeCornersTest {
         assertTrue(UnreadCss.note("x", "1vw"))
         assertFalse(UnreadCss.note("x", "1vw"))
         assertTrue(UnreadCss.note("x", "2vw"))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun oneLengthDrawsTheSameAsFourOfIt() {
+        val box = RectF(3f, 2f, 40f, 30f)
+        val even = corners("6px")!!.path(box, 1f, Path())
+        val each = Path().apply { addRoundRect(box, corners("6px")!!.radii(box.width(), box.height(), 1f), Path.Direction.CW) }
+        assertTrue(even.op(each, Path.Op.XOR) && even.isEmpty)
     }
 
     @Test

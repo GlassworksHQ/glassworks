@@ -27,6 +27,9 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
     /** The one length every corner has, CSS px; null with several, or a percentage. */
     val even: Float? = at.top.takeIf { !it.isPercent && all.all { c -> c == it } }?.toDp(emFontDp = emCss)?.coerceAtMost(most)
 
+    /** [even], or NaN: for a view's drawing, which boxes no number. */
+    private val one = even ?: Float.NaN
+
     /** The corners of a box of [w] by [h] px, as [Path.addRoundRect] takes them, made smaller together where they'd overlap. */
     fun radii(w: Float, h: Float, dp: Float): FloatArray {
         val out = FloatArray(8) { i ->
@@ -62,15 +65,21 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
     /** These corners round [box], in [into]. */
     fun path(box: RectF, dp: Float, into: Path): Path = into.apply {
         rewind()
-        addRoundRect(box, radii(box.width(), box.height(), dp), Path.Direction.CW)
+        add(this, box, dp)
     }
 
-    private val scratch = Path()
+    /** Adds [box] with these corners to [path]: called as sliders draw, so one length for all makes nothing new. */
+    fun add(path: Path, box: RectF, dp: Float) {
+        val r = one * dp
+        if (!r.isNaN()) path.addRoundRect(box, r, r, Path.Direction.CW) else path.addRoundRect(box, radii(box.width(), box.height(), dp), Path.Direction.CW)
+    }
+
+    private val scratch by lazy(LazyThreadSafetyMode.NONE) { Path() }
 
     /** Fills [box] with [paint]. */
     fun draw(canvas: Canvas, box: RectF, dp: Float, paint: Paint) {
-        val r = even?.times(dp)
-        if (r != null) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp, scratch), paint)
+        val r = one * dp
+        if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp, scratch), paint)
     }
 
     companion object {
@@ -83,7 +92,7 @@ internal class CssCorners private constructor(private val at: CssLength.Box, pri
         fun parse(value: String, emCss: Float): CssCorners? {
             if (value.startsWith("calc(", ignoreCase = true)) {
                 val px = MdCascade.length("calc" + value.replace("calc(", "(", ignoreCase = true), emCss, emCss)
-                return px?.takeIf { it.isFinite() && it >= 0f && '%' !in value }?.let(::of)
+                return px?.takeIf { it.isFinite() && '%' !in value }?.let { of(it.coerceAtLeast(0f)) }
             }
             CssLength.parseBox(value)?.let { return CssCorners(it, emCss) }
             return if ('(' in value || '/' in value || value.split(SPACE).let { it.size <= 4 && it.all(LENGTH::matches) }) null else of(0f)
