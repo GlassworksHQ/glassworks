@@ -58,7 +58,7 @@ internal class GpuPrefs(
         private const val ASKING = "asking"
 
         /** Named as Gecko matches them (`GLContext::InitImpl`): the whole words, so no SGX 540's namesake counts. */
-        private val STALE_TILES = Regex("""\bPowerVR SGX 5[34]0\b""")
+        private val STALE_TILES = Regex("""\bPowerVR\sSGX\s5[3-4]0\b""")
 
         fun forRenderer(renderer: String?): Map<String, Any> =
             if (renderer != null && STALE_TILES.containsMatchIn(renderer)) mapOf("gfx.work-around-driver-bugs" to false) else emptyMap()
