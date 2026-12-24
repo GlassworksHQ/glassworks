@@ -369,11 +369,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
                 val outer = tileContainer?.layoutParams as? MarginLayoutParams
-                val far = cardW - (outer?.rightMargin ?: borderEndsPastTopPx.second)
+                // A Mushroom template card's row lies inside a thick border, and inside what a side has more ([placeInBorder]).
+                val inside = containerMarginPx
+                val far = cardW - (outer?.rightMargin ?: (maxOf(-kotlin.math.floor(-inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.second))
                 val start = Math.round((cardW + borderEndsPastTopPx.first - borderEndsPastTopPx.second) / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
-                keepAtRowEnd(slot, start - (outer?.leftMargin ?: borderEndsPastTopPx.first))
+                keepAtRowEnd(slot, start - (outer?.leftMargin ?: (maxOf(kotlin.math.floor(inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.first)))
             }
         }
         super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))

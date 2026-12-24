@@ -1,0 +1,44 @@
+{
+ "title": "A Mushroom template card with a feature beside the info and a thick border (#4125): the feature ends at the border",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.desk",
+    "primary": "Desk lamp",
+    "secondary": "On",
+    "icon": "mdi:desk-lamp",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { border: 4px solid orange; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}
