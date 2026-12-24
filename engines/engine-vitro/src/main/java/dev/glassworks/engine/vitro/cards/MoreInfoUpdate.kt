@@ -134,8 +134,9 @@ internal class MoreInfoUpdateView(
         // .summary: the progress bar, the h3 (16.38 px bold, 1em above and below), the alert, the version rows.
         content.addView(progress, LayoutParams(MATCH_PARENT, ctx.px(12f)))
         content.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            // The two together are rounded once, or all that follows stands a pixel low.
             topMargin = Math.round(16.38f * ctx.dp)
-            bottomMargin = Math.round(16.38f * ctx.dp)
+            bottomMargin = Math.round(2 * 16.38f * ctx.dp) - topMargin
         })
         content.addView(error, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         content.addView(keyValue(installedKey, installedValue), LayoutParams(MATCH_PARENT, WRAP_CONTENT))

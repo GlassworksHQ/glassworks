@@ -48,11 +48,23 @@ class LogbookValueTextTest {
         assertEquals("as many lines", en.layout.lineCount, he.layout.lineCount)
         assertEquals(en.width, he.width)
         for ((left, right) in he.lines()) assertTrue("$left to $right in ${he.width}", left >= -0.5f && kotlin.math.abs(right - he.width) < 1f)
+        assertEquals("a space takes no line of its own", "Upandon".length, he.layout.lineCount)
         // Measured again, the same; and with room, one line from the page's side.
         he.at(1)
         assertEquals(en.layout.lineCount, he.layout.lineCount)
         he.at(400)
         assertEquals(1, he.layout.lineCount)
         assertEquals(400f, he.lines().single().second, 1f)
+    }
+
+    /** A space at a line's end hangs past the box: that's no letter a line, and the words stay whole. */
+    @Test fun aLineThatJustFitsStaysInWords() {
+        for (language in listOf("en", "he")) {
+            val v = value(language)
+            v.at(kotlin.math.ceil(v.paint.measureText("Up and")).toInt())
+            assertEquals(language, 2, v.layout.lineCount)
+            assertTrue("$language: ${v.layout.text}", v.layout.text.contains("Up and on"))
+            assertEquals(language, 0, v.scrollX)
+        }
     }
 }

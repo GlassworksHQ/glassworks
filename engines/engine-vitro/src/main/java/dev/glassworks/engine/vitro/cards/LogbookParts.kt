@@ -7,8 +7,11 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.method.TransformationMethod
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -290,7 +293,7 @@ internal class LogbookInlineLine(
  * line overflow its box; a TextView clips its text to its own, so the box takes the line in.
  */
 internal class LogbookValueText(context: Context) : TextView(context) {
-    /** The box and text broken letter by letter in a right-to-left page: kept as they are until either changes. */
+    /** The box and text broken letter by letter: kept as they are until either changes. */
     private var letters: Pair<Int, CharSequence>? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -300,19 +303,23 @@ internal class LogbookValueText(context: Context) : TextView(context) {
             pageLines(true)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        var w = widest()
-        if (w > measuredWidth && letters == null && rtlByHand(this)) {
-            // The page's direction is a mark in the text, which would take a line of its own here, as its spaces do.
+        if (letters == null && brokenInWords()) {
             letters = box
             pageLines(false)
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            w = widest()
         }
+        val w = widest()
         if (w <= measuredWidth) return
         val over = w - measuredWidth
         setMeasuredDimension(w, measuredHeight)
         // Its letters stand at the box's right there, and so past the left of the narrower one they were laid out in.
-        if (letters != null) scrollTo(-over, 0)
+        if (letters != null && rtlByHand(this)) scrollTo(-over, 0)
+    }
+
+    /** A letter alone is wider than the box. A line's space at its end doesn't count: it hangs past the box, as in the browser. */
+    private fun brokenInWords(): Boolean {
+        val l = layout ?: return false
+        return (0 until l.lineCount).any { l.getLineMax(it) + totalPaddingLeft + totalPaddingRight > measuredWidth }
     }
 
     private fun widest(): Int {
@@ -322,11 +329,24 @@ internal class LogbookValueText(context: Context) : TextView(context) {
     }
 
     private fun pageLines(page: Boolean) {
-        val method = if (page) PageParagraph else null
+        val method = if (page) PageParagraph else LetterLines
         if (transformationMethod !== method) transformationMethod = method
-        val side = if (page) Gravity.START else Gravity.RIGHT
+        val side = if (page || !rtlByHand(this)) Gravity.START else Gravity.RIGHT
         if (gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK != side) gravity = side or (gravity and Gravity.VERTICAL_GRAVITY_MASK)
     }
+}
+
+/**
+ * Text a letter a line. The browser's lines there have no room for a space, which hangs at the end of the one before; Android
+ * gives it a line of its own, and the page's direction mark ([PageParagraph]) too. So both are left out.
+ */
+private object LetterLines : TransformationMethod {
+    override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
+        if (source == null || ' ' !in source) return source
+        return SpannableStringBuilder(source).also { for (i in it.length - 1 downTo 0) if (it[i] == ' ') it.delete(i, i + 1) }
+    }
+
+    override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
 }
 
 /**
