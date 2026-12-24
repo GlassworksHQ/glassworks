@@ -1,0 +1,58 @@
+{
+ "title": "Mushroom cards whose border is thinner than --ha-card-border-width, or has none (#4125)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { border: none; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-card-border-width: 6px; border: 1px solid orange; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.desk",
+    "primary": "Desk lamp",
+    "secondary": "On",
+    "icon": "mdi:desk-lamp",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { border: none; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}

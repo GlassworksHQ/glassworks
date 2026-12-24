@@ -134,6 +134,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** `show_entity_picture`: the entity's picture in the icon's place (a 36 px rounded square), once it has loaded. */
     private var pictureView: ImageView? = null
     private var pictureUrl: String? = null
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
 
     /** The box the icon, the picture and the badge share; null for a Mushroom template card, which has neither. */
     private var iconFrame: FrameLayout? = null
@@ -372,11 +374,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
                 val outer = tileContainer?.layoutParams as? MarginLayoutParams
-                val far = cardW - (outer?.rightMargin ?: borderEndsPastTopPx.second)
+                // A Mushroom template card's row lies inside a thick border, and inside what a side has more ([placeInBorder]).
+                val inside = containerMarginPx
+                val far = cardW - (outer?.rightMargin ?: (maxOf(-kotlin.math.floor(-inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.second))
                 val start = Math.round((cardW + borderEndsPastTopPx.first - borderEndsPastTopPx.second) / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
-                keepAtRowEnd(slot, start - (outer?.leftMargin ?: borderEndsPastTopPx.first))
+                keepAtRowEnd(slot, start - (outer?.leftMargin ?: (maxOf(kotlin.math.floor(inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.first)))
             }
         }
         super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
@@ -994,6 +998,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             ((s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture)
         } else null
         val url = raw?.let { if (s?.domain == "camera") cameraUrl(it, 80) else it }
+        pictureWanted = url
         if (url == pictureUrl) return
         pictureUrl = url
         pictureView?.setImageDrawable(null)
@@ -1005,9 +1010,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureUrl != url) return@loadImage
+            if (pictureWanted != url) return@loadImage
             // A failed load (HA's image server down) is tried again by a later render, after the backoff.
             if (bmp == null) { pictureUrl = null; return@loadImage }
+            pictureUrl = url
             val corners: () -> CssCorners = when (s?.domain) {
                 "update" -> ({ CssCorners.SQUARE })
                 "media_player" -> ({ iconCorners?.atMost(4f) ?: MEDIA_PICTURE })
