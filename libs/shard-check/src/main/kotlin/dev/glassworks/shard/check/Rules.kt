@@ -63,8 +63,8 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
     }
 
     private fun providedClasses() {
-        val api = SdkApi.of(manifest.apiVersion)
-        val packed = code.defined.keys.filter { it in STDLIB || api?.has(it) == true }
+        // The newest SDK, whatever this one was built for: a panel that has the class uses its own.
+        val packed = code.defined.keys.filter { it in STDLIB || SdkApi.newest.has(it) }
         if (packed.isEmpty()) return
         add(ERROR, "packs-provided", "It packs ${count(packed.size, "class")} the panel provides, like ${readable(packed.min())}.",
             "Depend on shard-sdk with compileOnly, and build with the dev.glassworks.shard plugin.")
@@ -82,7 +82,9 @@ internal class Rules(shard: ShardPackage, private val code: Code) {
             add(ERROR, "panel-internals", "It uses ${list(outside.map(::readable))}, which isn't part of the shard SDK. A panel won't load it.",
                 "Use what ShardContext gives you. Missing something? Open an issue.")
         }
-        val unknown = newer.map(::readable) + code.calls.filter { api.has(it.owner) && !api.has(it) }.map { readable(it.owner) + "." + it.name }
+        val unknown = newer.map(::readable) +
+            code.calls.filter { api.has(it.owner) && !api.has(it) }.map { readable(it.owner) + "." + it.name } +
+            code.fields.filter { api.has(it.owner) && !api.has(it) }.map { readable(it.owner) + "." + it.name }
         if (unknown.isNotEmpty()) {
             add(ERROR, "sdk-version", "It uses ${list(unknown)}, which SDK apiVersion ${manifest.apiVersion} doesn't have.",
                 "Raise shard { apiVersion }, or don't use it.")
