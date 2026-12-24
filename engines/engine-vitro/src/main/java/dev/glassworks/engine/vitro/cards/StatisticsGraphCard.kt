@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
@@ -246,10 +245,11 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         info.visibility = VISIBLE
     }
 
-    /** An empty chart, with nothing left of the last one's zoom. */
+    /** An empty chart, with nothing left of the last one's zoom or data. */
     private fun newChart() {
         chartBox.removeAllViews()
         host = ZoomableChart(ctx).also(chartBox::addView)
+        taps.begin()
     }
 
     /** `getDisplayUnit`: the entity's unit, else the statistic's display unit. */
@@ -344,9 +344,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         if (w == preparedWidth) return
         preparedWidth = w
         val gen = ++prepareGeneration
-        val typeface = VitroFonts.system(400)
         val dp = ctx.dp
-        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, typeface) }) { out ->
+        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp) }) { out ->
             if (gen == prepareGeneration && input === lastInput) apply(out)
         }
     }

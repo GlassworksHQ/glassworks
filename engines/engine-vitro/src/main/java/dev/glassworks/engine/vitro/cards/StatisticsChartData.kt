@@ -10,8 +10,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Paint
-import android.graphics.Typeface
 import android.os.Handler
 import android.util.Log
 import dev.glassworks.engine.vitro.energy.EnergyRange
@@ -160,13 +158,8 @@ object StatisticsChartData {
         }
     }
 
-    /** [build] then [sample], for a [widthCss] wide chart at [density]; [typeface] measures the y labels. */
-    fun prepare(input: Input, widthCss: Float, density: Float, typeface: Typeface?): Prepared {
-        val built = build(input)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.typeface = typeface; textSize = 12f }
-        val measure: (String) -> Float = { ceil(paint.measureText(it).toDouble()).toFloat() }
-        return sample(input, built, widthCss, density, measure)
-    }
+    /** [build] then [sample], for a [widthCss] wide chart at [density]. */
+    fun prepare(input: Input, widthCss: Float, density: Float): Prepared = sample(input, build(input), widthCss, density)
 
     /** `generateStatisticsChartData` for lines and bars: per statistic a series per type, its band and the legend. */
     fun build(input: Input): Built {
@@ -292,14 +285,13 @@ object StatisticsChartData {
 
     /**
      * Down-samples [built] for a [widthCss] wide chart at [density], as HA's chart does before it draws (see the
-     * object's comment). [measure] gives a y label's width, which sets the grid's width for LTTB's rate.
+     * object's comment).
      */
-    fun sample(input: Input, built: Built, widthCss: Float, density: Float, measure: (String) -> Float): Prepared {
+    fun sample(input: Input, built: Built, widthCss: Float, density: Float): Prepared {
         if (built.series.isEmpty()) return Prepared(emptyList(), built.legend, built.minX, built.maxX, input)
-        // The grid ECharts samples for: the chart less its labels (containLabel), measured on the unsampled data.
-        val raw = built.series.map { ChartLine(it.xs, it.ys, it.color) }
-        val labels = HaLineChart.yAxis(Prepared(raw, built.legend, built.minX, built.maxX, input).spec(0f), measure).second
-        val gridWidth = widthCss - 1f - (labels.maxOfOrNull(measure) ?: 0f) - 8f - 1f
+        // The grid ECharts samples for is the one as configured, 1 px in at both sides: it makes room for the labels only
+        // once the data is processed (`Grid.create`, whose `resize` is told `beforeDataProcessing`).
+        val gridWidth = widthCss - 2f
         if (input.bars) return Prepared(emptyList(), built.legend, built.minX, built.maxX, input, StatisticsBarChart.of(input, built, gridWidth * density), built.made())
         val frames = widthCss * density
         // ha-chart-base's minmax frames run from the x axis' min (the earliest point), to its max over a picked period.

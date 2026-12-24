@@ -283,7 +283,7 @@ class ChartTapsTest {
     private fun statistics(at: Long, result: JSONObject, types: List<String>, period: String? = "hour", bars: Boolean = false, names: Map<String, String> = mapOf("sensor.in" to "Inside", "sensor.out" to "Outside")): ChartTapWords.Tapped? {
         val input = StatisticsChartData.Input(ids = listOf("sensor.in", "sensor.out").filter { result.has(it) }, result = result, statTypes = types, hideLegend = false, names = names,
             current = emptyMap(), statUnits = emptyMap(), unit = "kWh", colors = listOf(0xFF0000FF.toInt(), 0xFFFF0000.toInt()), nowMs = now, minYAxis = null, maxYAxis = null, fitYData = false, period = period, bars = bars)
-        val out = StatisticsChartData.prepare(input, 600f, 1f, null)
+        val out = StatisticsChartData.prepare(input, 600f, 1f)
         val scene = out.bars?.scene(600f, 300f, ctx) ?: HaLineChart.scene(out.spec(300f), 600f, ctx)
         return StatisticsWords(ctx, out).at(scene, scene.xOf(at.toDouble()), 100f)
     }

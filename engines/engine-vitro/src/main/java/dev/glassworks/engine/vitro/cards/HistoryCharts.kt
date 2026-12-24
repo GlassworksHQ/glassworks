@@ -242,10 +242,10 @@ object HaLineChart {
             bottom = max(20f, 8f + ChartText.X_LABEL_H)
             right = if (rtl) yPad else 1f
         }
-        // ECharts' calcNiceForTimeScale expands a zero-span time extent by one day on each side.
+        // ECharts' calcNiceForTimeScale expands a zero-span time extent by one day on each side, zoomed or not.
         val from = if (spec.xMin == spec.xMax) spec.xMin - ECharts.DAY else spec.xMin
         val to = if (spec.xMin == spec.xMax) spec.xMax + ECharts.DAY else spec.xMax
-        val (xMin, xMax) = spec.zoom.axis(from, to)
+        val (xMin, xMax) = if (spec.xMin == spec.xMax) from to to else spec.zoom.axis(from, to)
         val span = (xMax - xMin).toDouble().coerceAtLeast(1.0)
         val minutes = spec.labelMinutes ?: floor((to - from).toDouble().coerceAtLeast(1.0) / 60000.0)
         // Zoomed, the labels are written for the part that shows; the least between two marks stays the whole axis'.

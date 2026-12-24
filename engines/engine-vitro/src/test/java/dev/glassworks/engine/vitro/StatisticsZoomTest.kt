@@ -59,7 +59,7 @@ class StatisticsZoomTest {
         ids = listOf("sensor.t"), result = JSONObject().put("sensor.t", rows), statTypes = types, hideLegend = true, names = mapOf("sensor.t" to "T"),
         current = mapOf("sensor.t" to null), statUnits = mapOf("sensor.t" to "kWh"), unit = "kWh", colors = listOf(0xFF4269D0.toInt()),
         nowMs = start + 9_000 * hour, minYAxis = null, maxYAxis = null, fitYData = false, period = period, bars = bars,
-    ), width, 1.5f, null)
+    ), width, 1.5f)
 
     private fun StatisticsBarChart.at(zoom: ChartZoom) = scene(466f, 233f, chartTestContext(start), zoom)
     private fun box(s: ChartScene) = RectF().also { @Suppress("DEPRECATION") s.fills.single().path.computeBounds(it, true) }
@@ -102,6 +102,43 @@ class StatisticsZoomTest {
         fun top(z: ChartZoom) = ten.at(z).texts.mapNotNull { it.text.toDoubleOrNull() }.max()
         assertEquals(10.0, top(ChartZoom.WHOLE), 0.0)
         assertTrue(top(ChartZoom(0.0, 20.0)) <= 3.0)
+    }
+
+    @Test fun aChartOfOneMomentShowsItAtAnyZoom() {
+        val parts = listOf(ChartZoom(0.0, 30.0), ChartZoom(35.0, 65.0), ChartZoom(70.0, 100.0))
+        val one = rows(1, 24 * hour) { mapOf("change" to 5.0) }
+        val chart = prepare(one, listOf("change"), bars = true).bars!!
+        for (z in listOf(ChartZoom.WHOLE) + parts) {
+            assertEquals("$z", listOf(5.0), chart.shown(z).single().ys.toList())
+            val s = chart.at(z)
+            assertEquals("$z", 1, s.fills.size)
+            // The day before and the one after, with the bar's room only at an end that isn't zoomed.
+            val length = 48 * hour.toDouble()
+            assertEquals("$z", start - 24 * hour - (if (z.start == 0.0) 0.4 * length else 0.0), s.timeAt(s.plot!!.left), 1.0)
+            assertEquals("$z", start + 24 * hour + (if (z.end == 100.0) 0.4 * length else 0.0), s.timeAt(s.plot!!.right), 1.0)
+        }
+        // A band's edges and a line, of a row that has only begun: one point each.
+        val line = StatisticsChartData.Input(
+            ids = listOf("sensor.t"), result = JSONObject().put("sensor.t", rows(1) { mapOf("mean" to 5.0, "min" to 1.0, "max" to 9.0) }), statTypes = listOf("mean", "min", "max"),
+            hideLegend = true, names = emptyMap(), current = emptyMap(), statUnits = emptyMap(), unit = "kWh", colors = listOf(-1), nowMs = start, minYAxis = null, maxYAxis = null, fitYData = false,
+        ).let { StatisticsChartData.prepare(it, 466f, 1.5f) }
+        assertEquals("one moment", line.minX, line.maxX)
+        for (z in parts) {
+            assertTrue("$z", line.spec(200f, z).linesShown().all { it.xs.isNotEmpty() && it.xs.all { x -> x == start.toDouble() } })
+            val s = dev.glassworks.engine.vitro.cards.HaLineChart.scene(line.spec(200f, z), 466f, chartTestContext(start))
+            assertEquals("$z", start.toDouble(), s.timeAt(s.plot!!.centerX()), 1.0)
+        }
+    }
+
+    @Test fun samplingStartsWhereEChartsDoes() {
+        // It rounds the points per device pixel of the chart less 2 px, its labels still in there: 1.5 of 696 is 1,044.
+        fun kept(n: Int, bars: Boolean) = prepare(rows(n, hour / 12) { mapOf("min" to it % 5.0, "max" to 10.0 + it % 5) }, listOf("min", "max"), bars, "5minute")
+            .let { out -> out.bars?.series?.map { it.xs.size } ?: out.lines.map { it.xs.size } }
+        // A line's edge has one more point than it has rows: the last one's end.
+        assertEquals(listOf(1_043, 1_043), kept(1_042, bars = false))
+        assertTrue(kept(1_043, bars = false).all { it < 1_044 })
+        assertEquals(listOf(1_043, 1_043), kept(1_043, bars = true))
+        assertTrue(kept(1_044, bars = true).all { it < 1_044 })
     }
 
     @Test fun aWindowBetweenTwoBarsIsEmpty() {
@@ -231,9 +268,9 @@ class StatisticsZoomTest {
 
     @Test fun aTapSaysTheBarsThatShow() {
         val out = prepare(rows(10, 24 * hour) { mapOf("change" to it + 1.0) }, listOf("change"), bars = true)
-        val z = ChartZoom(0.0, 50.0)
+        // It ends at day 4.77: day 5 is nearer there than day 4, but isn't shown.
+        val z = ChartZoom(0.0, 53.0)
         val s = out.bars!!.at(z)
-        // At the window's end, day 5 is nearer than day 4, but it isn't there.
         val said = StatisticsWords(chartTestContext(start), out, z).at(s, s.plot!!.right - 1, 100f)!!.tip.parts.single().rows.last()
         assertEquals("5\u00A0kWh", said.value)
     }

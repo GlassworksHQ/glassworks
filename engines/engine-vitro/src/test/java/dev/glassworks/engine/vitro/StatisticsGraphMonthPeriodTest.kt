@@ -97,7 +97,7 @@ class StatisticsGraphMonthPeriodTest {
             fitYData = false,
             period = period,
         )
-        return StatisticsChartData.prepare(input, 468f, 1.5f, null)
+        return StatisticsChartData.prepare(input, 468f, 1.5f)
     }
 
     @Test

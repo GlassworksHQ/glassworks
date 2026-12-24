@@ -87,7 +87,7 @@ class ChartZoomCostProbe {
             ids = listOf(id), result = JSONObject().put(id, rows), statTypes = listOf("mean", "min", "max"), hideLegend = true, names = mapOf(id to "T"),
             current = mapOf(id to null), statUnits = mapOf(id to "°C"), unit = "°C", colors = listOf(0xFF4269D0.toInt()), nowMs = end,
             minYAxis = null, maxYAxis = null, fitYData = false, period = "5minute", bars = bars,
-        ), widthCss, density, null)
+        ), widthCss, density)
     }
 
     private fun chartIn(v: View): ZoomableChart? =

@@ -96,8 +96,9 @@ class StatisticsBarChart(
         val labels: List<String>
 
         init {
-            // calcNiceForTimeScale expands a time axis of no length by a day on each side, before the bars' room is added.
-            val ends = if (from == to) zoom.axis(from - ECharts.DAY, to + ECharts.DAY) else zoom.axis(from, to)
+            // calcNiceForTimeScale expands a time axis of no length by a day on each side, before the bars' room is added,
+            // but after the zoom has picked its window: any part of one moment is that moment.
+            val ends = if (from == to) from - ECharts.DAY to to + ECharts.DAY else zoom.axis(from, to)
             axisMin = ends.first
             axisMax = ends.second
             series = all.map { it.within(axisMin, axisMax).sampled(gridPx) }

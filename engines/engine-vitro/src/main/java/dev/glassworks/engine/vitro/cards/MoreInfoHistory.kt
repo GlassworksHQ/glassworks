@@ -340,7 +340,7 @@ internal class MoreInfoHistoryView(
         val w = chartWidthCss().toFloat()
         val gen = ++prepareGeneration
         val dp = ctx.dp
-        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, VitroFonts.system(400)) }) { out ->
+        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp) }) { out ->
             if (gen != prepareGeneration) return@run
             taps.begin()
             if (out.lines.isEmpty()) {
