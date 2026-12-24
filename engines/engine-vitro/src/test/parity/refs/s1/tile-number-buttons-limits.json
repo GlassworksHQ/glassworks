@@ -2,7 +2,7 @@
  "case": "tile-number-buttons-limits",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "d417ac896c4c139af873682f6cab1c1d1d19630aa86d6d9b0f69efc3ba90d239",
+ "pngSha256": "ab901f6893700a6724de1707c23f8b77ff44406f9fdb8a4c4426dc3c5953d9f0",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,18 +18,18 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 362
+  "height": 480
  },
  "docSize": {
   "width": 960,
-  "height": 480
+  "height": 512
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 346,
+   "h": 464,
    "type": "hui-vertical-stack-card"
   }
  ],
@@ -176,6 +176,58 @@
    "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Long",
+   "x": 56,
+   "y": 366.61,
+   "w": 31.67,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "123,456,789 W",
+   "x": 56,
+   "y": 386,
+   "w": 84.19,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "123,456,789",
+   "x": 203.2,
+   "y": 423,
+   "w": 77.77,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "W",
+   "x": 284.45,
+   "y": 423,
+   "w": 12.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -186,6 +238,19 @@
     "min": 1,
     "max": 99,
     "step": 10,
+    "mode": "box",
+    "unit_of_measurement": "W"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "number.long": {
+   "s": "123456789",
+   "a": {
+    "friendly_name": "Long",
+    "min": 0,
+    "max": 999999999,
+    "step": 1,
     "mode": "box",
     "unit_of_measurement": "W"
    },
@@ -226,6 +291,11 @@
     "ei": "number.high",
     "pl": "demo",
     "en": "High"
+   },
+   {
+    "ei": "number.long",
+    "pl": "demo",
+    "en": "Long"
    },
    {
     "ei": "number.low",

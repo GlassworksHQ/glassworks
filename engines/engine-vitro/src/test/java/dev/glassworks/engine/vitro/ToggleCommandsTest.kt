@@ -356,6 +356,12 @@ class ToggleCommandsTest {
                 put(late, "on", "supported_features" to features, "percentage_step" to 1, "percentage" to 40)
                 assertEquals("$form late, $features", expected, shows(lateCard))
             }
+            // What it supports changes while the card is open.
+            val changing = row(49, 1)
+            for ((features, expected) in listOf(1 to listOf("slider"), 0 to listOf("On"), 1 to listOf("slider"), 49 to listOf("switch"))) {
+                put("fan.a", "on", "supported_features" to features, "percentage_step" to 1, "percentage" to 40)
+                assertEquals("$form then $features", expected, shows(changing))
+            }
         }
     }
 }

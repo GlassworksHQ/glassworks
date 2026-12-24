@@ -474,8 +474,8 @@ class EntitiesCardView(ctx: VitroCardContext, config: CardConfig, private val fi
             val hasDomainControl = EntityRowControls.hasControl(rowCfg)
             val isCover = rowCfg.rowType == "entity" && rowCfg.entity.startsWith("cover.")
             val hasAttrAffix = EntityRowSupport.hasAttributeAffix(rowCfg)
-            // A fan that may have a speed slider, or that the page has no state for yet.
-            val isFan = mode == EntityRowSupport.RowMode.FAN && !FanRow.turnsOnOrOff(ctx.store[rowCfg.entity])
+            // A fan's row can have a speed slider, and what it supports can change while the card is open.
+            val isFan = mode == EntityRowSupport.RowMode.FAN
             if (EntityRowView.enabled && !isFan && !isCover && !hasSecondary && !hasDomainControl && !mode.twoLines && !hasAttrAffix) {
                 return flatEntityRow(rowCfg, mode)
             }

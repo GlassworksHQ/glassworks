@@ -1,5 +1,5 @@
 {
- "title": "A number tile's buttons at the minimum, at the maximum and with no value, which counts as 0 and shows only its unit (#3752)",
+ "title": "A number tile's buttons at the minimum, at the maximum and with no value, which counts as 0 and shows only its unit, and a number so long that it runs under them in a narrow tile, as in HA (#3752)",
  "frames": [
   "s1"
  ],
@@ -29,6 +29,16 @@
    {
     "type": "tile",
     "entity": "number.none",
+    "features": [
+     {
+      "type": "numeric-input",
+      "style": "buttons"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "number.long",
     "features": [
      {
       "type": "numeric-input",
@@ -75,6 +85,18 @@
      "mode": "box",
      "unit_of_measurement": "W"
     }
+   },
+   "number.long": {
+    "state": "123456789",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Long",
+     "min": 0,
+     "max": 999999999,
+     "step": 1,
+     "mode": "box",
+     "unit_of_measurement": "W"
+    }
    }
   },
   "entities": [
@@ -92,6 +114,11 @@
     "ei": "number.none",
     "pl": "demo",
     "en": "None"
+   },
+   {
+    "ei": "number.long",
+    "pl": "demo",
+    "en": "Long"
    }
   ],
   "devices": []
