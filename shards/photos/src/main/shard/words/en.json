@@ -4,6 +4,8 @@
   "photos.folder": "Folder",
   "photos.hint": "Enter a folder in My media in Home Assistant. Leave blank for photos in the main folder.",
   "photos.interval": "Change photo every",
+  "photos.videos": "Play videos",
+  "photos.videosHint": "Videos in the album play without sound, up to 30 seconds of each.",
   "photos.clock": "Show clock",
   "photos.night": "Screensaver night mode",
   "photos.nightHint": "Dims photos and gives the clock warm, dim digits. Home Assistant can switch it too.",
