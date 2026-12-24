@@ -467,7 +467,7 @@ class VitroEngine(
             if (linkState.clearsHistoryOnHandBack(url, closedView, currentUrl, ::sameDisplayedView)) {
                 currentUrl = null; if (history.lastOrNull()?.let { sameDisplayedView(url, it) } == true) history.removeLast()
             }
-            if (forgetDash) forgetDisplayed(LovelaceParser.parseRoute(url).first)
+            if (forgetDash) readAgain(LovelaceParser.parseRoute(url).first)
             load(url)
         }
         private fun finishEdit(url: String): Unit = if (FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) handBackNow(url, null, forgetDash = true)
@@ -514,7 +514,7 @@ class VitroEngine(
             Log.i(logTag, "Vitro can draw this dashboard now: it takes the page back")
             val key = OAuth.origin(url) to LovelaceParser.parseRoute(url).first
             frontendDashboards.edited(key)
-            forgetDisplayed(key.second) // its views are from before the edit
+            readAgain(key.second) // its views are from before the edit
             load(url)
         }
 
@@ -553,6 +553,11 @@ class VitroEngine(
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
+            set(value) { field = value; rereading = null }
+        /** The dashboard on screen as it was before an edit, until HA answers with it as it is now ([readAgain], #4117). */
+        private var rereading: Pair<String?, String?>? = null
+        /** The header works meanwhile: on [currentUrl], where the edit ended, for the view on screen may be another. */
+        private fun rereads() = rereading != null && rereading == (currentOrigin to currentDashboardPath)
         private var configured: (String?, DashboardConfig) -> Unit = { _, _ -> } // a dashboard's config, as HA's answer to the client
 
         /** Bumped for every new client: callbacks of a client that was replaced or closed are dropped. */
@@ -566,7 +571,7 @@ class VitroEngine(
             vitroView, store, logTag, { testDashboard(activity.applicationContext) }, { clarityHttp }, ::watchRuntimeEntity,
         )
 
-        /** The selected view's own entities, and whether it follows every entity (an empty filter). */
+        /** The selected view's own entities, and whether it follows every entity. */
         private var selectedRefs: Set<String> = emptySet()
         private var selectedFollowsAll = false
 
@@ -636,7 +641,7 @@ class VitroEngine(
             val all = dashboardEntities
             val extra = runtimeEntities + vitroView.sidebar.entityIds
             when {
-                selectedFollowsAll -> c.followEntities(emptySet())
+                selectedFollowsAll -> c.followEntities(null)
                 all != null -> c.followEntities(all + extra, first = selectedRefs, additive = !replace)
                 else -> c.followEntities(selectedRefs + extra, additive = additive)
             }
@@ -699,6 +704,7 @@ class VitroEngine(
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
+            dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
             islandSurfaces.forget()
             signIn.cancel()
             retireClient()
@@ -776,6 +782,7 @@ class VitroEngine(
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> vitroView.openMoreInfo(entityId) },
+            replaceMoreInfo = { entityId -> vitroView.replaceMoreInfo(entityId) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
             fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -820,7 +827,6 @@ class VitroEngine(
             pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
             showToast = { toast -> vitroView.showToast(toast) },
             openAssist = vitroView::openAssist,
-            moreInfoInFrontend = { entityId, view, reason -> vitroView.moreInfoInFrontend(entityId, view, reason) },
         ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
 
         private val history = ArrayDeque<String>()
@@ -884,7 +890,7 @@ class VitroEngine(
             // one answer per server, so only a cold start (or another HA) waits, and only when they land after the config.
             vitroView.holdFirstBuildForResourcesMs = FIRST_RESOURCES_WAIT_MS
             vitroView.onViewSelected = selected@{ v ->
-                // An empty filter subscribes to every entity, which auto-entities' runtime filters need.
+                // Every entity: what auto-entities' runtime filters need.
                 selectedFollowsAll = CardRouter.followsAllEntities(v) || v.index in walkedViews
                 selectedRefs = if (selectedFollowsAll) emptySet() else CardRouter.referencedEntities(v)
                 // A new config (another dashboard, a lovelace_updated): its entities, once.
@@ -908,15 +914,16 @@ class VitroEngine(
             }
             vitroView.panelFrontendReason = { v -> NativePanels.frontendReason(v, client?.currentUser?.optBoolean("is_admin") == true) }
             vitroView.onAssist = { listen, pipeline ->
-                if (!disposed && nativeActive && ownsRoute()) {
+                if (!disposed && nativeActive && (ownsRoute() || rereads())) {
                     currentUrl?.let { assist.open(it, listen, pipeline, client) }
                 }
             }
-            vitroView.bindFrontend(::reload, { currentUrl }, { displayedDashboard?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
-                if (disposed || !nativeActive || !ownsRoute()) return@bindFrontend
-                val v = visit.view
+            vitroView.bindFrontend(::reload, { currentUrl }, { (displayedDashboard ?: rereading)?.second }, { if (nativeActive && ownsRoute()) moveOnPage(it) }) { visit ->
+                val again = visit.action != null && rereads()
+                if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
+                val v = visit.view.takeUnless { again }
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
-                val url = buildViewUrl(currentOrigin, currentDashboardPath, path) ?: return@bindFrontend
+                val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path)) ?: return@bindFrontend
                 leaveNativeDashboard()
                 toolbarVisit = visit.action?.let { HeaderHandoff(url, it) }
                 linkState.popUpView = if (visit.popUpOnly) visit.linkUrl?.let(FrontendLinks::withoutFragment) else null
@@ -938,7 +945,7 @@ class VitroEngine(
                 main.post { if (!disposed && displayedDashboard != null) subscribeSelectedView(replace = true) }
             }
             vitroView.bindSidebar(
-                client = { client }, displayed = { displayedDashboard?.second },
+                client = { client }, displayed = { (displayedDashboard ?: rereading)?.second },
                 root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
             ) show@{ action ->
                 val url = currentUrl ?: return@show
@@ -1386,6 +1393,9 @@ class VitroEngine(
             if (displayedDashboard == (currentOrigin to urlPath)) displayedDashboard = null
         }
 
+        /** The dashboard at [urlPath] was edited: a load reads it again, and its header still knows whose it is. */
+        private fun readAgain(urlPath: String?) = (currentOrigin to urlPath).let { if (it == (displayedDashboard ?: rereading)) { displayedDashboard = null; rereading = it } }
+
         private fun showVitroLayer() {
             val left = fallbackInFront()
             if (frontendDrawn != null) {
@@ -1591,14 +1601,14 @@ class VitroEngine(
                 val path = pendingViewPath
                 val view = config.views.getOrNull(config.viewIndex(path, c.currentUser.optString("id", "").ifEmpty { null })) ?: return
                 val (follow, first) = when {
-                    CardRouter.followsAllEntities(view) -> emptySet<String>() to emptySet()
+                    CardRouter.followsAllEntities(view) -> null to emptySet<String>()
                     else -> {
                         val refs = CardRouter.referencedEntities(view)
                         CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
                     }
                 }
                 if (c.followEntitiesIfUnscoped(follow, first)) {
-                    Log.i(logTag, "Config in: following ${if (follow.isEmpty()) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
+                    Log.i(logTag, "Config in: following ${if (follow == null) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
                 }
             }
 
@@ -1860,20 +1870,6 @@ class VitroEngine(
          * ([dev.glassworks.engine.vitro.data.BubbleModules.probe]'s own timeouts), after two WebSocket round trips.
          */
         private const val FIRST_RESOURCES_WAIT_MS = 6_000L
-
-        /** Entities islands may add to the entity subscription at runtime, and how long their lookups are batched. */
-        private const val MAX_RUNTIME_ENTITIES = 256
-
-        /**
-         * Above this many entities, a dashboard's views each follow their own ([dashboardEntities]). Measured on the
-         * JVM (DashboardStoreMeasure): 0.8 to 1 KB of heap per entity in the store, and 0.15 to 0.45 KB per entity in
-         * HA's snapshot, so 2,000 entities hold about 2 MB and parse a snapshot of up to about 0.9 MB, once per
-         * connection. Clarity's heavy dashboard references 363 (all seven views), its heavy view alone 359. Past a
-         * few thousand, a dashboard lists a whole house (an auto-generated Overview, entity lists), and one view's own
-         * snapshot at each switch costs a panel with little RAM less than holding every state.
-         */
-        internal const val MAX_DASHBOARD_ENTITIES = 2_000
-        private const val RUNTIME_RESUBSCRIBE_MS = 150L
 
         /** The dashboard path while the fallback shows a non-dashboard page: no real path equals it. */
         private const val NO_DASHBOARD = "\u0000fallback"
