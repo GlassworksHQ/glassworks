@@ -71,13 +71,15 @@ internal class ButtonGroup(
     private val spill = RowSpill(this)
 
     /**
-     * Slotted buttons flex down to the icon in them, 20 CSS px, and then run past the row's end: no box round them in HA
-     * clips. Inline area controls ([noStretch]) prefer 48 px each and stand at the end of their row while they fit.
+     * Slotted buttons flex down to the icon in them, 20 CSS px (or to the row, `width: 100%`, if that's less), and then
+     * run past the row's end: no box round them in HA clips. Inline area controls ([noStretch]) are `width: 48px` each,
+     * and stand at the end of their row while they fit.
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
-        val minimum = minOf(ctx.px(20f), width) * childCount + gaps
+        val least = ctx.px(20f).let { if (noStretch) it else minOf(it, width) }
+        val minimum = least * childCount + gaps
         val overflows = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY && width < minimum
         if (noStretch) {
             setPaddingRelative((width - ctx.px(48f) * childCount - gaps).coerceAtLeast(0), 0, 0, 0)
