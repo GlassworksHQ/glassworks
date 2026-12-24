@@ -13,6 +13,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 |---|---|
 | **Overview** | App version (plus a **Legacy** badge on Android 6–7 builds explaining engine limits), uptime, Home Assistant status, Wi-Fi status, web engine and memory usage, and every supported pane with its live state. Quick actions: **Reload dashboard**, **Restart app**, **Reboot** (when device owner), and **Check for updates**. |
 | **All panels** | Look after every Glassworks panel from one page: how each one is doing, what's on its screen, which one it is on the wall, updates and restarts, one setting on many panels, and a backup of them all ([details below](#other-panels-through-home-assistant)). |
+| **Remote** | See this panel's screen, and use it from your browser once someone at the panel has allowed it ([details below](#remote-control)). |
 | **Home Assistant & dashboard, Screen, Sound, Appearance, and each pane** | Every setting from the panel's on-device settings menu, laid out in the same order with live editing. **Sound** sets the master volume for everything the panel plays. Under **Appearance**, pick the color theme for Glassworks overlays: five built-in themes in light and dark, a custom theme you can dial in with your browser's color picker, and, once your dashboard has loaded, a **Home Assistant** theme that uses your dashboard's own colors. A switch below the themes follows Home Assistant's dark mode automatically. The voice overlay and the timers both use the theme. Screen and supported panes also include one-click [Home Assistant blueprints](blueprints.md#adding-one-from-the-manage-page). Each pane page has an on/off toggle in the top right and live status details. |
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
@@ -88,6 +89,23 @@ The file stays in the panel's memory until you click **Done** or **Cancel**, for
 
 **What isn't in the file:** passwords and other sign-ins, the panel's Home Assistant address and sign-in, Wi-Fi, the radio's Zigbee or Thread network, whether a relay is on, installed shards, and lists inside a shard's settings. A pane that was off when you saved has only its on/off in the file. The file does hold addresses you typed in, such as a custom sound's, so look through it before you share it.
 
+## Remote control
+
+**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant). Touching it also takes a yes at the panel, once:
+
+- On the panel: **Settings → Security → Remote control → Allow**.
+- From Manage: the same row on the **Security** page, with the code the panel shows.
+
+It's off until then, and stays on until someone turns it off in the same place.
+
+Then click **Take control** on the Remote page. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
+
+**The panel always says so.** *"Alex is controlling this panel"* stays at the top of its screen the whole time, with a **Stop** button on panels with touch. A panel that can't show that can't be controlled.
+
+**It ends by itself** 20 seconds after your browser goes away, after 10 minutes without a touch, when you sign out, and when Security turns it off. One browser controls a panel at a time, and anyone who touches the panel itself goes first.
+
+**What it can't reach:** the panel's settings menu, its setup, its QR codes and other Android apps. Change settings on the panel's other Manage pages instead. Everything else you see works as if you stood there, including locks and buttons on your dashboard, so allow it only if you're fine with every Home Assistant administrator having that.
+
 ## Signing in
 
 Manage offers two ways to authenticate:
@@ -105,6 +123,7 @@ Just like **Reboot**, a few sensitive actions verify that someone is physically 
 
 | Action | What it does |
 |---|---|
+| **Remote control** | Lets Home Assistant administrators use the panel's screen from the [Remote](#remote-control) page. Turning it off again needs no code. |
 | **Allow setup over the network** | Reopens `/setup` network pairing for 30 minutes ([Set up over the network](#set-up-over-the-network)). |
 | **Close setup over the network** | Shown while pairing is open. Closes network pairing right away, disconnects any paired setup browser, and shuts down the panel's setup Wi-Fi. |
 | **Reset the panel** | Resets the Glassworks app to factory defaults (without wiping Android). Shows a clear summary of what gets cleared and what stays before asking for the code. |
@@ -125,7 +144,7 @@ Manage is built to stay safe on a home LAN with minimal attack surface:
 - **Hardened session cookies & CSRF protection:** Session cookies are `HttpOnly` and `SameSite=Strict`, and the panel stores only a hash of each cookie. Every form validates both `Origin` and a per-session CSRF token (the only endpoints other panels' pages can use are `/manage/ha/token` and `/manage/api/`, which take a Home Assistant administrator's token instead of the cookie and check it directly with Home Assistant).
 - **Brute-force and spam limits:** Panel codes work once for a single browser and expire after 5 minutes. Five wrong guesses invalidate a code, 10 wrong guesses in 15 minutes pause code entry, and global rate limits cap new codes to 6 every 10 minutes (with a 30-second cooldown) so nobody can spam the wall screen.
 - **Host header & timeout guards:** Requests must finish within 10 seconds and must target the panel's own IP address or local hostname, blocking DNS rebinding.
-- **Zero third-party scripts & strict CSP:** Every page except **All panels** runs with zero JavaScript at all; **All panels** loads only a single local script served by the panel itself under a strict Content-Security-Policy.
+- **Zero third-party scripts & strict CSP:** Manage's pages work without JavaScript. The exceptions are **All panels** and **Remote**, and **Security** on panels that manage USB debugging: their scripts come from the panel itself, under a strict Content-Security-Policy.
 - **Automatic log redaction:** Logs and diagnostic downloads automatically scrub tokens, API keys, passwords, query strings, Thread datasets, and MAC addresses. Still, always skim a diagnostics bundle before uploading it publicly in case a secret appears in an unusual format.
 
 ### What plain HTTP on a LAN does not protect
@@ -163,7 +182,7 @@ Each panel has these on its own card. The bar above the cards does them for ever
 | **Install update** | Shows when the panel has found one. On a tablet where Android asks before each install, someone still has to tap it on the panel. |
 | **Back up** | Saves the panel's settings as a file its [Backup](#back-up-and-restore-settings) page can restore. For several panels, you get one `.zip` with a file for each. |
 
-A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
+**Open its screen**, under **More**, goes to that panel's [Remote](#remote-control) page. A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
 
 **Settings on several panels** lists every setting your panels have, starting with the ones that differ. Pick one, choose a value and which panels get it, and see how it went on each. Panels that can't take the value say so and are left alone, and changes that ask first still ask.
 
