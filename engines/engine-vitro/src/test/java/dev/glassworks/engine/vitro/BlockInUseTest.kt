@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -70,12 +71,15 @@ class BlockInUseTest {
                 {"type": "picture-entity", "entity": "camera.gate", "camera_view": "live"}]},
                 {"path": "info", "cards": [
                 {"type": "tile", "entity": "light.desk", "tap_action": {"action": "more-info"}},
-                {"type": "tile", "entity": "person.ana", "tap_action": {"action": "more-info"}}]}]}"""),
+                {"type": "tile", "entity": "person.ana", "tap_action": {"action": "more-info"}},
+                {"type": "tile", "entity": "script.wash", "tap_action": {"action": "more-info"}}]}]}"""),
             "web" to JSONObject("""{"strategy": {"type": "areas"}}"""),
             "wall-test" to JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [{"type": "entities", "entities": ["light.desk"]}]}]}"""),
         )
         server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall", "require_admin": false}, {"url_path": "cards", "title": "Cards", "require_admin": false}, {"url_path": "web", "title": "Web", "require_admin": false}]""")
         server.initialEntities.put("light.desk", JSONObject("""{"s": "off", "a": {"friendly_name": "Desk", "supported_color_modes": ["onoff"]}}"""))
+        server.initialEntities.put("script.wash", JSONObject("""{"s": "off", "a": {"friendly_name": "Wash"}}"""))
+        server.services = JSONObject("""{"script": {"wash": {"name": "Wash", "fields": {}}}}""")
         server.initialEntities.put("person.ana", JSONObject("""{"s": "home", "a": {"friendly_name": "Ana"}}"""))
         server.initialEntities.put("camera.gate", JSONObject("""{"s": "idle", "a": {"friendly_name": "Gate", "supported_features": 2}}"""))
         val settings = EngineSettings(listOf("192.0.2.10"), 1f, false, "${FakeHaServer.BASE}/wall-test/living")
@@ -167,6 +171,22 @@ class BlockInUseTest {
         assertEquals(0, dialogs)
     }
 
+    /** A script's More Info reads the script first, and Home Assistant may be slow: the card still steps aside when it opens. */
+    @Test
+    fun moreInfoThatTakesLongIsToldToo() {
+        open("info")
+        server.holdTypes += "config/entity_registry/get"
+        tap(all(drawn!!).filterIsInstance<TileCardView>()[2])
+        later(10_000)
+        assertNull(main.openSheet)
+        assertTrue(sheets.isEmpty())
+        server.release("config/entity_registry/get")
+        awaitCondition("More Info", tick = { later(50) }) { main.openSheet != null }
+        later(500)
+        assertEquals(listOf(true), sheets)
+        handle.close()
+    }
+
     /** Home Assistant was away and the view is asked for again while its More Info is still open: the new one says when it's gone. */
     @Test
     fun aNewViewHearsTheOldOnesSheetClose() {
@@ -218,7 +238,9 @@ class BlockInUseTest {
         later(1_000)
         tap(all(drawn!!).filterIsInstance<TileCardView>()[0])
         assertNull(main.openSheet)
-        assertEquals("light.desk", frontend.pages.flatMap { it.posted }.single { it.optString("type") == "moreInfo" }.optString("entityId"))
+        val asked = frontend.pages.flatMap { it.posted }.single { it.optString("type") == "moreInfo" }
+        assertEquals("light.desk", asked.optString("entityId"))
+        assertEquals("the page takes it only for its own address", FakeHaServer.BASE, asked.optString("base"))
         assertEquals(1, dialogs)
         assertTrue(sheets.isEmpty())
         handle.close()
@@ -234,6 +256,11 @@ class BlockInUseTest {
         val dark = drawn
         main.setLocale(HaLocale.current, "Asia/Tokyo", HaText.version)
         awaitCondition("and again", tick = { later(50) }) { drawn !== dark }
+        // A theme that nothing on the dashboard uses: the view here may.
+        val tokyo = drawn
+        val themes = main.themeCatalog
+        main.setThemes(themes.copy(themes = themes.themes + ("porch" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#00ff00")))))
+        awaitCondition("for its own theme", tick = { later(50) }) { drawn !== tokyo }
         handle.close()
     }
 

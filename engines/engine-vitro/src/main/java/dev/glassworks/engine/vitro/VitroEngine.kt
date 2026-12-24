@@ -776,8 +776,8 @@ class VitroEngine(
             callWs = requests::call,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
-            openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(entityId)) },
-            replaceMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(entityId), vitroView::replaceMoreInfo) },
+            openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId)) },
+            replaceMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
             fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
             fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
             fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
@@ -1311,7 +1311,8 @@ class VitroEngine(
             else m.optString("entityId").takeIf { it.isNotEmpty() }?.let(native)
         }
 
-        private fun moreInfo(entityId: String) = JSONObject().put("type", "moreInfo").put("entityId", entityId)
+        /** [base]: Home Assistant's page opens it only for its own address (content.js). */
+        private fun moreInfo(base: String, entityId: String) = JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", base)
 
         /**
          * Opens [path] (a card's `navigate` or `url` action) on this page. [replace]: HA's `navigate(path, {replace:

@@ -48,6 +48,9 @@ class ViewInCardTest {
 
     private val asks = ArrayList<Ask>()
     private var drawsViews = true
+
+    /** What changes on the panel hasn't reached the overlay yet. */
+    private var late = false
     private val touches = ArrayList<Int>()
 
     /** A picture comes once the test says so. */
@@ -63,7 +66,7 @@ class ViewInCardTest {
             it.openBlock = { block, done ->
                 if (!drawsViews) null else Ask(block, done).let { a -> asks += a; AutoCloseable { a.closed = true } }
             }
-            hub.addListener { s -> it.update(s) }
+            hub.addListener { s -> if (!late) it.update(s) }
         }
     }
 
@@ -151,6 +154,22 @@ class ViewInCardTest {
         drawsViews = false // the browser engine
         post()
         assertEquals(ViewSize.HALF, hub.state.page?.notification?.size)
+    }
+
+    /** An update came in just before the page said it can't draw the view, so that was said of a notification that is gone. */
+    @Test
+    fun anUpdateDoesntLoseThatItOpensAsHalf() {
+        post(""","tag":"heating"""")
+        late = true
+        post(""","tag":"heating"""", title = "Warmer now")
+        asks.single().answer(null, ViewProblem.NEEDS_WEB)
+        assertNull(hub.state.page)
+        late = false
+        overlay.update(hub.state)
+        later(10)
+        assertEquals("Warmer now", hub.state.page?.notification?.title)
+        assertEquals(ViewSize.HALF, hub.state.page?.notification?.size)
+        assertNull(holder())
     }
 
     @Test
@@ -346,6 +365,24 @@ class ViewInCardTest {
         later(10)
         assertEquals(2, asks.size)
         assertNotNull(holder())
+    }
+
+    /** It was used, went behind another card and came back: an update still leaves it where it is. */
+    @Test
+    fun usedItStaysAfterItWasBehindAnother() {
+        post(""","tag":"heating"""")
+        val view = thermostat()
+        asks.single().answer(view, null)
+        later(10)
+        tap(view)
+        center.handle("On the porch", "Parcel", "")
+        later(10)
+        hub.dismiss(hub.state.cards.first { it.notification.title == "Parcel" }.id)
+        later(10)
+        asks.last().answer(thermostat(), null)
+        post(""","tag":"heating"""", title = "Warmer now")
+        later(60_000)
+        assertTrue(seen(text("Warmer now")))
     }
 
     /** With the screen off nothing runs, and what it showed isn't seen again before it's drawn anew. */

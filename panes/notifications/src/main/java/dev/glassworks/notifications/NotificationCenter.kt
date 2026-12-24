@@ -149,7 +149,7 @@ class NotificationCenter(
     }
 
     /** The page can't draw the view in card [id]: it opens as half the screen ([NotificationStore.enlarge]). */
-    fun openLarger(id: Long) {
+    fun openLarger(id: Long): Unit = synchronized(lock) { // not between an update's look at how the view is open and its post
         if (store.enlarge(id, ViewQueue.NO_TOUCH_VIEW_S.takeIf { !touch() }) != null) changed()
     }
 

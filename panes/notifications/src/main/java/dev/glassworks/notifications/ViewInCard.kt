@@ -43,6 +43,9 @@ internal class ViewInCard(
     private var block: AutoCloseable? = null
     private var isOpen = false
 
+    /** The page said it can't draw the view. */
+    private var failed = false
+
     /** What shows is that Home Assistant is away. */
     private var away = false
 
@@ -60,8 +63,7 @@ internal class ViewInCard(
     var onSettled: (() -> Unit)? = null
 
     /** Someone used it since it was made. */
-    var used = false
-        private set
+    private var used = false
     var onUsed: (() -> Unit)? = null
 
     init {
@@ -98,6 +100,7 @@ internal class ViewInCard(
 
     private fun ask() {
         if (!isOpen) return
+        failed = false
         later.removeCallbacks(again)
         block?.close()
         block = null
@@ -107,7 +110,7 @@ internal class ViewInCard(
             val use = ViewBlock.Use(::sheet, aside) { if (isOpen) onDialog() }
             o.openBlock?.invoke(ViewBlock(it.dashboard, it.view, width, clearCards = true, use = use, ink = ink), ::answered)
         }
-        if (asked == null) later.post { if (isOpen) onCannot() } else block = asked
+        if (asked == null) later.post { if (isOpen) cannot() } else block = asked
     }
 
     private fun answered(view: View?, problem: ViewProblem?) {
@@ -118,8 +121,18 @@ internal class ViewInCard(
                 put(offline(), away = true)
                 later.postDelayed(again, RETRY_MS)
             }
-            else -> onCannot()
+            else -> cannot()
         }
+    }
+
+    private fun cannot() {
+        failed = true
+        onCannot()
+    }
+
+    /** The card holds an update of its notification now. One that came just before [onCannot] was told missed it. */
+    fun updated() {
+        if (failed) later.post { if (isOpen && failed) onCannot() }
     }
 
     private fun offline() = o.g.text(14f, o.g.colors.mu).apply {

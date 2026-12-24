@@ -442,7 +442,7 @@ class NotificationOverlay(
         val front = card(first, kept = kept)
         if (inCard != null) {
             viewCardOf = first
-            if (inCard?.used == true) folds.pin(first.id)
+            if (kept != null) inCard?.updated()
         }
         // Two behind, peeking out below the front card, smaller and fainter.
         for ((i, e) in cards.drop(1).withIndex().reversed()) {

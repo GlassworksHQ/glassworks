@@ -34,10 +34,12 @@ internal class BlockOpens(
         if (told) soon(0) // it may be gone already
     }
 
-    fun opens(what: Opens) {
+    fun opens(what: Opens) = opens(what, 0)
+
+    private fun opens(what: Opens, lookIn: Long) {
         asked = what
         until = SystemClock.uptimeMillis() + WAIT_MS
-        soon(0)
+        soon(lookIn)
     }
 
     override fun onChildViewAdded(parent: View?, child: View?) = soon(0)
@@ -59,6 +61,7 @@ internal class BlockOpens(
                 told = true
             }
             what != Opens.ADDRESS && inFrontend(what) -> return dialog()
+            what == Opens.MORE_INFO && page.moreInfoComing -> opens(what, LOOK_MS)
             SystemClock.uptimeMillis() >= until -> asked = null
             else -> soon(LOOK_MS)
         }
@@ -81,7 +84,7 @@ internal class BlockOpens(
     }
 
     private companion object {
-        /** How long what a card asked for may take to open. */
+        /** How long what a card asked for may take to open, once the page has read what it needs for it. */
         const val WAIT_MS = 3_000L
         const val LOOK_MS = 100L
     }
