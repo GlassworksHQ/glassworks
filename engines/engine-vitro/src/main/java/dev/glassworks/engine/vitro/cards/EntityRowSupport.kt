@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -65,6 +66,8 @@ internal object EntityRowSupport {
         CLIMATE(twoLines = true),
         HUMIDIFIER(twoLines = true),
         ATTRIBUTE,
+        /** card-mod hides the state box ([EntityRowConfig.hidesEnd]): nothing at its end. */
+        EMPTY,
     }
 
     private val STATIC_TOGGLE_DOMAINS = setOf(
@@ -83,7 +86,16 @@ internal object EntityRowSupport {
         "area" to "area_name",
     )
 
-    fun rowMode(rowCfg: EntityRowConfig): RowMode = when (rowCfg.rowType) {
+    fun rowMode(rowCfg: EntityRowConfig): RowMode = ownMode(rowCfg).let { mode ->
+        // hui-generic-entity-row's `catchInteraction ?? !DOMAINS_INPUT_ROW.includes(domain)`: an event's two lines and an input
+        // row's control are never in that box, and a toggle or valve row's end only as text, not as a toggle ([rowStateDisplay]).
+        if (rowCfg.hidesEnd && mode != RowMode.EVENT && mode !in TEXT_IN_BOX && !isInputRowDomain(rowCfg.entity)) RowMode.EMPTY else mode
+    }
+
+    /** `hui-toggle-entity-row` and `hui-valve-entity-row`: `catchInteraction=${!showToggle}`. */
+    private val TEXT_IN_BOX = setOf(RowMode.STATIC_TOGGLE, RowMode.DYNAMIC_TOGGLE, RowMode.VALVE)
+
+    private fun ownMode(rowCfg: EntityRowConfig): RowMode = when (rowCfg.rowType) {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
@@ -248,10 +260,12 @@ internal object EntityRowSupport {
         nowMs: Long,
         haConfig: JSONObject,
     ): HaStateDisplay.Display {
-        if (s == null) return HaStateDisplay.Display("…", null)
+        if (rowCfg.hidesEnd && mode in TEXT_IN_BOX) return HaStateDisplay.Display("", null)
+        if (s == null) return HaStateDisplay.Display(if (mode == RowMode.EMPTY) "" else "…", null)
         var tick: Long? = null
         val onTick: (Long) -> Unit = { ms -> tick = tick?.let { minOf(it, ms) } ?: ms }
         return when (mode) {
+            RowMode.EMPTY -> HaStateDisplay.Display("", null)
             RowMode.TIMER -> HaStateDisplay.Display(HaStateDisplay.timerDisplay(s, nowMs, onTick), tick)
             RowMode.UPDATE -> HaStateDisplay.Display(HaStateDisplay.updateDisplay(s), null)
             RowMode.SIMPLE_ENTITY -> {
@@ -345,6 +359,7 @@ internal object EntityRowSupport {
                 if (wraps) endView.wrapsAsCss()
                 val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 if (endView.lineSpacingExtra != add) endView.setLineSpacing(add, 1f)
+                (endView as? GeckoUnderlineText)?.let { AttributeLink.wrap(it, if (wraps) target else 0) }
             }
             is EventEndBox -> endView.applyWrap(content, dp)
         }
@@ -372,8 +387,10 @@ internal object EntityRowSupport {
         }
     }
 
-    fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false): TextView {
-        val tv = if (alignStart) {
+    fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
+        val tv = if (link) {
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR) }
+        } else if (alignStart) {
             textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.

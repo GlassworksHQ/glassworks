@@ -203,6 +203,7 @@
       "why": "a timestamp format Home Assistant doesn't have"
     },
     "rowTimeFormat": {"anyOf": ["@timeFormat", {"values": [""]}], "why": "a timestamp format Home Assistant doesn't have"},
+    "rowCardMod": {"keys": {"style": {"keys": {"hui-generic-entity-row": {"keys": {"$": {"sheet": {".text-content:not(.info)": {"keys": {"display": {"values": ["none"]}}}}}}}}}}, "why": "a row's card_mod Vitro doesn't draw", "note": "card-mod styles a row on its own (patch/hui-entities-card.ts). Hiding the state box is EntityRowConfig.hidesEnd: hui-generic-entity-row has one for every domain outside DOMAINS_INPUT_ROW but event, and for a toggle or valve row only while it shows text."},
     "plainRow": {
       "keys": {
         "type": "any",
@@ -218,17 +219,19 @@
         "hold_action": "@haAction",
         "double_tap_action": "@haAction",
         "state_color": {"values": [true, false]},
-        "color": "@badgeColor"
+        "color": "@badgeColor",
+        "card_mod": "@rowCardMod"
       }
     },
     "rowConfig": {
       "by": "type",
       "default": "(entity)",
-      "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row)",
+      "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
       "own": {"alert": "toggle", "automation": "toggle", "button": "button", "climate": "climate", "cover": "cover", "date": "date", "datetime": "datetime", "event": "event", "fan": "fan", "group": "group", "humidifier": "humidifier", "input_boolean": "toggle", "input_button": "input-button", "input_datetime": "input-datetime", "input_number": "input-number", "input_select": "input-select", "input_text": "input-text", "light": "toggle", "lock": "lock", "media_player": "media-player", "number": "number", "remote": "toggle", "scene": "scene", "script": "script", "select": "select", "sensor": "sensor", "siren": "toggle", "switch": "toggle", "text": "text", "time": "time", "timer": "timer", "update": "update", "vacuum": "toggle", "valve": "valve", "water_heater": "climate", "weather": "weather"},
       "note": "`own` is HA's DOMAIN_TO_ELEMENT_TYPE (create-row-element.ts): a row whose `type` is the one its entity's domain gets without it (climate-entity on a climate) is the same element, so it's checked as one without a type. Another domain's (sensor-entity on a light) isn't claimed. branches.mjs --check compares the table with each new frontend pin.",
       "cases": {
         "(entity)": "@plainRow",
+        "custom:mushroom-template-card": {"keys": {"type": "any"}, "others": "any", "note": "HA makes the card itself the row, with its config as written (createRowElement; applyDefaultColor leaves a custom type alone). Its own options are checked as any card's: the rows that are cards are among the entities card's children (CardRouter.builtChildren)."},
         "divider": {"keys": {"type": "any"}},
         "section": {"keys": {"type": "any", "label": "text"}},
         "attribute": {
@@ -1306,7 +1309,18 @@
         "cards": "any",
         "column_span": "@columnCount",
         "title": "text",
-        "visibility": "@visibility"
+        "visibility": "@visibility",
+        "background": {
+          "anyOf": [
+            "@bool",
+            {
+              "keys": {
+                "color": "@cssColor",
+                "opacity": {"range": [0, 100], "numberOnly": true}
+              }
+            }
+          ]
+        }
       }
     },
     "bubbleText": {
@@ -2339,6 +2353,7 @@
         "name": "@name",
         "icon": "@icon",
         "state_color": {"values": [false]},
+        "attribute": "text",
         "unit": "@configString",
         "footer": "@entitiesHeaderFooter",
         "tap_action": "@haAction",

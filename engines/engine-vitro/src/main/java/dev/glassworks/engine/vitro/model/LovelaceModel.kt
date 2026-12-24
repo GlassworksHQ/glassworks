@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.model
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.MasonrySize
 import dev.glassworks.engine.vitro.compat.CardCompat
+import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -157,6 +158,9 @@ data class ViewConfig(
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
 
+    /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
+    internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
+
     /**
      * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
      * config is fixed. The theme can change at runtime.
@@ -275,16 +279,6 @@ val LAYOUT_CARD_VIEW_TYPES: Set<String> =
 
 /** The view types Vitro lays out natively: HA's own masonry, panel, sidebar and sections, and layout-card's. */
 val NATIVE_VIEW_TYPES: Set<String> = setOf("masonry", "panel", "sidebar", "sections") + LAYOUT_CARD_VIEW_TYPES
-
-data class SectionConfig(
-    val type: String, // "grid"
-    val title: String?,
-    val columnSpan: Int,
-    val cards: List<CardConfig>,
-    val visibility: List<VisibilityCondition>,
-    /** Saved as a `strategy:`: HA's frontend generates the cards ([WebFallback]). */
-    val strategy: Boolean = false,
-)
 
 data class ActionConfig(
     val action: String, // "assist", "toggle", "more-info", "navigate", "call-service", "perform-action", "url", "none"
@@ -834,6 +828,7 @@ object LovelaceParser {
         cards = titleCard?.let { listOf(it) + parseCards(raw.optJSONArray("cards")) } ?: parseCards(raw.optJSONArray("cards")),
         visibility = visibilityOf(raw),
         strategy = hasStrategy(raw),
+        background = SectionBackground.parse(raw),
     )
 
     /**
@@ -875,9 +870,22 @@ object LovelaceParser {
         val children = when (type) {
             in CARDS_FIELD_TYPES -> parseCards(raw.optJSONArray("cards"))
             "conditional", "custom:mod-card" -> listOfNotNull(raw.optJSONObject("card")?.let(::parseCard))
+            "entities" -> rowCards(raw.optJSONArray("entities"))
             else -> emptyList()
         }
         return CardConfig(type = type, raw = raw, childCards = children, source = json)
+    }
+
+    /** The cards among an entities card's rows ([EntityRowConfig.CARD_ROWS]), a conditional row's included. */
+    private fun rowCards(rows: JSONArray?): List<CardConfig> {
+        if (rows == null) return emptyList()
+        val out = ArrayList<CardConfig>()
+        for (i in 0 until rows.length()) {
+            var row = rows.optJSONObject(i)
+            while (row != null && row.text("type") == "conditional") row = row.optJSONObject("row")
+            if (row != null && row.text("type") in EntityRowConfig.CARD_ROWS) EntityRowConfig.parse(row)?.card()?.let { out += it }
+        }
+        return out
     }
 
     private fun parseBadges(arr: JSONArray?): List<CardConfig> {

@@ -90,3 +90,37 @@ data class ViewFooter(
         }
     }
 }
+
+/** HA's `LovelaceSectionBackgroundConfig` (`data/lovelace/config/section.ts`, #3717). */
+data class SectionBackground(
+    val color: String? = null,
+    val opacity: Double? = null,
+) {
+    companion object {
+        /** HA's `resolveSectionBackground`: `true` -> `{}`, `false`/absent -> null. */
+        fun parse(raw: JSONObject): SectionBackground? {
+            if (!raw.has("background")) return null
+            return when (val bg = raw.opt("background")) {
+                true, JSONObject.NULL -> SectionBackground()
+                false, null -> null
+                is JSONObject -> SectionBackground(
+                    color = bg.text("color"),
+                    opacity = (bg.opt("opacity") as? Number)?.toDouble(),
+                )
+                else -> null
+            }
+        }
+    }
+}
+
+data class SectionConfig(
+    val type: String, // "grid"
+    val title: String?,
+    val columnSpan: Int,
+    val cards: List<CardConfig>,
+    val visibility: List<VisibilityCondition>,
+    /** Saved as a `strategy:`: HA's frontend generates the cards ([WebFallback]). */
+    val strategy: Boolean = false,
+    /** Resolved `background` (`true` -> defaults, `{color, opacity}` -> custom, `false`/absent -> null; #3717). */
+    val background: SectionBackground? = null,
+)
