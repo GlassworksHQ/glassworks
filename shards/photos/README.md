@@ -63,9 +63,10 @@ There are two ways to turn it on by itself, and you can use both:
   any automation can turn it on: at a set time, at sunset, or when everyone is in bed. While the switch is on, night mode
   stays on, however light the room is. The panel has no schedule of its own.
 
-For Home Assistant, the easiest way is the [Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode), which can also limit the
-screen's brightness at night. For a clock that stays on all night, leave out the panel's **Idle timeout** there: once the
-screen turns off, there's no screensaver to see.
+For Home Assistant, the easiest way is the
+[Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode), which can also limit the screen's brightness at
+night. For a clock that stays on all night, leave out the panel's **Idle timeout** there and set its **Screen mode** to
+`always`: once the screen turns off, there's no screensaver to see.
 
 ## How it works
 

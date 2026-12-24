@@ -18,7 +18,8 @@ blueprint:
     from sunset to sunrise with a Sun condition, or any condition Home Assistant can check, like
     an alarm being armed. Pick what should change on each panel: its Idle timeout, its Max auto brightness
     and its Screensaver night mode; any number of panels works. For a panel that shows a clock all night,
-    leave its Idle timeout out: a screen that turns off has no screensaver. It moves a panel between your day and night values only: a timeout or brightness you set by hand
+    leave its Idle timeout out here and set its Screen mode to always: a screen that turns off has no
+    screensaver. It moves a panel between your day and night values only: a timeout or brightness you set by hand
     stays until you set it back. A panel that Home Assistant added before this blueprint has its Idle timeout entity
     off: enable it on the panel's device page first.
   domain: automation
@@ -30,7 +31,7 @@ blueprint:
       description: >-
         One per panel: number.<panel>_idle_timeout. The screen turns off after this long with nobody
         near and no touch. Only a panel's duration numbers are offered. Leave out a panel that should show
-        its screensaver all night.
+        its screensaver all night, and set its Screen mode to always.
       default: []
       selector:
         entity:
@@ -44,7 +45,7 @@ blueprint:
       description: >-
         One per panel: its "Max auto brightness", number.<panel>_max_auto_brightness, and nothing else. It
         limits how bright the screen gets while its brightness follows the room's light. Any other number
-        is skipped (only this one is in %). Leave it empty to change only the idle timeout.
+        is skipped (only this one is in %). Leave it empty to leave the brightness alone.
       default: []
       selector:
         entity:
