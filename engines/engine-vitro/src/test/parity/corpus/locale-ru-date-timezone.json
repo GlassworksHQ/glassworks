@@ -1,0 +1,29 @@
+{
+ "title": "Date card in Russian with explicit time zones across a day boundary (#3865)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "date",
+    "time_zone": "America/Los_Angeles"
+   },
+   {
+    "type": "date",
+    "time_zone": "Pacific/Auckland"
+   }
+  ]
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "ru",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {}
+ }
+}

@@ -934,6 +934,124 @@ class AbsoluteQueryLinkTest {
         assertEquals(start, host.locations.last())
     }
 
+    /** A page on living, for edits in HA's page that end with Done while HA's answer to the read after it is held. */
+    private inner class Edits {
+        private val fb = RecordingEngine(paints = false)
+        val page = readyPage(fb, start)
+        lateinit var fp: RecordingPage
+        lateinit var fpHost: PageHost
+
+        init {
+            tapNavigate(page, "/wall-test/living")
+            awaitMain("on living") { host.locations.lastOrNull() == living }
+        }
+
+        fun tap(action: HeaderAction) { vitroView(page).header.invokeAction(action); idle() }
+
+        fun doneOn(view: String = living) {
+            tap(HeaderAction.EDIT)
+            fp = fb.fallbackPage()
+            fpHost = fb.fallbackOpen().host
+            val doc = connectHelper(fpHost, fp.loads.last())
+            doc.says("ready")
+            fpHost.onLocationChange("$base/wall-test/hass-unused-entities")
+            fpHost.onLocationChange("$view?edit=1")
+            idle()
+            fpHost.onLocationChange(view)
+            server.holdTypes += "lovelace/config"
+            doc.says("frontendIdle")
+            awaitMain("handed back on Done") { vitroView(page).visibility == View.VISIBLE }
+            assertNative(page, fp)
+        }
+
+        /** HA answers the held read, with time for the answer to do whatever it does. */
+        fun answer() {
+            server.release("lovelace/config")
+            repeat(20) { Thread.sleep(10); idle() }
+            after(3_000)
+        }
+    }
+
+    /** #4117: the pencil right after Done did nothing until HA had answered the read that Done asks for. */
+    @Test fun everyHeaderActionOfHomeAssistantsWorksWhileTheEditedDashboardIsStillRead() {
+        val inVitro = setOf(HeaderAction.SIDEBAR, HeaderAction.OVERFLOW, HeaderAction.REFRESH, HeaderAction.ASSIST)
+        val edits = Edits()
+        for (action in HeaderAction.entries - inVitro) {
+            edits.doneOn()
+            val loads = edits.fp.loads.size
+            edits.tap(action)
+            assertEquals("$action opens HA's page", loads + 1, edits.fp.loads.size)
+            assertEquals("$action", living, edits.fp.loads.last())
+            val doc = connectHelper(edits.fpHost, living)
+            doc.says("ready")
+            assertEquals("$action is asked of it, once", 1, doc.asked.count { it == "headerAction" })
+            assertFallback(edits.page, edits.fp)
+            edits.answer()
+            assertFallback(edits.page, edits.fp)
+            assertEquals("$action: the answer opens nothing", loads + 1, edits.fp.loads.size)
+            doc.says("headerClosed")
+            awaitMain("$action closed: back to the native view") { vitroView(edits.page).visibility == View.VISIBLE }
+            assertNative(edits.page, edits.fp)
+            edits.answer()
+        }
+    }
+
+    @Test fun aSecondEditAndDoneBeforeTheFirstAnswerKeepsTheHeaderWorking() {
+        val edits = Edits()
+        edits.doneOn()
+        edits.doneOn(other)
+        val loads = edits.fp.loads.size
+        edits.tap(HeaderAction.EDIT)
+        assertEquals(loads + 1, edits.fp.loads.size)
+        assertEquals(other, edits.fp.loads.last())
+        connectHelper(edits.fpHost, other).says("ready")
+        edits.answer()
+        assertFallback(edits.page, edits.fp)
+    }
+
+    @Test fun assistOpensWhileTheEditedDashboardIsStillRead() {
+        val requests = ArrayList<Boolean>()
+        host.assist = { requests.add(it) }
+        val edits = Edits()
+        edits.doneOn()
+        edits.tap(HeaderAction.ASSIST)
+        assertEquals(listOf(false), requests)
+        edits.answer()
+        assertNative(edits.page, edits.fp)
+    }
+
+    @Test fun thePencilAfterDoneOpensTheViewTheEditEndedOnNotTheOneStillOnScreen() {
+        val edits = Edits()
+        edits.doneOn(other)
+        edits.tap(HeaderAction.EDIT)
+        assertEquals(other, edits.fp.loads.last())
+        connectHelper(edits.fpHost, other).says("ready")
+        assertFallback(edits.page, edits.fp)
+    }
+
+    @Test fun aHeaderTapWhileAnotherDashboardIsReadStillOpensNothing() {
+        val edits = Edits()
+        edits.doneOn()
+        edits.page.load("$base/dash-b/0")
+        idle()
+        val loads = edits.fp.loads.size
+        edits.tap(HeaderAction.EDIT)
+        assertEquals("the header on screen is the old dashboard's", loads, edits.fp.loads.size)
+        assertNative(edits.page, edits.fp)
+    }
+
+    @Test fun withoutATapTheEditedDashboardArrivesAsBefore() {
+        val edits = Edits()
+        edits.doneOn(other)
+        val loads = edits.fp.loads.size
+        edits.answer()
+        assertNative(edits.page, edits.fp)
+        assertEquals(other, host.locations.last())
+        assertEquals(loads, edits.fp.loads.size)
+        edits.tap(HeaderAction.EDIT)
+        assertEquals(other, edits.fp.loads.last())
+    }
+
     @Test fun nativePencilEditSurvivesUnusedEntitiesAndAwayToEnergy() {
         // 1D: Native pencil (`HeaderAction.EDIT`) through unused entities (A) and away-to-Energy-and-back (B).
         val fbP = RecordingEngine(paints = false)

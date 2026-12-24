@@ -65,9 +65,11 @@ def tap_only(path):
     return matches(path, TAP_ONLY)
 
 
-# Action dialogs (HaConfirmDialog, HaCodeDialog): the device run opens them on a dialog case's screen (#2212).
+# Action dialogs (HaConfirmDialog, HaCodeDialog, a logbook entry's detail): the device run opens them on a dialog case's
+# screen (#2212, #3989).
 DIALOG_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
-                VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt")
+                VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
+                VITRO_SRC + "dev/glassworks/engine/vitro/cards/LogbookDetail*.kt")
 DIALOG = "(dialog)"
 
 

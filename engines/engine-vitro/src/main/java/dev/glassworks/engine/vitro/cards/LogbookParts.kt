@@ -107,7 +107,7 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
  */
 internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, fallbackIcon: String? = null): View {
     val theme = ctx.theme
-    val icon = HaLogbook.causeIcon(c).let { if (it == HaLogbook.UNSUPPORTED && fallbackIcon != null) fallbackIcon else it }
+    val icon = HaLogbook.causeIcon(c, ctx.haConfig()).let { if (it == HaLogbook.UNSUPPORTED && fallbackIcon != null) fallbackIcon else it }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
             setIcon(icon, theme.secondaryTextColor)
