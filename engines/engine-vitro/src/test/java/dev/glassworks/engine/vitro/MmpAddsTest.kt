@@ -36,6 +36,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /**
  * mini-media-player's shortcuts, speaker list and text field under a finger: a shortcut can open a lock, so one tap is one
@@ -82,7 +83,9 @@ class MmpAddsTest {
             val action = if (i == 0) MotionEvent.ACTION_DOWN else if (i == at.size - 1) MotionEvent.ACTION_UP else MotionEvent.ACTION_MOVE
             MotionEvent.obtain(down, down + i * 20L, action, x, y, 0).also { page.dispatchTouchEvent(it); it.recycle() }
         }
-        ShadowLooper.idleMainLooper()
+        // Until the page has stopped: one that still coasts after a swipe takes the next tap for itself, and whether it does
+        // depends on what other tests left of the last velocity.
+        ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
     }
 
     private fun middle(v: View): Pair<Float, Float> {
