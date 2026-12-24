@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.theme
 
-import dev.glassworks.engine.vitro.cards.CssSelector
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -21,7 +20,7 @@ internal object CssFluidLength {
     fun dp(raw: String, em: Float, windowWidth: Float, windowHeight: Float): Float? {
         val s = raw.trim().lowercase(Locale.ROOT)
         FUNCTION.matchEntire(s)?.let { m ->
-            val args = CssSelector.splitTopLevel(m.groupValues[2], ',').map { dp(it, em, windowWidth, windowHeight) ?: return null }
+            val args = ThemeResolver.selectorList(m.groupValues[2]).map { dp(it, em, windowWidth, windowHeight) ?: return null }
             return when {
                 m.groupValues[1] == "min" -> args.minOrNull()
                 m.groupValues[1] == "max" -> args.maxOrNull()

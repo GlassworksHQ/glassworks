@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.compat
 
-import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.theme.CssFluidLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
@@ -64,7 +63,7 @@ internal object MushroomTitleCss {
         ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
             val body = sheet.substring(start, end)
             val left = ArrayList<String>()
-            for (raw in if (selector.startsWith("@")) listOf(selector) else CssSelector.splitTopLevel(selector, ',')) {
+            for (raw in if (selector.startsWith("@")) listOf(selector) else ThemeResolver.selectorList(selector)) {
                 val (part, weight) = target(raw) ?: run { left += raw; null } ?: continue
                 val others = StringBuilder()
                 for ((name, value, important) in ThemeResolver.cssRulesImportant("x{$body}").flatMap { it.second }) {
