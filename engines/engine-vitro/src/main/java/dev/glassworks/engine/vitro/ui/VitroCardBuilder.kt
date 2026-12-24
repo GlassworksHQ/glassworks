@@ -397,7 +397,7 @@ internal fun VitroView.buildCardWithVars(
             })
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
                 gapBetweenShown(horizontalGap, vertical = false)
-                val stretch = card.childCards.size >= 2 || (ctx.viewType == "panel" && card.hasPanelEmptyState())
+                val stretch = card.childCards.size >= 2 || ctx.viewType == "panel"
                 val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(0, childH, 1f))
