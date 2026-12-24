@@ -172,6 +172,7 @@ export const UNSWEPT = {
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
   "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
+  "row:custom:mushroom-template-card": "the row is the card itself, whose options card:custom:mushroom-template-card sweeps; hand-written entities-mushroom-template-* cases cover it as a row",
 };
 /**
  * Config fields for untyped targets that can't be derived from configReads(root, files) alone:
