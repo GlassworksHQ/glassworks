@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
 import kotlin.math.floor
@@ -178,25 +179,43 @@ internal class BubbleColors(
     /** A sub-button's corners: `--bubble-sub-button-border-radius`, `--bubble-border-radius`, else round. */
     fun subButtonRadius(): Float = px("bubble-sub-button-border-radius") ?: px("bubble-border-radius") ?: 18f
 
+    /** A sub-button's menu (components/dropdown/styles.css). */
+    fun menu(): HaDropdown.Placement.Styled {
+        val round = px("bubble-select-list-border-radius") ?: px("bubble-border-radius")
+        val background = firstColor(
+            "bubble-select-list-background-color", "bubble-select-main-background-color", "bubble-main-background-color", "card-background-color",
+        ) ?: ctx.theme.cardBackgroundColor
+        val accent = firstColor("bubble-select-list-item-accent-color", "bubble-list-item-accent-color") ?: accent(false)
+        return HaDropdown.Placement.Styled(px("bubble-select-list-width") ?: 200f, round ?: 32f, round ?: 24f, background, accent)
+    }
+
+    /** The border of a sub-button whose menu is open, and its corners: one Vitro can't read is Bubble's own. */
+    fun menuBorder(): Pair<BubbleLook.Border?, Float> {
+        val given = v("bubble-select-border")?.let { BubbleFrame.border(it, primaryText) }
+        val line = if (given == null) BubbleLook.Border(2f, accent(false)) else given.takeIf { it.width > 0f }
+        return line to (px("bubble-border-radius") ?: 18f)
+    }
+
     /** A sub-button's background (null: none) and the color of its text and icon. */
     class SubLook(val background: Int?, val text: Int)
 
     /**
      * `updateBackground`: a state that is on colors the sub-button of [s], `getStateSurfaceColor` a step away from
      * [cardColor] when the card behind it has nearly the same; its text is then light or dark, whichever reads better
-     * ([tone]). [ownEntity]: it shows the card's own entity.
+     * ([tone]). [ownEntity]: it shows the card's own entity. A [menu]'s stays as it is when off, under that text.
      */
-    fun subButton(s: EntityState?, raw: JSONObject, card: JSONObject, ownEntity: Boolean, cardColor: Int?): SubLook {
+    fun subButton(s: EntityState?, raw: JSONObject, card: JSONObject, ownEntity: Boolean, cardColor: Int?, menu: Boolean = false): SubLook {
         if (!raw.optBoolean("show_background", true)) return SubLook(null, primaryText)
         if (s == null || !isStateOn(s) || !raw.optBoolean("state_background", true)) {
-            val off = color("bubble-sub-button-background-color") ?: firstColor(
-                "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
-            ) ?: ctx.theme.cardBackgroundColor
-            return SubLook(off, primaryText)
+            return SubLook(color("bubble-sub-button-background-color") ?: plainBackground(), primaryText)
         }
         val on = if (s.state.lowercase() == "unlocked" || s.state.lowercase() == "error") color("red-color") ?: ctx.theme.color("red-color") else surface(s, raw, card, ownEntity, cardColor)
-        return SubLook(on, tone(on))
+        // `.is-select.background-on`.
+        return SubLook(if (menu) color("bubble-select-arrow-background-color") ?: plainBackground() else on, tone(on))
     }
+
+    private fun plainBackground(): Int =
+        firstColor("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background") ?: ctx.theme.cardBackgroundColor
 
     private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)

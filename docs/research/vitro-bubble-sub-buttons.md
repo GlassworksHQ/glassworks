@@ -5,7 +5,7 @@ evidence: verified
 
 # Bubble Card's sub-buttons drawn natively: where do they stand, and what color are they?
 
-**Status (2026-12-22): working in tests and on the parity emulator, not yet on a panel.** Vitro draws Bubble Card 3.4.3's plain sub-buttons on buttons, separators and pop-up headers (#3544). A card with one that opens a menu or is a slider still goes to a web card.
+**Status (2026-12-22): working in tests and on the parity emulator, not yet on a panel.** Vitro draws Bubble Card 3.4.3's plain sub-buttons, and the ones that open a menu, on buttons, separators and pop-up headers (#3544). A card with one that is a slider still goes to a web card. The menus (2026-12-23) are checked in tests only so far.
 
 Device: none (host measurements in Chromium and Firefox, and the parity emulator's GeckoView 159, all at 1.5x). Tools: Bubble Card 3.4.3, frontend 20261125.5, `tools/vitro-parity`.
 
@@ -23,6 +23,8 @@ Bubble lays them out with nested flexboxes, and most of the rules are in `compon
 2. **Measure the same layouts in the desktop Firefox Playwright ships** (2026-12-22, verified, and the wrong model for GeckoView 159). It sizes the box around the buttons with their 36 px minimum and their padding added up, so an icon alone draws 36 px wide but takes 52, and the card's name ends 16 px early. We copied that at first. On the emulator, GeckoView 159 doesn't do it, and neither does Chromium, so Vitro doesn't either.
 3. **Read the colors of 24 sub-buttons in both themes** (2026-12-22, verified in Firefox), from the parity case's own dashboard. `BubbleSubButtonTest` compares them.
 4. **Measure the two grid layouts** (`large-2-rows` and `large-sub-buttons-grid`) at 0.4 to 3 rows with one to six buttons, on their own and in groups (2026-12-22, verified in Chromium): 113 layouts on both widths, 226 more cases for `BubbleSubLayoutTest`. Desktop Firefox again adds the padding to each column (52 px for an icon alone). GeckoView 159 on the emulator doesn't, as before.
+5. **Measure the menus,** closed and open, in both themes (2026-12-23, verified in Chromium 141 at 1.5x, with the parity cases' own dashboard, `bubble-card-menus-dark` and `-light`).
+6. **Run Bubble's own `helpers.js` and `lists.js` in Node** over every list and kind of entity it knows (2026-12-23, verified). The answers are in `bubble-menus.json`, and `BubbleMenuModelTest` compares Vitro's options, commands, names and icons with them.
 
 ## Result
 
@@ -41,7 +43,32 @@ Bubble lays them out with nested flexboxes, and most of the rules are in `compon
 | One button alone in either | In the middle of the card's height |
 | No entity of its own | The card's |
 
-**What still goes to a web card:** a menu or a slider (the rest of #3544), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template. A sub-button on a `select` entity is a menu even when it doesn't say so.
+### Menus
+
+| Part | What Bubble does |
+|---|---|
+| Which ones | A `select` or `input_select` entity, a `select_attribute`, or `sub_button_type: select`. An explicit type wins |
+| Arrow | A 24 px chevron after the text, in a box 24 px wide (16 with nothing else in the button, none with `show_arrow: false`). It turns over in 0.2 s while the menu is open |
+| Icon | Its own, else the chosen option's, else the entity's |
+| Background | The off color, whatever the state |
+| Too narrow | The text and the arrow's box shrink alike. The text counts as wide as it is while it scrolls: twice itself and its separators |
+| While open | A 2 px accent border |
+| The menu | Right under the button's middle, at least 200 px wide, 32 px corners, 8 px over and under the rows. It opens upward where there's more room |
+| A row | 48 px tall, 8 px from the sides, 24 px corners. The chosen one has the accent color, medium weight and the theme's text color |
+| A tap | Opens the menu. `tap_action` is ignored. With a `double_tap_action` it waits for a second tap |
+| A pick | One command. The option it already has sends nothing |
+
+**Not the same on purpose:**
+
+- A tap outside only closes the menu. In a browser it can also press what's under it.
+- Back closes the menu instead of leaving the view.
+- When the list changes while it's open, the menu closes. Bubble puts other options under your finger.
+- When the device goes or is unavailable, the menu closes and nothing is sent. Bubble keeps it open.
+- The menu doesn't open with nothing in it.
+- A row picked with a keyboard shows a focus ring, which Bubble hides.
+- The menu opens and closes at once, without Home Assistant's fade.
+
+**What still goes to a web card:** a slider (the rest of #3544), a menu of an alarm's modes (it can need a code), a menu with its icon over or under its text (Bubble squeezes the arrow there), a template in any option (#3388), an icon over or under its text in `large-2-rows` (20 px is too short for both), and `visibility` conditions on a time, a location or a template.
 
 **Not the same on purpose:** Bubble fades color changes over half a second. Vitro changes them at once, as it does on the card itself.
 

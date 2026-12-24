@@ -20,6 +20,7 @@ import kotlin.math.max
 internal object VitroImageCache {
     private const val IMAGE_CACHE_KB = 12 * 1024
     private const val MAX_SVGS = 32
+    private const val MAX_SIZES = 64
     /**
      * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
      * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
@@ -54,6 +55,27 @@ internal object VitroImageCache {
     fun naturalSize(bitmap: Bitmap): Pair<Int, Int>? = synchronized(naturalSizes) {
         val packed = naturalSizes[bitmap] ?: return@synchronized null
         (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
+    }
+
+    /** The pictures' own longest sides, px, by address, of the last [MAX_SIZES] loaded for a size of their own. */
+    private val longest = object : LinkedHashMap<String, Int>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > MAX_SIZES
+    }
+
+    /**
+     * What a cache key says of the size [url]'s picture is asked for at, nothing for the usual [VitroCardContext.MAX_IMAGE_DIM].
+     * A picture is decoded at a half, a quarter, … of its size, so once its size is known (from [loaded] or a load before) the
+     * key names that part: cards of many sizes share the few copies there can be, and the usual one where it's the same.
+     */
+    fun sizeKey(url: String, maxDim: Int, loaded: Bitmap? = null): String {
+        val usual = VitroCardContext.MAX_IMAGE_DIM
+        if (maxDim == usual) return ""
+        val side = synchronized(longest) {
+            loaded?.let { b -> naturalSize(b)?.let { (w, h) -> max(w, h).takeIf { kotlin.math.abs(it / ImageBody.sampleOf(it, maxDim) - max(b.width, b.height)) <= 1 }?.let { longest[url] = it } } }
+            longest[url]
+        } ?: return "#$maxDim"
+        val part = ImageBody.sampleOf(side, maxDim)
+        return if (part == ImageBody.sampleOf(side, usual)) "" else "#1/$part"
     }
 
     private val svgs = object : LinkedHashMap<String, MdSvg>(16, 0.75f, true) {
@@ -129,6 +151,7 @@ internal object VitroImageCache {
     }
 
     fun clear() {
+        synchronized(longest) { longest.clear() }
         synchronized(bitmaps) {
             generation++
             trimEpoch++

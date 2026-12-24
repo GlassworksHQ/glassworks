@@ -968,7 +968,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("names both reasons of a Bubble card's sub-buttons", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
-    island(card, "opens a menu");
+    island(card, "squeezes the arrow");
     island(card, "too short for both");
   });
 

@@ -1,0 +1,21 @@
+{
+ "title": "Date card: medium with separator-comma date_format parts",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "date",
+  "date_size": "medium",
+  "date_format": [
+   "weekday-long",
+   "separator-comma",
+   "day-numeric",
+   "month-long"
+  ],
+  "time_zone": "UTC"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

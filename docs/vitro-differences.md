@@ -21,9 +21,11 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
 
-## Cards from HACS
+## Custom cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A tap on a disabled "Leave" or "Group all" in mini-media-player | It goes through to the card and opens More Info (read in the source, not tried) | Nothing happens | A disabled button shouldn't open something else | `MmpAddsTest` |
+| "Send" in mini-media-player with an empty text | It sends an empty message (read in the source, not tried) | Nothing is sent | A speaker has nothing to say then | `MmpAddsTest` |
 | swipe-card with `loop`, swiped back from the first card | The number says "3 / 3", but the card is empty until the next touch (filmed on its page, swipe-card 5.0.0) | The last card shows | The empty card is a fault of the original: it shows a copy that was never filled in | #3898, `SwipeCardTest` |
 | A `card_mod` style written for Mushroom 4 (`mushroom-shape-icon` or `.primary` on a template card) | Works with Mushroom 4. With Mushroom 5 it does nothing: those parts are gone (tried on its page, Mushroom 5.3.0) | Does nothing, whichever version Home Assistant has | Vitro draws Mushroom's cards as version 5 does. The checker says "has no effect in Mushroom 5" | #4011, `NativeOptionsTest` |

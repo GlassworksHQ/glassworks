@@ -1,0 +1,22 @@
+{
+ "title": "Analog clock: medium, numbers_upright, minute ticks, border, seconds, short date, title",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "clock",
+  "clock_style": "analog",
+  "clock_size": "medium",
+  "title": "Studio",
+  "face_style": "numbers_upright",
+  "ticks": "minute",
+  "border": true,
+  "show_seconds": true,
+  "date_format": "short",
+  "time_zone": "UTC"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -67,7 +67,8 @@ internal class RoutedElement(val target: View, val text: android.widget.TextView
  * left to the page, which scrolls.
  */
 internal class PictureElementsTouch(private val floor: ViewGroup, private val density: Float) {
-    private val routed = HashMap<View, RoutedElement>()
+    /** In the config's order, which HA's `querySelectorAll` has: of two as near, the first. A `z-index` doesn't change it. */
+    private val routed = LinkedHashMap<View, RoutedElement>()
     private var active: RoutedElement? = null
     private var downX = 0f
     private var downY = 0f
@@ -115,9 +116,7 @@ internal class PictureElementsTouch(private val floor: ViewGroup, private val de
 
     private fun pick(x: Float, y: Float): RoutedElement? {
         val targets = ArrayList<HitTarget<RoutedElement>>(routed.size)
-        for (i in 0 until floor.childCount) {
-            val child = floor.getChildAt(i)
-            val element = routed[child] ?: continue
+        for ((child, element) in routed) {
             if (child.visibility != View.VISIBLE || !element.acts()) continue
             val box = boxOf(child, element) ?: continue
             targets += HitTarget(element, element.text == null, box)

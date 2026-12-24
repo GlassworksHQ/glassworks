@@ -10,7 +10,6 @@
    "arm": "full"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "clock",
   "date_format": "full"

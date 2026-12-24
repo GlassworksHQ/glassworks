@@ -1,0 +1,84 @@
+{
+ "title": "mini-media-player 1.16.12: the speaker list on a player that is off",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "media_player.den_speaker": "off"
+ },
+ "card": {
+  "type": "custom:mini-media-player",
+  "entity": "media_player.den_speaker",
+  "speaker_group": {
+   "platform": "sonos",
+   "expanded": true,
+   "entities": [
+    {
+     "entity_id": "media_player.den_speaker",
+     "name": "Den"
+    },
+    {
+     "entity_id": "media_player.kitchen_speaker",
+     "name": "Kitchen"
+    },
+    {
+     "entity_id": "media_player.hall_speaker",
+     "name": "Hall"
+    },
+    {
+     "entity_id": "media_player.missing",
+     "name": "Garage"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "media_player.den_speaker": {
+    "state": "off",
+    "last_changed": "-4m",
+    "attributes": {
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "friendly_name": "Den Speaker",
+     "group_members": []
+    }
+   },
+   "media_player.kitchen_speaker": {
+    "state": "idle",
+    "last_changed": "-9m",
+    "attributes": {
+     "friendly_name": "Kitchen Speaker",
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "group_members": []
+    }
+   },
+   "media_player.hall_speaker": {
+    "state": "idle",
+    "last_changed": "-9m",
+    "attributes": {
+     "friendly_name": "Hall Speaker",
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "group_members": []
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.den_speaker",
+    "pl": "demo",
+    "di": "dev-den",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-den",
+    "name": "Den"
+   }
+  ]
+ }
+}
