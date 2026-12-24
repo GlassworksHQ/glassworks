@@ -27,6 +27,9 @@ class TimelineBars(private val ctx: VitroCardContext, private val rows: List<Tim
     private var width = Float.NaN
     private var bars: List<List<Bar>> = emptyList()
 
+    /** Each row's bars as they were last drawn. */
+    internal val shown: List<List<Bar>> get() = bars
+
     /** Each row's bars in a chart [widthCss] wide. */
     internal fun at(widthCss: Float): List<List<Bar>> {
         if (widthCss == width) return bars

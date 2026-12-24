@@ -1573,7 +1573,7 @@ class WebFallbackTest {
             assertTrue(t, reason("""{"type": "$t", "name": "x", "entity": "light.b"}""")!!.startsWith("`entities` `entities[1].type: $t` isn't drawn natively"))
         }
         // In a conditional row too.
-        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row)", reason(
+        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)", reason(
             """{"type": "conditional", "conditions": [], "row": {"type": "cast", "view": "0"}}""",
         ))
         // The rows Vitro draws natively.

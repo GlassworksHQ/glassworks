@@ -653,7 +653,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
                 paint.strokeWidth = item.width
                 paint.strokeJoin = if (item.miter) Paint.Join.MITER else Paint.Join.BEVEL
                 paint.strokeCap = Paint.Cap.BUTT
-                paint.color = item.color
+                paint.color = over?.lift(item.color) ?: item.color
                 paint.pathEffect = item.effect
                 clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
                 paint.pathEffect = null

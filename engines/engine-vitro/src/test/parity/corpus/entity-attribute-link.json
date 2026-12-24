@@ -1,0 +1,24 @@
+{
+ "title": "Entity card with an address as its attribute: underlined, in the browser's link color",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entity",
+  "entity": "sensor.feed",
+  "attribute": "link"
+ },
+ "fixture": {
+  "states": {
+   "sensor.feed": {
+    "state": "3",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Feed",
+     "link": "https://homeassistant.local/news",
+     "host": "httpd is up"
+    }
+   }
+  }
+ }
+}

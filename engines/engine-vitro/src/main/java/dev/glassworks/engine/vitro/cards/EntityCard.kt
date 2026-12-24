@@ -48,7 +48,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         gravity = Gravity.CENTER_VERTICAL
     }
     private val iconView = MdiIconView(ctx.context)
-    private val valueView = extLabel(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR, cut = true).apply {
+    private val valueView: TextView = LinkCutText(ctx.context).apply {
+        labelStyle(ctx, 28f, ctx.theme.primaryTextColor, Inter.REGULAR)
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -243,6 +244,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         val (value, unit) = valueAndUnit(config.raw, s, ctx.haConfig())
         placeUnit(s != null && unitComesFirst(config.raw, s))
         valueView.setTextIfChanged(value)
+        config.raw.text("attribute")?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
         unitView.setTextIfChanged(unit)
         val unitVisibility = if (unit.isEmpty()) GONE else VISIBLE
         if (unitView.visibility != unitVisibility) unitView.visibility = unitVisibility
@@ -273,7 +275,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
                 // `"attribute" in this._config` picks the attribute; computeEntityUnitDisplay reads `config.attribute`.
                 val attr = raw.text("attribute").orEmpty()
                 val v = s.attributes[attr]
-                val parts = if (attr.isNotEmpty() && v != null) HaStateDisplay.attributeValueParts(s, attr, v, haConfig) else null
+                val parts = if (attr.isNotEmpty() && v != null) HaStateDisplay.attributeValueParts(s, attr, v, haConfig, translateOptionsList = true) else null
                 val value = if (attr.isNotEmpty() && s.attributes.containsKey(attr)) {
                     // A null attribute is "Unknown" (computeAttributeValueToParts), its value part all there is.
                     parts?.first ?: HaText.ui("state.default.unknown")
