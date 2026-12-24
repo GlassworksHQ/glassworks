@@ -114,6 +114,9 @@ class CameraTwoWayHandOffTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** The controls have faded and the picture has moved (`transition`, 250 ms at most). */
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+
     /** #2984: four sheets a failed test left open no longer keep the next test's sheet from opening its Talk player. */
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
     fun theTeardownFreesTheSlotsOfSheetsAFailedTestLeftOpen() {
@@ -302,6 +305,46 @@ class CameraTwoWayHandOffTest {
         assertEquals(true, overlay)
     }
 
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun aZoomedCaptureHoldsTheControlsUpOverThePictureTwoTapsZoom() {
+        val camera = waitingCamera()
+        val live = dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet).filterIsInstance<CameraStreamBadge>().single()
+        val full = requireNotNull(badge(camera.sheet, "Full screen"))
+        val hold = dev.glassworks.engine.vitro.device.CameraControlsHold.hold(dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet), zoomed = true)
+        assertEquals(2f, camera.surface.scaleX, 0f)
+        assertEquals("around the middle", -camera.frame.width / 2f, camera.surface.translationX, 0.5f)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals("up for as long as it takes", 1f, full.alpha, 0f)
+        val reset = requireNotNull(badge(camera.sheet, "Reset zoom"))
+        assertTrue(reset.isShown)
+        val middle = { v: View -> val at = IntArray(2); v.getLocationInWindow(at); at[1] + v.height / 2f }
+        assertEquals("the badge is level with it", middle(reset), middle(live), 1f)
+        hold.close()
+        live.reveal()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals("then they go as always", 0f, full.alpha, 0f)
+        camera.sheet.dismiss()
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-mdpi")
+    fun aFocusedBadgesOutlineGoesWithItWhenTheRowGrows() {
+        val camera = waitingCamera()
+        val live = dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet).filterIsInstance<CameraStreamBadge>().single()
+        val outline = org.robolectric.util.ReflectionHelpers.getField<Drawable>(live, "outline")
+        live.isFocusableInTouchMode = true
+        assertTrue(live.requestFocus())
+        val gap = live.top - outline.bounds.top
+        dev.glassworks.engine.vitro.device.VitroDump.all(camera.sheet).filterIsInstance<dev.glassworks.engine.vitro.cards.CameraPlayerOverlay>().single().zoomMiddle()
+        val down = live.translationY.toInt()
+        assertTrue("the reset button is taller: $down", down > 0)
+        assertEquals("around it, over", live.top + down - gap, outline.bounds.top)
+        assertEquals("and under", live.bottom + down + gap, outline.bounds.bottom)
+        requireNotNull(badge(camera.sheet, "Reset zoom")).performClick()
+        settle()
+        assertEquals("and back", live.top - gap, outline.bounds.top)
+        camera.sheet.dismiss()
+    }
+
     @Test fun aScreenThatFailsMidCaptureLetsTheControlsGo() {
         // DeviceParityRun closes the hold in the screen's `finally`: a screen that fails halfway leaves no camera held for
         // the next, as its Talk player (TalkPlayerTest).
@@ -319,6 +362,7 @@ class CameraTwoWayHandOffTest {
         // 20261125.5 shows the controls when whether it's live changes (not the stream type): away and back.
         button.update(CameraStatus(connecting = false, unavailable = true))
         button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        settle()
         assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
     }
 
@@ -494,11 +538,19 @@ class CameraTwoWayHandOffTest {
         val button = fadedBadge()
         val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
         shadowOf(manager).setEnabled(true)
-        idle()
+        settle()
         assertEquals(1f, button.alpha, 0f)
+        // Frames as a panel's, not all of them at once.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
         button.toggle()
+        val seen = List(20) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); button.alpha }
+        assertTrue("it fades: $seen", seen.count { it > 0f && it < 1f } > 5)
+        org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        settle()
         assertEquals(0f, button.alpha, 0f)
         button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        settle()
         assertEquals(1f, button.alpha, 0f)
         assertTrue(button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
         idle()
@@ -510,6 +562,7 @@ class CameraTwoWayHandOffTest {
     @Test fun fadedBadgeReappearsOnKeyboardFocus() {
         val button = fadedBadge()
         assertTrue(button.requestFocusFromTouch())
+        settle()
         assertEquals(1f, button.alpha, 0f)
     }
 
@@ -863,6 +916,7 @@ class CameraTwoWayHandOffTest {
                     e.recycle()
                 }
             }
+            settle()
             assertEquals(2f, surface.scaleX, 0.001f)
         }
         zoomLeft()
@@ -927,10 +981,13 @@ class CameraTwoWayHandOffTest {
         assertEquals(1f, full.alpha, 0f)
         tap(600)
         tap(700)
+        assertTrue("it moves there", camera.surface.scaleX < 2f)
+        settle()
         assertEquals(2f, camera.surface.scaleX, 0f)
         assertEquals(1f, full.alpha, 0f)
         tap(1200)
         tap(1300)
+        settle()
         assertEquals(1f, camera.surface.scaleX, 0f)
         assertEquals(1f, full.alpha, 0f)
         camera.sheet.dismiss()
@@ -1057,8 +1114,9 @@ class CameraTwoWayHandOffTest {
         if (zoom) {
             layout()
             val full = requireNotNull(badge(sheet, "Full screen"))
-            assertEquals(40, full.width)
-            assertEquals(40, full.height)
+            // `.control`'s border is around its 40 px.
+            assertEquals(42, full.width)
+            assertEquals(42, full.height)
             assertEquals(952, full.right)
             assertEquals(284, full.bottom) // 8 px over the filled player's bottom (20261125.5)
             assertEquals(1f, full.alpha, 0f)
@@ -1072,17 +1130,20 @@ class CameraTwoWayHandOffTest {
             }
             tap(t)
             tap(t + 100)
+            settle()
             layout()
             assertEquals(2f, surface.scaleX, 0.001f)
             assertEquals(-150f, surface.translationX, 0.001f)
             assertEquals(-90f, surface.translationY, 0.001f)
             requireNotNull(badge(sheet, "Reset zoom")).performClick()
+            settle()
             assertEquals(1f, surface.scaleX, 0.001f)
             pinchAndDrag(frame, t + 500)
             assertEquals(2f, surface.scaleX, 0.001f)
             assertEquals(-240f, surface.translationX, 0.001f)
             assertEquals(-70f, surface.translationY, 0.001f)
             full.performClick()
+            settle()
             assertEquals(1f, surface.scaleX, 0.001f)
             layout()
             assertEquals(480, frame.height)

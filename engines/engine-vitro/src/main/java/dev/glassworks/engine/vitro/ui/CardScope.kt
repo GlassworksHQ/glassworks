@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
@@ -73,11 +74,24 @@ data class CardScope(
     val normalLines: Boolean = false,
     /** Whether the card shows, when its conditions or those of a card around it can hide it ([VitroCardContext.whileShown]); null when none can. */
     val gate: CardGate? = null,
-    /** The card is in a view over the screensaver ([IdleBlock]); null anywhere else. */
-    val idle: IdleLook? = null,
+    /** Set for a card in a view beside the page ([IdleBlock]). */
+    val beside: Beside? = null,
 ) {
-    /** Nobody can use the card: it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
-    val lookOnly: Boolean get() = idle != null
+    /**
+     * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
+     * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
+     * can use them.
+     */
+    class Beside(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?)
+
+    /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
+    enum class Opens { ADDRESS, MORE_INFO, ASSIST }
+
+    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    val lookOnly: Boolean get() = beside != null && beside.opens == null
+
+    /** [act], once [Beside.opens] heard. */
+    fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
 
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
@@ -114,6 +128,3 @@ data class CardScope(
  * cards by it.
  */
 class SidebarNow(val open: () -> Boolean = { false }, val dock: () -> String = { "docked" })
-
-/** How a view over the screensaver draws its cards. [clearCards]: with nothing behind them, whatever theme a card picks for itself ([withoutCardSurface]). */
-data class IdleLook(val clearCards: Boolean)

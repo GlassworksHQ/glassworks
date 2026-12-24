@@ -43,11 +43,11 @@ enum class Sound(val id: String) {
 
 /**
  * How much of the screen a notification's view takes (#230): [FULL], as since #118, or [HALF], a dialog
- * over part of the dashboard. Only [FULL] is drawn so far: a [HALF] view opens full screen until the
- * dialog ships, so a script can name it already.
+ * over part of the dashboard. With [CARD] the notification is a card like any other, with the view's cards in it, live,
+ * and the dashboard beside it goes on. Where the page can't draw that, it opens as [HALF].
  */
 enum class ViewSize(val id: String) {
-    FULL("full"), HALF("half");
+    FULL("full"), HALF("half"), CARD("card");
 
     companion object {
         fun parse(s: String): ViewSize? = entries.firstOrNull { it.id == s.trim().lowercase() }
@@ -77,7 +77,7 @@ data class Notification(
     val sound: Sound = Sound.default(priority),
     /** Seconds until it closes by itself. Null: it stays until it is dismissed or cleared. */
     val timeoutS: Int? = null,
-    /** A dashboard view to open full screen instead of a card, e.g. `/dashboard-door/0`. */
+    /** A dashboard view to open instead of a card, or in it ([ViewSize.CARD]), e.g. `/dashboard-door/0`. */
     val url: String? = null,
     /** Companion's `sticky`: tapping an action does not close it. */
     val sticky: Boolean = false,

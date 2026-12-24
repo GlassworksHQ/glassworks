@@ -37,7 +37,10 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         val pad = ctx.px(20f)
-        setPadding(pad, 0, pad, 0)
+        // A dragged marker is over the finger, past the wheel's top: the scroller would cut it off there without room.
+        clipChildren = false
+        clipToPadding = false
+        setPadding(pad, ctx.px(200f * RgbColorWheelView.MARKER_OVER), pad, 0)
         addView(wheel, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, ctx.px(200f)))
         addView(field)
     }

@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 // The island end to end (IslandEndToEndTest): real island pages, served by Vitro's own island server and bridge (in
 // the JVM test, over loopback), drawn by headless Chromium. For each case it waits until the card shows what its
 // states say, then reports what the card drew: its text (shadow DOM included), its height, the elements it drew with,
