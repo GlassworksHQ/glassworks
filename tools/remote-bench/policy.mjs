@@ -52,6 +52,8 @@ export function hostedDiagnostic(p) {
   const { transport, commands } = p;
   if (commands.some(c => typeof c !== 'string' || /[\x00-\x1f\x7f]/.test(c))) return false;
   if (kilnDiagnostic(transport, commands)) return true;
+  if (commands.length > 1 && commands.length <= 8)
+    return commands.every(cmd => /^(?:read|pull)-blob /.test(cmd) && hostedDiagnostic({ ...p, commands: [cmd] }));
   if (commands.length !== 1) return false;
   const cmd = commands[0];
   if (transport === 'serial') return /^(?:version|help|bdinfo|mmc info)$/.test(cmd);

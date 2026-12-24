@@ -1,5 +1,10 @@
 /// <reference types="w3c-web-usb" preserve="true" />
 import { MemoryKeyStorage, Panel, loadOrCreateAdbKey } from '@glassworks/adb';
+import { WebUsbBulk } from '@glassworks/fel/transport';
+import { readSpec, flashRange, rawScript, prohibited, canArm, armKey } from './device-policy.mjs';
+import { readMmc, writeMmc, serialState, originalBlocks } from './uart';
+import { backupName, chooseDestination, downloadCopy, fastbootChunks, saveTwice, memoryLimit } from './local-save';
+import { connectionHelp } from './connection';
 import { Fastboot } from '@glassworks/fastboot';
 import { loadMaskrom } from './maskrom';
 import { bootUboot, FEL_FILTER, FelDevice, hex as felHex } from '@glassworks/fel';
@@ -26,7 +31,7 @@ import {
   type TransportId,
 } from './view';
 
-const FASTBOOT_CLASS_FILTER: USBDeviceFilter = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
+const FASTBOOT_CLASS_FILTER = { classCode: 0xff, subclassCode: 0x42, protocolCode: 0x03 };
 
 const term = $<HTMLPreElement>('term');
 // Serial state
@@ -35,6 +40,41 @@ let serialReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
 let serialWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
 let serialReadLoop: Promise<void> | null = null;
 let rxBuffer = '';
+let serialTail = '',
+  serialBoard = 'unknown',
+  generation = 0;
+let trouble: ReturnType<typeof connectionHelp>['trouble'] | undefined;
+let privateRx: { text: string; overrun: boolean; synced: boolean } | undefined;
+let fastbootBulk: WebUsbBulk | undefined;
+
+function board() {
+  if (adbPanel) {
+    // Panel currently wraps the Tango Adb instance without exposing its banner.
+    const state = (adbPanel as unknown as { adb?: { banner?: { state?: string } } }).adb?.banner?.state;
+    return state === 'recovery' ? 'recovery' : 'android';
+  }
+  if (fastbootDev) return 'fastboot';
+  if (maskrom) return 'maskrom';
+  if (rockDev) return 'loader';
+  if (felDev) return 'fel';
+  return serialPort ? serialBoard : 'unknown';
+}
+
+function observeSerial(text: string) {
+  const restart = /resetting|starting kernel|restarting system|rebooting|U-Boot \d/i;
+  const reset = restart.test(serialTail.slice(-24) + text) && !restart.test(serialTail.slice(-24));
+  serialTail = (serialTail + text).slice(-4096);
+  const step = current ?? queue[0];
+  const next = serialState(serialTail, step?.transport === 'serial' ? step.waitPrompt : undefined);
+  if (!next || (!reset && next === serialBoard)) return;
+  if (reset || next === 'unknown' || next === 'autoboot' || next === 'linux') {
+    generation++;
+    evidence.clear();
+  }
+  serialBoard = next;
+  telemetry();
+  updateUi();
+}
 
 // WebUSB protocol sessions
 let adbPanel: Panel | null = null;
@@ -60,7 +100,14 @@ interface GatherTransport {
 }
 let bridge: GatherTransport | undefined;
 const embedded = !!document.getElementById('deviceMount')?.shadowRoot;
-const evidence = new Map<string, USBDevice>();
+const evidence = new Map<
+  string,
+  { device: USBDevice; name: string; sha: string; target: string; size: number; serialBytes?: Uint8Array }
+>();
+let armed: { key: string; id: string; until: number } | undefined;
+let arming = false;
+let destination: Awaited<ReturnType<typeof chooseDestination>>;
+let saveName = '';
 const token = () => (embedded ? (bridge ? 'attached' : '') : new URLSearchParams(location.search).get('token') || '');
 const endpoint = (path: string) => '/session/' + encodeURIComponent(token()) + '/' + path + '?tab=' + tab;
 const localEvents: Parameters<typeof activity>[0] = [];
@@ -138,6 +185,11 @@ async function startSerialReading() {
         if (done) return;
         if (value) {
           const text = decoder.decode(value, { stream: true });
+          if (privateRx) {
+            privateRx.text = (privateRx.text + text).slice(-16384);
+            continue;
+          }
+          if (embedded) observeSerial(text);
           if (running) rxBuffer += text;
           appendTerm(text);
           if (current?.transport === 'serial' && Date.now() - lastProgress > 250)
@@ -146,8 +198,9 @@ async function startSerialReading() {
       }
     } catch (e) {
       if (!serialPort) return;
+      if (privateRx) privateRx.overrun = true;
       await sleep(100);
-      logInfo(`Serial read notice: ${(e as Error).message} (recovering…)`);
+      if (!privateRx) logInfo(`Serial read notice: ${(e as Error).message} (recovering…)`);
     } finally {
       try {
         serialReader?.releaseLock();
@@ -235,9 +288,10 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
   const localSha = [...new Uint8Array(digestBuf)].map(b => b.toString(16).padStart(2, '0')).join('');
   const url = endpoint('blobs') + (current ? '&proposal=' + current.id + '&index=' + index : '');
   if (embedded && (!bridge || !current)) throw Error('Gather disconnected.');
+  const readId = current?.readIds?.[index] ?? current?.id;
   const resp =
     bridge && current
-      ? await bridge.upload(bytes, localSha, current.id, index)
+      ? await bridge.upload(bytes, localSha, readId!, index)
       : await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/octet-stream' },
@@ -252,23 +306,200 @@ async function uploadVerifiedBlob(bytes: Uint8Array): Promise<{ id: string; size
   }
   if (embedded && current) {
     const device = opened.get(current.transport);
-    if (meta.id !== current.id || !device || device !== approvedHandle || !bridge)
+    if (meta.id !== readId || !device || device !== approvedHandle || !bridge)
       throw Error('The device disconnected during backup.');
-    evidence.set(meta.id, device);
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
-    link.download = 'gather-backup-' + meta.id + '.bin';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    const spec = readSpec(current.transport, current.commands[index]!);
+    if (spec) {
+      if ((spec.size && spec.size !== bytes.length) || !bytes.length) throw Error('Incomplete backup.');
+      const name = backupName(current.frame, spec.target, localSha);
+      evidence.set(meta.id, {
+        device,
+        name,
+        sha: localSha,
+        target: spec.target,
+        size: bytes.length,
+        serialBytes: spec.range ? bytes : undefined,
+      });
+      downloadCopy(name, bytes);
+      showCopy(name, localSha, meta.id);
+    } else downloadCopy('gather-screenshot-' + meta.id + '.png', bytes);
   }
   if (result) result.blob = meta;
   return meta;
 }
 
-// --- Per-transport proposal executors ---
+// The private receiver owns the entire UART until the last prompt. If the
+// stream loses framing, close the port before normal terminal sharing resumes.
+async function privateConsole<T>(
+  p: Proposal,
+  signal: AbortSignal,
+  work: (send: (cmd: string, echo?: boolean) => Promise<string>) => Promise<T>,
+) {
+  const port = serialPort;
+  const link = bridge;
+  const epoch = generation;
+  const rx = { text: '', synced: true, overrun: false };
+  privateRx = rx;
+  rxBuffer = '';
+  let committed = false;
+  const check = () => {
+    if (!port || port !== serialPort || generation !== epoch) throw Error('Serial disconnected.');
+    if (!committed) {
+      signal.throwIfAborted();
+      if (!link || link !== bridge) throw Error('Room disconnected.');
+    }
+  };
+  const send = async (cmd: string, echo = false) => {
+    check();
+    const deadline = Date.now() + (p.timeoutMs ?? 20000);
+    rx.text = '';
+    rx.synced = false;
+    rx.overrun = false;
+    const mutate = /^mmc (write|erase) /.test(cmd);
+    await writeSerialPaced(cmd, p.paceMs ?? 4);
+    // Verify the exact line before Enter. Dropping even one digit could
+    // change the destination, the count or the RAM address.
+    if (echo || cmd.startsWith('mmc dev ')) {
+      while (!rx.text.endsWith(cmd) && Date.now() < deadline) {
+        check();
+        await sleep(5);
+      }
+      if (rx.overrun || !/^(?:\s*(?:u-boot)?=>\s*)*$/i.test(rx.text.slice(0, -cmd.length)) || !rx.text.endsWith(cmd))
+        throw Error('Serial echo did not match. Clear the command line on the panel before reconnecting.');
+    }
+    check();
+    committed ||= mutate;
+    await serialWriter!.write(new Uint8Array([13]));
+    const prompt = p.waitPrompt?.trim() || '=>';
+    while (Date.now() < deadline) {
+      check();
+      const text = rx.text.trimEnd();
+      const last = text
+        .split(/[\r\n]/)
+        .at(-1)
+        ?.trim();
+      if (last && (last === prompt || /^(?:(?:u-boot)?=>\s*)+$/i.test(last)) && text !== last) {
+        rx.synced = true;
+        if (rx.overrun && cmd.startsWith('md.b ')) return '';
+        if (/^(?:resetting|starting kernel|U-Boot \d)/im.test(text)) {
+          generation++;
+          evidence.clear();
+          throw Error('The panel restarted. Check the device before continuing.');
+        }
+        if (rx.overrun || /(?:^|\n)\s*(?:error|failed|unknown command|usage:)/i.test(text))
+          throw Error('U-Boot did not confirm the command.');
+        serialBoard = 'uboot';
+        serialTail = '=>';
+        return text;
+      }
+      await sleep(5);
+    }
+    throw Error('The U-Boot prompt timed out. Check the panel before continuing.');
+  };
+  try {
+    return await work(send);
+  } finally {
+    if (!rx.synced && serialPort === port) {
+      try {
+        await serialWriter?.write(new Uint8Array([3]));
+      } catch {}
+      await release('serial');
+    }
+    privateRx = undefined;
+    rxBuffer = '';
+  }
+}
+
+async function runPrivateSerial(p: Proposal, signal: AbortSignal) {
+  const cmd = p.commands[0]!;
+  if (p.binaryRead) {
+    const range = readSpec('serial', cmd)?.range;
+    if (!range) throw Error('Invalid MMC read.');
+    const data = await privateConsole(p, signal, async send => {
+      const first = await readMmc(send, range, (msg, n) => progress(msg, n / 2));
+      const second = await readMmc(send, range, (_, n) => progress('Checking MMC', (1 + n) / 2));
+      if (!first.every((b, i) => b === second[i])) throw Error('The two MMC reads did not match.');
+      return first;
+    });
+    const blob = await uploadVerifiedBlob(data);
+    return range.target + ' → blob:' + blob.id + ' ' + blob.size + ' sha256:' + blob.sha256 + '\n';
+  }
+  const originals = p.backups!.map(b => {
+    const bytes = evidence.get(b.id!)?.serialBytes;
+    const range = readSpec('serial', 'read-blob ' + b.target)?.range;
+    if (!bytes || !range) throw Error('The MMC backup is no longer available.');
+    return { bytes, range };
+  });
+  const epoch = generation;
+  if (cmd.startsWith('flash-blob ')) {
+    const args = cmd.split(/ +/);
+    const bytes = await fetchVerifiedBlob(args[4]!, args[5]!);
+    const range = flashRange(cmd, bytes.length);
+    if (!range || p.sizes?.[0] !== bytes.length) throw Error('Invalid MMC image.');
+    if (generation !== epoch) throw Error('The connection changed.');
+    await privateConsole(p, signal, send => writeMmc(send, range, progress, originalBlocks(range, originals), bytes));
+  } else {
+    const operations = rawScript(current!.commands);
+    if (!operations) throw Error('Invalid MMC script.');
+    for (const range of operations) {
+      if (generation !== epoch) throw Error('The connection changed.');
+      await privateConsole(p, signal, send =>
+        writeMmc(send, range, progress, originalBlocks(range, originals), undefined, operations),
+      );
+    }
+  }
+  return 'MMC read-back verified.\n';
+}
+
+async function runLocalSave(p: Proposal, signal: AbortSignal) {
+  const spec = readSpec(p.transport, p.commands[0]!)!;
+  const link = bridge;
+  const check = () => {
+    signal.throwIfAborted();
+    if (!link || link !== bridge || approvedHandle !== opened.get(p.transport)) throw Error('Device changed.');
+  };
+  let size = spec.size;
+  if (p.transport === 'fastboot') size = await fastbootDev!.partitionSize(spec.target);
+  if (!destination && size && size > memoryLimit)
+    throw Error('For large backups use desktop Chrome or Edge with file saving enabled.');
+  async function* source(offset: number) {
+    if (spec.range) {
+      yield await privateConsole(p, signal, send => readMmc(send, spec.range!, progress));
+    } else if (p.transport === 'rockusb') {
+      const start = Number(spec.target.split(' ')[0]);
+      for (let at = offset; at < size!; at += 4 * 1048576) {
+        const length = Math.min(4 * 1048576, size! - at);
+        const data = await rockDev!.readLba(start + at / 512, length / 512);
+        if (data.length !== length) throw Error('Short RockUSB read.');
+        yield data;
+      }
+    } else if (p.transport === 'fastboot') {
+      yield* fastbootChunks(fastbootDev!, fastbootBulk!, spec.target, size!, offset);
+    } else {
+      // ADB sync has no seek. On a transient failure reopen it and skip
+      // the prefix already written, keeping both disk and hash positions.
+      for await (const bytes of adbPanel!.pullChunks(spec.target, signal)) {
+        check();
+        if (offset >= bytes.length) {
+          offset -= bytes.length;
+          continue;
+        }
+        yield bytes.subarray(offset);
+        offset = 0;
+      }
+      if (offset) throw Error('Short ADB read.');
+    }
+  }
+  const saved = await saveTwice(source, destination, saveName, check, progress, size, spec.limit);
+  destination = undefined;
+  result!.saved = { target: spec.target, ...saved };
+  showCopy(saveName, saved.sha256);
+  return '';
+}
 
 async function runSerialProposal(p: Proposal, sig: AbortSignal): Promise<string> {
   if (!serialPort) throw new Error('UART Serial is not connected.');
+  if (embedded && (p.binaryRead || p.impact === 'write')) return runPrivateSerial(p, sig);
   let collected = '';
   for (const cmd of p.commands) {
     rxBuffer = '';
@@ -550,6 +781,8 @@ async function disconnectSerial() {
   if (!serialPort) return;
   const p = serialPort;
   serialPort = null;
+  serialBoard = 'unknown';
+  serialTail = '';
   try {
     if (serialReader) await serialReader.cancel();
   } catch {}
@@ -600,6 +833,13 @@ async function sendManual() {
   if (embedded && bridge?.diagnosticsOnly !== false) return;
   const cmd = $<HTMLInputElement>('manualCmd').value.trim();
   if (!cmd || !serialPort || running) return;
+  if (embedded) {
+    if (prohibited('serial', [cmd]) || /\b(?:mmc +(?:write|erase)|(?:read|save|flash)-blob)\b/i.test(cmd))
+      return notice('Use a reviewed storage step with a verified backup.');
+    evidence.clear();
+    generation++;
+    telemetry();
+  }
   running = true;
   abortCtrl = new AbortController();
   updateUi();
@@ -666,9 +906,14 @@ async function post(path: string, body: unknown) {
   if (embedded) {
     if (!bridge) throw new RelayRefusal('Gather disconnected.');
     try {
-      return await bridge.send(path, body);
-    } catch {
-      throw new RelayRefusal('Gather could not confirm the request. Do not retry an uncertain operation.');
+      const reply = await bridge.send(path, body);
+      if (reply === false || (reply as { ok?: boolean } | undefined)?.ok === false)
+        throw new RelayRefusal('Gather declined this step.');
+      return reply;
+    } catch (e) {
+      throw new RelayRefusal(
+        e instanceof Error ? e.message : 'Gather could not confirm the request. Do not retry an uncertain operation.',
+      );
     }
   }
   const res = await fetch(endpoint(path), {
@@ -683,9 +928,12 @@ async function post(path: string, body: unknown) {
 }
 function telemetry() {
   if (!token()) return;
-  void post('telemetry', { transports: connectedMap(), available, baudRate: Number(input('baudSel').value) }).catch(
-    () => online(false),
-  );
+  void post('telemetry', {
+    ...(embedded ? { board: board(), trouble, generation } : {}),
+    transports: connectedMap(),
+    available,
+    baudRate: Number(input('baudSel').value),
+  }).catch(() => online(false));
 }
 
 function matches(d: USBDevice, id: TransportId) {
@@ -707,15 +955,23 @@ async function scan() {
   // Disconnect events can be missed while the tab is suspended.
   for (const [id, d] of opened) {
     const devices = id === 'serial' ? ports : usb;
-    if (embedded && devices && !devices.includes(d) && !opening && !running) {
+    if (embedded && devices && !devices.includes(d) && !opening) {
       await detached(id, d);
       return;
     }
   }
   // A reboot may replace the WebUSB wrapper. Never send device identity to the relay.
-  if (input('reconnect').checked && !running && !opening) {
+  const waiting = armed && armed.until > Date.now() && bridge ? queue[0]?.transport : undefined;
+  if (waiting && !opening && !running && !opened.has(waiting) && !chosen.has(waiting)) {
+    const devices =
+      waiting === 'serial'
+        ? ports
+        : usb?.filter(d => matches(d, waiting) && (waiting !== 'rockusb' || d.usbVersionSubminor % 2 !== 0));
+    if (devices?.length === 1) void toggle(waiting, devices[0]);
+  }
+  if ((input('reconnect').checked || waiting) && !running && !opening) {
     for (const [id, previous] of chosen) {
-      if (opened.has(id)) continue;
+      if (opened.has(id) || (waiting && waiting !== id)) continue;
       const devices = id === 'serial' ? (ports ?? []) : (usb ?? []);
       const candidates = devices.filter(
         (d: USBDevice) =>
@@ -744,7 +1000,11 @@ async function scan() {
 }
 async function release(id: TransportId, forget = true) {
   if (forget) chosen.delete(id);
-  for (const [key, device] of evidence) if (device === opened.get(id)) evidence.delete(key);
+  if (opened.has(id)) {
+    generation++;
+    evidence.clear();
+    cancelArm();
+  }
   opened.delete(id);
   if (id === 'serial') return disconnectSerial();
   if (id === 'rockusb' && maskrom) {
@@ -790,13 +1050,20 @@ async function connect(id: TransportId, known?: USBDevice) {
         notice('Allow USB debugging on the device if prompted.');
         adbPanel = await Panel.connect(await loadOrCreateAdbKey(keys), d, { authMs: 30000 });
       }
-      if (id === 'fastboot') fastbootDev = await Fastboot.fromDevice(d);
+      if (id === 'fastboot') {
+        fastbootBulk = await WebUsbBulk.open(d, FASTBOOT_CLASS_FILTER, 1048576);
+        fastbootDev = new Fastboot(fastbootBulk);
+      }
       if (id === 'fel') {
         felDev = await FelDevice.fromDevice(d);
         await felDev.version();
       }
       if (id === 'rockusb') {
-        if (embedded && queue[0]?.transport === id && queue[0].commands[0]?.startsWith('boot-blob ')) {
+        const requested = queue[0]?.transport === id;
+        const boot = requested && queue[0]?.commands[0]?.startsWith('boot-blob ');
+        if (embedded && requested && !boot && d.usbVersionSubminor % 2 === 0)
+          throw Error('Select a Rockchip Loader device.');
+        if (embedded && (boot || d.usbVersionSubminor % 2 === 0)) {
           // Rockchip uses the low bcdUSB bit to distinguish Loader from MaskROM.
           if (d.usbVersionSubminor % 2 !== 0 || !matches(d, id)) throw Error('Select a Rockchip MaskROM device.');
           await d.open();
@@ -814,6 +1081,8 @@ async function connect(id: TransportId, known?: USBDevice) {
       throw e;
     }
   }
+  generation++;
+  trouble = undefined;
   notice();
   logInfo(names[id] + ' connected.');
 }
@@ -831,6 +1100,17 @@ async function toggle(id: TransportId, known?: USBDevice) {
     if (embedded && bridge !== link) await release(id);
   } catch (e) {
     await release(id);
+    if (embedded) {
+      const usb = id === 'serial' ? [] : await navigator.usb?.getDevices().catch(() => []);
+      const visible = usb?.flatMap(d => {
+        if (matches(d, 'rockusb')) return [d.usbVersionSubminor % 2 ? 'loader' : 'maskrom'];
+        return ['adb', 'fastboot', 'fel'].filter(t => t !== id && matches(d, t as TransportId));
+      })[0];
+      const help = connectionHelp(id, e, visible);
+      trouble = help.trouble;
+      notice(help.text);
+      return;
+    }
     const hint =
       id === 'fastboot' || id === 'adb'
         ? ' Check the USB cable and device mode. On Windows, check WinUSB in Zadig for ' +
@@ -841,13 +1121,14 @@ async function toggle(id: TransportId, known?: USBDevice) {
     opening = false;
     telemetry();
     updateUi();
-    void scan();
+    if (!trouble) void scan();
   }
 }
 
 async function detached(id: TransportId, device: USBDevice) {
   if (opened.get(id) !== device) return;
   pause();
+  if (current?.transport === id) abortCtrl?.abort();
   await release(id, false);
   telemetry();
   updateUi();
@@ -877,7 +1158,12 @@ function grantLabel() {
   btn('auto').textContent = seconds ? 'Pause automatic reads' : 'Allow basic reads';
 }
 
-type Result = { stdout?: string; exitCode?: number; blob?: { id: string; size: number; sha256: string } };
+type Result = {
+  saved?: { target: string; size: number; sha256: string };
+  stdout?: string;
+  exitCode?: number;
+  blob?: { id: string; size: number; sha256: string };
+};
 let result: Result | undefined;
 let index = 0,
   seq = 0,
@@ -911,7 +1197,14 @@ const runners = {
   fel: runFelProposal,
   rockusb: runRockUsbProposal,
 };
-async function execute(p: Proposal, automatic = false, backupConfirmed = false) {
+async function execute(p: Proposal, automatic = false, backupConfirmed = false, onConnect = false) {
+  if (onConnect && (!armed || armed.key !== armKey(p) || armed.until <= Date.now() || !canArm(p))) return;
+  if (
+    embedded &&
+    !(p.transport === 'serial' && p.impact === 'write' && rawScript(p.commands)) &&
+    prohibited(p.transport, p.commands)
+  )
+    return notice('This command can change protected storage or device settings.');
   if (embedded && bridge?.diagnosticsOnly !== false && !hostedDiagnostic(p)) return;
   if (running || opening || !connectedMap()[p.transport] || p.id !== queue[0]?.id) return;
   if (!relayReady) return;
@@ -920,12 +1213,24 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
   if (
     embedded &&
     p.impact === 'write' &&
-    !p.backups?.every(b => b.id && evidence.has(b.id) && evidence.get(b.id) === opened.get(p.transport))
+    !p.backups?.every(b => {
+      const copy = b.id && evidence.get(b.id);
+      return (
+        copy &&
+        copy.device === opened.get(p.transport) &&
+        copy.target === b.target &&
+        copy.size === b.size &&
+        (!b.sha256 || b.sha256 === copy.sha)
+      );
+    })
   ) {
     notice('Make a new backup from this connection before writing.');
     return;
   }
   const approvedDevice = opened.get(p.transport);
+  const link = bridge;
+  const approvedGeneration = generation;
+  if (onConnect) armed = undefined;
   approvedHandle = approvedDevice;
   current = p;
   running = true;
@@ -935,24 +1240,51 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
   const start = Date.now();
   const results: Result[] = [];
   let output = '',
+    localError = '',
     error = '';
   try {
-    await post('decision', { id: p.id, decision: 'running', automatic, backupConfirmed });
+    if (p.localSave) {
+      const spec = readSpec(p.transport, p.commands[0]!)!;
+      saveName = backupName(p.frame, spec.target);
+      try {
+        destination = await chooseDestination(saveName);
+      } catch {
+        notice('Choose a writable file to start the backup.');
+        return;
+      }
+      signal.throwIfAborted();
+      if (!destination && (spec.size ?? 0) > memoryLimit) {
+        notice('For backups over 64 MiB use desktop Chrome or Edge with file saving enabled.');
+        return;
+      }
+    }
+    if (embedded && (bridge !== link || generation !== approvedGeneration)) throw Error('The connection changed.');
+    await post('decision', { id: p.id, decision: 'running', automatic, backupConfirmed, armed: onConnect });
+    if (p.unknownEffect) evidence.clear();
     queue = queue.filter(q => q.id !== p.id);
     const heartbeat = setInterval(telemetry, 4000);
     try {
       logInfo((automatic ? 'Automatically approved ' : 'Approved ') + p.title);
-      for (const [i, cmd] of p.commands.entries()) {
+      const commands =
+        embedded && p.transport === 'serial' && p.impact === 'write' ? p.commands.slice(0, 1) : p.commands;
+      for (const [i, cmd] of commands.entries()) {
         signal.throwIfAborted();
-        if (embedded && opened.get(p.transport) !== approvedDevice) throw Error('Device changed.');
+        if (
+          embedded &&
+          (bridge !== link ||
+            opened.get(p.transport) !== approvedDevice ||
+            (p.impact === 'write' && generation !== approvedGeneration))
+        )
+          throw Error('Device changed.');
         if (automatic && Date.now() >= autoUntil) throw Error('Automatic approval ended.');
         index = i;
         started = Date.now();
         lastProgress = 0;
         progress('Running');
         result = {};
-        const raw =
-          embedded && p.impact === 'ram-only' && cmd.startsWith('boot-blob ') && p.transport !== 'fastboot'
+        const raw = p.localSave
+          ? await runLocalSave(p, signal)
+          : embedded && p.impact === 'ram-only' && cmd.startsWith('boot-blob ') && p.transport !== 'fastboot'
             ? await runRamBoot(p, signal)
             : await runners[p.transport]({ ...p, commands: [cmd] }, signal);
         result.stdout ??= result.blob ? '' : sanitizeText(raw);
@@ -966,14 +1298,19 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
       if (p.transport === 'fastboot' && p.commands.at(-1)?.startsWith('stage-blob ')) await release('fastboot');
     } catch (e) {
       error = sanitizeText((e as Error).message);
-      if (p.transport === 'serial') output += sanitizeText(rxBuffer);
+      if (p.localSave) {
+        localError = error;
+        error = 'Local backup stopped before verification.';
+      } else if (p.transport === 'serial' && !p.binaryRead && p.impact !== 'write') output += sanitizeText(rxBuffer);
+      if (p.binaryRead && p.commands.length > 1)
+        error = 'Read ' + (index + 1) + ' of ' + p.commands.length + ' failed. ' + error;
       pause();
     }
     clearInterval(heartbeat);
     const final = {
       id: p.id,
       decision: error ? 'error' : 'completed',
-      results: embedded ? results.map(({ blob, exitCode }) => ({ blob, exitCode })) : results,
+      results: embedded ? results.map(({ blob, exitCode, saved }) => ({ blob, exitCode, saved })) : results,
       output: embedded ? output.slice(-16000) : output,
       error,
       durationMs: Date.now() - start,
@@ -981,6 +1318,7 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
     // Retry only delivery of the outcome. Never replay a command after losing a reply.
     for (;;) {
       try {
+        if (embedded && bridge !== link) throw new RelayRefusal('The room disconnected.');
         await post('decision', final);
         break;
       } catch (e) {
@@ -991,11 +1329,15 @@ async function execute(p: Proposal, automatic = false, backupConfirmed = false) 
     }
     notice();
     logInfo(error ? 'Stopped · ' + error : 'Finished · ' + p.title);
-    if (error) notice(error);
+    if (error) notice(localError || error);
   } catch (e) {
     pause();
     notice('Could not confirm this step with the relay. Check the observer before retrying. ' + String(e));
   } finally {
+    if (embedded && p.impact === 'write' && !queue.some(q => q.id === p.id))
+      for (const b of p.backups!) evidence.delete(b.id!);
+    await destination?.abort().catch(() => {});
+    destination = undefined;
     result = undefined;
     abortCtrl = null;
     approvedHandle = undefined;
@@ -1017,6 +1359,70 @@ async function preparePhoto(file: File) {
   bitmap.close();
   return canvas.toDataURL('image/jpeg', 0.85);
 }
+function cancelArm() {
+  if (!armed) return;
+  const id = armed.id;
+  armed = undefined;
+  void post('arm', { id, enabled: false }).catch(() => notice('Check the connection before approving again.'));
+  updateUi();
+}
+
+async function arm(p: Proposal) {
+  if (arming || armed || !canArm(p) || connectedMap()[p.transport]) return;
+  const link = bridge;
+  const key = armKey(p);
+  const until = Date.now() + 15 * 60_000;
+  arming = true;
+  updateUi();
+  try {
+    await post('arm', { id: p.id, enabled: true });
+    if (bridge !== link || !queue[0] || armKey(queue[0]) !== key) return;
+    armed = { id: p.id, key, until };
+    void scan();
+  } catch {
+    notice('Could not arm this step. Review it again.');
+  } finally {
+    arming = false;
+    updateUi();
+  }
+}
+
+const downloads = new Map<string, { name: string; sha: string; size: number }>();
+function showCopy(name: string, sha: string, id?: string) {
+  let list = $('localCopies');
+  if (!list) {
+    list = el('div', '', 'stack');
+    list.id = 'localCopies';
+    $('task').append(list);
+  }
+  const row = el('div', '', 'handoff');
+  row.append(el('strong', name), el('small', 'SHA-256 ' + sha));
+  if (id) {
+    downloads.set(id, { name, sha, size: evidence.get(id)!.size });
+    const save = el('button', 'Save again');
+    save.onclick = () => saveAgain(id);
+    row.append(save);
+  }
+  list.prepend(row);
+  if (list.childElementCount > 16) list.lastElementChild!.remove();
+}
+
+async function saveAgain(id: string) {
+  const copy = downloads.get(id);
+  if (!copy || !bridge) return notice('Make a new backup on this connection.');
+  try {
+    const res = await bridge.download(id);
+    if (!res.ok) throw Error();
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+    if (copy.size !== bytes.length || copy.sha !== [...hash].map(b => b.toString(16).padStart(2, '0')).join(''))
+      throw Error();
+    downloadCopy(copy.name, bytes);
+  } catch {
+    notice('The room copy could not be verified. Make a new backup before writing.');
+  }
+}
+
 function renderQueue() {
   const p = current ?? queue[0];
   const card = step(p, queue.length);
@@ -1030,6 +1436,55 @@ function renderQueue() {
     card.append(stop);
     return;
   }
+  if (embedded && p.transport === 'serial') {
+    const state = board();
+    if (p.waitPrompt && !/[#$]$/.test(p.waitPrompt.trim()) && ['linux', 'android', 'recovery'].includes(state))
+      card.append(
+        el(
+          'p',
+          'The panel looks like it is running ' +
+            (state === 'linux' ? 'Linux' : state === 'android' ? 'Android' : 'Android recovery') +
+            ', not U-Boot. This step will probably time out.',
+          'warn',
+        ),
+      );
+    if (p.binaryRead || p.localSave) {
+      // Two passes, about five characters per byte in md.b, 8N1 framing
+      // and roughly 70 paced command characters per 1 KiB chunk.
+      const n = p.commands.reduce((sum, cmd) => sum + (readSpec('serial', cmd)?.size ?? 0), 0);
+      const seconds = 2 * n * ((5 * 10) / Number(input('baudSel').value) + ((p.paceMs ?? 4) * 70) / 1024000);
+      card.append(
+        el('p', 'Two serial reads take about ' + Math.max(1, Math.ceil(seconds / 60)) + ' min. Retries take longer.'),
+      );
+    }
+    if (p.impact === 'write')
+      card.append(
+        el(
+          'p',
+          (p.commands[0]?.startsWith('flash-blob ')
+            ? 'This loads the file into RAM and verifies the write by reading it back. '
+            : 'Raw MMC block numbers are hexadecimal. ') + 'This can prevent the panel from starting.',
+          'warn',
+        ),
+      );
+  }
+  if (armed) {
+    const cancel = el('button', 'Cancel');
+    cancel.onclick = cancelArm;
+    card.append(
+      el(
+        'p',
+        'Armed until ' +
+          new Date(armed.until).toLocaleTimeString() +
+          '. This read runs once when an authorized device connects.',
+        'warn',
+      ),
+      cancel,
+    );
+    if (connectedMap()[p.transport] && !opening && !running && !arming)
+      queueMicrotask(() => execute(p, false, false, true));
+    return;
+  }
   const action = p.kind === 'action';
   const note = el('input');
   note.type = 'text';
@@ -1039,12 +1494,20 @@ function renderQueue() {
   const photo = el('img');
   const yes = el(
     'button',
-    action ? 'Done' : p.impact === 'write' ? 'Approve write' : 'Approve & send',
+    action ? 'Done' : p.impact === 'write' ? 'Approve write' : p.localSave ? 'Approve & save' : 'Approve & send',
     'primary' + (p.impact === 'write' ? ' danger' : ''),
   );
   const no = el('button', action ? 'Didn’t work' : 'Decline');
   const ready = !action && connectedMap()[p.transport];
-  const blocked = running || opening || !relayReady;
+  if (embedded && p.localSave && !('showSaveFilePicker' in window))
+    card.append(
+      el(
+        'p',
+        'Only downloads up to 64 MiB are available here. For larger backups use desktop Chrome or Edge with file saving enabled.',
+        'warn',
+      ),
+    );
+  const blocked = running || opening || arming || !relayReady;
   no.disabled = yes.disabled = blocked;
   const ack = el('input');
   let attachment: Prepared | undefined;
@@ -1133,6 +1596,15 @@ function renderQueue() {
     );
     card.append(info);
     yes.textContent = 'Connect ' + target;
+    if (embedded && canArm(p)) {
+      const wait = el('button', 'Run when it connects');
+      wait.disabled = blocked;
+      wait.onclick = () => arm(p);
+      card.append(
+        el('small', 'Approve this read once for the next 15 minutes. Connect only the intended device.'),
+        wait,
+      );
+    }
   } else if (p.impact === 'write') {
     if (!p.backups?.length) {
       yes.disabled = true;
@@ -1140,13 +1612,28 @@ function renderQueue() {
     } else {
       ack.type = 'checkbox';
       const label = el('label', '', 'row');
+      const copies = p.backups.map(b => (b.id ? evidence.get(b.id) : undefined));
+      if (embedded && copies.some(copy => !copy)) {
+        card.append(el('p', 'Make a new backup on this connection before writing.', 'warn'));
+      }
       label.append(
         ack,
-        'I have a separate copy of the backup, recognize this device and agree to write to the listed target.',
+        embedded
+          ? 'I still have the listed backup files on this computer and agree to write to this panel.'
+          : 'I have a separate copy of the backup, recognize this device and agree to write to the listed target.',
       );
+      if (embedded)
+        copies.forEach((copy, i) => {
+          if (!copy) return;
+          const row = el('div', '', 'handoff');
+          const save = el('button', 'Save again');
+          save.onclick = () => saveAgain(p.backups![i]!.id!);
+          row.append(el('strong', copy.name), el('small', 'SHA-256 ' + copy.sha), save);
+          card.append(row);
+        });
       yes.disabled = true;
       ack.onchange = () => {
-        yes.disabled = blocked || !ack.checked;
+        yes.disabled = blocked || !ack.checked || (embedded && copies.some(copy => !copy));
       };
       card.append(label);
     }
@@ -1215,7 +1702,10 @@ function updateUi() {
   if (embedded) input('manualCmd').parentElement!.hidden = bridge?.diagnosticsOnly !== false;
   const key = JSON.stringify([
     current?.id,
-    queue[0]?.id,
+    queue[0] && armKey(queue[0]),
+    armed?.until,
+    arming,
+    board(),
     queue.length,
     wanted && c[wanted],
     busy,
@@ -1244,6 +1734,7 @@ function ownerPage() {
   btn('btnKillAll').onclick = async () => {
     feed.stop();
     pause();
+    cancelArm();
     chosen.clear();
     opening = true;
     updateUi();
@@ -1365,9 +1856,12 @@ export function attachGather(link: GatherTransport) {
     ownerPage();
     watchDevices();
     setInterval(() => {
-      if (bridge && chosen.size) void scan();
+      if (bridge && (chosen.size || armed)) void scan();
     }, 4000);
-    setInterval(grantLabel, 1000);
+    setInterval(() => {
+      grantLabel();
+      if (armed && armed.until <= Date.now()) cancelArm();
+    }, 1000);
   }
   relayReady = true;
   online(true);
@@ -1379,6 +1873,8 @@ export function attachGather(link: GatherTransport) {
       if (bridge !== link) return;
       const allowed = link.diagnosticsOnly === false || hostedDiagnostic(proposal);
       queue = proposal?.status === 'pending' && allowed ? [proposal] : [];
+      if (armed && (!queue[0] || armKey(queue[0]) !== armed.key || !queue[0].armedUntil)) cancelArm();
+      if (queue[0]?.transport === 'serial') observeSerial('');
       if (proposal && !allowed) notice('Only supported diagnostic reads are available here.');
       updateUi();
     },
@@ -1386,6 +1882,10 @@ export function attachGather(link: GatherTransport) {
       if (bridge !== link) return;
       feed.stop();
       pause();
+      cancelArm();
+      $('localCopies')?.remove();
+      downloads.clear();
+      trouble = undefined;
       bridge = undefined;
       // Let a verified write complete its local read-back even if the relay vanishes.
       if (current?.impact === 'write') {
