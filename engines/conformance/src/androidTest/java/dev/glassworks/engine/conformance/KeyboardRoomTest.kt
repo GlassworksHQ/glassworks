@@ -80,6 +80,8 @@ abstract class KeyboardRoomTest : EngineHarness() {
             assertEquals("the page's view keeps its size", window, page.view.height)
             shell("input keyevent 4")
             await("time $time: as it was, ${ha.pages.takeLast(3)}") { said()!!.height == before.height }
+            // The page has its room back as the keyboard begins to slide away: a tap now would be the keyboard's.
+            SystemClock.sleep(1_500)
         }
     }
 }
