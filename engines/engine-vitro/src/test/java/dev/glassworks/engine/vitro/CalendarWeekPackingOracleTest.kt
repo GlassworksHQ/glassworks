@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.CalendarWeekPacking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,7 +36,7 @@ class CalendarWeekPackingOracleTest {
                 val o = segArr.getJSONObject(idx)
                 CalendarWeekPacking.Seg(idx, o.getInt("start"), o.getInt("end"), o.getBoolean("isStart"), o.getBoolean("isEnd"))
             }
-            val got = CalendarWeekPacking.pack(cols, segs, segHeight, maxHeight, moreLinkHeight)
+            val got = CalendarWeekPacking.pack(cols, segs, CalendarWeekPacking.Heights(segHeight), maxHeight, moreLinkHeight)
             val exp = c.getJSONObject("expected")
             val expVis = exp.getJSONArray("visible").let { arr ->
                 (0 until arr.length()).map { k ->
@@ -63,5 +64,33 @@ class CalendarWeekPackingOracleTest {
             }
         }
         assertTrue("oracle includes a multi-day bar split across two vertical levels", sawTwoLevelSplit)
+    }
+
+    /** HA's narrow month: bars, then dots, in strict order, each as tall as its CSS has it (#3866). */
+    @Test
+    fun matchesFullCalendarOnEveryNarrowWeek() {
+        val raw = javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/calendar/fullcalendar-pack-oracle.json")!!
+            .use { it.readBytes().toString(Charsets.UTF_8) }
+        val cases = JSONObject(raw).getJSONArray("narrow")
+        assertTrue("at least 300 weeks checked", cases.length() >= 300)
+        for (i in 0 until cases.length()) {
+            val c = cases.getJSONObject(i)
+            val name = c.getString("name")
+            val segArr = c.getJSONArray("segs")
+            val segs = (0 until segArr.length()).map { k ->
+                segArr.getJSONArray(k).let { CalendarWeekPacking.Seg(k, it.getInt(0), it.getInt(1), it.getBoolean(2), it.getBoolean(3), it.getBoolean(4)) }
+            }
+            val heights = CalendarWeekPacking.Heights(c.getDouble("bar"), dot = 3.0, lastDot = 9.0)
+            val got = CalendarWeekPacking.pack(7, segs, heights, c.getDouble("room"), c.getDouble("link"), eventOrderStrict = true)
+            fun px(v: Double) = Math.round(v * 1000) / 1000.0
+            val exp = c.getJSONObject("expected")
+            fun list(key: String) = exp.getJSONArray(key).let { a -> (0 until a.length()).map { a.get(it) } }
+            val visible = list("visible").map { v ->
+                (v as JSONArray).let { listOf(it.getInt(0), it.getInt(1), it.getInt(2), it.getBoolean(3), it.getBoolean(4), it.getDouble(5)) }
+            }
+            assertEquals("$name: visible slices", visible, got.visible.map { listOf(it.sourceSeg.orderIndex, it.start, it.end, it.isStart, it.isEnd, px(it.top)) })
+            assertEquals("$name: hiddenCounts", list("hiddenCounts").map { (it as Number).toInt() }, got.hiddenCounts.toList())
+            assertEquals("$name: contentHeights", list("contentHeights").map { (it as Number).toDouble() }, got.contentHeights.map(::px))
+        }
     }
 }

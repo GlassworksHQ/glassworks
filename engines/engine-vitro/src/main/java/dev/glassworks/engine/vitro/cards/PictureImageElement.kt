@@ -49,7 +49,7 @@ internal class PictureImageElement(
     private val entity: String? = raw.text("entity")
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
-    private val stream: Boolean = cameraImage != null && raw.text("camera_view") == "live"
+    private val stream: Boolean = !ctx.scope.lookOnly && cameraImage != null && raw.text("camera_view") == "live"
     private val staticImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("image"))
     private val darkModeImage: String? = MediaSourceResolver.extractImageUrl(raw.opt("dark_mode_image"))
     private val stateImage: JSONObject? = raw.optJSONObject("state_image")

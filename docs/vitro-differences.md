@@ -40,6 +40,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A script's `button` feature that needs a field its `data` doesn't fill | More Info opens with `data` filled in (read in the source, not tried) | More Info opens without it | Vitro hands that dialog over to Home Assistant's page, which it can't give the data | #3641, `TileActionFeaturesTest` |
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
+| The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
 
 ## Custom cards
 
@@ -49,3 +50,4 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Send" in mini-media-player with an empty text | It sends an empty message (read in the source, not tried) | Nothing is sent | A speaker has nothing to say then | `MmpAddsTest` |
 | swipe-card with `loop`, swiped back from the first card | The number says "3 / 3", but the card is empty until the next touch (filmed on its page, swipe-card 5.0.0) | The last card shows | The empty card is a fault of the original: it shows a copy that was never filled in | #3898, `SwipeCardTest` |
 | A `card_mod` style written for Mushroom 4 (`mushroom-shape-icon` or `.primary` on a template card) | Works with Mushroom 4. With Mushroom 5 it does nothing: those parts are gone (tried on its page, Mushroom 5.3.0) | Does nothing, whichever version Home Assistant has | Vitro draws Mushroom's cards as version 5 does. The checker says "has no effect in Mushroom 5" | #4011, `NativeOptionsTest` |
+| The number over the slider in slider-entity-row | It shows at the first touch (read in the source, not tried) | It shows once the finger slides 4 px along it | Until then the finger may be about to scroll the page | #3881, `ThumbLabelTest` |

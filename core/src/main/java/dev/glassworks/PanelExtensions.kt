@@ -60,6 +60,12 @@ interface PanelExtensions {
 
         /** The screensaver covers the whole page, or is about to go ([dev.glassworks.engine.Page.setCovered]). */
         fun setCovered(covered: Boolean) {}
+
+        /** A dashboard view's cards, to place over the screensaver ([dev.glassworks.engine.Page.openBlock]). */
+        fun openBlock(
+            block: dev.glassworks.engine.ViewBlock,
+            done: (view: android.view.View?, problem: dev.glassworks.engine.ViewProblem?) -> Unit,
+        ): AutoCloseable? = null
     }
 
     interface Layer {

@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks
 
 import android.content.Context
@@ -507,6 +511,29 @@ class KioskPrefs(
     var screensaverSec: Int
         get() = sp.getInt(SCREENSAVER_SEC, 60)
         set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
+
+    /** The dashboard whose view shows over the screensaver ([dev.glassworks.screen.SaverView]): its `url_path`, or empty for none. */
+    var saverDashboard: String
+        get() = sp.getString("screensaver_dashboard", "").orEmpty()
+        set(v) = sp.edit().putString("screensaver_dashboard", v).apply()
+
+    /** That dashboard's view: its path or number, or empty for the first. */
+    var saverView: String
+        get() = sp.getString("screensaver_view", "").orEmpty()
+        set(v) = sp.edit().putString("screensaver_view", v).apply()
+
+    var saverViewAt: dev.glassworks.screen.SaverView.At
+        get() = dev.glassworks.screen.SaverView.At.of(sp.getString("screensaver_view_at", null))
+        set(v) = sp.edit().putString("screensaver_view_at", v.id).apply()
+
+    var saverViewWidth: dev.glassworks.screen.SaverView.Width
+        get() = dev.glassworks.screen.SaverView.Width.of(sp.getString("screensaver_view_width", null))
+        set(v) = sp.edit().putString("screensaver_view_width", v.id).apply()
+
+    /** No card backgrounds over the photo. */
+    var saverViewClear: Boolean
+        get() = sp.getBoolean("screensaver_view_clear", true)
+        set(v) = sp.edit().putBoolean("screensaver_view_clear", v).apply()
 
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)

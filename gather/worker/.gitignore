@@ -1,0 +1,6 @@
+/src/local-catalog.mjs
+/public/checks/
+/.dev.vars*
+/.env*
+/public/bench/
+/public/frames/

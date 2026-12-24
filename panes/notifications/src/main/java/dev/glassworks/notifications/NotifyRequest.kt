@@ -27,7 +27,7 @@ import org.json.JSONObject
  * | `timeout` | Seconds until it closes by itself |
  * | `url` | A dashboard view on the panel's own Home Assistant, opened full screen |
  * | `sticky` | Tapping an action leaves it open |
- * | `size` | `full` (the default) or `half`: how much of the screen the views take (#230; half is drawn full for now) |
+ * | `size` | `full` (the default), `half` or `card`: how much of the screen the views take (#230) |
  * | `live_update` | `true` with a `tag`: a live activity, a badge that the same tag updates in place (the keys below are its own). Ignored on a `critical` one |
  * | `progress`, `progress_max` | Numbers (or numeric strings, from a template), both or neither: the badge's ring and the bar |
  * | `chronometer`, `when`, `when_relative` | A clock: `when` is Unix seconds, or seconds from now with `when_relative`. In the future it counts down and stops at 0:00, in the past it counts up |
@@ -197,7 +197,7 @@ object NotifyRequest {
         // Android's JSONObject reads a JSON null as "null" (the test classpath's org.json doesn't), so a null is absent
         if (!d.has("size") || d.isNull("size")) return ViewSize.FULL
         val raw = d.optString("size", "").trim().takeIf { it.isNotEmpty() } ?: return ViewSize.FULL
-        return ViewSize.parse(raw) ?: throw IllegalArgumentException("unknown size '$raw'; use full or half")
+        return ViewSize.parse(raw) ?: throw IllegalArgumentException("unknown size '$raw'; use full, half or card")
     }
 
     private fun timeout(d: JSONObject): Int? {

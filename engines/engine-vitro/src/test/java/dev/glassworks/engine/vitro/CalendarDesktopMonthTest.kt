@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.CalendarWeekPacking
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -220,7 +221,7 @@ class CalendarDesktopMonthTest {
         // A over days 0-1, B over 1-2 (under A), C on day 2 alone: strict, it goes under B; not strict, level 0.
         fun levels(strict: Boolean): List<Int> {
             val taken = List(3) { HashSet<Int>() }
-            return listOf(0 to 1, 1 to 2, 2 to 2).map { (f, t) -> CalendarCardView.placeLevel(taken, f, t, strict) }
+            return listOf(0 to 1, 1 to 2, 2 to 2).map { (f, t) -> CalendarWeekPacking.placeLevel(taken, f, t, strict) }
         }
         assertEquals(listOf(0, 1, 2), levels(strict = true))
         assertEquals(listOf(0, 1, 0), levels(strict = false))

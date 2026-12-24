@@ -50,7 +50,7 @@ Pass extra options inside `data` as a JSON string:
 | `url` | A dashboard view path on your Home Assistant instance (such as `/dashboard-door/0`). Opens immediately—or queues behind an already open view. See [Open a view](#open-a-view). On a live activity, it opens only when someone taps the expanded card. |
 | `sticky` | Set to `true` to keep the notification open after a button is tapped. |
 | `live_update` | Set to `true`, along with a `tag`, to show a [live activity](#live-activities) instead of a card. |
-| `size` | `full` (default) or `half`. Displays the `url` view (and any button `uri` views) either full screen or as a half-screen overlay. |
+| `size` | `full` (default), `half` or `card`. Displays the `url` view (and any button `uri` views) full screen, as a half-screen overlay, or [inside the notification card](#show-dashboard-cards-in-a-notification). |
 
 A YAML folded block string (`>`) makes JSON options easy to read:
 
@@ -104,9 +104,6 @@ data:
 ## Live activities
 
 Some things are worth keeping an eye on for a while: a wash cycle, a delivery on its way, a car that is charging. Send those as a live activity, and the panel keeps them as a small badge at the top of the screen that updates in place, over your dashboard and over the screensaver. The keys are the same ones the Companion app uses for [its live activities](https://companion.home-assistant.io/docs/notifications/live-activities), so an automation you wrote for your phone carries over.
-
-> [!NOTE]
-> Live activities are new. They have been tested in the app's own test suite, but not yet on a wall panel.
 
 Start one when the washing machine starts. The countdown runs on the panel, so there is no need to send an update every minute:
 
@@ -184,6 +181,30 @@ data:
 - **Critical notifications:** A `critical` notification always shows the full-screen alert screen first. If it includes a `url`, the alert provides an **Open the view** button that launches the view full screen when tapped.
 - **Non-touch displays (such as the lululemon Studio Mirror):** Because nobody can tap to dismiss an alert on a mirror, views without a `timeout` close automatically after 2 minutes, as do `high` or `critical` notifications that have neither a `timeout` nor a `tag`. Give an alert a `tag` if you want it to stay up until Home Assistant clears it. Cards and alerts there show no buttons and no close, since nobody could press them, and there is no *Show all* pill: a `normal` or `low` card disappears once it has been on screen for its usual 15 or 10 seconds.
 - **Do not disturb:** While Do not disturb is active, incoming views are held in the notification list instead of interrupting the screen, and can still be opened from there manually.
+
+### Show dashboard cards in a notification
+
+With `"size": "card"`, the view goes inside the notification itself. The rest of your dashboard stays on screen and keeps working, and the cards in the notification are live: turn the thermostat, start the vacuum, or watch the gate camera without leaving the page you're on.
+
+1. In Home Assistant, add a view for it with just the cards you want, such as one thermostat. A dashboard you keep for these, like `/panel-cards`, works well. You can hide it from the sidebar.
+2. Send its address:
+
+```yaml
+action: esphome.aqara_s1_plus_a1b2c3_notify
+data:
+  title: It's cold downstairs
+  message: The living room is at 16 °C.
+  data: '{"tag": "heating", "url": "/panel-cards/heating", "size": "card", "timeout": 300}'
+```
+
+- **It's a notification like any other:** it has a title, a message, buttons and a priority, joins the stack at the top right, and waits in the list during Do not disturb. A `normal` one moves to the list after 15 seconds, unless someone touches its cards. Then it stays until they close it or its `timeout` runs out.
+- **The cards are see-through:** they have no backgrounds or borders of their own, so they sit right on the notification, with text that suits its light or dark theme.
+- **Tall views scroll** inside the notification, and its buttons stay in place. The cards are 360 dp wide, about as wide as on a phone.
+- **More Info and pop-ups** opened from the cards come up as usual. The notification steps aside until you close them. A few things open in Home Assistant's own page instead, such as More Info for a person. Then the notification moves to the list, and you can open it again from there.
+- **Updates with the same `tag`** change the text around the cards. The cards themselves stay put, even while someone is using them.
+- **A `critical` one** still takes the whole screen as an alert. Its view opens full screen from the alert's button.
+- **Needs [Vitro](vitro.md)**, and a view where Vitro draws every card itself. When it can't show the view that way, or the panel uses the browser engine, the view opens as `half` instead, so the notification is never lost. That includes views with a card that needs a browser, and cards that pick their own entities, such as `auto-entities`.
+- **Live activities:** with `"size": "card"`, tapping an expanded [live activity](#live-activities) that has a `url` opens the view in a notification.
 
 ## When someone presses a button
 
@@ -266,4 +287,4 @@ If you turn the Notifications pane off, the `esphome.<panel>_notify` action stay
 - **Camera snapshots require dashboard sign-in:** Fetching images from Home Assistant requires the panel to be signed in to that same Home Assistant instance (via QR sign-in). Without it, the card shows *"No picture"* with the reason.
 - **Local Home Assistant images only:** External image URLs are blocked for security; serve images through Home Assistant (`/api/camera_proxy/…`, `/local/…`, or `/media/…`).
 - **Built-in sounds only:** Custom Home Assistant `media_id` notification sounds are not supported yet—use `chime`, `doorbell`, `alert`, or `none`.
-- **Live video on cards:** Cards display still snapshots. For live video, open a dashboard view using `url`.
+- **Live video on cards:** The `image` on a card is a still snapshot. For live video, open a dashboard view using `url`, or [put its camera card in the notification](#show-dashboard-cards-in-a-notification).

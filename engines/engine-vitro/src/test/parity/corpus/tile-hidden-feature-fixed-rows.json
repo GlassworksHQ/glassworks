@@ -1,0 +1,51 @@
+{
+ "title": "Tile in 4 fixed grid rows: features the light doesn't have keep their gaps at the bottom",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.desk",
+  "features": [
+   {
+    "type": "light-brightness"
+   },
+   {
+    "type": "light-color-temp"
+   },
+   {
+    "type": "toggle"
+   },
+   {
+    "type": "light-color-temp"
+   }
+  ],
+  "grid_options": {
+   "columns": 12,
+   "rows": 4
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk"
+   }
+  ]
+ }
+}

@@ -17,6 +17,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import android.view.animation.PathInterpolator
 import dev.glassworks.engine.vitro.data.LightColor
 import kotlin.math.roundToInt
 
@@ -33,6 +34,12 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     private val thumbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = Color.WHITE
+        strokeWidth = 2f
+    }
+    private val thumbShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val stops = FloatArray(33) { it / 32f }
+        val colors = IntArray(33) { Color.argb((255 * shadowAt(stops[it] * SHADOW_REACH)).roundToInt(), 0, 0, 0) }
+        shader = RadialGradient(0f, 1f, SHADOW_REACH, colors, stops, Shader.TileMode.CLAMP)
     }
     private var hue = 0f
     private var sat = 0f
@@ -50,9 +57,33 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     private val pan = PanStart(this)
     private val live = LivePick(this) { if (dragging && isEnabled) onPreview?.invoke(color) }
 
+    /** The marker's size, and how far over its place it is, 400-unit px: a pressed one is big, over the finger. */
+    private var markerScale = 1f
+    private var markerUp = 0f
+    private var shrinking: android.animation.ValueAnimator? = null
+
+    /** `_pressed`, from the first of a drag: at once, as only a marker that's let go has a `transition`. */
+    private fun press(mouse: Boolean) {
+        shrinking?.cancel()
+        markerScale = if (mouse) 1.5f else 2.5f
+        markerUp = if (mouse) 0f else 400 / 16f
+    }
+
+    private fun letGo() {
+        val (scale, up) = markerScale to markerUp
+        if (scale == 1f) return
+        shrinking?.cancel()
+        shrinking = HaMotion.run(this, 100L) { t ->
+            markerScale = HaMotion.lerp(scale, 1f, t)
+            markerUp = HaMotion.lerp(up, 0f, t)
+            invalidate()
+        }?.apply { interpolator = PathInterpolator(0.42f, 0f, 0.58f, 1f) }
+    }
+
     private fun endDrag() {
         live.end()
         dragging = false
+        letGo()
         parent?.requestDisallowInterceptTouchEvent(false)
     }
 
@@ -64,6 +95,7 @@ internal class RgbColorWheelView(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         cancelDrag()
+        shrinking?.end()
         spectrum.shader = null
         super.onDetachedFromWindow()
     }
@@ -126,16 +158,19 @@ internal class RgbColorWheelView(context: Context) : View(context) {
         canvas.drawCircle(cx, cy, r, spectrum)
         if (!marked) return
         val (dx, dy) = offsetOf(hue, sat, r)
-        // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box.
-        val scale = 2f * r / 400f
-        val tr = 16f * scale
+        drawMarker(canvas, cx + dx, cy + dy, 2f * r / 400f)
+    }
+
+    private fun drawMarker(canvas: Canvas, x: Float, y: Float, scale: Float) {
+        // ha-hs-color-picker.ts draws r=16 with a 2-unit white stroke on a 400-unit view box, and its shadows with it.
         thumbFill.color = tint.at(hue.toDouble(), sat.toDouble(), marker = true)
-        if (dev.glassworks.platform.Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
-            thumbFill.setShadowLayer(4f * scale, 0f, scale, 0x66000000)
-        }
-        thumbRing.strokeWidth = 2f * scale
-        canvas.drawCircle(cx + dx, cy + dy, tr, thumbFill)
-        canvas.drawCircle(cx + dx, cy + dy, tr, thumbRing)
+        val saved = canvas.save()
+        canvas.translate(x, y - markerUp * scale)
+        canvas.scale(scale * markerScale, scale * markerScale)
+        canvas.drawCircle(0f, 1f, SHADOW_REACH, thumbShadow)
+        canvas.drawCircle(0f, 0f, 16f, thumbFill)
+        canvas.drawCircle(0f, 0f, 16f, thumbRing)
+        canvas.restoreToCount(saved)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -151,7 +186,10 @@ internal class RgbColorWheelView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_MOVE -> if (dragging) {
                 track(event.x, event.y)
-                if (pan.drags(event.x, event.y)) live.changed()
+                if (pan.drags(event.x, event.y)) {
+                    press(mouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE)
+                    live.changed()
+                }
             }
             MotionEvent.ACTION_UP -> if (dragging) {
                 track(event.x, event.y)
@@ -175,6 +213,28 @@ internal class RgbColorWheelView(context: Context) : View(context) {
     }
 
     companion object {
+        /** Where the marker's shadow has gone: three deviations of the wider one past the ring. */
+        private const val SHADOW_REACH = 17f + 3 * 3f
+
+        /** How far over the wheel a dragged marker goes at its top edge, shadow and all, of the wheel's height: 25 up, and 2.5 times its reach. */
+        const val MARKER_OVER = (400 / 16f + 2.5f * (SHADOW_REACH - 1f)) / 400f
+
+        /**
+         * How dark `#marker-shadow` is [distance] from its middle, 400-unit px: the ringed circle's two `feDropShadow`s, one
+         * over the other, each blurred by its `stdDeviation`. An Android shadow layer has one blur, and none before API 28.
+         */
+        internal fun shadowAt(distance: Float): Float = 1 - (1 - 0.3f * blurred(distance, 2f)) * (1 - 0.15f * blurred(distance, 3f))
+
+        /** A circle of 17 blurred by [deviation]: a straight edge's blur, moved in a little by the edge's bend. */
+        private fun blurred(distance: Float, deviation: Float): Float {
+            val t = (17f - distance - deviation * deviation / (2 * 17f)) / deviation
+            // The normal distribution (Abramowitz and Stegun 26.2.17).
+            val k = 1 / (1 + 0.2316419f * kotlin.math.abs(t))
+            val tail = 0.3989423f * kotlin.math.exp(-t * t / 2) *
+                k * (0.3193815f + k * (-0.3565638f + k * (1.7814779f + k * (-1.8212560f + k * 1.3302744f))))
+            return if (t >= 0) 1 - tail else tail
+        }
+
         /** HA draws the wheel by increasing angle in canvas coordinates. */
         val WHEEL_COLORS = intArrayOf(
             Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED,

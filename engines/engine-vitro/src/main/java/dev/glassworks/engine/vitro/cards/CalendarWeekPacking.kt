@@ -13,7 +13,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Pixel-limited week-row event packing with multi-day event slicing for HA's wide (>= 870 px) month calendar (#3475).
+ * Pixel-limited week-row event packing with multi-day event slicing for HA's month calendar, wide (>= 870 px, #3475) and
+ * narrow (#3866), whose events within a day are dots less tall than its bars.
  *
  * Ported from FullCalendar 7.1.5's day-grid auto-height placement (`buildPixelLimitedLayout` / `xe`, MIT licence,
  * `fullcalendar` 7.1.5 as bundled in Home Assistant frontend 20261125.5, recorded in `THIRD-PARTY-NOTICES.md`).
@@ -22,9 +23,9 @@ import kotlin.math.roundToInt
  */
 internal object CalendarWeekPacking {
     private const val EPS = 1e-6
-    private const val DEFAULT_SEG_HEIGHT = 20.0
     private const val INITIAL_LEVEL_CAPACITY = 8 // ceil(150 / 20)
     private const val MAX_SLICES_PER_EVENT = 3
+    private const val MAX_PASSES = 12
     private const val SLICE_PENALTY = 0.15
 
     /** One event segment overlapping a week row, in FullCalendar's sorted event order (`orderIndex`). */
@@ -34,9 +35,14 @@ internal object CalendarWeekPacking {
         val end: Int, // exclusive day column (1..cols)
         val isStart: Boolean,
         val isEnd: Boolean,
+        /** A dot of HA's narrow month ([Heights.dot]). */
+        val isDot: Boolean = false,
     )
 
-    /** A visible slice of [sourceSeg] placed at vertical [level] (`0`-based). */
+    /** How tall the events are for the packer, CSS px: a bar with its margin, a dot, and the last dot of a day. */
+    data class Heights(val bar: Double, val dot: Double = bar, val lastDot: Double = dot)
+
+    /** A visible slice of [sourceSeg] placed [top] CSS px under its day's top: at vertical [level] (`0`-based) in bars. */
     data class PlacedSlice(
         val sourceSeg: Seg,
         val start: Int,
@@ -44,38 +50,43 @@ internal object CalendarWeekPacking {
         val isStart: Boolean,
         val isEnd: Boolean,
         val level: Int,
+        val top: Double,
     )
 
     data class Result(
         val visible: List<PlacedSlice>,
         val hiddenCounts: IntArray,
         val shownLevels: IntArray,
+        /** How far down each day's visible events go, CSS px: its "+N more" link starts there. */
+        val contentHeights: DoubleArray,
     )
 
-    /** One desktop week item (a bar or single-day timed event) with its week order, columns and end flags. */
-    data class Item<T>(val ref: T, val order: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean)
+    /** One week item (a bar or an event within a day) with its week order, columns and end flags. */
+    data class Item<T>(val ref: T, val order: Int, val from: Int, val to: Int, val isStart: Boolean, val isEnd: Boolean, val isDot: Boolean = false)
 
     /**
-     * Packs one desktop month week's bars and timed events, invoking [onVisible] for each visible slice and
-     * [onDay] for each day's `(col, shownLevels, hiddenCount)`.
+     * Packs one month week's bars and events within a day, invoking [onVisible] for each visible slice (its run and its
+     * top, CSS px) and [onDay] for each day's `(col, shownLevels, hiddenCount, contentHeight)`. [strict]: HA's narrow
+     * month, where an event never goes over one before it.
      */
     fun <T> packWeek(
         cols: Int,
         items: List<Item<T>>,
-        segHeight: Float,
+        heights: Heights,
         room: Float,
         moreLinkHeight: Float,
-        onVisible: (ref: T, run: IntArray) -> Unit,
-        onDay: (col: Int, shownLevels: Int, hiddenCount: Int) -> Unit,
+        strict: Boolean,
+        onVisible: (ref: T, run: IntArray, top: Float) -> Unit,
+        onDay: (col: Int, shownLevels: Int, hiddenCount: Int, contentHeight: Float) -> Unit,
     ) {
         val sorted = items.sortedBy { it.order }
-        val segs = sorted.mapIndexed { idx, it -> Seg(idx, it.from, it.to + 1, it.isStart, it.isEnd) }
-        val res = pack(cols, segs, segHeight.toDouble(), room.toDouble(), moreLinkHeight.toDouble())
+        val segs = sorted.mapIndexed { idx, it -> Seg(idx, it.from, it.to + 1, it.isStart, it.isEnd, it.isDot) }
+        val res = pack(cols, segs, heights, room.toDouble(), moreLinkHeight.toDouble(), strict)
         for (s in res.visible) {
             val ref = sorted[s.sourceSeg.orderIndex].ref
-            onVisible(ref, intArrayOf(s.start, s.end - 1, if (s.isStart) 1 else 0, if (s.isEnd) 1 else 0, s.level))
+            onVisible(ref, intArrayOf(s.start, s.end - 1, if (s.isStart) 1 else 0, if (s.isEnd) 1 else 0, s.level), s.top.toFloat())
         }
-        for (c in 0 until cols) onDay(c, res.shownLevels[c], res.hiddenCounts[c])
+        for (c in 0 until cols) onDay(c, res.shownLevels[c], res.hiddenCounts[c], res.contentHeights[c].toFloat())
     }
 
     /** Slices a single-level bar across days `[from]..[to]` wherever [level] < `shownLevels[rowBase + c]`. */
@@ -211,19 +222,59 @@ internal object CalendarWeekPacking {
     )
 
     /**
-     * Packs [segs] into a [cols]-column week row of pixel height [maxHeight] (CSS px), where each event takes
-     * [segHeight] CSS px and a "+N more" link takes [moreLinkHeight] CSS px.
+     * Packs [segs] into a [cols]-column week row of pixel height [maxHeight] (CSS px), where each event takes its
+     * [heights] and a "+N more" link takes [moreLinkHeight] CSS px.
+     *
+     * FullCalendar measures what it put on the page, hidden or not, and packs again until nothing changes. Which dot is
+     * its day's last, and so the taller one, is known only then, and so is how many levels it looks at ([capacity]).
      */
     fun pack(
         cols: Int,
         segs: List<Seg>,
-        segHeight: Double,
+        heights: Heights,
         maxHeight: Double,
         moreLinkHeight: Double,
         eventOrderStrict: Boolean = false,
         eventSlicing: Boolean = true,
     ): Result {
-        val levelCapacity = max(INITIAL_LEVEL_CAPACITY, max(1, ceil(maxHeight / segHeight).toInt()))
+        var capacity = INITIAL_LEVEL_CAPACITY
+        var onPage: Collection<Slice> = initialLevels(segs, eventOrderStrict, capacity).first.flatten().map(::toSlice)
+        var last = lastDots(onPage)
+        for (pass in 1..MAX_PASSES) {
+            val smallest = onPage.minOfOrNull { heightOf(it, heights, last) } ?: heights.bar
+            val looksAt = max(capacity, ceil(maxHeight / smallest).toInt())
+            val measured = last
+            val (result, drawn) = packOnce(cols, segs, heights.bar, { heightOf(it, heights, measured) }, maxHeight, moreLinkHeight, eventOrderStrict, eventSlicing, looksAt)
+            onPage = drawn
+            last = lastDots(drawn)
+            if (pass == MAX_PASSES || last == measured && looksAt == capacity) return result
+            capacity = looksAt
+        }
+        error("unreachable")
+    }
+
+    /** Each day's last dot of those on the page. */
+    private fun lastDots(onPage: Collection<Slice>): Map<Int, Int> =
+        onPage.filter { it.sourceSeg.isDot }.groupBy { it.start }.mapValues { (_, dots) -> dots.maxOf { it.sourceSeg.orderIndex } }
+
+    private fun heightOf(slice: Slice, heights: Heights, last: Map<Int, Int>): Double = when {
+        !slice.sourceSeg.isDot -> heights.bar
+        last[slice.start] == slice.sourceSeg.orderIndex -> heights.lastDot
+        else -> heights.dot
+    }
+
+    /** One of FullCalendar's passes, and the slices it puts on the page for it, hidden ones too. */
+    private fun packOnce(
+        cols: Int,
+        segs: List<Seg>,
+        barHeight: Double,
+        segHeight: (Slice) -> Double,
+        maxHeight: Double,
+        moreLinkHeight: Double,
+        eventOrderStrict: Boolean,
+        eventSlicing: Boolean,
+        levelCapacity: Int,
+    ): Pair<Result, Collection<Slice>> {
         val (segLevels, excludedSegs) = initialLevels(segs, eventOrderStrict, levelCapacity)
         val initialSlices = segLevels.mapTo(ArrayList(segLevels.size)) { lvl -> lvl.mapTo(ArrayList(lvl.size), ::toSlice) }
         val excludedSlices = excludedSegs.mapTo(ArrayList(excludedSegs.size), ::toSlice)
@@ -237,7 +288,7 @@ internal object CalendarWeekPacking {
         val limitBeforeLink = max(0.0, maxHeight - moreLinkHeight)
         fun fitsBeforeLink(slice: Slice): Boolean {
             val top = first.coords[slice.key] ?: return false
-            return top + segHeight <= limitBeforeLink + EPS
+            return top + segHeight(slice) <= limitBeforeLink + EPS
         }
 
         val moreLinkLevelFn: ((Span, List<List<Slice>>) -> Int)? = if (!eventSlicing) null else { span, levels ->
@@ -265,9 +316,8 @@ internal object CalendarWeekPacking {
         for (lvl in repackedLevels) {
             for (s in lvl) {
                 val top = second.coords[s.key] ?: continue
-                val level = (top / segHeight).roundToInt()
-                visible += PlacedSlice(s.sourceSeg, s.start, s.end, s.isStart, s.isEnd, level)
-                val bottom = top + segHeight
+                visible += PlacedSlice(s.sourceSeg, s.start, s.end, s.isStart, s.isEnd, (top / barHeight).roundToInt(), top)
+                val bottom = top + segHeight(s)
                 for (c in s.start until s.end) contentHeights[c] = max(contentHeights[c], bottom)
             }
         }
@@ -275,8 +325,9 @@ internal object CalendarWeekPacking {
         for (s in allHidden) {
             for (c in s.start until s.end) hiddenCounts[c]++
         }
-        val shownLevels = IntArray(cols) { c -> (contentHeights[c] / segHeight).roundToInt() }
-        return Result(visible, hiddenCounts, shownLevels)
+        val shownLevels = IntArray(cols) { c -> (contentHeights[c] / barHeight).roundToInt() }
+        val drawn = (segLevels.flatten().map(::toSlice) + repackedLevels.flatten()).distinctBy { it.key }
+        return Result(visible, hiddenCounts, shownLevels, contentHeights) to drawn
     }
 
     private fun overlaps(a: HasSpan, b: HasSpan): Boolean = a.start < b.end && b.start < a.end
@@ -395,7 +446,7 @@ internal object CalendarWeekPacking {
 
     private fun placeVertically(
         levels: List<List<Slice>>,
-        segHeight: Double,
+        segHeight: (Slice) -> Double,
         maxHeight: Double,
     ): Placement {
         val placed = ArrayList<MutableList<Slice>>()
@@ -408,11 +459,11 @@ internal object CalendarWeekPacking {
                 for (o in placed.indices) {
                     for (hit in queryOverlapping(placed[o], slice)) {
                         val top = coords[hit.key] ?: continue
-                        bottom = max(bottom, top + segHeight)
+                        bottom = max(bottom, top + segHeight(hit))
                         targetLvl = o + 1
                     }
                 }
-                if (bottom + segHeight <= maxHeight + EPS) {
+                if (bottom + segHeight(slice) <= maxHeight + EPS) {
                     while (placed.size <= targetLvl) placed.add(ArrayList())
                     insertSorted(placed[targetLvl], slice)
                     coords[slice.key] = bottom
@@ -424,7 +475,7 @@ internal object CalendarWeekPacking {
         return Placement(placed, coords, excluded)
     }
 
-    private fun recomputeCoords(levels: List<List<Slice>>, segHeight: Double, coords: MutableMap<SliceKey, Double>) {
+    private fun recomputeCoords(levels: List<List<Slice>>, segHeight: (Slice) -> Double, coords: MutableMap<SliceKey, Double>) {
         val filtered = levels.map { lvl -> lvl.filter { it.key in coords } }
         val next = placeVertically(filtered, segHeight, Double.POSITIVE_INFINITY).coords
         for ((k, v) in next) coords[k] = v
@@ -434,7 +485,7 @@ internal object CalendarWeekPacking {
         levels: List<List<Slice>>,
         initialHidden: List<Slice>,
         coords: MutableMap<SliceKey, Double>,
-        segHeight: Double,
+        segHeight: (Slice) -> Double,
         maxHeight: Double,
         limitBeforeLink: Double,
     ): List<Slice> {
@@ -452,7 +503,7 @@ internal object CalendarWeekPacking {
                 val hits = if (span != null) queryOverlapping(lvl, span) else lvl
                 for (s in hits) {
                     val top = coords[s.key] ?: continue
-                    if (exceeds(s, top + segHeight)) queue += s
+                    if (exceeds(s, top + segHeight(s))) queue += s
                 }
             }
         }
@@ -461,7 +512,7 @@ internal object CalendarWeekPacking {
         while (head < queue.size) {
             val s = queue[head++]
             val top = coords[s.key] ?: continue
-            if (!exceeds(s, top + segHeight)) continue
+            if (!exceeds(s, top + segHeight(s))) continue
             coords.remove(s.key)
             evicted += s
             val uncovered = mergeHidden(groups, s)
