@@ -11,7 +11,7 @@ A blueprint is simply a YAML template imported into Home Assistant's own config 
 
 | Settings page | Blueprint | What it does |
 |---|---|---|
-| **Screen** | **Panel night mode** | Shortens idle screen timeout and caps auto-brightness at night, then restores your daytime settings in the morning ([details below](#panel-night-mode)). |
+| **Screen** | **Panel night mode** | Shortens idle screen timeout, caps auto-brightness and switches the Photos screensaver to its night mode, then restores your daytime settings in the morning ([details below](#panel-night-mode)). |
 | **Notifications** | **Doorbell on Glassworks panels** | Rings selected panels, displays a camera snapshot, and opens your doorbell view when the doorbell is pressed ([details](notifications.md#the-doorbell)). |
 | **Notifications** | **Ask on the panels** | Displays an interactive question with up to three action buttons across selected panels; each button runs a script you choose ([details](notifications.md#ask-on-the-panels)). |
 | **Camera** | **Lights on at the panel** | Turns on chosen lights when the panel's camera detects motion and turns them off again after a configurable delay. |
@@ -24,19 +24,19 @@ You can inspect the YAML source files directly in each pane's `blueprints/` dire
 Glassworks panels do not run their own internal clock schedules—following our principle that Home Assistant is the brain ([Principles](principles.md)), Home Assistant decides when night begins and ends. (Older versions up to 0.4.3 had a built-in 22:00–07:00 night mode; this blueprint replaces that feature and works across any number of panels at once.)
 
 1. Import **Panel night mode** from the bottom of **Settings → Screen** on the panel or on the [Manage page](manage.md).
-2. Create an automation from the blueprint and select each panel's **Idle timeout** (`number.<panel>_idle_timeout`). If you also want screens dimmed at night, select each panel's **Max auto brightness** (`number.<panel>_max_auto_brightness`). *(Because Home Assistant cannot filter percentage number entities automatically in the picker, be sure to pick only Max auto brightness entities—the automation ignores any entity not measured in `%`.)*
+2. Create an automation from the blueprint and pick what should change at night. To turn screens off sooner, select each panel's **Idle timeout** (`number.<panel>_idle_timeout`). If you also want screens dimmed at night, select each panel's **Max auto brightness** (`number.<panel>_max_auto_brightness`). *(Because Home Assistant cannot filter percentage number entities automatically in the picker, be sure to pick only Max auto brightness entities—the automation ignores any entity not measured in `%`.)*
+   If a panel uses the [Photos screensaver](../shards/photos/README.md#night-mode), you can also select its **Screensaver night mode** (`switch.<panel>_screensaver_night_mode`) for dimmed photos and a clock with warm, dim digits. For a bedside clock that stays on all night, leave that panel's **Idle timeout** out and set its **Screen mode** to `always`, because a screen that's off shows no screensaver.
 3. Configure **Night is when** using any Home Assistant condition. It defaults to a Time condition from 22:00 to 07:00, which you can easily swap for a Sun condition (after sunset, before sunrise), an alarm state, or a house sleep helper.
 4. Adjust your daytime and nighttime values if desired. The defaults match the classic settings: 20 seconds and 20% max brightness at night, and 120 seconds and 100% during the day.
 
 **How it handles manual overrides:** Once a minute, the automation compares each panel's current values against your configured day and night settings. When night starts, panels currently at the daytime value switch to the nighttime value; when morning arrives, panels at the nighttime value switch back. If you manually set a different value (for example, 5 minutes while hosting guests), the automation respects your override and leaves it alone until you return the panel to either the day or night value. Because the panel's own state acts as memory, restarting Home Assistant or rebooting a panel never gets it stuck—it catches up within a minute.
 
-Keep two details in mind:
+Keep a few details in mind:
 
-- Setting an idle timeout above 0 switches **Screen mode** to `presence` so the timeout takes effect. Leave panels you want to stay on continuously (`always`) out of this automation.
+- Setting an idle timeout above 0 switches **Screen mode** to `presence` so the timeout takes effect. Leave panels you want to stay on continuously (`always`) out of **Idle timeout**.
+- **Screensaver night mode** simply follows the night. If you change that switch by hand, the automation sets it back within a minute.
 - **Max auto brightness** caps automatic room-light brightness only—manual brightness set via the `Screen` light entity and high/critical notification wake-ups are not capped.
 - On panels added to Home Assistant in earlier releases, make sure the **Idle timeout** entity is enabled on the panel's device page first. **Max auto brightness** starts enabled automatically.
-
-This blueprint sets the screen's timeout and brightness. The Photos screensaver has a night look of its own, with warm, dim digits: [see its night mode](../shards/photos/README.md#night-mode).
 
 ## Adding one from the panel
 
