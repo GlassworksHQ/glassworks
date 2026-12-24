@@ -191,9 +191,10 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** The users a row's cause names (`ha-logbook`'s `_updateUsers`): a change by a person shows their badge. */
     private val usersFeed: LogbookUsersFeed = LogbookUsersFeed(ctx) { if (isAttachedToWindow) timeline.refresh() }
 
-    /** The list, its rows in HA's list layout or its inline one (`name-detail="none"`). Another one when that changes. */
     /** A tapped row's detail, open as long as the card shows: a new connection or other rows leave it to its reader. */
     private val details = LogbookDetails(ctx)
+
+    /** The list, its rows in HA's list layout or its inline one (`name-detail="none"`). Another one when that changes. */
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
