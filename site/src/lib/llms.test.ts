@@ -13,6 +13,11 @@ it("includes live frames, panes, libraries, and technical overview links", () =>
   expect(txt).toContain("https://www.glassworks.dev/docs/libraries/esphome-api");
   expect(txt).toContain("Clarity D");
   expect(txt).toContain("https://github.com/GlassworksHQ/glassworks/issues/790");
+  expect(txt).toContain("https://www.glassworks.dev/docs/airplay");
+  expect(txt).toContain("https://www.glassworks.dev/docs/video");
+  expect(txt).toContain("https://www.glassworks.dev/docs/blueprints");
+  expect(txt).toContain("https://play.google.com/store/apps/details?id=dev.glassworks.play");
+  expect(txt).toContain("1.2 (shipped) - Shards (beta)");
 });
 
 it("points agents at the Vitro page and its checker, with the card counts the checker uses", () => {

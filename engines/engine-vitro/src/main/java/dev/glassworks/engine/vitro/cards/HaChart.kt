@@ -655,6 +655,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
                 clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
                 paint.pathEffect = null
             }
+            is ChartScene.Lines -> item.draw(canvas, paint)
             is ChartScene.Text -> if (stretched) drawStretchedText(canvas, item, sx, sy) else drawText(canvas, item)
         }
         canvas.restore()

@@ -121,7 +121,7 @@
      "title": "Speaker firmware",
      "update_percentage": null,
      "device_class": "firmware",
-     "entity_picture": "/static/images/logo_dark.png",
+     "entity_picture": "/local/vitro-harness-fixtures/images/brand-dark.png",
      "friendly_name": "Kitchen Speaker Firmware",
      "supported_features": 23
     }

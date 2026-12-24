@@ -354,7 +354,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
                 "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
         reasons = auditor.option_reasons(card, "custom:bubble-card")
-        self.assertEqual([True, True], ["opens a menu" in reasons[0], "too short for both" in reasons[1]], reasons)
+        self.assertEqual([True, True], ["squeezes the arrow" in reasons[0], "too short for both" in reasons[1]], reasons)
 
     def test_bubble_styles_match_engine_shared_cases(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/bubble-styles-cases.json"
@@ -450,7 +450,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         # Android's platform org.json returns "null" from optString("color") on JSON null (whereas JVM org.json returns "").
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": [{"entity": "sensor.a", "color": None}]}),
-            ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+            ["mini-graph-card color that isn't a CSS color or a theme's variable"],
         )
         # Trailing-decimal channels ("1.") are accepted by Kotlin's toDoubleOrNull() in ThemeResolver.parseColor; "." and "1.2.3" are not.
         self.assertEqual(
@@ -461,7 +461,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(color=bad_rgb):
                 self.assertEqual(
                     auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_rgb}),
-                    ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+                    ["mini-graph-card color that isn't a CSS color or a theme's variable"],
                 )
         # Long invalid inputs must not backtrack quadratically.
         long_digits = "1" * 32000
@@ -469,7 +469,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
         for bad_color in (f"rgb({long_digits}x)", f"hsl({long_digits}x)"):
             self.assertEqual(
                 auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "line_color": bad_color}),
-                ["mini-graph-card color that isn't a CSS color or the theme's accent or primary color"],
+                ["mini-graph-card color that isn't a CSS color or a theme's variable"],
             )
         self.assertEqual(
             auditor.mini_graph_card_reasons({"type": "custom:mini-graph-card", "entities": ["sensor.a"], "hours_to_show": f"{long_digits}x", "show": {"extrema": True}}),

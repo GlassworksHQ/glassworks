@@ -181,7 +181,7 @@ describe('the picker, split 3D catalog + sticky inspector rail', () => {
     render(<Picker />);
     const search = screen.getByRole('searchbox');
     fireEvent.change(search, { target: { value: 'tested by' } });
-    for (const name of [/Google Pixel Tablet/, /Samsung Galaxy Tab/]) {
+    for (const name of ['Google Pixel Tablet', 'Samsung Galaxy Tab A 10.1 (2016)', 'Samsung Galaxy Tab A 10.1 (2019)']) {
       fireEvent.click(screen.getByRole('radio', { name }));
       expect(within(screen.getByLabelText('Selected panel')).getByRole('heading', { name })).toBeTruthy();
     }

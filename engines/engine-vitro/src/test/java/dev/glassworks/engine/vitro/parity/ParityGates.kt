@@ -368,7 +368,7 @@ object ParityGates {
     fun inkProfile(
         px: IntArray, w: Int, h: Int, box: IntArray, color: Int? = null, withColumns: Boolean = false,
         otherBoxes: List<Neighbour> = emptyList(), minGapPx: Double = 0.0, crossings: MutableList<Crossing>? = null, forceLocal: Boolean = false,
-        strokes: Strokes? = null, core: Int? = null,
+        strokes: Strokes? = null, core: Int? = null, shared: SharedEdge.Sides? = null,
     ): Profile? {
         val x0 = max(0, box[0]); val y0 = max(0, box[1])
         val x1 = min(w, box[0] + box[2]); val y1 = min(h, box[1] + box[3])
@@ -402,7 +402,8 @@ object ParityGates {
         if (peak < NO_INK) return noInk()
         val boxH = y1 - y0
         val on = BooleanArray(sub.size) { min(1.0, contrast[it] / peak) >= INK_CUT }
-        val beforeFilter = if (local && otherBoxes.isNotEmpty()) on.copyOf() else null
+        val beforeFilter = if (local && (otherBoxes.isNotEmpty() || shared != null)) on.copyOf() else null
+        if (shared != null && boxW == box[2]) SharedEdge.drop(on, boxW, shared)
         var measuredPeak = peak
         if (otherBoxes.isNotEmpty() && minGapPx > 0.0) {
             val ink = CrossingInk(boxW, boxH, x0, y0, bg, contrast, minGapPx) { x, y ->
@@ -484,8 +485,8 @@ object ParityGates {
         val vitroCrossings = mutableListOf<Crossing>()
         fun measure(a: List<Neighbour>, b: List<Neighbour>, local: Boolean, core: Int? = null): Pair<Profile?, Profile?> {
             fun read(left: Strokes, right: Strokes): Pair<Profile?, Profile?> {
-                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, left, core) to
-                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, right, core)
+                return inkProfile(web, ww, wh, wb, p.web.color, withColumns, a, p.web.size * density * NEIGHBOUR_GAP_EM, webCrossings, local, left, core, p.web.shared) to
+                    inkProfile(vitro, vw, vh, vb, v.color, withColumns, b, v.size * density * NEIGHBOUR_GAP_EM, vitroCrossings, local, right, core, v.shared)
             }
             val webInk = Strokes()
             val vitroInk = Strokes()
@@ -635,12 +636,13 @@ object ParityGates {
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
-     * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it (the web's dump, [rowEnd]).
+     * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it (the web's dump, [rowEnd]). [shared]: the
+     * end columns of its crop another text ends in ([SharedEdge]).
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
         val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
-        val faded: Boolean = false,
+        val faded: Boolean = false, val shared: SharedEdge.Sides? = null,
     )
 
     /**

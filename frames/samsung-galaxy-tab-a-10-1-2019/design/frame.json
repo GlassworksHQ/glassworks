@@ -1,0 +1,104 @@
+{
+  "id": "samsung-galaxy-tab-a-10-1-2019",
+  "kind": "tested",
+  "base": "generic-android",
+  "name": "Samsung Galaxy Tab A 10.1 (2019)",
+  "brand": "Samsung",
+  "aka": "SM-T510",
+  "status": "stable",
+  "summary": "A 10-inch tablet from 2019 that runs Glassworks for generic Android on Samsung's own Android.",
+  "notice": "It was tested on the Wi-Fi model, SM-T510, with Samsung's Android 11. The LTE model, SM-T515, hasn't been tested.",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 245.2,
+      "height": 149.4,
+      "depth": 7.5,
+      "radius": 10
+    },
+    "bezel": 6.7,
+    "screen": {
+      "radius": 1,
+      "width": 217.7,
+      "height": 136.1,
+      "top": 6.7
+    },
+    "sides": {
+      "dark": "#141518",
+      "light": "#4a4d55"
+    },
+    "finish": "glass",
+    "mount": "wall"
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 1920,
+    "height": 1200
+  },
+  "abis": ["armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "Size",
+      "value": "245.2 × 149.4 × 7.5 mm"
+    },
+    {
+      "label": "SoC",
+      "value": "Samsung Exynos 7904, 2 or 3 GB RAM"
+    },
+    {
+      "label": "Android",
+      "value": "9 at launch (2019), 11 from Samsung (32-bit apps only); tested on Samsung's Android 11"
+    },
+    {
+      "label": "Screen",
+      "value": "10.1-inch, 1920 × 1200"
+    }
+  ],
+  "panes": {},
+  "install": {
+    "how": "It installs as a normal app."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "easy",
+      "detail": "Install an app"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Uninstall the app"
+    },
+    "modifiesAndroid": {
+      "value": "no"
+    },
+    "root": {
+      "value": "none"
+    },
+    "opensDevice": {
+      "value": "no"
+    },
+    "vendorApps": {
+      "value": "kept"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "none"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "tested": {
+    "by": "community",
+    "os": "stock",
+    "report": "https://github.com/GlassworksHQ/glassworks/issues/3955"
+  },
+  "release": {
+    "app": ["generic-android"]
+  }
+}
