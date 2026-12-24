@@ -22,10 +22,10 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
-| A tile while it says "Done" after opening a door | It grows by 10 px for two seconds (read in the source, not tried) | It keeps its size | The cards under it don't jump | #3641 |
+| A tile while it says "Done" after opening a door | It grows by 10 px for two seconds (read in the source, not tried) | It keeps its size | The cards under it don't jump | #3641, `TileMachineFeaturesTest` |
 | A script's `button` feature that needs a field its `data` doesn't fill | More Info opens with `data` filled in (read in the source, not tried) | More Info opens without it | Vitro hands that dialog over to Home Assistant's page, which it can't give the data | #3641, `TileActionFeaturesTest` |
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
-| A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641 |
+| A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 
 ## Pictures
 

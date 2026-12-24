@@ -151,6 +151,15 @@ class TileLightFeaturesTest {
     }
 
     @Test
+    fun theColorsComeWithALightThatWasMissing() {
+        val row = mount("light-color-favorites") as LightColorRow
+        answer("{}")
+        assertEquals(0, row.childCount)
+        light()
+        assertEquals(8, row.childCount)
+    }
+
+    @Test
     fun aLightWithoutAnEntryKeepsAnEmptyRow() {
         light()
         val row = mount("light-color-favorites") as LightColorRow

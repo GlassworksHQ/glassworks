@@ -164,6 +164,20 @@ class TileMachineFeaturesTest {
     }
 
     @Test
+    fun aTileKeepsItsSizeWhileItSaysDone() {
+        val door = door()
+        val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+        fun height(): Int {
+            root.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+            return root.measuredHeight
+        }
+        val before = height()
+        confirm(door)
+        assertEquals(true, done(door))
+        assertEquals(before, height())
+    }
+
+    @Test
     fun aDoorIsDoneOnlyOnceTheCallWentOut() {
         val door = door("locked", "code_format" to "^\\d{4}$")
         val ask = says(door)
