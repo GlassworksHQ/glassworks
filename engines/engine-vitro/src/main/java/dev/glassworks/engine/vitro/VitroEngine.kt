@@ -1071,7 +1071,7 @@ class VitroEngine(
             }
             currentOrigin = origin
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
-            IslandCardSizes.useStore(vitroView.context.applicationContext.cacheDir, origin)
+            IslandCardSizes.useStore(HaPageData.cacheDir(vitroView.context), origin)
             displayedDashboard = null
             firstPaintReported = false
             vitroView.showStatus("Connecting to Home Assistant…")
@@ -1101,6 +1101,8 @@ class VitroEngine(
                                 done(HaToken.SignedOut("the panel moved to another Home Assistant"))
                                 return@given
                             }
+                            // Pocket may open another home at the same address once this page is closed.
+                            if (disposed) return@given done(HaToken.SignedOut("closed"))
                             if (result is HaToken.Ok && generation == clientGeneration) {
                                 val tok = result.token
                                 // Another sign-in than the cached images were fetched with: they go before it is used.

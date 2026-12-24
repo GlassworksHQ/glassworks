@@ -172,7 +172,9 @@ class PocketActivity : Activity() {
         menu.finish() // it's over the old page's sidebar
         pageGone = false
         page?.let { root.removeView(it.view); it.close() }
-        page = runtime.engine.open(this, pageHost, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
+        thisPage?.closed = true
+        auth.pageOpened()
+        page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
     }
 
     /**
@@ -396,6 +398,20 @@ class PocketActivity : Activity() {
     private fun hasNetwork() = getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
 
     // ---- what the page reports
+
+    /**
+     * One page's way to [pageHost], until it's [closed]. A page is one home's ([PageAuth.home]): what a closed one still had
+     * to say or ask must not count for the home that's open by then.
+     */
+    private class PageOfItsHome(private val host: PageHost) : PageHost by host {
+        var closed = false
+        override fun redirect(url: String) = if (closed) null else host.redirect(url)
+        override fun trusts(url: String) = !closed && host.trusts(url)
+        override fun onConnect(port: PagePort) { if (!closed) host.onConnect(port) }
+        override fun onPortMessage(port: PagePort, message: JSONObject) { if (!closed) host.onPortMessage(port, message) }
+    }
+
+    private var thisPage: PageOfItsHome? = null
 
     private val pageHost = object : PageHost {
         override fun sidebarRows() = this@PocketActivity.sidebarRows()

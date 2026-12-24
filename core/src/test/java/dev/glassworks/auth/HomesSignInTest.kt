@@ -1,0 +1,338 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.auth
+
+import android.app.Application
+import dev.glassworks.KioskPrefs
+import dev.glassworks.dashboard.Dashboard
+import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.engine.PagePort
+import dev.glassworks.page.PageAuth
+import dev.glassworks.page.PageMessages
+import dev.glassworks.web.HaPageStorage
+import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
+import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Glassworks Pocket's homes and their tokens: each goes to the Home Assistant that issued it, and what one home still had
+ * on its way when another opened reaches nobody. The Home Assistants here are web servers on this computer that write down
+ * every token they're sent.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class HomesSignInTest {
+    private val app = RuntimeEnvironment.getApplication()
+
+    /** One Home Assistant. An access token it gives out has its [name] and the refresh token it's for in it. */
+    private inner class Ha(val name: String) {
+        /** Every request's path and form, as they came in. */
+        val asked = CopyOnWriteArrayList<String>()
+        /** Requests for this refresh token wait for [go]; [waiting] counts down as one does. */
+        @Volatile var slow: String? = null
+        val waiting = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        /** Refresh tokens it no longer takes. */
+        val ended = CopyOnWriteArrayList<String>()
+
+        private val server = HttpServer(0, { req ->
+            val form = OAuth.parseQuery(req.body.toString(Charsets.UTF_8))
+            asked += "${req.path} $form"
+            val token = form["refresh_token"] ?: form["code"].orEmpty()
+            if (token == slow) { waiting.countDown(); go.await(20, TimeUnit.SECONDS) }
+            when {
+                req.path == "/auth/revoke" -> HttpResponse.text(200, "")
+                token in ended -> HttpResponse.text(400, """{"error":"invalid_grant"}""")
+                form["grant_type"] == "authorization_code" -> HttpResponse.text(200, """{"access_token":"$name for new","refresh_token":"$name-new","expires_in":1800,"token_type":"Bearer"}""")
+                else -> HttpResponse.text(200, """{"access_token":"$name for $token","expires_in":1800,"token_type":"Bearer"}""")
+            }
+        }, InetAddress.getLoopbackAddress()).also { it.start() }
+        val base = "http://127.0.0.1:${server.localPort}"
+        fun signIn(who: String) = StoredAuth(base, "$base/glassworks/", "$name-$who")
+        fun stop() { go.countDown(); server.stop() }
+        fun await(what: (String) -> Boolean) = until("$name was asked: $asked") { asked.any(what) }
+    }
+
+    private lateinit var x: Ha
+    private lateinit var y: Ha
+    private lateinit var prefs: KioskPrefs
+    private val homes get() = prefs.homes!!
+    private val dashboards = HaAuth.dashboardClient
+    private val names = HaAuth.homeNameClient
+
+    private fun until(what: String, holds: () -> Boolean) {
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!holds()) { assertTrue(what, System.nanoTime() < end); Thread.sleep(5) }
+    }
+
+    @Before fun setUp() {
+        dev.glassworks.testing.FakeAndroidKeyStore.install()
+        x = Ha("x"); y = Ha("y")
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        prefs = KioskPrefs(app)
+        HaAuth.init(app)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        HaAuth.init(app)
+        HaAuth.dashboardClient = { _, _ -> null }
+        HaAuth.homeNameClient = { _, _ -> null }
+        Dashboards.clear()
+    }
+
+    @After fun tearDown() {
+        x.stop(); y.stop()
+        HaAuth.dashboardClient = dashboards
+        HaAuth.homeNameClient = names
+        for (h in homes.all) HaAuth.removeHome(h.id)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        HaAuth.init(app)
+        Dashboards.clear()
+        dev.glassworks.testing.FakeAndroidKeyStore.uninstall()
+    }
+
+    /** Two homes, the first one open. By default both at [x]'s address, as two houses' `homeassistant.local` are. */
+    private fun two(first: StoredAuth = x.signIn("one"), second: StoredAuth = x.signIn("two")): Pair<String, String> {
+        val a = homes.add(first.haBase, "manual", signIn = first)!!.id
+        val b = homes.add(second.haBase, "manual", signIn = second)!!.id
+        assertTrue(HaAuth.openHome(a))
+        return a to b
+    }
+
+    private class Answer { val got = LinkedBlockingQueue<HaAuth.Access>(); fun get() = requireNotNull(got.poll(10, TimeUnit.SECONDS)) { "no answer" } }
+    private fun ask(force: Boolean = false) = Answer().also { a -> HaAuth.accessToken(force) { a.got += it } }
+    private fun token(force: Boolean = false) = (ask(force).get() as HaAuth.Access.Ok).accessToken
+    private val nothing = HaAuth.Access.Failed("another_home", signedOut = false)
+
+    @Test fun eachHomeGetsItsOwnTokenAlsoAtOneAddress() {
+        val (a, b) = two()
+        assertEquals("x for x-one", token())
+        assertTrue(HaAuth.openHome(b))
+        assertEquals("not the one that's cached for the last home", "x for x-two", token())
+        assertTrue(HaAuth.openHome(a))
+        assertEquals("x for x-one", token())
+        assertTrue(HaAuth.signedIn)
+    }
+
+    @Test fun aRefreshStillOnItsWayIsDroppedAndTheNextHomeDoesNotWaitForIt() {
+        val (_, b) = two()
+        x.slow = "x-one"
+        val late = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        val queued = ask() // behind it, on the same thread
+        assertTrue(HaAuth.openHome(b))
+        assertEquals("while the last home still hasn't answered", "x for x-two", token())
+        x.go.countDown()
+        assertEquals("the answer came for a home that's closed", nothing, late.get())
+        assertEquals(nothing, queued.get())
+        x.asked.clear()
+        assertEquals("nor is it kept", "x for x-two", token())
+        assertEquals("from the cache", emptyList<String>(), x.asked.toList())
+    }
+
+    @Test fun aLateRefusalEndsOnlyItsOwnHomesSignIn() {
+        val (a, b) = two()
+        x.slow = "x-one"
+        x.ended += "x-one"
+        val late = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        HaAuth.openHome(b)
+        x.go.countDown()
+        assertTrue(late.get() is HaAuth.Access.Failed)
+        assertNull("Home Assistant ended it", homes.signIn(a))
+        assertEquals(x.signIn("two"), prefs.auth)
+        assertTrue(HaAuth.signedIn)
+        assertEquals("x for x-two", token())
+    }
+
+    @Test fun aLateListOfDashboardsIsDropped() {
+        val (a, b) = two()
+        val go = CountDownLatch(1)
+        val asked = LinkedBlockingQueue<String>()
+        HaAuth.dashboardClient = { _, token -> asked += token; if ("one" in token) go.await(10, TimeUnit.SECONDS); listOf(Dashboard(token.substringAfter("x-"), "")) }
+        HaAuth.ensureDashboards()
+        assertEquals("x for x-one", asked.poll(10, TimeUnit.SECONDS))
+        HaAuth.openHome(b)
+        assertNull("the last home's list went", Dashboards.latest)
+        HaAuth.ensureDashboards()
+        until("the open home's list") { Dashboards.latest?.single()?.urlPath == "two" }
+        go.countDown()
+        Thread.sleep(300)
+        assertEquals("two", Dashboards.latest?.single()?.urlPath)
+        assertEquals("", homes.get(a)!!.dashboards)
+        assertEquals("two", DashboardOptions.parse(homes.get(b)!!.dashboards)?.single()?.urlPath)
+    }
+
+    @Test fun aHomesNameIsKeptAsItsOwnEvenWhenItComesLate() {
+        val (a, b) = two()
+        val go = CountDownLatch(1)
+        HaAuth.homeNameClient = { _, token -> if ("one" in token) go.await(10, TimeUnit.SECONDS); if ("one" in token) "Harbour House" else "Cabin" }
+        HaAuth.ensureHomeName()
+        until("asked") { x.asked.isNotEmpty() }
+        until("a token for it") { ask().got.poll(10, TimeUnit.SECONDS) is HaAuth.Access.Ok }
+        Thread.sleep(100)
+        HaAuth.openHome(b)
+        HaAuth.ensureHomeName()
+        until("the cabin's name") { homes.get(b)!!.title == "Cabin" }
+        go.countDown()
+        until("the first home's name") { homes.get(a)!!.title == "Harbour House" }
+        assertEquals("Cabin", homes.get(b)!!.title)
+    }
+
+    // ---- what goes out
+
+    /** Every refresh token a Home Assistant was sent is one of its own, whatever happened in between. */
+    @Test fun aTokenOnlyEverGoesToTheHomeAssistantItIsFrom() {
+        val (a, b) = two(x.signIn("one"), y.signIn("two"))
+        HaAuth.dashboardClient = { base, token -> (if (base == x.base) x else y).asked += "/api/websocket $token"; null }
+        repeat(40) { i ->
+            HaAuth.ensureDashboards()
+            HaAuth.accessToken(force = i % 3 == 0) {}
+            HaAuth.openHome(if (i % 2 == 0) b else a)
+            HaAuth.accessToken(force = i % 5 == 0) {}
+        }
+        ask().get()
+        HaAuth.signOut("test")
+        until("signed out") { !HaAuth.signedIn }
+        for (id in listOf(a, b)) assertTrue(HaAuth.removeHome(id))
+        x.await { it.startsWith("/auth/revoke") && "x-one" in it }
+        y.await { it.startsWith("/auth/revoke") && "y-two" in it }
+        for ((ha, other) in listOf(x to "y-two", y to "x-one")) assertTrue("${ha.name}: ${ha.asked}", ha.asked.none { other in it })
+    }
+
+    @Test fun aHomeWhoseAddressChangedSendsNothingThere() {
+        val (a, _) = two()
+        prefs.urlSetting = "${y.base}/"
+        assertFalse(HaAuth.signedIn)
+        assertTrue(HaAuth.movedAway)
+        assertEquals(HaAuth.Access.Failed("Home Assistant moved", signedOut = false), ask().get())
+        assertTrue(HaAuth.removeHome(a))
+        Thread.sleep(200)
+        assertEquals("no refresh, no revoke", emptyList<String>(), x.asked + y.asked)
+    }
+
+    @Test fun signingOutEndsTheOpenHomesSignInAlone() {
+        val (a, b) = two()
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { assertTrue(it); done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        x.await { it.startsWith("/auth/revoke") && "x-one" in it }
+        assertFalse(HaAuth.signedIn)
+        assertEquals("still there, to sign in to again", a, prefs.homeId)
+        assertTrue("someone signed out", HaAuth.takeLeftHome())
+        assertFalse("once", HaAuth.takeLeftHome())
+        assertEquals(x.signIn("two"), homes.signIn(b))
+        assertEquals(b, homes.signedInBeside(a)?.id)
+        assertTrue(x.asked.none { "/auth/revoke" in it && "x-two" in it })
+    }
+
+    @Test fun aSignInHomeAssistantEndedIsNotSomeoneLeaving() {
+        two()
+        x.ended += "x-one"
+        assertTrue((ask().get() as HaAuth.Access.Failed).signedOut)
+        assertFalse(HaAuth.signedIn)
+        assertFalse(HaAuth.takeLeftHome())
+    }
+
+    @Test fun aRemovedHomesSignInIsRevokedAndTheOtherOneOpens() {
+        val (a, b) = two()
+        token()
+        assertTrue(HaAuth.removeHome(a))
+        x.await { it.startsWith("/auth/revoke") && "x-one" in it }
+        assertEquals(b, prefs.homeId)
+        assertEquals("x for x-two", token())
+    }
+
+    // ---- pages
+
+    private class Port(override val url: String?) : PagePort {
+        override val topLevel = true
+        val posted = LinkedBlockingQueue<JSONObject>()
+        override fun post(message: JSONObject) { posted += message }
+    }
+
+    private class Around : PageAuth.Host, PageMessages.Host {
+        val later = ArrayDeque<() -> Unit>()
+        var wait = false
+        override fun post(block: () -> Unit) { if (wait) later += block else block() }
+        override val alive = true
+        override fun stopWaiting(reason: String) {}
+        override fun signInFinishing(url: String) {}
+        override fun signInFailed(loginPage: String?) {}
+        override fun state() = JSONObject()
+        override fun config() = JSONObject()
+        override val keepsPageStorage = true
+        override fun launching() {}
+        override fun ready(why: String, settleMs: Long, signInPage: Boolean) {}
+    }
+
+    @Test fun aPageOfTheLastHomeGetsNoTokenOfTheNextOneAtItsAddress() {
+        val (_, b) = two()
+        val auth = PageAuth(prefs, Around()).apply { pageOpened() }
+        HaAuth.openHome(b)
+        x.asked.clear()
+        val replies = LinkedBlockingQueue<JSONObject>()
+        auth.accessToken("${x.base}/lovelace/0", topLevel = true, force = true) { replies += it }
+        val reply = replies.poll(10, TimeUnit.SECONDS)!!
+        assertFalse(reply.getBoolean("success"))
+        assertFalse(reply.has("access_token"))
+        assertEquals(emptyList<String>(), x.asked.toList())
+        auth.pageOpened()
+        auth.accessToken("${x.base}/lovelace/0", topLevel = true, force = true) { replies += it }
+        assertEquals("x for x-two", replies.poll(10, TimeUnit.SECONDS)!!.getString("access_token"))
+    }
+
+    @Test fun aSignInThatFinishesAfterAnotherHomeOpenedIsItsOwnHomes() {
+        val (_, b) = two()
+        val added = homes.add(x.base, "manual")!!
+        HaAuth.openHome(added.id)
+        val auth = PageAuth(prefs, Around()).apply { pageOpened() }
+        val login = auth.loginPage()!!
+        val state = OAuth.parseQuery(login.substringAfter('?'))["state"]
+        x.slow = "code"
+        assertEquals("about:blank", auth.redirect("${x.base}${PanelSignIn.CALLBACK}?code=code&state=$state"))
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        HaAuth.openHome(b)
+        x.go.countDown()
+        until("signed in") { homes.signIn(added.id) != null }
+        assertEquals("x-new", homes.signIn(added.id)!!.refreshToken)
+        assertEquals(x.signIn("two"), homes.signIn(b))
+        assertEquals(x.signIn("two"), prefs.auth)
+        assertTrue(homes.get(added.id)!!.used)
+    }
+
+    @Test fun thePagesColorsAndStorageStayWithItsHome() {
+        val (a, b) = two()
+        val around = Around()
+        val auth = PageAuth(prefs, around).apply { pageOpened() }
+        val messages = PageMessages(app, prefs, auth, around)
+        val port = Port("${x.base}/lovelace/0")
+        messages.onMessage(JSONObject().put("type", "pageStorage").put("json", """{"theme":"\"one\""}"""), port)
+        around.wait = true
+        messages.onMessage(JSONObject().put("type", "haTheme").put("dark", true), port)
+        HaAuth.openHome(b)
+        around.later.forEach { it() }
+        assertNull("said by a page that's closed", prefs.haDark)
+        until("written") { HaAuth.openHome(a); HaPageStorage.of(app).items(x.base) != null }
+        assertEquals("\"one\"", HaPageStorage.of(app).items(x.base)!!.getString("theme"))
+        HaAuth.openHome(b)
+        assertNull("another home, at the same address", HaPageStorage.of(app).items(x.base))
+    }
+}

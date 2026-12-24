@@ -58,6 +58,7 @@ import org.robolectric.annotation.Config
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+        GeckoShadows.ShadowStorageController::class,
     ],
 )
 class PocketModeTest {
@@ -387,6 +388,30 @@ class PocketModeTest {
 
     private fun views(v: android.view.View): List<android.view.View> =
         listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
+
+    // ---- several homes
+
+    /** Another home at [base]'s own address, as another house's `homeassistant.local` is, signed in to. */
+    private fun secondHome() = KioskPrefs(app).homes!!.add(base, "manual", "The other house", signIn = StoredAuth(base, "$base/glassworks/", "made-up-second"))!!
+
+    @Test fun eachHomeHasCookiesAndPageStorageOfItsOwn() {
+        fun again() {
+            opened!!.pause().stop().destroy()
+            opened = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
+            idle()
+        }
+        pocket()
+        assertNull("the first home has what the app kept so far", session.settings.contextId)
+        val second = secondHome()
+        assertTrue(HaAuth.openHome(second.id))
+        again()
+        assertEquals("the same address, apart", second.id, session.settings.contextId)
+        assertTrue(HaAuth.removeHome(second.id))
+        again()
+        assertNull(session.settings.contextId)
+        assertTrue(GeckoShadows.events.toString(), "storage.clear ${second.id}" in GeckoShadows.events)
+        assertEquals("cleared once", emptyList<String>(), KioskPrefs(app).homes!!.spacesGone)
+    }
 
     // ---- who may change its settings
 

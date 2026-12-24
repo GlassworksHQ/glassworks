@@ -3,6 +3,8 @@ auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|null
+homes|homes|String|null
+homes|sign_ins|-|-
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""

@@ -44,6 +44,19 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         fun signInFailed(loginPage: String?)
     }
 
+    /**
+     * Pocket's home the page was opened for ([KioskPrefs.homeId]), null on a wall panel: whose tokens it gets, and whose a
+     * sign-in on it is. The activity says when it opens a page ([pageOpened]).
+     */
+    var home: String? = null
+        private set
+
+    /** A new page, for the home that's open now. */
+    fun pageOpened() { home = prefs.homeId }
+
+    /** The page's home is still the open one: what it says may be kept. */
+    val current: Boolean get() = home == null || home == prefs.homeId
+
     /** Breaks `/auth/authorize` → `external_auth=1` bounce loops when HA rejects auth without revoking the token. */
     val redirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
@@ -94,11 +107,13 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     private fun finish(url: String) = host.post {
         if (!host.alive) return@post
         host.signInFinishing(url)
+        val home = home // its page may be closed, and another home open, before Home Assistant answers
         Thread({
             val failed = when (val o = signIn.finish(url)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
-                    prefs.auth = o.auth
+                    val homes = prefs.homes
+                    if (homes == null || home == null) prefs.auth = o.auth else homes.keepSignIn(home, o.auth)
                     null
                 } catch (e: SignInNotStored) {
                     e.message
@@ -106,6 +121,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             }
             if (failed == null) {
                 Log.i(TAG, "Signed in on this panel (refresh token stored)")
+                if (home != null && home != prefs.homeId) return@Thread // kept for when that home opens
                 // Drops any access token cached for an earlier sign-in, and tells every screen.
                 HaAuth.signInStored("Signed in on this panel")
                 return@Thread
@@ -130,7 +146,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             reply(JSONObject().put("success", false))
             return
         }
-        HaAuth.accessToken(force) { a ->
+        HaAuth.accessToken(force, home) { a ->
             val r = when (a) {
                 is HaAuth.Access.Ok -> JSONObject().put("success", true)
                     .put("access_token", a.accessToken)

@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -22,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.web.HaPageData
 import org.json.JSONObject
 
 internal interface CameraViewport {
@@ -118,7 +118,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         var micState = CameraMicrophone.State.OFF
         var fullscreen = false
         lateinit var overlay: CameraPlayerOverlay
-        val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
+        val ratios = HaPageData.prefs(ctx.context, HaPageData.CAMERA_PREFS)
         // Android also accepts hosts such as home_assistant. Never keep URL credentials in a preference key.
         val origin = OAuth.origin(ctx.haBase) ?: OAuth.authority(ctx.haBase)?.takeUnless { '@' in it }
         val ratioKey = origin?.let { "$it/$entityId" }

@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
+import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -219,7 +220,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     if (cached == null) session?.let {
-        WebFonts.configure(it.haBase, resourcesList, context.cacheDir)
+        WebFonts.configure(it.haBase, resourcesList, HaPageData.cacheDir(context))
         fontsFor = it.haBase to resourcesList
     }
     refreshHeader()

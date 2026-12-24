@@ -366,20 +366,20 @@ class KeystoreSecretsTest {
         val sources = RepoFiles.code(atLeast = 100, inModules = RepoFiles.appModules)
         val opens = sources.filter { "getSharedPreferences(" in it.readText() }.map { RepoFiles.rel(it).substringAfterLast('/') }.toSet()
         val secretOpeners = sources.filter { "SecretFiles.open(" in it.readText() }.map { it.name }.toSet()
-        assertEquals("the openers of kiosk, auth and sendspin (PaneFiles: every app's pane files, #23)",
-            setOf("KioskPrefs.kt", "PaneFiles.kt", "PrefsSsStore.kt"), secretOpeners)
+        assertEquals("the openers of kiosk, auth, sendspin and Pocket's homes (PaneFiles: every app's pane files, #23)",
+            setOf("KioskPrefs.kt", "PaneFiles.kt", "PrefsSsStore.kt", "Homes.kt"), secretOpeners)
         assertTrue("the scan sees SecretFiles", "SecretFiles.kt" in opens)
         // The others open only files without secrets: PaneFiles opens SecretFiles' files through it, the
         // wall base its energy counter (s1base), the timers their anchor (timers), setup its answers to the device's
         // own steps (setup, #403), the audio halo whether it showed its first-time hint (audio_halo), the copy of Home
         // Assistant's page storage without its credentials (ha_page_storage), Vitro's island port (vitro_island,
         // #881), Vitro's camera aspect ratios per HA origin and entity (vitro-camera-ratios, no credentials),
-        // what was chosen on its energy cards (vitro_energy), cleanup of legacy
-        // panel data by HaPageData, and the shards' store, crash sentinel, update checks and each shard's own settings
+        // what was chosen on its energy cards (vitro_energy), both through HaPageData, as is the cleanup of legacy
+        // panel data, and the shards' store, crash sentinel, update checks and each shard's own settings
         // (#940), and in the Play build which built-in shards are on (#2483): all through ShardFiles.open.
         assertEquals(
             setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "IslandPort.kt",
-                "MoreInfoCamera.kt", "EnergyChoices.kt", "HaPageData.kt", "ShardFiles.kt"),
+                "HaPageData.kt", "ShardFiles.kt"),
             opens,
         )
         for (literal in SecretFiles.SECRETS.keys) {

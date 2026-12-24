@@ -100,7 +100,7 @@ class GenericApp : Application(), GlassworksApp {
         internal fun engineSettings(context: Context, build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID): EngineSettings =
             KioskPrefs(context).run {
                 val test = if (legacy(applicationId)) TestHold.dashboard(context) else null
-                EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null })
+                EngineSettings(engineHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null })
             }
 
         /**
@@ -139,6 +139,7 @@ class GenericApp : Application(), GlassworksApp {
                 extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
                 logTag = TAG,
                 generatedBy = PRODUCT,
+                space = { context -> KioskPrefs(context).homes?.let { GeckoEngine.Space(it.current?.space?.ifEmpty { null }, it.spacesGone, it::spacesCleared) } },
             )
             if (!vitro) return gecko
             // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.

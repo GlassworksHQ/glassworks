@@ -5,6 +5,7 @@
 package dev.glassworks.web
 
 import android.content.Context
+import android.content.SharedPreferences
 import java.io.File
 
 /**
@@ -28,6 +29,9 @@ object HaPageData {
     /** What was chosen on Vitro's energy cards, per Home Assistant (EnergyChoices). */
     const val ENERGY_PREFS = "vitro_energy"
 
+    /** The shape of each camera's picture, per Home Assistant (MoreInfoCamera). */
+    const val CAMERA_PREFS = "vitro-camera-ratios"
+
     /** Legacy History targets. Clear on reset for upgrades from earlier builds. */
     const val PANEL_PREFS = "vitro_native_panels"
 
@@ -42,6 +46,35 @@ object HaPageData {
 
     /** Vitro's warm start, under the app's cache folder (WarmDashboardCache). */
     const val WARM_CACHE = "vitro-warm"
+
+    /** The folder in the app's cache folder with one more for each [space] but the app's own. */
+    private const val SPACES_CACHE = "homes"
+
+    /**
+     * What the open home's page storage, choices and caches are kept under (dev.glassworks.pocket.Home.space), so that two
+     * homes at one address never read each other's. "", the app's own place, on every wall panel and for Pocket's first
+     * home. [dev.glassworks.auth.HaAuth] sets it as it opens a home, before the home's page. The warm start needs none: its
+     * key has the sign-in in it. [FRONTEND_CACHE] is shared, as it holds only Home Assistant's own public files.
+     */
+    @Volatile var space: String = ""
+        internal set
+
+    /** The cache folder for what is one Home Assistant's own: the app's, or the [space]'s in it. */
+    fun cacheDir(context: Context): File = context.applicationContext.cacheDir.let { if (space.isEmpty()) it else File(File(it, SPACES_CACHE), space) }
+
+    /** The preferences [name] for what is one Home Assistant's own, in the [space]. */
+    fun prefs(context: Context, name: String): SharedPreferences = context.getSharedPreferences(named(name, space), Context.MODE_PRIVATE)
+
+    private fun named(name: String, space: String) = if (space.isEmpty()) name else "$name.$space"
+
+    /** Removes what was kept under [gone], a removed home's. The app's own place isn't one home's alone: all but its storage copy stays. */
+    internal fun forgetSpace(context: Context, gone: String) {
+        val app = context.applicationContext ?: context
+        HaPageStorage.forget(app, gone)
+        if (gone.isEmpty()) return
+        for (name in listOf(ENERGY_PREFS, CAMERA_PREFS)) app.getSharedPreferences(named(name, gone), Context.MODE_PRIVATE).edit().clear().apply()
+        runCatching { File(File(app.cacheDir, SPACES_CACHE), gone).deleteRecursively() }
+    }
 
     /**
      * Held while the warm start's files are written ([WARM_CACHE], WarmDashboardCache) or removed here: a removal never
@@ -81,7 +114,7 @@ object HaPageData {
         val island = app.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         val energy = app.getSharedPreferences(ENERGY_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         val panels = app.getSharedPreferences(PANEL_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE).map { File(app.cacheDir, it) }
+        val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE, SPACES_CACHE).map { File(app.cacheDir, it) }
             .map { !it.exists() || it.deleteRecursively() }.all { it }
         val warm = forgetWarmStart(app.cacheDir)
         return storage && island && energy && panels && cache && warm

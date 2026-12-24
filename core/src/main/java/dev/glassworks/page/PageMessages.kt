@@ -145,6 +145,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         val primary = colour("primary"); val background = colour("background")
         val colors = if (primary != null && background != null) Themes.Palette(primary, colour("accent") ?: primary, background) else null
         host.post {
+            if (!auth.current) return@post
             if (dark != null && prefs.haDark != dark) { prefs.haDark = dark; Log.i(TAG, "Home Assistant is in ${if (dark) "dark" else "light"} mode") }
             if (colors != null && prefs.haColors != colors) { prefs.haColors = colors; Log.i(TAG, "Home Assistant's theme colors changed") }
         }
