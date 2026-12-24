@@ -848,6 +848,21 @@ const size = (n) =>
       : n < 1073741824
         ? (n / 1048576).toFixed(1) + ' MiB'
         : (n / 1073741824).toFixed(2) + ' GiB';
+async function saveFile(file) {
+  try {
+    const response = await downloadBinary(file.id);
+    if (!response.ok) throw Error();
+    const blob = await response.blob();
+    if (blob.size !== file.size || (await digest(blob)) !== response.headers.get('X-SHA256')) throw Error();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = file.name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  } catch {
+    el('feedback').textContent = 'Could not verify the download. Try again.';
+  }
+}
 function fileCard(file) {
   const li = piece('li', '', 'card file');
   const glyph = piece('span', '', 'fileicon');
@@ -872,23 +887,7 @@ function fileCard(file) {
     ask.disabled = room.pending || room.progress?.support === false;
     actions.append(ask);
   }
-  actions.append(
-    button('Download', async () => {
-      try {
-        const response = await downloadBinary(file.id);
-        if (!response.ok) throw Error();
-        const blob = await response.blob();
-        if (blob.size !== file.size || (await digest(blob)) !== response.headers.get('X-SHA256')) throw Error();
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-      } catch {
-        el('feedback').textContent = 'Could not verify the download.';
-      }
-    }),
-  );
+  actions.append(button('Download', () => saveFile(file)));
   actions.append(
     button(
       'Remove',

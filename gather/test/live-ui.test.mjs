@@ -30,8 +30,15 @@ function tab(t, url = origin) {
   };
   window.eval(app().replace('import("/bench/device.js")', 'window.loadBench()'));
   const el = (id) => window.document.getElementById(id);
+  const saved = [];
+  window.URL.createObjectURL = () => 'blob:test';
+  window.URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function () {
+    saved.push(this.download);
+  };
   return {
     el,
+    saved,
     select: (name) =>
       el('channels')
         .querySelector('[data-tab="' + name + '"]')
@@ -92,6 +99,11 @@ test(
     assert.equal(o.el('review').querySelector('input[type=checkbox]').checked, false);
     o.el('review').querySelector('button').click();
     await wait(() => m.el('fileCount').textContent === '1');
+    const attachment = () => m.el('feed').querySelector('.attachment button');
+    await wait(attachment);
+    attachment().click();
+    await wait(() => m.saved.length || m.el('feedback').textContent);
+    assert.deepEqual(m.saved, ['boot.img']);
     m.select('files');
     assert.match(m.el('feed').textContent, /Session use only/);
     m.el('feed').querySelector('button').click();
