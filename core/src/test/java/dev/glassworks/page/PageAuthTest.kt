@@ -9,6 +9,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.PanelSignIn
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.PagePort
 import dev.glassworks.testing.FakeAndroidKeyStore
 import dev.glassworks.web.HttpResponse
@@ -65,6 +66,8 @@ class PageAuthTest {
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
+        // A sign-in with no dashboard list fetches one in the background, and would ask for a token at any time.
+        Dashboards.report(emptyList())
         server = HttpServer(0, { req ->
             asked += req.path
             HttpResponse.text(200, """{"access_token":"made-up-access","expires_in":1800,"token_type":"Bearer"}""")
@@ -82,6 +85,7 @@ class PageAuthTest {
         prefs.auth = null
         HaAuth.signInStored("test over") // drops the cached token: HaAuth lives as long as the process
         server.stop()
+        Dashboards.clear()
         FakeAndroidKeyStore.uninstall()
     }
 
