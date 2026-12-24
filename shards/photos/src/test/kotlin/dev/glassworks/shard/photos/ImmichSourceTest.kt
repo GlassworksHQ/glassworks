@@ -19,6 +19,7 @@ class ImmichSourceTest {
     private val album = "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f"
     private val a = "6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f60"
     private val b = "8b3e4c1a-5d0f-4e3a-9c99-3d4e5f607182"
+    private val v = "7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071"
     private var clock = 1_000_000L
     private val slept = ArrayList<Long>()
     private val asked = ArrayList<String>()
@@ -34,7 +35,7 @@ class ImmichSourceTest {
             when {
                 path == "/server/version" -> json(version)
                 path == "/albums" -> json("""[{"id":"$album","albumName":"Trips","assetCount":2,"albumThumbnailAssetId":null}]""")
-                path == "/search/metadata" -> json("""{"assets":{"items":[{"id":"$a","type":"IMAGE"},{"id":"$b","type":"IMAGE"}],"nextPage":null}}""")
+                path == "/search/metadata" -> json("""{"assets":{"items":[{"id":"$a","type":"IMAGE"},{"id":"$v","type":"VIDEO"},{"id":"$b","type":"IMAGE"}],"nextPage":null}}""")
                 path.startsWith("/assets/") -> { previews += path; ImmichHttp.Response(status, emptyMap(), ByteArrayInputStream(path.substringBefore('?').toByteArray())) }
                 else -> json("{}")
             }
@@ -45,7 +46,7 @@ class ImmichSourceTest {
     )
 
     private fun photo(position: Int) =
-        source.photo("https://photos.example.com", "k3y", album, temp.root, position) { it.readText() }
+        source.photo("https://photos.example.com", "k3y", album, temp.root, position) { file, _ -> file.readText() }
 
     @Test fun `connecting gives the version and the albums, and says when the key travels unencrypted`() {
         val s = source.connect("https://photos.example.com", "k3y") as ImmichSource.Status.Connected
@@ -81,12 +82,31 @@ class ImmichSourceTest {
     }
 
     @Test fun `a screensaver closed while it waited for the source makes no call`() {
-        assertNull(source.photo("https://photos.example.com", "k3y", album, temp.root, 0, cancelled = { true }) { it.readText() })
+        assertNull(source.photo("https://photos.example.com", "k3y", album, temp.root, 0, cancelled = { true }) { file, _ -> file.readText() })
         assertTrue(asked.isEmpty())
         // Closed after the list came: the list is kept, and no preview comes down.
         var closed = false
-        assertNull(source.photo("https://photos.example.com", "k3y", album, temp.root, 0, cancelled = { closed.also { closed = true } }) { it.readText() })
+        assertNull(source.photo("https://photos.example.com", "k3y", album, temp.root, 0, cancelled = { closed.also { closed = true } }) { file, _ -> file.readText() })
         assertEquals(listOf("POST /search/metadata"), asked)
+    }
+
+    @Test fun `videos come with the photos only when asked for, as stills that say so`() {
+        fun slide(position: Int, videos: Boolean) =
+            source.photo("https://photos.example.com", "k3y", album, temp.root, position, videos) { file, asset -> file.readText() to asset.video }
+        assertEquals("/assets/$b/thumbnail" to false, slide(1, videos = false))
+        assertEquals("the album is listed again for them", "/assets/$v/thumbnail" to true, slide(1, videos = true))
+        assertEquals("/assets/$b/thumbnail" to false, slide(2, videos = true))
+        assertEquals(2, asked.count { it == "POST /search/metadata" })
+    }
+
+    @Test fun `a video is asked for once it's opened, with the album's server and key`() {
+        val bytes = source.video("https://photos.example.com", "k3y", v)!!
+        assertTrue(asked.isEmpty())
+        bytes.open()
+        assertEquals(listOf("GET /assets/$v/video/playback"), asked)
+        bytes.close()
+        assertNull(source.video("https://photos.example.com", null, v))
+        assertNull("not an address Photos uses", source.video("http://photos.example.com", "k3y", v))
     }
 
     @Test fun `at most twelve calls a minute`() {
@@ -99,8 +119,8 @@ class ImmichSourceTest {
     @Test fun `a failure is quiet, and no album or key shows nothing`() {
         status = 500
         assertNull(photo(0))
-        assertNull(source.photo("https://photos.example.com", "k3y", "", temp.root, 0) { it })
-        assertNull(source.photo("https://photos.example.com", null, album, temp.root, 0) { it })
+        assertNull(source.photo("https://photos.example.com", "k3y", "", temp.root, 0) { file, _ -> file })
+        assertNull(source.photo("https://photos.example.com", null, album, temp.root, 0) { file, _ -> file })
         assertEquals(0, temp.root.listFiles()!!.size)
     }
 }

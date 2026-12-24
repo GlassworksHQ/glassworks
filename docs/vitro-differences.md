@@ -39,6 +39,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A single-line GitHub alert (`> [!NOTE] Hello`) in a to-do item's description | Drops the whole paragraph and shows an empty alert box (read in `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`) | Keeps `"Hello"` as the alert's text | Dropping the user's words into an empty alert loses content | #3774, `TodoDescriptionTest` |
 | An alert card with a thick border from card_mod (`border: 4px solid`) | The whole card grows by the border: 92 device px tall at 1.5x (seen on its page) | The card stays in its slot, 84 device px tall | Rare: none of the 80 sample dashboards has an alert card | #4136, no test |
 | A see-through border on a menu, a picker or a camera's controls | The box's own color goes under its border | A line of 1 to 2 device px between them shows what's behind the box, about 10 of 255 steps lighter or darker | Nobody can see it at a normal size | #4120, no test |
+| A calendar card whose `entities` are maps (`- entity: calendar.meals`) | It asks for a calendar with no such name and shows an error (read in `hui-calendar-card.ts` and `data/calendar.ts`) | The calendar named in `entity` | The dashboard's author meant that one, and other cards take the same form | #861, `LovelaceModelTest` |
 
 ## Tile features
 
@@ -51,6 +52,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 | The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
 
+## Energy
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| One of the energy cards' reads is refused, such as the comparison, the power or the CO₂ share | Every energy card stays as it was, or empty, until the next hour (read in the source, not tried) | The cards that don't need it have their energy. One that does keeps what it has for that period, or says "Failed to load data". That read is asked again after 30 seconds, 2 minutes, then every 10 | Nobody reloads the page on a wall panel | #3635, `EnergyCollectionTest`, `EnergyChartsTest` |
+| The energy summary of the Home dashboard, beside a card with its `collection_key` (`energy_home_dashboard`) | It shares that collection, so a period picked there is shown as today's energy (read in the source, not tried) | It has a collection of its own, always today's | The summary means today | #4057, `HomeSummaryCardTest` |
+
 ## Custom cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -62,3 +70,4 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | The number over the slider in slider-entity-row | It shows at the first touch (read in the source, not tried) | It shows once the finger slides 4 px along it | Until then the finger may be about to scroll the page | #3881, `ThumbLabelTest` |
 | Pressing a Mushroom card other than the template card, or a text button of mini-media-player | Nothing shows (read in Mushroom 5.3.0 and mini-media-player 1.16.12) | A faint grey wave | On a wall panel you want to see that your touch arrived | #3872, no test |
 | mini-media-player's color and its border | The color stops inside the border (seen on its page) | The color goes under the border too | With a 1 px border it's about 8 of 255 steps in that line. 3 of the 318 sample views set a border on it, all 1 px | #4128, no test |
+| A Mushroom climate card squeezed to ~71 CSS px wide (a 2-column row at 150 px) with both temperature controls and `hvac_modes` | The 42 px mode-switch button leaves a 12 px sliver of the temperature pill showing a cut fragment such as `"2."` (seen on its page, Mushroom 5.3.0) | Drops the 0-px temperature pill and shows the mode-switch button alone | A cut fragment of a number helps nobody | #3682, `MushroomClimateAndChipsNativeTest` |

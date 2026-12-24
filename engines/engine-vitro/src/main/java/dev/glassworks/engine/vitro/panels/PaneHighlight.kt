@@ -50,7 +50,8 @@ internal class PaneHighlight(private val parent: ViewGroup, outlineColor: Int, w
 
     private val end = Runnable { clear() }
 
-    private fun clear() {
+    /** It goes: its time is up, or the pane does. */
+    fun clear() {
         parent.removeCallbacks(end)
         val running = fade
         fade = null

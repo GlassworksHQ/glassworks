@@ -75,7 +75,7 @@ class CardCornersTest {
 
     private val square = mapOf("ha-tile-icon-border-radius" to "0", "ha-card-features-border-radius" to "0")
 
-    /** A page of one view, its templates' answers in [answers]. */
+    /** A page of one view, its templates' answers in [answers]. The card is in a stack: a panel view may stretch a card of its own. */
     private fun page(card: JSONObject, vars: Map<String, String> = emptyMap()): VitroView {
         val page = VitroView(activity, store, 0xFF000000.toInt()).apply {
             holdFirstBuildForStatesMs = 0
@@ -84,7 +84,8 @@ class CardCornersTest {
         activity.setContentView(page)
         page.setThemes(themes(vars))
         page.setUserTheme("T", true)
-        val view = JSONObject().put("path", "a").put("type", "panel").put("cards", JSONArray().put(card))
+        val stack = JSONObject().put("type", "vertical-stack").put("cards", JSONArray().put(card))
+        val view = JSONObject().put("path", "a").put("type", "panel").put("cards", JSONArray().put(stack))
         page.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), "a")
         return page
     }

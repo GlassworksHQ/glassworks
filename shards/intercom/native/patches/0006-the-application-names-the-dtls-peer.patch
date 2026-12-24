@@ -1,0 +1,104 @@
+The application can name the fingerprint a DTLS peer must have
+
+Upstream: baresip 4.14.0 (https://github.com/baresip/baresip, tag v4.14.0), BSD-3-Clause.
+Functions: src/menc.c new menc_set_fingerprint_handler() and menc_fingerprint(); include/baresip.h;
+modules/dtls_srtp/dtls_srtp.c verify_fingerprint().
+
+When a handshake ends, dtls_srtp compares the peer's certificate with whatever the call's SDP says at that moment. An
+offer the application refused has already been decoded into it, and so has an early answer from someone else. The
+Glassworks intercom proves who a call between panels is with from one fingerprint, so it names that one here, and every
+handshake must match it. Without a handler, or when it returns NULL, nothing changes. Generic, so it could go upstream.
+
+Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh after 0005, its sha256 pinned
+there, no fuzz.
+
+--- a/include/baresip.h
++++ b/include/baresip.h
+@@ -832,7 +832,12 @@
+ 	menc_txrekey_h *txrekeyh;
+ };
+ 
++/** The fingerprint a session's DTLS peer must have, or NULL for its SDP's */
++typedef const char *(menc_fingerprint_h)(void *arg);
++
+ void menc_register(struct list *mencl, struct menc *menc);
++void menc_set_fingerprint_handler(menc_fingerprint_h *fingerprinth);
++const char *menc_fingerprint(void *arg);
+ void menc_unregister(struct menc *menc);
+ const struct menc *menc_find(const struct list *mencl, const char *id);
+ const char *menc_event_name(enum menc_event event);
+--- a/modules/dtls_srtp/dtls_srtp.c
++++ b/modules/dtls_srtp/dtls_srtp.c
+@@ -116,10 +116,11 @@
+ }
+ 
+ 
+-static bool verify_fingerprint(const struct sdp_session *sess,
++static bool verify_fingerprint(const struct menc_sess *sess,
+ 			       const struct sdp_media *media,
+ 			       struct tls_conn *tc)
+ {
++	const char *fp = menc_fingerprint(sess->arg);
+ 	struct pl hash;
+ 	uint8_t md_sdp[32], md_dtls[32];
+ 	size_t sz_sdp = sizeof(md_sdp);
+@@ -127,9 +128,10 @@
+ 	enum tls_fingerprint type;
+ 	int err;
+ 
+-	if (sdp_fingerprint_decode(sdp_media_session_rattr(media, sess,
+-							   "fingerprint"),
+-				   &hash, md_sdp, &sz_sdp))
++	if (!fp)
++		fp = sdp_media_session_rattr(media, sess->sdp, "fingerprint");
++
++	if (sdp_fingerprint_decode(fp, &hash, md_sdp, &sz_sdp))
+ 		return false;
+ 
+ 	if (0 == pl_strcasecmp(&hash, "sha-256")) {
+@@ -230,7 +232,7 @@
+ 	debug("dtls_srtp: established: cipher=%s\n",
+ 	      tls_cipher_name(comp->tls_conn));
+ 
+-	if (!verify_fingerprint(ds->sess->sdp, ds->sdpm, comp->tls_conn)) {
++	if (!verify_fingerprint(ds->sess, ds->sdpm, comp->tls_conn)) {
+ 		warning("dtls_srtp: could not verify remote fingerprint\n");
+ 		if (ds->sess->errorh)
+ 			ds->sess->errorh(EPIPE, ds->sess->arg);
+--- a/src/menc.c
++++ b/src/menc.c
+@@ -8,6 +8,34 @@
+ #include "core.h"
+ 
+ 
++static menc_fingerprint_h *fph;
++
++
++/**
++ * Let the application name the fingerprint a session's DTLS peer must have
++ *
++ * @param fingerprinth Handler called with the session's argument when a
++ *                     handshake is done, or NULL for none
++ */
++void menc_set_fingerprint_handler(menc_fingerprint_h *fingerprinth)
++{
++	fph = fingerprinth;
++}
++
++
++/**
++ * Get the fingerprint the application requires of a session's DTLS peer
++ *
++ * @param arg The session's argument (its call)
++ *
++ * @return Fingerprint as in SDP, or NULL to use the SDP's
++ */
++const char *menc_fingerprint(void *arg)
++{
++	return fph ? fph(arg) : NULL;
++}
++
++
+ /**
+  * Register a new Media encryption module
+  *

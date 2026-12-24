@@ -20,6 +20,9 @@ public interface Claim {
      * Take the microphone off the UI thread. A conversation refuses it immediately. Otherwise Core waits
      * up to two seconds for voice to release its recorder. On false (busy, unavailable or timed out),
      * nothing is queued and the shard must not open its recorder.
+     *
+     * The speaker isn't refused, even while a call or a conversation uses it. Before you start a sound, know whether
+     * something else holds it: [ShardEvent.ClaimHeld] says so, both ways.
      */
     public fun take(): Boolean
 
