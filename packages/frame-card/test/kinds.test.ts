@@ -29,6 +29,7 @@ describe('kindProblems', () => {
       'aqara-s1-plus': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
       'lululemon-mirror-1.1': 'full',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
+      'samsung-galaxy-tab-a-10-1-2019': 'tested',
       'shelly-wall-display-x1i': 'full',
       'shelly-wall-display-xl': 'full',
       'sonoff-nspanel-pro-120': 'full',
@@ -59,6 +60,7 @@ describe('testedProblems: who tested a tested device, and on what (#700)', () =>
   it('knows who tested each tested device', () => {
     expect(read('google-pixel-tablet').tested).toEqual({ by: 'glassworks', os: 'stock' });
     expect(read('samsung-galaxy-tab-a-10-1-2016').tested).toEqual({ by: 'community', os: 'LineageOS', report: 'https://github.com/GlassworksHQ/glassworks/issues/700' });
+    expect(read('samsung-galaxy-tab-a-10-1-2019').tested).toEqual({ by: 'community', os: 'stock', report: 'https://github.com/GlassworksHQ/glassworks/issues/3955' });
   });
 
   it.each([

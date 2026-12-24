@@ -68,7 +68,7 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
         }
 
         /** A solid border, or one 0 px wide for none; its parts stand in any order. Null for any other. */
-        private fun border(css: String, ink: Int): BubbleLook.Border? {
+        fun border(css: String, ink: Int): BubbleLook.Border? {
             var width: Float? = null
             var style: String? = null
             var color: Int? = null

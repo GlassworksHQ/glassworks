@@ -1,0 +1,419 @@
+{
+ "case": "mini-graph-card-theme-colors",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8063cab22a423722ffed610144de3f2229768f9449b50aed36553fafb5a155cf",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 289
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 272.23,
+   "type": "mini-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Rooms",
+   "x": 17,
+   "y": 20.39,
+   "w": 52.84,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.4",
+   "x": 27,
+   "y": 57.3,
+   "w": 63.86,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(230, 126, 34)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 94.36,
+   "y": 70.25,
+   "w": 20.08,
+   "h": 23,
+   "size": 19.6,
+   "weight": 400,
+   "color": "rgb(230, 126, 34)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "19.8",
+   "x": 429.13,
+   "y": 57.3,
+   "w": 38.33,
+   "h": 24,
+   "size": 20.16,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 470.95,
+   "y": 64.67,
+   "w": 12.05,
+   "h": 14,
+   "size": 11.76,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "23.1",
+   "x": 429.13,
+   "y": 89.88,
+   "w": 38.33,
+   "h": 24,
+   "size": 20.16,
+   "weight": 300,
+   "color": "rgb(46, 139, 87)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 470.95,
+   "y": 97.25,
+   "w": 12.05,
+   "h": 14,
+   "size": 11.76,
+   "weight": 400,
+   "color": "rgb(46, 139, 87)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Kitchen",
+   "x": 109.55,
+   "y": 138.66,
+   "w": 46.94,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall",
+   "x": 254.63,
+   "y": 138.66,
+   "w": 24.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic",
+   "x": 377.16,
+   "y": 138.66,
+   "w": 28.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.attic_temperature": {
+   "s": "23.1",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Attic"
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "sensor.hall_temperature": {
+   "s": "19.8",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Hall"
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "sensor.kitchen_temperature": {
+   "s": "21.4",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Kitchen"
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "di": "device-1",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.hall_temperature",
+    "pl": "demo",
+    "di": "device-2",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.kitchen_temperature",
+    "pl": "demo",
+    "di": "device-3",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Attic"
+   },
+   {
+    "id": "device-2",
+    "name": "Hall"
+   },
+   {
+    "id": "device-3",
+    "name": "Kitchen"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.kitchen_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.kitchen_temperature",
+      "state": "19.0",
+      "attributes": {},
+      "last_changed": "2026-11-11T16:08:00+00:00",
+      "last_updated": "2026-11-11T16:08:00+00:00"
+     },
+     {
+      "state": "20.8",
+      "last_changed": "2026-11-11T23:08:00+00:00"
+     },
+     {
+      "state": "22.7",
+      "last_changed": "2026-11-12T07:08:00+00:00"
+     },
+     {
+      "state": "21.8",
+      "last_changed": "2026-11-12T12:08:00+00:00"
+     },
+     {
+      "state": "21.4",
+      "last_changed": "2026-11-12T15:38:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.hall_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.hall_temperature",
+      "state": "17.4",
+      "attributes": {},
+      "last_changed": "2026-11-11T16:08:00+00:00",
+      "last_updated": "2026-11-11T16:08:00+00:00"
+     },
+     {
+      "state": "19.2",
+      "last_changed": "2026-11-11T23:08:00+00:00"
+     },
+     {
+      "state": "21.1",
+      "last_changed": "2026-11-12T07:08:00+00:00"
+     },
+     {
+      "state": "20.2",
+      "last_changed": "2026-11-12T12:08:00+00:00"
+     },
+     {
+      "state": "19.8",
+      "last_changed": "2026-11-12T15:38:00+00:00"
+     }
+    ]
+   ]
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.attic_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.attic_temperature",
+      "state": "20.7",
+      "attributes": {},
+      "last_changed": "2026-11-11T16:08:00+00:00",
+      "last_updated": "2026-11-11T16:08:00+00:00"
+     },
+     {
+      "state": "22.5",
+      "last_changed": "2026-11-11T23:08:00+00:00"
+     },
+     {
+      "state": "24.4",
+      "last_changed": "2026-11-12T07:08:00+00:00"
+     },
+     {
+      "state": "23.5",
+      "last_changed": "2026-11-12T12:08:00+00:00"
+     },
+     {
+      "state": "23.1",
+      "last_changed": "2026-11-12T15:38:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

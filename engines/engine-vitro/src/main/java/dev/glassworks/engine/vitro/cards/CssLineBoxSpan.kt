@@ -103,12 +103,12 @@ class CssLineBoxSpan(
             // A second 22.4 px line's top is 33.6 device px down: its baseline at 33.6 + 23.8 = 57.4 is 57, one px over
             // the rounded top (34) plus the rounded split (24).
             val ascent = when {
-                !baselineAbove.isNaN() -> (laidOut + baselineAbove).roundToInt() - laidOutPx
-                snapsBaselines -> (laidOut + above).roundToInt() - laidOutPx
+                !baselineAbove.isNaN() -> toPx(laidOut + baselineAbove) - laidOutPx
+                snapsBaselines -> toPx(laidOut + above) - laidOutPx
                 else -> top
             }
             laidOut += above + below
-            val end2 = laidOut.roundToInt()
+            val end2 = toPx(laidOut)
             val height = (end2 - laidOutPx).coerceAtLeast(1)
             laidOutPx = end2
             fm.ascent = -ascent
@@ -123,6 +123,9 @@ class CssLineBoxSpan(
     }
 
     companion object {
+        /** The px nearest [place], a half down the page. A sum of Floats can be a hair short of the half: 21.6 + 64.9 is 86.49999. */
+        private fun toPx(place: Float): Int = ((place * 1000f).roundToInt() / 1000f).roundToInt()
+
         /**
          * How far a line box of [lineHeight] device px reaches above its baseline, as Blink lays text out: the font's
          * [ascent] and [descent] (device px) rounded to whole CSS px, and the half-leading (the line height less both)
