@@ -56,8 +56,8 @@ internal class KeptViews(private val owner: VitroView) {
     /** The time a slice goes by (tests). */
     internal var clock: () -> Long = SystemClock::uptimeMillis
 
-    /** What the focused field said at the last [look]: while it changes, somebody is typing. */
-    private var typed: String? = null
+    /** A hash of what the focused field said at the last [look], never the text, which may be a code: while it changes, somebody is typing. */
+    private var typed: Int? = null
 
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
@@ -94,7 +94,7 @@ internal class KeptViews(private val owner: VitroView) {
         val cache = owner.viewCache
         owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey)?.let { key ->
             scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
-            val drafts = drafts(index).filter { it.draft.isNotBlank() }.associate { it.draftKey to it.draft }
+            val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
             if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
         }
         left -= index
@@ -137,10 +137,13 @@ internal class KeptViews(private val owner: VitroView) {
         val key = owner.dashboard?.views?.getOrNull(index)?.let(owner.viewCache::viewKey) ?: return
         owner.viewCache.droppedScrolls -= key
         val texts = owner.viewCache.droppedDrafts.remove(key) ?: return
-        for (d in drafts(index)) if (d.draft.isEmpty()) texts[d.draftKey]?.let { d.draft = it }
+        for ((card, d) in drafts(index)) if (d.draft.isEmpty()) texts[card]?.let { d.draft = it }
     }
 
-    private fun drafts(index: Int) = drafts(owner.viewCache[index]) + drafts(owner.viewCache.overlayFrames[index])
+    /** The cards of view [index] somebody types in, by their config and their place among those with the same one. */
+    private fun drafts(index: Int): Map<String, Draft> =
+        (drafts(owner.viewCache[index]) + drafts(owner.viewCache.overlayFrames[index])).groupBy { it.draftKey }
+            .flatMap { (config, same) -> same.mapIndexed { i, d -> "$i $config" to d } }.toMap()
 
     private fun drafts(v: View?): List<Draft> =
         if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
@@ -186,7 +189,7 @@ internal class KeptViews(private val owner: VitroView) {
     /** Whether the focused field changed since the last time. A field can keep the focus for days with nobody there. */
     private fun typing(): Boolean {
         val before = typed
-        typed = (owner.findFocus() as? EditText)?.text?.toString()
+        typed = (owner.findFocus() as? EditText)?.text?.toString()?.hashCode()
         return typed != null && typed != before
     }
 

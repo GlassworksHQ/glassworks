@@ -78,7 +78,7 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Where each view that was dropped was scrolled, for when it's built again ([KeptViews]). */
     val droppedScrolls = HashMap<String, Int>()
 
-    /** The text somebody had typed in a dropped view's cards and not sent, by the card ([Draft.draftKey]). */
+    /** The text somebody had typed in a dropped view's cards and not sent, by the card ([KeptViews]). */
     val droppedDrafts = HashMap<String, Map<String, String>>()
 
     /**

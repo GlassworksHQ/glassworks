@@ -207,6 +207,24 @@ class KeptViewsTest {
         assertEquals("", vv.field(3).text.toString())
     }
 
+    @Test
+    fun eachOfTwoEqualCardsGetsItsOwnTextBack() {
+        val vv = page(last = "$TODO,$TODO")
+        fun fields(): List<EditText> {
+            val found = ArrayList<EditText>()
+            fun find(v: View) { if (v is EditText) found += v else if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i)) }
+            find(vv.viewCache[3]!!)
+            return found
+        }
+        vv.go("last")
+        assertEquals(2, fields().size)
+        fields()[1].setText("Milk")
+        vv.go("home")
+        vv.trim(TRIM_MEMORY_RUNNING_LOW)
+        vv.go("last")
+        assertEquals(listOf("", "Milk"), fields().map { it.text.toString() })
+    }
+
     /** After an item is added its field keeps the focus, on some Androids for good (review of the first version). */
     @Test
     fun aFieldThatOnlyHasTheFocusHoldsNothingUp() {
