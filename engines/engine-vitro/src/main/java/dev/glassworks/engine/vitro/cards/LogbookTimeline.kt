@@ -75,6 +75,7 @@ internal class LogbookTimeline(
     }
 
     init {
+        rows.onPictures = ::refresh
         // Android tells TalkBack what's drawn over the list last, after every row (#4060).
         list.id = View.generateViewId()
         floating.accessibilityTraversalBefore = list.id
@@ -113,6 +114,7 @@ internal class LogbookTimeline(
 
     /** Follows nothing more: the card or the panel stops showing. The rows stay as they are. */
     fun stop() {
+        rows.stop()
         snapshot?.invoke()
         snapshot = null
     }

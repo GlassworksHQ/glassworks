@@ -32,7 +32,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /** A dialog's touches and keys go by the activity first: they keep the screen on, or wake it and do no more (#4119). */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [23, 34], application = Application::class)
+@Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp")
 class DialogInputTest {
     class Panel : Activity(), DialogInput {
         val touches = ArrayList<Int>()
@@ -72,12 +72,9 @@ class DialogInputTest {
         HaConfirmDialog.ask(testContext(panel), ActionConfig(action = "toggle"), ActionConfirmation(text = "Unlock the door?")) { ran++ }
         ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
         val dialog = HaConfirmDialog.lastShown!!
-        val root = dialog.window!!.decorView
-        root.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, 960, 480)
-        val ok = all(root).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.common.ok") }
-        val at = IntArray(2).also(ok::getLocationInWindow)
+        val ok = all(dialog.window!!.decorView).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.common.ok") }
         fun tap() = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach {
+            val at = IntArray(2).also(ok::getLocationInWindow)
             touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, it, at[0] + ok.width / 2f, at[1] + ok.height / 2f)
             ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
         }

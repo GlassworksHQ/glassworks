@@ -39,8 +39,7 @@ import kotlin.math.roundToInt
  * rail, the value, the cause's badge, the time and a chevron. A row's tap opens its entry's detail ([onEntry]).
  *
  * [capped]: `--logbook-max-height: 250px`, the list scrolling inside it (a window more than 450 wide and 500 tall);
- * else as tall as its rows. [onUnsupported] is told, once, when a row needs what Vitro can't draw as HA does (an
- * integration's brand image): the dialog then belongs to HA's frontend.
+ * else as tall as its rows.
  */
 internal class MoreInfoLogbookView(
     private val ctx: VitroCardContext,
@@ -48,7 +47,6 @@ internal class MoreInfoLogbookView(
     private var capped: Boolean,
     private val onEntry: (LogbookEntry, HaLogbook.Users) -> Unit,
     private val onShowMore: (String) -> Unit,
-    private val onUnsupported: (String) -> Unit,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val side = px(24f)
@@ -82,7 +80,6 @@ internal class MoreInfoLogbookView(
     private var unsubscribe: (() -> Unit)? = null
     private var generation = 0
     private var started = false
-    private var handedOff = false
 
     /** The day the headers were last written on: a new day renames "Today" and "Yesterday". */
     private var renderedDay = -1L
@@ -128,7 +125,14 @@ internal class MoreInfoLogbookView(
         unsubscribe?.invoke()
         unsubscribe = null
         usersFeed.stop()
+        brands?.close()
+        brands = null
     }
+
+    private var brands: HaBrandPictures? = null
+
+    /** An integration's picture beside what it caused; the rows are drawn again once Home Assistant's token is here. */
+    private fun picture(domain: String): View? = (brands ?: HaBrandPictures(ctx) { render() }.also { brands = it; it.start() }).icon(domain)
 
     /**
      * `_getLogBookData`: the users (an administrator's from `config/auth/list`, everyone's persons), then the stream
@@ -201,15 +205,7 @@ internal class MoreInfoLogbookView(
             return
         }
         val limited = shown.take(MAX_ENTRIES)
-        // Every cause badge first: one HA would draw as the brand's image hands the dialog to HA's frontend.
         val causes = limited.map { HaLogbook.rowCause(it, users, ::store) }
-        causes.firstOrNull { it != null && HaLogbook.causeIcon(it, ctx.haConfig()) == HaLogbook.UNSUPPORTED }?.let { c ->
-            if (!handedOff) {
-                handedOff = true
-                onUnsupported("an Activity entry caused by ${c.brandDomain}, whose brand image Vitro doesn't draw")
-            }
-            return
-        }
         val tz = HaLocale.timeZone()
         val now = ctx.now()
         limited.forEachIndexed { i, e ->
@@ -274,7 +270,7 @@ internal class MoreInfoLogbookView(
         lineBox(ctx, primary, 14f, 1.6f)
         line.addView(primary, LayoutParams(0, WRAP_CONTENT, 1f))
         // .trailing: the cause badge and the time chip, 8 px apart, 8 px after the value.
-        cause?.let { c -> line.addView(logbookCauseBadge(ctx, c, users), LayoutParams(px(20f), px(20f)).apply { marginStart = px(8f) }) }
+        cause?.let { c -> line.addView(logbookCauseBadge(ctx, c, users, ::picture), LayoutParams(px(20f), px(20f)).apply { marginStart = px(8f) }) }
         val time = LogbookCardView.timeText((e.whenSec * 1000).toLong())
         line.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
             text = time

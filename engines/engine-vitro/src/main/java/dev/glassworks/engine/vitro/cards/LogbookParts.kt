@@ -102,12 +102,14 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
 /**
  * `renderLogbookCauseIcon` at 20 px (`--cause-icon-size`, logbook-entry-templates.ts 33-48): the cause's icon in the
  * secondary text color, or a user's `ha-user-badge`: the person's picture, else their initials on
- * `--light-primary-color`. [fallbackIcon] stands in for an icon [HaLogbook.causeIcon] can't name (an integration's
- * brand image), for a view that draws the row anyway.
+ * `--light-primary-color`. An integration without an icon has its picture ([brand]), its place empty until that's read.
  */
-internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, fallbackIcon: String? = null): View {
+internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, brand: (String) -> View?): View {
     val theme = ctx.theme
-    val icon = HaLogbook.causeIcon(c, ctx.haConfig()).let { if (it == HaLogbook.UNSUPPORTED && fallbackIcon != null) fallbackIcon else it }
+    val icon = HaLogbook.causeIcon(c, ctx.haConfig())
+    if (icon == HaLogbook.PICTURE) {
+        return (c.brandDomain?.let(brand) ?: View(ctx.context)).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+    }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
             setIcon(icon, theme.secondaryTextColor)

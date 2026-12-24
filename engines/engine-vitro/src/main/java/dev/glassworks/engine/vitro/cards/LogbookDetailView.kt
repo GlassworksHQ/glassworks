@@ -61,6 +61,7 @@ internal class LogbookDetailView(
     private val onClose: () -> Unit,
     private val onEntity: (String) -> Unit,
     private val onTrace: (String) -> Unit,
+    private val picture: (String) -> View?,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     internal val wide = resources.configuration.let { it.screenWidthDp > 870 && it.screenHeightDp > 500 }
@@ -343,12 +344,15 @@ internal class LogbookDetailView(
         val name = when {
             s.historic != null -> MdiIcons.resolveIconName(s.row?.icon, s.historic)
             s.row != null && s.run -> runIcon(s.row)
-            c != null -> HaLogbook.causeIcon(c, ctx.haConfig()).takeIf { it != HaLogbook.UNSUPPORTED } ?: "mdi:puzzle"
+            c != null -> HaLogbook.causeIcon(c, ctx.haConfig()) ?: "mdi:puzzle"
             else -> s.row?.icon ?: "mdi:puzzle"
         }
         return FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply { cornerRadius = (if (s.run) 8f else 16f) * ctx.dp; setColor(mixed(color, theme.cardBackgroundColor, 0.15f)) }
-            addView(icon(name, color), LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
+            // An integration without an icon has its picture, its place empty until that's read.
+            val inner = if (name == HaLogbook.PICTURE) c?.brandDomain?.let(picture) ?: View(ctx.context) else icon(name, color)
+            inner.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(inner, LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
         }
     }
 

@@ -83,7 +83,7 @@ class VitroAccessTest {
         root.addView(list)
         // Off the screen a view tells nothing about itself.
         activity.setContentView(root)
-        assertTrue("as Android has it", list.node().isClickable)
+        assertTrue("as Android has it", list.isClickable)
         VitroAccess.applyDefaults(root)
         val node = list.node()
         assertEquals("android.widget.ListView", node.className)
