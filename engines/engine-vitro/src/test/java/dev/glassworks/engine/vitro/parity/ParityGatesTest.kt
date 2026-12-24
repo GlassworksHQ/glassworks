@@ -1092,6 +1092,26 @@ class ParityGatesTest {
         assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
     }
 
+    /** Over a gradient [LocalInk] reads a text from its own crop: its rows count from the screen's top as any other's. */
+    @Test
+    fun aRunOverAGradientIsPlacedFromItsSlotToo() {
+        fun run(y: Int) = ParityGates.Run("Today", "Today", 1, intArrayOf(0, y, 50, 26), 14.0, 500, white)
+        val pair = ParityGates.TextPair(run(100), run(200), emptyList())
+        // Four stems of 16 px with antialiased sides, over a blue that changes with every column.
+        fun screen(top: Int) = IntArray(50 * 300) { i ->
+            val x = i % 50
+            val alpha = if (i / 50 !in top until top + 16 || x >= 40) 0 else when (x % 10) { 4 -> 100; 3, 5 -> 45; else -> 0 }
+            fun blend(bg: Int) = (bg * (100 - alpha) + 255 * alpha + 50) / 100
+            (0xFF shl 24) or (blend(20) shl 16) or (blend(80) shl 8) or blend(40 + 2 * x)
+        }
+        val web = screen(104)
+        assertTrue("read from its own crop", ParityGates.inkProfile(web, 50, 300, run(100).box!!, white, withColumns = true)!!.local)
+        fun problems(low: Int) = ParityGates.placeProblems(listOf(pair), web, 50, 300, 90, screen(204 + low), 50, 300, 190, 1.5f)
+        // The card starts 100 px lower on Vitro's screen, and the text sits in the same place in it.
+        assertEquals(emptyList<String>(), problems(0))
+        assertEquals(listOf("drawn off its place: “Today” ink top +3, bottom +3 device px against the web's"), problems(3))
+    }
+
     @Test
     fun aRunOffItsPlaceOrCutAtTheBottomIsATextProblemInEveryCase() {
         val box = intArrayOf(0, 0, 40, 30)

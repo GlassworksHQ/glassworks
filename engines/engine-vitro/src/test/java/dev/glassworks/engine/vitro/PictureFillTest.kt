@@ -176,6 +176,20 @@ class PictureFillTest {
         assertTrue("its own whole height isn't always it", checked > 0)
     }
 
+    /** A padding wider than the card leaves the picture a px each way, not a height below nothing. */
+    @Test
+    fun aPaddingWiderThanTheCardDoesntTurnThePictureOver() {
+        val wide = laidOut("picture", png(300, 300), """, "aspect_ratio": "4:1"""").apply { setPadding(400, 0, 400, 0) }
+        val grid = GridCardLayout(activity, 2, 12, false)
+        for (c in listOf(laidOut("picture", png(300, 300)), wide)) grid.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        grid.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 747 / activity.resources.displayMetrics.density }
+        grid.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        grid.layout(0, 0, grid.measuredWidth, grid.measuredHeight)
+        assertTrue("its neighbor stretches it", wide.height > 300)
+        assertEquals(wide.paddingTop, image(wide).top)
+        assertEquals(1, image(wide).height)
+    }
+
     @Test
     fun beforeItsPictureLoadsACardIsMeasuredOnceAndKeepsHasBox() {
         // hui-image's `.ratio` box, 16:9 until an image has loaded: 100 px wide it's shorter than the card's minimum.
