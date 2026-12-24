@@ -8,7 +8,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -16,7 +15,6 @@ import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.platform.Platform
 
 /**
  * HA's color temperature slider (`light-color-temp-picker` / `ha-control-slider` with `mode="cursor"`, vertical,
@@ -35,11 +33,10 @@ internal class ColorTempSliderView(
     private val rect = RectF()
     private val clip = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val band = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val cursorBand = CursorBandPaint(dp)
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = handleColor }
     private val bandRect = RectF()
     private val handleRect = RectF()
-    private var shadowHw: Boolean? = null
     private var kelvin: Int? = null
     private val lowest = minOf(minK, maxK)
     private val highest = maxOf(minK, maxK)
@@ -214,16 +211,7 @@ internal class ColorTempSliderView(
             val top = shown * (h - cursorH)
             val radius = minOf(HANDLE_SIZE_DP * dp, 36f * dp)
             bandRect.set(0f, top, w, top + cursorH)
-            val hw = canvas.isHardwareAccelerated
-            if (shadowHw != hw) {
-                shadowHw = hw
-                if (Platform.hasHardwareShapeShadows || !hw) {
-                    band.setShadowLayer(((2.5f * dp - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, 2f * dp, 0x33000000)
-                } else {
-                    band.clearShadowLayer()
-                }
-            }
-            canvas.drawRoundRect(bandRect, radius, radius, band)
+            cursorBand.draw(canvas, bandRect, radius)
             val lineW = w * 0.5f
             val lineH = minOf(HANDLE_SIZE_DP * dp, cursorH)
             val cy = top + cursorH / 2f

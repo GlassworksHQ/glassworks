@@ -710,7 +710,89 @@ class MoreInfoLightTest {
         // Off / null temperature: no white band and no gray handle.
         val offImg = renderAt(null)
         assertTrue("off slider draws no full-width white band", (0 until h).none { offImg.getPixel(w / 8, it) == Color.WHITE })
-        assertTrue("sanity dp > 0", dp > 0f)
+
+        // Blurred shadow path (software canvas): pixels just below the band are darkened relative to the bare gradient.
+        val belowY = (midTop + cursorH + 1f * dp).toInt().coerceAtMost(h - 1)
+        val bare = offImg.getPixel(w / 2, belowY)
+        val shadowed = mid.getPixel(w / 2, belowY)
+        assertTrue(
+            "blurred shadow darkens gradient below band: bare=#${Integer.toHexString(bare)}, shadowed=#${Integer.toHexString(shadowed)}",
+            Color.red(shadowed) < Color.red(bare) - 5 && Color.green(shadowed) < Color.green(bare) - 5,
+        )
+    }
+
+    /** Pre-API 28 hardware canvas fallback: CursorBandPaint draws a 2 dp offset band on both More Info and tile sliders. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [27])
+    @Test
+    fun cursorBandDrawsOffsetShadowFallbackOnPreApi28HardwareCanvas() {
+        val temp = temperature()
+        val w = temp.width
+        val h = temp.height
+        val dp = temp.resources.displayMetrics.density
+        val cursorH = w / 4f
+        val midTop = 0.5f * (h - cursorH)
+
+        fun hwCanvas(bmp: Bitmap): Canvas = object : Canvas(bmp) {
+            override fun isHardwareAccelerated(): Boolean = true
+        }
+
+        // Bare gradient (off) on the same hardware canvas for comparison.
+        store.putLocal(
+            store[ID]!!.let {
+                it.copy(state = "off", attributes = it.attributes + ("color_mode" to null) + ("color_temp_kelvin" to null))
+            },
+        )
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        val offBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { temp.draw(hwCanvas(it)) }
+
+        store.putLocal(
+            store[ID]!!.let {
+                it.copy(state = "on", attributes = it.attributes + ("color_mode" to "color_temp") + ("color_temp_kelvin" to 4250))
+            },
+        )
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        val onBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { temp.draw(hwCanvas(it)) }
+        // Draw a second frame to confirm the fallback still renders when cachedBlur does not change.
+        val secondBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { temp.draw(hwCanvas(it)) }
+
+        val shadowY = (midTop + cursorH + 1f * dp).toInt().coerceAtMost(h - 1)
+        val farY = (midTop + cursorH + 4f * dp).toInt().coerceAtMost(h - 1)
+        for ((label, img) in listOf("first frame" to onBmp, "second frame" to secondBmp)) {
+            val bare = offBmp.getPixel(w / 2, shadowY)
+            val shadowed = img.getPixel(w / 2, shadowY)
+            // 0x33000000 (20% black) over the gradient lowers each channel by ~20%.
+            assertTrue(
+                "$label fallback darkens 2 dp strip below band: bare=#${Integer.toHexString(bare)}, shadowed=#${Integer.toHexString(shadowed)}",
+                Color.red(shadowed) < Color.red(bare) - 20 && Color.green(shadowed) < Color.green(bare) - 20,
+            )
+            // Beyond the 2 dp offset, the flat fallback leaves the gradient untouched.
+            assertEquals("$label leaves gradient untouched past 2 dp offset", offBmp.getPixel(w / 2, farY), img.getPixel(w / 2, farY))
+        }
+
+        // Tile slider cursor (ColorSliderCursor) shares CursorBandPaint and draws the same 2 dp fallback.
+        val tileCtx = ctx()
+        val tileW = tileCtx.px(160f)
+        val tileH = tileCtx.px(40f)
+        val cursor = dev.glassworks.engine.vitro.cards.ColorSliderCursor(tileCtx)
+        val tileBmp = Bitmap.createBitmap(tileW, tileH + tileCtx.px(6f), Bitmap.Config.ARGB_8888)
+        val tileCanvas = hwCanvas(tileBmp).apply { drawColor(Color.WHITE) }
+        // Draw cursor inside a taller bitmap so its 2 dp offset shadow below y = 0..tileH isn't clipped, or check inside clip at y = tileH - 1.
+        // Inside the clip (0..tileH), the band occupies [left, left+cs] x [0, tileH], so the 2 dp downward offset covers [left, left+cs] x [2dp, tileH]
+        // and leaves a crisp shadow along the rounded bottom corners; check directly via CursorBandPaint on a non-clipped rect as well.
+        val probeBmp = Bitmap.createBitmap(tileW, tileH, Bitmap.Config.ARGB_8888)
+        val probeCanvas = hwCanvas(probeBmp).apply { drawColor(Color.LTGRAY) }
+        val bandPaint = dev.glassworks.engine.vitro.cards.CursorBandPaint(tileCtx.dp)
+        val bandRect = android.graphics.RectF(20f, 10f, 100f, 20f)
+        bandPaint.draw(probeCanvas, bandRect, 4f * tileCtx.dp)
+        val tileShadowPx = probeBmp.getPixel(60, (20f + 1f * tileCtx.dp).toInt())
+        assertTrue(
+            "CursorBandPaint darkens 2 dp strip below band on pre-API 28 hardware canvas",
+            Color.red(tileShadowPx) < Color.red(Color.LTGRAY) - 20,
+        )
+        // Exercise ColorSliderCursor.draw itself on pre-API 28 hardware canvas (no crash, white band drawn).
+        cursor.draw(tileCanvas, tileW.toFloat(), tileH.toFloat(), 0.5f)
+        assertEquals(Color.WHITE, tileBmp.getPixel(tileW / 2, 2))
     }
 
     /** #3766: more-info-light.ts `.wheel.color-temp` uses amber rgb(255,160,0) top, white middle, light blue rgb(166,209,255) bottom. */
