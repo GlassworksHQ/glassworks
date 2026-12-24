@@ -8,7 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.DateCardView
@@ -69,10 +69,15 @@ class CoreCardsLocaleAndStateTest {
             haConfig = { JSONObject().put("version", haVersion).put("time_zone", "America/Los_Angeles") },
         )
 
+    private val host: android.widget.LinearLayout by lazy {
+        android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            activity.setContentView(this)
+        }
+    }
+
     private fun mount(view: View): View {
-        val host = FrameLayout(activity)
-        activity.setContentView(host)
-        host.addView(view, FrameLayout.LayoutParams(480, ViewGroup.LayoutParams.WRAP_CONTENT))
+        host.addView(view, android.widget.LinearLayout.LayoutParams(480, ViewGroup.LayoutParams.WRAP_CONTENT))
         ShadowLooper.idleMainLooper()
         return view
     }
