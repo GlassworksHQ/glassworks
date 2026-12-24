@@ -76,6 +76,9 @@ export function asVitroSide(web) {
     if (!o || typeof o !== 'object') return undefined;
     if (['x', 'y', 'w', 'h'].every((k) => typeof o[k] === 'number')) {
       Object.assign(o, { x: Math.round(o.x * dpr) + vx, y: Math.round(o.y * dpr) + vy, w: Math.round(o.w * dpr), h: Math.round(o.h * dpr) });
+    } else if (['x', 'w', 'cy'].every((k) => typeof o[k] === 'number')) {
+      // A chart's label: its middle instead of a box, and Vitro's aren't whole px either.
+      Object.assign(o, { x: o.x * dpr + vx, w: o.w * dpr, cy: o.cy * dpr + vy });
     }
     return Object.values(o).forEach(px);
   };
