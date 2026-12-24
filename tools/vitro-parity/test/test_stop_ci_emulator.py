@@ -20,7 +20,7 @@ class WorkflowTest(unittest.IsolatedAsyncioTestCase):
     def test_one_port_for_launch_recovery_and_shutdown(self):
         workflow = (HERE.parents[1] / ".github/workflows/pr.yml").read_text(encoding="utf8")
         job = workflow.split("  vitro-parity:\n", 1)[1].split("      - name: Compare", 1)[0]
-        self.assertIn("timeout-minutes: 60", job)
+        self.assertIn("timeout-minutes: 50", job)
         self.assertIn(f'EMULATOR_PORT: "{PORT}"', job)
         self.assertNotIn("android-emulator-runner", job)
         self.assertIn("Enable KVM", job)
