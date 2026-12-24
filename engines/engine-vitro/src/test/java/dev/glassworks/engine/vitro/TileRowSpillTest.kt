@@ -49,6 +49,7 @@ class TileRowSpillTest {
         store = store,
         haConfig = { JSONObject().put("version", "2026.12.0") },
         callService = { d, s, data, _ -> calls += listOfNotNull("$d.$s", data?.opt("duration")).joinToString(" ") },
+        callServiceThen = { d, s, data, _, _ -> calls += listOfNotNull("$d.$s", data?.opt("duration")).joinToString(" ") },
         callWs = { msg, done ->
             val timer = msg.optString("type") == "config/entity_registry/get"
             done(timer, if (timer) JSONObject("""{"options":{"timer":{"presets":[$presets]}}}""") else null, null)
@@ -147,7 +148,8 @@ class TileRowSpillTest {
 
     /** A dashboard as wide as four small tiles, with [first] in the first of them, drawn. */
     private fun dashboard(first: String, layout: (String, String) -> String): Pair<VitroView, Bitmap> {
-        val light = """{"type":"tile","entity":"light.desk","tap_action":{"action":"toggle"},"icon_tap_action":{"action":"toggle"}}"""
+        val press = """{"action":"perform-action","perform_action":"light.toggle"}"""
+        val light = """{"type":"tile","entity":"light.desk","tap_action":$press,"icon_tap_action":$press}"""
         val vitro = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0 }
         vitro.useTestSession(session)
         activity.setContentView(vitro)
