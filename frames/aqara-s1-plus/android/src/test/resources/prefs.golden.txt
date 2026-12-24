@@ -40,6 +40,7 @@ kiosk|hide_sidebar|Boolean|true
 kiosk|idle_off_sec|Int|120
 kiosk|improv_auto|Boolean|true
 kiosk|improv_proximity_auth|Boolean|false
+kiosk|lan_setup_settings_until|Long|0
 kiosk|lan_setup_until|Long|0
 kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0

@@ -150,13 +150,18 @@ class KioskPrefs(
     val lanPairingOpen: Boolean
         get() = !lanSetupOver || System.currentTimeMillis() < lanSetupUntil
 
-    /**
-     * Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. [settings]: from the panel's own settings
-     * or its Manage page, which a PIN guards, so the setup page may change them all ([lanSetupLimited]).
-     */
-    fun armLanSetup(settings: Boolean = false) {
+    /** Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. */
+    fun armLanSetup() {
         lanSetupUntil = System.currentTimeMillis() + dev.glassworks.setup.LanSetup.ARM_MS
-        if (settings) sp.edit().putLong("lan_setup_settings_until", lanSetupUntil).apply()
+    }
+
+    /**
+     * [armLanSetup] from the panel's own settings or its Manage page, which a PIN guards: the setup page may change more
+     * than the Wi-Fi until then ([lanSetupLimited]).
+     */
+    fun armLanSetupFully() {
+        armLanSetup()
+        sp.edit().putLong("lan_setup_settings_until", lanSetupUntil).apply()
     }
 
     /**
@@ -164,7 +169,7 @@ class KioskPrefs(
      * is on the panel's screen, so anyone there could otherwise change the panel, its Home Assistant included.
      */
     val lanSetupLimited: Boolean
-        get() = sp.contains(dev.glassworks.settings.PinLock.PIN) && System.currentTimeMillis() >= open("lan_setup_settings_until")
+        get() = System.currentTimeMillis() >= open("lan_setup_settings_until") && sp.contains(dev.glassworks.settings.PinLock.PIN)
 
     /** Ends a re-arm now: pairing over the LAN is closed again once Home Assistant has the panel. */
     fun closeLanSetup() {

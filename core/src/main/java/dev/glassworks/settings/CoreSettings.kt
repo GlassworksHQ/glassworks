@@ -422,7 +422,7 @@ class CoreSettings(
         },
         label = settingsText("settings.security.allow"),
         needsCode = true,
-    ) { done -> prefs.armLanSetup(settings = true); done(null) }
+    ) { done -> prefs.armLanSetupFully(); done(null) }
 
     private fun setupTime(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(java.util.Date(ms))
 
