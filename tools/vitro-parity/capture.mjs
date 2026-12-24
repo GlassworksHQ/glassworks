@@ -175,7 +175,7 @@ function panelElement(c) {
 }
 
 function needsReference(c) {
-  return !(c.compare === 'route' || (c.route === 'frontend' && GENERATED_ONLY_ROUTED.includes(c.generated)));
+  return !(c.compare === 'route' || c.panel_words || (c.route === 'frontend' && GENERATED_ONLY_ROUTED.includes(c.generated)));
 }
 
 function loadCases() {
@@ -542,9 +542,18 @@ async function openVacuumCleanAreas(page, picks) {
  * A panel case's step after its page settles (`panel_action`, #1736): `add_target` taps the History panel's sources pane
  * "Add target" (`ha-target-picker`'s `ha-generic-picker`), waits for its picker's list (`ha-picker-combo-box` in its
  * popover, rows drawn), then types [search] (`panel_search`) into the picker's search field, as a user does, and waits
- * for its list to show what that finds.
+ * for its list to show what that finds. `zoom` shows 40 to 60 % of the History panel's charts, as its zoom bar does (#3783).
  */
 async function panelAction(page, action, search) {
+  if (action === 'zoom') {
+    await page.locator('ha-panel-history').evaluate((el) => el._zoomSliderChanged({ detail: { start: 40, end: 60 } }));
+    await page.locator('ha-panel-history .zoom-bar').waitFor();
+    // The charts' own animation to the new axes.
+    await page.waitForTimeout(1500);
+    const shown = await page.locator('ha-panel-history ha-chart-base').evaluateAll((els) => els.map((el) => el._zoomRange));
+    if (!shown.length || shown.some((r) => r?.[0] !== 40 || r?.[1] !== 60)) throw new Error(`HA's charts aren't zoomed: ${JSON.stringify(shown)}`);
+    return;
+  }
   const filterTag = {
     filter_integrations: 'ha-filter-integrations',
     filter_types: 'ha-filter-entity-types',

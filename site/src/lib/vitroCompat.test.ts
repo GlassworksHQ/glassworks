@@ -41,6 +41,8 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
+    expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
     expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
@@ -54,6 +56,9 @@ describe("the published compatibility manifest", () => {
     expect(published.stackTypes).toEqual(kotlinSet("STACK_TYPES"));
     expect(published.cardModSheets).toEqual(kotlinCardModSheets());
     expect(published.cardModOtherKeys).toEqual(kotlinStringMap("CARD_MOD_OTHER_KEYS"));
+    expect(published.mushroomCardParts).toEqual(kotlinSet("MUSHROOM_CARD_PARTS"));
+    expect(published.mushroomTemplateParts).toEqual(kotlinSet("MUSHROOM_TEMPLATE_PARTS"));
+    expect(published.mushroomTitleParts).toEqual(kotlinSet("MUSHROOM_TITLE_PARTS"));
     expect(published.cardModNotApplied).toEqual(kotlinStringMap("CARD_MOD_NOT_APPLIED"));
     expect(published.fontSizeTypes).toEqual(kotlinSet("FONT_SIZE_TYPES"));
     expect(published.cardProperties).toEqual(kotlinSet("CARD_PROPERTIES"));
@@ -215,6 +220,8 @@ describe("auditDashboard and custom:button-card", () => {
 
   it("routes the other fast paths", () => {
     expect(audit([{ type: "entity-button", entity: "light.a" }]).totals).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
+    // A type Home Assistant has no card for is its error card, a built-in one.
+    expect(audit([{ type: "divider" }]).totals).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
     expect(audit([{ type: "custom:mushroom-empty-card" }, { type: "custom:weather-card", entity: "weather.home" }]).totals.tier2).toBe(2);
     expect(audit([{ type: "custom:weather-card" }]).totals.tier3).toBe(1);
     const swipe = (parameters: unknown, cards: unknown[]) => audit([{ type: "custom:swipe-card", parameters, cards }]).totals;
@@ -406,8 +413,10 @@ views:
     const card = { type: "vertical-stack", cards: [], card_mod: { class: "hero", style } };
     const warnings = () => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] })).warnings;
     expect(warnings()).toEqual([]);
-    card.card_mod.style = ":host(.hero) { background: red }";
-    expect(warnings().join()).toContain("background");
+    card.card_mod.style = ":host(.hero) { display: block; background: red; border: 1px solid blue }";
+    expect(warnings()).toEqual([]);
+    card.card_mod.style = ":host(.hero) { box-shadow: 0 1px 2px red }";
+    expect(warnings().join()).toContain("box-shadow");
   });
 
   it("checks the geometry of the matching placement rule with highest specificity", () => {
@@ -428,6 +437,24 @@ views:
     expect(check("ha-card.hero[foo]").warnings.join()).toContain("compound");
     expect(check("ha-card.active").warnings.join()).toContain("state or layout");
     expect(check(":host(.hero.warn) ha-card .label").warnings).not.toEqual([]);
+  });
+
+  it("keeps a card_mod that names Home Assistant's own variables", () => {
+    // The same styles as CompatCheckerTest and test_audit_vitro_dashboard.py (#3984).
+    for (const style of [
+      "ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",
+      "ha-card { --ha-heading-card-title-font-size: var(--ha-font-size-xl); }",
+      "ha-card { padding: var(--ha-space-4); border-radius: var(--ha-border-radius-pill, 9px); }",
+      "ha-card { --grid-card-gap: var(--stack-card-gap); --stack-card-gap: var(--grid-card-gap); }",
+    ]) {
+      for (const type of ["tile", "heading", "entities"]) {
+        const report = auditDashboard(JSON.stringify({ views: [{ cards: [{ type, ...(type === "entities" ? { entities: ["light.a"] } : type === "tile" ? { entity: "light.a" } : { heading: "A" }), card_mod: { style } }] }] }));
+        expect(report.triggers, `${type}: ${style}`).toEqual([]);
+        // Only the card that reads a variable goes without the note about it.
+        const reader = style.includes("--ha-tile-info-") ? "tile" : style.includes("--ha-heading-card-") ? "heading" : type;
+        expect(report.warnings.length, `${type}: ${style}`).toBe(type === reader ? 0 : 1);
+      }
+    }
   });
 
   it("reads a card_mod style map's own entry as native, and warns on the rest", () => {
@@ -603,10 +630,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(custom.totals).toEqual({ tier1: 0, tier2: 0, tier3: 1 });
   });
 
-  it("treats a type named like an inherited property as an unknown card", () => {
+  it("treats a type named like an inherited property as one Home Assistant doesn't know, which both draw as an error card", () => {
     const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "constructor" }, { type: "__proto__" }] }] }));
     expect(r.ok).toBe(true);
-    expect(r.totals.tier3).toBe(2);
+    expect(r.totals.tier3).toBe(0);
+    expect(r.isFullyNative).toBe(true);
   });
 
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
@@ -697,13 +725,13 @@ describe("auditDashboard and the cards built from a configuration", () => {
     // Other unsupported options on an original-states view still send it to HA's frontend.
     const withUnsupported = auditDashboard(
       JSON.stringify({
-        views: [{ path: "overview", strategy: { type: "original-states" }, dense_section_placement: true }],
+        views: [{ path: "overview", strategy: { type: "original-states" }, top_margin: true }],
       }),
     );
     expect(withUnsupported.isFullyNative).toBe(false);
     expect(withUnsupported.checkOnPanel).toBe(false);
     expect(withUnsupported.views[0].checkOnPanel).toBe(false);
-    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /dense_section_placement/.test(r)))).toBe(true);
+    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /top_margin/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
@@ -896,12 +924,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   it("doesn't let a quoted comment opener hide the rules after it", () => {
     const mushroom = (css: string) => ({ type: "custom:mushroom-template-card", primary: "x", card_mod: { style: css } });
     island(mushroom('ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */'), "`@media`");
-    island(mushroom("ha-card { --label: '/*'; } ha-card .primary { font-size: 20px } /* note */"), "reaches inside the card");
+    island(mushroom("ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"), "reaches inside the card");
     expect(native(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))).toEqual([]);
     // Native, and the rule is read (its custom property is noted): the quoted brace doesn't swallow it.
     expect(native(mushroom('ha-card { --label: "/* { */"; opacity: 0.5 }')).join(" | ")).toContain("`--label`");
     expect(native(mushroom('ha-card[data-label="a;b{"] { opacity: 0.5 }'))).toEqual([]);
-    island(mushroom('ha-card { --label: "{"; } ha-card .primary { font-size: 20px }'), "reaches inside the card");
+    island(mushroom('ha-card { --label: "{"; } ha-card .content { font-size: 20px }'), "reaches inside the card");
     expect(stripCssComments('a { content: "/*" } /* x */ b { c: d }')).toBe('a { content: "/*" }   b { c: d }');
     expect(stripCssComments("a { content: '*/ /*' } /* never closed")).toBe("a { content: '*/ /*' }  ");
     expect(stripCssComments('a { content: "\\" /*" }')).toBe('a { content: "\\" /*" }');
@@ -937,9 +965,9 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island({ type: "custom:acme-floorplan-card" }, "custom card with no native renderer");
     frontend({ type: "map" }, "the built-in `map` card");
     const mushroom = (css: string | object) => ({ type: "custom:mushroom-template-card", card_mod: { style: css } });
-    island(mushroom({ "mushroom-shape-icon$": ".shape { --icon-size: 64px }" }), "card_mod path `mushroom-shape-icon$`");
+    island(mushroom({ "ha-tile-icon$": ".shape { --icon-size: 64px }" }), "card_mod path `ha-tile-icon$`");
     island(mushroom({ ".": { "ha-card$": "x" } }), "nests further");
-    island(mushroom("ha-card .primary { font-size: 20px }"), "reaches inside the card");
+    island(mushroom("ha-card .content { font-size: 20px }"), "reaches inside the card");
     island(mushroom("ha-card { background: url('/local/wood.jpg') center / cover }"), "background images");
     island(mushroom("ha-card { background: radial-gradient(circle, #fff, #000) }"), "only linear gradients");
     island(mushroom("ha-card { transform: scale(0.9) }"), "transform");

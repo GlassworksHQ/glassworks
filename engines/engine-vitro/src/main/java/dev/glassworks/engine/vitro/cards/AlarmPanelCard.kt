@@ -108,6 +108,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val textCode = EditText(ctx.context).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         setSingleLine(true)
+        takesOneLine()
         hint = HaText.ui("ui.card.alarm_control_panel.code")
         setTextColor(ctx.theme.primaryTextColor)
         setHintTextColor(ctx.theme.secondaryTextColor)

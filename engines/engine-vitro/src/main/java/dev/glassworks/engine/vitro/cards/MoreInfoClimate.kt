@@ -164,7 +164,7 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
     /**
      * `.current div`: the label (14 px at 80 %, 0.4 px tracking, 4 px under it) over the value (20 px / 500). The label
      * sits where GeckoView draws it (#2235): its baseline on Gecko's line box ([lineBox] `gecko`), and its line from
-     * where Gecko's centred advance starts ([GeckoCutText.centreExactly]).
+     * where Gecko's centred advance starts ([GeckoCutText.centreExactly]), as the value's does.
      */
     private inner class CurrentValue {
         val label = (cssLine(ctx, 14f, ctx.theme.primaryTextColor) as GeckoCutText).apply {
@@ -174,7 +174,10 @@ internal class MoreInfoClimateView(private val ctx: VitroCardContext, private va
             centreExactly = true
         }
         private var labelText: String? = null
-        val value: TextView = cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER }
+        val value: TextView = (cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM) as GeckoCutText).apply {
+            gravity = Gravity.CENTER
+            centreExactly = true
+        }
         val root = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL

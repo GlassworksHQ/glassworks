@@ -42,7 +42,8 @@ private val T = Catalog("vitro")
  *   With `"array": true` a single value isn't drawn: the card itself expects a list (bar-card's `severity.forEach`).
  * - `{"anyOf": [spec, ...]}`: passes when one of them does.
  * - `{"by": "field", "default": "value", "cases": {"value": spec}}`: an object whose `field` (or `default`, when it
- *   has none) picks the case that checks it; a value with no case isn't drawn.
+ *   has none) picks the case that checks it; a value with no case isn't drawn. `"own": {"climate": "climate"}` maps an
+ *   entity's domain to its row type: a value with no case that names the entity's own (`climate-entity`) is the default.
  * - `{"dataImage": {...}}`: a `data:` image Vitro draws exactly ([DataImages]: a raster within `maxChars`, or an SVG
  *   made only of the `svg` list's elements, attributes and values); any other value is checked by its `otherwise`.
  * - `{"paint": "color"}`: a color of a card's own CSS ([CssPaint]): a CSS color name, hex, `rgb()`, `hsl()`, `hwb()`, or a
@@ -250,9 +251,11 @@ object NativeOptions {
                 spec.has("by") -> {
                     val obj = value as? JSONObject ?: return fail(path, "not an object", why)
                     val field = spec.getString("by")
-                    val picked = obj.opt(field).takeUnless { it == null || it == JSONObject.NULL }?.toString()
-                        ?: spec.optString("default", "")
-                    val case = spec.getJSONObject("cases").opt(picked)
+                    val default = spec.optString("default", "")
+                    val picked = obj.opt(field).takeUnless { it == null || it == JSONObject.NULL }?.toString() ?: default
+                    val cases = spec.getJSONObject("cases")
+                    val own = spec.optJSONObject("own")?.opt((obj.opt("entity") as? String)?.substringBefore('.', "")?.trim().orEmpty())
+                    val case = cases.opt(if (own != null && picked == "$own-entity" && !cases.has(picked)) default else picked)
                     if (case == null) fail(join(if (path.isEmpty()) field else "$path.$field", shown(picked)), why = why)
                     else check(obj, case, path, extra)
                 }

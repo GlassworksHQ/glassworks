@@ -281,7 +281,7 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
@@ -331,8 +331,8 @@ class NativeOptionsTest {
         val reasons = NativeOptions.cardReasons("tile", card)
         assertTrue(reasons.toString(), reasons.size >= 3)
         for (r in reasons) for (secret in listOf("secret", "example.test", "token", "{{")) assertFalse(r, secret in r)
-        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": ["weather.secret_place"]}"""))
-        assertTrue(rows.toString(), rows.single().contains("`weather` entity") && "secret" !in rows.single())
+        val rows = NativeOptions.cardReasons("entities", JSONObject("""{"type": "entities", "entities": [{"type": "climate-entity", "entity": "light.secret_place"}]}"""))
+        assertTrue(rows.toString(), rows.single().contains("climate-entity") && "secret" !in rows.single())
     }
 
     @Test

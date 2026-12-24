@@ -2,7 +2,7 @@
 // with `Intl.NumberFormat(locale, { style: "currency" })` (common/entity/compute_state_display.ts).
 
 /**
- * Self-contained capture for one BCP 47 tag (locale-data.mjs runs it in a browser page, or in Node):
+ * Self-contained capture for one BCP 47 tag (localecapture.mjs runs it in Firefox, its test in Node):
  * - `t`: the pattern of an amount and of a negative one, `{n}` the digits and `{c}` the currency; then the same two for a
  *   currency whose letters would touch the digits ("CHF 5", where "$5" has no space), left out when they're the same;
  * - `sym`: each currency the locale writes in another way than its code, with the direction marks some have around them;
@@ -85,15 +85,4 @@ export function captureCurrency(tag) {
 export function captureWholeCurrencies() {
   return Intl.supportedValuesOf('currency').filter((currency) =>
     new Intl.NumberFormat('en', { style: 'currency', currency, maximumFractionDigits: 2 }).resolvedOptions().minimumFractionDigits === 0);
-}
-
-/** [table] with `currency` as captured, after `number` (its place whether it had one before or not). */
-export function patchCurrencyTable(table, currency) {
-  const out = {};
-  for (const [k, v] of Object.entries(table)) {
-    if (k === 'currency') continue;
-    out[k] = v;
-    if (k === 'number') out.currency = currency;
-  }
-  return out;
 }

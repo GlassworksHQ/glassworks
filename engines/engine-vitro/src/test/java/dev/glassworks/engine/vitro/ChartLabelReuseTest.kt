@@ -201,6 +201,16 @@ class ChartLabelReuseTest {
         assertEquals(10, v.labelsRasterized)
     }
 
+    /** Android warns of a bitmap read after its recycling: here the one labels are drawn into, when a larger one comes. */
+    @Test
+    fun aLargerLabelReadsNothingOfTheBitmapItReplaces() {
+        org.robolectric.shadows.ShadowLog.clear()
+        val texts = listOf(ChartScene.Text("8", 40f, 20f, Paint.Align.LEFT, Color.WHITE, false), ChartScene.Text("Wednesday, 8:30 PM", 200f, 40f, Paint.Align.LEFT, Color.WHITE, true, size = 20f))
+        drawn(chart(958, 61f, texts))
+        val warned = org.robolectric.shadows.ShadowLog.getLogs().mapNotNull { it.msg }.filter { "recycle()'d" in it }
+        assertEquals(emptyList<String>(), warned)
+    }
+
     @Test
     fun aChartLaidOutButNotDrawnRasterizesNothing() {
         // A card the viewport culls is laid out with the page and never drawn until it comes into the band.

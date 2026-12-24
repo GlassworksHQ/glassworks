@@ -412,15 +412,17 @@ class VitroDrawingTest {
     @Test fun debugPlanUsesExplicitAutoEntitiesRowsWithABlankCardParam() {
         fun route(inner: String, outer: String): String {
             val view = LovelaceParser.parseView(0, JSONObject("""{"cards":[{
-                "type":"custom:auto-entities","card_param":null,"entities":["$outer"],
-                "card":{"type":"entities","entities":["$inner"]},"filter":{"include":[{"domain":"light"}]}
+                "type":"custom:auto-entities","card_param":null,"entities":[$outer],
+                "card":{"type":"entities","entities":[$inner]},"filter":{"include":[{"domain":"light"}]}
             }]}"""))
             return configRoute(view, IslandScripts.ANY, 3, "https://homeassistant.local")
         }
-        // The explicit card's own rows decide: a weather row (HA draws its own control; cover rows are native since #3208)
+        val light = "\"light.porch\""
+        val cast = """{"type":"cast","view":"tv"}"""
+        // The explicit card's own rows decide: a cast row (weather rows are native since #4048)
         // sends it to the frontend, the filter's light doesn't, and the other way round it stays native.
-        assertEquals("frontend rule=card-options card 1 type=entities", route("weather.garden", "light.porch"))
-        assertEquals("native islands=0", route("light.porch", "weather.garden"))
+        assertEquals("frontend rule=card-options card 1 type=entities", route(cast, light))
+        assertEquals("native islands=0", route(light, cast))
     }
 
     @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {
@@ -432,9 +434,11 @@ class VitroDrawingTest {
             route("""{"cards":[{"type":"custom:first"},{"type":"custom:john-smith-192-0-2-7"}]}""", budget = 1))
         assertEquals("frontend rule=island-budget card 1 type=custom:bubble-card",
             route("""{"cards":[{"type":"custom:bubble-card","card_type":"climate"}]}""", budget = 0))
-        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"named-room"}]}"""))
+        assertEquals("a card HA has and Vitro doesn't", "frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"map"}]}"""))
+        assertEquals("one HA doesn't have is an error card, and no island: it takes nothing of the budget",
+            "native islands=0", route("""{"cards":[{"type":"named-room"}]}""", budget = 0))
         assertEquals("frontend rule=view-config", route("""{"type":"private-view"}"""))
-        assertEquals("frontend rule=unsupported-card card 1 type=unknown", route("""{"cards":[{"type":"light.private"}]}"""))
+        assertEquals("native islands=0", route("""{"cards":[{"type":"light.private"}]}"""))
     }
 
     @Test fun subviewsAndViewsHiddenFromThisUserAreNotListedUnlessOnScreen() {

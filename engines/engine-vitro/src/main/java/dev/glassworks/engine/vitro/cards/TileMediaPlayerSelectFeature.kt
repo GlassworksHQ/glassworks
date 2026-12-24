@@ -122,19 +122,20 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(0.4f / 12f)
-        if (rtlByHand(this)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+        gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
     val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
-        if (rtlByHand(this)) gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+        gravity = (if (rtlByHand(this)) Gravity.LEFT else Gravity.START) or Gravity.CENTER_VERTICAL
     }
     val content = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // Match HA's ha-control-select-menu (line-height: 1.4 on both lines, matching HaControlSelectMenu).
+        addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
+        addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
     }
     val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
     val leading = slotIcon?.let { MdiIconView(ctx.context) }
@@ -154,13 +155,14 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
     }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        // ha-control-select-menu without leading icon: 10px padding + 10px empty icon gap = 20px start, 10px end, 6px top/bottom.
-        setPaddingRelative(ctx.px(20f), ctx.px(6f), ctx.px(10f), ctx.px(6f))
+        // ha-control-select-menu without leading icon: 20px start, 10px end; zero top/bottom padding so the 1.4
+        // line-height 2-line column (36.4px) centers inside the 42px tile feature row without clamping at 30px.
+        setPaddingRelative(ctx.px(20f), 0, ctx.px(10f), 0)
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
         isClickable = true
         isFocusable = true
         leading?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) }) }
-        addView(content, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+        addView(content, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
         setGuardedClickListener {
             if (!isEnabled || currentOptions.isEmpty()) return@setGuardedClickListener
@@ -194,6 +196,12 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             val labelSizeCss = if (hasValue) 12f else 40f / 3f
             labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
             labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
+            val labelBoxH = lineBoxPx(ctx, labelSizeCss, 1.4f)
+            val labelLp = labelView.layoutParams as LinearLayout.LayoutParams
+            if (labelLp.height != labelBoxH) {
+                labelLp.height = labelBoxH
+                labelView.layoutParams = labelLp
+            }
             (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             (valueView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             valueView.setTextIfChanged(selectedLabel.orEmpty())

@@ -69,6 +69,8 @@ class CoreTableTest(unittest.TestCase):
         for f in glob.glob(os.path.join(T.CORPUS, "*.json")):
             with open(f, encoding="utf-8") as fh:
                 used |= {e.split(".", 1)[0] for e in (json.load(fh).get("fixture") or {}).get("states") or {}}
+        # A made-up integration's domain (entities-unlisted-domain), which HA core has nothing of.
+        used.discard("brand_new")
         self.assertEqual(sorted(used - set(DOMAINS) - NONE), [], "say what HA core keeps for these domains")
 
     def test_every_release_table_is_the_wheel_s(self):

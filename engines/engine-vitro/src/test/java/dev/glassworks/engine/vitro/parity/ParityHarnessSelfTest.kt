@@ -1133,8 +1133,9 @@ class ParityHarnessSelfTest {
         val typos = ParityCase.loadAll(root).associate { it.id to it.unknownFrames(frameIds) }.filterValues { it.isNotEmpty() }
         assertTrue("cases list frames frames.json doesn't have: $typos", typos.isEmpty())
         val missing = ParityCase.loadAll(root).flatMap { c ->
-            // A case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with nothing.
-            val handedOff = c.route == ParityRoute.FRONTEND || c.compareRouteOnly
+            // A case Vitro hands off (HA's frontend draws it, or only its route is checked) is compared with nothing, and
+            // one with `panel_words` with GeckoView alone.
+            val handedOff = c.route == ParityRoute.FRONTEND || c.compareRouteOnly || c.panelWords != null
             ParityFrame.load().filter { c.runsOn(it) && !handedOff && ParityReference.find(root, it, c) == null }.map { "${it.id}/${c.id}" }
         }
         assertTrue("no reference for: $missing (run tools/vitro-parity/run.sh)", missing.isEmpty())

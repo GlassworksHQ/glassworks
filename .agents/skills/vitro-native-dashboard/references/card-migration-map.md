@@ -60,9 +60,11 @@ Two cases need extra care.
 | `media-player-volume-buttons` | — | `show_mute_button`, `step` |
 | `media-player-volume-slider` | — | `show_mute_button` |
 | `numeric-input` | `buttons`, `slider` | — |
+| `precipitation-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `precipitation_type`, `show_labels` |
 | `select-options` | `buttons`, `dropdown` | `options` |
 | `target-humidity` | `buttons`, `slider` | — |
 | `target-temperature` | `buttons`, `slider` | — |
+| `temperature-forecast` | — | `color`, `days_to_show`, `forecast_type`, `hours_to_show`, `show_labels` |
 | `toggle` | — | — |
 | `trend-graph` | — | `detail`, `hours_to_show` |
 | `vacuum-commands` | — | `commands` |
@@ -73,9 +75,9 @@ Two cases need extra care.
 
 ## Entities rows and picture elements
 
-**Plain row domains** — `ai_task`, `air_quality`, `alarm_control_panel`, `alert`, `assist_satellite`, `automation`, `binary_sensor`, `button`, `calendar`, `camera`, `climate`, `conversation`, `counter`, `cover`, `date`, `datetime`, `device_tracker`, `event`, `fan`, `geo_location`, `group`, `humidifier`, `image`, `infrared`, `input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `lawn_mower`, `light`, `lock`, `media_player`, `notify`, `number`, `persistent_notification`, `person`, `plant`, `proximity`, `radio_frequency`, `remote`, `scene`, `schedule`, `script`, `select`, `sensor`, `siren`, `stt`, `sun`, `switch`, `tag`, `text`, `time`, `timer`, `todo`, `tts`, `update`, `vacuum`, `valve`, `wake_word`, `water_heater`, `zone`
+**Plain row domains** — any domain
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -374,10 +376,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `defs.rowEntity.why` | HA draws this domain's row with its own control or picture |
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
-| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another explicit *-entity type or a custom row) |
+| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or a custom row) |
 | `defs.sliderRow.keys.entity.why` | slider-entity-row takes no other domain |
 | `defs.sliderRow.keys.attribute.why` | an attribute slider-entity-row doesn't slide |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
@@ -428,6 +429,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.imageUrl.dataImage.otherwise.why` | only URLs resolved by ImageBody.resolve (paths, http(s), protocol-relative //host, leading whitespace) are drawn here; media-source:// images require a card or view with HA's media resolver, and unsupported data: URIs stay on HA's frontend. An SVG by URL is native: AndroidSVG draws it, and one that uses what AndroidSVG doesn't draw as a browser does sends its view to HA's frontend once it has loaded (#1804, #3353) |
 | `defs.imageUrl.why` | Vitro draws a data: image that is a png, jpeg, gif or webp up to 2 MB, or an SVG made only of what its SVG renderer draws exactly |
 | `defs.mediaImageUrl.why` | Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object) |
+| `defs.aspectRatioText.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
 | `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |

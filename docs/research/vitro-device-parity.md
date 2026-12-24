@@ -392,6 +392,10 @@ for the wrong locale can't do that; a cache of formatters, some made earlier tha
   "1.019,3 hPa" on the web at every width, with no text difference from Vitro, and `DeviceParityReportTest` passed.
   The race is intermittent, so the proof is the mechanism (the cache, read; the polyfill, verified) rather than one
   green run.
+- **Since frontend 20261125.5 the polyfill is out again** (2026-12-23, **verified** in the pinned page in Firefox 159 and in GeckoView
+  159 on the emulator): HA has a check of its own now, which Firefox passes, and the page keeps the browser's `Intl` for all 69
+  languages of the tables. Its answers are the browser's, so Vitro's tables come from Firefox whole (`locale-data.mjs`, #3974). In
+  20261125.1 the check for `stripToMinimum` still stood.
 - **What it means for a panel:** only the first page load after a profile's language changes, on a device whose
   browser language differs, can show a few numbers in the old format, until the next reload. That's HA's behavior in
   any browser with formatjs 10.1.0 or later, not Vitro's; Vitro formats from the profile.

@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.defaultOn
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
@@ -206,6 +207,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         icon.layoutParams = lp
                     }
                 }
+                // `image`: state-badge's `overrideImage`, over the entity's own picture and any icon.
+                val own = e.raw?.text("image")
                 val color = e.stateColor ?: cardColor
                 // hui-glance-card: a timestamp state through hui-timestamp-display ("In 3 hours"), else with
                 // `show_last_changed` how long ago the state changed.
@@ -226,7 +229,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     }
                     // Set with a picture too, which it shows until one comes.
                     icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
-                    if (showIcon) cell.setPicture(EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(e.entity))
+                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(e.entity))
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)

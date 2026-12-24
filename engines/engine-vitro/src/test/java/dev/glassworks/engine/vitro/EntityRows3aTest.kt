@@ -280,6 +280,19 @@ class EntityRows3aTest {
 
     // ---- 3. New domains in @rowEntity ----
 
+    /** `_domain_not_found: "simple"`: a domain nobody listed, a new integration's, is HA's simple row.
+     * Whatever the release: a made-up 2027.1 may give it a row of its own, and the simple row is the fair guess until then. */
+    @Test fun aDomainHaHasNoRowForIsASimpleRow() {
+        // HA has answered for the domains, with no words for their states: they show as they are.
+        HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()), true, listOf("brand_new", "other_new"))
+        put("brand_new.thing", "purring", "friendly_name" to "Thing")
+        val raw = """{"type": "entities", "entities": ["brand_new.thing", {"entity": "other_new.one", "name": "One"}]}"""
+        assertEquals(emptyList<String>(), NativeOptions.cardReasons("entities", JSONObject(raw)))
+        val c = card(raw)
+        layout(c)
+        assertTrue(texts(c).toString(), texts(c).containsAll(listOf("Thing", "purring")))
+    }
+
     @Test fun deviceTrackerAndPersonRowsDrawPlainStateOnFastPath() {
         HaDisplay.applyTranslations(JSONObject().put("resources", JSONObject()
             .put("component.device_tracker.entity_component._.state.home", "Home")
@@ -797,8 +810,8 @@ class EntityRows3aTest {
     }
 
     @Test fun outOfScopeDomainsAndCustomRowsStillFallBackToFrontend() {
-        val weather = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": ["weather.home"]}]}"""))
-        assertNotNull("a weather row stays out of scope (falls back)", WebFallback.viewReason(weather))
+        val cast = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "entities": [{"type": "cast", "view": "tv"}]}]}"""))
+        assertNotNull("a cast row stays out of scope (falls back)", WebFallback.viewReason(cast))
         val headerView = LovelaceParser.parseView(0, JSONObject("""{"cards": [{"type": "entities", "header": {"type": "custom:banner"}, "entities": ["light.a"]}]}"""))
         // Buttons, graph and picture headers are drawn (#861); a type HA doesn't have isn't.
         assertNotNull("a header of another type stays out of scope", WebFallback.viewReason(headerView))

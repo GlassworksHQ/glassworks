@@ -72,9 +72,10 @@ class TileFeatureDomainsTest {
             "media-player-source" to setOf("media_player"), "media-player-sound-mode" to setOf("media_player"),
             "media-player-volume-buttons" to setOf("media_player"),
             "media-player-volume-slider" to setOf("media_player"),
+            "temperature-forecast" to setOf("weather"), "precipitation-forecast" to setOf("weather"),
             "area-controls" to emptySet(),
         )
-        val domains = drawn.values.flatten().toSet() + setOf("valve", "humidifier", "remote", "script", "scene", "button", "group", "lawn_mower", "sensor")
+        val domains = drawn.values.flatten().toSet() + setOf("valve", "humidifier", "remote", "script", "scene", "button", "group", "lawn_mower", "sensor", "weather")
         for (domain in domains) store.putLocal(EntityState("$domain.a", if (domain == "lock") "locked" else "on", attributes))
         for ((type, wanted) in drawn) {
             assertEquals(type, wanted, domains.filterTo(HashSet()) { feature("$it.a", """{"type": "$type"}""")?.visibility == View.VISIBLE })

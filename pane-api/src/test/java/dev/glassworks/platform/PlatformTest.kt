@@ -51,6 +51,7 @@ class PlatformTest {
         Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
         Triple("hasDoubleRoundRect", 29) { it.hasDoubleRoundRect },
         Triple("hasFrameCommitCallbacks", 29) { it.hasFrameCommitCallbacks },
+        Triple("hasGestureExclusion", 29) { it.hasGestureExclusion },
         Triple("hasFallbackLineSpacing", 28) { it.hasFallbackLineSpacing },
         Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
         Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },

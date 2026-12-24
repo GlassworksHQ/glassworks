@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -55,6 +56,7 @@ internal fun VitroView.fallbackReason(view: ViewConfig): String? = fallbackDecis
 internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
+        ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
         ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
@@ -67,6 +69,9 @@ internal fun VitroView.fallbackDecision(view: ViewConfig): WebFallback.Decision?
             webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
+
+/** [NewerCards], for a view that isn't open yet. */
+internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
@@ -166,16 +171,23 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 }
 
 /** Drops built view [index] and its pinned cards. */
-internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
+internal fun VitroView.dropView(index: Int, keepIslands: Boolean) = forgetView(index, keepIslands).forEach {
+    // A tree built while the page was out of the window was never attached: what it listens to ends here.
+    (it.parent as? android.view.ViewGroup)?.removeView(it)
+    releaseBuildListeners(it)
+}
+
+/** Built view [index] is no longer one: its web cards end, and its trees, still on the page, are the caller's to take off. */
+internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews -= index
-    // A tree built while the page was out of the window was never attached: what it listens to ends here.
-    viewCache.remove(index)?.let { retireIslands(it, keepIslands); contentHost.removeView(it); releaseBuildListeners(it) }
-    viewCache.overlayFrames.remove(index)?.let { retireIslands(it, keepIslands); overlayLayer.removeView(it); releaseBuildListeners(it) }
+    val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
+    trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
     viewCache.builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
+    return trees
 }
 
 /** Drops every built view and the pinned cards. */
