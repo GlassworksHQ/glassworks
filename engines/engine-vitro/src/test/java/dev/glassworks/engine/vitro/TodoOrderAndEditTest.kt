@@ -684,6 +684,45 @@ class TodoOrderAndEditTest {
         }
     }
 
+    /** The Aqara S1 Plus and its keyboard, 399 px high, and one that leaves less (#4189): what's typed stays in sight. */
+    @Test @Config(sdk = [29])
+    fun aLowScreenShowsTheLineBeingTypedAboveTheKeyboard() {
+        val hidden = ArrayList<String>()
+        for (keyboard in listOf(399, 480)) {
+            activity.window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
+            val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+            descendants(card).filterIsInstance<TodoItemRow>().first().performClick()
+            idle()
+            val dialog = card.editDialog!!
+            val v = dialog.view!!
+            val h = v.height
+            fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+            val fields = listOf("summary" to v.summaryField.editor, "description" to v.descriptionField!!.editor, "hour" to v.timeField!!.editors[0])
+            for ((name, field) in fields) {
+                field.requestFocus()
+                shadowOf(v.display).setHeight(h - keyboard)
+                try {
+                    v.viewTreeObserver.dispatchOnGlobalLayout()
+                    v.measure(exact(v.width), exact(h))
+                    v.layout(0, 0, v.width, h)
+                    idle()
+                    val line = android.graphics.Rect(0, field.totalPaddingTop, field.width, field.totalPaddingTop + field.layout.getLineBottom(0))
+                    val seen = android.graphics.Rect()
+                    field.getLocalVisibleRect(seen)
+                    if (seen.top > line.top || seen.bottom < line.bottom) hidden += "$keyboard $name: line $line, seen $seen of ${field.height}"
+                } finally {
+                    shadowOf(v.display).setHeight(h)
+                    v.viewTreeObserver.dispatchOnGlobalLayout()
+                    v.measure(exact(v.width), exact(h))
+                    v.layout(0, 0, v.width, h)
+                }
+            }
+            dialog.close()
+            idle(500)
+        }
+        assertEquals(emptyList<String>(), hidden)
+    }
+
     @Test
     fun sameDayDueDatesKeepStableServerOrderInBothDirections() {
         val items = listOf(

@@ -489,6 +489,11 @@ class HaCodeDialogTest {
             assertTrue(field.getLocalVisibleRect(seen))
             assertEquals("the whole field", android.graphics.Rect(0, 0, field.width, field.height), seen)
             assertEquals(if (title) View.VISIBLE else View.GONE, v.headerChromeView.visibility)
+            // TalkBack has the window's title either way, and goes from the field to Cancel to the action.
+            assertEquals("Disarm", HaCodeDialog.lastShown!!.window!!.attributes.title.toString())
+            fun place(x: View) = android.graphics.Rect().also { x.getDrawingRect(it); v.offsetDescendantRectToMyCoords(x, it) }
+            assertTrue(place(v.codeInput).bottom <= place(v.cancelButton!!).top)
+            assertTrue(place(v.cancelButton!!).right <= place(v.submitButton!!).left)
             if (v.autofocus) assertTrue(v.codeInput.isFocused)
         } finally {
             keyboard(0)

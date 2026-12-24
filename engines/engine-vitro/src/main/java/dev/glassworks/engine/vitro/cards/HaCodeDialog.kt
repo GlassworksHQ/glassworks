@@ -125,6 +125,8 @@ internal object HaCodeDialog {
                 onSubmit = { settle(it) }, onCancel = { settle(null) })
             view = content
             dialog.setContentView(content)
+            // What TalkBack says it's for, as it opens and with its title gone (`makeRoom`), on every Android version.
+            dialog.setTitle(title)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
             dialog.setOnDismissListener { content.forgetCode() }
             dialog.setOnCancelListener { settle(null) }
