@@ -225,6 +225,7 @@ class VisibilityByCoreTest {
         assertEquals("a state is text", false, bubble(unquoted))
         assertEquals(true, bubble("""{"entity": "sensor.n", "state": "5"}"""))
         for (value in listOf("150", "\"150\"")) assertEquals(value, true, bubble("""{"entity": "light.a", "attribute": "brightness", "state": $value}"""))
+        for (value in listOf("1", "0", "\"1\"")) assertEquals("true is no $value", false, bubble("""{"entity": "light.a", "attribute": "lit", "state": $value}"""))
         for (value in listOf("true", "\"true\"")) assertEquals(value, true, bubble("""{"entity": "light.a", "attribute": "lit", "state": $value}"""))
         assertEquals("one it doesn't have matches nothing", false, bubble("""{"entity": "light.a", "attribute": "nope", "state": "unknown"}"""))
         assertEquals("another entity's state", true, bubble("""{"entity": "light.a", "state": "input_select.mode"}"""))

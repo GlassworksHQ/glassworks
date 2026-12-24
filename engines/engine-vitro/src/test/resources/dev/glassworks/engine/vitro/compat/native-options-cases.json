@@ -564,6 +564,8 @@
       "card": { "type": "tile", "entity": "light.desk", "visibility": [{ "condition": "screen", "media_query": "(min-width: 0px) and (max-width: 767px), (min-width: 1024px) and (max-width: 1279px)" }] } },
     { "what": "a tile shown by a screen condition: the orientation and a height (#3751)", "route": "native",
       "card": { "type": "tile", "entity": "light.desk", "visibility": [{ "condition": "screen", "media_query": "all and (orientation: landscape) and (min-height: 400.5px)" }] } },
+    { "what": "a tile shown by a screen condition in capitals, which CSS doesn't mind", "route": "native",
+      "card": { "type": "tile", "entity": "light.desk", "visibility": [{ "condition": "screen", "media_query": "SCREEN AND (Min-Width: 768PX) and (Orientation: Landscape)" }] } },
     { "what": "a tile shown by a screen condition: no query at all, which is false", "route": "native",
       "card": { "type": "tile", "entity": "light.desk", "visibility": [{ "condition": "screen", "media_query": "" }] } },
     { "what": "a tile shown by a screen condition: a color scheme, which Vitro doesn't read (#3751)", "route": "frontend",

@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
@@ -767,7 +768,8 @@ internal fun VitroView.scheduleTick() {
     val now = VitroClock.now()
     var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
     if (checkBoundaries.isNotEmpty()) {
-        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        // In the zone the conditions are read in: the profile's, which can be another one than the panel's.
+        val cal = java.util.Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = now }
         // All from one clock sample: a second read could cross the boundary and push it to tomorrow.
         val nowSec = cal.get(java.util.Calendar.HOUR_OF_DAY) * 3_600 + cal.get(java.util.Calendar.MINUTE) * 60 +
             cal.get(java.util.Calendar.SECOND)

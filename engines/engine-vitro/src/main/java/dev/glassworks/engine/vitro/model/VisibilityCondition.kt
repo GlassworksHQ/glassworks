@@ -240,7 +240,7 @@ sealed class VisibilityCondition {
         val obj = lookup(entity)
         val cur: Any? = if (obj == null) "unavailable" else if (attribute != null) obj.attributes[attribute] else obj.state
         fun matches(values: List<Any>) = cur != null && values.any { v ->
-            v is String && (v == jsString(cur) || lookup(v)?.state == jsString(cur)) || v !is String && cur !is String && sameValue(cur, v)
+            v is String && (v == jsString(cur) || lookup(v)?.state == jsString(cur)) || sameInBubble(cur, v)
         }
         return (states == null || matches(states)) && (statesNot == null || !matches(statesNot))
     }
@@ -389,6 +389,13 @@ sealed class VisibilityCondition {
             is Number -> v.toDouble()
             is String -> v.trim().takeIf(JS_DECIMAL::matches)?.toDoubleOrNull()
             else -> null
+        }
+
+        /** JavaScript's `includes` for a value that isn't text: a number is a number, and never `true`. */
+        private fun sameInBubble(a: Any?, b: Any?): Boolean = when (b) {
+            is Boolean -> a == b
+            is Number -> a is Number && a.toDouble() == b.toDouble()
+            else -> false
         }
 
         /** Python's `==` between an attribute and a condition's value: text only with text, `1`, `1.0` and `true` alike. */
