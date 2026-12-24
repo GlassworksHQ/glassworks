@@ -1,0 +1,124 @@
+{
+ "title": "Mushroom climate card with fill_container: true stretching to a taller horizontal-stack",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.heat_pump",
+    "show_temperature_control": true,
+    "fill_container": true
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.hall_temp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.heat_pump": {
+    "state": "heat",
+    "last_changed": "-292m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "auto"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "temperature": 22,
+     "hvac_action": "heating",
+     "friendly_name": "Heat Pump",
+     "supported_features": 385
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk Lamp"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch Light"
+    }
+   },
+   "sensor.hall_temp": {
+    "state": "21.4",
+    "last_changed": "-10m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "friendly_name": "Hall Temp"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.heat_pump",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "np": "device"
+   },
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "di": "dev-desk",
+    "np": "device"
+   },
+   {
+    "ei": "light.porch",
+    "pl": "demo",
+    "di": "dev-porch",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.hall_temp",
+    "pl": "demo",
+    "di": "dev-hall",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   },
+   {
+    "id": "dev-desk",
+    "name": "Desk Lamp"
+   },
+   {
+    "id": "dev-porch",
+    "name": "Porch Light"
+   },
+   {
+    "id": "dev-hall",
+    "name": "Hall Temp"
+   }
+  ]
+ }
+}

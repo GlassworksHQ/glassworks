@@ -5497,6 +5497,16 @@
                 ]
               },
               "icon": "text",
+              "icon_color": {
+                "anyOf": [
+                  "@mushroomRgbColor",
+                  {
+                    "values": [
+                      ""
+                    ]
+                  }
+                ]
+              },
               "use_entity_picture": {
                 "values": [
                   false
@@ -7192,6 +7202,10 @@
         },
         "custom:stack-in-card": {
           "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
+        },
+        "custom:mushroom-chips-card": {
+          "chips[].badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)",
+          "chips[].chip.badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)"
         }
       }
     },
@@ -9627,6 +9641,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },

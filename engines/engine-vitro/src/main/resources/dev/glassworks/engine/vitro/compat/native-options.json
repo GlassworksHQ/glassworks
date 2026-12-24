@@ -1677,6 +1677,7 @@
             "name": "text",
             "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
             "icon": "text",
+            "icon_color": {"anyOf": ["@mushroomRgbColor", {"values": [""]}]},
             "use_entity_picture": {"values": [false]},
             "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
@@ -2298,6 +2299,10 @@
       },
       "custom:stack-in-card": {
         "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
+      },
+      "custom:mushroom-chips-card": {
+        "chips[].badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)",
+        "chips[].chip.badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)"
       }
     }
   },
@@ -3044,7 +3049,7 @@
         "primary_info": {"values": ["name"]},
         "secondary_info": {"values": ["state"]},
         "icon_type": {"values": ["icon"]},
-        "fill_container": {"values": [false]},
+        "fill_container": {"values": [true, false]},
         "show_temperature_control": {"values": [true, false]},
         "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}},
         "collapsible_controls": {"values": [true, false]},
