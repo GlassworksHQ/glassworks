@@ -9,6 +9,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -16,7 +18,6 @@ import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
-import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -35,7 +36,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val raw = config.raw
     private val configuredZone = raw.truthyText("time_zone")?.trim().orEmpty()
     private val size = raw.optString("date_size", "").takeIf { it == "medium" || it == "large" }
-    private val parts: ClockDate? = (raw.opt("date_format") as? JSONArray)?.let { ClockDate.of(it) }
+    private val parts: ClockDate? = ClockDate.of(raw.opt("date_format"), HaRelease.has(HaChange.CLOCK_DATE_PRESETS, ctx.haConfig()))
     private val dateView: CssLineText
     private var running = false
 

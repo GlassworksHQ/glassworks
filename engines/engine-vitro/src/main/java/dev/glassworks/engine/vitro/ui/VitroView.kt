@@ -1236,10 +1236,9 @@ class VitroView(
          * unless Android's animations are off. On a layer of its own the whole card would be drawn into it again for each frame: such a card keeps
          * what stands still in it on a layer instead ([dev.glassworks.engine.vitro.cards.EnergyFlowView]).
          */
-        internal fun keepsMoving(card: CardConfig, context: Context): Boolean =
-            movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
-
+        internal fun keepsMoving(card: CardConfig, context: Context): Boolean = movesInside(card, context) && dev.glassworks.engine.vitro.cards.AnimatorScale.animating(context)
         private fun movesInside(card: CardConfig, context: Context): Boolean = card.type == "energy-distribution" ||
+            (card.type == "clock" && dev.glassworks.engine.vitro.cards.analogClockMoves(card.raw)) ||
             (card.type == "custom:clock-weather-card" && dev.glassworks.engine.vitro.cards.ClockWeatherCardModel.moves(card.raw, dev.glassworks.engine.vitro.cards.MeteoconView.allMove(context))) ||
             card.childCards.any { movesInside(it, context) }
 

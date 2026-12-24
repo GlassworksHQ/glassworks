@@ -10,7 +10,6 @@
    "arm": "iso"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "date",
   "date_format": "iso"
