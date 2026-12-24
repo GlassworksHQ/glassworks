@@ -10,6 +10,8 @@ or an **Immich** album, with an optional clock. It has no native libraries and o
 3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock.
 4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). Someone walking up ends the screensaver only while **Screen follows presence** is on. The screensaver never keeps the screen awake.
 
+To show weather, a calendar or other cards over the photos, choose a [dashboard view for the screensaver](../../docs/vitro.md#show-a-dashboard-view-over-the-screensaver). Glassworks draws it, so Photos never sees what's on it.
+
 ### Home Assistant (My media)
 
 Enter a folder ID such as `media-source://media_source/local/Trips`, or just `Trips` for a folder in **My media**. Leave it blank for the top level of **My media**. Use a source that lists its images directly under the folder ID and serves them from the panel’s own Home Assistant. The panel needs read access. No extra integration or admin token is needed.

@@ -924,8 +924,10 @@ internal object CustomButtonCardSpec : CardSpec(
 
     def test_island_cards_use_the_island_renderer_but_still_follow_routing_changes(self):
         mushroom = "custom:mushroom-template-card"
-        islands = {"x-census-mushroom-template-cardmod-horizontal-stripe"}
-        cases = {key: self.cases[key] for key in islands | {"mushroom-template-color"}}
+        # No Mushroom template card of the corpus is an island any more: the same card, sent to one.
+        islands = {"mushroom-template-island"}
+        color = self.cases["mushroom-template-color"]
+        cases = {"mushroom-template-color": color, "mushroom-template-island": dict(color, route="island", islands=True)}
         self.assertEqual(A.cases_for_types(cases, {mushroom}), {"mushroom-template-color": [mushroom]})
         self.assertEqual(A.cases_for_types(cases, {A.ISLAND}), {key: ["an island"] for key in islands})
         resource = A.choose([("M", A.ISLAND_RES + "/frontend-watch.js")], cases)

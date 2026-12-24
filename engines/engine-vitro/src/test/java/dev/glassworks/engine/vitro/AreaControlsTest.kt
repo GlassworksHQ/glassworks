@@ -338,7 +338,7 @@ class AreaControlsTest {
             card.measure(View.MeasureSpec.makeMeasureSpec(500, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY))
             card.layout(0, 0, 500, 120)
-            val lowerRow = buttons(card)[1].parent.parent as ViewGroup
+            val lowerRow = buttons(card)[1].parent.parent.parent as ViewGroup
             val gutter = lowerRow.getChildAt(1) as ViewGroup
             assertEquals(type, inset, gutter.getChildAt(0).left)
             assertEquals(type, inset * 2, gutter.width)

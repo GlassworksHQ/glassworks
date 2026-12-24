@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Błędne żądanie",
   "panel.http.error": "Coś poszło nie tak na panelu.",
   "panel.http.too_many": "Za dużo otwartych połączeń. Spróbuj ponownie za chwilę.",
-  "panel.http.busy": "Panel jest zajęty. Spróbuj ponownie za chwilę."
+  "panel.http.busy": "Panel jest zajęty. Spróbuj ponownie za chwilę.",
+  "panel.screensaver.name": "Wygaszacz ekranu",
+  "panel.screensaver.close": "zamknąć"
 }

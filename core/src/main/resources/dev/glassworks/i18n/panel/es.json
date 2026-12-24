@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Solicitud incorrecta",
   "panel.http.error": "Algo salió mal en el panel.",
   "panel.http.too_many": "Demasiadas conexiones abiertas. Inténtalo de nuevo en un momento.",
-  "panel.http.busy": "El panel está ocupado. Inténtalo de nuevo en un momento."
+  "panel.http.busy": "El panel está ocupado. Inténtalo de nuevo en un momento.",
+  "panel.screensaver.name": "Salvapantallas",
+  "panel.screensaver.close": "cerrar"
 }

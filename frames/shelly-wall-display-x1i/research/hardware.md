@@ -291,8 +291,9 @@ addresses, hostnames, and vendor cloud tokens are redacted throughout.
 
 ## Open questions
 
-- Verify relay 1 (and optional 2-output / dimmer base over `/dev/ttyS5`) polarity (`1` = on, `0` = off) and
-  `event5` `KEY_F11`/`KEY_F12` SW-input behavior on mains power in a safe enclosed bench rig.
+- **Relays and SW input: answered.** Switching a live load and the wired wall switch both work on a powered base,
+  tested by the maintainer (reported 2026-12-24). The 2-output and dimmer bases' telemetry over `/dev/ttyS5` is still
+  untested.
 - Measure Glassworks Clarity scores and RAM headroom with **Vitro** vs. **GeckoView** on live Home Assistant
   dashboards in **968 MiB RAM**.
 - Migrate `frames/shelly-wall-display-xl/tools/root/` onto shared `frame-agent/glassworks_shelly_stargate_lib.sh`
