@@ -79,7 +79,8 @@ class BuiltInShardsTest {
             { 0L }, { 0L }, { null }, { 1 }, { null }, { null }, { 0L })
         fun section() = BuiltInShardsPage(state, { sentinel }) { restarts++ }.section()
         val groups = section().items.filterIsInstance<SettingsItem.Group>()
-        assertEquals(listOf("Photos 1.1.0", "Intercom 1.0.0", "Now Playing 1.0.0"), groups.map { it.title })
+        assertEquals(listOf("Photos 1.2.0", "Intercom 1.0.0", "Now Playing 1.0.0"), groups.map { it.title })
+        for (g in groups) assertTrue("${g.title} says what it does", g.items.filterIsInstance<SettingsItem.Note>().first().text().isNotBlank())
         val photos = groups.first()
         assertEquals("From Glassworks · built into this app",
             photos.items.filterIsInstance<SettingsItem.Info>().first().detail())

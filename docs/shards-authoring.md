@@ -388,7 +388,9 @@ context.runShard(HelloShard()) { shard ->
 }
 ```
 
-Keep a package test as well ([Build](#build)), which checks the `.gwp` a panel will install.
+Run `./gradlew checkShard` as well. It [checks the package](shards/checks.md) a panel will install: what it uses against
+what it declares, and which panels it runs on. `./gradlew check` runs both. To see your shard without an Android device,
+run it in [Shard Studio](shards/studio.md): `./gradlew shardStudio`.
 
 ## Sign
 

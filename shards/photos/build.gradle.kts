@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The photos shard (#940): a full-screen clock over photos from Home Assistant or an Immich album. `./gradlew assemble`
-// writes build/outputs/shard/photos-1.1.0.gwp, signed with your key (docs/shards-authoring.md).
+// writes build/outputs/shard/photos-1.2.0.gwp, signed with your key (docs/shards-authoring.md).
 plugins {
     // A shard is an Android library module. AGP 9 compiles its Kotlin itself.
     id("com.android.library") version "9.3.3"
@@ -25,7 +25,7 @@ shard {
     apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
     name = "Photos"
     uses = listOf("network")
-    version = "1.1.0"
+    version = "1.2.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.photos.PhotosShard"
     // Its icon is src/main/shard/icon.svg and its words src/main/shard/words/<lang>.json, the defaults.
@@ -50,7 +50,9 @@ dependencies {
 tasks.withType<Test>().configureEach {
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     dependsOn("packageShard")
-    val gwp = layout.buildDirectory.file("outputs/shard/photos-1.1.0.gwp")
+    val gwp = layout.buildDirectory.file("outputs/shard/photos-1.2.0.gwp")
     inputs.file(gwp).withPropertyName("shardPackage").withPathSensitivity(PathSensitivity.NONE)
     systemProperty("photos.package", gwp.get().asFile.path)
+    // -Pphotos.pictures=<dir>: PhotoViewTest draws the screensaver there, for a pull request.
+    providers.gradleProperty("photos.pictures").orNull?.let { systemProperty("photos.pictures", it) }
 }
