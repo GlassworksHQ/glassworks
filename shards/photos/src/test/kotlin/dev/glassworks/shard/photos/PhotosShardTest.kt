@@ -3,6 +3,8 @@
 package dev.glassworks.shard.photos
 
 import android.os.Looper
+import dev.glassworks.esphome.EntityCategory
+import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.immich.ImmichHttp
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.ShardEvent
@@ -120,6 +122,19 @@ class PhotosShardTest {
         set(PhotoKeys.IMMICH_URL, "https://nowhere.example.com")
         answer()
         assertTrue(context.status.current.toString(), context.status.current.toString().startsWith("PROBLEM: photos.err"))
+    }
+
+    @Test fun `night mode is a switch in home assistant with an english name, whatever the panel's language`() {
+        shard.start(context)
+        main.idle()
+        val night = shard.entities().single() as SwitchEntity
+        assertEquals("shard_photos_night", night.objectId)
+        assertEquals("Screensaver night mode", night.name)
+        assertEquals(EntityCategory.CONFIG, night.category)
+        assertFalse("enabled in Home Assistant", night.disabledByDefault)
+        assertEquals("off", night.shownState())
+        prefs.edit().putBoolean(PhotoKeys.NIGHT, true).commit()
+        assertEquals("the panel's setting shows", "on", night.shownState())
     }
 
     @Test fun `an answer for an address changed since never reaches the settings`() {
