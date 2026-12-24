@@ -1,0 +1,39 @@
+{
+ "title": "row:text: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "note"
+  },
+  {
+   "field": "text",
+   "arm": "bins-go-out-tonight"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "text",
+    "name": "Note",
+    "text": "Bins go out tonight"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

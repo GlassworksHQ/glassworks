@@ -1,0 +1,54 @@
+{
+ "title": "Bubble Card media player: the name and state, shown and hidden, an icon of its own (#3362)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": true,
+    "show_name": false
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": true,
+    "name": "Desk",
+    "icon": "mdi:speaker"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": false
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "media-player",
+    "entity": "media_player.idle",
+    "show_state": true,
+    "show_attribute": true,
+    "attribute": "media_title",
+    "show_last_changed": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.idle": {
+    "state": "idle",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Office speaker",
+     "supported_features": 20925,
+     "volume_level": 0.4,
+     "is_volume_muted": false,
+     "media_title": "Feeling Good",
+     "media_artist": "Nina Simone"
+    }
+   }
+  }
+ }
+}

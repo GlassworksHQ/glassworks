@@ -28,8 +28,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-under-development-on-dark.svg">
-    <img alt="Status: under development" src="https://www.glassworks.dev/brand/badge-status-under-development-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -46,9 +46,8 @@ Glassworks is the device-neutral core in
 A **pane** is a feature: the Music Assistant player, voice, timers, the radio. This package
 (`dev.glassworks.pane`) is the contract between the two.
 
-It lives inside the S1 app for now. It becomes its own Gradle module (`:glassworks-pane-api`) in
-[migration step 6](https://github.com/GlassworksHQ/glassworks/issues/21). The API will
-change until Glassworks v1.
+It's its own Gradle module, `:glassworks-pane-api` in `pane-api/`, and the core that builds on it is
+`:glassworks-core` in `core/`. The API is stable as of Glassworks 1.0.
 
 ## What's in it
 
@@ -60,14 +59,18 @@ change until Glassworks v1.
 | `EntityRegistry` | Builds the device's entity list from the core's entities and every pane's, and refuses two entities with the same object id. |
 | `PaneDefinition` | What the core knows about a pane for the whole process, also while it isn't running: its on/off, setup steps, settings sections and adb extras. |
 | `PaneSwitch` | A pane's on/off (#67): a flag in the pane's own settings file. The shell runs the pane only while it is on. The settings switch, the setup card, the Home Assistant switch and the adb extra all come from it. |
+| `LocalRelays` | A pane that switches mains relays wired to the panel. The core fills the screen with a card for each while Home Assistant is unreachable (#3524). A new panel with relays only needs a pane that implements this. |
+| `RelayNames` | What the person calls those relays, kept on the panel: the store, the settings fields and the Home Assistant text entity for each, the same on every panel. A `LocalRelays` pane makes one and passes the names to its `LocalRelay`s. |
 | `SetupStep` | Something first-boot setup waits for from a pane: state plus setup channel requests. |
 | `PaneChoice` | A pane's card on setup's Panes step: a title, a line and a switch. |
 | `SettingsSection` | A section of the settings: typed items (`SettingsItem`) that the panel's menu and the Manage page both draw and change (#242). `settingsOrder` places them; `SettingsChange` checks and applies a change for both. |
 | `ScreenPolicy` | (`dev.glassworks.screen`) Wake on approach, idle off, the brightness curve up to its limit and the screen mode. It has no clock: Home Assistant sets the idle timeout and the limit at night (#473). It reads the frame's `PresenceSource` and `LightSource` and the app's `ScreenSettings`. One per process, on `GlassworksRuntime.screen`. |
 | `Platform` | (`dev.glassworks.platform`) What the running Android can do, as named queries (`hasNotificationChannels`, `hasWindowInsetsController`, …) and small shims. The only place that reads `Build.VERSION.SDK_INT`. |
 | `NotificationsPane` | (`dev.glassworks.notifications`) Notifications from Home Assistant: the `notify` action, Do not disturb, the rules for each priority, and a tapped button as the bus event `esphome.notification_action`. A core pane, on by default. The panel's overlay draws what its `NotificationsHub` holds. How to use it: [docs/notifications.md](../../../../../../docs/notifications.md). |
+| `VideoPane` | (`dev.glassworks.video`) A video or audio link from Home Assistant on the screen: the `play_media` and `stop_media` actions and the `video_status` sensor. Off by default. Phones cast to the same player over FCast (libs/urlcast) behind its own switch, `video_fcast`, also off by default. The overlay draws what its `VideoHub` holds, full screen for a picture and as the audio halo for audio; Media3 plays it. How to use it: [docs/video.md](../../../../../../docs/video.md). |
 | `DiagnosticsPane` | (`dev.glassworks.diagnostics`) The panel's health as diagnostic entities: CPU, temperature, RAM, storage, Wi-Fi, uptime, the last restart reason. A core pane, so every frame has it. The entities are in [docs/esphome.md](../../../../../../docs/esphome.md#diagnostics). |
 | `BluetoothProxyPane` | (`dev.glassworks.bluetoothproxy`) The panel as an ESPHome Bluetooth proxy (#121). The work is in the [bluetooth-proxy library](../../../../../../libs/bluetooth-proxy/README.md); the pane gives it the device's server and adds two diagnostic entities. Its page is `BluetoothProxyPage`, drawn from a [`BluetoothProxyModel`](../../../../../../panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy/ProxyPhase.kt), the same in both apps. See [its README](../../../../../../panes/bluetooth-proxy/src/main/java/dev/glassworks/bluetoothproxy/README.md). |
+| `Catalog` | (`dev.glassworks.i18n`) A pane's texts by key, in the panel's language (`Language`): the HA profile's, else Android's, else English. ICU MessageFormat, CLDR plurals. See [Adding text](#adding-text). |
 | `Engine` | (`dev.glassworks.engine`) The web engine that shows the dashboard: open a page, load, reload, go back, restart after a crash, and talk to the page's scripts. `GeckoEngine` (`dev.glassworks.engine.gecko`) is the only code that uses GeckoView. One per process, on `GlassworksRuntime.engine`. |
 
 ## What makes a pane
@@ -117,7 +120,9 @@ Assistant) and Matter already do. That's allowed when all of these hold:
 - **The pane works without it.** Turn it off, and rule 2 still holds.
 - **It has no settings screen of its own.** Its settings are entities, like everything else.
 
-### 4. The panel's HA sign-in only reads
+<a id="4-the-panels-ha-sign-in-only-reads"></a>
+
+### 4. Panes only read through the panel's HA sign-in
 
 The panel signs in to Home Assistant as a user, to show the dashboard. A pane may use that sign-in
 to read from HA what ESPHome can't carry: the preferred Thread network (the radio pane), or a
@@ -289,6 +294,53 @@ Entities come from [esphome-api](../../../../../../libs/esphome-api/README.md). 
 keys them by object id, so an object id is permanent: renaming one makes a new entity in every
 home that already has the panel.
 
+## Adding text
+
+Every word a pane shows comes from its catalog, so the panel can speak the Home Assistant user's language. English
+is the source; the other languages are translations of it. The plan and the rules: [docs/i18n.md](../../../../../../docs/i18n.md).
+
+1. Put the English in `src/main/resources/dev/glassworks/i18n/<pane>/en.json`, a flat object of keys to texts. A key
+   says where the text lives (`timers.board.title`), never what it says.
+2. Ask for it by key, with a `Catalog` named for the folder:
+
+   ```kotlin
+   private val T = Catalog("timers")
+
+   T("timers.board.title", "count" to timers.size)   // "Timers · 4"
+   ```
+
+   Read it when you draw, not once in a constructor or a `const val`: the language can change while the panel runs
+   (`Language.addListener` hears it).
+3. The texts are ICU MessageFormat, a small subset: `{name}`, `{n, number}`, `{n, plural, one {# timer} other {# timers}}`
+   (`=0 {…}` too) and `{kind, select, a {…} other {…}}`. `other` is required. A plural is one whole phrase per form:
+   never glue `"s"` onto a word, and never build a sentence from translated pieces when one key can hold all of it.
+   Upper-case a label with `uppercase(Language.locale)`.
+4. Keys are literal strings in the call (`T("timers.board.paused")`, not `T(key)`): the check reads them from the
+   code.
+5. A pane's on/off takes its words as lookups, read when shown: `PaneSwitch(file, key, default, title = { T("lamp.title") },
+   detail = { T("lamp.line") }, objectId = "lamp", entityName = "Lamp")`. `entityName` stays English: Home Assistant
+   keeps entity names in English (docs/i18n.md).
+6. Give each setting a person can change, and each `Group` and `Link` above one, a **copy key**:
+   `SettingsItem.Switch(T("lamp.wake"), …).keyed("wake")`. The Manage page names a setting by its titles when it copies
+   it to other panels, and titles are in each panel's language; the key is the same on every panel, so a setting
+   copied from a German panel finds its twin on an English one (`SettingsChange.keyed`). A setting without a key goes
+   by its titles. A key has no `/` and isn't `on` (a section's own on/off). Never rename a key a release has shipped.
+
+`tools/i18n/check.py` runs in CI ([`docs/ci.md`](../../../../../../docs/ci.md)). It fails when the code asks for a key
+`en.json` lacks, when `en.json` has a key no code asks for, when a translation has a key English lacks, other
+arguments than English, or plural forms its language doesn't have or needs, and when a text doesn't parse. A key
+English lacks also fails a JVM test that reaches it; on a panel it is logged and the key is shown. A language that
+lacks a key shows English's for that key alone.
+
+It also keeps a ratchet (`tools/i18n/ratchet.json`): per module, the English still written straight into the code.
+The count may only go down. Move what you touch into the catalog, then run `tools/i18n/check.py --update-ratchet`.
+
+The languages Glassworks speaks, with their CLDR plural rules and number formats, are in
+[`languages.json`](../../../resources/dev/glassworks/i18n/languages.json); adding one is an entry there. Which one
+the panel uses: the HA user's profile language once signed in, else the Android language, else English (`Language`).
+The Timers pane ([`TimerTexts`](../../../../../../panes/timers/src/main/java/dev/glassworks/timers/TimerTexts.kt)) is
+the pattern.
+
 ## Settings
 
 A pane gets its settings file with `ctx.prefs(id)`, where the namespace is the pane's own id. It
@@ -408,8 +460,8 @@ password when the field was left empty (keep the stored one), or null for Clear.
 diagnostics.
 
 **Order.** `settingsOrder` puts the core's Dashboard, Screen and Network first, then the panes'
-sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security and
-About: the Manage page's nav (#33). A section without items is left out. The panel's menu draws them
+sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security, Labs
+and About: the Manage page's nav (#33). A section without items is left out. The panel's menu draws them
 in the same rail as setup (`ui/GroupedRail`): the panes' sections under a Panes group that opens while
 one of them is picked. Panes whose `master` is off fold under "Off · N" at the end of the group
 (#212); the fold opens while one of them is picked. Every pane's row has a status chip after its name
@@ -590,6 +642,7 @@ A frame (`dev.glassworks.frame.Frame`) is what the core asks the device:
 | `cpuThermalZone` | The `type` of the thermal zone that measures the CPU, for the diagnostics pane. Null (the default) means no temperature entity. The S1's is `cpu_thermal_zone`. |
 | `dock` | Whether the device docks, for the core's *Docked* sensor: `NO` (the default, the S1: no sensor, nothing listens), `IF_SEEN` (the sensor comes once the device reports a dock, and stays) or `YES` (there from the start). `GenericAndroid` says `YES` for a frame with `"dock": true` or a device with Google's dock manager ([docs/esphome.md](../../../../../../docs/esphome.md#docked)). |
 | `cameraMaxPixels` | The most pixels the camera and its stream may run at, from the frame's `frame.json` (`camera.maxPixels`). Null (the default) means the camera pane's own limit, 1080p. The Mirror's is 1280 × 720. |
+| `cameraSensorDegrees` | How the camera's sensor really sits, from the frame's `frame.json` (`camera.sensorDegrees`), for a device whose camera reports it wrong. Null (the default) goes by Android's sensor orientation. The Mirror's is 180. |
 | `systemSettingsIntents()` | The device's own settings screens, best first. `Frame.systemSettings(context)` picks the first that resolves. |
 | `wifiSettingsIntents()` | Where to choose a Wi-Fi network, best first. The default is Android's Wi-Fi panel and settings. |
 | `paneDefinitions(context)` | The definitions of the frame's panes: their setup steps, settings sections and adb extras. |
@@ -685,10 +738,14 @@ sets the flag again at the end of its own shutdown.
 
 ## Licence
 
-The files in `dev.glassworks` are licensed under the
-[Mozilla Public License 2.0](../../../../../../LICENSES/MPL-2.0.txt), except the libraries in
-[`libs/`](../../../../../../libs): `dev.glassworks.esphome` with its subpackages, and
-`dev.glassworks.improv`. Those are MIT, like the rest of the repository.
+Glassworks Core is licensed under the [Mozilla Public License 2.0](../../../../../../LICENSES/MPL-2.0.txt):
+the files in `core/`, `pane-api/`, `engines/` and `panes/`. A few files there keep their own MIT header because
+they were ported from an MIT project: the camera pane's ONVIF, RTSP and motion detection code, which came from
+android-ip-camera ([THIRD-PARTY-NOTICES.md](../../../../../../THIRD-PARTY-NOTICES.md)).
+
+The rest of the repository is MIT, including the libraries in [`libs/`](../../../../../../libs)
+(`dev.glassworks.esphome`, `dev.glassworks.improv` and the others) and the apps built on the core, such as the S1
+app and the generic Android app.
 
 The MPL works file by file. You can ship Glassworks inside a closed product, and your own frames
 and panes, in their own files, can use any licence. Changes to Glassworks' own files must be

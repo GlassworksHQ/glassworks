@@ -1,0 +1,44 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a blind's tile with the open, stop and close buttons. HA's button row starts on the right: open on the right, close on the left (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.office_blind",
+  "features": [
+   {
+    "type": "cover-open-close"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "cover.office_blind": {
+    "state": "open",
+    "last_changed": "-1h",
+    "attributes": {
+     "current_position": 40,
+     "device_class": "blind",
+     "supported_features": 15,
+     "friendly_name": "תריס"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.office_blind",
+    "pl": "demo",
+    "en": "תריס"
+   }
+  ]
+ }
+}

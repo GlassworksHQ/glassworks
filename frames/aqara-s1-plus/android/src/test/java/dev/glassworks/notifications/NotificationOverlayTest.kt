@@ -21,6 +21,8 @@ import dev.glassworks.notifications.ActionReport
 import dev.glassworks.notifications.Sound
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +32,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
+import dev.glassworks.KioskPrefs
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
@@ -55,13 +59,16 @@ class NotificationOverlayTest {
     /** The overlay's clock. The store's stays at 0, so a view with a timeout of 90 s ends at 90 000. */
     private var t = 0L
 
+    /** Hands a change to the main thread, as the apps do, instead of drawing it at once. */
+    private var drawLater = false
+
     private val overlay = Mockup.show(FrameLayout(Mockup.activity())).let { root ->
         NotificationOverlay(root.context, hub, images = null, now = { t }).also {
             root.addView(it, FrameLayout.LayoutParams(-1, -1))
             // Robolectric's window stays GONE; a resumed activity's window on the panel is VISIBLE (the screen on).
             it.dispatchWindowVisibilityChanged(View.VISIBLE)
             it.onPage = { url -> pages += url }
-            hub.addListener { s -> it.update(s) }
+            hub.addListener { s -> if (drawLater) it.post { it.update(s) } else it.update(s) }
         }
     }
 
@@ -82,6 +89,42 @@ class NotificationOverlayTest {
         click("Open the gate")
         assertEquals(listOf(ActionReport("open_gate", "doorbell")), reports)
         assertTrue(hub.state.cards.isEmpty())
+    }
+
+    /** The color a label is written in, now. */
+    private fun ink(text: String): Int {
+        Mockup.layout(overlay.rootView)
+        return views(overlay).filterIsInstance<TextView>().first { it.isShown && (it.text.toString() == text || it.text.toString().equals(text, ignoreCase = true)) }.currentTextColor
+    }
+
+    @Test
+    fun everythingFollowsTheTheme() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val before = prefs.overlayTheme
+        try {
+            center.handle("Rinsing", "Washer", """{"live_update":true,"tag":"w","critical_text":"Rinse"}""")
+            center.handle("On the porch", "Parcel", "")
+            Mockup.layout(overlay.rootView)
+            assertEquals(Themes.INK_LIGHT, ink("Parcel"))
+            assertEquals(Themes.INK_LIGHT, ink("Rinse"))
+
+            prefs.overlayTheme = "dune/light" // on the Appearance page, with both on screen
+            Mockup.idle()
+            assertEquals(Themes.INK_DARK, ink("Parcel"))
+            assertEquals(Themes.INK_DARK, ink("Rinse"))
+            overlay.openList()
+            assertEquals(Themes.INK_DARK, ink("Do not disturb"))
+            prefs.overlayTheme = "dune/dark"
+            Mockup.idle()
+            assertEquals("the open list too", Themes.INK_LIGHT, ink("Do not disturb"))
+            overlay.closeList()
+
+            prefs.overlayTheme = "dune/light"
+            Mockup.idle()
+            center.handle("The leak sensor turned on.", "Water under the sink", """{"priority":"critical"}""")
+            assertEquals(Themes.INK_DARK, ink("Water under the sink"))
+            assertTrue("in a red that reads on the light ground", Themes.contrast(ink("Critical"), Themes.DUNE.light.ground) >= 4.5)
+        } finally { prefs.overlayTheme = before }
     }
 
     @Test
@@ -563,10 +606,12 @@ class NotificationOverlayTest {
         repeat(12) { center.handle("Message $it", "Notification $it", """{"tag":"t$it"}""") }
         overlay.openList()
         Mockup.idle(); Mockup.layout(overlay.rootView)
-        val list = { views(overlay).filterIsInstance<android.widget.ScrollView>().first() }
+        // The newest cards also scroll. Find the list by an older entry that only appears there.
+        fun list() = generateSequence(Mockup.label(overlay, "Notification 6").parent) { it.parent }
+            .filterIsInstance<android.widget.ScrollView>().first()
         list().scrollTo(0, 300)
         assertEquals(300, list().scrollY)
-        center.handle("Message new", "Notification new", "")
+        center.handle("Message new", "Notification new", """{"actions":[{"action":"later","title":"Later"}]}""")
         Mockup.layout(overlay.rootView); Mockup.idle(); Mockup.layout(overlay.rootView)
         assertEquals(300, list().scrollY)
     }
@@ -609,5 +654,490 @@ class NotificationOverlayTest {
         overlay.update(hub.state)   // MainActivity does this when the screen state changes
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
         assertTrue("the screen is on: it moves", orb.frames > frames + 5)
+    }
+
+    // ------------------------------------------------------------------ live activities
+
+    private val moreInfo = mutableListOf<String>()
+
+    /** Lays the overlay out at this test's screen size, and lets what that posted run. */
+    private fun layout() {
+        val portrait = overlay.resources.configuration.screenWidthDp == 500
+        fun once() = if (portrait) Mockup.layout(overlay.rootView, 750, 1334) else Mockup.layout(overlay.rootView)
+        once()
+        shadowOf(Looper.getMainLooper()).idle()
+        once()
+    }
+
+    private fun live(title: String, tag: String, extra: String = "", message: String = "") {
+        overlay.onMoreInfo = { moreInfo += it }
+        center.handle(message, title, """{"live_update":true,"tag":"$tag"$extra}""")
+        layout()
+    }
+
+    /** The badge or the card whose description starts with [title]. */
+    private fun badge(title: String): View? {
+        layout()
+        return views(overlay).firstOrNull { it.isShown && it.contentDescription?.startsWith(title) == true }
+    }
+
+    private fun bounds(v: View) = android.graphics.Rect().also { v.getDrawingRect(it); overlay.offsetDescendantRectToMyCoords(v, it) }
+
+    /** A finger down on [v]'s middle, moved by ([dx], [dy]) and lifted, after [holdMs]. */
+    private fun gesture(v: View, dx: Float = 0f, dy: Float = 0f, holdMs: Long = 0, meanwhile: () -> Unit = {}) {
+        val b = bounds(v)
+        fun send(action: Int, k: Float) = MotionEvent.obtain(0, 0, action, b.exactCenterX() + dx * k, b.exactCenterY() + dy * k, 0).let { overlay.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, 0f)
+        if (holdMs > 0) pass(holdMs)
+        meanwhile()
+        if (dx != 0f || dy != 0f) for (k in listOf(0.5f, 1f)) send(MotionEvent.ACTION_MOVE, k)
+        send(MotionEvent.ACTION_UP, 1f)
+        pass(500)
+        layout()
+    }
+
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private val expanded get() = views(overlay).any { it.isShown && it.contentDescription == "Collapse" }
+
+    @Test
+    fun aTapExpandsABadgeAndItCollapsesByItselfFifteenSecondsAfterTheLastTouch() {
+        live("Washer", "washer", ""","actions":[{"action":"pause","title":"Pause"}]""", message = "Rinsing")
+        assertFalse(shownText().contains("Rinsing"))
+        gesture(badge("Washer")!!)
+        assertTrue(shownText().containsAll(listOf("Washer", "Rinsing", "Pause")))
+        pass(10_000)
+        live("Washer", "washer", message = "Spinning")
+        assertTrue("it follows its updates", expanded && shownText().contains("Spinning"))
+        pass(5_000)
+        assertFalse("an update is no touch", expanded)
+        assertEquals("back to the badge", "Washer", badge("Washer")!!.contentDescription)
+        gesture(badge("Washer")!!)
+        pass(10_000)
+        gesture(views(overlay).first { it is TextView && it.text.startsWith("Live") }, dy = 60f)
+        pass(14_000)
+        assertTrue("a touch starts the time over", expanded)
+    }
+
+    @Test
+    fun theCrossASwipeAndTheEndOfTheActivityCloseTheCard() {
+        live("Washer", "washer", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        click("×")
+        assertFalse(expanded)
+        gesture(badge("Washer")!!)
+        gesture(views(overlay).first { it is TextView && it.text == "Rinsing" }, dy = -200f)
+        assertFalse(expanded)
+        assertEquals("swiping the card hides nothing", 1, hub.state.live.size)
+        gesture(badge("Washer")!!)
+        assertTrue(expanded)
+        center.handle("clear_notification", "", """{"tag":"washer"}""")
+        assertFalse(expanded)
+        assertNull(badge("Washer"))
+    }
+
+    @Test
+    fun aTapOnTheCardOpensItsPageElseMoreInfoElseCloses() {
+        live("Washer", "washer", ""","url":"/lovelace/laundry","entity_id":"sensor.washer"""", message = "Rinsing")
+        assertTrue("a live url never opens by itself", pages.isEmpty())
+        gesture(badge("Washer")!!)
+        gesture(views(overlay).first { it is TextView && it.text == "Rinsing" })
+        assertEquals(listOf<String?>("http://homeassistant.local:8123/lovelace/laundry"), pages)
+        assertTrue(moreInfo.isEmpty())
+        overlay.back()
+
+        live("Washer", "washer", ""","entity_id":"sensor.washer"""", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        gesture(views(overlay).first { it is TextView && it.text == "Rinsing" })
+        assertEquals(listOf("sensor.washer"), moreInfo)
+
+        live("Washer", "washer", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        gesture(views(overlay).first { it is TextView && it.text == "Rinsing" })
+        assertFalse(expanded)
+        assertEquals(1, moreInfo.size)
+    }
+
+    @Test
+    fun holdingABadgeOpensMoreInfoOrTheCardWithoutAnEntity() {
+        live("Washer", "washer", ""","entity_id":"sensor.washer"""")
+        gesture(badge("Washer")!!, holdMs = 600)
+        assertEquals(listOf("sensor.washer"), moreInfo)
+        assertFalse(expanded)
+        live("Dryer", "dryer")
+        gesture(badge("Dryer")!!, holdMs = 600)
+        assertTrue(expanded)
+    }
+
+    @Test
+    fun aSwipeSidewaysOrUpHidesABadgeAndAShortOneSpringsBack() {
+        live("Washer", "washer")
+        live("Dryer", "dryer")
+        gesture(badge("Washer")!!, dx = 40f)
+        assertEquals(2, hub.state.live.size)
+        assertEquals(0f, badge("Washer")!!.translationX, 0f)
+        gesture(badge("Washer")!!, dx = 200f)
+        assertEquals(listOf("Dryer"), hub.state.live.map { it.notification.title })
+        gesture(badge("Dryer")!!, dy = -200f)
+        assertTrue(hub.state.live.isEmpty())
+        assertEquals("both stay in the list", 2, hub.state.list.size)
+    }
+
+    @Test
+    fun anUpdateUnderAFingerDoesNotLoseTheTouch() {
+        live("Washer", "washer", ""","critical_text":"40%"""")
+        gesture(badge("Washer")!!, dx = 200f) { live("Washer", "washer", ""","critical_text":"41%"""") }
+        assertTrue("the swipe hid the activity as it is now", hub.state.live.isEmpty())
+        live("Dryer", "dryer", ""","critical_text":"40%"""")
+        gesture(badge("Dryer")!!, dx = 40f) { live("Dryer", "dryer", ""","critical_text":"41%"""") }
+        assertEquals("drawn once the finger lifts", "Dryer, 41%", badge("Dryer")!!.contentDescription)
+    }
+
+    @Test
+    fun moreThanThreeGoBehindACountThatOpensTheList() {
+        for (t in listOf("Washer", "Dryer", "Car", "Parcel", "Oven")) live(t, t.lowercase())
+        assertEquals(listOf("Oven", "Parcel", "Car", "+2"), shownText())
+        click("+2")
+        assertTrue(overlay.listOpen)
+        assertNull("the row goes while the list is open", views(overlay).firstOrNull { it.isShown && it is TextView && it.text == "+2" })
+        assertFalse("only live ones: nothing to clear", shownText().contains("Clear all"))
+        assertFalse("and nothing to count", shownText().any { it.contains("Show all") })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the plain mode's letters are 1 px wide
+    fun theRowStaysBesideTheCardsAndOutOfTheTimersWay() {
+        live("Washer", "washer")
+        val alone = bounds(badge("Washer")!!)
+        assertEquals(overlay.width / 2f, alone.exactCenterX(), 1f)
+        overlay.keepClear = android.graphics.RectF(600f, 20f, 840f, 180f)
+        assertTrue("below the dock", bounds(badge("Washer")!!).top >= 180)
+        overlay.keepClear = android.graphics.RectF(0f, 20f, 100f, 180f)
+        assertEquals("a dock at the side is in nobody's way", alone, bounds(badge("Washer")!!))
+        overlay.keepClear = null
+        center.handle("m", "Door", "")
+        // What the 400 dp card and its margin leave of 960 dp, at 1.5 px a dp.
+        assertEquals("centred in what the card leaves", (960 - 416) * 1.5f / 2, bounds(badge("Washer")!!).exactCenterX(), 1f)
+        for (title in listOf("Dryer", "Car", "Parcel")) live(title, title.lowercase())
+        val row = views(overlay).filter { it.isShown && it.contentDescription != null && it.contentDescription != "Close" }.map(::bounds).toList()
+        assertTrue("$row", row.first().left >= 24 && row.last().right <= (960 - 416) * 1.5f)
+    }
+
+    @Test
+    @Config(qualifiers = Mockup.PORTRAIT)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the plain mode's letters are 1 px wide
+    fun inPortraitTheRowWaitsForTheCardsAndSitsUnderThePill() {
+        for (t in listOf("Washing machine", "Tumble dryer", "Car in the garage")) live(t, t, ""","critical_text":"About 20 min left"""")
+        val row = views(overlay).filter { it.isShown && it.contentDescription != null }.map(::bounds).toList()
+        assertTrue("$row fits ${overlay.width}", row.all { it.left >= 0 && it.right <= overlay.width })
+        center.handle("m", "Door", "")
+        center.handle("m", "Gate", "")
+        assertNull(badge("Car"))
+        pass(16_000).also { t += 16_000 }
+        overlay.update(hub.state)
+        val under = bounds(badge("Car")!!)
+        val pill = bounds(views(overlay).first { it is TextView && it.isShown && it.text == "2 notifications" })
+        assertTrue("the pill that stays ($pill) doesn't hide the badges ($under)", under.top >= pill.bottom)
+    }
+
+    @Test
+    fun withoutTouchTheBadgesTakeNoTap() {
+        overlay.input = Input.NONE
+        for (t in listOf("Washer", "Dryer", "Car", "Parcel")) live(t, t.lowercase())
+        assertEquals(listOf("Parcel", "Car", "Dryer", "+1"), shownText())
+        assertTrue(clickableShown().isEmpty())
+        val b = bounds(badge("Car")!!)
+        assertFalse(overlay.takesTouchOverIdle(b.exactCenterX(), b.exactCenterY()))
+    }
+
+    @Test
+    fun aClockStepsInPlaceAndOnlyWhileTheScreenIsOn() {
+        var on = true
+        overlay.screenOn = { on }
+        live("Washer", "washer", ""","chronometer":true,"when":3725,"when_relative":true""")
+        val pill = badge("Washer")!!
+        val value = views(pill).filterIsInstance<TextView>().last()
+        assertEquals("1:02:05", value.text.toString())
+        t = 1_000
+        pass(1_000)
+        assertEquals("1:02:04", value.text.toString())
+        assertEquals("Washer, 1:02:04", pill.contentDescription)
+        assertTrue("the same views", badge("Washer") === pill)
+        on = false
+        overlay.update(hub.state)
+        val dark = views(badge("Washer")!!).filterIsInstance<TextView>().last()
+        t = 60_000
+        pass(60_000)
+        assertEquals("no steps in the dark", "1:02:04", dark.text.toString())
+    }
+
+    @Test
+    fun aViewOrACriticalAlertHidesTheBadges() {
+        live("Washer", "washer")
+        center.handle("m", "Smoke", """{"tag":"smoke","priority":"critical"}""")
+        assertNull(badge("Washer"))
+        center.handle("clear_notification", "", """{"tag":"smoke"}""")
+        assertTrue(badge("Washer") != null)
+        center.handle("m", "Door", """{"url":"/dashboard-door/0"}""")
+        assertNull(badge("Washer"))
+    }
+
+    private fun shown(text: String) = views(overlay).first { it.isShown && it is TextView && it.text.toString() == text }
+
+    @Test
+    fun aBadgeSwipesUpWithinTheScreen() {
+        live("Washer", "washer")
+        gesture(badge("Washer")!!, dy = -27f) // past Robolectric's 24 px touch slop, short of half the way up
+        assertEquals("a nudge springs back", 1, hub.state.live.size)
+        gesture(badge("Washer")!!, dy = -bounds(badge("Washer")!!).exactCenterY())
+        assertTrue("the finger can't go past the top edge", hub.state.live.isEmpty())
+    }
+
+    @Test
+    fun aLiveUpdateDoesNotLoseATouchOnSomethingElse() {
+        fun update() = live("Washer", "washer", ""","critical_text":"${t++}%"""")
+        update()
+        center.handle("m", "Door", """{"tag":"door","actions":[{"action":"open","title":"Open"}]}""")
+        layout()
+        gesture(shown("Open")) { update() }
+        assertEquals("a card's button", listOf(ActionReport("open", "door")), reports)
+
+        center.handle("m", "Smoke", """{"tag":"smoke","priority":"critical"}""")
+        layout()
+        gesture(shown("Dismiss")) { update() }
+        assertTrue("the critical alert's", hub.state.cards.isEmpty())
+
+        center.handle("m", "Porch", """{"url":"/dashboard-door/0"}""")
+        layout()
+        gesture(shown("Back now")) { update() }
+        assertNull("the view's", hub.state.page)
+
+        gesture(badge("Washer")!!, dx = 200f)
+        overlay.openList()
+        layout()
+        gesture(shown("Washer")) { update() }
+        assertFalse("a row of the list", overlay.listOpen)
+        assertEquals(1, hub.state.live.size)
+
+        overlay.openList()
+        layout()
+        gesture(shown("Notifications")) { live("Washer: done", "washer") }
+        assertTrue("the list shows what changed once the finger lifts", shownText().contains("Washer: done"))
+    }
+
+    @Test
+    fun theCardGoesBesideATimerBoardThatLeavesNoRoomUnderIt() {
+        live("Washer", "washer", ""","image":"/local/washer.png"""", message = "Rinsing")
+        gesture(badge("Washer")!!)
+        fun card() = bounds(views(overlay).first { it.isShown && it is TextView && it.text == "Rinsing" }.parent.parent.parent as View)
+        val alone = card()
+        val board = android.graphics.RectF(495f, 24f, 945f, 510f) // five timers on the S1
+        overlay.keepClear = board
+        layout()
+        assertTrue("${card()} beside $board", card().right <= board.left && card().left >= 0 && card().width() >= 240 * 1.5f)
+        overlay.keepClear = null
+        layout()
+        assertEquals(alone, card())
+    }
+
+    @Test
+    fun theBadgesWaitWhileTheTimersLeaveNoRoom() {
+        live("Washer", "washer", ""","chronometer":true,"when":0,"when_relative":true""")
+        // Six timers on the S1 with Hide timers up, at the top and at the bottom.
+        for (timers in listOf(android.graphics.RectF(495f, 27f, 945f, 670f), android.graphics.RectF(495f, 50f, 945f, 693f))) {
+            overlay.keepClear = timers
+            assertNull("$timers", badge("Washer"))
+            t += 60_000
+            pass(3_000)
+            val waiting = views(overlay).first { it.contentDescription?.startsWith("Washer") == true }
+            val stopped = waiting.contentDescription
+            overlay.keepClear = null
+            val back = badge("Washer")
+            assertNotNull("back once there is room", back)
+            assertNotEquals("its clock stood still while nobody saw it, and has caught up", stopped, back!!.contentDescription)
+        }
+    }
+
+    @Test
+    fun aNewThemeKeepsTheOpenListWhereItWasScrolled() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        val before = prefs.overlayTheme
+        try {
+            for (i in 1..12) center.handle("m", "Door $i", "")
+            overlay.openList()
+            layout()
+            fun list() = generateSequence(shown("Door 6").parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().first()
+            list().scrollTo(0, 200)
+            prefs.overlayTheme = "dune/light"
+            Mockup.idle()
+            layout()
+            assertEquals(Themes.INK_DARK, ink("Door 6"))
+            assertEquals(200, list().scrollY)
+        } finally { prefs.overlayTheme = before }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // the pill's real width
+    fun theCardGoesLeftOfATimerBoardWhileAFoldedNotificationsPillIsAtTheRight() {
+        live("Washer", "washer", ""","image":"/local/washer.png"""", message = "Rinsing")
+        for (s in listOf("Door", "Gate")) center.handle("m", s, "")
+        pass(16_000).also { t += 16_000 }
+        overlay.update(hub.state)
+        layout()
+        assertTrue(shownText().contains("2 notifications"))
+        val board = android.graphics.RectF(495f, 24f, 945f, 510f) // five timers on the S1
+        overlay.keepClear = board
+        gesture(badge("Washer")!!)
+        val card = bounds(shown("Rinsing").parent.parent.parent as View)
+        assertTrue("$card beside $board", card.right <= board.left && card.left >= 0 && card.width() >= 240 * 1.5f)
+    }
+
+    @Test
+    fun anActivityBehindTheCountShowsWhenItIsTappedInTheList() {
+        for (s in listOf("Washer", "Dryer", "Car", "Parcel")) live(s, s.lowercase())
+        assertNull(badge("Washer"))
+        click("+1")
+        layout()
+        val row = shown("Washer")
+        // The fourth row is under the fold: scrolled to, as a person would.
+        val list = generateSequence(row.parent) { it.parent }.filterIsInstance<android.widget.ScrollView>().first()
+        list.scrollTo(0, list.getChildAt(0).height)
+        assertTrue("on screen", bounds(list).contains(bounds(row)))
+        gesture(row)
+        assertFalse(overlay.listOpen)
+        assertEquals(listOf("Washer", "Parcel", "Car", "+1"), shownText())
+    }
+
+    @Test
+    fun aTouchActsOnWhatHomeAssistantSentLast() {
+        val pause = ""","actions":[{"action":"pause","title":"Pause","uri":"/lovelace/pause"}]"""
+        live("Washer", "washer", pause)
+        gesture(badge("Washer")!!)
+        gesture(shown("Pause")) { live("Washer", "washer") }
+        assertTrue("the button is gone: no page and no event", pages.isEmpty() && reports.isEmpty())
+
+        live("Washer", "washer", pause)
+        gesture(shown("Pause")) { live("Washer", "washer", pause.replace("lovelace/pause", "lovelace/laundry")) }
+        assertEquals(listOf(ActionReport("pause", "washer")), reports)
+        assertEquals("its link as it is now", listOf<String?>("http://homeassistant.local:8123/lovelace/laundry"), pages)
+        overlay.back()
+        pages.clear()
+        layout()
+        click("×")
+
+        live("Dryer", "dryer", ""","url":"/lovelace/old"""", message = "Drying")
+        gesture(badge("Dryer")!!)
+        gesture(shown("Drying")) { live("Dryer", "dryer", message = "Drying") }
+        assertTrue("the card's link is gone", pages.isEmpty())
+
+        gesture(badge("Dryer")!!) {
+            center.handle("clear_notification", "", """{"tag":"dryer"}""")
+            live("Dryer", "dryer", message = "Drying")
+        }
+        assertFalse("a tap as it ended doesn't expand the next one", expanded)
+    }
+
+    @Test
+    fun aSwipeCountsWhileAnUpdateWaitsToBeDrawn() {
+        live("Washer", "washer")
+        drawLater = true
+        gesture(badge("Washer")!!, dx = 200f) { center.handle("m", "Washer: 50%", """{"live_update":true,"tag":"washer"}""") }
+        assertTrue(hub.state.live.isEmpty())
+    }
+
+    @Test
+    fun openingAnotherFromTheListClosesTheCard() {
+        live("Washer", "washer", message = "Rinsing")
+        live("Dryer", "dryer")
+        gesture(badge("Dryer")!!, dx = 200f)
+        gesture(badge("Washer")!!)
+        overlay.openList()
+        layout()
+        gesture(shown("Dryer"))
+        assertFalse(expanded)
+        assertEquals(listOf("Dryer", "Washer"), shownText())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text widths: the plain mode's letters are 1 px wide
+    fun aClockThatGetsWiderMakesTheRowFindItsPlaceAgain() {
+        live("Dryer", "dryer")
+        live("Washer", "washer", ""","chronometer":true,"when":-3599,"when_relative":true""")
+        val before = bounds(badge("Washer")!!)
+        val dock = android.graphics.RectF(0f, 20f, before.left - 1f, 180f)
+        overlay.keepClear = dock
+        assertEquals("just beside the dock", before, bounds(badge("Washer")!!))
+        pass(700)
+        gesture(badge("Dryer")!!, dx = 40f) {
+            t += 1_000
+            pass(400) // the step comes while the finger is down, before it counts as held
+            assertEquals("nothing moves under a finger", before, bounds(badge("Washer")!!))
+        }
+        val after = badge("Washer")!!
+        assertEquals("Washer, 1:00:00", after.contentDescription)
+        assertTrue("${bounds(after)} clear of $dock", bounds(after).left >= dock.right || bounds(after).top >= dock.bottom)
+    }
+
+    /** CodeRabbit on #3969: updates that come faster than the picture loads left the card without one. */
+    @Test
+    fun aLiveCardKeepsItsPictureThroughUpdates() {
+        val png = java.io.ByteArrayOutputStream().also {
+            android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val asked = java.util.concurrent.LinkedBlockingQueue<String>()
+        val answers = java.util.concurrent.Semaphore(0)
+        val root = overlay.parent as FrameLayout
+        val o = NotificationOverlay(root.context, hub, images = dev.glassworks.notifications.NotificationImages { url ->
+            asked += url
+            answers.acquire()
+            dev.glassworks.notifications.ImageFetch.Ok(png, "image/png")
+        }, now = { t })
+        root.removeView(overlay)
+        root.addView(o, FrameLayout.LayoutParams(-1, -1))
+        o.dispatchWindowVisibilityChanged(View.VISIBLE)
+        hub.addListener { s -> o.update(s) }
+        fun print(percent: Int, camera: String = "printer") = center.handle("", "Print", """{"live_update":true,"tag":"print","image":"/api/camera_proxy/camera.$camera","progress":$percent,"progress_max":100}""")
+        fun settle() { Mockup.layout(root.rootView); shadowOf(Looper.getMainLooper()).idle(); Mockup.layout(root.rootView) }
+        fun picture() = views(o).any { it.isShown && it.javaClass.simpleName == "Rounded" }
+        fun until(what: String, ok: () -> Boolean) {
+            val end = System.currentTimeMillis() + 5_000
+            while (!ok()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(5); settle() }
+        }
+        fun next(): String { until("a picture is asked for") { asked.isNotEmpty() }; return asked.remove() }
+        print(1)
+        settle()
+        views(o).first { it.isShown && it.contentDescription?.startsWith("Print") == true }.performClick()
+        settle()
+        assertTrue(next().endsWith("camera.printer"))
+        // The update comes first, then the picture asked for before it.
+        print(2); settle()
+        assertTrue("one at a time", asked.isEmpty())
+        answers.release()
+        until("the picture is there") { picture() }
+        assertTrue("then the update's", next().endsWith("camera.printer"))
+        print(3); settle()
+        assertTrue("it stays while the next one loads", picture())
+        answers.release(2)
+        assertTrue(next().endsWith("camera.printer"))
+        settle()
+        // Another address: the old picture isn't its.
+        print(4, camera = "door"); settle()
+        assertFalse("not the other camera's picture", picture())
+        assertTrue(next().endsWith("camera.door"))
+        answers.release()
+        until("the new address's picture") { picture() }
+        Thread.sleep(50); settle()
+        assertTrue("nothing changed: nothing more to load", asked.isEmpty())
+    }
+
+    @Test
+    fun anOverlayMadeLaterShowsWhatIsAlreadyThere() {
+        live("Washer", "washer")
+        val root = overlay.parent as FrameLayout
+        root.removeView(overlay)
+        val next = NotificationOverlay(root.context, hub, images = null, now = { t })
+        root.addView(next, FrameLayout.LayoutParams(-1, -1))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(views(next).any { it.contentDescription == "Washer" })
     }
 }

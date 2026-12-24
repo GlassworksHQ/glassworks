@@ -1,0 +1,57 @@
+{
+ "title": "Bubble Card styles: an icon's color, opacity and size, which lose to Bubble's own on a button (#3545)",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "styles": ".bubble-icon { color: #ff9800; opacity: .4; --mdc-icon-size: 30px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.pump",
+    "show_state": true,
+    "styles": ".bubble-icon { color: #ff9800; opacity: .4; --mdc-icon-size: 30px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "sensor.hall_temperature",
+    "show_state": true,
+    "styles": ".bubble-icon { color: #ff9800; opacity: .4; --mdc-icon-size: 30px }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.4",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

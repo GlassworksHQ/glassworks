@@ -1,0 +1,20 @@
+{
+ "title": "Markdown: -webkit-line-clamp 2 and 1 (the unprefixed line-clamp does nothing in either browser)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "text_only": true,
+  "content": "Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar\n\nNow playing: Track one<br>Up next: Track two\n\nMilk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons · Yogurt · Oats · Honey · Spinach · Carrots · Garlic · Onions · Peppers · Mushrooms · Flour · Sugar",
+  "card_mod": {
+   "style": {
+    "ha-markdown$": "ha-markdown-element p { margin: 0 0 6px; } ha-markdown-element p:nth-of-type(1) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; } ha-markdown-element p:nth-of-type(2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } ha-markdown-element p:nth-of-type(3) { line-clamp: 1; overflow: hidden; }"
+   }
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

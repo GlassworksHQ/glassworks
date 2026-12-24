@@ -4,7 +4,8 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { MarkDefs } from "@/components/Mark";
 import { SearchDialog } from "@/components/search/SearchDialog";
-import { THEME_SCRIPT } from "@/components/shell/ThemeToggle";
+import { THEME_SCRIPT } from "@/components/shell/themeScript";
+import { LANG_SCRIPT } from "@/i18n/langs";
 import chrome from "@/components/chrome.module.css";
 import "./globals.css";
 
@@ -36,10 +37,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // data-theme is set before paint from the visitor's pick, so React must not fight it
+    // data-theme and lang are set before paint, from the visitor's pick and the address, so React must not fight them
     <html lang="en" className={`${inter.variable} ${mono.variable}`} suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: `${THEME_SCRIPT};${LANG_SCRIPT}` }} />
       </head>
       <body>
         <MarkDefs />

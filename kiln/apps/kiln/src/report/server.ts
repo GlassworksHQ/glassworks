@@ -14,6 +14,22 @@
 // as a hash, in memory, for an hour. Nothing logs a report, an address or a token: only GitHub's status on a failure.
 import { createHash, createHmac, createSign, timingSafeEqual } from 'node:crypto';
 import { clean, fieldsOf, issueOf, LABEL, MAX_BYTES, problems, REPO } from './report';
+import { cleanProblem, PROBLEM_LABELS, problemFieldsOf, problemIssueOf, problemProblems, type ReportKind } from './problem';
+
+/** Each kind's fields from untrusted JSON, cleaned and checked, and the issue they make. */
+const KINDS: Record<ReportKind, {
+  read(raw: unknown): { wrong: Record<string, string | undefined>; issue(): { title: string; body: string } } | undefined;
+  labels: readonly string[];
+}> = {
+  device: {
+    read(raw) { const f = fieldsOf(raw); if (!f) return undefined; const c = clean(f); return { wrong: problems(c), issue: () => issueOf(c) }; },
+    labels: [LABEL],
+  },
+  problem: {
+    read(raw) { const f = problemFieldsOf(raw); if (!f) return undefined; const c = cleanProblem(f); return { wrong: problemProblems(c), issue: () => problemIssueOf(c) }; },
+    labels: PROBLEM_LABELS,
+  },
+};
 
 export interface ReportEnv {
   REPORT_APP_ID?: string;
@@ -161,7 +177,7 @@ export function handleGet(d: Deps): Response {
   return json(200, { token: timeToken(c, d.now()) });
 }
 
-/** POST { fields, token, [HONEYPOT] }: the report, checked, as a new issue. 201 { url, number }. */
+/** POST { [kind], fields, token, [HONEYPOT] }: the report, checked, as a new issue. 201 { url, number }. No kind: a device report. */
 export async function handlePost(req: Request, d: Deps): Promise<Response> {
   const c = credentials(d.env);
   if (!c) return json(503, { error: 'not-configured' });
@@ -178,20 +194,20 @@ export async function handlePost(req: Request, d: Deps): Promise<Response> {
   const now = d.now();
   const late = tokenProblem(c, r.token, now);
   if (late) return json(400, { error: late });
-  const given = fieldsOf(r.fields);
+  if (r.kind !== undefined && r.kind !== 'device' && r.kind !== 'problem') return json(400, { error: 'invalid' });
+  const kind = KINDS[(r.kind as ReportKind | undefined) ?? 'device'];
+  const given = kind.read(r.fields);
   if (!given) return json(400, { error: 'invalid' });
-  const fields = clean(given);
-  const wrong = problems(fields);
-  if (Object.keys(wrong).length) return json(422, { error: 'invalid', problems: wrong });
+  if (Object.keys(given.wrong).length) return json(422, { error: 'invalid', problems: given.wrong });
   const slot = d.limit.take(addressOf(req), now);
   if (!slot.ok) return json(429, { error: 'rate-limited' }, { 'retry-after': String(slot.retryAfter) });
-  const { title, body } = issueOf(fields);
+  const { title, body } = given.issue();
   try {
     const auth = c.kind === 'app' ? await installationToken(c, d.fetch, now) : c.token;
     const res = await d.fetch(`${API}/repos/${REPO}/issues`, {
       method: 'POST',
       headers: { ...HEADERS, authorization: `Bearer ${auth}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ title, body, labels: [LABEL] }),
+      body: JSON.stringify({ title, body, labels: kind.labels }),
     });
     if (!res.ok) {
       // a token GitHub no longer takes: the next report mints a new one

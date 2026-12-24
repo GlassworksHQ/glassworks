@@ -1,0 +1,178 @@
+{
+ "title": "card:custom:bubble-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "attribute",
+   "arm": "unset"
+  },
+  {
+   "field": "button_action",
+   "arm": "unset"
+  },
+  {
+   "field": "button_type",
+   "arm": "switch"
+  },
+  {
+   "field": "card_layout",
+   "arm": "unset"
+  },
+  {
+   "field": "card_type",
+   "arm": "button"
+  },
+  {
+   "field": "cards",
+   "arm": "unset"
+  },
+  {
+   "field": "entity",
+   "arm": "light-light-on-dimmed"
+  },
+  {
+   "field": "hash",
+   "arm": "unset"
+  },
+  {
+   "field": "hue_force_saturation_value",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "light_transition",
+   "arm": "unset"
+  },
+  {
+   "field": "main_buttons_alignment",
+   "arm": "unset"
+  },
+  {
+   "field": "main_buttons_full_width",
+   "arm": "unset"
+  },
+  {
+   "field": "main_buttons_position",
+   "arm": "unset"
+  },
+  {
+   "field": "max_volume",
+   "arm": "unset"
+  },
+  {
+   "field": "min_volume",
+   "arm": "unset"
+  },
+  {
+   "field": "modules",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "read_only_slider",
+   "arm": "unset"
+  },
+  {
+   "field": "relative_slide",
+   "arm": "unset"
+  },
+  {
+   "field": "rows",
+   "arm": "unset"
+  },
+  {
+   "field": "show_icon",
+   "arm": "unset"
+  },
+  {
+   "field": "show_last_changed",
+   "arm": "unset"
+  },
+  {
+   "field": "show_last_updated",
+   "arm": "unset"
+  },
+  {
+   "field": "show_name",
+   "arm": "unset"
+  },
+  {
+   "field": "show_state",
+   "arm": "unset"
+  },
+  {
+   "field": "slider_live_update",
+   "arm": "unset"
+  },
+  {
+   "field": "state_content",
+   "arm": "unset"
+  },
+  {
+   "field": "styles",
+   "arm": "unset"
+  },
+  {
+   "field": "sub_button",
+   "arm": "unset"
+  },
+  {
+   "field": "use_accent_color",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "switch",
+  "entity": "light.light_on_dimmed"
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

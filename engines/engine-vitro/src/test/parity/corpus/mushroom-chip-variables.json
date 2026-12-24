@@ -1,0 +1,39 @@
+{
+ "title": "Mushroom template chips with user, actions and weather pictures",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-chips-card",
+  "chips": [
+   {
+    "type": "template",
+    "content": "{{ user }} {{ config.tap_action.action }}",
+    "icon": "{{ 'mdi:home' if config.hold_action.action == 'more-info' else 'mdi:desk' }}",
+    "icon_color": "{{ 'red' if area | default(entity) == 'light.desk' else 'blue' }}",
+    "entity": "light.desk"
+   },
+   {
+    "type": "template",
+    "icon": "weather-sunny",
+    "content": "{{ area | default('Sun') }}"
+   },
+   {
+    "type": "template",
+    "icon": "weather-night",
+    "content": "Night"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   }
+  },
+  "entities": []
+ }
+}

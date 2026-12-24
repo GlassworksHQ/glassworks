@@ -1,0 +1,4 @@
+{
+  "name": "Relay",
+  "does": "Het netspanningsrelais van het paneel, de ingang voor de wandschakelaar, de knoppen op de rand en hun leds in Home Assistant."
+}

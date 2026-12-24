@@ -1,6 +1,9 @@
 package dev.glassworks.auth
 
 import dev.glassworks.SignInNotStored
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.web.LocalName
+import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import java.io.BufferedInputStream
@@ -16,6 +19,8 @@ import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+
+private val T = Catalog("auth")
 
 /** Log facade: android.util.Log on the device, stdout in JVM tests. Never pass secrets. */
 object AuthLog {
@@ -46,6 +51,13 @@ object AuthLog {
  * the browser back to the setup page ([SETUP_RETURN]) instead of showing the done page. A callback for it
  * without that cookie is refused before the code is used. The QR code's own sign-in is not bound, as before.
  *
+ * Once the panel is signed in ([signedIn]), `/signin`, [CONTINUE] and `/callback` no longer replace that sign-in for
+ * anyone on the network: only a browser signed in to the Manage page ([Request.manage]) may. (The panel's screen shows
+ * its sign-in QR code only while it isn't signed in.) Otherwise a phone on the LAN, or a page that sends a browser to
+ * `/signin/continue` (login CSRF), could swap the panel's Home Assistant account for its own. A sign-in started before
+ * the panel signed in another way doesn't replace it either. After a sign-out, a revoked token or a move of Home
+ * Assistant ([HaAuth.movedAway]) the panel isn't signed in, and these pages work for anyone again.
+ *
  * `/thread` and `/thread/callback` are the same flow for [ThreadJoin]: an administrator signs in once
  * so the panel can read HA's Thread dataset; the tokens are revoked right after. `/thread` only works
  * while the panel shows its QR code ([ThreadJoin.armed]).
@@ -68,11 +80,30 @@ class SignInServer(
      * another process holds on 127.0.0.1, and that process then answers 127.0.0.1 (#99).
      */
     private val bindAddress: InetAddress? = null,
+    /**
+     * How the panel reaches a pending sign-in's Home Assistant when it trades the code ([exchangeBase]): as started,
+     * or through the address discovery found in place of a `.local` name this Android can't resolve
+     * ([LocalName.route], the dashboard's own routing). The panel's [haBase] is read at `/signin`, and the address may
+     * come only after it: Kiln's sign-in opens right after Home Assistant's `.local` name is set, before discovery.
+     */
+    private val reach: (String) -> LocalRoute = { LocalRoute.AsSet(it) },
+    /** How long a code exchange waits for discovery to find a `.local` Home Assistant's address ([LocalRoute.NoAddressYet]). */
+    private val addressWaitMs: Long = 5_000,
+    /** The panel is signed in to the dashboard's Home Assistant ([HaAuth.signedIn]): a new sign-in would replace it. */
+    private val signedIn: () -> Boolean = { false },
 ) {
     private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
     private val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "signin-http").apply { isDaemon = true } }
     private val ids = AtomicInteger()
+    /**
+     * Saving a sign-in is one step with deciding it may be saved: [callback] checks before it trades the code and the
+     * trade takes a while, so two callbacks can both pass while the panel isn't signed in (first setup, two phones).
+     * [stores] counts the sign-ins saved here; a callback that sees it moved during its trade saved over nothing yet,
+     * and doesn't.
+     */
+    private val saveLock = Any()
+    private var stores = 0
 
     val localPort: Int get() = serverSocket?.localPort ?: -1
 
@@ -99,7 +130,11 @@ class SignInServer(
         pool.shutdownNow()
     }
 
-    class Request(val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>)
+    class Request(
+        val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>,
+        /** The browser holds a Manage session (ManageServer's own cookie, checked there): it may replace the sign-in. */
+        val manage: Boolean = false,
+    )
 
     class Response(val status: Int, val reason: String, val headers: Map<String, String>, val body: ByteArray)
 
@@ -120,42 +155,54 @@ class SignInServer(
 
     /** Routes one request. Public for tests. */
     fun handle(req: Request): Response {
-        if (req.method != "GET" && req.method != "HEAD") return page(405, "Method Not Allowed", "Not allowed", "Only GET is supported.")
+        if (req.method != "GET" && req.method != "HEAD") return page(405, "Method Not Allowed", T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
         return when (req.path) {
-            "/", "", "/signin" -> landing()
-            CONTINUE -> signin(req)
+            "/", "", "/signin" -> if (mayReplace(req)) landing() else alreadySignedIn()
+            // Whether this sign-in may replace a stored one is decided here, once: a sign-in saved by another
+            // connection between this check and the pending state doesn't lend it that right.
+            CONTINUE -> if (mayReplace(req)) signin(req, replaces = req.manage) else alreadySignedIn()
             "/callback" -> callback(req)
             ThreadJoin.PATH -> threadLanding()
             THREAD_CONTINUE -> threadStart(req)
             ThreadJoin.CALLBACK -> threadCallback(req)
             "/favicon.ico" -> Response(404, "Not Found", mapOf("Content-Type" to "text/plain"), ByteArray(0))
-            else -> page(404, "Not Found", "Not found", "This panel only serves the sign-in pages.")
+            else -> page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         }
     }
+
+    /** Not signed in, or someone allowed to replace the panel's sign-in: a browser signed in to Manage. */
+    private fun mayReplace(req: Request): Boolean = !signedIn() || req.manage
+
+    /** The panel isn't signed in, or this sign-in was started from Manage, which may replace it. */
+    private fun mayStore(pending: PendingSignIn): Boolean = !signedIn() || pending.replaces
+
+    private fun alreadySignedIn() = page(
+        409, "Conflict", T("auth.page.already.title"), T("auth.page.already.body"),
+        footHtml = MANAGE_FOOT,
+    )
 
     /** What the QR code opens (#63): what signing in is for, and the one way on. */
     private fun landing(): Response {
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         return page(
-            200, "OK", "Sign in to this panel", "This lets the panel show your Home Assistant dashboard.", Look.START,
-            tile = haTile(ha), button = button("Continue to Home Assistant", CONTINUE),
-            foot = "You sign in directly on Home Assistant. The panel never sees your password.",
+            200, "OK", T("auth.page.landing.title"), T("auth.page.landing.body"), Look.START,
+            tile = haTile(ha), button = button(T("auth.page.continue"), CONTINUE),
+            foot = T("auth.page.landing.foot"),
         )
     }
 
     private fun notFoundHa() = page(
-        503, "Service Unavailable", "Home Assistant not found yet",
-        "Enter its address on the panel, like <b>homeassistant.local</b>, then scan the code again.",
+        503, "Service Unavailable", T("auth.page.no_ha.title"), T("auth.page.no_ha.body", "example" to "<b>homeassistant.local</b>"),
     )
 
-    private fun signin(req: Request): Response {
+    private fun signin(req: Request, replaces: Boolean): Response {
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         val host = OAuth.sanitizeHost(req.headers["host"])
-            ?: return page(400, "Bad Request", "Can't sign in", "Open this page with the panel's address (scan the QR code).")
+            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.wrong_address"))
         val clientId = OAuth.clientId(host)
         val redirect = OAuth.redirectUri(host)
         val then = Then.of(req.query["then"])
-        val sign = states.create(clientId, redirect, ha, then = then)
+        val sign = states.create(clientId, redirect, ha, then = then, replaces = replaces)
         val location = OAuth.authorizeUrl(ha, clientId, redirect, sign.state, sign.codeChallenge)
         // Lax: HA's redirect back is a top-level GET from another site, and it must carry this cookie. Its slot is
         // one no other pending sign-in holds, so starting another (or a cross-site GET starting one) never replaces
@@ -166,7 +213,7 @@ class SignInServer(
         return Response(
             302, "Found",
             mapOf("Location" to location, "Cache-Control" to "no-store", "Content-Type" to "text/plain; charset=utf-8") + bind,
-            "Redirecting to Home Assistant".toByteArray(),
+            T("auth.page.redirecting").toByteArray(),
         )
     }
 
@@ -186,48 +233,67 @@ class SignInServer(
         // Every way out of here says where to start again. A sign-in the panel still knows says where it started; one
         // it doesn't (run out) has only the setup page's cookie to say so, and otherwise the page names every start.
         val then: Then? = pending?.then ?: if (bound) Then.SETUP else null
-        val back = if (then == Then.SETUP) BACK_TO_SETUP else ""
+        val back = if (then == Then.SETUP) backToSetupButton() else ""
         val again = when (then) {
-            Then.QR -> "Scan the code to try again."
-            Then.SETUP -> "Go back to setup and sign in again."
-            Then.KILN -> "Close this window and sign in again from Kiln."
-            null -> "Start the sign-in again where you began it."
+            Then.QR -> T("auth.page.again.qr")
+            Then.SETUP -> T("auth.page.again.setup")
+            Then.KILN -> T("auth.page.again.kiln")
+            null -> T("auth.page.again.unknown")
         }
         q["error"]?.let { err ->
-            return page(400, "Bad Request", "Sign-in canceled", "Home Assistant answered: ${esc(err)}. $again", button = back)
+            return page(400, "Bad Request", T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to again), button = back)
         }
         pending ?: return expired(then)
+        // Signed in since this sign-in started, or started by no one allowed to replace it: the code is not used.
+        if (!mayStore(pending)) return alreadySignedIn()
+        val seen = synchronized(saveLock) { stores }
         // Another browser finishing the setup page's sign-in (login CSRF): refused, the code is not used. Usually an
         // in-app browser that handed HA's login to the default one: the way back starts it again there.
-        if (then == Then.SETUP && !bound) return page(403, "Forbidden", "Can't sign in",
-            "This sign-in was started in another browser. Start it again from the setup page, in this browser.", button = back)
+        if (then == Then.SETUP && !bound) return page(403, "Forbidden", T("auth.page.cant_sign_in"), T("auth.page.other_browser"), button = back)
         val code = q["code"]?.takeIf { it.isNotEmpty() }
-            ?: return page(400, "Bad Request", "Can't sign in", "Home Assistant didn't finish sending the sign-in response. $again", button = back)
-        return when (val r = tokens.exchangeCode(pending.haBase, pending.clientId, code, pending.codeVerifier)) {
+            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.no_response", "again" to again), button = back)
+        val base = exchangeBase(pending.haBase)
+        return when (val r = tokens.exchangeCode(base.url, pending.clientId, code, pending.codeVerifier)) {
             is TokenResult.Ok -> {
                 val rt = r.refreshToken
-                    ?: return page(502, "Bad Gateway", "Can't sign in", "Home Assistant didn't finish creating the sign-in session.", button = back)
-                try {
-                    onSignedIn(StoredAuth(pending.haBase, pending.clientId, rt), r)
-                } catch (t: Throwable) {
-                    AuthLog.w("storing the token failed", t)
-                    val why = (t as? SignInNotStored)?.let { "${it.message}: its key store isn't available. Try again in a minute." }
-                    return page(500, "Internal Server Error", "Can't sign in", why ?: "The panel couldn't store the sign-in.", button = back)
+                    ?: return page(502, "Bad Gateway", T("auth.page.cant_sign_in"), T("auth.page.no_session"), button = back)
+                val auth = StoredAuth(base.url, pending.clientId, rt)
+                val late = synchronized(saveLock) {
+                    // Another sign-in was saved while this one traded its code, or the panel was signed in another way
+                    // (or the code on its screen went): this one doesn't replace it.
+                    if (stores != seen || !mayStore(pending)) true else {
+                        try {
+                            onSignedIn(auth, r)
+                        } catch (t: Throwable) {
+                            AuthLog.w("storing the token failed", t)
+                            val why = (t as? SignInNotStored)?.let { T("auth.page.key_store", "problem" to (it.message ?: "")) }
+                            return page(500, "Internal Server Error", T("auth.page.cant_sign_in"), why ?: T("auth.page.not_stored"), button = back)
+                        }
+                        stores++
+                        false
+                    }
                 }
-                AuthLog.i("Signed in to ${pending.haBase} (refresh token stored)")
+                if (late) {
+                    AuthLog.i("A sign-in finished after another one was saved: not stored")
+                    tokens.revoke(auth) // best effort: the session it made in Home Assistant isn't used
+                    return alreadySignedIn()
+                }
+                AuthLog.i("Signed in to ${base.url} (refresh token stored)")
                 if (then == Then.SETUP) return backToSetup()
                 if (then == Then.KILN) return kilnDone()
-                page(200, "OK", "Panel signed in", "Your dashboard is loading now. You can close this page.", Look.DONE,
+                page(200, "OK", T("auth.page.done.title"), T("auth.page.done.body"), Look.DONE,
                     tile = haTile(pending.haBase, dot = true), footHtml = MANAGE_FOOT)
             }
             is TokenResult.Error -> {
                 AuthLog.w("code exchange failed: ${r.code} (${r.httpStatus})")
                 when {
                     r.isInvalidCode -> expired(then)
-                    r.httpStatus <= 0 -> page(502, "Bad Gateway", "Can't reach Home Assistant",
-                        "The panel couldn't reach ${esc(pending.haBase)}. Check the network and ${retry(pending.then)}.", button = back)
-                    else -> page(502, "Bad Gateway", "Can't sign in",
-                        "Home Assistant refused the sign-in (${esc(r.code)}). $again", button = back)
+                    r.httpStatus <= 0 && base is LocalRoute.NoAddressYet -> page(502, "Bad Gateway", T("auth.page.unreachable"),
+                        noAddressYet(esc(base.name), pending.then), button = back)
+                    r.httpStatus <= 0 -> page(502, "Bad Gateway", T("auth.page.unreachable"),
+                        unreachable(esc(pending.haBase), pending.then), button = back)
+                    else -> page(502, "Bad Gateway", T("auth.page.cant_sign_in"),
+                        T("auth.page.refused", "code" to esc(r.code), "again" to again), button = back)
                 }
             }
         }
@@ -235,35 +301,42 @@ class SignInServer(
 
     /** What the Thread QR code opens (#63): who must sign in, and why it's safe. */
     private fun threadLanding(): Response {
-        val join = thread ?: return page(404, "Not Found", "Not found", "This panel only serves the sign-in pages.")
+        val join = thread ?: return page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         if (!join.armed()) return notWaiting()
         haBase() ?: return notFoundHa()
         return page(
-            200, "OK", "Share your Thread network", "This lets the panel join as a Thread router.", Look.START,
-            tile = infoTile("Sign in as a Home Assistant <b>administrator</b>. The panel copies the network settings once, then signs right back out."),
-            button = button("Continue to Home Assistant", THREAD_CONTINUE),
-            foot = "Your network key is never shown or logged.",
+            200, "OK", T("auth.thread.page.title"), T("auth.thread.page.body"), Look.START,
+            tile = infoTile(T("auth.thread.page.admin")),
+            button = button(T("auth.page.continue"), THREAD_CONTINUE),
+            foot = T("auth.thread.page.foot"),
         )
     }
 
-    private fun notWaiting() = page(409, "Conflict", "Not waiting for a sign-in",
-        "Start “Get it from Home Assistant” on the panel first, then scan the code it shows.")
+    private fun notWaiting() = page(409, "Conflict", T("auth.thread.page.not_waiting"), T("auth.thread.page.not_waiting.body"))
 
-    private fun retry(then: Then) = when (then) {
-        Then.QR -> "scan the code again"
-        Then.SETUP -> "sign in again from setup"
-        Then.KILN -> "close this window and sign in again from Kiln"
+    /** The panel hasn't found [name] yet: wait, then start again where [then] began. One whole sentence each. */
+    private fun noAddressYet(name: String, then: Then) = when (then) {
+        Then.QR -> T("auth.page.no_address.qr", "name" to name)
+        Then.SETUP -> T("auth.page.no_address.setup", "name" to name)
+        Then.KILN -> T("auth.page.no_address.kiln", "name" to name)
+    }
+
+    /** The panel couldn't reach [base]: check the network, then start again where [then] began. */
+    private fun unreachable(base: String, then: Then) = when (then) {
+        Then.QR -> T("auth.page.unreachable.qr", "address" to base)
+        Then.SETUP -> T("auth.page.unreachable.setup", "address" to base)
+        Then.KILN -> T("auth.page.unreachable.kiln", "address" to base)
     }
 
     /** [then] null: the panel no longer knows where this sign-in started, so the page names every start. */
-    private fun expired(then: Then? = Then.QR) = page(400, "Bad Request", "This link has expired",
+    private fun expired(then: Then? = Then.QR) = page(400, "Bad Request", T("auth.page.expired.title"),
         when (then) {
-            Then.QR -> "Scan the code on the panel again. It shows a new one."
-            Then.SETUP -> "Go back to setup and sign in again."
-            Then.KILN -> "Close this window and sign in again from Kiln."
-            null -> "Start again where you began: scan the code on the panel, or sign in again from the setup page or Kiln."
+            Then.QR -> T("auth.page.expired.qr")
+            Then.SETUP -> T("auth.page.again.setup")
+            Then.KILN -> T("auth.page.again.kiln")
+            null -> T("auth.page.expired.unknown")
         },
-        button = if (then == Then.SETUP) BACK_TO_SETUP else "", foot = "Codes last 10 minutes and work once.")
+        button = if (then == Then.SETUP) backToSetupButton() else "", foot = T("auth.page.expired.foot"))
 
     /**
      * Signed in from Kiln (`then=kiln`): Kiln opened this window and moves on by itself when the panel reports the
@@ -271,7 +344,7 @@ class SignInServer(
      * about other tabs. The CSP allows that one script by its hash.
      */
     private fun kilnDone(): Response {
-        val r = page(200, "OK", "Signed in", "Kiln has moved on.<script>$CLOSE</script>", Look.DONE)
+        val r = page(200, "OK", T("auth.page.kiln.title"), T("auth.page.kiln.body") + "<script>$CLOSE</script>", Look.DONE)
         return Response(r.status, r.reason, r.headers + ("Content-Security-Policy" to "${r.headers["Content-Security-Policy"]}; script-src '$CLOSE_HASH'"), r.body)
     }
 
@@ -287,11 +360,11 @@ class SignInServer(
     )
 
     private fun threadStart(req: Request): Response {
-        val join = thread ?: return page(404, "Not Found", "Not found", "This panel only serves the sign-in pages.")
+        val join = thread ?: return page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         if (!join.armed()) return notWaiting()
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         val host = OAuth.sanitizeHost(req.headers["host"])
-            ?: return page(400, "Bad Request", "Can't sign in", "Open this page with the panel's address (scan the QR code).")
+            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.wrong_address"))
         val clientId = OAuth.clientId(host)
         val redirect = "http://$host${ThreadJoin.CALLBACK}"
         val sign = states.create(clientId, redirect, ha, PendingSignIn.PURPOSE_THREAD)
@@ -299,28 +372,28 @@ class SignInServer(
             302, "Found",
             mapOf("Location" to OAuth.authorizeUrl(ha, clientId, redirect, sign.state, sign.codeChallenge), "Cache-Control" to "no-store",
                 "Content-Type" to "text/plain; charset=utf-8"),
-            "Redirecting to Home Assistant".toByteArray(),
+            T("auth.page.redirecting").toByteArray(),
         )
     }
 
     private fun threadCallback(req: Request): Response {
-        val join = thread ?: return page(404, "Not Found", "Not found", "This panel only serves the sign-in pages.")
+        val join = thread ?: return page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         val q = req.query
         q["error"]?.let { err ->
-            return page(400, "Bad Request", "Sign-in canceled", "Home Assistant answered: ${esc(err)}. Scan the code to try again.")
+            return page(400, "Bad Request", T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to T("auth.page.again.qr")))
         }
         val pending = states.consume(q["state"], PendingSignIn.PURPOSE_THREAD)
             ?: return expired()
         // Closed on the panel, or timed out, since this sign-in started: don't join after all.
-        if (!join.armed()) return page(409, "Conflict", "Not waiting for a sign-in",
-            "The panel stopped waiting. Start “Get it from Home Assistant” on the panel again, then scan the new code.")
+        if (!join.armed()) return page(409, "Conflict", T("auth.thread.page.not_waiting"), T("auth.thread.page.stopped"))
         val code = q["code"]?.takeIf { it.isNotEmpty() }
-            ?: return page(400, "Bad Request", "Can't sign in", "Home Assistant didn't finish sending the sign-in response. Scan the code to try again.")
-        return when (val r = tokens.exchangeCode(pending.haBase, pending.clientId, code, pending.codeVerifier)) {
+            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.no_response", "again" to T("auth.page.again.qr")))
+        val base = exchangeBase(pending.haBase)
+        return when (val r = tokens.exchangeCode(base.url, pending.clientId, code, pending.codeVerifier)) {
             is TokenResult.Ok -> {
                 val rt = r.refreshToken
-                    ?: return page(502, "Bad Gateway", "Can't sign in", "Home Assistant didn't finish creating the sign-in session.")
-                val o = join.onGrant(StoredAuth(pending.haBase, pending.clientId, rt), r)
+                    ?: return page(502, "Bad Gateway", T("auth.page.cant_sign_in"), T("auth.page.no_session"))
+                val o = join.onGrant(StoredAuth(base.url, pending.clientId, rt), r)
                 if (o.ok) page(200, "OK", o.title, esc(o.text), Look.DONE, tile = o.network?.let { networkTile(it, o.channel) }.orEmpty(),
                     footHtml = MANAGE_FOOT)
                 else page(502, "Bad Gateway", o.title, esc(o.text))
@@ -328,9 +401,37 @@ class SignInServer(
             is TokenResult.Error -> {
                 AuthLog.w("thread: code exchange failed: ${r.code} (${r.httpStatus})")
                 if (r.isInvalidCode) expired()
-                else page(502, "Bad Gateway", "Can't sign in",
-                    "Home Assistant refused the sign-in (${esc(r.code)}). Scan the code to try again.")
+                else page(502, "Bad Gateway", T("auth.page.cant_sign_in"),
+                    T("auth.page.refused", "code" to esc(r.code), "again" to T("auth.page.again.qr")))
             }
+        }
+    }
+
+    /**
+     * Where a sign-in started at [started] trades its code, and the base its token is stored for: [started], or the
+     * address discovery found for its `.local` name ([reach]). That is the base the dashboard loads from
+     * (KioskPrefs.haBase), so the stored sign-in is for it ([StoredAuth.isFor]) and its refreshes go the same way.
+     * client_id and redirect_uri stay the panel's own: Home Assistant checks them against the authorize request, not
+     * against the address it is reached at.
+     *
+     * While discovery hasn't found the address yet, this waits for it up to [addressWaitMs]; then the base as started,
+     * which works if Android resolves the name after all ([LocalRoute.NoAddressYet], for the failure page to name).
+     */
+    private fun exchangeBase(started: String): LocalRoute {
+        val until = System.nanoTime() + addressWaitMs * 1_000_000
+        while (true) {
+            when (val r = reach(started)) {
+                is LocalRoute.ByAddress -> {
+                    AuthLog.i("Reaching ${r.name} at ${r.address} for the sign-in")
+                    return LocalRoute.ByAddress(OAuth.trimBase(r.url), r.name, r.address)
+                }
+                is LocalRoute.NoAddressYet -> if (System.nanoTime() >= until) {
+                    AuthLog.w("No address for ${r.name} yet: trading the sign-in at the name")
+                    return LocalRoute.NoAddressYet(started, r.name)
+                }
+                else -> return LocalRoute.AsSet(started)
+            }
+            try { Thread.sleep(ADDRESS_POLL_MS) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return LocalRoute.AsSet(started) }
         }
     }
 
@@ -370,6 +471,9 @@ class SignInServer(
     }
 
     companion object {
+        /** How often [exchangeBase] looks for a `.local` Home Assistant's address while it waits. */
+        private const val ADDRESS_POLL_MS = 200L
+
         /** The sign-in and Thread pages' "Continue to Home Assistant": the redirect to HA's sign-in. */
         const val CONTINUE = "/signin/continue"
         const val THREAD_CONTINUE = "/thread/continue"
@@ -398,7 +502,7 @@ class SignInServer(
             req.headers["cookie"]?.split(';').orEmpty().map { it.trim().split('=', limit = 2) }
                 .filter { it.size == 2 && BINDING.matches(it[0]) }.map { it[0] to it[1] }
 
-        private const val BACK_TO_SETUP = """<a class="btn" href="/setup">Back to setup</a>"""
+        private fun backToSetupButton() = """<a class="btn" href="/setup">${esc(T("auth.page.back_to_setup"))}</a>"""
 
         fun esc(s: String) = PageShell.esc(s)
 
@@ -409,7 +513,7 @@ class SignInServer(
         fun infoTile(html: String) = """<div class="tile info"><span class="ii">i</span><div class="txt">$html</div></div>"""
 
         fun networkTile(name: String, channel: Int?) =
-            """<div class="tile"><i class="ok lead"></i><div><small>Thread network</small>${esc(name)}${channel?.let { " · channel $it" } ?: ""}</div></div>"""
+            """<div class="tile"><i class="ok lead"></i><div><small>${esc(T("auth.thread.page.network"))}</small>${esc(name)}${channel?.let { " · " + esc(T("auth.thread.page.channel", "channel" to it)) } ?: ""}</div></div>"""
 
         fun button(label: String, href: String) = """<a class="btn" href="$href">${esc(label)} <span aria-hidden="true">↗</span></a>"""
 
@@ -429,6 +533,6 @@ class SignInServer(
         }
 
         /** Under a done page: the Manage page is the next place to go. */
-        const val MANAGE_FOOT = """<a href="/">Manage this panel</a>"""
+        val MANAGE_FOOT: String get() = """<a href="/">${esc(T("auth.page.manage"))}</a>"""
     }
 }

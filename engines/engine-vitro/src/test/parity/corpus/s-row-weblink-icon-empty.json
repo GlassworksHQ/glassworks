@@ -1,0 +1,29 @@
+{
+ "title": "row:weblink: icon = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "weblink",
+    "name": "Help",
+    "url": "/config",
+    "icon": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

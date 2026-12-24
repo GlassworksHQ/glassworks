@@ -5,15 +5,18 @@
 package dev.glassworks.engine.gecko
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
@@ -30,9 +33,11 @@ import org.mozilla.geckoview.GeckoSession.PermissionDelegate.ContentPermission
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate.MediaSource
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.GeckoView
+import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebResponse
 import java.io.File
+import java.lang.ref.WeakReference
 
 /**
  * [Engine] on GeckoView. This package is the only code that imports GeckoView
@@ -48,6 +53,8 @@ class GeckoEngine(
     private val logTag: String,
     /** Named in the prefs file's first line. */
     private val generatedBy: String,
+    /** Gecko prefs added after the app's own (a test's; the apps pass none). */
+    private val extraPrefs: Map<String, Any> = emptyMap(),
 ) : Engine {
 
     /** A built-in web extension the page gets, and the native app name its scripts connect to. */
@@ -59,14 +66,14 @@ class GeckoEngine(
     private var runtime: GeckoRuntime? = null
     /** Null in the current engine: pages load anything. The legacy engine's locks them to Home Assistant. */
     private val guard: PageGuard? = GeckoVariant.guard(logTag)
-    private var helper: GeckoResult<WebExtension>? = null
+    private var helper: GeckoResult<BuiltIn>? = null
 
     private fun runtime(context: Context): GeckoRuntime {
         runtime?.let { return it }
         val app = context.applicationContext
         val s = settings(app)
         started = s
-        guard?.start(s.dashboard)
+        guard?.start(s.dashboard, s.localOrigin)
         val config = writeConfig(app, s)
         val rs = GeckoRuntimeSettings.Builder()
             .configFilePath(config.absolutePath)
@@ -81,32 +88,74 @@ class GeckoEngine(
         }
     }
 
-    private fun helper(context: Context): GeckoResult<WebExtension> {
+    @Volatile private var grantsChecked = false
+
+    /**
+     * Once per process, at the first page: content permissions Gecko saved for a page the app doesn't trust go back to
+     * asking (#847). Gecko keeps a page's answer and doesn't call the delegate again, and builds before #847 allowed
+     * every page. A later request from such a page then reaches the delegate, which refuses it. A read that fails, or
+     * that answers once the page is gone, is tried again with the next page.
+     */
+    private fun forgetUntrustedGrants(rt: GeckoRuntime, host: PageHost) {
+        if (grantsChecked) return
+        grantsChecked = true
+        val storage = try { rt.storageController } catch (e: Exception) { Log.w(logTag, "No saved content permissions to check", e); return }
+        // Weak: the read waits for Gecko's profile, and Gecko's dispatcher holds it until then (forever, where Gecko
+        // never starts: the JVM tests). It mustn't keep the activity, or this engine, alive meanwhile.
+        val hostRef = WeakReference(host)
+        val engineRef = WeakReference(this)
+        val tag = logTag
+        storage.allPermissions.accept({ saved ->
+            val h = hostRef.get()
+            if (h == null) engineRef.get()?.grantsChecked = false else forget(saved.orEmpty(), storage, h, tag)
+        }, { e ->
+            Log.w(tag, "Couldn't read saved content permissions; trying again with the next page", e)
+            engineRef.get()?.grantsChecked = false
+        })
+    }
+
+    private fun helper(context: Context): GeckoResult<BuiltIn> {
         helper?.let { return it }
-        return runtime(context).webExtensionController
-            .ensureBuiltIn(extension.location, extension.id)
-            .also { helper = it }
+        return ensureRunning(runtime(context).webExtensionController, extension.location, extension.id, logTag)
+            .also { r ->
+                helper = r
+                r.accept({ helperSettledAt = SystemClock.elapsedRealtime() }, { helperSettledAt = SystemClock.elapsedRealtime() })
+            }
+    }
+
+    /** When [helper] answered (elapsedRealtime), or null while it hasn't. */
+    @Volatile private var helperSettledAt: Long? = null
+
+    /**
+     * Waits for Gecko to save the helper's install (#1890). Gecko writes the add-on database at once but the list of
+     * add-ons it starts at launch (`addonStartup.json.lz4`) about 1.5 s after an install. The app's restart kills the
+     * process without letting Gecko shut down, so a restart in between (setup's, when it finds Home Assistant on a
+     * new install) left a helper Gecko never starts again. So: done once the helper has answered and that save is due,
+     * at once when it was long ago, and never later than [RESTART_WAIT_MAX_MS] after the call.
+     */
+    override fun beforeRestart(done: () -> Unit) {
+        val h = helper ?: return done() // no page opened in this process: Gecko has installed nothing
+        val main = Handler(Looper.getMainLooper())
+        var finished = false
+        val finish = Runnable { if (!finished) { finished = true; done() } }
+        main.postDelayed(finish, RESTART_WAIT_MAX_MS)
+        // The deadline above stays: a helper that answers late gets its save time only within it.
+        val afterSave = Runnable {
+            val wait = (helperSettledAt ?: SystemClock.elapsedRealtime()) + ADDON_SAVE_MS - SystemClock.elapsedRealtime()
+            if (wait <= 0) {
+                main.removeCallbacks(finish)
+                finish.run()
+            } else {
+                Log.i(logTag, "Restart waits up to $wait ms for Gecko to save its add-ons")
+                main.postDelayed(finish, wait)
+            }
+        }
+        if (helperSettledAt != null) afterSave.run()
+        else h.accept({ main.post(afterSave) }, { main.post(afterSave) })
     }
 
     private fun writeConfig(context: Context, s: EngineSettings): File {
-        val p = linkedMapOf<String, Any>(
-            // HA is usually plain http on the LAN. Treat its host as a secure context so
-            // navigator.mediaDevices / getUserMedia / AudioWorklet are exposed.
-            "dom.securecontext.allowlist" to s.secureHosts.joinToString(","),
-            // Belt and braces for the same thing via the legacy insecure-media prefs.
-            "media.devices.insecure.enabled" to true,
-            "media.getusermedia.insecure.enabled" to true,
-            // Kiosk: no prompts (the PermissionDelegate grants too), autoplay allowed.
-            "media.navigator.permission.disabled" to true,
-            "media.autoplay.default" to 0,
-            "media.autoplay.blocking_policy" to 0,
-            "media.autoplay.block-webaudio" to false,
-            // Kiosk niceties.
-            "browser.tabs.warnOnClose" to false,
-            "dom.disable_beforeunload" to true,
-        )
-        if (s.zoom > 0f) p["layout.css.devPixelsPerPx"] = s.zoom.toString()
-        guard?.prefs?.let(p::putAll)
+        val p = geckoPrefs(s, guard?.prefs, extraPrefs, lowRam = isLowRam(context))
 
         val yaml = buildString {
             appendLine("# Generated by $generatedBy at startup; edits are overwritten.")
@@ -149,7 +198,8 @@ class GeckoEngine(
         override val view = GeckoView(activity)
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
-        private var canGoBack = false
+        override var canGoBack = false
+            private set
         private val ports = mutableSetOf<Port>()
 
         fun start() {
@@ -167,26 +217,53 @@ class GeckoEngine(
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
             s.open(runtime(activity))
-            helper(activity).accept({ ext ->
+            forgetUntrustedGrants(runtime(activity), host)
+            val answer = helper(activity)
+            // A session opened once the helper was up (after a content process crash) has it from its first page.
+            val beforeHelper = helperSettledAt == null
+            answer.accept({ h ->
+                val ext = h?.extension
                 if (ext != null) s.webExtensionController.setMessageDelegate(ext, messageDelegate, extension.nativeApp)
+                // The helper only started now: an app update brought a new version, a new install its first, or it had
+                // to be started again (#1890). A page that began before it has no window.externalApp, and Home
+                // Assistant's frontend gave up on signing in when it found none ("Unable to connect"). Load it again.
+                if (beforeHelper && h != null) main.post {
+                    if (!h.startedLate || closed || s !== session) return@post
+                    pageBegan?.let {
+                        Log.i(logTag, "Helper extension started late; loading the page again")
+                        replacing = true
+                        s.loadUri(it)
+                    }
+                }
             }, { e -> Log.e(logTag, "helper extension failed", e) })
+            // A new session starts out active (shown). GeckoView makes it active when the view has a surface
+            // (setSession, and each new surface) and inactive when the surface goes, but setSession without a
+            // surface leaves it as it is. So a session opened while the app is in the background (the content
+            // process was killed there and restart() runs) would stay "shown" until the app comes back: the page
+            // keeps drawing for nobody, and Home Assistant never sees it hidden. Start it hidden; a surface shows it.
+            s.setActive(false)
             view.setSession(s)
             view.coverUntilFirstPaint(background)
             session = s
         }
 
         override fun restart() {
+            if (closed) return
             session?.let {
                 view.releaseSession()
                 it.close()
             }
             session = null
             shown = null // the new session is empty until it reports a location
+            pageBegan = null
+            replacing = false
+            canGoBack = false // and has no history
             start()
         }
 
         override fun load(url: String) {
-            val g = guard ?: return run { session?.loadUri(url) }
+            if (closed) return
+            val g = guard ?: return ask(url)
             // The app's own load is a page like any other: off the dashboard's origin, it's refused (and noted). With
             // nothing on screen yet, the note has no page to show in, so the guard's words go over the page instead.
             if (!g.allows(PageGuard.Load.PAGE, url)) {
@@ -196,11 +273,26 @@ class GeckoEngine(
                 }
                 return
             }
-            g.whenReady({ showStuck(null); session?.loadUri(url) }, ::showStuck)
+            g.whenReady({ if (!closed) { showStuck(null); ask(url) } }, { if (!closed) showStuck(it) })
+        }
+
+        private fun ask(url: String) {
+            // The page to load again for a late helper is the newest one asked for, begun or not.
+            if (pageBegan != null) pageBegan = url
+            session?.loadUri(url)
         }
 
         /** Where the page is (onLocationChange), for a guard's refusal of the app's own load. */
         private var shown: String? = null
+
+        /** The last web page this session started (onPageStart), to load again if the helper starts after it (#1890). */
+        private var pageBegan: String? = null
+
+        /**
+         * That load is on its way. Gecko says the one it takes the place of failed, which it didn't: the host would show
+         * its error screen, and a hand-off would show the page, before the page that comes instead has even started.
+         */
+        private var replacing = false
 
         /** The words over the page are a refusal, which a page that then commits takes away (not a wait). */
         private var refusalShown = false
@@ -228,12 +320,35 @@ class GeckoEngine(
                 stuck = it
             }
             t.text = message
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                if (!closed) host.onBlocked(message)
+            } else {
+                main.post { if (!closed) host.onBlocked(message) }
+            }
         }
         override fun reload() { session?.reload() }
         override fun goBack() { if (canGoBack) session?.goBack() }
 
         override fun post(message: JSONObject) {
             ports.toList().forEach { runCatching { it.post(message) } }
+        }
+
+        /** True once [close] ran: the page has no session, and nothing makes one again. */
+        private var closed = false
+
+        override fun setActive(active: Boolean) { session?.setActive(active) }
+
+        override fun close() {
+            if (closed) return
+            closed = true
+            showStuck(null)
+            ports.clear()
+            session?.let {
+                view.releaseSession()
+                it.close()
+            }
+            session = null
+            shown = null
         }
 
         override fun capture(done: (android.graphics.Bitmap?) -> Unit) {
@@ -256,14 +371,23 @@ class GeckoEngine(
                 host.onAndroidPermissions(permissions.orEmpty().toList()) { ok -> if (ok) callback.grant() else callback.reject() }
             }
 
+            // Gecko sends the top-level page as uri (the frame that asks, for storage access) and the frame that asks as
+            // thirdPartyOrigin, and saves the answer for the top-level page. A refusal is PROMPT, not DENY: nothing is
+            // granted, and a frame of another site doesn't leave a saved no on Home Assistant's own page (#847).
             override fun onContentPermissionRequest(
                 session: GeckoSession,
                 perm: ContentPermission
             ): GeckoResult<Int> {
-                Log.i(logTag, "Granting content permission ${perm.permission} for ${perm.uri}")
+                val frame = frameOf(perm)
+                if (!trusted(perm.uri) || (frame != null && !host.trusts(frame))) {
+                    Log.w(logTag, "Refusing content permission ${perm.permission} for ${forLog(frame ?: perm.uri)} on ${forLog(shown)}: not Home Assistant or a secure host")
+                    return GeckoResult.fromValue(ContentPermission.VALUE_PROMPT)
+                }
+                Log.i(logTag, "Granting content permission ${perm.permission} for ${forLog(perm.uri)}")
                 return GeckoResult.fromValue(ContentPermission.VALUE_ALLOW)
             }
 
+            // uri is the document that asks (a frame's own, in a frame).
             override fun onMediaPermissionRequest(
                 session: GeckoSession,
                 uri: String,
@@ -271,10 +395,24 @@ class GeckoEngine(
                 audio: Array<out MediaSource>?,
                 callback: PermissionDelegate.MediaCallback
             ) {
+                if (!trusted(uri)) {
+                    Log.w(logTag, "Refusing media for ${forLog(uri)} on ${forLog(shown)}: not Home Assistant or a secure host")
+                    callback.reject()
+                    return
+                }
                 val mic = audio?.firstOrNull { it.source == MediaSource.SOURCE_MICROPHONE } ?: audio?.firstOrNull()
                 val cam = video?.firstOrNull { it.source == MediaSource.SOURCE_CAMERA } ?: video?.firstOrNull()
-                Log.i(logTag, "Granting media for $uri: audio=${mic?.name} video=${cam?.name}")
+                Log.i(logTag, "Granting media for ${forLog(uri)}: audio=${mic?.name} video=${cam?.name}")
                 callback.grant(cam, mic)
+            }
+
+            /**
+             * Both the top-level page ([shown]) and the document that asks ([uri]) are ones the app trusts (#847): a
+             * page off Home Assistant gets nothing, and neither does a frame of another site inside a dashboard.
+             */
+            private fun trusted(uri: String?): Boolean {
+                val top = shown
+                return top != null && uri != null && host.trusts(top) && host.trusts(uri)
             }
         }
 
@@ -297,6 +435,7 @@ class GeckoEngine(
             // target=_blank / window.open: keep it in the single kiosk session.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 if (guard?.allows(PageGuard.Load.WINDOW, uri) == false) return null
+                if (!host.allowsLoad(uri)) return null
                 session.loadUri(uri)
                 return null
             }
@@ -320,6 +459,8 @@ class GeckoEngine(
                 if (guard?.allows(if (current) PageGuard.Load.PAGE else PageGuard.Load.WINDOW, request.uri) == false) {
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
+                // The host's own policy, for this window and a new one (a new one opens in this session).
+                if (!host.allowsLoad(request.uri)) return GeckoResult.fromValue(AllowOrDeny.DENY)
                 if (!current) return null
                 val target = host.redirect(request.uri) ?: return null
                 // Like the activity's handler before: a redirect still queued when the activity is destroyed is dropped.
@@ -332,8 +473,14 @@ class GeckoEngine(
         }
 
         private val progressDelegate = object : GeckoSession.ProgressDelegate {
-            override fun onPageStart(session: GeckoSession, url: String) = host.onPageStart(url)
-            override fun onPageStop(session: GeckoSession, success: Boolean) = host.onPageStop(success)
+            override fun onPageStart(session: GeckoSession, url: String) {
+                replacing = false
+                if (url.startsWith("http://") || url.startsWith("https://")) pageBegan = url
+                host.onPageStart(url)
+            }
+            override fun onPageStop(session: GeckoSession, success: Boolean) {
+                if (success || !replacing) host.onPageStop(success)
+            }
         }
 
         private val messageDelegate = object : WebExtension.MessageDelegate {
@@ -350,4 +497,94 @@ class GeckoEngine(
             }
         }
     }
+
+    private companion object {
+        /** Gecko saves its add-on startup list 1.5 s after a change (JSONFile's delay), then writes it: with margin. */
+        const val ADDON_SAVE_MS = 2_500L
+
+        /** The longest a restart waits for Gecko, whatever it does (a helper that never answers). */
+        const val RESTART_WAIT_MAX_MS = 5_000L
+
+        /**
+         * Sets [saved] grants that [host] doesn't trust back to asking: the page's, or the frame's of another site a
+         * storage-access grant names. Gecko answers such a grant itself, without asking the delegate. Holds nothing of
+         * the engine's.
+         */
+        fun forget(saved: List<ContentPermission>, storage: StorageController, host: PageHost, tag: String) {
+            saved.filter { it.value == ContentPermission.VALUE_ALLOW }.forEach {
+                val frame = frameOf(it)
+                val untrusted = when {
+                    !host.trusts(it.uri) -> it.uri
+                    frame != null && !host.trusts(frame) -> frame
+                    else -> return@forEach
+                }
+                Log.i(tag, "Forgetting content permission ${it.permission} for ${forLog(untrusted)}: not Home Assistant or a secure host")
+                storage.setPermission(it, ContentPermission.VALUE_PROMPT)
+            }
+        }
+
+        /**
+         * The frame a content permission is for, when it isn't the page's own: Gecko's thirdPartyOrigin (a storage-access
+         * request or grant), without the ^attributes an origin can carry. Null when there is none.
+         */
+        fun frameOf(perm: ContentPermission): String? =
+            perm.thirdPartyOrigin?.substringBefore('^')?.takeIf { it.isNotBlank() }
+
+        /** A device at or below 1.5 GiB total RAM runs GeckoView in single-process / in-process-GPU mode. */
+        const val LOW_RAM_BYTES = 1_536L * 1024L * 1024L
+
+        internal fun isLowRam(context: Context): Boolean {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return false
+            if (am.isLowRamDevice) return true
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            return info.totalMem in 1L..LOW_RAM_BYTES
+        }
+
+        /** A page in the log: its origin only, so a query or a path with a secret in it stays out (#847). */
+        fun forLog(url: String?): String =
+            url?.let { OAuth.origin(it) ?: (it.substringBefore(':', "").ifEmpty { "a page" } + ":") } ?: "no page"
+    }
+}
+
+/**
+ * The prefs Gecko starts with: the app's own for [s], then the page guard's ([guardPrefs], the legacy engine's), then
+ * [extraPrefs] (a test's), each over the ones before it.
+ */
+internal fun geckoPrefs(
+    s: EngineSettings,
+    guardPrefs: Map<String, Any>?,
+    extraPrefs: Map<String, Any>,
+    lowRam: Boolean = false,
+): Map<String, Any> {
+    val p = linkedMapOf<String, Any>(
+        // HA is usually plain http on the LAN. Treat its host as a secure context so
+        // navigator.mediaDevices / getUserMedia / AudioWorklet are exposed.
+        "dom.securecontext.allowlist" to s.secureHosts.joinToString(","),
+        // Belt and braces for the same thing via the legacy insecure-media prefs.
+        "media.devices.insecure.enabled" to true,
+        "media.getusermedia.insecure.enabled" to true,
+        // No media.navigator.permission.disabled: it hands getUserMedia the devices without asking the
+        // PermissionDelegate, which grants them only to Home Assistant and the secure hosts (#847).
+        // Kiosk: no prompts (the PermissionDelegate answers), autoplay allowed.
+        "media.autoplay.default" to 0,
+        "media.autoplay.blocking_policy" to 0,
+        "media.autoplay.block-webaudio" to false,
+        // Kiosk niceties.
+        "browser.tabs.warnOnClose" to false,
+        "dom.disable_beforeunload" to true,
+    )
+    if (lowRam) {
+        // One content process, none prelaunched, no Fission site isolation, and in-process GPU compositing
+        // (matching engine-gecko-legacy Lockdown.kt). Prevents 1 GB Android 11 panels (e.g. Shelly Wall Display X1i)
+        // from spawning 3+ sandboxed tab processes + GPU process (~750 MiB) and triggering lmkd OOM-kill loops.
+        p["dom.ipc.processCount"] = 1
+        p["dom.ipc.processPrelaunch.enabled"] = false
+        p["fission.autostart"] = false
+        p["layers.gpu-process.enabled"] = false
+    }
+    if (s.zoom > 0f) p["layout.css.devPixelsPerPx"] = s.zoom.toString()
+    guardPrefs?.let(p::putAll)
+    p.putAll(extraPrefs)
+    return p
 }

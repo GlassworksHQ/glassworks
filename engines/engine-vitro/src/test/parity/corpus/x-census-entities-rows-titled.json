@@ -1,0 +1,104 @@
+{
+ "title": "Census shape: a titled entities card of sensor rows (10 cards in 4 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Energy and climate",
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature"
+   },
+   {
+    "entity": "sensor.sensor_power"
+   },
+   {
+    "entity": "sensor.sensor_battery_low"
+   },
+   {
+    "entity": "sensor.sensor_no_unit"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.sensor_power": {
+    "state": "1234.5",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.sensor_battery_low": {
+    "state": "12",
+    "last_changed": "-2h",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.sensor_no_unit": {
+    "state": "Washing",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   },
+   {
+    "ei": "sensor.sensor_battery_low",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_no_unit",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

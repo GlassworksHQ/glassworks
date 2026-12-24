@@ -1,0 +1,73 @@
+{
+ "title": "mini-graph-card on a light theme: bars of a mode's states, listed as plain text, with a label too long for the card",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "input_select.house_mode"
+  ],
+  "group_by": "hour",
+  "aggregate_func": "max",
+  "line_width": 2,
+  "state_map": [
+   "home",
+   "away",
+   {
+    "value": "night",
+    "label": "Night, with <b>every</b> light in the house off and all of the doors locked"
+   }
+  ],
+  "show": {
+   "graph": "bar"
+  }
+ },
+ "fixture": {
+  "states": {
+   "input_select.house_mode": {
+    "state": "night",
+    "last_changed": -7200,
+    "attributes": {
+     "options": [
+      "home",
+      "away",
+      "night"
+     ],
+     "friendly_name": "House Mode"
+    }
+   }
+  },
+  "history": {
+   "input_select.house_mode": {
+    "steps": [
+     [
+      "-26h",
+      "home"
+     ],
+     [
+      "-20h",
+      "away"
+     ],
+     [
+      "-16h",
+      "home"
+     ],
+     [
+      "-12h",
+      "night"
+     ],
+     [
+      "-7h",
+      "home"
+     ],
+     [
+      "-2h",
+      "night"
+     ]
+    ]
+   }
+  }
+ }
+}

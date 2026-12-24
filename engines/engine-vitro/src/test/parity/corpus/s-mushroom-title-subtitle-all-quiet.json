@@ -1,0 +1,21 @@
+{
+ "title": "card:custom:mushroom-title-card: subtitle = \"All quiet\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "subtitle",
+   "arm": "all-quiet"
+  }
+ ],
+ "card": {
+  "type": "custom:mushroom-title-card",
+  "subtitle": "All quiet"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

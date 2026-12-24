@@ -1,0 +1,22 @@
+{
+ "title": "card:markdown: text_only = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "text_only",
+   "arm": "true"
+  }
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Hello **there**",
+  "text_only": true
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

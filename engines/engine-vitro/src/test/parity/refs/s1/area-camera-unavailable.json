@@ -1,0 +1,136 @@
+{
+ "case": "area-camera-unavailable",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "0145f65ac6f75ce9568a79a124525ead4fb8dfe8e6952db1b4e83bc4a1e1327e",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 200
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 184,
+   "type": "hui-area-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Den",
+   "x": 56,
+   "y": 147.8,
+   "w": 24.75,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "camera.porch": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Porch camera",
+    "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "camera.porch",
+    "pl": "demo",
+    "en": "Porch camera",
+    "ai": "den"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:flower"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "camera"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "camera": {
+     "_": {
+      "default": "mdi:video",
+      "state": {
+       "off": "mdi:video-off"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.camera.entity_component._.state.idle": "Idle",
+    "component.camera.entity_component._.state.recording": "Recording",
+    "component.camera.entity_component._.state.streaming": "Streaming",
+    "component.camera.entity_component._.state_attributes.access_token.name": "Access token",
+    "component.camera.entity_component._.state_attributes.brand.name": "Brand",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.name": "Stream type",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.hls": "HLS",
+    "component.camera.entity_component._.state_attributes.frontend_stream_type.state.webrtc": "WebRTC",
+    "component.camera.entity_component._.state_attributes.model_name.name": "Model",
+    "component.camera.entity_component._.state_attributes.motion_detection.name": "Motion detection",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.false": "Disabled",
+    "component.camera.entity_component._.state_attributes.motion_detection.state.true": "Enabled"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

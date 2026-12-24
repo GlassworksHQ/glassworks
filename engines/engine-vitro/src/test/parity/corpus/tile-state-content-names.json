@@ -1,0 +1,93 @@
+{
+ "title": "Tile and heading badges: state_content device_name, parent_device_name and floor_name (#3372)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "state_content": [
+     "state",
+     "device_name",
+     "parent_device_name",
+     "floor_name"
+    ]
+   },
+   {
+    "type": "heading",
+    "heading": "Study",
+    "badges": [
+     {
+      "type": "entity",
+      "entity": "light.desk_lamp",
+      "state_content": "device_name"
+     },
+     {
+      "type": "entity",
+      "entity": "light.desk_lamp",
+      "state_content": "parent_device_name"
+     },
+     {
+      "type": "entity",
+      "entity": "light.desk_lamp",
+      "state_content": "floor_name"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-272m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Desk Lamp",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk_lamp",
+    "pl": "zha",
+    "di": "dev-desk-lamp",
+    "en": "Lamp"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-zigbee-hub",
+    "name": "Zigbee Hub",
+    "area_id": "study"
+   },
+   {
+    "id": "dev-desk-lamp",
+    "name": "Desk Fixture",
+    "area_id": "study",
+    "parent_device_id": "dev-zigbee-hub"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "study",
+    "name": "Study",
+    "floor_id": "upstairs"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "upstairs",
+    "name": "Upstairs",
+    "level": 1
+   }
+  ]
+ }
+}

@@ -14,9 +14,15 @@ export interface PanelShell {
    * command's stream is closed on the panel and the call rejects with the signal's reason.
    */
   run(cmd: string, signal?: AbortSignal): Promise<{ out: string; code: number }>;
-  push(path: string, data: Uint8Array, mode?: number): Promise<void>;
+  /** `onProgress`: bytes handed to adb so far, as the copy goes (a large APK takes a while over USB). */
+  push(path: string, data: Uint8Array, mode?: number, onProgress?: (done: number, total: number) => void): Promise<void>;
   /** A raw stream to a service on the panel (e.g. 'localabstract:…'), if the transport has one. */
   openStream?(service: string): Promise<ByteStream>;
+  /**
+   * A file's bytes over adb's sync service (`adb pull`), if the transport has it: no shell tool needed (Android 6 has
+   * no `sha256sum`). `signal` stops the read; `maxBytes` cuts it off there.
+   */
+  pull?(path: string, o?: { signal?: AbortSignal; maxBytes?: number }): Promise<Uint8Array>;
   /** Restarts the device into its bootloader (adb's `reboot:bootloader` service, as `adb reboot bootloader`), if the transport can. */
   rebootToBootloader?(): Promise<void>;
   /** Lets go of the connection, so the next connect to the same device starts clean. */
@@ -29,6 +35,11 @@ export interface PanelShell {
  */
 /** How long a timed-out connect waits for the device's release before it rejects anyway. */
 const RELEASE_MS = 1000;
+
+/** How much of a pushed file goes to adb at a time: small enough for a smooth count, large enough not to slow it. */
+const PUSH_CHUNK = 256 * 1024;
+/** How long a push may go without adb taking another piece before it counts as stopped. */
+const PUSH_STALL_MS = 30_000;
 
 /** How long a restart into the bootloader waits for adb's reply before it counts as done. */
 const REBOOT_MS = 5000;
@@ -127,17 +138,78 @@ export class Panel implements PanelShell {
     return (await this.adb.getProp(key)).trim();
   }
 
-  async push(path: string, data: Uint8Array, mode = 0o644): Promise<void> {
+  async push(path: string, data: Uint8Array, mode = 0o644, onProgress?: (done: number, total: number) => void): Promise<void> {
     const sync = await this.adb.sync();
+    // In pieces, pulled as adb sends them (highWaterMark 0), so the count follows the USB copy, not the enqueue. A copy
+    // that stops moving (adbd restarted under it, the cable pulled) fails after PUSH_STALL_MS instead of waiting forever.
+    let at = 0;
+    let moved = Date.now();
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      watch = setInterval(() => {
+        if (Date.now() - moved > PUSH_STALL_MS) {
+          reject(new Error(`the copy to the device stopped at ${Math.floor((at * 100) / Math.max(1, data.length))}%: its USB connection or adb restarted. Try again`));
+        }
+      }, 1000);
+    });
     try {
-      await sync.write({
+      await Promise.race([stalled, sync.write({
         filename: path,
-        file: new ReadableStream<Uint8Array>({ start(c) { c.enqueue(data); c.close(); } }),
+        file: new ReadableStream<Uint8Array>({
+          pull(c) {
+            moved = Date.now();
+            if (at >= data.length) { c.close(); return; }
+            const end = Math.min(at + PUSH_CHUNK, data.length);
+            c.enqueue(data.subarray(at, end));
+            at = end;
+            onProgress?.(at, data.length);
+          },
+        }, { highWaterMark: 0 }),
         permission: mode,
-      });
+      })]);
     } finally {
-      await sync.dispose();
+      clearInterval(watch);
+      await Promise.race([sync.dispose().catch(() => {}), new Promise((r) => setTimeout(r, RELEASE_MS))]);
     }
+  }
+
+  /** Stream a large adb pull with backpressure. An early return closes the sync socket. */
+  async *pullChunks(path: string, signal?: AbortSignal): AsyncGenerator<Uint8Array> {
+    signal?.throwIfAborted();
+    const sync = await this.adb.sync();
+    let closing: Promise<void> | undefined;
+    const stop = () => { closing ??= sync.dispose().catch(() => {}); };
+    signal?.addEventListener('abort', stop, { once: true });
+    try {
+      const reader = sync.read(path).getReader();
+      for (;;) {
+        signal?.throwIfAborted();
+        const { done, value } = await reader.read();
+        signal?.throwIfAborted();
+        if (done) break;
+        yield value;
+      }
+    } finally {
+      signal?.removeEventListener('abort', stop);
+      stop();
+      await closing;
+    }
+  }
+
+  async pull(path: string, o: { signal?: AbortSignal; maxBytes?: number; onProgress?: (done: number) => void } = {}): Promise<Uint8Array> {
+    const parts: Uint8Array[] = [];
+    let n = 0;
+    for await (const part of this.pullChunks(path, o.signal)) {
+      parts.push(part);
+      n += part.byteLength;
+      o.onProgress?.(n);
+      if (n > (o.maxBytes ?? Infinity)) break;
+    }
+    o.signal?.throwIfAborted();
+    const out = new Uint8Array(n);
+    let at = 0;
+    for (const x of parts) { out.set(x, at); at += x.byteLength; }
+    return out;
   }
 
   openStream(service: string): Promise<ByteStream> {

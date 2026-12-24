@@ -1,0 +1,109 @@
+{
+ "title": "Census shape: a day of a sensor's 5-minute mean statistics as columns, next to another's history as a line, uncached (1 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "cache": false,
+  "graph_span": "1d",
+  "header": {
+   "show": true,
+   "title": "Heat pump",
+   "show_states": true,
+   "title_actions": {
+    "tap_action": {
+     "action": "more-info",
+     "entity": "sensor.house_heat_pump_power"
+    }
+   }
+  },
+  "all_series_config": {
+   "stroke_width": 1
+  },
+  "series": [
+   {
+    "entity": "sensor.house_heat_pump_power",
+    "type": "column",
+    "statistics": {
+     "type": "mean",
+     "period": "5minute"
+    }
+   },
+   {
+    "entity": "sensor.house_grid_power"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_heat_pump_power": {
+    "state": "464",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Heat Pump Power"
+    }
+   },
+   "sensor.house_grid_power": {
+    "state": "-750",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Grid Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_heat_pump_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Heat Pump Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_grid_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Grid Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_heat_pump_power": {
+    "wave": {
+     "min": 300,
+     "max": 2100,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 5.2
+    }
+   },
+   "sensor.house_grid_power": {
+    "wave": {
+     "min": -1800,
+     "max": 2600,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 4.0
+    }
+   }
+  }
+ }
+}

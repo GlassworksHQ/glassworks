@@ -1,7 +1,12 @@
 package dev.glassworks.device
 
 import android.app.Application
+import dev.glassworks.Glassworks
+import dev.glassworks.PanelExtensions
+import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.pane.Pane
+import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -47,6 +52,47 @@ class DeviceHostTest {
         assertTrue("the S1 has no camera", "camera" in host!!.cantRun)
         assertEquals(listOf("one", "two"), device.paneList().map { it.id })
         assertEquals(listOf("one", "two"), runtime.panes.map { it.id })
+    }
+
+    @Test fun overlappingStartsGiveEachExtensionHostItsOwnMicrophone() {
+        fun voice() = object : Pane, VoiceMicrophone {
+            override val id = "voice"
+            override fun yieldMicrophone() = true
+            override fun resumeMicrophone() {}
+        }
+        val first = voice()
+        val second = voice()
+        val identity = DeviceIdentity(
+            name = "panel", friendlyName = "Panel", macAddress = "", esphomeVersion = "test",
+            compilationTime = "test", manufacturer = "Example", model = "Panel", voiceFeatures = 0,
+        )
+        val received = mutableListOf<VoiceMicrophone?>()
+        lateinit var replacement: PanelDevice
+        val shared = object : Glassworks by runtime {
+            override var panes: List<Pane>
+                get() = runtime.panes
+                set(value) {
+                    runtime.panes = value
+                    // Pause the first start at publication so the replacement finishes before it resumes.
+                    if (value.singleOrNull() === first) replacement.initEntities(identity)
+                }
+            override val extensions = object : PanelExtensions by requireNotNull(runtime.extensions) {
+                override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane> {
+                    received += voice
+                    return emptyList()
+                }
+            }
+        }
+        val original = PanelDevice(app, shared, { listOf(first) })
+        replacement = PanelDevice(app, shared, { listOf(second) })
+        try {
+            original.initEntities(identity)
+            assertEquals(listOf(second), shared.panes)
+            assertEquals(listOf(second, first), received)
+        } finally {
+            original.stop()
+            replacement.stop()
+        }
     }
 
     @Test fun cancellingVoiceRunsWhatThePanesLeftOnTheDevicesThread() {

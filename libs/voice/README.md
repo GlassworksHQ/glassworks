@@ -45,8 +45,8 @@ response, announcements, continued conversations and voice timers.
 It has no Pane API and no S1 classes (#152). The Glassworks `assist` pane wraps it with settings,
 entities, the overlay and the speaker. Package `dev.glassworks.voice`, MIT licensed, except
 `MicroFrontend.kt`, a port under Apache-2.0 and BSD-3-Clause ([NOTICE](NOTICE)). The AAR carries all
-three texts (`META-INF/LICENSE`, `LICENSE-APACHE-2.0`, `LICENSE-BSD-3-CLAUSE`) and the NOTICE, and the
-POM lists all three. minSdk 23.
+three texts (`META-INF/LICENSE`, and `LICENSE-APACHE-2.0`, `LICENSE-BSD-3-CLAUSE` and the NOTICE in
+`META-INF/dev.glassworks/voice/`), and the POM lists all three. minSdk 23.
 
 ## Use it in your own app
 
@@ -81,6 +81,8 @@ from esphome/micro-wake-word-models at a pinned commit, each checked against its
 | `VoiceAssistantController` | The Assist client: Home Assistant's `VoiceAssistantRequest`, `Audio`, `Event`, `Announce` and `Timer` messages, as esphome's `voice_assistant.cpp` handles them for a device with a media player. Watchdogs end a run that stalls. Pure JVM. |
 | `VoiceEngine`, `VoiceInput`, `VoiceConfig` | The microphone (16 kHz mono, 80 ms frames) and the wake word, feeding the controller. Loads a new word while the old one still listens, and retries a model that fails to load. |
 | `WakeWords`, `WakeWord`, `MicroModel`, `WakeWordCatalog` | The official microWakeWord models with their default cutoffs, and how a stored word id reads. |
+| `CustomWords`, `CustomWord`, `CustomProgress`, `CustomProblem` | One more word from a microWakeWord manifest URL (the `.json` ESPHome's `micro_wake_word` takes): `add(url)` downloads and checks the model in the background, reports its progress and why a try failed, and pins its SHA-256. Pass it as `VoiceConfig.customWords` and the engine offers the word and loads it. |
+| `AddressDownload` | One file from an address a person typed, such as a sound, under the rules `CustomWords` downloads by. |
 | `UrlPlayer`, `VoiceEvent` | What the app supplies and what it hears. |
 | internal | The microWakeWord frontend (a port of TFLite Micro's) and detector, openWakeWord's feature pipeline, the TFLite glue and the model fetcher. |
 
@@ -90,18 +92,24 @@ how the wake word was measured, is in [docs/esphome.md](../../docs/esphome.md) a
 
 ## Gradle
 
-On Maven Central as `dev.glassworks:voice` ([changelog](CHANGELOG.md)).
+On Maven Central as `dev.glassworks:voice` ([changelog](CHANGELOG.md)). Its LiteRT dependency comes from
+Google's Maven repository, so add `google()` too.
 
 ```kotlin
-repositories { mavenCentral() }
+repositories {
+    mavenCentral()
+    google()
+}
 dependencies {
-    implementation("dev.glassworks:voice:0.1.0")
+    implementation("dev.glassworks:voice:0.2.0")
 }
 ```
 
 An Android library (AAR), minSdk 23 (Android 6). It brings in `dev.glassworks:esphome-api`, whose
-`VoiceAssistantHandler` it implements, and TensorFlow Lite 2.16.1 (with its native library for every
-ABI). A Kotlin build needs Kotlin 2.0 or newer.
+`VoiceAssistantHandler` it implements, and LiteRT 1.4.1 (TensorFlow Lite under its new name), with its
+native library for every ABI, 16 KB page aligned. LiteRT and `org.tensorflow:tensorflow-lite` ship the same
+`org.tensorflow.lite` classes, so an app that uses this library can't also declare a TensorFlow Lite
+artifact: move it to the matching `com.google.ai.edge.litert` one. A Kotlin build needs Kotlin 2.0 or newer.
 
 ## Tests
 

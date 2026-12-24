@@ -1,0 +1,53 @@
+{
+ "title": "Area with a temperature sensor on a child device in its parent's room (light)",
+ "dark": false,
+ "expect": {
+  "sensor.hall_probe": "21"
+ },
+ "card": {
+  "type": "area",
+  "area": "hall",
+  "sensor_classes": [
+   "temperature"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_probe": {
+    "state": "21",
+    "last_changed": "-2m",
+    "attributes": {
+     "device_class": "temperature",
+     "unit_of_measurement": "°C",
+     "friendly_name": "Hall temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.hall_probe",
+    "di": "probe"
+   }
+  ],
+  "devices": [
+   {
+    "id": "probe",
+    "name": "Probe",
+    "parent_device_id": "hub",
+    "area_id": null
+   },
+   {
+    "id": "hub",
+    "name": "Hub",
+    "area_id": "hall"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "icon": "mdi:door"
+   }
+  ]
+ }
+}

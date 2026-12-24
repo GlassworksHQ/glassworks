@@ -1,0 +1,65 @@
+{
+ "title": "Census shape: a button-card for an alarm whose icon and icon styles are JavaScript templates, with a tooltip, a `style` sheet and keys button-card ignores (2 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "alarm_control_panel.alarm_control_panel_disarmed": "disarmed"
+ },
+ "route": "island",
+ "card": {
+  "type": "custom:button-card",
+  "name": "Away",
+  "tooltip": "Arm the house",
+  "color_type": "icon",
+  "gridcol": 2,
+  "gridrow": 1,
+  "entity": "alarm_control_panel.alarm_control_panel_disarmed",
+  "tap_action": {
+   "action": "[[[ return entity.state === 'disarmed' ? 'more-info' : 'none'; ]]]"
+  },
+  "style": "ha-card {\n  box-shadow: none;\n  height: 100%;\n}\n",
+  "icon": "[[[ return entity.state === 'armed_away' ? 'mdi:shield-lock' : 'mdi:shield-outline'; ]]]",
+  "styles": {
+   "icon": [
+    {
+     "color": "[[[ return entity.state === 'disarmed' ? 'rgb(0, 96, 160)' : undefined; ]]]"
+    },
+    {
+     "filter": "[[[ return entity.state === 'disarmed' ? 'grayscale(0)' : 'grayscale(100%)'; ]]]"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_disarmed": {
+    "state": "disarmed",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_disarmed",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

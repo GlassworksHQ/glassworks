@@ -1,0 +1,22 @@
+{
+ "title": "card:heading: heading_style = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "heading_style",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Living Room",
+  "heading_style": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

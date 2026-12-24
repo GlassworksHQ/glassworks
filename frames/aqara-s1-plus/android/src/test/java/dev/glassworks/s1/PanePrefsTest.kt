@@ -8,6 +8,7 @@ import dev.glassworks.bluetoothproxy.ProxyRadio
 import dev.glassworks.camera.CameraPrefs
 import dev.glassworks.diagnostics.DiagnosticsPrefs
 import dev.glassworks.notifications.NotificationsPrefs
+import dev.glassworks.video.VideoPrefs
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -67,7 +68,7 @@ class PanePrefsTest {
     private val owners: Map<String, (SharedPreferences) -> Any> = mapOf(
         "sendspin" to ::SendspinPrefs, "assist" to ::VoicePrefs, "wall-base" to ::WallBasePrefs, "radio" to ::RadioPrefs,
         "time-zone" to ::TimeZonePrefs, "diagnostics" to ::DiagnosticsPrefs, "bluetooth-proxy" to ::BluetoothProxyPrefs,
-        "notifications" to ::NotificationsPrefs, "camera" to { sp -> CameraPrefs(sp) },
+        "notifications" to ::NotificationsPrefs, "camera" to { sp -> CameraPrefs(sp) }, "video" to ::VideoPrefs,
     )
 
     @After fun tearDown() {
@@ -128,7 +129,7 @@ class PanePrefsTest {
         yield(drive(assist(), VoicePrefs.KEY_MIC_GAIN, start = false))
         yield(drive(WallBasePane(ctx, WallBase.Config(BaseBackend.LOCALSERVICE), device, AqaraCloud()), start = false))
         yield(drive(RadioPane(ctx, dev.glassworks.radio.RunningRadio(), panelIp = { null }, agent = dev.glassworks.s1.frame.S1Agent()), start = false))
-        yield(drive(TimersPane(ctx, KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).screen, schedule = { _, _ -> device.submit {} }, play = {}, silence = {})))
+        yield(drive(TimersPane(ctx, KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).screen, schedule = { _, _ -> device.submit {} }, play = { 0 }, silence = {})))
         yield(drive(BluetoothProxyPane(ctx, NoRadio, device)))
     }
 

@@ -59,7 +59,7 @@ class CameraSetupLeakTest {
 
     /** Opens [step] from the rail, unfolding its group first (the rail shows one group's steps at a time). */
     private fun open(s: SetupOverlay, step: String) {
-        val group = when (step) { "Add it", "Sign in" -> "Home Assistant"; "Choose", "Camera" -> "Panes"; else -> null }
+        val group = when (step) { "Add panel", "Sign in" -> "Home Assistant"; "Choose", "Camera" -> "Panes"; else -> null }
         if (group != null && all(s).filterIsInstance<TextView>().none { it.text.toString() == step && visible(it) }) tap(s, group)
         tap(s, step)
     }
@@ -89,7 +89,7 @@ class CameraSetupLeakTest {
 
     @Test fun theCameraLineStaysOnTheCameraStep() {
         val (s, _) = setUp()
-        assertTrue("Sign in is current", all(s).filterIsInstance<TextView>().any { it.text.toString() == "Scan with your phone to sign in to Home Assistant — nothing to type here." && visible(it) })
+        assertTrue("Sign in is current", all(s).filterIsInstance<TextView>().any { it.text.toString() == "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen." && visible(it) })
         assertEquals(false, cameraLineShown(s))
         tap(s, "Panes") // the rail: steps that are done can be opened, Panes and then its Camera step
         tap(s, "Camera")
@@ -97,7 +97,7 @@ class CameraSetupLeakTest {
         tap(s, "Continue") // its Continue: the step is answered, back to the current step
         assertEquals("Sign in shows no camera line", false, cameraLineShown(s))
         // And no other step shows it either, opened from the rail after the camera's.
-        for (step in listOf("Wi-Fi", "Add it", "Choose", "Sign in")) {
+        for (step in listOf("Wi-Fi", "Add panel", "Choose", "Sign in")) {
             open(s, "Camera")
             assertTrue(cameraLineShown(s))
             open(s, step)

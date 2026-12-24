@@ -1,0 +1,59 @@
+{
+ "title": "auto-entities: unique deduplicates object entry and empty options against null options",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:auto-entities",
+  "card": {
+   "type": "entities",
+   "title": "Unique switches",
+   "show_header_toggle": false
+  },
+  "entities": [
+   {
+    "entity": "switch.desk"
+   }
+  ],
+  "filter": {
+   "include": [
+    {
+     "domain": "switch",
+     "options": {}
+    },
+    {
+     "domain": "switch"
+    }
+   ]
+  },
+  "unique": true
+ },
+ "fixture": {
+  "states": {
+   "switch.desk": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "switch.study": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Bookcase"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.desk",
+    "pl": "template",
+    "en": "Desk"
+   },
+   {
+    "ei": "switch.study",
+    "pl": "template",
+    "en": "Bookcase"
+   }
+  ]
+ }
+}

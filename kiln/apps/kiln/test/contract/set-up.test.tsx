@@ -13,6 +13,15 @@ import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
+import { GEN2_APP } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
+import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
+import { X1I_APP } from '@glassworks/shelly-wall-display-x1i-installer';
+import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
+import { XL_APP } from '@glassworks/shelly-wall-display-xl-installer';
+import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
+import { MIRROR11_APP } from '@glassworks/lululemon-mirror-1.1-installer';
+import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { afterEach, describe, expect, it } from 'vitest';
 import { standardOfDevice } from '../../src/standard/frame';
 import { StandardSession } from '../../src/standard/session';
@@ -29,11 +38,21 @@ afterEach(() => cleanup());
 
 const touchOf = (id: string) => INSTALLERS[id]!.touch !== false;
 /** Each engine frame's app package, as its session passes it to set-up. */
-const PACKAGES: Record<string, string> = { [s1Frame.id]: s1Frame.appId.package, [mirrorFrame.id]: mirrorFrame.app.package, [android.id]: android.apps[0]!.package };
+const PACKAGES: Record<string, string> = {
+  [s1Frame.id]: s1Frame.appId.package,
+  [mirrorFrame.id]: mirrorFrame.app.package,
+  [mirror11Frame.id]: MIRROR11_APP.package,
+  [android.id]: android.apps[0]!.package,
+  [x1iFrame.id]: X1I_APP.package,
+  [xlFrame.id]: XL_APP.package,
+  [nsPanel.id]: nsPanel.appId.package,
+  [gen2Frame.id]: GEN2_APP.package,
+};
 
 /** Set-up as every session builds it, for frame `id`, on `panel`; `shown` is every state it showed, in order. */
 function setUpOn(id: string, panel: PanelShell, simulated = true) {
   const shown: Setup[] = [];
+  const notes: string[] = [];
   let setup: Setup = { phase: 'waiting', note: '' };
   const ends = { done: false, error: undefined as unknown };
   const s = new AdbSetUp({
@@ -47,7 +66,7 @@ function setUpOn(id: string, panel: PanelShell, simulated = true) {
     appName: 'Glassworks',
     wifiName: async () => ({}),
     click: async (_n, run) => { await run(); },
-    note: () => {},
+    note: (n) => { notes.push(n); },
     lid: () => new AbortController().signal,
     sleep: async () => {},
     openTab: () => null,
@@ -55,7 +74,7 @@ function setUpOn(id: string, panel: PanelShell, simulated = true) {
     touch: touchOf(id),
     appPackage: PACKAGES[id],
   });
-  return { s, shown, ends, now: () => setup };
+  return { s, shown, notes, ends, now: () => setup };
 }
 
 /** Cards as Glassworks' Panes step sends them: a pane the frame can't run has none. */
@@ -132,6 +151,57 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     const st = now();
     expect(st.phase === 'wifi' && st.networks?.length).toBeGreaterThan(0);
     expect(cmds.filter((c) => c.startsWith('pm grant'))).toEqual([`pm grant ${PACKAGES[id]} android.permission.ACCESS_FINE_LOCATION`]);
+  });
+
+  it(touchOf(id) ? 'a frame with touch does not auto-grant mic/camera during Wi-Fi setup' : 'a frame without touch repairs missing mic, camera and location grants during set-up even when already on Wi-Fi, handling Android 6 omitted runtime lines, user revocations and grant errors', async () => {
+    const { p } = shell();
+    const streams = withAppStreams(p, { online: true, radio: false });
+    const pkg = PACKAGES[id];
+    if (!pkg) throw new Error(`missing package for ${id}`);
+    const ran: string[] = [];
+    const panel: PanelShell = {
+      ...streams,
+      run: async (cmd, signal) => {
+        ran.push(cmd);
+        if (cmd === `dumpsys package ${pkg}`) {
+          return {
+            out: [
+              '    requested permissions:',
+              '      android.permission.RECORD_AUDIO',
+              '      android.permission.CAMERA',
+              '      android.permission.ACCESS_FINE_LOCATION',
+              '      android.permission.ACCESS_COARSE_LOCATION',
+              '    install permissions:',
+              '      android.permission.INTERNET: granted=true',
+              '    User 0: installed=true',
+              '      runtime permissions:',
+              // Android 6 omits never-granted permissions (RECORD_AUDIO, ACCESS_COARSE_LOCATION) from runtime permissions;
+              // ACCESS_FINE_LOCATION is already granted; CAMERA was explicitly revoked by the user.
+              '        android.permission.ACCESS_FINE_LOCATION: granted=true',
+              '        android.permission.CAMERA: granted=false, flags=[ USER_SET ]',
+            ].join('\n') + '\n',
+            code: 0,
+          };
+        }
+        if (cmd === `pm grant ${pkg} android.permission.ACCESS_COARSE_LOCATION`) {
+          return { out: 'SecurityException: Package cannot be granted', code: 255 };
+        }
+        return streams.run(cmd, signal);
+      },
+    };
+    const { s, notes } = setUpOn(id, panel);
+    await s.wifi();
+    const grants = ran.filter((c) => c.startsWith('pm grant'));
+    if (touchOf(id)) {
+      expect(grants).toEqual([]);
+    } else {
+      expect(grants).toEqual([
+        `pm grant ${pkg} android.permission.RECORD_AUDIO`,
+        `pm grant ${pkg} android.permission.ACCESS_COARSE_LOCATION`,
+      ]);
+      expect(notes).toContain('Keeping CAMERA denied (explicitly revoked by user)');
+      expect(notes).toContain('Could not grant ACCESS_COARSE_LOCATION (SecurityException: Package cannot be granted)');
+    }
   });
 
   it('Wi-Fi already on: nothing is switched', async () => {

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { demoFrame as s1Demo } from './s1-frame';
 import { demoSession } from '../src/wizard/demo';
 import { registry } from '../src/wizard/registry';
-import type { Session } from '../src/wizard/session';
+import type { Session, SessionDeps } from '../src/wizard/session';
 
 // bootpatch's wasm can't load under Node here; the demo's stock boot isn't patched
 vi.mock('@glassworks/bootpatch', async (orig) => ({ ...(await orig<object>()), isMagiskPatched: async () => false }));
@@ -38,6 +38,35 @@ const downloads = (s: Session) => {
 };
 
 describe('Done\'s backup download', () => {
+  it('exports the saved ZIP after a write fails without leaving the recovery screen', async () => {
+    const session = demoSession(s1Demo, 'run');
+    sessions.push(session);
+    const deps = (session as unknown as { d: SessionDeps }).d;
+    const device = await deps.devices.requestFastboot();
+    vi.spyOn(device, 'flashVerified').mockRejectedValue(new Error('write failed'));
+    deps.devices.requestFastboot = async () => device;
+    const save = vi.fn();
+    deps.download = save;
+    void session.click('connect', () => session.connectFel());
+    await until('the fastboot ask', () => session.store.state.ask?.kind === 'fastboot');
+    await session.asks.click();
+    await until('the failed write', () => session.store.state.screen === 'error');
+    const { backup, failure } = session.store.state;
+    if (!backup || !failure?.backup) throw new Error('Expected a saved backup for this failure');
+    expect(failure.backup.name).toBe(`${backup.id}.zip`);
+    await session.downloadBackup();
+    expect(save).toHaveBeenCalledWith(failure.backup.name, expect.any(Blob));
+    session.store.dispatch({ type: 'backup', backup: { ...backup, id: 'different-run' } });
+    const files = vi.spyOn(deps.backups, 'files');
+    await session.downloadBackup();
+    expect(files).not.toHaveBeenCalled();
+    expect(save).toHaveBeenCalledTimes(1);
+    session.store.dispatch({ type: 'backup', backup });
+    expect(session.store.state.screen).toBe('error');
+    await session.route('undo');
+    expect(session.store.state.screen).toBe('undo');
+  }, 30_000);
+
   it('is offered by the session that installed', async () => {
     const one = demoSession(s1Demo, 'run');
     sessions.push(one);

@@ -1,0 +1,667 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Canvas
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.compat.ButtonCardCompat
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.BubbleSlider
+import dev.glassworks.engine.vitro.model.BubbleSubButtons
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import org.json.JSONObject
+import kotlin.math.min
+import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.model.text
+
+/**
+ * Bubble Card 3.4.3 (Clooos/Bubble-Card, MIT), the configs Vitro draws as Bubble does (`compat/native-options.json`):
+ * the `separator` and the `button` card types `switch`, `state` and `name` with their plain sub-buttons
+ * ([BubbleSubButtonLayer]), and of a card's own `styles` what [BubbleLook] reads.
+ * Every size, color and rule here is Bubble's own, from its source at v3.4.3: `components/base-card` (structure,
+ * `styles.css`, `changes.js`), `cards/button` and `cards/separator`, `tools/icon.js` (`getIconColor`), `tools/utils.js`
+ * (`isStateOn`, `getStateSurfaceColor`, `setLayout`, `formatDateTime`), `tools/state-content.js` and
+ * `components/base-card/state-line.js` (the state line), `tools/style.js` (`createBubbleDefaultColor`) and
+ * `tools/text-scrolling.js` (the marquee). Bubble's modules (global restyles) are ruled out before a card gets here
+ * ([dev.glassworks.engine.vitro.data.BubbleModules]).
+ */
+class BubbleCardView internal constructor(
+    ctx: VitroCardContext,
+    private val config: CardConfig,
+    private val look: BubbleLook,
+) : CardSurface(ctx), ExactHeight {
+    constructor(ctx: VitroCardContext, config: CardConfig) : this(ctx, config, BubbleLook.of(ctx, config))
+
+    /** The card's one block (a separator's row, a button's `.bubble-container`) and its CSS height ([addBlock]). */
+    private var block: View? = null
+    private var blockCss = Float.NaN
+
+    /**
+     * The card's exact height (#3308): its block's CSS height (50 px, a separator's 40, a large card's rows: 1.3 rows
+     * are 56 * 1.3 + 8 * 0.3 = 75.2 px) and the whole px around it. A card reporting none left every card under it in a
+     * section at a whole px, its fraction lost (#3298's device run, batch b706b). NaN while the block isn't the height
+     * it was given. Stretched to a grid's row, it reports its own height, which the grid stretches it from.
+     */
+    override val exactHeightPx: Float
+        get() {
+            val b = block ?: return Float.NaN
+            if (b.measuredHeight != (blockCss * ctx.dp).roundToInt()) return Float.NaN
+            // The paddings and margins from the card down to its block: the card's own height round the block.
+            var insets = 0
+            var v: View = b
+            while (v !== this) {
+                val parent = v.parent as? ViewGroup ?: return Float.NaN
+                val m = v.layoutParams as? ViewGroup.MarginLayoutParams
+                insets += parent.paddingTop + parent.paddingBottom + (m?.topMargin ?: 0) + (m?.bottomMargin ?: 0)
+                v = parent
+            }
+            return insets + blockCss * ctx.dp
+        }
+
+    private val frame = BubbleFrame.of(ctx, bubbleType(config))
+
+    /** Draws the theme's shadow round [block]. A pop-up's header leaves it to the sheet, past the header's own edges. */
+    internal var castShadow: ((Canvas) -> Unit)? = null
+        private set
+
+    override fun dispatchDraw(canvas: Canvas) {
+        if (!inPopUp) castShadow?.invoke(canvas)
+        super.dispatchDraw(canvas)
+    }
+
+    /** Adds [v], the card's block, [css] px tall, its corners [corner] px. */
+    private fun addBlock(v: View, css: Float, corner: Float) {
+        castShadow = frame.shadowOf(v, corner, ctx.dp)?.also { contentSpills = true }
+        block = v
+        blockCss = css
+        addView(v, LayoutParams(MATCH_PARENT, (css * ctx.dp).roundToInt()))
+    }
+    override val contentInsideBorder: Boolean get() = false
+    private val raw = config.raw
+    private val isMedia = raw.opt("card_type") == "media-player"
+    private val palette = BubbleColors(ctx, look.vars, if (isMedia) "media-player" else "button")
+
+    private val subs = BubbleSubButtons.of(raw)
+    /** `.fixed-top` and `.with-bottom-buttons`: with sub-buttons along the bottom, the card's own parts keep to the top. */
+    private val pinned = subs?.bottom?.isNotEmpty() == true
+
+    /** `setLayout`: `card_layout`, else `large` in every view but a masonry one (and outside a view, `normal`). With sub-buttons along the bottom a `normal` one is `large` too. */
+    private val subGrid: BubbleSubButtons.Grid? = raw.text("card_layout").let { l -> BubbleSubButtons.Grid.entries.firstOrNull { it.layout == l } }
+    private val large: Boolean = subGrid != null || bubbleIsLarge(ctx, raw, pinned)
+
+    /**
+     * `--row-height` and `--row-gap` in a sections view: what's in force for the card ([VitroCardContext.cardVars]: the
+     * view header's, the view's own `--ha-view-sections-row-height` and `-row-gap`, hui-sections-view.ts:548-549), else
+     * the grid section's, from the theme's `--ha-section-grid-row-height` and `-row-gap` (hui-grid-section.ts:227-229,
+     * frontend 20261125.5: 56 and 8 px by default). Elsewhere each of Bubble Card's stylesheets keeps its own fallback
+     * (#3325).
+     */
+    private val rowHeightVar: Float? = bubbleRowHeight(ctx)
+    private val rowGap: Float = if (ctx.viewType == "sections") rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
+
+    /**
+     * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
+     * rule admits only sizes that leave the card its content ([BUBBLE_MIN_ROWS]); anything else (`NaN`, 0, a negative
+     * or tiny size) keeps the default rather than lay out a card with no height.
+     */
+    private fun rowSize(default: Float): Float {
+        val v = raw.optJSONObject("grid_options")?.takeIf { it.has("rows") }?.opt("rows") ?: raw.opt("rows")
+        val n = (v as? Number)?.toFloat() ?: (v as? String)?.toFloatOrNull() ?: return default
+        return if (n.isFinite() && n >= BUBBLE_MIN_ROWS) minOf(n, BUBBLE_MAX_ROWS) else default
+    }
+
+    /** It's a pop-up's header. */
+    private val inPopUp = raw.opt("card_type") == "pop-up"
+    private val buttonType: String = if (isMedia) "media-player" else raw.text("button_type") ?: if (config.entity != null) "switch" else "name"
+    /** Bubble writes it as HTML: one with a tag is a web card's (`bubbleName`), the characters its references stand for show. */
+    private val ownName: String? = raw.text("name")?.let(ButtonCardCompat::decodeName)
+    private val showName = raw.optBoolean("show_name", true)
+    private val showIcon = raw.optBoolean("show_icon", true)
+
+    /** The icon's tap target and the background's (`bubble-action`), null when that part has no action. */
+    internal var iconTarget: View? = null
+        private set
+    internal var buttonTarget: View? = null
+        private set
+
+    /** The entity picture shown now (loaded), the one being fetched, and the last one that failed and when. */
+    private var pictureShown: String? = null
+    private var pictureLoading: String? = null
+    private var pictureFailed: String? = null
+    private var pictureFailedAt = 0L
+
+    /** What TalkBack calls a slider button's slider. */
+    private var cardLabel: (() -> CharSequence?)? = null
+
+    /** The button's icon and picture views (null for a separator). */
+    private var iconView: View? = null
+    private var picture: ImageView? = null
+
+    internal var subLayer: BubbleSubButtonLayer? = null
+        private set
+
+    /** A media player's own parts. */
+    internal var media: BubbleMediaPlayer? = null
+        private set
+
+    /**
+     * [row], the card's own parts, with its sub-buttons over it: the row leaves the end free for the ones there, and
+     * [ownEnd] CSS px more (with any, [subEnd]). Those start [subTop] CSS px down, else they're centered, and [least] px from the
+     * start at the nearest.
+     */
+    private fun withSubButtons(row: View, rowParams: FrameLayout.LayoutParams, subs: BubbleSubButtons, subTop: Float?, ownEnd: Float, subEnd: Float, least: Float, after: () -> Float = { 0f }): FrameLayout {
+        val layer = BubbleSubButtonLayer(ctx, raw, subs, palette, subTop, least, spills = raw.opt("card_type") == "separator", wire, subGrid, if (large) rowSize(if (raw.opt("card_type") == "separator") BUBBLE_SEPARATOR_ROWS else 1f) else 1f, rowHeightVar ?: 56f, rowGap).also { subLayer = it; it.after = after }
+        // On a card narrower than they are, that room reaches past its own icon, which stays (`flex-shrink` has nothing to take there).
+        (row as ViewGroup).clipToPadding = false
+        return object : FrameLayout(ctx.context) {
+            override fun onMeasure(w: Int, h: Int) {
+                val end = layer.endWidth()
+                row.setPaddingRelative(row.paddingStart, row.paddingTop, ((after() + if (end > 0f) end + subEnd else ownEnd) * ctx.dp).roundToInt(), row.paddingBottom)
+                super.onMeasure(w, h)
+            }
+        }.apply {
+            addView(row, rowParams)
+            addView(layer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+    }
+
+    private val wire = object : BubbleSubButtonView.Wire {
+        override fun act(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?) =
+            wireActions(view, tap, hold, double, entity, oval = false, radius, label)
+        override fun menu(view: View, hold: ActionConfig, double: ActionConfig?, entity: String?, radius: Float, label: () -> CharSequence?, open: () -> Unit) =
+            wireActions(view, hold, double, entity, oval = false, radius, label, open).also { ActionGestures.style(view, ActionGestures.Style.BUBBLE_MENU) }
+        override fun action(raw: JSONObject?, default: String, entity: String?) = bubbleAction(raw, default, entity)
+        override fun loadPicture(url: String, view: View, done: (android.graphics.Bitmap?) -> Unit) = ctx.loadImage(url, view, done = done)
+    }
+
+    /** Renders the sub-buttons now and as anything they show changes. */
+    private fun followSubButtons(cardColor: () -> Int?) {
+        val layer = subLayer ?: return
+        var built = false // each observer runs once as it's added: they render together below
+        (layer.entities + listOfNotNull(config.entity)).forEach { id -> observe(id) { if (built) layer.changed(id, cardColor()) } }
+        layer.render(cardColor())
+        built = true
+    }
+
+    // Declared after every property it reads: Kotlin runs initializers in order.
+    init {
+        // `ha-card { background: none }`: Bubble draws its own container.
+        dropSurface()
+        if (raw.optString("card_type", "button") == "separator") buildSeparator() else buildButton()
+    }
+
+    private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
+
+    // ---- separator (cards/separator/styles.css)
+
+    private fun buildSeparator() {
+        // `.bubble-container { height: 40px }`; `.large`: `calc(var(--row-height,44px) * var(--row-size,0.8) +
+        // var(--row-gap,8px) * (var(--row-size,0.8) - 1))`.
+        val height = if (large) {
+            val size = rowSize(BUBBLE_SEPARATOR_ROWS)
+            (rowHeightVar ?: 44f) * size + rowGap * (size - 1f)
+        } else {
+            40f
+        }
+        // With a `sub_button` at all, an empty list too, Bubble adds `.bubble-sub-button-container` after the line, whose
+        // own margin (8 px, 14 in two rows) is there even when nothing shows in it (sub-button/create.js).
+        val end = when {
+            raw.opt("sub_button").let { it !is org.json.JSONArray && it !is JSONObject } -> 14f
+            subGrid == BubbleSubButtons.Grid.TWO_ROWS -> 28f
+            else -> 22f
+        }
+        val row = LinearLayout(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            // The line's `margin-inline-end: 14px` ([end]), as the row's own end padding: the line is the row's last item, so
+            // it lands in the same place, and LinearLayout counts it before it measures the name, as CSS's flex does
+            // when it shrinks the name (a 150 px card: 90 px for the name, not 104).
+            setPaddingRelative(0, 0, dpx(end), 0)
+        }
+        val iconName = raw.text("icon").orEmpty().trim()
+        val iconSize = look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f
+        val icon = MdiIconView(ctx.context).apply {
+            setIcon(iconName.ifEmpty { "mdi:blank" }, look.paint(BubbleStyles.ICON, "color", ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
+            alpha = look.number(BubbleStyles.ICON, "opacity") ?: 1f
+        }
+        // `.with-bottom-buttons`: the icon and the name each on a 36 px line at the top, the line 15 px down.
+        if (pinned) row.gravity = Gravity.TOP
+        // No icon: `margin: 0px 8px; width: 0px`.
+        if (iconName.isEmpty()) {
+            row.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0).apply { marginStart = dpx(8f); marginEnd = dpx(8f) })
+        } else {
+            row.addView(icon, LinearLayout.LayoutParams(dpx(iconSize), dpx(iconSize)).apply { marginStart = dpx(8f); marginEnd = dpx(22f); if (pinned) topMargin = dpx((36f - iconSize) / 2f) })
+        }
+        val name = raw.text("name").orEmpty()
+        if (name.isNotEmpty()) {
+            // h4.bubble-name: 16 px, 600, on ha-card's 1.6 line, `white-space: nowrap; overflow: hidden; text-overflow:
+            // ellipsis` (v3.4.3 src/cards/separator/styles.css:16-23). The base card's styles make it `display: flex`
+            // (components/base-card/styles.css:241-246), and a flex container draws no "…": GeckoView clips the
+            // line at the h4's box ("Today and to" at 150 px, x-census-bubble-separator-name). `:empty` hides it.
+            val set = look.text(BubbleStyles.NAME, 16f, 600, 1f, ctx.theme.primaryTextColor)
+            val title = (bubbleText(ctx, set) as GeckoCutText).apply {
+                maxLines = 1
+                clip = !pinned // `display: initial` there: a block again, which cuts with "…"
+                if (pinned) ellipsize = android.text.TextUtils.TruncateAt.END
+                text = set.show(name, ::pageLocale)
+                if (set.size > 0f) geckoLineBox(ctx, this, set.size, if (pinned) 36f / set.size else 1.6f)
+            }
+            row.addView(title, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = dpx(30f) })
+        }
+        // `.bubble-line`: 6 px, 6 px corners, 60% opaque, to 14 px before the end.
+        val line = View(ctx.context).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = (look.number(BubbleStyles.LINE, "border-radius") ?: 6f) * ctx.dp
+                setColor(look.background(BubbleStyles.LINE) ?: palette.lineColor())
+            }
+            alpha = look.number(BubbleStyles.LINE, "opacity") ?: 0.6f
+        }
+        row.addView(line, LinearLayout.LayoutParams(0, dpx(look.number(BubbleStyles.LINE, "height") ?: 6f), 1f).apply { if (pinned) topMargin = dpx(15f) })
+        val corner = BubbleColors(ctx, look.vars, "separator").buttonRadius(rowHeightVar ?: 56f) * ctx.dp
+        if (subs == null) return addBlock(row, height, corner)
+        // The sub-buttons 8 px from the end (`inset-inline-end`), 14 px from the line.
+        addBlock(withSubButtons(row, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT), subs, subTop = if (pinned) 0f else null, ownEnd = end, subEnd = end, least = (if (iconName.isEmpty()) 16f else 30f + iconSize) + (if (name.isEmpty()) 0f else 30f) + if (subGrid == BubbleSubButtons.Grid.TWO_ROWS) 20f else 14f), height, corner)
+        followSubButtons { null }
+    }
+
+    // ---- button (components/base-card, cards/button)
+
+    private fun buildButton() {
+        val eid = config.entity
+        // `.bubble-container`: 50 px; `.large`: `calc(var(--row-height,56px) * var(--row-size,1) + var(--row-gap,8px) *
+        // (var(--row-size,1) - 1))`. Its corners: `--bubble-button-border-radius`, `--bubble-border-radius`, else half of
+        // `--row-height` ([rowHeightVar] in a sections view, else 56 px).
+        val height = if (large) {
+            val size = rowSize(1f)
+            (rowHeightVar ?: 56f) * size + rowGap * (size - 1f)
+        } else {
+            50f
+        }
+        val radius = palette.buttonRadius(rowHeightVar ?: 56f) * ctx.dp
+        val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
+        val sliderFrame = slider?.let { BubbleSliderFrame(ctx, raw, it, palette, radius, eid.orEmpty(), label = { cardLabel?.invoke() }) }
+        // Its own corners: the layers in it keep theirs. The large layout's rule for them is Bubble's stronger one.
+        val container = sliderFrame ?: FrameLayout(ctx.context)
+        val player = if (isMedia && eid != null) BubbleMediaPlayer(ctx, raw, eid, palette, large, pinned, showIcon, rowHeightVar ?: 56f) else null
+        media = player
+        // The two selectors for a button's container and its layer name nothing on another card.
+        val corner = if (isMedia) radius else look.number(BubbleStyles.CONTAINER, "border-radius", inline = large)?.times(ctx.dp) ?: radius
+        val framed = if (isMedia) bubbleBox(container, radius, palette.mainBackground(), frame.border, ctx.dp)
+        else bubbleBox(container, corner, look.background(BubbleStyles.CONTAINER) ?: palette.mainBackground(), look.border(frame.border), ctx.dp)
+        // `.bubble-background`: the switch's on color, at the opacity `changeButton` gives it.
+        val backgroundLayer = View(ctx.context)
+        container.addView(backgroundLayer, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        player?.background?.let { container.addView(it, 0, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+
+        val row = BubbleRow(ctx.context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        // `.bubble-icon-container`: 38 px (42 px large, 8 px from the start), 6 px around, round, on the icon
+        // background color. The row places it and its glyph as GeckoView snaps them ([BubbleRow]).
+        val iconSize = if (large) 42f else 38f
+        val givenRadius = look.radius(BubbleStyles.CIRCLE)
+        val iconRadius = if (givenRadius == null) palette.iconRadius() else givenRadius.takeIf { it != BubbleLook.ROUND }
+        val iconContainer = FrameLayout(ctx.context).apply {
+            background = GradientDrawable().apply {
+                if (iconRadius == null) shape = GradientDrawable.OVAL else cornerRadius = iconRadius * ctx.dp
+                setColor(look.background(BubbleStyles.CIRCLE) ?: palette.iconBackground())
+            }
+            alpha = look.number(BubbleStyles.CIRCLE, "opacity") ?: 1f
+            clipToOutline = true
+        }
+        val icon = MdiIconView(ctx.context)
+        val glyph = dpx(look.number(BubbleStyles.ICON, "--mdc-icon-size") ?: 24f)
+        iconContainer.addView(icon, FrameLayout.LayoutParams(glyph, glyph, Gravity.CENTER))
+        val picture = ImageView(ctx.context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = GONE
+        }
+        iconContainer.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        player?.iconCover?.let { iconContainer.addView(it, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        this.picture = picture
+        iconView = icon
+        row.iconBox = iconContainer
+        row.glyph = icon
+        if (showIcon) {
+            row.addView(iconContainer, LinearLayout.LayoutParams(dpx(iconSize), dpx(iconSize)).apply {
+                setMargins(dpx(if (large) 8f else 6f), dpx(6f), dpx(6f), dpx(6f))
+            })
+        }
+        // `.bubble-name-container`: a column centered in the rest, 4 px after the icon (16 px without one) and 16 px
+        // before the end. The name is 13 px / 600 (14 px in a pop-up's header) and the state 12 px at 70%, each on an 18 px line.
+        val nameColumn = BubbleLines(ctx.context)
+        val scrolling = raw.optBoolean("scrolling_effect", true)
+        val textColor = ctx.theme.primaryTextColor
+        val name = BubbleTextLine(ctx, look.text(BubbleStyles.NAME, if (inPopUp) 14f else 13f, 600, 1f, textColor), scrolling)
+        // `.state-without-name`: full opacity at 14 px.
+        val stateLine = BubbleTextLine(ctx, look.text(BubbleStyles.STATE, if (showName) 12f else 14f, 400, if (showName) 0.7f else 1f, textColor), scrolling)
+        for (line in listOf(name, stateLine)) {
+            nameColumn.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -line.spill; bottomMargin = -line.spill })
+            if (line.spill > 0) nameColumn.clipChildren = false
+        }
+        if (!showName) name.shown = false
+        row.addView(nameColumn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+            marginStart = dpx(if (showIcon) 4f else 16f)
+            marginEnd = dpx(16f)
+        })
+        player?.info?.let { row.addView(it, LinearLayout.LayoutParams(nameColumn.layoutParams as LinearLayout.LayoutParams)) }
+        // `.fixed-top`: the icon and the text centered in 54 px, 1 px down, the sub-buttons at the end 10 px down.
+        val rowParams = if (pinned) FrameLayout.LayoutParams(MATCH_PARENT, (56f * ctx.dp).roundToInt() - 2 * dpx(1f)).apply { topMargin = dpx(1f) } else FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)
+        // Lines that wrap past the 54 px make it taller, and the icon stays in their middle (`min-height: 54px`).
+        if (pinned) { row.minimumHeight = rowParams.height; rowParams.height = WRAP_CONTENT }
+        fun put(v: View, lp: FrameLayout.LayoutParams) = if (sliderFrame != null) sliderFrame.setContent(v, lp) else container.addView(v, lp)
+        if (player != null) {
+            val inner = if (subs != null) withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = bubbleRowLeast(pinned, showIcon, large) - 8f, after = player::taken).also { row.clipToPadding = pinned }
+            else object : FrameLayout(ctx.context) {
+                override fun onMeasure(w: Int, h: Int) {
+                    row.setPaddingRelative(0, 0, (player.taken() * ctx.dp).roundToInt(), 0)
+                    super.onMeasure(w, h)
+                }
+            }.apply { row.clipToPadding = false; addView(row, rowParams) }
+            put(player.around(inner, { subLayer?.endWidth() ?: 0f }) { listOf<View>(row) + subLayer?.atEnd.orEmpty() }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            player.cover = BubbleMediaCover(ctx, this, raw.optBoolean("force_icon", false), player.iconCover, player.background, iconSize).apply { pictureOf = ::bubbleImage }
+        } else if (subs == null) put(row, rowParams)
+        else put(withSubButtons(row, rowParams, subs, subTop = if (pinned) 10f else null, ownEnd = 0f, subEnd = 0f, least = bubbleRowLeast(pinned, showIcon, large) - 8f).also { row.clipToPadding = pinned }, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        addBlock(framed, height, corner)
+
+        // Actions (`createStructure`): the icon runs the card's own tap/hold, the background `button_action`, each
+        // with the button type's defaults.
+        val iconDefaults = when (buttonType) {
+            "state" -> Triple("more-info", "none", "none")
+            "name" -> Triple("none", "none", "none")
+            else -> Triple("more-info", "none", "none")
+        }
+        val buttonDefaults = when (buttonType) {
+            "switch" -> Triple("toggle", "more-info", "none")
+            "state" -> Triple("more-info", "more-info", "none")
+            "slider" -> Triple(if (eid?.startsWith("sensor.") == true) "more-info" else "toggle", "none", "none")
+            else -> Triple("none", "none", "none")
+        }
+        val iconTap = bubbleAction(raw.optJSONObject("tap_action"), iconDefaults.first, eid)
+        val iconHold = bubbleAction(raw.optJSONObject("hold_action"), iconDefaults.second, eid)
+        val iconDouble = bubbleDoubleTap(raw.optJSONObject("double_tap_action"), iconDefaults.third, eid)
+        // A slider that a tap moves has no actions of its own under it.
+        val buttonAction = if (slider != null && raw.optBoolean("tap_to_slide", false)) NO_ACTIONS else raw.optJSONObject("button_action")
+        val buttonTap = bubbleAction(buttonAction?.optJSONObject("tap_action"), buttonDefaults.first, eid)
+        // A hold is the slide's, but on a slider nobody moves.
+        val buttonHold = bubbleAction(buttonAction?.optJSONObject("hold_action").takeIf { slider == null || raw.optBoolean("read_only_slider", false) }, buttonDefaults.second, eid)
+        val buttonDouble = bubbleDoubleTap(buttonAction?.optJSONObject("double_tap_action"), buttonDefaults.third, eid)
+        // A target's name: the card's name, else its entity's, else what its tap does (an icon-only `name` button).
+        fun label(tap: ActionConfig): () -> CharSequence? = {
+            name.line.ifEmpty { null } ?: eid?.let { ctx.store[it]?.friendlyName } ?: eid ?: bubbleActionLabel(tap)
+        }
+        cardLabel = label(buttonTap)
+        if (showIcon && wireActions(iconContainer, iconTap, iconHold, iconDouble, eid, oval = iconRadius == null, radius = (iconRadius ?: 0f) * ctx.dp, label(iconTap))) {
+            iconTarget = iconContainer
+        }
+        if (wireActions(backgroundLayer, buttonTap, buttonHold, buttonDouble, eid, oval = false, radius = radius, label(buttonTap))) buttonTarget = backgroundLayer
+
+        sliderFrame?.holdsAt = { x, y ->
+            // Where a press has a hold of its own; where a tap slides, anything that has a tap of its own.
+            val own = listOfNotNull(iconContainer.takeIf { showIcon && (iconHold.action != "none" || raw.optBoolean("tap_to_slide", false)) }) +
+                subLayer?.views?.values.orEmpty().filter { it.visibility == VISIBLE && (it.holds || raw.optBoolean("tap_to_slide", false)) }
+            own.any { v -> Rect(0, 0, v.width, v.height).also { sliderFrame.offsetDescendantRectToMyCoords(v, it) }.contains(x.toInt(), y.toInt()) }
+        }
+
+        val ticking: (EntityState, Long) -> String? = { s, now -> stateText(s, now)?.takeIf { ages(s) } }
+        val render: (EntityState?) -> Unit = { s ->
+            val now = ctx.now()
+            // Name (`changeName`): the configured name, else the entity's friendly_name attribute (not HA's
+            // computed name); a `name` button shows the configured one alone.
+            name.setLine(
+                if (buttonType == "name") ownName.orEmpty()
+                else ownName ?: (s?.attributes?.get("friendly_name") as? String ?: ""),
+            )
+            // State line (`changeState`).
+            val content = stateContent(eid)
+            if (content == null || content.isEmpty()) {
+                stateLine.shown = false
+            } else {
+                stateLine.shown = true
+                val text = if (s == null) "" else stateText(s, now).orEmpty()
+                stateLine.setLine(text)
+                // A line that stands still needs no clock, but for one that ticked until now.
+                if (s != null && ages(s) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(stateLine)) stateLine.tickWith(ctx, s, ticking)
+            }
+            // Icon (`changeIcon`) and colors (`changeButton`).
+            val on = s != null && palette.isStateOn(s)
+            // A pop-up's header without a `button_type` keeps its icon in the text color, on or off (`noColor`).
+            val noColor = buttonType == "name" || (inPopUp && raw.text("button_type") == null)
+            val iconColor = look.paint(BubbleStyles.ICON, "color", unset = textColor, inline = true) ?: if (on && !noColor) palette.iconColor(s!!, raw) else ctx.theme.primaryTextColor
+            // Bubble's `getIcon` has no icon for an entity that doesn't exist (no state to take one from): the
+            // icon's circle stays empty, unless the card sets one. So it does without any entity.
+            val configIcon = raw.text("icon")
+            val missing = eid == null || s == null && ctx.store.isMissing(eid)
+            val blank = missing && configIcon == null
+            if (!blank) icon.setIcon(MdiIcons.resolveIconName(configIcon, s), iconColor)
+            if (player == null) showPicture(s?.let { bubbleImage(it) })
+            player?.render(s, nameColumn)
+            if (blank) icon.visibility = View.INVISIBLE
+            // `.is-off .bubble-main-icon { opacity: .6 }`: the class is set only for a known state without a degree unit.
+            val classed = s != null && s.unit?.contains('°') != true
+            icon.alpha = look.number(BubbleStyles.ICON, "opacity", inline = classed) ?: if (classed && !on) 0.6f else 1f
+            sliderFrame?.render(s)
+            val layerColor = if (isMedia) null else look.background(BubbleStyles.BACKGROUND)
+            if (buttonType != "name" || layerColor != null) {
+                val (color, opacity) = palette.buttonBackground(buttonType, s, raw)
+                backgroundLayer.background = GradientDrawable().apply {
+                    cornerRadius = radius
+                    setColor(layerColor ?: color)
+                }
+                // Bubble leaves a `name` button's as its stylesheet has it (`handleButton`): opaque, and the card's opacity counts.
+                backgroundLayer.alpha = look.number(BubbleStyles.BACKGROUND, "opacity", inline = buttonType != "name") ?: if (buttonType == "name") 1f else opacity
+            }
+            if (buttonType != "name") {
+                // `.is-unavailable { opacity: .5 }` on the card.
+                this@BubbleCardView.alpha = if (s?.state == "unavailable") 0.5f else 1f
+            }
+        }
+        if (eid != null) observe(eid) { s -> render(s) } else render(null)
+        // `--bubble-button-background-color`, which a button card's sub-buttons step away from: a transparent black while it's off.
+        followSubButtons {
+            val s = eid?.let { ctx.store[it] }
+            if (raw.optString("card_type", "button") != "button" || buttonType == "name") null
+            else if (buttonType == "slider") palette.behindOnSlider(s, raw)
+            else palette.behindSubButtons(buttonType, s, raw)
+        }
+    }
+
+    /** Gives [view] Bubble's tap and hold actions (`addActions`), when either does something; false when neither does. */
+    /**
+     * `changeIcon` with an entity picture: the picture once it has loaded, the icon until then. A picture that fails
+     * keeps the icon and is asked for again on a later update, at most every [PICTURE_RETRY_MS].
+     */
+    private fun showPicture(url: String?) {
+        if (url == null || url != pictureShown) {
+            if (url != pictureShown) {
+                pictureShown = null
+                picture?.setImageDrawable(null)
+            }
+            picture?.visibility = GONE
+            iconView?.visibility = VISIBLE
+        }
+        if (url == null) {
+            pictureLoading = null
+            return
+        }
+        if (url == pictureShown) {
+            picture?.visibility = VISIBLE
+            iconView?.visibility = GONE
+            return
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (url == pictureLoading || (url == pictureFailed && now - pictureFailedAt < PICTURE_RETRY_MS)) return
+        pictureLoading = url
+        val target = picture ?: return
+        // Loaded when the card shows (the picture itself stays hidden until it has loaded).
+        ctx.loadImage(url, this) { bmp ->
+            if (pictureLoading != url) return@loadImage
+            pictureLoading = null
+            if (bmp == null) {
+                pictureFailed = url
+                pictureFailedAt = android.os.SystemClock.uptimeMillis()
+                return@loadImage
+            }
+            pictureShown = url
+            target.setImageBitmap(bmp)
+            target.visibility = VISIBLE
+            iconView?.visibility = GONE
+        }
+    }
+
+    private fun wireActions(view: View, tap: ActionConfig, hold: ActionConfig, double: ActionConfig?, eid: String?, oval: Boolean, radius: Float, label: () -> CharSequence?): Boolean {
+        // `has_action`: any of the three.
+        val acts = tap.action != "none" || hold.action != "none" || double != null
+        if (!acts) return false
+        wireActions(view, hold, double, eid, oval, radius, label) { if (tap.action != "none") ctx.performAction(tap, eid) }
+        return true
+    }
+
+    /** The same with [onTap] for a tap. */
+    private fun wireActions(view: View, hold: ActionConfig, double: ActionConfig?, eid: String?, oval: Boolean, radius: Float, label: () -> CharSequence?, onTap: () -> Unit) {
+        view.isClickable = true
+        view.setGuardedClickListener { onTap() }
+        if (hold.action != "none") view.bindHoldAction(ctx, hold, eid)
+        view.bindDoubleTapAction(ctx, double, eid)
+        // Timed by Bubble's own handler (tap-actions.js), not HA's: its double-tap window and its slops.
+        ActionGestures.style(view, ActionGestures.Style.BUBBLE)
+        applyHaRipple(view, if (oval) 999f else radius, ctx.theme.dark)
+        VitroAccess.role(view, A11yRole.BUTTON, name = label)
+    }
+
+    /**
+     * One of Bubble's actions (`sendActionEvent`): a service call whose `target.entity_id` is the word `entity` acts on
+     * the card's entity.
+     */
+    /** A Bubble double tap ([bubbleAction]), or null with none: Bubble checks `action !== "none"`. */
+    private fun bubbleDoubleTap(raw: JSONObject?, default: String, eid: String?): ActionConfig? =
+        bubbleAction(raw, default, eid).takeIf { it.action != "none" }
+
+    private fun bubbleAction(raw: JSONObject?, default: String, eid: String?): ActionConfig {
+        val action = ActionConfig.parse(raw, default)
+        val target = action.target
+        if (eid == null || action.service == null || target?.opt("entity_id") != "entity") return action
+        return action.copy(target = JSONObject(target.toString()).put("entity_id", eid))
+    }
+
+    /** `getImage`: the entity's picture, unless the card names an icon or sets `force_icon`. */
+    private fun bubbleImage(s: EntityState): String? {
+        if (raw.optBoolean("force_icon", false) || raw.text("icon") != null) return null
+        return (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture
+    }
+
+    /** `resolveStateContent(config, 'card')` without `state_content` (which isn't drawn natively). */
+    private fun stateContent(eid: String?): List<String>? = BubbleStateLine.content(raw, buttonType, eid)
+
+    private fun ages(s: EntityState): Boolean = stateContent(s.entityId)?.let { BubbleStateLine.ages(s, it) } == true
+
+    private fun stateText(s: EntityState, now: Long): String? {
+        val content = stateContent(s.entityId) ?: return null
+        return BubbleStateLine.render(s, content, now, ctx.haConfig())
+    }
+
+    private fun bubbleText(ctx: VitroCardContext, look: BubbleLook.TextLook): TextView =
+        GeckoCutText(ctx.context).apply {
+            val scaled = ctx.scaledSp(look.size)
+            textSize = scaled
+            setTextColor(look.color)
+            cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
+            if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)
+            alpha = look.opacity
+            includeFontPadding = false
+        }
+}
+
+/** What a target's tap does, in HA's words (its action editor's), for a target with no other name. */
+internal fun bubbleActionLabel(tap: ActionConfig): String? = when (tap.action) {
+    "more-info" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
+    "toggle" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.toggle")
+    "navigate" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.navigate")
+    "url" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.url")
+    "perform-action", "call-service" -> HaText.ui("ui.panel.lovelace.editor.action-editor.actions.perform-action")
+    else -> null
+}?.ifEmpty { null }
+
+/** `setLayout`, but for the two grids of sub-buttons: `card_layout`, else `large` outside a masonry view. [pinned]: sub-buttons along the bottom, which leave no `normal` one. */
+internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boolean): Boolean = when (raw.text("card_layout")) {
+    "large" -> true
+    "normal" -> pinned
+    else -> pinned || ctx.viewType != null && ctx.viewType != "masonry"
+}
+
+private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: Float): Float =
+    ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
+
+/** `--row-height`, which only a sections view sets. */
+internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null
+
+/** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
+internal const val BUBBLE_MIN_ROWS = 0.8f
+
+/** The most rows the compat rule admits (`bubbleRows`). A card with more, drawn here only without Bubble's script, stops there. */
+internal const val BUBBLE_MAX_ROWS = 24f
+
+/** A large separator's `rows`, unless it says. */
+internal const val BUBBLE_SEPARATOR_ROWS = 0.8f
+
+/** How long a Bubble picture that failed to load waits before an update asks for it again. */
+internal const val PICTURE_RETRY_MS = 30_000L
+
+/** The card type in the names of a theme's variables: a pop-up's header is a button. */
+internal fun bubbleType(card: CardConfig): String = card.raw.text("card_type")?.takeIf { it == "separator" || it == "media-player" } ?: "button"
+
+internal object BubbleCardSpec : CardSpec(
+    type = "custom:bubble-card",
+    // `getGridOptions`: as many rows as the card's own `rows` say; a separator's 0.8, and with its own its height's.
+    gridDefaults = {
+        val rows = (raw.opt("rows") as? Number)?.toDouble()?.takeIf { it > 0 }
+        val asked = if (raw.opt("card_type") == "separator") if (rows == null) 0.8 else null else rows
+        HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
+    },
+    // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
+    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(ctx, bubbleType(card)).unreadable) island() else BubbleCardView(ctx, card, it) } },
+    optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },
+    // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
+    configError = {
+        when {
+            !truthy("card_type") -> "Card type is required"
+            raw.opt("card_type") in BUBBLE_ENTITY_TYPES && !truthy("entity") && raw.opt("button_type") != "name" -> "Entity is required"
+            else -> null
+        }
+    },
+)
+
+/** `buttonActions: false`: nothing happens on a tap. */
+private val NO_ACTIONS = JSONObject("""{"tap_action": {"action": "none"}}""")

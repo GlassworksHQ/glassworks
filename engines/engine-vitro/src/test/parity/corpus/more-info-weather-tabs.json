@@ -1,0 +1,227 @@
+{
+ "title": "More Info of a weather entity with daily and hourly forecasts: the Daily and Hourly tabs over the daily forecast",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "weather.cabin"
+ },
+ "more_info": "weather.cabin",
+ "expect": {
+  "weather.cabin": "partlycloudy"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "weather.cabin": {
+    "state": "partlycloudy",
+    "last_changed": -1500,
+    "attributes": {
+     "temperature_unit": "°C",
+     "pressure_unit": "hPa",
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
+     "temperature": 21.5,
+     "pressure": 1013.2,
+     "humidity": 52,
+     "wind_speed": 14.4,
+     "wind_bearing": 225,
+     "visibility": 10,
+     "attribution": "Weather forecast from a made-up service.",
+     "supported_features": 3,
+     "friendly_name": "Cabin"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "weather.cabin",
+    "pl": "met",
+    "en": "Cabin"
+   }
+  ],
+  "forecast": {
+   "weather.cabin": {
+    "daily": [
+     {
+      "condition": "sunny",
+      "datetime": "@D+0 12:00",
+      "temperature": 21.0,
+      "templow": 12.0,
+      "precipitation": 0.0,
+      "wind_speed": 10,
+      "humidity": 50
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+1 12:00",
+      "temperature": 19.5,
+      "templow": 11.0,
+      "precipitation": 0.5,
+      "wind_speed": 11,
+      "humidity": 51
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+2 12:00",
+      "temperature": 18.0,
+      "templow": 10.0,
+      "precipitation": 1.0,
+      "wind_speed": 12,
+      "humidity": 52
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+3 12:00",
+      "temperature": 16.5,
+      "templow": 9.0,
+      "precipitation": 1.5,
+      "wind_speed": 13,
+      "humidity": 53
+     },
+     {
+      "condition": "lightning-rainy",
+      "datetime": "@D+4 12:00",
+      "temperature": 15.0,
+      "templow": 8.0,
+      "precipitation": 2.0,
+      "wind_speed": 14,
+      "humidity": 54
+     },
+     {
+      "condition": "pouring",
+      "datetime": "@D+5 12:00",
+      "temperature": 13.5,
+      "templow": 7.0,
+      "precipitation": 2.5,
+      "wind_speed": 15,
+      "humidity": 55
+     },
+     {
+      "condition": "snowy",
+      "datetime": "@D+6 12:00",
+      "temperature": 12.0,
+      "templow": 6.0,
+      "precipitation": 3.0,
+      "wind_speed": 16,
+      "humidity": 56
+     }
+    ],
+    "hourly": [
+     {
+      "condition": "sunny",
+      "datetime": "@D+0 11:00",
+      "temperature": 20.5,
+      "precipitation": 0
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 12:00",
+      "temperature": 19.9,
+      "precipitation": 0
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 13:00",
+      "temperature": 19.3,
+      "precipitation": 0
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 14:00",
+      "temperature": 18.7,
+      "precipitation": 0
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+0 15:00",
+      "temperature": 18.1,
+      "precipitation": 0
+     },
+     {
+      "condition": "partlycloudy",
+      "datetime": "@D+0 16:00",
+      "temperature": 17.5,
+      "precipitation": 0
+     },
+     {
+      "condition": "rainy",
+      "datetime": "@D+0 17:00",
+      "temperature": 16.9,
+      "precipitation": 0
+     },
+     {
+      "condition": "cloudy",
+      "datetime": "@D+0 18:00",
+      "temperature": 16.3,
+      "precipitation": 0
+     },
+     {
+      "condition": "sunny",
+      "datetime": "@D+0 19:00",
+      "temperature": 15.7,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+0 20:00",
+      "temperature": 15.1,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+0 21:00",
+      "temperature": 14.5,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+0 22:00",
+      "temperature": 13.9,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+0 23:00",
+      "temperature": 13.3,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 00:00",
+      "temperature": 12.7,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 01:00",
+      "temperature": 12.1,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 02:00",
+      "temperature": 11.5,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 03:00",
+      "temperature": 10.9,
+      "precipitation": 0
+     },
+     {
+      "condition": "clear-night",
+      "datetime": "@D+1 04:00",
+      "temperature": 10.3,
+      "precipitation": 0
+     }
+    ]
+   }
+  }
+ }
+}

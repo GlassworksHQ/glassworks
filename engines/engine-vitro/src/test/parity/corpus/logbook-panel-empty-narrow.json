@@ -1,0 +1,27 @@
+{
+ "title": "HA's Logbook panel (ha-panel-logbook), narrow, no activity in the home (#1736)",
+ "frames": [
+  "mirror"
+ ],
+ "route": "native",
+ "panel": "/logbook?start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+ "fixture": {
+  "states": {
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Front Door"
+    }
+   },
+   "light.kitchen": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Kitchen"
+    }
+   }
+  },
+  "logbook": []
+ }
+}

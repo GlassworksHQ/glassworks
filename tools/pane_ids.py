@@ -9,11 +9,13 @@ MODULE_TOPS = ("libs", "core", "pane-api", "engines", "panes", "frames")
 SKIP = {"build", ".gradle", ".kotlin", "node_modules", ".git", "test", "androidTest"}
 
 
-def main_sources(root):
-    """Every module's src/main/java and src/main/kotlin under [root]."""
+def main_sources(root, frame=None):
+    """Every module's src/main/java and src/main/kotlin under [root]. When [frame] is given, only that frame's
+    directory under `frames/` is walked (alongside the shared modules), skipping other frames' private panes."""
     found = []
     for top in MODULE_TOPS:
-        for d, dirs, _ in os.walk(os.path.join(root, top)):
+        base = os.path.join(root, top, frame) if top == "frames" and frame else os.path.join(root, top)
+        for d, dirs, _ in os.walk(base):
             dirs[:] = [x for x in dirs if x not in SKIP]
             if d.endswith(os.path.join("src", "main", "java")) or d.endswith(os.path.join("src", "main", "kotlin")):
                 found.append(d)

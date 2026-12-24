@@ -2,7 +2,7 @@
 
 ## Where to ask
 
-- **Community chat:** [Discord](https://discord.gg/BTn9NstFM).
+- **Community chat:** [Discord](https://discord.gg/hHpf77fBMj).
 - **Questions, ideas and frame bring-up** (porting Glassworks to a new device): [Discussions](https://github.com/GlassworksHQ/glassworks/discussions). Answers there stay searchable for the next person.
 - **Bugs and hardware reports:** an issue, from the templates below.
 - **Security problems:** privately, as [SECURITY.md](SECURITY.md) says. Not in Discussions or an issue.
@@ -18,10 +18,13 @@ we build, what we don't, and the questions a new feature has to pass. New panes 
 
 ## Issues
 
-Pick a template: **Bug**, **Hardware report** (an Aqara S1 model, firmware or base we haven't tested),
-**Device report** (an Android tablet or phone you ran Glassworks on, whether it worked or not), or
-**Feature request**. Include the Glassworks version (and the Aqara firmware on an S1), and strip
-tokens, Wi-Fi passwords and Thread datasets from logs.
+Choose **Bug** for a problem or **Feature request** for an improvement. To share compatibility results,
+use **Device report** for Android tablets and phones or **Hardware report** for dedicated panels,
+smart mirrors, and accessories. Successful installs help too.
+
+Include your Glassworks version and the device's Android or firmware version when available.
+Remove tokens, passwords, Wi-Fi names, Thread datasets, serial numbers, MAC addresses, and other
+private details from logs, screenshots, and photos.
 
 A device report can make a device a tested device: its own page on glassworks.dev, known by Kiln,
 marked as tested by the community ([frames/README.md](frames/README.md#who-tested-it)).
@@ -38,14 +41,18 @@ build, the installer's typecheck, tests and build, the install scripts' tests an
 npm install && npm run stage -w kiln && npm test     # the web installer, from the repo root
 frames/aqara-s1-plus/tools/install/test/install-tests.sh                  # the install scripts
 python3 tools/check-doc-links.py                     # docs links
+python3 tools/check-status.py                        # status labels agree with frame.json and pane.json
 ```
 
 - Say in the PR what you tested on: a real panel (model, firmware, HA version) or tests only.
-- Add a line to `CHANGELOG.md` under **[Unreleased]** if people running a panel will notice it.
+- Every PR body has a `Changelog:` line. If people running a panel will notice the change, give the section
+  (Added, Changed or Fixed), the target (`root`, `generic-android`, or both), a **bold one-line summary** and a
+  sentence on what they see, e.g. `Changelog: Fixed (root): **Clock keeps its font.** The time no longer jumps.`
+  Otherwise write `Changelog: none`. Don't edit `CHANGELOG.md` yourself; the maintainers copy merged entries
+  under **[Unreleased]** once a day.
 - Changes to the boot patch, root helper or radio need testing on a real panel before merge.
 - **UI changes need screenshots** in the PR: before and after for a changed screen, after for a new
-  one. Without a panel, use the app's mockup tests or the installer's `?demo=` states
-  ([AGENTS.md](AGENTS.md#pull-requests)).
+  one. Without a panel, use the app's mockup tests or the installer's `?demo=` states.
 - **A frame that uses someone else's image, exploit, tool or research credits them** in its
   `frame.json` `credits`, and its Kiln recipe names the credits its steps use
   ([frames/README.md](frames/README.md#credits)).
@@ -74,4 +81,6 @@ where to find it and which badge or banner to use.
 | `upstream` | Caused by or waiting on HA, zigpy, Zigbee2MQTT or another project |
 | `hardware report` | Results from untested hardware: the Hardware report and Device report forms |
 
-Code is MIT ([LICENSE](LICENSE)).
+Code is MIT ([LICENSE](LICENSE)), except Glassworks Core (`core/`, `pane-api/`, `engines/` and `panes/`), which
+is MPL-2.0 ([details](pane-api/src/main/java/dev/glassworks/README.md#licence)). The libraries in `libs/` and the
+apps built on the core are MIT. A new file in the core gets the MPL-2.0 header its neighbors have.

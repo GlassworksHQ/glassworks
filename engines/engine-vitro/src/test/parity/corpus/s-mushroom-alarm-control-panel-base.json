@@ -1,0 +1,85 @@
+{
+ "title": "card:custom:mushroom-alarm-control-panel-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "entity",
+   "arm": "alarm-control-panel-alarm-control-panel-"
+  },
+  {
+   "field": "fill_container",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_type",
+   "arm": "unset"
+  },
+  {
+   "field": "layout",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "primary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "secondary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "states",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "alarm_control_panel.alarm_control_panel_disarmed": "disarmed"
+ },
+ "card": {
+  "type": "custom:mushroom-alarm-control-panel-card",
+  "entity": "alarm_control_panel.alarm_control_panel_disarmed"
+ },
+ "fixture": {
+  "states": {
+   "alarm_control_panel.alarm_control_panel_disarmed": {
+    "state": "disarmed",
+    "last_changed": "-2h",
+    "attributes": {
+     "code_format": "number",
+     "code_arm_required": false,
+     "supported_features": 63,
+     "friendly_name": "House Alarm"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.alarm_control_panel_disarmed",
+    "pl": "manual",
+    "di": "dev-house",
+    "en": "Alarm",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

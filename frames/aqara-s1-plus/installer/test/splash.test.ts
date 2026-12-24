@@ -38,7 +38,7 @@ describe('undo and our splash', () => {
 
   it('refuses a backup whose splash is ours', async () => {
     const p = checkRestorable(plan, backup(installed));
-    await expect(p).rejects.toThrow('this backup\'s splash is already ours, not the original: use the one from your first install');
+    await expect(p).rejects.toThrow('this backup\'s splash is already modified, so please choose the backup from your first install');
     await expect(p).rejects.toBeInstanceOf(BackupRefused);
   });
 

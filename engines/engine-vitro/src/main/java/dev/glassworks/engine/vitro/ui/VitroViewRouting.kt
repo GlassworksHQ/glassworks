@@ -1,0 +1,423 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.os.SystemClock
+import android.util.Log
+import android.view.View
+import android.view.View.GONE
+import android.view.View.OnAttachStateChangeListener
+import android.view.View.OnLayoutChangeListener
+import android.view.View.VISIBLE
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.FrameLayout.LayoutParams
+import android.widget.ScrollView
+import dev.glassworks.engine.CardInBrowser
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
+import dev.glassworks.engine.vitro.compat.CompatChecker
+import dev.glassworks.engine.vitro.FrontendLinks
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.logCardType
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.CardTier
+import dev.glassworks.engine.vitro.model.NATIVE_VIEW_TYPES
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
+import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal fun VitroView.redrawForFonts() {
+    // Only the view on screen redraws (and so asks for fonts), and only for its own dashboard's fonts: a redraw
+    // sets the loader up for this view, which would take it away from the view that asked. Another view catches
+    // up when it's attached again.
+    val mine = fontsFor ?: return
+    if (!isAttachedToWindow || !WebFonts.isConfiguredFor(mine.first, mine.second)) {
+        fontsStale = true
+        return
+    }
+    rebuildForFonts()
+}
+
+/** Builds the current view again, which also sets the font loader up for this view's dashboard. */
+internal fun VitroView.rebuildForFonts() {
+    fontsStale = false
+    header.clear()
+    val cfg = dashboard ?: return
+    if (cfg.views.getOrNull(currentViewIndex) == null) return
+    // HA's page re-renders in place: the view stays where it was scrolled.
+    val scrolledTo = currentScroll()?.scrollY ?: 0
+    dropBuiltViews(keepIslands = true)
+    renderView(currentViewIndex, forceRebuild = true)
+    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+}
+
+/**
+ * The theme changed: the native cards are built again in it, and each island keeps its page, restyled to the
+ * new theme over its bridge ([WebIslandCardView.handOff]).
+ */
+internal fun VitroView.rebuildForTheme() {
+    // HA's page re-renders in place: the view stays where it was scrolled.
+    val scrolledTo = currentScroll()?.scrollY ?: 0
+    dropBuiltViews(keepIslands = true)
+    dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+}
+
+/**
+ * Scrolls [scroll] to [y] as it's laid out: before that it has no content to scroll, and the content grows later
+ * (a masonry view's later chunks, an island reporting its height), so each layout scrolls on (clamped to the
+ * content there is) until [y] is reached. It stops then, when anything else moved the scroll since (the user), when
+ * the scroll view leaves the window (its tree replaced), or [RESTORE_SCROLL_MS] after the last layout: a view still
+ * being built lays out at each chunk, so it waits for the whole build.
+ */
+internal fun VitroView.scrollOnLayout(scroll: ScrollView, y: Int) {
+    lateinit var stop: () -> Unit
+    val timeout = Runnable { stop() }
+    val listener = object : OnLayoutChangeListener {
+        var placed = -1
+
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+            if (placed >= 0 && v.scrollY != placed) return stop()
+            v.scrollTo(0, y)
+            placed = v.scrollY
+            if (placed >= y) return stop()
+            v.removeCallbacks(timeout)
+            v.postDelayed(timeout, RESTORE_SCROLL_MS)
+        }
+    }
+    val detach = object : OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) = stop()
+    }
+    stop = {
+        scroll.removeOnLayoutChangeListener(listener)
+        scroll.removeOnAttachStateChangeListener(detach)
+        scroll.removeCallbacks(timeout)
+    }
+    scroll.addOnLayoutChangeListener(listener)
+    scroll.addOnAttachStateChangeListener(detach)
+    scroll.postDelayed(timeout, RESTORE_SCROLL_MS)
+}
+
+/**
+ * What the dashboard's look is made of in [catalog]: for each theme its header, views and cards ask for, the theme Home
+ * Assistant picks for it in [dark] mode and that theme's definition. Equal inputs draw the same dashboard. Null
+ * without a dashboard.
+ */
+internal fun VitroView.themeInputs(catalog: ThemeCatalog, dark: Boolean, userTheme: String?): List<Any?>? {
+    val cfg = dashboard ?: return null
+    // The toolbar and subview Back row follow the page even if every view specifies a theme.
+    val asked = linkedSetOf(userTheme)
+    fun cardThemes(json: Any?) {
+        when (json) {
+            is org.json.JSONObject -> json.keys().forEach { k ->
+                val v = json.opt(k)
+                if (k == "theme" && v is String) asked += v else cardThemes(v)
+            }
+            is org.json.JSONArray -> for (i in 0 until json.length()) cardThemes(json.opt(i))
+        }
+    }
+    for (v in cfg.views) {
+        asked += v.theme ?: userTheme
+        v.cards.forEach { cardThemes(it.raw) }
+        v.badges.forEach { cardThemes(it.raw) }
+        v.allSections.forEach { section -> section.cards.forEach { cardThemes(it.raw) } }
+        v.header.card?.let { cardThemes(it.raw) }
+        v.footer.card?.let { cardThemes(it.raw) }
+    }
+    // The HA release too: its base theme changes with it (a cover's active color in 2026.12).
+    return listOf<Any?>(dark, catalog.haVersion, catalog.profile?.primaryColor, catalog.profile?.accentColor) + asked.map { name ->
+        val picked = ThemeResolver.pickedName(catalog, dark, name)
+        picked to catalog.themes[picked]
+    }
+}
+
+/** [card]'s state now, or null: [stateForBuild] without noting a missing one (no build is waiting on it). */
+internal fun VitroView.peekState(card: CardConfig): EntityState? = card.entity?.let { store[it] }
+
+/**
+ * The build's look at [card]'s state; one that hasn't arrived yet is noted, so the view is built again when it
+ * lands. An entity HA has said it doesn't have ([EntityStore.isMissing]) isn't a guess: HA's frontend draws the
+ * view without it too, and when HA adds it later each card takes it in place, as a hass update does, keeping what
+ * it drew before (a logbook's rows, a button row's layout). Built again whole, every card on the view was drawn
+ * fresh instead: on the device run's transition screens, one entity coming back redrew every other card's change
+ * from scratch (the `t-*` cards of exp/vitro's run 46804049500).
+ */
+internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
+    val id = card.entity ?: return null
+    return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
+}
+
+internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true) {
+    // Nothing to build: no island a rebuild gave up waits for it.
+    val cfg = dashboard ?: return closePooledIslands()
+    val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
+    // A view still adding its cards stops unless it's the one shown again as it is: no card is added to a view
+    // that's left. Another view's half-built tree goes; a rebuild of the same view takes its islands back below.
+    scheduler.building?.let { b ->
+        if (b.index != index || forceRebuild || index in viewCache.staleViews) scheduler.cancelBuild(dropPartial = b.index != index)
+    }
+    // Whether the view goes to HA's frontend, and which of its cards go to islands, is decided once the resources
+    // are known: the decision made then is the one that stands. The connecting screen stays meanwhile.
+    if (scheduler.holdForResources(index, cfg)) {
+        // The view the page waits on is the current one: a rebuild meanwhile (the user's light or dark choice, a
+        // theme, the header) renders it, not the index before, which would take the wait over (Greptile on #952).
+        // Whether it goes to HA's frontend is still decided once the resources are known.
+        currentViewIndex = index
+        for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
+        for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
+        updateIslandsShown()
+        updateCardsHidden()
+        return
+    }
+    scheduler.routeLog.onResourcesReady(this, cfg)
+    // Before anything is selected or built: the page leaves for HA's frontend, and this view stays as it was. No
+    // build follows, so no island a rebuild gave up waits for one.
+    onWebView?.let { show ->
+        fallbackDecision(viewCfg)?.let { decision ->
+            scheduler.cancelBuild(dropPartial = true)
+            closePooledIslands()
+            webViewIndex = index
+            show(viewCfg, decision)
+            return
+        }
+    }
+    if (onViewLink?.invoke(viewCfg) == true) {
+        scheduler.cancelBuild(dropPartial = true)
+        closePooledIslands()
+        webViewIndex = index
+        return
+    }
+    webViewIndex = null
+    val t0 = SystemClock.elapsedRealtime()
+    val prev = currentViewIndex
+    if (pushHistory && !forceRebuild && prev != index && cfg.views.getOrNull(prev) != null) {
+        viewBackStack.addLast(prev)
+        while (viewBackStack.size > MAX_BACK_STACK) viewBackStack.removeFirst()
+    }
+    currentViewIndex = index
+    hideStatus()
+
+    val theme = ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background, viewCfg.backgroundObject)
+    VitroFonts.family = VitroFonts.familyFor(theme)
+    val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
+    if (!scrollImageBg) applyBackdrop(theme)
+    val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
+    // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
+    if (cached == null) session?.let {
+        WebFonts.configure(it.haBase, resourcesList, context.cacheDir)
+        fontsFor = it.haBase to resourcesList
+    }
+    refreshHeader()
+    onThemeResolved?.invoke(theme)
+    onViewSelected?.invoke(viewCfg)
+
+    // A pending subview's temporary toolbar is the only toolbar directly in the host. Once
+    // built, its own frame contains the Back row. A navigation away drops the temporary one too.
+    if (contentHost.getChildAt(0) is SubviewToolbar) contentHost.removeViewAt(0)
+    // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
+    // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
+    if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
+        if (scrollImageBg) applyBackdrop(theme)
+        // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
+        for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
+        for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
+        if (viewCfg.subview) cardContext(theme, index, viewCfg.type)?.let { ctx ->
+            contentHost.addView(subviewBackRow(viewCfg, ctx), 0, LayoutParams(MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        }
+        updateIslandsShown()
+        updateCardsHidden()
+        return
+    }
+    var steps: List<CardStep> = emptyList()
+    var stepLayers: CardLayerBudget? = null
+    val clockAtStart = scheduler.sliceClock()
+    val viewRoot = if (cached != null) {
+        // Shown again, it's the view shown last: [trimViewCache] evicts the one shown longest ago, not the one built first.
+        viewCache.shownAgain(index, cached)
+        cached
+    } else {
+        // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
+        // child later (auto-entities' refresh) while another view is shown still gets this view's font.
+        val popUps = FrontendLinks.popUpHashes(viewCfg, IslandScripts.of(resourcesList))
+        val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
+        val cardCtx = if (popUps.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = popUps))
+        val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
+        scheduler.pendingPinned = pinned
+        val deferred = ArrayList<CardStep>()
+        scheduler.pendingSteps = deferred
+        guessedStates.clear()
+        // The view's old tree, if it has one, goes first: its islands wait for this build to take them back.
+        dropView(index, keepIslands = true)
+        viewCache.staleViews -= index
+        scheduler.buildingIndex = index
+        val layers = CardLayerBudget(layerPool.budgetBytes())
+        layerPool.buildingLayers = layers
+        clarity?.buildStarted(index)
+        val split = buildSplit
+        val passFrom = split?.now() ?: 0L
+        android.os.Trace.beginSection("Vitro first pass")
+        val built = try {
+            buildViewTree(viewCfg, cardCtx)
+        } finally {
+            android.os.Trace.endSection()
+            if (split != null) split.firstPassNs += split.now() - passFrom
+            scheduler.pendingPinned = null
+            scheduler.pendingSteps = null
+            scheduler.buildingIndex = -1
+            layerPool.buildingLayers = null
+        }
+        layers.roots += built
+        steps = deferred
+        stepLayers = layers
+        viewCache[index] = built
+        viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
+        contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (pinned.isNotEmpty()) {
+            val frame = FrameLayout(context).apply {
+                clipChildren = false
+                clipToPadding = false
+            }
+            pinned.forEach { (v, lp) -> frame.addView(v, lp) }
+            layers.roots += frame
+            viewCache.overlayFrames[index] = frame
+            overlayLayer.addView(frame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        trimViewCache(keep = index)
+        keptViews.built(index)
+        built
+    }
+
+    keptViews.shown(index)
+    // Keep-alive cache: toggle visibility instead of destroying built native views. Pinned cards follow their view.
+    for (i in 0 until contentHost.childCount) {
+        val child = contentHost.getChildAt(i)
+        child.visibility = if (child === viewRoot) VISIBLE else GONE
+    }
+    if (scrollImageBg) applyBackdrop(theme, viewRoot)
+    val activeOverlay = viewCache.overlayFrames[index]
+    for (i in 0 until overlayLayer.childCount) {
+        val child = overlayLayer.getChildAt(i)
+        child.visibility = if (child === activeOverlay) VISIBLE else GONE
+    }
+    // Shown again while it's still adding its cards: its build goes on, and finishes the view ([finishBuild]).
+    if (cached != null && scheduler.building?.index == index) {
+        updateIslandsShown()
+        updateCardsHidden()
+        return
+    }
+    if (steps.isEmpty()) {
+        finishBuild(index, viewCfg, t0, cached = cached != null)
+        return
+    }
+    // The first screen is on screen; the cards below it follow ([SlicedBuild]), while 16 ms of the build are left
+    // now, the rest once that screen is drawn.
+    updateIslandsShown()
+    updateCardsHidden()
+    scheduler.startSliced(index, viewCfg, t0, steps, stepLayers ?: CardLayerBudget(layerPool.budgetBytes()), firstSliceFrom = clockAtStart)
+}
+
+/**
+ * The view [index] is built (or shown from the cache, [cached]): the islands no card took back close, only its
+ * islands run, and its metrics are reported, which is when the page counts it ready. A first build also listens
+ * for the states it guessed at ([BuildScheduler.rebuildWhenStatesLand]). [slices]: how many slices a masonry build took
+ * ([SlicedBuild]), and the longest of them.
+ */
+internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, cached: Boolean, slices: Int = 1, longestSliceMs: Long = -1) {
+    if (!cached) {
+        scheduler.rebuildWhenStatesLand(index, guessedStates.toSet())
+        keptViews.finished(index)
+    }
+    // Islands the build didn't take back (their card is gone or changed) close; only this view's islands run.
+    closePooledIslands()
+    updateIslandsShown()
+    updateCardsHidden()
+    popUps.shown(viewCfg, rebuilt = !cached)
+
+    val elapsed = SystemClock.elapsedRealtime() - t0
+    // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and
+    // scripts are the ones it was built with, so a tab shown again from the cache reports what its build worked out.
+    val scripts = viewCache.builtScripts[index] ?: IslandScripts.of(resourcesList)
+    val report = viewCache.builtReports[index]?.takeIf { it.view === viewCfg && it.scripts === scripts }
+        ?: BuiltViewReport(viewCfg, scripts, bubbleWebCards(viewCfg)).also { if (viewCache[index] != null) viewCache.builtReports[index] = it }
+    val metrics = VitroMetrics(
+        viewTitle = viewCfg.title,
+        viewType = viewCfg.type,
+        buildTimeMs = elapsed,
+        nativeCoreCards = report.tiers[CardTier.NATIVE_CORE] ?: 0,
+        nativeHacsCards = report.tiers[CardTier.NATIVE_HACS] ?: 0,
+        webIslandCards = report.tiers[CardTier.WEB_ISLAND] ?: 0,
+        subscribedEntities = CardRouter.referencedEntities(viewCfg).size,
+        cacheHit = cached,
+        islands = report.islands,
+        viewIndex = index,
+        islandCards = report.islandCards,
+    )
+    lastMetrics = metrics
+    val sliced = if (slices > 1) ", slices=$slices, longest slice=$longestSliceMs ms" else ""
+    Log.i(
+        TAG,
+        "View '${index + 1}' (${metrics.viewType.takeIf { it in NATIVE_VIEW_TYPES } ?: "unknown"}) built in ${metrics.buildTimeMs} ms " +
+            "(cache=${metrics.cacheHit}, core=${metrics.nativeCoreCards}, hacs=${metrics.nativeHacsCards}, " +
+            "islands=${metrics.webIslandCards}, entities=${metrics.subscribedEntities}$sliced)",
+    )
+    if (!cached) report.logIslands()
+    onMetrics?.invoke(metrics)
+}
+
+/**
+ * What [finishBuild] reports about [view] built with [scripts]: its cards by tier, and those that run in an island
+ * page, with why. Both are the config's and the scripts' alone, so one is kept for each cached view
+ * ([VitroView.builtReports]). [themed]: the Bubble cards the theme it was built in makes web cards ([ThemedBubbles]).
+ */
+internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts, themed: List<ThemedBubbles.Web> = emptyList()) {
+    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts, themed.map { it.card })
+    private val pages = CompatChecker.islands(view, scripts, iframes = true)
+
+    /** The cards that fall back to an island (not the `iframe` cards Vitro draws), with why. */
+    private val fallbacks = pages.filter { it.verdict.type != "iframe" || !it.verdict.isNative }
+    val islands: List<String> = fallbacks.map { "${it.path}: ${it.verdict.reasons.joinToString("; ")}" }
+
+    /** The checker's full paths and reasons can include titles, entity ids and option values. */
+    fun logIslands() {
+        fallbacks.forEachIndexed { i, entry ->
+            Log.i(TAG, "Island ${i + 1}: ${logCardType(entry.verdict.type)}")
+        }
+    }
+
+    /** Every card that runs in an island page, `iframe` cards too (Settings → Labs). */
+    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) } + themed.map { it.inBrowser }
+}
+
+/**
+ * Keeps at most [ViewCache.MAX_CACHED_VIEWS] built views alive, evicting the one shown longest ago that is not [keep]:
+ * [viewCache] is in the order the views were last shown ([renderView] moves a view shown from it to the end).
+ */
+internal fun VitroView.trimViewCache(keep: Int) {
+    while (true) {
+        val oldest = viewCache.nextToEvict(keep, keptViews.home()) ?: return
+        keptViews.drop(oldest)
+    }
+}
+
+internal fun VitroView.clearOverlay() {
+    viewCache.overlayFrames.clear()
+    overlayLayer.removeAllViews()
+}
+
+internal fun VitroView.applyBackdrop(theme: ResolvedTheme, viewRoot: View? = null) =
+    backdropController.apply(theme, viewRoot)

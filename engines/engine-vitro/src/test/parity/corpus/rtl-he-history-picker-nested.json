@@ -1,0 +1,45 @@
+{
+ "title": "History Add target in Hebrew with numbered Latin and Hebrew areas under a floor (#3027)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {},
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "2. Hall",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "מטבח",
+    "floor_id": "ground"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "aliases": [],
+    "icon": null,
+    "created_at": 0,
+    "modified_at": 0
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ },
+ "dark": true,
+ "text_rows": true
+}

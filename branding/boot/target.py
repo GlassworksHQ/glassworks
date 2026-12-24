@@ -13,9 +13,14 @@ A target comes from a frame's design data (`frames/<id>/design/frame.json`):
     androidApi   Android's API level. Frames are trimmed (trim.txt) only from 25 (Android 7.1), the
                  first version whose player reads it. Without it, frames are full screen, which
                  every version plays.
-    splash       The bootloader splash format, or absent for none. Only "allwinner-boot-resource"
-                 exists: the landscape picture rotated 90 degrees clockwise, as a 24-bit BMP of
-                 exactly the stock file's size (the S1's BOOTLOGO.BMP).
+    splash       The bootloader splash format, or absent for none:
+                   "allwinner-boot-resource": the landscape picture rotated 90 degrees clockwise, as a
+                   24-bit BMP of exactly the stock file's size (the S1's BOOTLOGO.BMP).
+                   "rockchip-rsce": the landscape picture rotated 90 degrees clockwise, as an 8-bit
+                   RLE8 BMP of the whole panel, for Rockchip U-Boot's logo.bmp and logo_kernel.bmp
+                   in the boot image's resource container (Kiln's replaceBootRsceLogos).
+                   "rockchip-rsce-rgb8": upright 8-bit BI_RGB with padded rows.
+    scaleFloor   Minimum screen pixels per CSS pixel, shared with the connecting screen.
     zipBudget    The largest bootanimation.zip the frame takes, in bytes, e.g. when it rides in the
                  boot image. Absent = no limit.
     rotate       90 or 270: the boot animation plays in the panel's own framebuffer, not in the
@@ -25,16 +30,26 @@ A target comes from a frame's design data (`frames/<id>/design/frame.json`):
                  1920x1080 panel stands portrait because Kiln's first boot locks its Android there
                  (user_rotation=3, auto-rotate off), which turns the UI but not the boot animation
                  (seen on the unit, 2026-11-16).
+    compactBudget
+                 Also build bootanimation-compact.zip (compact.py), no larger than this many bytes:
+                 the stock bootanimation.zip's size, for an install that writes over it in place
+                 (the Mirror's stock-in-place, 22,901 bytes on stock 1.24.0). Absent = not built.
+    fps          The boot animation's frame rate: 30 divided by a whole number (15, 10, ...). Every other
+                 rendered frame (at 15) is kept, so the motion and its timing stay the same and the zip
+                 shrinks. For a frame whose zip rides in a boot image with little room (the NSPanel Pro
+                 120). Absent = 30.
 """
 import json
+import math
 import os
 from dataclasses import dataclass
 from typing import Optional
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+RENDER_FPS = 30                     # formats.FPS: frames are rendered at this rate, and `fps` keeps a share of them
 TRIM_API = 25                       # Android 7.1: BootAnimation.cpp reads trim.txt from here on
-SPLASHES = ("allwinner-boot-resource",)
+SPLASHES = ("allwinner-boot-resource", "rockchip-rsce", "rockchip-rsce-rgb8")
 
 # The design's reference page lays the screen out at 960x480 CSS px.
 REF_VIEWPORT = (960, 480)
@@ -53,6 +68,9 @@ class Target:
     splash: Optional[str] = None
     zip_budget: Optional[int] = None
     rotate: Optional[int] = None
+    compact_budget: Optional[int] = None
+    scale_floor: Optional[float] = None
+    fps: Optional[int] = None
 
     def __post_init__(self):
         if not self.name.strip():
@@ -69,6 +87,14 @@ class Target:
             raise ValueError(f"androidApi must be an API level of 21 or more, not {self.android_api!r}")
         if self.zip_budget is not None and (type(self.zip_budget) is not int or self.zip_budget <= 0):
             raise ValueError(f"zipBudget must be a positive number of bytes, not {self.zip_budget!r}")
+        if self.compact_budget is not None and (type(self.compact_budget) is not int or self.compact_budget <= 0):
+            raise ValueError(f"compactBudget must be a positive number of bytes, not {self.compact_budget!r}")
+        if self.scale_floor is not None and (type(self.scale_floor) not in (int, float)
+                                             or not math.isfinite(self.scale_floor) or self.scale_floor <= 0):
+            raise ValueError(f"scaleFloor must be a positive number, not {self.scale_floor!r}")
+        if self.fps is not None and (type(self.fps) is not int or not 0 < self.fps <= RENDER_FPS
+                                     or RENDER_FPS % self.fps):
+            raise ValueError(f"fps must divide {RENDER_FPS} evenly, not {self.fps!r}")
         if self.rotate is not None and self.rotate not in (90, 270):
             raise ValueError(f"rotate must be 90 or 270 (degrees counter-clockwise), not {self.rotate!r}")
         if self.rotate is not None and self.splash is not None:
@@ -97,11 +123,12 @@ def from_frame(frame_id, repo=REPO):
     if not disp:
         raise ValueError(f"{os.path.relpath(path, repo)} has no \"display\": {{ \"width\", \"height\" }} in pixels")
     boot = d.get("boot") or {}
-    unknown = set(boot) - {"androidApi", "splash", "zipBudget", "rotate"}
+    unknown = set(boot) - {"androidApi", "splash", "zipBudget", "rotate", "compactBudget", "scaleFloor", "fps"}
     if unknown:
         raise ValueError(f"{os.path.relpath(path, repo)}: unknown boot field(s) {', '.join(sorted(unknown))}")
     return Target(d["name"], disp.get("width"), disp.get("height"),
-                  boot.get("androidApi"), boot.get("splash"), boot.get("zipBudget"), boot.get("rotate"))
+                  boot.get("androidApi"), boot.get("splash"), boot.get("zipBudget"), boot.get("rotate"),
+                  boot.get("compactBudget"), boot.get("scaleFloor"), boot.get("fps"))
 
 
 @dataclass(frozen=True)
@@ -109,15 +136,16 @@ class Layout:
     """Where the reference page's elements land on this screen.
 
     The page is a fixed design in CSS px: the stack and wordmark centred, the device line near the
-    bottom. One CSS px is `scale` screen px, chosen so the reference's 960x480 viewport fits the
+    bottom. Unless the frame sets a higher floor, `scale` is chosen so the reference's 960x480 viewport fits the
     screen: the S1 (1440x720) gets 1.5, as before; a portrait 1080x1920 gets 1.125, which keeps
     the stack the same share of the screen's width and gives it more room above and below."""
     screen: tuple
     scale: float
 
     @classmethod
-    def for_screen(cls, w, h):
-        return cls((w, h), min(w / REF_VIEWPORT[0], h / REF_VIEWPORT[1]))
+    def for_screen(cls, w, h, scale_floor=None):
+        fit = min(w / REF_VIEWPORT[0], h / REF_VIEWPORT[1])
+        return cls((w, h), max(fit, scale_floor) if scale_floor is not None else fit)
 
     @property
     def viewport(self):

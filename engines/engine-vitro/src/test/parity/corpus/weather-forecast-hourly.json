@@ -1,0 +1,62 @@
+{
+ "title": "Weather forecast: hourly forecast with day and night entries",
+ "card": {
+  "type": "weather-forecast",
+  "entity": "weather.forecast_home",
+  "forecast_type": "hourly",
+  "forecast_slots": 6
+ },
+ "fixture": {
+  "states": {
+   "weather.forecast_home": {
+    "state": "cloudy",
+    "last_changed": "-159m",
+    "attributes": {
+     "temperature": 16.7,
+     "dew_point": 9.9,
+     "temperature_unit": "°C",
+     "humidity": 64,
+     "cloud_coverage": 99.2,
+     "uv_index": 0.6,
+     "pressure": 1019.3,
+     "pressure_unit": "hPa",
+     "wind_bearing": 154.2,
+     "wind_speed": 16.9,
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
+     "friendly_name": "Home",
+     "supported_features": 7,
+     "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute."
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "weather.forecast_home",
+    "pl": "met",
+    "di": "dev-forecast-home",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-forecast-home",
+    "name": "Home"
+   }
+  ],
+  "forecast": {
+   "weather.forecast_home": {
+    "hourly": [
+     { "condition": "partlycloudy", "datetime": "@D+0 11:00", "temperature": 16.8, "precipitation": 0.0, "is_daytime": true },
+     { "condition": "sunny", "datetime": "@D+0 12:00", "temperature": 17.4, "precipitation": 0.0, "is_daytime": true },
+     { "condition": "rainy", "datetime": "@D+0 13:00", "temperature": 15.9, "precipitation": 1.2, "is_daytime": true },
+     { "condition": "cloudy", "datetime": "@D+0 14:00", "temperature": 14.3, "precipitation": 0.4, "is_daytime": true },
+     { "condition": "partlycloudy", "datetime": "@D+0 22:00", "temperature": 10.6, "precipitation": 0.0, "is_daytime": false },
+     { "condition": "clear-night", "datetime": "@D+0 23:00", "temperature": 9.4, "precipitation": 0.0, "is_daytime": false },
+     { "condition": "clear-night", "datetime": "@D+1 00:00", "temperature": 8.9, "precipitation": 0.0, "is_daytime": false }
+    ]
+   }
+  }
+ }
+}

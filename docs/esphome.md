@@ -31,6 +31,27 @@ Glassworks uses standard ESPHome Noise encryption (`Noise_NNpsk0_25519_ChaChaPol
 
 See [onboarding.md](onboarding.md#2-adoption--encryption-esphome-dynamic-keys-) for wire-level provisioning details.
 
+### What works without encryption
+
+Until Home Assistant gives the panel its key, anyone on your network can talk to the panel's ESPHome API, not only Home Assistant. That covers a panel you haven't added yet, and one that a Home Assistant older than 2026.11 added without a key. The panel keeps the everyday controls working in that case. Anything that changes which page the panel shows or who it's signed in as waits for an encrypted connection, and so do notifications, the pane switches, the camera's pictures, stream and privacy switch, and every control that changes the radio.
+
+| Works without encryption | Needs an encrypted connection with the panel's key |
+|---|---|
+| Sensors and diagnostics, the screen light, screen mode, idle timeout, brightness, zoom, **Hide HA header**, the **Dashboard** select (Home Assistant's own dashboards only) | **Dashboard URL** (`dashboard_url`) |
+| **Speaker**: playback, volume, TTS and announcements | **Sign out** (`sign_out`) |
+| **Reload dashboard**, **Restart app** | **Start Wi-Fi setup (Bluetooth)** (`improv_ble`) and **Open device settings** (`open_settings`) |
+| **Allow setup over the network**: pairing still needs the code shown on the panel's screen | The `notify` action ([Notifications](notifications.md)) |
+| App and frame updates, voice, **Do not disturb**, **Camera use** and the camera's motion sensitivity | Pane switches, the time zone, the Bluetooth proxy, and the camera's snapshots, **ONVIF stream** and **Camera privacy** |
+| | Every radio control: **Radio mode**, **Radio allowed clients**, **Zigbee stack**, **Join Zigbee network** and **Leave Zigbee network**, **Radio firmware image** and **Flash radio firmware**, **Join Home Assistant's Thread network**, **Leave Thread network** and **Thread dataset** |
+
+Snapshots reach Home Assistant only over the encrypted connection, and turning on the **ONVIF stream** needs it too. Once the stream is on, though, it's read with its own sign-in (see [Camera entities](#camera-entities)), not with the ESPHome key.
+
+Without a key, the controls in the right column do nothing when Home Assistant uses them, and the entity snaps back to its old state. A `notify` call fails, and the reason shows in the script's trace. You can still change every control on the panel itself or on the [Manage page](manage.md).
+
+The key protects the panel from the moment Home Assistant sets it. Until then, any device on your network could set a key of its own first, so add a new panel to Home Assistant from a network you trust.
+
+The dashboard's address matters because the panel gives the microphone and the camera, with no prompt, only to pages on your Home Assistant and on the secure hosts set in the panel's settings. Any other page gets neither, so a link that leads off your dashboard can't listen in.
+
 ## Device identity
 
 | Field | Value |
@@ -47,6 +68,7 @@ See [onboarding.md](onboarding.md#2-adoption--encryption-esphome-dynamic-keys-) 
 
 Home Assistant keys each device and all of its entities by the panel's MAC address. Keeping that MAC stable ensures updates and reflashes reconnect to the same device instead of creating duplicates:
 
+<!-- check-status: some frames -->
 | Frame | After reinstall or reflash | How identity is preserved |
 |---|---|---|
 | **Aqara S1 Plus** | Same device | Updates install in place and keep saved preferences. Even after a full data wipe, Android 10 allows reading `wlan0`, producing the exact same MAC. |
@@ -74,7 +96,7 @@ The Music Assistant Sendspin player and Bluetooth Improv use the same friendly n
 
 ### Categories and defaults
 
-Following [Glassworks Principles](principles.md#entities), entities you use every day start enabled, while one-time setup and deep diagnostic entities start disabled so your Home Assistant device page stays readable. On a fresh Aqara S1 Plus, 16 entities are enabled out of the box (23 with a two-channel wall base).
+Following [Glassworks Principles](principles.md#entities), entities you use every day start enabled, while one-time setup and deep diagnostic entities start disabled so your Home Assistant device page stays readable. On a fresh Aqara S1 Plus, 17 entities are enabled out of the box (24 with a two-channel wall base).
 
 To enable any disabled entity in Home Assistant: open **Settings → Devices & services → ESPHome → \<Your panel\>**, click **+N entities not shown**, select the entity, and toggle **Enabled** on.
 
@@ -97,11 +119,12 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Silent updates | `silent_updates` | Core | Diagnostic | Yes | Shows whether updates install hands-free |
 | Auto brightness | `auto_brightness` | Core | Config | No | Usually configured once |
 | Presence range | `presence_range` | Core | Config | No | Frames with adjustable range only (S1 Plus) |
+| Screen rotation | `screen_rotation` | Core | Config | No | Usually configured once |
 | Zoom | `zoom` | Core | Config | No | Usually configured once |
-| Dashboard | `dashboard` | Core | Config | No | Enable to pick a Lovelace dashboard from HA |
+| Dashboard | `dashboard` | Core | Config | Yes | Pick a Lovelace dashboard from Home Assistant |
 | Dashboard URL | `dashboard_url` | Core | Config | No | Custom dashboard URL override |
 | Hide HA header | `hide_ha_header` | Core | Config | No | Usually configured once |
-| Open device settings | `open_settings` | Core | Config | No | Opens the hidden settings overlay on screen |
+| Open device settings | `open_settings` | Core | Config | No | Opens the device's Android settings on screen |
 | Start Wi-Fi setup (Bluetooth) | `improv_ble` | Core | Config | No | Needed only when changing Wi-Fi via BLE |
 | Sign out | `sign_out` | Core | Config | No | Revokes dashboard sign-in |
 | App version, Update status, Home Assistant URL, Signed in | `app_version`, `update_status`, `home_assistant_url`, `signed_in` | Core | Diagnostic | No | Troubleshooting |
@@ -111,8 +134,12 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Mute microphone | `mute_microphone` | Assist | Config | Yes | Everyday privacy toggle |
 | Voice status | `voice_status` | Assist | Diagnostic | Yes | Wake word readiness & error reporting |
 | Voice, Wake sound, Voice overlay, Mic gain, Wake word threshold | `voice`, `wake_sound`, `voice_overlay`, `mic_gain`, `wake_word_threshold` | Assist | Config | No | One-time voice tuning |
-| Music Assistant player (Sendspin) | `sendspin` | Sendspin | Config | No | Pane on/off |
-| Music Assistant player status | `sendspin_status` | Sendspin | Diagnostic | No | Pairing and playback status |
+| Custom wake word URL | `custom_wake_word_url` | Assist | Config | No | Add or remove your own microWakeWord model by its manifest address |
+| Timer sound, Wake sound URL, Timer sound URL | `timer_sound`, `wake_sound_url`, `timer_sound_url` | Assist | Config | No | One-time sound choices |
+| Music (pane switch) | `music` | Music | Config | No | Pane on/off |
+| Sendspin, AirPlay | `sendspin`, `airplay` | Music | Config | No | Each source on/off (Sendspin on, AirPlay off by default) |
+| Show what's playing | `music_card` | Music | Config | No | The audio halo over the dashboard on/off (off by default) |
+| Sendspin status, AirPlay status | `sendspin_status`, `airplay_status` | Music | Diagnostic | No | Pairing and playback status |
 | Do not disturb | `do_not_disturb` | Notifications | Config | Yes | Bedtime / quiet-hours automations |
 | Notifications (pane switch) | `notifications` | Notifications | Config | No | Pane on/off (on by default) |
 | `notify` action (`esphome.<panel>_notify`) | `notify` | Notifications | Action | Listed | Always listed when connected ([Notifications](notifications.md)) |
@@ -125,6 +152,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Keep time zone, Time zone, Time zone status | `keep_time_zone`, `time_zone`, `time_zone_status` | Time zone | Config / Diagnostic | No | S1 Plus persistent time zone |
 | Base relay N, Base button N, Base power, Base energy | `base_relay_N`, `base_button_N`, `base_power`, `base_energy` | Wall base | None | Yes | S1 Plus relay base controls (present when mounted) |
 | Base protection | `base_protection` | Wall base | Diagnostic | Yes | Overheat and overload alerts |
+| Base relay N name, Relay N name | `base_relay_N_name`, `relay_N_name` | Wall base, Relay | Config | No | What the panel calls each relay on its own screens (every panel with relays) |
 | Wall base, Block Aqara cloud, Aqara cloud daemon, Base, Base firmware | `wall_base`, `block_aqara_cloud`, `aqara_cloud`, `base`, `base_firmware` | Wall base | Config / Diagnostic | No | Base and Aqara cloud controls (S1 Plus) |
 
 Home Assistant also creates its own built-in Assist entities automatically (**Assist satellite**, **Assist pipeline**, **Wake word**, and **Finished speaking detection**) using Home Assistant's defaults.
@@ -155,45 +183,53 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor (VI5300 ToF on S1 Plus). Camera-based presence uses `camera_presence` instead. |
 | `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux (MK6212 on S1 Plus). |
 | `binary_sensor` **Docked** (`plug`) | `docked` | Reports whether a docking tablet is sitting on its charging dock ([Docked](#docked)). |
-| `select` **Screen mode** | `screen_mode` | `presence` (wakes on approach and sleeps after idle timeout) or `always` (stays awake and ignores approach wake so Home Assistant can turn the screen off and keep it off). Presence sensor continues reporting in both modes. |
-| `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. Automated by [Panel night mode](blueprints.md). |
+| `select` **Screen mode** | `screen_mode` | `presence` wakes on approach and sleeps after the idle timeout. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in both modes. |
+| `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
 | `number` **Max auto brightness** (`%`, 5–100, step 5) | `max_brightness` | Caps the maximum brightness that **Auto brightness** can reach (default 100%). Manual brightness and high/critical notifications are not capped. |
 | `number` **Presence range** (`m`, 0–2.5, step 0.1) | `presence_range` | Adjusts VI5300 detection distance on the S1 Plus (`0` = firmware default; requires `WRITE_SECURE_SETTINGS`). |
-| `text` **Dashboard URL** | `dashboard_url` | Loads a specific dashboard URL (`auto` loads your default Home Assistant dashboard). |
+| `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
+| `text` **Dashboard URL** | `dashboard_url` | Loads a specific dashboard URL (`auto` loads your default Home Assistant dashboard). Encrypted connection only ([why](#what-works-without-encryption)). |
 | `select` **Dashboard** | `dashboard` | Lists `Default` plus every Lovelace dashboard fetched from Home Assistant (and `Custom` if a custom URL is saved). Selecting an option saves and reloads immediately. |
 | `number` **Zoom** (`0` = auto) | `zoom` | Overrides CSS display scale ratio and restarts the app. |
 | `button` **Reload dashboard** | `reload_dashboard` | Reloads the active dashboard web page. |
-| `button` **Open device settings** | `open_settings` | Opens the panel's hidden settings menu on screen. |
+| `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). |
 | `button` **Restart app** | `restart_app` | Restarts the Glassworks kiosk process. |
-| `button` **Start Wi-Fi setup (Bluetooth)** | `improv_ble` | Starts Improv Wi-Fi provisioning over Bluetooth on demand. |
+| `button` **Start Wi-Fi setup (Bluetooth)** | `improv_ble` | Starts Improv Wi-Fi provisioning over Bluetooth on demand (encrypted connection only). |
 | `button` **Allow setup over the network** | `lan_setup` | Opens `/setup` network pairing for 30 minutes ([Manage guide](manage.md#set-up-over-the-network)). |
 | `switch` **Hide HA header** | `hide_ha_header` | Hides Home Assistant's top header bar and sidebar live. |
-| `media_player` **Speaker** | `speaker` | Supports play, pause, stop, volume, mute, `play_media`, and `announce` (MP3 format). |
-| `switch` **Music Assistant player (Sendspin)** | `sendspin` | Enables or disables the native synchronized Sendspin player (encrypted connection required; [Sendspin guide](sendspin.md)). |
-| `text_sensor` **Music Assistant player status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. |
+| `media_player` **Speaker** | `speaker` | Supports play, pause, stop, volume, mute, `play_media`, and `announce` (MP3 format). Its volume and mute are the panel's master volume: they apply to everything the panel plays, including voice replies, timers, notifications, Music Assistant, and the dashboard's own sound, and they match the **Sound** page in the panel's settings. |
+| `switch` **Music** | `music` | Enables or disables the Music pane: the Sendspin player and AirPlay (encrypted connection required). |
+| `switch` **Sendspin** | `sendspin` | Runs the native synchronized Sendspin player while the Music pane is on (default on; [Sendspin guide](sendspin.md)). It was named **Music Assistant player (Sendspin)** before AirPlay; panels added then show the new name and keep their entity ID (`switch.<device>_music_assistant_player_sendspin`). |
+| `switch` **AirPlay** | `airplay` | Runs the AirPlay speaker while the Music pane is on (default off; [AirPlay guide](airplay.md)). |
+| `switch` **Show what's playing** | `music_card` | Shows the audio halo over the dashboard while Music Assistant or AirPlay plays (default off; encrypted connection required; [Sendspin guide](sendspin.md#show-whats-playing)). |
+| `text_sensor` **Sendspin status** | `sendspin_status` | Reports Sendspin pairing, active stream codec, track metadata, or `off`. It was named **Music Assistant player status** before AirPlay; panels added then keep their entity ID. |
+| `text_sensor` **AirPlay status** | `airplay_status` | `Off`, `Ready`, `Playing` or `Paused` with the artist and title, or `Stopped` with the reason if AirPlay stopped by itself. `Ready` also says so when the panel couldn't announce itself in the AirPlay menu. |
 | `switch` **Mute microphone** | `mute_microphone` | Completely releases the microphone. |
 | `switch` **Wake sound** | `wake_sound` | Plays a short two-tone chime when the wake word fires (default on). |
 | `switch` **Voice overlay** | `voice_overlay` | Displays the full-screen Assist overlay during voice interactions; tap anywhere to cancel (default on). |
 | `number` **Mic gain** | `mic_gain` | Scales microphone input gain from `0.5` to `4.0×`. |
 | `number` **Wake word threshold** | `wake_word_threshold` | Detection cutoff (`0.10`–`0.99`; lower = more sensitive). Resets to each microWakeWord model's default cutoff when switching wake words (`0.97` for Okay Nabu and Hey Jarvis, `0.95` for Hey Mycroft, `0.90` for Alexa; `0.50` for legacy openWakeWord). |
+| `text` **Custom wake word URL** | `custom_wake_word_url` | Address of a microWakeWord manifest (`.json`, as ESPHome's `micro_wake_word` takes). Setting it downloads the model in the background, checks it, and offers the word in Home Assistant's wake word select; clearing it removes the word. Shows the address being added, or the last one that failed, or the word's own. Progress and failures are on the Manage page ([Voice and timers](voice-and-timers.md#adding-your-own-wake-word)). 255 characters at most; longer addresses are added on the Manage page. |
+| `switch` **Timer sound** | `timer_sound` | Plays a chime when a timer finishes (default on). |
+| `text` **Wake sound URL**, **Timer sound URL** | `wake_sound_url`, `timer_sound_url` | Address of a sound file (WAV, MP3 or FLAC, up to 10 seconds and 4 MB) to play in place of the built-in chime. Setting it downloads and keeps the sound; clearing it brings the chime back. Shows the address of the sound in use, so one that fails goes back to the last that worked; the reason is on the Manage page ([Voice and timers](voice-and-timers.md#using-your-own-sounds)). 255 characters at most; longer addresses are added on the Manage page. |
 | `text_sensor` **Voice status** | `voice_status` | Wake word readiness (`Ready`, `Getting ready`, or specific failure reason; see [When voice can't get ready](#when-voice-cant-get-ready)). |
-| `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires root helper. |
+| `select` **Radio mode** | `radio_mode` | `Off` (default), `Zigbee coordinator (TCP)`, `Zigbee router (repeater)`, `Thread border router`, `Thread router (repeater)` ([Radio guide](../frames/aqara-s1-plus/docs/radio-guide.md)). Requires root helper (encrypted connection only). |
 | `text_sensor` **Radio status** | `radio_status` | Active radio mode, port/URL details, and allowed clients. |
-| `text` **Radio allowed clients** | `radio_allowed_clients` | Space- or comma-separated IPs/CIDRs allowed alongside Home Assistant (`any` disables firewall; blank = Home Assistant only). |
-| `select` **Zigbee stack** | `zigbee_stack` | `Aqara 7.3.3 (EZSP 12, ZHA)` or `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)` (encrypted connection only; requires helper v4). |
+| `text` **Radio allowed clients** | `radio_allowed_clients` | Space- or comma-separated IPs/CIDRs allowed alongside Home Assistant (`any` disables firewall; blank = Home Assistant only; encrypted connection only). |
+| `select` **Zigbee stack** | `zigbee_stack` | `Aqara 7.3.3 (EZSP 12, ZHA)` or `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)` (encrypted connection only; requires helper v4). |
 | `text_sensor` **Radio helper** | `radio_helper` | Reports active root helper source and version, noting if a boot image refresh is needed. |
 | `text_sensor` **Radio connected client** | `radio_connected` | Shows the client currently connected to the Zigbee coordinator port (e.g. `Home Assistant · 192.0.2.20 · since 14:32` or `Nobody`). |
 | `text_sensor` **Radio firmware** | `radio_firmware` | Active radio firmware version and flashing progress/result. |
 | `select` **Radio firmware image** / `button` **Flash radio firmware** | `radio_firmware_image` / `radio_firmware_flash` | Two-step armed radio firmware flash (`Keep current`, `Aqara stock image`, `Image from the radio bundle`; encrypted connection only). |
-| `button` **Join / Leave Zigbee network** | `zigbee_router_join` / `zigbee_router_leave` | Joins or leaves a Zigbee network in repeater mode. |
+| `button` **Join / Leave Zigbee network** | `zigbee_router_join` / `zigbee_router_leave` | Joins or leaves a Zigbee network in repeater mode (encrypted connection only). |
 | `button` **Join Home Assistant's Thread network** / **Leave Thread network** | `thread_join_ha` / `thread_leave` | Automatically fetches your preferred Thread dataset from Home Assistant (via QR admin prompt if needed) or forgets stored Thread credentials (encrypted connection only). |
-| `text_sensor` **Thread join** / `text` **Thread dataset** | `thread_join` / `thread_dataset` | Join progress status and write-only manual Thread TLV dataset input (whitespace stripped, never logged). |
+| `text_sensor` **Thread join** / `text` **Thread dataset** | `thread_join` / `thread_dataset` | Join progress status and write-only manual Thread TLV dataset input (whitespace stripped, never logged; encrypted connection only). |
 | `text_sensor` **IP address** | `ip_address` | Panel's current IP address. |
 | `text` **Time zone** / `text_sensor` **Time zone status** | `time_zone` / `time_zone_status` | IANA time zone (e.g. `America/New_York`) persisted across reboots by the S1 Plus root helper (encrypted connection only). |
 | `text_sensor` **App version** / `update` **App update** / `text_sensor` **Update status** | `app_version`, `app_update`, `update_status` | Installed version, Home Assistant update control, and detailed download/install progress ([App updates](#app-updates)). |
 | `update` **Frame update** | `frame_update` | Tracks Glassworks frame-layer releases on S1 Plus and Mirror ([Frame updates](#frame-updates)). |
 | `text_sensor` **Silent updates** | `silent_updates` | Reports whether updates install hands-free (`Yes: …` or `No: …`; [Silent updates](#silent-updates)). |
-| `text_sensor` **Home Assistant URL** / **Signed in** / `button` **Sign out** | `home_assistant_url`, `signed_in`, `sign_out` | Active dashboard server URL, QR sign-in state (`yes`/`no`), and remote sign-out. |
+| `text_sensor` **Home Assistant URL** / **Signed in** / `button` **Sign out** | `home_assistant_url`, `signed_in`, `sign_out` | Active dashboard server URL, QR sign-in state (`yes`/`no`), and remote sign-out (encrypted connection only). |
 
 #### Screen entities by frame
 
@@ -201,7 +237,7 @@ Screen and sensor entities adapt automatically to each device's hardware so Home
 
 | Entities | Hardware required | Aqara S1 Plus | Pixel Tablet | lululemon Mirror | Other Android |
 |---|---|---|---|---|---|
-| `screen`, `screen_mode`, `idle_timeout` | None | Yes | Yes | Yes | Yes |
+| `screen`, `screen_mode`, `idle_timeout`, `screen_rotation` | None | Yes | Yes | Yes | Yes |
 | `presence` | Built-in presence/proximity sensor | Yes (VI5300) | No | No | If proximity sensor exists |
 | `presence_range` | Adjustable-range presence sensor | Yes | No | No | No |
 | `auto_brightness`, `illuminance`, `max_brightness` | Ambient light sensor | Yes (MK6212) | Yes | No | If light sensor exists |
@@ -222,7 +258,7 @@ Each modular pane exposes a configuration switch so you can enable or disable it
 | Switch entity | `object_id` | Pane | adb extra |
 |---|---|---|---|
 | **Voice** | `voice` | Assist voice assistant and timers | `voice_enabled` |
-| **Music Assistant player (Sendspin)** | `sendspin` | Native Sendspin music player | `sendspin_enabled` |
+| **Music** | `music` | The Sendspin player and AirPlay | `sendspin_enabled` |
 | **Wall base** | `wall_base` | Aqara S1 Plus wall base relay driver | `wall_base_enabled` |
 | **Keep time zone** | `keep_time_zone` | S1 Plus persistent time zone | `time_zone_enabled` |
 | **Diagnostics** | `diagnostics` | System and app health sensors | `diagnostics_enabled` |
@@ -260,7 +296,21 @@ The Diagnostics pane samples device health once a minute without root or shell c
 | `sensor` **Uptime** (`timestamp`) | `uptime` | On | 120 s | System boot timestamp |
 | `sensor` **App uptime** (`timestamp`) | `app_uptime` | Off | 120 s | App process start timestamp |
 | `sensor` **Web content processes** | `web_content_processes` | Off | 1 | Active GeckoView tab processes |
-| `text_sensor` **Last restart reason** | `last_restart_reason` | Off | — | Android 11+ exit reason (`crash`, `low memory`, `app updated`; `unknown` on Android 10) |
+| `text_sensor` **Last restart reason** | `last_restart_reason` | Off | Any change | Android 11+ exit reason (`crash`, `low memory`, `app updated`; `unknown` on Android 10) |
+| `text_sensor` **Thermal status** | `thermal_status` | Off | Any change | How hard Android throttles the device to cool it: `none`, `light`, `moderate`, `severe`, `critical`, `emergency` or `shutdown` (Android 10+; not listed on older versions) |
+
+On a device with a battery, the pane also reports it, read with each sample from Android's battery broadcast without
+extra permissions. **Battery level** and **Charging** start enabled, enough for an automation that switches a smart plug
+on at a low level and off at a high one. Frames on mains power (the Aqara S1 Plus and the lululemon Mirror) don't list
+these entities, and neither does a device whose Android reports a battery under 1 V, which some wall displays make up:
+
+| Entity | `object_id` | Default | Reporting band | Source |
+|---|---|---|---|---|
+| `sensor` **Battery level** (`%`, `battery`) | `battery_level` | On | 1% | `level` and `scale` |
+| `binary_sensor` **Charging** (`battery_charging`) | `charging` | On | Any change | On while charging, and when full on its charger |
+| `sensor` **Battery temperature** (`°C`) | `battery_temperature` | Off | 0.5 °C | `temperature` |
+| `text_sensor` **Charger type** | `charger_type` | Off | Any change | `AC`, `USB`, `wireless`, `dock` (Android 13+) or `none` |
+| `text_sensor` **Battery health** | `battery_health` | Off | Any change | `good`, `overheat`, `dead`, `over voltage`, `failure`, `cold` or `unknown` |
 
 ### Wall base entities
 
@@ -275,8 +325,9 @@ On the Aqara S1 Plus, Glassworks detects the attached mains relay wall base usin
 | `sensor` **Base energy** (`total_increasing`) | `base_energy` | Switch base | Cumulative energy (Wh, integrated from power under the UART driver) |
 | `text_sensor` **Base protection** | `base_protection` | Switch base | `normal`, `over_temperature`, `over_load`, and related fault/clear states |
 | `event` **Base button N** | `base_button_1`..`3` | Switch base | Click events (`single`, `double`, `triple`, `long`, `release`, `unknown`; LocalService backend only) |
+| `text` **Base relay N name** | `base_relay_1_name`..`3` | Switch base | What the panel calls the relay on its own screens, up to 32 characters; blank shows its number. Kept on the panel, so it's there while Home Assistant isn't. Also under Settings → Wall base |
 
-Channel names stay fixed (`Base relay 1`, etc.) rather than pulling Aqara app labels so Home Assistant unique IDs never break—rename them inside Home Assistant if desired. When a wall base is attached or removed for 5 seconds, the panel updates its entity list and prompts Home Assistant to reconnect cleanly.
+Channel names stay fixed (`Base relay 1`, etc.) rather than pulling Aqara app labels so Home Assistant unique IDs never break—rename them inside Home Assistant if desired. **Base relay N name** changes only what the panel shows, not the entity's name. When a wall base is attached or removed for 5 seconds, the panel updates its entity list and prompts Home Assistant to reconnect cleanly.
 
 ### Camera entities
 
@@ -296,6 +347,18 @@ Available only on camera-equipped devices (hidden automatically on the Aqara S1 
 
 The Camera settings page also offers two ready-made [blueprints](blueprints.md): **Lights on at the panel** and **Snapshot when away**. For adb automation, camera settings are isolated behind an adb-only activity (`<package>/dev.glassworks.camera.CameraAdbActivity`, accepting `--es camera_use snapshots`, `--ez onvif_stream true`, and `--es camera_stream_sign_in 'user:password'`).
 
+### Video entities
+
+Available on devices with a speaker. The pane starts turned off until you enable it ([Video](video.md)):
+
+| Entity | `object_id` | Category / default | Behavior |
+|---|---|---|---|
+| Action `play_media` | `play_media` | None | Plays a video or audio link (`url`, `title`, `data`), full screen or as the audio halo. Encrypted connections only |
+| Action `stop_media` | `stop_media` | None | Stops playback and closes the player. Encrypted connections only |
+| `text_sensor` **Video** | `video_status` | None / On | `idle`, `loading`, `playing`, `paused` or `error` |
+| `switch` **Video** | `video` | Config / Off | Pane on/off switch |
+| `switch` **FCast** | `video_fcast` | Config / Off, disabled | Runs the FCast receiver while the Video pane is on, so phones can cast to the panel (default off; [Cast from a phone](video.md#cast-from-a-phone-fcast)). Encrypted connections only |
+
 ### App updates
 
 Managed by `update/UpdateManager.kt` (see [Updates and restoring stock software](updates.md) for the user walkthrough and [releasing.md](releasing.md) for release mechanics):
@@ -310,6 +373,8 @@ Managed by `update/UpdateManager.kt` (see [Updates and restoring stock software]
 Tracked by `update/FrameUpdate.kt` on dedicated frames that ship Glassworks system layers (**Aqara S1 Plus** and **lululemon Studio Mirror**; omitted on Generic Android tablets where the manufacturer updates the OS).
 
 Reads `ro.glassworks.frame.id` and `ro.glassworks.frame.version` (showing *Before 1.0.0* on panels installed prior to frame-version stamping) and compares them against `frames/<id>/v<version>` GitHub releases.
+
+After Glassworks starts, **Frame update** stays unknown until the first successful release check. This lets Home Assistant remember a skipped version across restarts and notify you when a newer version is available.
 
 **Installing from Home Assistant (Aqara S1 Plus with the frame loader).** Press **Install** on the **Frame update** card, call `update.install` from an automation, or press **Install** on the **Frame update** row of the Device page (on the panel, or on the Manage page with the code the panel shows). Glassworks then:
 
@@ -348,7 +413,7 @@ Under the hood, Glassworks implements the ESPHome voice assistant protocol ident
 | Direction | ESPHome message | Panel behavior |
 |---|---|---|
 | HA → panel | `SubscribeVoiceAssistantRequest` | Registers this connection for voice traffic |
-| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models plus any legacy openWakeWord models on disk (max 1 active) |
+| HA → panel | `VoiceAssistantConfigurationRequest` | Lists the four microWakeWord models, the custom word if one was added, plus any legacy openWakeWord models on disk (max 1 active) |
 | HA → panel | `VoiceAssistantSetConfiguration` | Switches the active wake word live and persists `wake_word` |
 | panel → HA | `VoiceAssistantRequest` (`USE_VAD`) | Fired on local wake word detection (HA starts directly at STT) |
 | HA → panel | `VoiceAssistantResponse{port=0}` | Begins streaming microphone audio over the API |
@@ -371,7 +436,7 @@ Wake word readiness is reported in three places: the **Assist** settings page (o
 | `Model check failed` | Downloaded file failed SHA-256 verification (often a captive portal or intercepting proxy) and was rejected. |
 | `Model not saved` | Storage is full or not writable; free up space. |
 | `Model missing` | A custom legacy openWakeWord model is selected that cannot be fetched automatically; choose an official wake word. |
-| `Engine failed` | TensorFlow Lite failed to initialize; check logs and report an issue. |
+| `Engine failed` | LiteRT (TensorFlow Lite) failed to initialize; check logs and report an issue. |
 | `Microphone not allowed` | Android's Microphone permission is denied; grant it in Android app settings. |
 | `Microphone unavailable` | No microphone hardware, another app is holding the mic, or repeated audio reads failed; recovers automatically once available. |
 
@@ -385,6 +450,7 @@ The engine runs ESPHome microWakeWord v2 streaming models (`MicroWakeWord.kt`):
 | Model input / output | `int8 [1, 3, 40]` (one inference every 30 ms); streaming `uint8 [1, 1]` scaled by `1/256` |
 | Scoring & trigger | Mean of last 5 outputs ≥ `wake_word_threshold` (default: manifest `probability_cutoff`), followed by a 3-second cooldown |
 | Official models | `okay_nabu`, `hey_jarvis`, `alexa`, `hey_mycroft` from `esphome/micro-wake-word-models` `models/v2`, pinned by SHA-256 in `WakeWords.kt` |
+| Custom model | One more, from a manifest URL (`CustomWords.kt`): `type` `micro` (or none), `version` 2, `feature_step_size` 10, `wake_word`, `model` (relative to the manifest, or a full address), `micro.probability_cutoff` (above 0, up to 1) and `micro.sliding_window_size` (1–50). Its id is `custom_` and the phrase (`Hey Computer` is `custom_hey_computer`); the model is `custom/<id>.tflite` in the models directory, with its record (address, values, SHA-256 taken at download) in the pane's settings. It loads only while the file matches that hash. |
 
 Technical benchmarks and implementation notes live in [research/microwakeword.md](research/microwakeword.md).
 
@@ -392,10 +458,10 @@ Technical benchmarks and implementation notes live in [research/microwakeword.md
 
 Home Assistant owns all timer state, and the panel renders active timers natively (`TimerOverlay`, `TimerBoard`, `panes/timers`):
 
-- **Running & paused orbs:** Glass orbs in the bottom-right corner ordered soonest-first, showing remaining time, an amber countdown arc, and the timer name (gray ring with pause icon when paused; enlarged glowing countdown with 1-second ripples during the final 10 seconds).
-- **Drag to reposition:** Drag orbs to any of the eight edge/corner anchor positions; saved in preferences.
-- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into an edge half-orb; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
-- **Completion screen:** Wakes the display, shows a full-screen amber completion overlay (grouping simultaneous finishes), and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
+- **Running & paused timers:** Start at the top center and adapt to the **Appearance** page's theme and **Assist** look—showing a single-edge countdown beam with theme-tinted glass pills in **Edge glow** mode (default), or circular glass rings in **Orb** mode. Three or more timers gather into a single board; the final 10 seconds escalate to amber.
+- **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
+- **Hide & restore:** Tap a timer → **Hide timers** to tuck them into the docked edge (leaving a quiet countdown beam and compact chip in **Edge glow** mode, or a half-orb in **Orb** mode); tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
+- **Completion screen:** Wakes the display, shows a full-perimeter theme glow with a floating caption in **Edge glow** mode (or a full-screen orb stage in **Orb** mode), groups simultaneous finishes, and chimes three times (~3 seconds apart). Tap anywhere to dismiss, or it closes automatically after 60 seconds.
 
 ### Announce on every panel
 
@@ -474,19 +540,19 @@ The test suite exercises `EspHomeApiTest` (end-to-end against real `aioesphomeap
 ## Licensing
 
 - Glassworks' ESPHome API and voice libraries are **MIT** licensed; `MicroFrontend.kt` retains its upstream **Apache-2.0** (TFLite Micro) and **BSD-3-Clause** (kissfft) licenses.
-- Official **microWakeWord models** and **TensorFlow Lite** are **Apache-2.0** (models are downloaded on demand, not bundled).
+- Official **microWakeWord models** and **LiteRT** (TensorFlow Lite) are **Apache-2.0** (models are downloaded on demand, not bundled).
 - Legacy **openWakeWord pre-trained models** are **CC BY-NC-SA 4.0** (non-commercial, share-alike) and are never bundled in the repository or APKs.
 - **BouncyCastle** is licensed under the MIT-style Bouncy Castle License.
 
 ## Limitations / known gaps
 
-- **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically.
+- **mDNS hostname target:** mDNS advertises Android's hostname rather than `<node name>.local`; Home Assistant connects via the advertised IP and adopts `DeviceInfoResponse.name` automatically. Until the panel is added, Home Assistant's Discovered list shows that hostname in parentheses after the panel's name. Most Android devices use the fixed name `Android`, or `Android_` and random characters on newer versions, and apps can't change it. Shelly Wall Displays without a hostname get their node name.
 - **URL-based TTS:** Speech responses stream from Home Assistant URLs via ExoPlayer rather than raw PCM API audio (`SPEAKER` flag is not advertised).
 - **One active wake word:** `max_active_wake_words = 1`; custom wake word downloads pushed from Home Assistant are not supported (use the four built-in microWakeWord models).
 - **No acoustic echo cancellation / barge-in:** Wake word detections are paused while listening or speaking; tap the overlay to interrupt.
 - **Shared microphone with GeckoView:** Running in-browser Assist inside the dashboard competes with the on-device wake word engine; toggle **Mute microphone** if using in-browser Assist.
 - **No Chromecast:** Google Cast receivers require Google device certification; use native [Sendspin](sendspin.md) for synced audio instead.
-- **Privileged controls require encryption:** Radio, time zone, pane switches, and camera streaming refuse changes over unencrypted plaintext connections.
+- **Privileged controls require encryption:** Every radio control, the `notify` action, the time zone, pane switches, the camera's snapshots, ONVIF stream and **Camera privacy**, **Dashboard URL**, **Sign out**, **Start Wi-Fi setup (Bluetooth)** and **Open device settings** refuse changes over unencrypted plaintext connections ([What works without encryption](#what-works-without-encryption)).
 
 ### Aqara cloud
 

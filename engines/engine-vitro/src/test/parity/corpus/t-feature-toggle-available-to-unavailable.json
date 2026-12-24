@@ -1,0 +1,64 @@
+{
+ "title": "feature:toggle: switch.switch_on becomes unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "switch.switch_on": "unavailable"
+ },
+ "transition": {
+  "states": {
+   "switch.switch_on": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:168 disabled",
+   "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:168 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:181 disabled",
+   "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:181 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:202 disabled",
+   "src/panels/lovelace/card-features/hui-toggle-card-feature.ts:202 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "switch.switch_on",
+  "features": [
+   {
+    "type": "toggle"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

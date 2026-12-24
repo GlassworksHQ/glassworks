@@ -1,0 +1,20 @@
+{
+ "title": "card:empty-state: content = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "content",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "empty-state",
+  "content": ""
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -5,7 +5,7 @@
   "name": "Samsung Galaxy Tab A 10.1 (2016)",
   "brand": "Samsung",
   "aka": "SM-T580",
-  "status": "beta",
+  "status": "stable",
   "summary": "A common 10-inch tablet from 2016 that runs Glassworks for generic Android on LineageOS.",
   "notice": "It was tested on an unofficial 64-bit LineageOS build. Samsung's own Android 8.1 on this tablet runs 32-bit apps only, and hasn't been tested with Glassworks.",
   "model": {
@@ -36,6 +36,10 @@
     "height": 1200
   },
   "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
   "specs": [
     {
       "label": "Size",
@@ -52,10 +56,6 @@
     {
       "label": "Screen",
       "value": "10.1-inch, 1920 × 1200"
-    },
-    {
-      "label": "Root",
-      "value": "Not needed"
     }
   ],
   "panes": {},
@@ -90,7 +90,7 @@
       "value": "none"
     },
     "updates": {
-      "value": "planned"
+      "value": "ha"
     }
   },
   "ratingsNote": "For Glassworks itself, on LineageOS. Putting LineageOS on the tablet first is a separate step that wipes it.",

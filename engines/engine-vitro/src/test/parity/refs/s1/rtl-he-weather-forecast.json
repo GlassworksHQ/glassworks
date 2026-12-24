@@ -1,0 +1,617 @@
+{
+ "case": "rtl-he-weather-forecast",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "370493a91e44a22a184655bcf8c769b85af86faab829c3964a79ac171fdfad37",
+ "captureEnv": 5,
+ "textRev": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 264
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 248,
+   "type": "hui-weather-forecast-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מעונן",
+   "x": 342.02,
+   "y": 32,
+   "w": 60.98,
+   "h": 33,
+   "size": 28,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 365.34,
+   "y": 65.59,
+   "w": 37.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "16.7",
+   "x": 17,
+   "y": 32,
+   "w": 54.55,
+   "h": 33,
+   "size": 28,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 78.48,
+   "y": 33,
+   "w": 24.59,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "16.9 km/h (ד ד מז)",
+   "x": 40.47,
+   "y": 66.3,
+   "w": 113.03,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום ה׳",
+   "x": 421.63,
+   "y": 105.8,
+   "w": 29.58,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "14.7",
+   "x": 417.83,
+   "y": 176.8,
+   "w": 31.17,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 449,
+   "y": 176.8,
+   "w": 5.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9.1",
+   "x": 424.08,
+   "y": 201.8,
+   "w": 19.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 443.5,
+   "y": 201.8,
+   "w": 5.23,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום ו׳",
+   "x": 330.69,
+   "y": 105.8,
+   "w": 25.08,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12.5",
+   "x": 324.64,
+   "y": 176.8,
+   "w": 31.17,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 355.81,
+   "y": 176.8,
+   "w": 5.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "8.7",
+   "x": 330.89,
+   "y": 201.8,
+   "w": 19.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 350.31,
+   "y": 201.8,
+   "w": 5.23,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "שבת",
+   "x": 238.03,
+   "y": 105.8,
+   "w": 24,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "11.2",
+   "x": 231.45,
+   "y": 176.8,
+   "w": 31.17,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 262.63,
+   "y": 176.8,
+   "w": 5.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6.4",
+   "x": 237.7,
+   "y": 201.8,
+   "w": 19.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 257.13,
+   "y": 201.8,
+   "w": 5.23,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום א׳",
+   "x": 142.09,
+   "y": 105.8,
+   "w": 29.5,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "13.9",
+   "x": 138.27,
+   "y": 176.8,
+   "w": 31.17,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 169.44,
+   "y": 176.8,
+   "w": 5.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "4.2",
+   "x": 144.52,
+   "y": 201.8,
+   "w": 19.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 163.94,
+   "y": 201.8,
+   "w": 5.23,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "יום ב׳",
+   "x": 49.09,
+   "y": 105.8,
+   "w": 29.14,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "15.3",
+   "x": 45.08,
+   "y": 176.8,
+   "w": 31.17,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 76.25,
+   "y": 176.8,
+   "w": 5.98,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "7",
+   "x": 57.11,
+   "y": 201.8,
+   "w": 7.88,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°",
+   "x": 64.98,
+   "y": 201.8,
+   "w": 5.23,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "weather.forecast_home": {
+   "s": "cloudy",
+   "a": {
+    "temperature": 16.7,
+    "dew_point": 9.9,
+    "temperature_unit": "°C",
+    "humidity": 64,
+    "cloud_coverage": 99.2,
+    "uv_index": 0.6,
+    "pressure": 1019.3,
+    "pressure_unit": "hPa",
+    "wind_bearing": 154.2,
+    "wind_speed": 16.9,
+    "wind_speed_unit": "km/h",
+    "visibility_unit": "km",
+    "precipitation_unit": "mm",
+    "friendly_name": "בית",
+    "supported_features": 3,
+    "attribution": "Weather forecast from met.no, delivered by the Norwegian Meteorological Institute."
+   },
+   "lc": 1794490140,
+   "lu": 1794490140
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "weather.forecast_home",
+    "pl": "met",
+    "di": "device-1",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Home"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "weather"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "weather": {
+     "_": {
+      "default": "mdi:weather-partly-cloudy",
+      "state": {
+       "clear-night": "mdi:weather-night",
+       "cloudy": "mdi:weather-cloudy",
+       "exceptional": "mdi:alert-circle-outline",
+       "fog": "mdi:weather-fog",
+       "hail": "mdi:weather-hail",
+       "lightning": "mdi:weather-lightning",
+       "lightning-rainy": "mdi:weather-lightning-rainy",
+       "pouring": "mdi:weather-pouring",
+       "rainy": "mdi:weather-rainy",
+       "snowy": "mdi:weather-snowy",
+       "snowy-rainy": "mdi:weather-snowy-rainy",
+       "sunny": "mdi:weather-sunny",
+       "windy": "mdi:weather-windy",
+       "windy-variant": "mdi:weather-windy-variant"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.weather.entity_component._.state.clear-night": "לילה בהיר",
+    "component.weather.entity_component._.state.cloudy": "מעונן",
+    "component.weather.entity_component._.state.exceptional": "יוצא דופן",
+    "component.weather.entity_component._.state.fog": "ערפל",
+    "component.weather.entity_component._.state.hail": "ברד",
+    "component.weather.entity_component._.state.lightning": "ברקים",
+    "component.weather.entity_component._.state.lightning-rainy": "ברקים, גשום",
+    "component.weather.entity_component._.state.partlycloudy": "מעונן חלקית",
+    "component.weather.entity_component._.state.pouring": "גשם זלעפות",
+    "component.weather.entity_component._.state.rainy": "גשום",
+    "component.weather.entity_component._.state.snowy": "מושלג",
+    "component.weather.entity_component._.state.snowy-rainy": "מושלג, גשום",
+    "component.weather.entity_component._.state.sunny": "שמשי",
+    "component.weather.entity_component._.state.windy": "סוער",
+    "component.weather.entity_component._.state.windy-variant": "סוער, מעונן",
+    "component.weather.entity_component._.state_attributes.apparent_temperature.name": "טמפרטורה מורגשת",
+    "component.weather.entity_component._.state_attributes.cloud_coverage.name": "כיסוי עננים",
+    "component.weather.entity_component._.state_attributes.dew_point.name": "טמפרטורת נקודת הטל",
+    "component.weather.entity_component._.state_attributes.forecast.name": "תחזית",
+    "component.weather.entity_component._.state_attributes.humidity.name": "לחות",
+    "component.weather.entity_component._.state_attributes.ozone.name": "אוזון",
+    "component.weather.entity_component._.state_attributes.precipitation_unit.name": "יחידת משקעים",
+    "component.weather.entity_component._.state_attributes.pressure.name": "לחץ",
+    "component.weather.entity_component._.state_attributes.pressure_unit.name": "יחידת לחץ",
+    "component.weather.entity_component._.state_attributes.temperature.name": "טמפרטורה",
+    "component.weather.entity_component._.state_attributes.temperature_unit.name": "יחידת טמפרטורה",
+    "component.weather.entity_component._.state_attributes.uv_index.name": "מדד קרינה אולטרה סגולה",
+    "component.weather.entity_component._.state_attributes.visibility.name": "ראות",
+    "component.weather.entity_component._.state_attributes.visibility_unit.name": "יחידת ראות",
+    "component.weather.entity_component._.state_attributes.wind_bearing.name": "כיוון הרוח",
+    "component.weather.entity_component._.state_attributes.wind_gust_speed.name": "מהירות משב הרוח",
+    "component.weather.entity_component._.state_attributes.wind_speed.name": "מהירות הרוח",
+    "component.weather.entity_component._.state_attributes.wind_speed_unit.name": "יחידת מהירות הרוח"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "weather/subscribe_forecast",
+    "forecast_type": "daily",
+    "entity_id": "weather.forecast_home"
+   },
+   "events": [
+    {
+     "type": "daily",
+     "forecast": [
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 14.7,
+       "templow": 9.1,
+       "precipitation": 0.4
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 12.5,
+       "templow": 8.7,
+       "precipitation": 6.1
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-14T12:00:00-06:00",
+       "temperature": 11.2,
+       "templow": 6.4,
+       "precipitation": 0.8
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-15T12:00:00-06:00",
+       "temperature": 13.9,
+       "templow": 4.2,
+       "precipitation": 0
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-16T12:00:00-06:00",
+       "temperature": 15.3,
+       "templow": 7,
+       "precipitation": 0.1
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

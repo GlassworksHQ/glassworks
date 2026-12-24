@@ -1,0 +1,52 @@
+{
+ "title": "card:custom:mushroom-select-card: fill_container = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "fill_container",
+   "arm": "false"
+  }
+ ],
+ "expect": {
+  "select.select_option": "Eco"
+ },
+ "card": {
+  "type": "custom:mushroom-select-card",
+  "entity": "select.select_option",
+  "fill_container": false
+ },
+ "fixture": {
+  "states": {
+   "select.select_option": {
+    "state": "Eco",
+    "last_changed": "-1h",
+    "attributes": {
+     "options": [
+      "Comfort",
+      "Eco",
+      "Away"
+     ],
+     "friendly_name": "Heat Pump Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "en": "Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   }
+  ]
+ }
+}

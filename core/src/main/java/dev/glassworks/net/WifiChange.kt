@@ -8,11 +8,15 @@ package dev.glassworks.net
  * Changing the panel's Wi-Fi after setup (#660), from its settings or the Manage page, with a way back.
  *
  * A change joins the new network on the provisioner the setup page, Bluetooth and Kiln use ([Radio.join]). It counts
- * once the panel is on the new network and reaches Home Assistant there ([Radio.reaches]) within [budgetMs] (2 minutes
- * from when it was accepted). Everything else ends on the network the panel was on, which stays saved throughout
- * ([Radio.goBack]): a join that fails, a network where Home Assistant can't be reached, the 2 minutes running out, and an
- * app that restarts part way. If even that network doesn't come back, [Radio.armHotspot] lets the setup hotspot open
+ * once the panel is on the new network and reaches Home Assistant there ([Radio.reaches]) within [tryMs]. Everything else
+ * ends on the network the panel was on, which stays saved throughout ([Radio.goBack]): a join that fails, a network where
+ * Home Assistant can't be reached, the time running out, and an app that restarts part way. [tryMs] leaves the way back
+ * its own time, so the panel is on its old network again within the [BUDGET_MS] (2 minutes) both surfaces promise. If even that network doesn't come back, [Radio.armHotspot] lets the setup hotspot open
  * once the panel has been offline for its few minutes, as after any new Wi-Fi details.
+ *
+ * Wi-Fi details from Bluetooth, Kiln or the setup page meanwhile are newer, so that join is never undone: from its start
+ * ([otherJoinStarted]) the change only waits. When it works, the change is over; when it doesn't, the panel still goes
+ * back to the network it was on ([otherJoinEnded]).
  *
  * Before the panel leaves its network the change is saved ([Store]), so an app that restarts part way picks it up
  * ([resume]) and finishes it the same way. The password never is, and no network's name goes in a log line.
@@ -27,7 +31,7 @@ class WifiChange(
     private val onChange: () -> Unit = {},
     private val log: (String) -> Unit = {},
     /** From accepting a change to being on the new network with Home Assistant in reach; past it, the panel goes back. */
-    val budgetMs: Long = BUDGET_MS,
+    private val tryMs: Long = BUDGET_MS - GO_BACK_MS,
     /** Between accepting a change and leaving the network: the answer to the page that sent it gets out first. */
     private val startDelayMs: Long = 2_000L,
     /** How often a joined network is asked again whether Home Assistant answers there. */
@@ -37,7 +41,7 @@ class WifiChange(
 ) {
     /** A saved network: its [name], and the device's id for it. Logs print the id only. */
     data class Network(val name: String, val id: Int) {
-        override fun toString(): String = "Network(id=$id)"
+        override fun toString(): String = "#$id"
     }
 
     /** Why this device can't change Wi-Fi from the app ([Radio.block]). */
@@ -53,7 +57,12 @@ class WifiChange(
     }
 
     /** Why a change didn't stay. */
-    enum class Why { PASSWORD, NO_CONNECTION, NO_HOME_ASSISTANT, TIMED_OUT, INTERRUPTED }
+    enum class Why {
+        PASSWORD, NO_CONNECTION, NO_HOME_ASSISTANT, TIMED_OUT, INTERRUPTED,
+
+        /** Newer Wi-Fi details from another channel took over, and their network didn't work either. */
+        REPLACED,
+    }
 
     /** How a [Radio.join] ended. */
     sealed interface Joined {
@@ -117,7 +126,7 @@ class WifiChange(
 
     /** A change under way, as saved before the panel leaves its network: never its password. */
     data class Pending(val target: String, val previous: Network, val forget: Boolean) {
-        override fun toString(): String = "Pending(previous=$previous, forget=$forget)"
+        override fun toString(): String = "$previous,forget=$forget"
     }
 
     /** Where [Pending] is kept across a restart. [save] null clears it; false when it couldn't be written. */
@@ -132,6 +141,9 @@ class WifiChange(
 
         /** Joining [target] from [previous] until [untilMs]. [joined]: on it, asking Home Assistant. */
         data class Joining(val target: String, val previous: Network, val untilMs: Long, val joined: Boolean = false) : State
+
+        /** Another channel's join took over from the change to [target]: waiting for how it ends. [previous] is still the way back. */
+        data class Waiting(val target: String, val previous: Network) : State
 
         /** [target] didn't work ([why]): on the way back to [previous]. */
         data class GoingBack(val target: String, val previous: Network, val why: Why) : State
@@ -177,9 +189,9 @@ class WifiChange(
         if (!store.save(p)) return Refusal.NotSaved
         val mine = ++run
         pending = p
-        state = State.Joining(name, prev, clock() + budgetMs)
-        log("Wi-Fi change: accepted (the new network ${if (p.forget) "isn't" else "is"} saved already); back on $prev unless it works within ${budgetMs / 1000} s")
-        deadline(mine, budgetMs)
+        state = State.Joining(name, prev, clock() + tryMs)
+        log("Wi-Fi change: accepted (the new network ${if (p.forget) "isn't" else "is"} saved already); back on $prev unless it works within ${tryMs / 1000} s")
+        deadline(mine, tryMs)
         later(mine, startDelayMs) {
             radio.armHotspot()
             radio.join(name, password) { r -> if (mine == run) joined(mine, r) }
@@ -250,13 +262,36 @@ class WifiChange(
     }
 
     /**
+     * Another channel (Bluetooth, Kiln, the setup page) starts a join of its own: a change under way stops here, before
+     * its deadline or its way back could undo that join. It stays saved, so a restart meanwhile still has the way back.
+     */
+    fun otherJoinStarted() {
+        val p = pending ?: return
+        run++
+        cancelTimers()
+        state = State.Waiting(p.target, p.previous)
+        log("Wi-Fi change: other Wi-Fi details came in; waiting for that join")
+        onChange()
+    }
+
+    /** That join ended: it is the panel's network now when it [worked], else the panel goes back to the one it was on. */
+    fun otherJoinEnded(worked: Boolean) {
+        if (state !is State.Waiting) return
+        if (worked) finish(run, null) else back(run, Why.REPLACED)
+    }
+
+    private fun cancelTimers() {
+        cancelLater?.invoke(); cancelLater = null
+        cancelDeadline?.invoke(); cancelDeadline = null
+    }
+
+    /**
      * The service is ending: nothing of this run answers or fires any more. A change under way stays saved, so the next
      * start finishes it ([resume]).
      */
     fun close() {
         run++
-        cancelLater?.invoke(); cancelLater = null
-        cancelDeadline?.invoke(); cancelDeadline = null
+        cancelTimers()
     }
 
     private fun deadline(mine: Int, ms: Long) {
@@ -272,30 +307,27 @@ class WifiChange(
     }
 
     private fun back(mine: Int, why: Why) {
-        val s = state as? State.Joining ?: return
         val p = pending ?: return
-        cancelLater?.invoke(); cancelLater = null
-        cancelDeadline?.invoke(); cancelDeadline = null
-        state = State.GoingBack(s.target, s.previous, why)
-        log("Wi-Fi change: ${why.name.lowercase()}; going back to ${s.previous}")
+        cancelTimers()
+        state = State.GoingBack(p.target, p.previous, why)
+        log("Wi-Fi change: ${why.name.lowercase()}; going back to ${p.previous}")
         onChange()
-        radio.goBack(s.previous, s.target, p.forget) { ok ->
+        radio.goBack(p.previous, p.target, p.forget) { ok ->
             if (mine != run) return@goBack
             if (ok) {
                 log("Wi-Fi change: back on the previous network")
-                finish(mine, Last.Back(s.target, s.previous.name, why))
+                finish(mine, Last.Back(p.target, p.previous.name, why))
             } else {
                 log("Wi-Fi change: the previous network didn't come back; the setup hotspot opens if the panel stays offline")
                 radio.armHotspot()
-                finish(mine, Last.Stuck(s.target, s.previous.name, why))
+                finish(mine, Last.Stuck(p.target, p.previous.name, why))
             }
         }
     }
 
     private fun finish(mine: Int, last: Last?) {
         if (mine != run) return
-        cancelLater?.invoke(); cancelLater = null
-        cancelDeadline?.invoke(); cancelDeadline = null
+        cancelTimers()
         pending = null
         if (!store.save(null)) log("Wi-Fi change: couldn't clear the saved change; the next start checks it again")
         state = State.Idle(last)
@@ -308,7 +340,10 @@ class WifiChange(
     }
 
     companion object {
-        /** A change's 2 minutes: the words on both surfaces say it ([dev.glassworks.settings.WifiSettings]). */
+        /** From accepting a change to being back on the old network when it doesn't work: the words on both surfaces say 2 minutes. */
         const val BUDGET_MS = 2 * 60_000L
+
+        /** Kept of [BUDGET_MS] for the way back: the provisioner gives a network 30 seconds to come up, asked every half second. */
+        const val GO_BACK_MS = 32_000L
     }
 }

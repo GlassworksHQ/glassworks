@@ -17,6 +17,7 @@ import dev.glassworks.platform.LocalOnlyHotspot
 import dev.glassworks.platform.Platform
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -27,6 +28,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class HotspotConformanceTest {
+    @get:Rule val mainThreadReport = MainThreadReport()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext.applicationContext
 

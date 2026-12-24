@@ -25,6 +25,11 @@ class FactoryReset(
     /** Runs a step on the main thread (the sign-out answers on the auth thread). */
     private val onMain: (() -> Unit) -> Unit,
     private val log: (String) -> Unit = {},
+    /**
+     * Runs [clearSettings] off the main thread: it writes files and deletes a cache, and waits for page-storage writes
+     * already queued. The answer and the restart wait for it, back on [onMain].
+     */
+    private val inBackground: (() -> Unit) -> Unit = { it() },
 ) {
     fun run(done: (String?) -> Unit) {
         signOut { signedOut ->
@@ -39,34 +44,34 @@ class FactoryReset(
                     done(BROWSERS_STAYED)
                     return@onMain
                 }
-                if (!clearSettings()) {
-                    log("Factory reset stopped: the settings couldn't be cleared")
-                    done(NOT_CLEARED)
-                    return@onMain
+                inBackground {
+                    val cleared = runCatching { clearSettings() }.getOrDefault(false)
+                    onMain {
+                        if (!cleared) {
+                            log("Factory reset stopped: the settings couldn't be cleared")
+                            done(NOT_CLEARED)
+                            return@onMain
+                        }
+                        log("Factory reset: settings, Home Assistant sign-in and browsers cleared; restarting into setup")
+                        done(null)
+                        restart()
+                    }
                 }
-                log("Factory reset: settings, Home Assistant sign-in and browsers cleared; restarting into setup")
-                done(null)
-                restart()
             }
         }
     }
 
     companion object {
-        const val TITLE = "Reset the panel"
-        const val DETAIL = "Clears this app's settings and its Home Assistant sign-in, then starts setup again."
-        const val LABEL = "Reset"
+        val TITLE: String get() = settingsText("settings.reset.title")
+        val DETAIL: String get() = settingsText("settings.reset.detail")
+        val LABEL: String get() = settingsText("settings.reset.action")
 
         /** The question both surfaces ask: exactly what goes and what stays. */
-        const val CONFIRM_DETAIL = "This clears every setting of the app and its panes, setup's answers, the dashboard's " +
-            "Home Assistant sign-in, and every browser signed in to the Manage page. It keeps Wi-Fi, the installed app, the Log, " +
-            "the radio's settings (its Zigbee or Thread network stays up), and the panel in Home Assistant with its entities. " +
-            "The app then restarts into setup."
-        const val CONFIRM_ACTION = "Reset the panel"
+        val CONFIRM_DETAIL: String get() = settingsText("settings.reset.confirm")
+        val CONFIRM_ACTION: String get() = settingsText("settings.reset.title")
 
-        const val SIGN_IN_STAYED = "The panel couldn't remove its Home Assistant sign-in, so nothing was reset. Try again in a minute."
-        const val BROWSERS_STAYED = "The panel couldn't sign the Manage page's browsers out for good, so its settings weren't reset. " +
-            "Its Home Assistant sign-in is already removed. Try again."
-        const val NOT_CLEARED = "The panel couldn't clear its settings. Its Home Assistant sign-in is already removed, and every browser " +
-            "is signed out. Try again."
+        val SIGN_IN_STAYED: String get() = settingsText("settings.reset.signIn")
+        val BROWSERS_STAYED: String get() = settingsText("settings.reset.browsers")
+        val NOT_CLEARED: String get() = settingsText("settings.reset.failed")
     }
 }

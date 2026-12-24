@@ -7,9 +7,15 @@ package dev.glassworks.generic
 import android.app.Application
 import android.content.Context
 import android.util.Log
+import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.gecko.GeckoEngine
+import dev.glassworks.engine.vitro.VitroCompatibility
+import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.webrtc.VitroWebRtc
+import dev.glassworks.frame.DeviceFrame
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.generic_android.BuildConfig
@@ -21,6 +27,7 @@ import dev.glassworks.screen.TestHold
 import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
+import dev.glassworks.VitroSentinel
 import dev.glassworks.update.ReleaseLine
 
 /** Glassworks for generic Android (#23): the core on any Android 8+ device, as its own app. */
@@ -33,7 +40,9 @@ class GenericApp : Application(), GlassworksApp {
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this)
         Log.i(TAG, "Frame: ${frame.board} (${frame.hardware.manufacturer} ${frame.hardware.model})")
-        runtime(frame, build)
+        // Vitro is read once, here: the engine is chosen for the whole process, so a change waits for a restart. While
+        // it's on, VitroSentinel turns it off for the next start if it keeps crashing the app just after it starts.
+        runtime(frame, build, vitro = VitroSentinel.vitroAtStart(this))
     }
 
     companion object {
@@ -47,21 +56,37 @@ class GenericApp : Application(), GlassworksApp {
          */
         const val LEGACY_APPLICATION_ID = "dev.glassworks.generic_android.legacy"
 
-        /** The device as this app sees it: [GenericAndroid], with Android's standard proximity and light sensors. */
-        fun frame(app: Application): GenericAndroid =
-            GenericAndroid(app, presence = ProximityPresence("Glassworks.Screen"), light = AmbientLight("Glassworks.Screen"))
+        /**
+         * The Google Play build's id (#1499): the generic app as Play installs and updates it (the `play` build type).
+         * Its own app next to the GitHub one, with Play's signing key, so neither installs over the other.
+         */
+        const val PLAY_APPLICATION_ID = "dev.glassworks.play"
 
-        /** The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([GenericParts]). */
-        internal fun runtime(frame: Frame, build: AppBuild): GlassworksRuntime =
-            GlassworksRuntime(frame, build, engine(build), GenericParts(), releases = releaseLine(BuildConfig.APPLICATION_ID))
+        /** The device as this app sees it: [GenericAndroid], with Android's standard proximity and light sensors. */
+        fun frame(app: Application): GenericAndroid = GenericAndroid(
+            app,
+            presence = ProximityPresence("Glassworks.Screen"),
+            light = AmbientLight("Glassworks.Screen"),
+            agent = FrameAgentFactory.forFrame(DeviceFrame.of(DeviceFrame::systemProperty), app.filesDir),
+        )
+
+        /**
+         * The runtime on [frame]: GeckoView with the kiosk's extension, and this app's panes ([GenericParts]). [vitro]:
+         * The user had Vitro on when the process started ([engine]).
+         */
+        internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false, applicationId: String = BuildConfig.APPLICATION_ID): GlassworksRuntime =
+            GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(), releases = releaseLine(applicationId))
 
         /**
          * The releases this build updates from: the legacy build's own line (#198), its debug build's
-         * (`applicationIdSuffix ".debug"`) included, else the generic app's. A debug legacy build on the generic
-         * line would be offered releases that need Android 8.
+         * (`applicationIdSuffix ".debug"`) included, the Google Play build's (#1499), which Play installs, else the
+         * generic app's. A debug legacy build on the generic line would be offered releases that need Android 8.
          */
-        internal fun releaseLine(applicationId: String): ReleaseLine =
-            if (legacy(applicationId)) ReleaseLine.GENERIC_ANDROID_LEGACY else ReleaseLine.GENERIC_ANDROID
+        internal fun releaseLine(applicationId: String): ReleaseLine = when {
+            legacy(applicationId) -> ReleaseLine.GENERIC_ANDROID_LEGACY
+            applicationId == PLAY_APPLICATION_ID -> ReleaseLine.GENERIC_ANDROID_PLAY
+            else -> ReleaseLine.GENERIC_ANDROID
+        }
 
         private fun legacy(applicationId: String) = applicationId.removeSuffix(".debug") == LEGACY_APPLICATION_ID
 
@@ -78,12 +103,51 @@ class GenericApp : Application(), GlassworksApp {
                 EngineSettings(secureHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null })
             }
 
-        /** GeckoView with the kiosk's helper extension: the same engine, extension and page API as the S1 app's. */
-        internal fun engine(build: AppBuild): Engine = GeckoEngine(
-            settings = { context -> engineSettings(context, build) },
-            extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
-            logTag = TAG,
-            generatedBy = PRODUCT,
-        )
+        /**
+         * What Vitro starts with: [engineSettings], with the dashboard the panel is set to, also while a test hold lasts.
+         * The legacy GeckoView is held to the test's origin then (#198), but Vitro reads the hold itself
+         * ([VitroEngine]'s `testDashboard`, as on the S1), and its dashboard is the Home Assistant the panel's token is
+         * for: given the test's, it sent the panel's token to Clarity's fake.
+         */
+        internal fun vitroSettings(context: Context, build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID): EngineSettings =
+            engineSettings(context, build, applicationId).copy(dashboard = KioskPrefs(context).url.ifEmpty { null })
+
+        /**
+         * What GeckoView starts with. As [engineSettings], except on the legacy build under Vitro ([vitro] gives the
+         * engine, null without one): its engine holds pages to the dashboard's origin (#198), and Vitro's islands come
+         * from the loopback island server, so that origin is the one more it is told ([EngineSettings.localOrigin]).
+         * Home Assistant's own pages (sign-in, settings, history) still load from Home Assistant.
+         */
+        internal fun geckoSettings(
+            context: Context, build: AppBuild, applicationId: String, vitro: () -> VitroEngine?,
+        ): EngineSettings {
+            val settings = engineSettings(context, build, applicationId)
+            val v = if (legacy(applicationId)) vitro() else null
+            return if (v != null) settings.copy(localOrigin = v.islandOrigin(context)) else settings
+        }
+
+        /**
+         * GeckoView with the kiosk's helper extension: the same engine, extension and page API as the S1 app's. With
+         * [vitro] on at process start, Vitro wraps it and draws Lovelace dashboards natively; off,
+         * no [VitroEngine] is made and the app runs on GeckoView alone.
+         */
+        internal fun engine(build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID, vitro: Boolean = false): Engine {
+            var wrapper: VitroEngine? = null
+            DashboardCompatibility.planner = VitroCompatibility
+            val gecko = GeckoEngine(
+                settings = { context -> geckoSettings(context, build, applicationId) { wrapper } },
+                extension = GeckoEngine.Extension("resource://android/assets/extension/", "helper@s1kiosk.edm.sh", nativeApp = "glassworks"),
+                logTag = TAG,
+                generatedBy = PRODUCT,
+            )
+            if (!vitro) return gecko
+            // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.
+            VitroWebRtc.register()
+            return VitroEngine(
+                fallback = gecko,
+                settings = { context -> vitroSettings(context, build, applicationId) },
+                tokenProvider = HaToken.panel,
+            ).also { wrapper = it }
+        }
     }
 }

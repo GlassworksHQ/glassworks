@@ -21,43 +21,16 @@ interface AudioOutput {
     fun cancel()
 }
 
-/** Plays a short three-beep chime (used when a timer finishes). */
-fun AudioOutput.chime(onDone: () -> Unit = {}) {
-    val rate = 16_000
-    val beep = 0.15
-    val gap = 0.10
-    val samples = ((beep + gap) * 3 * rate).toInt()
-    val pcm = ByteArray(samples * 2)
-    for (i in 0 until samples) {
-        val t = i.toDouble() / rate
-        val inBeep = (t % (beep + gap)) < beep
-        val v = if (inBeep) (Math.sin(2 * Math.PI * 880.0 * t) * 0.4 * 32767).toInt() else 0
-        pcm[2 * i] = v.toByte()
-        pcm[2 * i + 1] = (v shr 8).toByte()
-    }
-    begin(rate, 2, 1)
-    write(pcm)
-    end(onDone)
-}
+/** Plays [sound], or the timer chime ([Chimes.timer]) without one: the timers pane plays it when a timer finishes. */
+fun AudioOutput.chime(sound: ChimeSound? = null) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.timer)
 
-/** Short rising two-tone "I'm listening" sound for wake word detection (~0.2 s, quiet). */
-fun AudioOutput.wakeChime(onDone: () -> Unit = {}) {
-    val rate = 16_000
-    val tones = listOf(660.0 to 0.09, 990.0 to 0.11)
-    val total = tones.sumOf { (it.second * rate).toInt() }
-    val pcm = ByteArray(total * 2)
-    var i = 0
-    for ((f, d) in tones) {
-        val n = (d * rate).toInt()
-        for (k in 0 until n) {
-            val env = minOf(1.0, k / 80.0, (n - k) / 160.0)   // click-free attack/release
-            val v = (Math.sin(2 * Math.PI * f * k / rate) * 0.25 * env * 32767).toInt()
-            pcm[2 * i] = v.toByte(); pcm[2 * i + 1] = (v shr 8).toByte(); i++
-        }
-    }
+/** Plays [sound], or the wake chime ([Chimes.wake]) without one, "I'm listening", when the wake word is heard. */
+fun AudioOutput.wakeChime(sound: ChimeSound? = null) = play(sound?.rate ?: Chimes.RATE, sound?.pcm ?: Chimes.wake)
+
+private fun AudioOutput.play(rate: Int, pcm: ByteArray) {
     begin(rate, 2, 1)
     write(pcm)
-    end(onDone)
+    end {}
 }
 
 /**
@@ -67,7 +40,13 @@ fun AudioOutput.wakeChime(onDone: () -> Unit = {}) {
  * natively; 24/32-bit integer samples are reduced to 16-bit; more than 2 channels are reduced
  * to the first channel.
  */
-class TtsPlayer : AudioOutput {
+class TtsPlayer(
+    /**
+     * The gain each sound opens at, read as it opens: the master volume where the device keeps its volume fixed
+     * ([dev.glassworks.audio.MasterVolume.gain]), so a critical alert raised just before it plays at full. 1 by default.
+     */
+    private val gainNow: () -> Float = { 1f },
+) : AudioOutput {
 
     private sealed class Cmd {
         class Begin(val gen: Int, val rate: Int, val width: Int, val channels: Int) : Cmd()
@@ -80,6 +59,11 @@ class TtsPlayer : AudioOutput {
     @Volatile private var gen = 0
     @Volatile private var track: AudioTrack? = null
     private val trackLock = Any()
+    /** Under [trackLock]: the gain the track plays at ([gainNow] as it opened, then [setVolume]). */
+    private var gain = 1f
+
+    /** The gain the last sound opened at, for tests. */
+    internal val openedAt: Float get() = synchronized(trackLock) { gain }
     private val thread = Thread({ loop() }, "voice-tts").apply { isDaemon = true; start() }
 
     override fun begin(rate: Int, width: Int, channels: Int) {
@@ -100,6 +84,14 @@ class TtsPlayer : AudioOutput {
         synchronized(this) { ++gen }
         queue.clear()
         haltTrack()
+    }
+
+    /** A new gain, 0 to 1, for the sound playing now (the next ones read [gainNow]). Safe from any thread. */
+    fun setVolume(gain: Float) {
+        synchronized(trackLock) {
+            this.gain = gain.coerceIn(0f, 1f)
+            try { track?.setVolume(this.gain) } catch (_: IllegalStateException) {}
+        }
     }
 
     fun release() {
@@ -182,7 +174,13 @@ class TtsPlayer : AudioOutput {
             .setBufferSizeInBytes(bufBytes) // >= 250 ms
             .build()
         t.play()
-        synchronized(trackLock) { track = t }
+        // Nothing is written yet: the gain is in place before the first sample. Read under the lock, so a
+        // setVolume can't land between the read and the track.
+        synchronized(trackLock) {
+            gain = runCatching { gainNow().coerceIn(0f, 1f) }.getOrDefault(1f)
+            track = t
+            t.setVolume(gain)
+        }
         VoiceLog.i("TTS stream: ${rate} Hz, ${width * 8}-bit, $channels ch")
     }
 

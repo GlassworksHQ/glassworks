@@ -1,0 +1,14 @@
+{
+ "title": "Tile: the entity links its name to its device (#1914)",
+ "frames": ["s1"],
+ "card": {"type": "tile", "entity": "climate.living_room"},
+ "fixture": {
+  "states": {
+   "climate.living_room": {"state": "off", "attributes": {"friendly_name": "Room heating", "hvac_modes": ["off", "heat"]}}
+  },
+  "entities": [
+   {"ei": "climate.living_room", "pl": "demo", "di": "thermostat", "en": "Thermostat", "np": "device"}
+  ],
+  "devices": [{"id": "thermostat", "name": "Living Room"}]
+ }
+}

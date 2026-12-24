@@ -1,0 +1,61 @@
+{
+ "title": "To-do list: items without a status between the active and the completed ones (#3691)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "todo-list",
+  "entity": "todo.chores"
+ },
+ "fixture": {
+  "states": {
+   "todo.chores": {
+    "state": "1",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 12
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Replace the hallway bulb",
+     "uid": "item-1",
+     "status": "needs_action",
+     "due": "@D+2",
+     "description": null
+    },
+    {
+     "summary": "Ask about the boiler",
+     "uid": "item-2",
+     "status": null,
+     "due": null,
+     "description": null
+    },
+    {
+     "summary": "Sort the garage shelf",
+     "uid": "item-3",
+     "status": null,
+     "due": "@D+5",
+     "description": null
+    },
+    {
+     "summary": "Clean the dryer filter",
+     "uid": "item-4",
+     "status": "completed",
+     "due": null,
+     "description": null
+    }
+   ]
+  }
+ }
+}

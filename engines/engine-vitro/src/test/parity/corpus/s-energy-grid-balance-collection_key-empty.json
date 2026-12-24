@@ -1,0 +1,288 @@
+{
+ "title": "card:energy-grid-balance: collection_key = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "collection_key",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "energy-grid-balance",
+  "collection_key": ""
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -23880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid low tariff"
+    },
+    "last_updated": -2280
+   },
+   "sensor.grid_high": {
+    "state": "2111.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid high tariff"
+    }
+   },
+   "sensor.grid_export": {
+    "state": "312.70",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid export"
+    },
+    "last_updated": -2280
+   },
+   "sensor.grid_cost": {
+    "state": "301.67",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "USD",
+     "device_class": "monetary",
+     "friendly_name": "Grid cost"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_low": {
+    "points": [
+     [
+      "-20h",
+      "1204.00"
+     ],
+     [
+      "-578m",
+      "1204.60"
+     ],
+     [
+      "-518m",
+      "1205.15"
+     ],
+     [
+      "-458m",
+      "1205.65"
+     ],
+     [
+      "-398m",
+      "1205.95"
+     ],
+     [
+      "-338m",
+      "1205.95"
+     ],
+     [
+      "-278m",
+      "1205.95"
+     ],
+     [
+      "-218m",
+      "1205.95"
+     ],
+     [
+      "-158m",
+      "1205.95"
+     ],
+     [
+      "-98m",
+      "1205.95"
+     ],
+     [
+      "-38m",
+      "1205.95"
+     ]
+    ]
+   },
+   "sensor.grid_high": {
+    "points": [
+     [
+      "-20h",
+      "2110.00"
+     ],
+     [
+      "-578m",
+      "2110.00"
+     ],
+     [
+      "-518m",
+      "2110.00"
+     ],
+     [
+      "-458m",
+      "2110.00"
+     ],
+     [
+      "-398m",
+      "2110.30"
+     ],
+     [
+      "-338m",
+      "2110.80"
+     ],
+     [
+      "-278m",
+      "2111.00"
+     ],
+     [
+      "-218m",
+      "2111.00"
+     ],
+     [
+      "-158m",
+      "2111.00"
+     ],
+     [
+      "-98m",
+      "2111.10"
+     ],
+     [
+      "-38m",
+      "2111.50"
+     ]
+    ]
+   },
+   "sensor.grid_export": {
+    "points": [
+     [
+      "-20h",
+      "310.00"
+     ],
+     [
+      "-578m",
+      "310.00"
+     ],
+     [
+      "-518m",
+      "310.00"
+     ],
+     [
+      "-458m",
+      "310.00"
+     ],
+     [
+      "-398m",
+      "310.00"
+     ],
+     [
+      "-338m",
+      "310.00"
+     ],
+     [
+      "-278m",
+      "310.30"
+     ],
+     [
+      "-218m",
+      "311.20"
+     ],
+     [
+      "-158m",
+      "312.20"
+     ],
+     [
+      "-98m",
+      "312.70"
+     ],
+     [
+      "-38m",
+      "312.70"
+     ]
+    ]
+   },
+   "sensor.grid_cost": {
+    "points": [
+     [
+      "-20h",
+      "301.00"
+     ],
+     [
+      "-578m",
+      "301.07"
+     ],
+     [
+      "-518m",
+      "301.13"
+     ],
+     [
+      "-458m",
+      "301.19"
+     ],
+     [
+      "-398m",
+      "301.31"
+     ],
+     [
+      "-338m",
+      "301.46"
+     ],
+     [
+      "-278m",
+      "301.52"
+     ],
+     [
+      "-218m",
+      "301.52"
+     ],
+     [
+      "-158m",
+      "301.52"
+     ],
+     [
+      "-98m",
+      "301.55"
+     ],
+     [
+      "-38m",
+      "301.67"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": "sensor.grid_cost",
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "name": "Low tariff"
+    },
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_high",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "name": "High tariff"
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  }
+ }
+}

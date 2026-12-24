@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
 import java.util.Collections
@@ -121,6 +122,20 @@ class SetupPanesTest {
     }
 
     @Test
+    fun anOpenCardUpdatesItsTitleWithoutLosingAnUnsavedToggle() {
+        var title = "Zigbee radio"
+        val choice = PaneChoice({ title }, "For your devices", on = { false }, apply = { null })
+        val s = overlay(listOf(SetupPane(choice, listOf(radioStep), "radio")))
+        val label = checkNotNull(shown(s, title))
+        all(s, Glass.Toggle::class.java).single().performClick()
+
+        title = "Zigbee / Thread radio"
+        s.render(model(SetupFlow.PANES))
+        assertEquals(title, label.text.toString())
+        assertTrue(all(s, Glass.Toggle::class.java).single().checked)
+    }
+
+    @Test
     fun turningVoiceOffAppliesItLikeAnyCard() {
         val s = overlay()
         all(s, Glass.Toggle::class.java)[0].performClick()
@@ -128,8 +143,12 @@ class SetupPanesTest {
         assertEquals(setOf("voice false", "radio false"), applied.toSet()) // any order
     }
 
-    @Test
+    @Test @Config(qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitErrorsFit() = everyProblemShowsAndTheStepHolds()
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun everyProblemShowsAndTheStepHolds() {
+        Mockup.interFromSources()
         val failing = listOf(
             SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { true }, apply = { "the player didn't start" }), emptyList()),
             SetupPane(PaneChoice("Voice", "Assist and timers", on = { true }, apply = { "the microphone is busy" }), emptyList()),
@@ -141,6 +160,7 @@ class SetupPanesTest {
         waitFor("refused") { shown(s, "Music: the player didn't start\nVoice: the microphone is busy") != null }
         assertFalse(called)
         assertTrue(s.holdsPanes)
+        Mockup.assertFits("setup-pane-errors", s)
     }
 
     @Test
@@ -284,21 +304,21 @@ class SetupPanesTest {
     @Test
     fun addItByHandFoldsAgainOnAnotherStep() {
         val s = overlay(m = model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.HA), preview = true))
-        shown(s, "Add it by hand")!!.performClick()
+        shown(s, "Show manual address")!!.performClick()
         Mockup.idle()
         assertTrue(shown(s, "192.0.2.10 · port 6053") != null)
         all(s, View::class.java).first { it.contentDescription == "Wi-Fi" && it.isClickable }.performClick()
         Mockup.idle()
         all(s, View::class.java).first { it.contentDescription == "Home Assistant" && it.isClickable }.performClick()
         Mockup.idle()
-        all(s, View::class.java).first { it.contentDescription == "Add it" && it.isClickable }.performClick()
+        all(s, View::class.java).first { it.contentDescription == "Add panel" && it.isClickable }.performClick()
         Mockup.idle()
-        assertTrue(shown(s, "Add it by hand") != null) // folded again
-        shown(s, "Add it by hand")!!.performClick()
+        assertTrue(shown(s, "Show manual address") != null) // folded again
+        shown(s, "Show manual address")!!.performClick()
         s.hide()
         s.render(model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.HA), preview = true))
         Mockup.idle()
-        assertTrue(shown(s, "Add it by hand") != null) // and after the screen was closed
+        assertTrue(shown(s, "Show manual address") != null) // and after the screen was closed
     }
 
     @Test

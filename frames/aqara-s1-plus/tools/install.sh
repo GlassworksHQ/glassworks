@@ -525,6 +525,9 @@ if [[ $UNDO -eq 1 ]]; then
   for svc in zigbee_cpcd zigbee_socat zigbee_zigbeed zigbee_host zigbee_agent ha_matter ha_master; do
     try adb shell setprop ctl.start "$svc"
   done
+  # The frame agent turned Android's 7-day adb key timeout off (frames/aqara-s1-plus/docs/radio.md, computers over
+  # USB adb): back to Android's default.
+  try adb shell settings delete global adb_allowed_connection_time
   if [[ $DRY -eq 0 ]]; then
     HOME_ACT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME | tr -d '\r' | tail -1)
     case "$HOME_ACT" in
@@ -600,6 +603,7 @@ try adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 try adb shell pm grant "$PKG" android.permission.CAMERA
 try adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS   # presence range
 try adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow                 # start from boot
+try adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow            # PackageInstaller fallback without root update service
 # Device admin (force-lock only) for instant screen-off. "already active" is fine.
 try adb shell dpm set-active-admin "$PKG/.AdminReceiver"
 
@@ -659,6 +663,11 @@ if [[ $SW_GUARD -eq 1 ]]; then switch_done; fi
 forget_secrets
 if [[ $SWITCHED -eq 1 && $HAVE_PSK -eq 1 ]]; then resend_wifi; fi
 WIFI_PSK=""
+
+# `pm install` compiles nothing, so the panel compiles the app's start path itself, in the background, as Kiln has it do
+# (compileInBackground in kiln/packages/app-adb): the baseline profile first, then the compile. Result: logcat, tag Kiln.
+step "Compile the app in the background"
+try adb shell "nohup sh -c 'sleep 20; am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n $PKG/androidx.profileinstaller.ProfileInstallReceiver; log -t Kiln \"compile: \$(cmd package compile -m speed-profile -f $PKG 2>&1)\"' </dev/null >/dev/null 2>&1 &"
 
 # A factory-fresh panel has no Wi-Fi yet (no wlan0): that must not fail the run under set -e.
 IP=$(adb shell ip -4 -o addr show wlan0 2>/dev/null | sed -n 's/.*inet \([0-9.]*\).*/\1/p' | head -1 || true)

@@ -5,12 +5,14 @@
 package dev.glassworks.provisioning
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.util.Log
 import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.net.HappyEyeballs
 import dev.glassworks.net.WifiChange
-import dev.glassworks.platform.NetworkUp
 
 /**
  * A Wi-Fi change from the settings (#660) on the device: [WifiChange.Radio] over Improv's provisioner
@@ -23,7 +25,10 @@ class SettingsWifiRadio(
     /** Home Assistant's base address the panel uses now, or null while it has none. */
     private val haBase: () -> String?,
     private val armHotspot: () -> Unit,
-    private val connector: HappyEyeballs = HappyEyeballs(),
+    /** Connects over one network, and looks names up there. */
+    private val connector: (Network) -> HappyEyeballs = { net ->
+        HappyEyeballs(resolve = { net.getAllByName(it).toList() }, connectOne = { s, a, t -> net.bindSocket(s); s.connect(a, t) })
+    },
 ) : WifiChange.Radio {
     private val p: WifiProvisioner? get() = ImprovController.provisioner
 
@@ -70,28 +75,41 @@ class SettingsWifiRadio(
     }
 
     /**
-     * Home Assistant's port answers a connection at its address: reachable. A connection, not a request, so a
-     * certificate the app doesn't trust (Home Assistant on https with its own) doesn't read as out of reach. Without an
-     * address yet, being on a network is enough: there is nothing else to reach.
+     * Home Assistant's port answers a connection at its address, over Wi-Fi: reachable. A connection, not a request, so a
+     * certificate the app doesn't trust (Home Assistant on https with its own) doesn't read as out of reach. The socket
+     * is Wi-Fi's own, so an answer over Ethernet or mobile data says nothing about the new network. Without an address
+     * yet, being on Wi-Fi is enough: there is nothing else to reach.
      */
     override fun reaches(done: (Boolean) -> Unit) {
+        val net = wifiNetwork() ?: return done(false)
         val uri = haBase()?.let { runCatching { java.net.URI(it) }.getOrNull() }
         val host = uri?.host
-        if (host == null) return done(NetworkUp.now(context))
+        if (host == null) return done(true)
         val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
         Thread({
-            val ok = runCatching { connector.connect(host, port, CONNECT_MS).close(); true }
+            val ok = runCatching { connector(net).connect(host, port, CONNECT_MS).close(); true }
                 .onFailure { Log.i(TAG, "Wi-Fi change: Home Assistant didn't answer (${it.javaClass.simpleName})") }
                 .getOrDefault(false)
             main.post { done(ok) }
         }, "gw-wifi-change-ha").apply { isDaemon = true; start() }
     }
 
+    /** The Wi-Fi network the panel is on, also while another one (Ethernet, mobile data) is Android's default. */
+    private fun wifiNetwork(): Network? = runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
+        @Suppress("DEPRECATION") // allNetworks: as NetworkUp
+        cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+    }.getOrNull()
+
     override fun armHotspot() = armHotspot.invoke()
 
     companion object {
         private const val TAG = "Glassworks.Wifi"
         private const val NEARBY_MAX = 12
+        private val PASSWORDS = setOf(
+            WifiProvisioner.WRONG_PASSWORD, WifiProvisioner.UNUSABLE_PASSWORD, WifiProvisioner.PSK_PASSWORD,
+            WifiProvisioner.SAE_PASSWORD, WifiProvisioner.WEP_KEY,
+        )
         private const val CONNECT_MS = 4_000
 
         /** The provisioner's failure reasons as a change's [WifiChange.Joined]. */
@@ -99,7 +117,7 @@ class SettingsWifiRadio(
             reason == "superseded" -> WifiChange.Joined.Superseded
             reason == "cancelled" -> WifiChange.Joined.Failed(WifiChange.Why.TIMED_OUT)
             // An authentication failure, a password Android refuses, or one that doesn't fit the network's security.
-            reason.contains("password", ignoreCase = true) || reason.startsWith("WEP keys") -> WifiChange.Joined.Failed(WifiChange.Why.PASSWORD)
+            reason in PASSWORDS -> WifiChange.Joined.Failed(WifiChange.Why.PASSWORD)
             else -> WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION)
         }
     }

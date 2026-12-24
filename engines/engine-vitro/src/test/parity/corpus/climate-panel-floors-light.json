@@ -1,0 +1,1227 @@
+{
+ "title": "Climate panel: two floors, an area's temperature and humidity with their trend graphs, a thermostat, a blind, a fan and a window, a water heater in no area (HA's generated view, climate-panel/parity-floors.json), light theme",
+ "dark": false,
+ "expect": {
+  "sensor.lounge_temperature": "20.5",
+  "sensor.lounge_humidity": "53",
+  "climate.lounge": "heat",
+  "cover.lounge_blind": "open",
+  "fan.kitchen": "on",
+  "binary_sensor.kitchen_window": "off",
+  "sensor.bedroom_temperature": "18.9",
+  "climate.bedroom": "off",
+  "water_heater.boiler": "eco"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Ground floor",
+      "icon": "mdi:home-floor-0"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Lounge",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-lounge"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.lounge_temperature",
+      "name": "Temperature",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.lounge_humidity",
+      "name": "Humidity",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "climate.lounge",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "cover.lounge_blind",
+      "features": [
+       {
+        "type": "cover-open-close"
+       }
+      ]
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Kitchen",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-kitchen"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "fan.kitchen",
+      "features": [
+       {
+        "type": "fan-speed"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.kitchen_window"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "icon": "mdi:home-floor-1"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Bedroom",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-bedroom"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.bedroom_temperature",
+      "name": "Temperature",
+      "features": [
+       {
+        "type": "trend-graph"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "climate.bedroom",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "water_heater.boiler",
+      "features": [
+       {
+        "type": "target-temperature"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.lounge_temperature": {
+    "state": "20.5",
+    "last_changed": -1200,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Lounge Temperature"
+    }
+   },
+   "sensor.lounge_humidity": {
+    "state": "53",
+    "last_changed": -2400,
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "state_class": "measurement",
+     "friendly_name": "Lounge Humidity"
+    },
+    "last_updated": -1200
+   },
+   "climate.lounge": {
+    "state": "heat",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.4,
+     "temperature": 21.5,
+     "hvac_action": "heating",
+     "supported_features": 385,
+     "friendly_name": "Lounge Thermostat"
+    }
+   },
+   "cover.lounge_blind": {
+    "state": "open",
+    "last_changed": "-1h",
+    "attributes": {
+     "current_position": 40,
+     "device_class": "blind",
+     "supported_features": 15,
+     "friendly_name": "Lounge Blind"
+    }
+   },
+   "fan.kitchen": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "supported_features": 49,
+     "friendly_name": "Kitchen Fan"
+    }
+   },
+   "binary_sensor.kitchen_window": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "device_class": "window",
+     "friendly_name": "Kitchen Window"
+    }
+   },
+   "sensor.bedroom_temperature": {
+    "state": "18.9",
+    "last_changed": -1200,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Bedroom Temperature"
+    }
+   },
+   "climate.bedroom": {
+    "state": "off",
+    "last_changed": "-5h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 18.6,
+     "temperature": 19,
+     "hvac_action": "off",
+     "supported_features": 385,
+     "friendly_name": "Bedroom Thermostat"
+    }
+   },
+   "water_heater.boiler": {
+    "state": "eco",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_temp": 43.3,
+     "max_temp": 60,
+     "operation_list": [
+      "eco",
+      "electric",
+      "performance",
+      "off"
+     ],
+     "current_temperature": 48,
+     "temperature": 50,
+     "operation_mode": "eco",
+     "friendly_name": "Boiler",
+     "supported_features": 1
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.lounge_temperature",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.lounge_humidity",
+    "ai": "lounge"
+   },
+   {
+    "ei": "climate.lounge",
+    "ai": "lounge"
+   },
+   {
+    "ei": "cover.lounge_blind",
+    "ai": "lounge"
+   },
+   {
+    "ei": "fan.kitchen",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "binary_sensor.kitchen_window",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.bedroom_temperature",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "climate.bedroom",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "water_heater.boiler"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": "ground",
+    "temperature_entity_id": "sensor.lounge_temperature",
+    "humidity_entity_id": "sensor.lounge_humidity"
+   },
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "upstairs",
+    "temperature_entity_id": "sensor.bedroom_temperature"
+   }
+  ],
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0,
+    "icon": null
+   },
+   {
+    "floor_id": "upstairs",
+    "name": "Upstairs",
+    "level": 1,
+    "icon": null
+   }
+  ],
+  "history": {
+   "sensor.lounge_temperature": {
+    "steps": [
+     [
+      "-24h",
+      "20.6"
+     ],
+     [
+      "-23h40m",
+      "20.7"
+     ],
+     [
+      "-23h20m",
+      "20.8"
+     ],
+     [
+      "-23h",
+      "20.9"
+     ],
+     [
+      "-22h40m",
+      "21.0"
+     ],
+     [
+      "-22h20m",
+      "21.1"
+     ],
+     [
+      "-22h",
+      "21.2"
+     ],
+     [
+      "-21h40m",
+      "21.3"
+     ],
+     [
+      "-21h20m",
+      "21.4"
+     ],
+     [
+      "-21h",
+      "21.4"
+     ],
+     [
+      "-20h40m",
+      "21.5"
+     ],
+     [
+      "-20h20m",
+      "21.6"
+     ],
+     [
+      "-20h",
+      "21.6"
+     ],
+     [
+      "-19h40m",
+      "21.7"
+     ],
+     [
+      "-19h20m",
+      "21.7"
+     ],
+     [
+      "-19h",
+      "21.8"
+     ],
+     [
+      "-18h40m",
+      "21.8"
+     ],
+     [
+      "-18h20m",
+      "21.8"
+     ],
+     [
+      "-18h",
+      "21.8"
+     ],
+     [
+      "-17h40m",
+      "21.8"
+     ],
+     [
+      "-17h20m",
+      "21.8"
+     ],
+     [
+      "-17h",
+      "21.8"
+     ],
+     [
+      "-16h40m",
+      "21.7"
+     ],
+     [
+      "-16h20m",
+      "21.7"
+     ],
+     [
+      "-16h",
+      "21.6"
+     ],
+     [
+      "-15h40m",
+      "21.6"
+     ],
+     [
+      "-15h20m",
+      "21.5"
+     ],
+     [
+      "-15h",
+      "21.4"
+     ],
+     [
+      "-14h40m",
+      "21.4"
+     ],
+     [
+      "-14h20m",
+      "21.3"
+     ],
+     [
+      "-14h",
+      "21.2"
+     ],
+     [
+      "-13h40m",
+      "21.1"
+     ],
+     [
+      "-13h20m",
+      "21.0"
+     ],
+     [
+      "-13h",
+      "20.9"
+     ],
+     [
+      "-12h40m",
+      "20.8"
+     ],
+     [
+      "-12h20m",
+      "20.7"
+     ],
+     [
+      "-12h",
+      "20.6"
+     ],
+     [
+      "-11h40m",
+      "20.5"
+     ],
+     [
+      "-11h20m",
+      "20.4"
+     ],
+     [
+      "-11h",
+      "20.3"
+     ],
+     [
+      "-10h40m",
+      "20.2"
+     ],
+     [
+      "-10h20m",
+      "20.1"
+     ],
+     [
+      "-10h",
+      "20.0"
+     ],
+     [
+      "-9h40m",
+      "19.9"
+     ],
+     [
+      "-9h20m",
+      "19.8"
+     ],
+     [
+      "-9h",
+      "19.8"
+     ],
+     [
+      "-8h40m",
+      "19.7"
+     ],
+     [
+      "-8h20m",
+      "19.6"
+     ],
+     [
+      "-8h",
+      "19.6"
+     ],
+     [
+      "-7h40m",
+      "19.5"
+     ],
+     [
+      "-7h20m",
+      "19.5"
+     ],
+     [
+      "-7h",
+      "19.4"
+     ],
+     [
+      "-6h40m",
+      "19.4"
+     ],
+     [
+      "-6h20m",
+      "19.4"
+     ],
+     [
+      "-6h",
+      "19.4"
+     ],
+     [
+      "-5h40m",
+      "19.4"
+     ],
+     [
+      "-5h20m",
+      "19.4"
+     ],
+     [
+      "-5h",
+      "19.4"
+     ],
+     [
+      "-4h40m",
+      "19.5"
+     ],
+     [
+      "-4h20m",
+      "19.5"
+     ],
+     [
+      "-4h",
+      "19.6"
+     ],
+     [
+      "-3h40m",
+      "19.6"
+     ],
+     [
+      "-3h20m",
+      "19.7"
+     ],
+     [
+      "-3h",
+      "19.8"
+     ],
+     [
+      "-2h40m",
+      "19.8"
+     ],
+     [
+      "-2h20m",
+      "19.9"
+     ],
+     [
+      "-2h",
+      "20.0"
+     ],
+     [
+      "-1h40m",
+      "20.1"
+     ],
+     [
+      "-1h20m",
+      "20.2"
+     ],
+     [
+      "-1h",
+      "20.3"
+     ],
+     [
+      "-40m",
+      "20.4"
+     ],
+     [
+      "-20m",
+      "20.5"
+     ]
+    ]
+   },
+   "sensor.lounge_humidity": {
+    "steps": [
+     [
+      "-24h",
+      "53"
+     ],
+     [
+      "-23h40m",
+      "53"
+     ],
+     [
+      "-23h20m",
+      "53"
+     ],
+     [
+      "-23h",
+      "53"
+     ],
+     [
+      "-22h40m",
+      "53"
+     ],
+     [
+      "-22h20m",
+      "53"
+     ],
+     [
+      "-22h",
+      "53"
+     ],
+     [
+      "-21h40m",
+      "53"
+     ],
+     [
+      "-21h20m",
+      "53"
+     ],
+     [
+      "-21h",
+      "52"
+     ],
+     [
+      "-20h40m",
+      "52"
+     ],
+     [
+      "-20h20m",
+      "52"
+     ],
+     [
+      "-20h",
+      "52"
+     ],
+     [
+      "-19h40m",
+      "51"
+     ],
+     [
+      "-19h20m",
+      "51"
+     ],
+     [
+      "-19h",
+      "51"
+     ],
+     [
+      "-18h40m",
+      "50"
+     ],
+     [
+      "-18h20m",
+      "50"
+     ],
+     [
+      "-18h",
+      "49"
+     ],
+     [
+      "-17h40m",
+      "49"
+     ],
+     [
+      "-17h20m",
+      "48"
+     ],
+     [
+      "-17h",
+      "48"
+     ],
+     [
+      "-16h40m",
+      "48"
+     ],
+     [
+      "-16h20m",
+      "47"
+     ],
+     [
+      "-16h",
+      "47"
+     ],
+     [
+      "-15h40m",
+      "46"
+     ],
+     [
+      "-15h20m",
+      "46"
+     ],
+     [
+      "-15h",
+      "46"
+     ],
+     [
+      "-14h40m",
+      "45"
+     ],
+     [
+      "-14h20m",
+      "45"
+     ],
+     [
+      "-14h",
+      "44"
+     ],
+     [
+      "-13h40m",
+      "44"
+     ],
+     [
+      "-13h20m",
+      "44"
+     ],
+     [
+      "-13h",
+      "44"
+     ],
+     [
+      "-12h40m",
+      "43"
+     ],
+     [
+      "-12h20m",
+      "43"
+     ],
+     [
+      "-12h",
+      "43"
+     ],
+     [
+      "-11h40m",
+      "43"
+     ],
+     [
+      "-11h20m",
+      "43"
+     ],
+     [
+      "-11h",
+      "43"
+     ],
+     [
+      "-10h40m",
+      "43"
+     ],
+     [
+      "-10h20m",
+      "43"
+     ],
+     [
+      "-10h",
+      "43"
+     ],
+     [
+      "-9h40m",
+      "43"
+     ],
+     [
+      "-9h20m",
+      "43"
+     ],
+     [
+      "-9h",
+      "44"
+     ],
+     [
+      "-8h40m",
+      "44"
+     ],
+     [
+      "-8h20m",
+      "44"
+     ],
+     [
+      "-8h",
+      "44"
+     ],
+     [
+      "-7h40m",
+      "45"
+     ],
+     [
+      "-7h20m",
+      "45"
+     ],
+     [
+      "-7h",
+      "45"
+     ],
+     [
+      "-6h40m",
+      "46"
+     ],
+     [
+      "-6h20m",
+      "46"
+     ],
+     [
+      "-6h",
+      "47"
+     ],
+     [
+      "-5h40m",
+      "47"
+     ],
+     [
+      "-5h20m",
+      "48"
+     ],
+     [
+      "-5h",
+      "48"
+     ],
+     [
+      "-4h40m",
+      "48"
+     ],
+     [
+      "-4h20m",
+      "49"
+     ],
+     [
+      "-4h",
+      "49"
+     ],
+     [
+      "-3h40m",
+      "50"
+     ],
+     [
+      "-3h20m",
+      "50"
+     ],
+     [
+      "-3h",
+      "50"
+     ],
+     [
+      "-2h40m",
+      "51"
+     ],
+     [
+      "-2h20m",
+      "51"
+     ],
+     [
+      "-2h",
+      "52"
+     ],
+     [
+      "-1h40m",
+      "52"
+     ],
+     [
+      "-1h20m",
+      "52"
+     ],
+     [
+      "-1h",
+      "52"
+     ],
+     [
+      "-40m",
+      "53"
+     ],
+     [
+      "-20m",
+      "53"
+     ]
+    ]
+   },
+   "sensor.bedroom_temperature": {
+    "steps": [
+     [
+      "-24h",
+      "18.9"
+     ],
+     [
+      "-23h40m",
+      "18.9"
+     ],
+     [
+      "-23h20m",
+      "18.8"
+     ],
+     [
+      "-23h",
+      "18.8"
+     ],
+     [
+      "-22h40m",
+      "18.7"
+     ],
+     [
+      "-22h20m",
+      "18.7"
+     ],
+     [
+      "-22h",
+      "18.6"
+     ],
+     [
+      "-21h40m",
+      "18.5"
+     ],
+     [
+      "-21h20m",
+      "18.5"
+     ],
+     [
+      "-21h",
+      "18.4"
+     ],
+     [
+      "-20h40m",
+      "18.3"
+     ],
+     [
+      "-20h20m",
+      "18.3"
+     ],
+     [
+      "-20h",
+      "18.2"
+     ],
+     [
+      "-19h40m",
+      "18.1"
+     ],
+     [
+      "-19h20m",
+      "18.1"
+     ],
+     [
+      "-19h",
+      "18.0"
+     ],
+     [
+      "-18h40m",
+      "17.9"
+     ],
+     [
+      "-18h20m",
+      "17.9"
+     ],
+     [
+      "-18h",
+      "17.8"
+     ],
+     [
+      "-17h40m",
+      "17.7"
+     ],
+     [
+      "-17h20m",
+      "17.7"
+     ],
+     [
+      "-17h",
+      "17.6"
+     ],
+     [
+      "-16h40m",
+      "17.6"
+     ],
+     [
+      "-16h20m",
+      "17.5"
+     ],
+     [
+      "-16h",
+      "17.5"
+     ],
+     [
+      "-15h40m",
+      "17.5"
+     ],
+     [
+      "-15h20m",
+      "17.4"
+     ],
+     [
+      "-15h",
+      "17.4"
+     ],
+     [
+      "-14h40m",
+      "17.4"
+     ],
+     [
+      "-14h20m",
+      "17.4"
+     ],
+     [
+      "-14h",
+      "17.4"
+     ],
+     [
+      "-13h40m",
+      "17.4"
+     ],
+     [
+      "-13h20m",
+      "17.4"
+     ],
+     [
+      "-13h",
+      "17.4"
+     ],
+     [
+      "-12h40m",
+      "17.4"
+     ],
+     [
+      "-12h20m",
+      "17.5"
+     ],
+     [
+      "-12h",
+      "17.5"
+     ],
+     [
+      "-11h40m",
+      "17.5"
+     ],
+     [
+      "-11h20m",
+      "17.6"
+     ],
+     [
+      "-11h",
+      "17.6"
+     ],
+     [
+      "-10h40m",
+      "17.7"
+     ],
+     [
+      "-10h20m",
+      "17.7"
+     ],
+     [
+      "-10h",
+      "17.8"
+     ],
+     [
+      "-9h40m",
+      "17.9"
+     ],
+     [
+      "-9h20m",
+      "17.9"
+     ],
+     [
+      "-9h",
+      "18.0"
+     ],
+     [
+      "-8h40m",
+      "18.1"
+     ],
+     [
+      "-8h20m",
+      "18.1"
+     ],
+     [
+      "-8h",
+      "18.2"
+     ],
+     [
+      "-7h40m",
+      "18.3"
+     ],
+     [
+      "-7h20m",
+      "18.3"
+     ],
+     [
+      "-7h",
+      "18.4"
+     ],
+     [
+      "-6h40m",
+      "18.5"
+     ],
+     [
+      "-6h20m",
+      "18.5"
+     ],
+     [
+      "-6h",
+      "18.6"
+     ],
+     [
+      "-5h40m",
+      "18.7"
+     ],
+     [
+      "-5h20m",
+      "18.7"
+     ],
+     [
+      "-5h",
+      "18.8"
+     ],
+     [
+      "-4h40m",
+      "18.8"
+     ],
+     [
+      "-4h20m",
+      "18.9"
+     ],
+     [
+      "-4h",
+      "18.9"
+     ],
+     [
+      "-3h40m",
+      "18.9"
+     ],
+     [
+      "-3h20m",
+      "19.0"
+     ],
+     [
+      "-3h",
+      "19.0"
+     ],
+     [
+      "-2h40m",
+      "19.0"
+     ],
+     [
+      "-2h20m",
+      "19.0"
+     ],
+     [
+      "-2h",
+      "19.0"
+     ],
+     [
+      "-1h40m",
+      "19.0"
+     ],
+     [
+      "-1h20m",
+      "19.0"
+     ],
+     [
+      "-1h",
+      "19.0"
+     ],
+     [
+      "-40m",
+      "19.0"
+     ],
+     [
+      "-20m",
+      "18.9"
+     ]
+    ]
+   }
+  }
+ }
+}

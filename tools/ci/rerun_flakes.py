@@ -36,6 +36,8 @@ DOWNLOAD = [
     ('Robolectric: a jar fetch failed', re.compile(r'at MavenArtifactFetcher\.java:\d+')),
     # apt: "E: Failed to fetch http://… 503  Service Unavailable", "Unable to fetch some archives".
     ('apt: a mirror failed', re.compile(r'Failed to fetch \S+\s+(?:5\d\d|Connection failed|Could not connect|Temporary failure)|Unable to fetch some archives')),
+    # .github/actions/apt-install stopped its second download, which can hang without a word from apt (#3673).
+    ('apt: a download timed out', re.compile(r'^##\[error\]apt-install: the download timed out after \d+ s', re.M)),
     # Node's fetch (the site's prerender of /blueprints): "TypeError: fetch failed" with "other side closed".
     ('Node: a connection dropped', re.compile(r'fetch failed\][\s\S]{0,200}?(?:other side closed|ECONNRESET|ETIMEDOUT|EAI_AGAIN)|SocketError: other side closed')),
     # npm and other tools: a reset, a timeout or a DNS miss.
@@ -64,6 +66,11 @@ STEP_FAILED = re.compile(r'^##\[error\]Process completed with exit code \d+', re
 GRADLE_FAILURE = re.compile(r'^\* What went wrong:$', re.M)
 # Steps that retry themselves (pr.yml's site build, .github/actions/apt-install): only their last try counts.
 OWN_RETRY = re.compile(r"Building once more\.|Not from the image's package lists alone; updating them\.")
+
+# A gate job (pr.yml's `app`) only checks that the jobs it needs passed, and says so with this marker. Its failure is
+# theirs: it neither qualifies a rerun nor stops one, and `gh run rerun --failed` reruns it with them. A gate that failed
+# with no failed job under it is a real failure.
+GATE = re.compile(r'^##\[error\]Gate: ', re.M)
 
 # A mirror's address in apt's or curl's output ("[IP: 192.0.2.7 80]", "http://192.0.2.7/"): kept out of the summary.
 IPV4 = re.compile(r'(?<=IP: )\d{1,3}(?:\.\d{1,3}){3}|(?<=://)\d{1,3}(?:\.\d{1,3}){3}')
@@ -131,13 +138,18 @@ def decide(failed):
     """failed: [(job name, log or None)]. Returns (rerun?, one line for the summary)."""
     if not failed:
         return False, 'no failed job'
+    gates = [name for name, log in failed if log and GATE.search(clean(log))]
+    jobs = [(name, log) for name, log in failed if name not in gates]
+    if gates and not jobs:
+        return False, f'`{gates[0]}` failed with no failed job under it'
     why = []
-    for name, log in failed:
+    for name, log in jobs:
         reason = download_failure(log) if log else None
         if reason is None:
             return False, f'`{name}` failed on something other than a download' if log else f'no log for `{name}`'
         why.append(f'`{name}` ({reason})')
-    return True, 'reran the failed jobs, each failed on a download: ' + '; '.join(why)
+    gated = f" (and the gate{'s' if len(gates) > 1 else ''} over them: {', '.join(f'`{g}`' for g in gates)})" if gates else ''
+    return True, 'reran the failed jobs, each failed on a download: ' + '; '.join(why) + gated
 
 
 def gh(*args):

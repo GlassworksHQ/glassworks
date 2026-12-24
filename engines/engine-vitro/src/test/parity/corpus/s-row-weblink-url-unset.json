@@ -1,0 +1,26 @@
+{
+ "title": "row:weblink: url = left out (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "url",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "weblink",
+    "name": "Help"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -231,6 +231,13 @@ export const RulerGlyph = (props: GlyphProps) => (
   </svg>
 );
 
+export const GlobeGlyph = (props: GlyphProps) => (
+  <svg {...base} {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c3 3 3.8 6 3.8 9s-.8 6-3.8 9c-3-3-3.8-6-3.8-9S9 6 12 3Z" />
+  </svg>
+);
+
 export const BookGlyph = (props: GlyphProps) => (
   <svg {...base} {...props}>
     <path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5Z" />
@@ -251,5 +258,17 @@ export const CreditGlyph = (props: GlyphProps) => (
     <path d="m12 4 8 4-8 4-8-4z" />
     <path d="m4 12 8 4 8-4" />
     <path d="m4 16 8 4 8-4" />
+  </svg>
+);
+
+export const StarGlyph = (props: GlyphProps) => (
+  <svg {...base} {...props}>
+    <path d="m12 3.5 2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z" />
+  </svg>
+);
+
+export const DownloadGlyph = (props: GlyphProps) => (
+  <svg {...base} {...props}>
+    <path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M4.5 19.5h15" />
   </svg>
 );

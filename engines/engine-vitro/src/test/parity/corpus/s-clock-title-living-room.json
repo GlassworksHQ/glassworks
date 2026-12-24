@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: title = \"Living Room\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "living-room"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "title": "Living Room"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -1,0 +1,141 @@
+{
+ "title": "Entities: group, remote, vacuum and alert rows",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "group.all_lights",
+   "group.family",
+   "remote.living_room_tv",
+   "vacuum.robo",
+   "vacuum.old_vac",
+   "alert.garage",
+   "alert.leak",
+   "alert.leak_ack"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "person.sam": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Sam"
+    }
+   },
+   "group.all_lights": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "entity_id": [
+      "light.desk"
+     ],
+     "friendly_name": "All Lights"
+    }
+   },
+   "group.family": {
+    "state": "home",
+    "last_changed": "-3h",
+    "attributes": {
+     "entity_id": [
+      "person.sam"
+     ],
+     "friendly_name": "Family"
+    }
+   },
+   "remote.living_room_tv": {
+    "state": "on",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Living Room TV"
+    }
+   },
+   "vacuum.robo": {
+    "state": "docked",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Robo Vac"
+    }
+   },
+   "vacuum.old_vac": {
+    "state": "off",
+    "last_changed": "-4h",
+    "attributes": {
+     "friendly_name": "Old Vac"
+    }
+   },
+   "alert.garage": {
+    "state": "idle",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Garage Door"
+    }
+   },
+   "alert.leak": {
+    "state": "on",
+    "last_changed": "-2m",
+    "attributes": {
+     "friendly_name": "Water Leak"
+    }
+   },
+   "alert.leak_ack": {
+    "state": "off",
+    "last_changed": "-1m",
+    "attributes": {
+     "friendly_name": "Leak Acknowledged"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "group.all_lights",
+    "pl": "group",
+    "en": "All Lights"
+   },
+   {
+    "ei": "group.family",
+    "pl": "group",
+    "en": "Family"
+   },
+   {
+    "ei": "remote.living_room_tv",
+    "pl": "demo",
+    "en": "Living Room TV"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo Vac"
+   },
+   {
+    "ei": "vacuum.old_vac",
+    "pl": "demo",
+    "en": "Old Vac"
+   },
+   {
+    "ei": "alert.garage",
+    "pl": "alert",
+    "en": "Garage Door"
+   },
+   {
+    "ei": "alert.leak",
+    "pl": "alert",
+    "en": "Water Leak"
+   },
+   {
+    "ei": "alert.leak_ack",
+    "pl": "alert",
+    "en": "Leak Acknowledged"
+   }
+  ]
+ }
+}

@@ -1,0 +1,3 @@
+{
+ "_comment": "Cases whose structure Vitro gets wrong today (bounds, font size, a text it leaves out, a card count), each with the PR that owns its fix (#799: the exp/vitro PR, no fixer yet), the GitHub issue that tracks it, what's wrong, and the case's measures when the entry was written (bounds, font, missingText, slotDelta; an older entry's pixel and region aren't judged): a case that gets worse than them fails like a regression. Not drift: the harness reports them as open and fails once one matches, so the fix drops its entry (ParityOpen in ParityReport.kt). How a card looks is the device run's to judge: its differences are in device-known.json, never here."
+}

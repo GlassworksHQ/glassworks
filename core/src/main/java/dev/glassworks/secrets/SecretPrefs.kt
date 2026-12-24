@@ -34,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap
  * one another just stored.
  */
 class SecretPrefs(
-    private val raw: SharedPreferences,
+    internal val raw: SharedPreferences,
     private val file: String,
     private val secrets: Set<String>,
     private val store: SecretStore,

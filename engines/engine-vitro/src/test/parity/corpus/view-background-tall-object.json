@@ -1,0 +1,25 @@
+{
+  "title": "View background tall page (object form: scroll cover center > 2 screens tall)",
+  "frames": [
+    "s1"
+  ],
+  "view_config": {
+    "background": {
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAANUlEQVR4nGO4aaE5IIhh1OJRi0ctpprFejtiBgSNWjxq8ajF1LNYO+fZgKBRi0ctHrWYaggACRn3fXp55bwAAAAASUVORK5CYII=",
+      "size": "cover",
+      "alignment": "center",
+      "repeat": "no-repeat",
+      "opacity": 80,
+      "attachment": "scroll"
+    },
+    "cards": [
+      {
+        "type": "markdown",
+        "content": "Tall view line 01\n\nTall view line 02\n\nTall view line 03\n\nTall view line 04\n\nTall view line 05\n\nTall view line 06\n\nTall view line 07\n\nTall view line 08\n\nTall view line 09\n\nTall view line 10\n\nTall view line 11\n\nTall view line 12\n\nTall view line 13\n\nTall view line 14\n\nTall view line 15\n\nTall view line 16\n\nTall view line 17\n\nTall view line 18\n\nTall view line 19\n\nTall view line 20\n\nTall view line 21\n\nTall view line 22\n\nTall view line 23\n\nTall view line 24\n\nTall view line 25\n\nTall view line 26\n\nTall view line 27\n\nTall view line 28\n\nTall view line 29\n\nTall view line 30\n\nTall view line 31\n\nTall view line 32\n\nTall view line 33\n\nTall view line 34\n\nTall view line 35\n\nTall view line 36"
+      }
+    ]
+  },
+  "fixture": {
+    "states": {}
+  }
+}

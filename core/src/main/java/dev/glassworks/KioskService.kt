@@ -6,17 +6,23 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkRequest
+import android.net.wifi.WifiManager
 import android.os.SystemClock
 import dev.glassworks.frame.AgentCapability
+import dev.glassworks.frame.Capability
 import dev.glassworks.frame.ServiceWork
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Hotspot
 import dev.glassworks.platform.HotspotFailure
+import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
@@ -47,6 +53,8 @@ import dev.glassworks.improv.AdbSocketServer
 import dev.glassworks.manage.CodeOverlay
 import dev.glassworks.setup.SetupChannelServer
 
+private val T = Catalog("panel")
+
 /**
  * Long-lived foreground service that owns the sensor/screen policy and the ESPHome device
  * (native API server + voice assistant), so they keep running while the screen is off and the
@@ -59,27 +67,19 @@ open class KioskService : Service() {
     private val runtime get() = glassworksRuntime
     private var device: PanelDevice? = null
     private var discovery: HaDiscovery? = null
+    /** Cancels the start-up work still waiting for the first dashboard frame ([AfterFirstFrame]). */
+    private val deferred = ArrayList<() -> Unit>()
     /** The ESPHome API key's hand-over over adb, for a reflash (#574). */
     private var secretHandover: AdbSocketServer? = null
     private var frameWork: ServiceWork? = null
     private var codeOverlay: CodeOverlay? = null
     private lateinit var foreground: KioskForeground
     private var hotspotNetworks: ConnectivityManager.NetworkCallback? = null
-
-    /** The scan before each hotspot start, into the runtime's list the setup page reads. */
-    private val scanFirst = dev.glassworks.setup.HotspotScanStep(
-        scan = { done ->
-            ImprovController.scanFromInstaller { nets ->
-                done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
-            }
-        },
-        store = { glassworks.hotspotScan = it },
-        log = { Log.i(HOTSPOT_TAG, it) },
-    )
+    private var wifiRecovery: WifiDriverRecovery? = null
+    private var wifiStates: BroadcastReceiver? = null
 
     override fun onCreate() {
         super.onCreate()
-        glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         val notification = buildNotification()
         foreground = KioskForeground(
             Platform,
@@ -87,6 +87,8 @@ open class KioskService : Service() {
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
         promote()
+        // The one-time setup check must precede discovery, but can wait until we are foreground.
+        glassworks.paneDefinitions(this)
         glassworks.screen.start(this)
         frameWork = glassworks.frame.serviceWork(this) { main.post { if (frameWork != null) promote() } }?.also { it.start() }
         runtime.app.serviceStarted(this, runtime)
@@ -97,6 +99,8 @@ open class KioskService : Service() {
         glassworks.panelCode.canDisplay = { android.provider.Settings.canDrawOverlays(this) }
         glassworks.panelCode.display = { shown ->
             main.post {
+                if (codeOverlay == null) return@post
+                glassworks.screen.stayOn(PANEL_CODE_STAY_ON, shown != null)
                 if (shown != null) glassworks.screen.wake("panel code")
                 codeOverlay?.show(shown)
                 // Off the screen when it runs out (expire() leaves a newer code alone), so it doesn't keep the screen on.
@@ -110,17 +114,22 @@ open class KioskService : Service() {
         }
         discovery = d
         glassworks.discovery = d
-        d.start()
-        device = PanelDevice(this, runtime, runtime::devicePanes, d::onApiHello).also {
-            it.start()
-            runtime.device = it
+        // The mDNS browse, and the ESPHome device with its panes (the wake word and microphone, Sendspin, the wall
+        // base's probes, the API server and its mDNS), start after the first dashboard frame: on the S1 they took the
+        // CPU and the main thread from its first build. A sign-in, a manual URL or the ESPHome hello still reach
+        // discovery meanwhile, and Home Assistant only retries until the API server listens.
+        deferred += glassworks.afterFirstFrame.run("Home Assistant discovery") { d.start() }
+        device = PanelDevice(this, runtime, runtime::devicePanes, d::onApiHello).also { dev ->
+            runtime.device = dev
+            deferred += glassworks.afterFirstFrame.run("ESPHome device and panes") { dev.start() }
         }
         ImprovController.init(this) // Improv Wi-Fi via BLE (provisioning mode; see improv/)
         // The web installer, over adb (docs/onboarding.md): Wi-Fi via Improv Serial, then HA + radio.
-        ImprovSerialServer.start(glassworks.frame, glassworks.build)
+        ImprovSerialServer.start(this, glassworks.frame, glassworks.build)
         SetupChannelServer.start(this, glassworks)
         secretHandover = SecretHandoverServer.create(this).also { it.start() }
         startSetupHotspot()
+        watchWifiDriver()
         startWifiChange()
         Log.i("Glassworks", "KioskService started")
     }
@@ -139,6 +148,15 @@ open class KioskService : Service() {
             else PortalHotspot(h, CaptivePortal({ ap -> "http://$ap:${OAuth.SIGNIN_PORT}${LanSetup.PAGE}" }, log = { Log.i(HOTSPOT_TAG, it) }), schedule,
                 addresses = { PortalAddresses.now(this) }, log = { Log.i(HOTSPOT_TAG, it) })
         }
+        val scanFirst = dev.glassworks.setup.HotspotScanStep(
+            scan = { done ->
+                ImprovController.scanFromInstaller { nets ->
+                    done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
+                }
+            },
+            store = { glassworks.hotspotScan = it },
+            log = { Log.i(HOTSPOT_TAG, it) },
+        )
         val hs = SetupHotspot(
             hotspot = hotspot,
             connected = { NetworkUp.now(this) },
@@ -157,6 +175,9 @@ open class KioskService : Service() {
                 if (!WifiRadio.ensureOn(this)) Log.w(HOTSPOT_TAG, "Wi-Fi is off, and it didn't come on")
                 scanFirst(start)
             },
+            // Rule 1's own start finds Wi-Fi off (the Mirror's driver failed at boot): on first, and the saved network
+            // gets its minutes before the hotspot takes the radio.
+            switchRadioOn = { WifiRadio.switchedOff(this) && WifiRadio.ensureOn(this) },
         )
         glassworks.setupHotspot = hs
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -186,9 +207,45 @@ open class KioskService : Service() {
         c.resume()
     }
 
+    /**
+     * Switches Wi-Fi back on when Android failed to load its driver at boot, where the app may ([WifiDriverRecovery]:
+     * the lululemon Mirror's stock Android loses that race once the apps are optimized). The broadcast is sticky, so
+     * a failure from before the service started counts too.
+     */
+    @Suppress("DEPRECATION") // setWifiEnabled: the call this is about, where the app may (mayEnable)
+    private fun watchWifiDriver() {
+        val wifi = applicationContext.getSystemService(WifiManager::class.java) ?: return
+        val schedule: (Long, () -> Unit) -> () -> Unit = { delay, run -> val r = Runnable(run); main.postDelayed(r, delay); { main.removeCallbacks(r) } }
+        val recovery = WifiDriverRecovery(
+            mayEnable = { WifiRadio.mayEnable(this) },
+            state = { wifi.wifiState },
+            enable = { wifi.setWifiEnabled(true) },
+            schedule = schedule,
+            log = { Log.i(WIFI_TAG, it) },
+        )
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                recovery.onState(
+                    // -1 without the extra: never read as a failure.
+                    i.getIntExtra(WifiManager.EXTRA_WIFI_STATE, -1),
+                    i.getIntExtra(WifiManager.EXTRA_PREVIOUS_WIFI_STATE, -1),
+                )
+            }
+        }
+        runCatching { registerReceiver(receiver, IntentFilter(WifiManager.WIFI_STATE_CHANGED_ACTION), null, main) }
+            .onSuccess { wifiRecovery = recovery; wifiStates = receiver }
+            .onFailure { Log.w(WIFI_TAG, "can't follow Wi-Fi's state", it) }
+    }
+
     override fun onDestroy() {
         glassworks.wifiChange?.close()
         glassworks.wifiChange = null
+        deferred.forEach { it() } // what hasn't started yet doesn't start after the service
+        deferred.clear()
+        wifiStates?.let { runCatching { unregisterReceiver(it) } }
+        wifiStates = null
+        wifiRecovery?.close()
+        wifiRecovery = null
         hotspotNetworks?.let { cb -> runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         hotspotNetworks = null
         glassworks.setupHotspot?.close() // stops it, and puts back what it changed
@@ -209,6 +266,7 @@ open class KioskService : Service() {
         glassworks.lanSetup = null
         glassworks.panelCode.display = {}
         glassworks.panelCode.canDisplay = { false }
+        glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)
         codeOverlay?.show(null)
         codeOverlay = null
         frameWork?.stop()
@@ -228,8 +286,11 @@ open class KioskService : Service() {
         val types = foreground.promote(
             micGranted = granted(Manifest.permission.RECORD_AUDIO),
             locationGranted = granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION),
-            // Only on a device with a camera: the S1 has none, and its service stays as it was.
-            cameraGranted = granted(Manifest.permission.CAMERA) && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
+            // Only when the frame declares a camera and Android has one: some boards (e.g. RK3566 with an external
+            // camera HAL) advertise FEATURE_CAMERA_ANY without a camera, while the frame's manifest omits the type.
+            cameraGranted = Capability.CAMERA in glassworks.frame.provides &&
+                granted(Manifest.permission.CAMERA) &&
+                packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY),
         )
         if (types != before) {
             Log.i("Glassworks", "foreground service types $types (${KioskForeground.names(types)}; location ${if (types and KioskForeground.LOCATION != 0) "on" else "off"})")
@@ -266,14 +327,14 @@ open class KioskService : Service() {
         else Notification.Builder(this)
         b.setSmallIcon(notificationIcon())
             .setContentTitle(glassworks.build.product)
-            .setContentText("Tap for panel settings · screen, sensors & panel service running")
+            .setContentText(T("panel.service.notification"))
             .setContentIntent(menu)
             .setOngoing(true)
         // The shade has no settings gear until Aqara's own onboarding ran: Aqara's settings app from here too.
         glassworks.frame.systemSettings(this)?.let { settings ->
             val pi = PendingIntent.getActivity(this, REQ_PANEL_SETTINGS, settings, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             @Suppress("DEPRECATION")
-            b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, notificationIcon()), "Panel settings", pi).build())
+            b.addAction(Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(this, notificationIcon()), T("panel.service.panel_settings"), pi).build())
         }
         return b.build()
     }
@@ -289,6 +350,7 @@ open class KioskService : Service() {
     companion object {
         private const val HOTSPOT_TAG = "Glassworks.Hotspot"
         private const val WIFI_TAG = "Glassworks.Wifi"
+        private const val PANEL_CODE_STAY_ON = "panel_code"
         private const val CHANNEL = "kiosk"
         private const val NOTIFICATION_ID = 1
         private const val REQ_KIOSK_SETTINGS = 10  // distinct PendingIntent request codes
@@ -296,8 +358,12 @@ open class KioskService : Service() {
 
         fun start(context: Context) {
             val i = Intent(context, context.glassworks.components.service)
-            if (Platform.hasForegroundServiceStart) context.startForegroundService(i)
-            else context.startService(i)
+            Log.i("Glassworks", "Requesting KioskService from ${context.javaClass.simpleName}")
+            KioskForeground.startService(
+                Platform,
+                ordinary = { context.startService(i) },
+                foreground = { context.startForegroundService(i) },
+            )
         }
     }
 }

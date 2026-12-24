@@ -1,6 +1,5 @@
 // A frame's design data, `frames/<id>/design/frame.json` (the format is in frames/README.md), and the
 // card's words for it. Kiln and glassworks.dev read the same files through these types.
-import type { FrameFacts, FrameRun } from './completeness';
 
 type V3 = [number, number, number];
 /** a side's colour facing away from the light, and facing it */
@@ -20,8 +19,8 @@ export interface FrameModel {
   body: { shape: 'rect'; width: number; height: number; depth: number; radius: number };
   /** frame around the screen, mm */
   bezel: number;
-  /** without width and height, the screen is the face minus the bezel */
-  screen: { radius: number; width?: number; height?: number; top?: number };
+  /** without width and height, the screen is the face minus the bezel; without left, it is centred horizontally */
+  screen: { radius: number; width?: number; height?: number; top?: number; left?: number };
   /** the body's sides: the colour facing away from the light, and facing it */
   sides: Sides;
   finish: 'glass' | 'mirror';
@@ -31,10 +30,24 @@ export interface FrameModel {
   mount: 'wall' | 'floor' | 'lean' | 'desk';
   /** for lean and desk: how far the top tilts back, degrees */
   lean?: number;
-  /** parts outside the body: tubes that move with it, and a dock it sits in */
-  parts?: (TubePart | DockPart)[];
+  /** parts outside or on the body: tubes that move with it, a dock it sits in, and front face buttons */
+  parts?: (TubePart | DockPart | ButtonPart)[];
   /** the look on a dark page; a part's own colours have their own `dark` */
   dark?: DarkLook;
+}
+
+/** A physical button on the front face (e.g. a wall switch rocker): mm from the body's top-left corner. */
+export interface ButtonPart {
+  kind: 'button';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  radius?: number;
+  color: string;
+  /** optional indicator pinhole dots on the button, [x, y] mm from the button's top-left */
+  dots?: [number, number][];
+  dark?: { color: string };
 }
 
 /** A tube, e.g. a stand's leg: mm from the body's centre (x right, y down, z towards you), leaning with the body. */
@@ -99,15 +112,20 @@ export interface FrameDesign {
   /** the screen's render, a `.webp` next to frame.json (tools/showcase/render.mjs); DeviceModel's `screen` */
   render?: string;
   /** the screen in px, upright, as people see it (the Mirror: 1080x1920; branding/boot reads it). A panel that stands turned says so with `boot.rotate` */
-  display?: { width: number; height: number };
-  /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer */
-  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource'; zipBudget?: number; rotate?: 90 | 270 };
+  display?: { width: number; height: number; screenButton?: boolean };
+  /** the boot branding's format limits (branding/boot/target.py); `rotate`: degrees counter-clockwise from `display` into the panel's framebuffer; `fps`: the boot animation's frame rate, 30 when absent */
+  boot?: { androidApi?: number; splash?: 'allwinner-boot-resource' | 'rockchip-rsce' | 'rockchip-rsce-rgb8'; zipBudget?: number; rotate?: 90 | 270; compactBudget?: number; scaleFloor?: number; fps?: number };
   /** what the device's userspace runs, preferred first; the app's release builds every frame's (#98). Optional so code that builds a FrameDesign without it still compiles */
   abis?: Abi[];
+  /** the engines its app carries, one `default` (frames/README.md#engines); Clarity grades each in its own folder */
+  engines?: FrameEngine[];
   /** the device can sit on a dock (the Pixel Tablet): the app gives Home Assistant its Docked sensor from the start (docs/esphome.md#docked) */
   dock?: boolean;
-  /** `maxPixels`: the most the camera and its stream may run at, for a device whose memory can't hold more next to the page */
-  camera?: { maxPixels: number };
+  /**
+   * `maxPixels`: the most the camera and its stream may run at, for a device whose memory can't hold more next to the page.
+   * `sensorDegrees`: how the camera's sensor really sits, for a device whose camera reports it wrong (the Mirror's)
+   */
+  camera?: { maxPixels?: number; sensorDegrees?: 0 | 90 | 180 | 270 };
   /**
    * The app Kiln installs on this frame, when it isn't Glassworks: its package (`id`), the activity adb
    * starts it with (whose extras it trusts from adb), the activity its HOME filter is on (an alias),
@@ -122,7 +140,7 @@ export interface FrameDesign {
   /** its frame agent, the root-side service the app asks for what it can't do itself (docs/frame-agent.md); leave it out for none */
   agent?: { capabilities: AgentCapability[] };
   /** href: where it installs from, only for a frame without `kiln` */
-  install: { how: string; href?: string };
+  install: { how: string; href?: string; compatibility?: string };
   /** `label`: the card's tag in the frame's own words, instead of the value's default (e.g. reversible: partly). */
   ratings: Record<RatingKey, { value: string; detail?: string; label?: string }>;
   ratingsNote?: string;
@@ -132,10 +150,6 @@ export interface FrameDesign {
   unverified?: boolean;
   /** the outside work the frame stands on: images, unlocks, tools, research (frames/README.md#credits) */
   credits?: FrameCredit[];
-  /** what its panels show, for the checklist (completeness.ts; frames/README.md#how-complete-it-is). Not on a tested device */
-  facts?: FrameFacts;
-  /** a tested device only: its run on a real unit, which its checklist comes from */
-  run?: FrameRun;
   /** a tested device only, and every one has it: who tested it, on which Android, and where they wrote it up */
   tested?: FrameTested;
   /** what the Release workflow ships for it: its app lines and its frame release (tools/release/plan.py; frames/README.md#release) */
@@ -174,6 +188,62 @@ export function testedProblems(f: Pick<FrameDesign, 'kind' | 'tested'>): string[
 }
 
 /**
+ * The engines a Glassworks app draws a dashboard with (frames/README.md#engines): `web`, Home Assistant's own frontend
+ * in GeckoView, and `vitro`, the native renderer. Clarity measures each on its own (docs/perf.md "Published results":
+ * frames/<id>/clarity/<engine>/), so a frame says which it has.
+ */
+export const ENGINE_IDS = ['web', 'vitro'] as const;
+export type EngineId = (typeof ENGINE_IDS)[number];
+/** How far along an engine is on the frame: `stable` (left out), or `labs`, behind Settings → Labs. */
+export const ENGINE_MATURITIES = ['stable', 'beta', 'labs'] as const;
+export type EngineMaturity = (typeof ENGINE_MATURITIES)[number];
+
+/**
+ * One engine a frame's app carries. `default`: the one it runs out of the box, whose Clarity grade is the frame's.
+ * `maturity`: `labs` for an experiment, `beta` during beta, omitted for stable. `published: false` keeps its Clarity grade off
+ * glassworks.dev until a release ships the engine to the frame's panels (Vitro: issue 799, release 1.1); left out, it is shown.
+ */
+export interface FrameEngine {
+  id: EngineId;
+  default?: true;
+  maturity?: EngineMaturity;
+  published?: boolean;
+}
+
+/** Whether glassworks.dev may show this engine's Clarity grade for the frame: only when its entry doesn't say `published: false`. */
+export const enginePublished = (f: Pick<FrameDesign, 'engines'>, id: EngineId) => {
+  const e = f.engines?.find((x) => x.id === id);
+  return e !== undefined && e.published !== false;
+};
+
+/**
+ * What's wrong with a frame's `engines`, one line per problem; empty when it's fine. Every frame lists the engines its
+ * app carries, each once, exactly one of them its `default`, which is stable and published (it is the frame's grade).
+ */
+export function engineProblems(f: Pick<FrameDesign, 'engines'>): string[] {
+  const list = f.engines as unknown;
+  if (!Array.isArray(list) || list.length === 0) return ['engines: list the engines its app carries, e.g. [{ "id": "web", "default": true }]'];
+  const out: string[] = [];
+  const seen = new Set<unknown>();
+  list.forEach((e: unknown, i) => {
+    const at = `engines[${i}]`;
+    if (e === null || typeof e !== 'object' || Array.isArray(e)) { out.push(`${at}: should be { "id", "default"?, "maturity"?, "published"? }`); return; }
+    const o = e as Record<string, unknown>;
+    for (const k of Object.keys(o)) if (!['id', 'default', 'maturity', 'published'].includes(k)) out.push(`${at}.${k}: not an engine field`);
+    if (!(ENGINE_IDS as readonly unknown[]).includes(o.id)) out.push(`${at}.id: should be one of ${ENGINE_IDS.join(', ')}`);
+    else if (seen.has(o.id)) out.push(`${at}.id: ${String(o.id)} is listed twice`);
+    seen.add(o.id);
+    if (o.default !== undefined && o.default !== true) out.push(`${at}.default: true, or left out`);
+    if (o.maturity !== undefined && !(ENGINE_MATURITIES as readonly unknown[]).includes(o.maturity)) out.push(`${at}.maturity: should be beta or labs, or left out for stable`);
+    if (o.published !== undefined && typeof o.published !== 'boolean') out.push(`${at}.published: should be false, or left out`);
+    if (o.default === true && ((o.maturity !== undefined && o.maturity !== 'stable') || o.published === false)) out.push(`${at}: the default engine is the frame's grade, so it is stable and published`);
+  });
+  const defaults = list.filter((e) => (e as { default?: unknown } | null)?.default === true).length;
+  if (defaults !== 1) out.push(`engines: exactly one is the default, not ${defaults}`);
+  return out;
+}
+
+/**
  * A frame's `release` block. Read by tools/release/plan.py, the Release workflow's plan (docs/releasing.md); the site
  * and Kiln don't use it. `lines` are the app lines this frame's app module builds, `app` the lines its devices run.
  */
@@ -183,7 +253,7 @@ export interface FrameRelease {
     abis?: 'every-frame'; latest?: boolean; task?: string; apk?: string; package?: string; minSdk?: number; writeSettings?: boolean;
   }>;
   app?: string[];
-  frame?: { bundle: 'signed' | 'notice'; title: string; changelog: string; script?: string; pubkey?: string; assets?: string[]; note?: string };
+  frame?: { bundle: 'signed' | 'notice'; title: string; changelog: string; script?: string; pubkey?: string; keyring?: string; needsApp?: string; assets?: string[]; note?: string; versionFile?: string };
 }
 
 /** One piece of outside work a frame relies on, and who made it. */
@@ -287,8 +357,8 @@ export function kindProblems(f: Pick<FrameDesign, 'kind' | 'base' | 'kiln' | 'ap
 /** Every field a frame.json may have. A `Record` over FrameDesign's keys, so the compiler fails when the two differ. */
 const FIELDS: Record<keyof FrameDesign, true> = {
   id: true, kind: true, base: true, name: true, brand: true, aka: true, status: true, summary: true, tagline: true, project: true,
-  kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, app: true, specs: true, panes: true,
-  provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, facts: true, run: true, tested: true, release: true,
+  kiln: true, model: true, recovery: true, render: true, display: true, boot: true, abis: true, engines: true, app: true, specs: true, panes: true,
+  provides: true, agent: true, dock: true, camera: true, install: true, ratings: true, ratingsNote: true, notice: true, legacy: true, unverified: true, credits: true, tested: true, release: true,
 };
 
 /**
@@ -299,7 +369,7 @@ export function keyProblems(f: object): string[] {
   return Object.keys(f).filter((k) => !Object.hasOwn(FIELDS, k)).map((k) => `${k}: not a frame.json field (frames/README.md#designframejson)`);
 }
 
-/** The card's credit line, from the first credit marked `card`: "Built on Glass Panes by git-nimrod". */
+/** The card's credit line, from the first credit marked `card`: "Built on Lemon Glass Panes by git-nimrod". */
 export function cardCredit(f: Pick<FrameDesign, 'credits'>): string | undefined {
   const c = f.credits?.find((x) => x.card);
   return c && `Built on ${c.project.name} by ${c.who.name}`;

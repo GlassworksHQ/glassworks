@@ -7,6 +7,7 @@ import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoRuntimeSettings;
 import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.GeckoView;
+import org.mozilla.geckoview.StorageController;
 import org.mozilla.geckoview.WebExtension;
 import org.mozilla.geckoview.WebExtensionController;
 import org.robolectric.annotation.Implementation;
@@ -29,6 +30,35 @@ public final class GeckoShadows {
     public static final List<GeckoSession> sessions = new ArrayList<>();
     public static GeckoRuntimeSettings runtimeSettings;
     public static WebExtension.MessageDelegate messageDelegate;
+    /** The content permissions Gecko has saved, for {@link ShadowStorageController}. */
+    public static final List<GeckoSession.PermissionDelegate.ContentPermission> savedPermissions = new ArrayList<>();
+    /** What the app set them to: "uri permission value". */
+    public static final List<String> permissionsSet = new ArrayList<>();
+    /** Reads of {@link #savedPermissions} fail while this is above 0, one read each. */
+    public static int permissionReadsFailing;
+    /**
+     * What {@link GeckoView#capturePixels()} answers: {@code "picture"} (a small bitmap), {@code "fail"} (an
+     * exception) or {@code "never"} (a result that never completes).
+     */
+    public static String capture = "picture";
+    /** The pictures asked for, and each one given ({@code "picture"}), in order. */
+    public static int captures;
+    public static final List<android.graphics.Bitmap> captured = new ArrayList<>();
+
+    /**
+     * When true, {@code ensureBuiltIn} answers with an extension Gecko has installed but not started (an empty
+     * baseUrl, #1890), and {@code installBuiltIn} answers with {@link #install}, which the test completes.
+     */
+    public static boolean helperNotRunning;
+    public static GeckoResult<WebExtension> install;
+    /**
+     * When true, {@code ensureBuiltIn} finds no helper, or an older one, and installs the app's: it answers with
+     * {@link #ensured}, which {@link #helperInstalled} completes as Gecko does.
+     */
+    public static boolean helperOutdated;
+    private static GeckoResult<WebExtension> ensured;
+    private static WebExtensionController.AddonManagerDelegate addons;
+    private static String ensuredId;
 
     private static GeckoRuntime runtime;
 
@@ -37,6 +67,18 @@ public final class GeckoShadows {
         sessions.clear();
         runtimeSettings = null;
         messageDelegate = null;
+        savedPermissions.clear();
+        permissionsSet.clear();
+        permissionReadsFailing = 0;
+        capture = "picture";
+        captures = 0;
+        captured.clear();
+        helperNotRunning = false;
+        install = null;
+        helperOutdated = false;
+        ensured = null;
+        addons = null;
+        ensuredId = null;
         runtime = null;
         setStatic(GeckoRuntime.class, "sRuntime", null);
     }
@@ -92,13 +134,48 @@ public final class GeckoShadows {
         }
     }
 
+    /** Gecko's saved content permissions: {@link #savedPermissions}, and what the app sets in {@link #permissionsSet}. */
+    @Implements(StorageController.class)
+    public static class ShadowStorageController {
+        @Implementation
+        protected GeckoResult<List<GeckoSession.PermissionDelegate.ContentPermission>> getAllPermissions() {
+            if (permissionReadsFailing > 0) {
+                permissionReadsFailing--;
+                events.add("permissions.read failed");
+                return GeckoResult.fromException(new IllegalStateException("no profile yet"));
+            }
+            events.add("permissions.read");
+            return GeckoResult.fromValue(new ArrayList<>(savedPermissions));
+        }
+
+        @Implementation
+        protected void setPermission(GeckoSession.PermissionDelegate.ContentPermission perm, int value) {
+            permissionsSet.add(perm.uri + " " + perm.permission + " " + value);
+        }
+    }
+
     @Implements(WebExtensionController.class)
     public static class ShadowExtensionController {
         @Implementation
         protected GeckoResult<WebExtension> ensureBuiltIn(String uri, String id) {
             events.add("extension " + uri + " " + id);
-            return GeckoResult.fromValue(allocate(WebExtension.class));
+            ensuredId = id;
+            if (helperOutdated) {
+                ensured = new GeckoResult<>();
+                return ensured;
+            }
+            return GeckoResult.fromValue(helperNotRunning ? extension("") : allocate(WebExtension.class));
         }
+
+        @Implementation
+        protected GeckoResult<WebExtension> installBuiltIn(String uri) {
+            events.add("extension.install " + uri);
+            install = new GeckoResult<>();
+            return install;
+        }
+
+        @Implementation
+        protected void setAddonManagerDelegate(WebExtensionController.AddonManagerDelegate delegate) { addons = delegate; }
     }
 
     @Implements(WebExtension.SessionController.class)
@@ -139,6 +216,9 @@ public final class GeckoShadows {
 
         @Implementation
         protected void goBack() { events.add(name(real) + ".goBack"); }
+
+        @Implementation
+        protected void setActive(boolean active) { events.add(name(real) + ".active " + active); }
     }
 
     @Implements(GeckoView.class)
@@ -163,9 +243,47 @@ public final class GeckoShadows {
         protected GeckoSession getSession() { return session; }
 
         @Implementation
+        protected GeckoResult<android.graphics.Bitmap> capturePixels() {
+            captures++;
+            switch (capture) {
+                case "fail": return GeckoResult.fromException(new IllegalStateException("no compositor in the test"));
+                case "never": return new GeckoResult<>();
+                default:
+                    android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(16, 8, android.graphics.Bitmap.Config.ARGB_8888);
+                    captured.add(b);
+                    return GeckoResult.fromValue(b);
+            }
+        }
+
+        @Implementation
         protected void coverUntilFirstPaint(int color) {
             events.add(String.format("view.cover #%08x", color));
         }
+    }
+
+    /** Gecko installed the helper it was asked for: the add-on manager's word first, then {@code ensureBuiltIn}'s answer. */
+    public static void helperInstalled() {
+        WebExtension ext = extension("moz-extension://helper/");
+        setField(ext, WebExtension.class, "id", ensuredId);
+        addons.onInstalling(ext);
+        addons.onInstalled(ext);
+        ensured.complete(ext);
+    }
+
+    /** Another add-on is installed. */
+    public static void otherInstalled() {
+        WebExtension ext = extension("moz-extension://other/");
+        setField(ext, WebExtension.class, "id", "other@example.com");
+        addons.onInstalled(ext);
+    }
+
+    /** An extension whose metadata has [baseUrl]: empty when Gecko has no running policy for it. */
+    public static WebExtension extension(String baseUrl) {
+        WebExtension.MetaData meta = allocate(WebExtension.MetaData.class);
+        setField(meta, WebExtension.MetaData.class, "baseUrl", baseUrl);
+        WebExtension ext = allocate(WebExtension.class);
+        setField(ext, WebExtension.class, "metaData", meta);
+        return ext;
     }
 
     /** The sender of a port: a page URL, top level or a frame. */

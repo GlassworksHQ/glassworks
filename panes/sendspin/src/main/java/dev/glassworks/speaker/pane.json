@@ -1,7 +1,7 @@
 {
   "id": "sendspin",
   "name": "Sendspin",
-  "does": "Synced Music Assistant player.",
+  "does": "Synced Music Assistant player, and an AirPlay speaker.",
   "requires": [
     "speaker"
   ],

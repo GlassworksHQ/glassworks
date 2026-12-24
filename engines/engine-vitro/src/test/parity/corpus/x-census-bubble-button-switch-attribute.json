@@ -1,0 +1,47 @@
+{
+ "title": "Census shape: a Bubble Card switch button showing its state and an attribute, with an empty button_action (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "switch.switch_on": "on"
+ },
+ "card": {
+  "type": "custom:bubble-card",
+  "card_type": "button",
+  "button_type": "switch",
+  "entity": "switch.switch_on",
+  "name": "Patio heater",
+  "show_state": true,
+  "show_attribute": true,
+  "attribute": "friendly_name",
+  "button_action": {}
+ },
+ "fixture": {
+  "states": {
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

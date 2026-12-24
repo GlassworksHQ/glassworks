@@ -1,0 +1,28 @@
+{
+ "title": "row:call-service: icon = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "call-service",
+    "name": "Wake",
+    "action": "homeassistant.update_entity",
+    "icon": null
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

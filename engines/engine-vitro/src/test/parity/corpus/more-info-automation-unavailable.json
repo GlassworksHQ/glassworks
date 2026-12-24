@@ -1,0 +1,35 @@
+{
+ "title": "More Info of an unavailable automation: its state row reads Unavailable, \"Last triggered\" never, Run actions disabled",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "automation.old_rule"
+ },
+ "more_info": "automation.old_rule",
+ "expect": {
+  "automation.old_rule": "unavailable"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "automation.old_rule": {
+    "state": "unavailable",
+    "last_changed": -7200,
+    "attributes": {
+     "friendly_name": "Old rule"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.old_rule",
+    "pl": "automation",
+    "en": "Old rule"
+   }
+  ]
+ }
+}

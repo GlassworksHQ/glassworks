@@ -1,0 +1,208 @@
+{
+ "title": "Home area: lights with brightness, area power and temperature and humidity badges (HA's generated view)",
+ "dark": false,
+ "expect": {
+  "light.desk": "on",
+  "light.ceiling": "off",
+  "sensor.temperature": "22",
+  "sensor.humidity": "53"
+ },
+ "view_config": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lights",
+      "icon": "mdi:lamps",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/light?historyBack=1"
+      },
+      "badges": [
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "text": "Off",
+        "label": "Off, turn on all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_on",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "not",
+          "conditions": [
+           {
+            "condition": "or",
+            "conditions": [
+             {
+              "condition": "state",
+              "entity": "light.desk",
+              "state": "on"
+             },
+             {
+              "condition": "state",
+              "entity": "light.ceiling",
+              "state": "on"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "button",
+        "icon": "mdi:power",
+        "color": "orange",
+        "text": "On",
+        "label": "On, turn off all lights in Den",
+        "tap_action": {
+         "action": "perform-action",
+         "perform_action": "light.turn_off",
+         "target": {
+          "area_id": "den"
+         }
+        },
+        "visibility": [
+         {
+          "condition": "or",
+          "conditions": [
+           {
+            "condition": "state",
+            "entity": "light.desk",
+            "state": "on"
+           },
+           {
+            "condition": "state",
+            "entity": "light.ceiling",
+            "state": "on"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk",
+      "features": [
+       {
+        "type": "light-brightness"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.ceiling"
+     }
+    ],
+    "column_span": 2
+   }
+  ],
+  "badges": [
+   {
+    "entity": "sensor.temperature",
+    "type": "entity",
+    "color": "red"
+   },
+   {
+    "entity": "sensor.humidity",
+    "type": "entity",
+    "color": "indigo"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "brightness": 144,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.ceiling": {
+    "state": "off",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Ceiling"
+    }
+   },
+   "sensor.temperature": {
+    "state": "22",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Temperature",
+     "device_class": "temperature",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "sensor.humidity": {
+    "state": "53",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Humidity",
+     "device_class": "humidity",
+     "unit_of_measurement": "%"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk lamp",
+    "ai": "den"
+   },
+   {
+    "ei": "light.ceiling",
+    "pl": "demo",
+    "en": "Ceiling",
+    "ai": "den"
+   },
+   {
+    "ei": "sensor.temperature",
+    "pl": "demo",
+    "en": "Temperature",
+    "ai": "hall"
+   },
+   {
+    "ei": "sensor.humidity",
+    "pl": "demo",
+    "en": "Humidity",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "temperature_entity_id": "sensor.temperature",
+    "humidity_entity_id": "sensor.humidity"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   }
+  ],
+  "floors": []
+ }
+}

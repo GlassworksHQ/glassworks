@@ -1,0 +1,37 @@
+{
+ "title": "Numeric keypad code dialog (HaCodeDialog / dialog-enter-code, dark, dialog & narrow, #2212)",
+ "frames": [],
+ "dark": true,
+ "dialog": "code-number",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "alarm_control_panel.house",
+  "features": [
+   {
+    "type": "alarm-modes",
+    "modes": [
+     "armed_home",
+     "armed_away"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "oracle_patch": "#2554",
+  "states": {
+   "alarm_control_panel.house": {
+    "state": "disarmed",
+    "last_changed": -2700,
+    "attributes": {
+     "supported_features": 3,
+     "code_format": "number",
+     "code_arm_required": true,
+     "friendly_name": "House alarm"
+    }
+   }
+  }
+ }
+}

@@ -65,6 +65,8 @@ class HotspotNearbyPermissionTest {
         shadowOf(app.getSystemService(Context.WIFI_SERVICE) as WifiManager).setWifiState(WifiManager.WIFI_STATE_ENABLED)
         shadowOf(app.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         shadowOf(app).denyPermissions(nearby)
+        // Allowed already, so the startup ask (#1930) leaves Android's one dialog to the hotspot's.
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         // What KioskService makes on the panel (the service doesn't run here), with its 3-minute wait.
         val main = Handler(Looper.getMainLooper())
         app.glassworks.setupHotspot = SetupHotspot(

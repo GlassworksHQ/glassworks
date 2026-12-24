@@ -3,7 +3,7 @@
 // their license (CC BY-NC-SA) keeps them out of our hosting and GitHub sends no CORS headers, so the
 // kiosk app downloads them on the panel itself.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, startApp, type StepFn } from '@glassworks/app-adb';
+import { RADIO_FW_MS, RADIO_OFF_MS, RADIO_POLL_MS, Steps, compileInBackground, deviceInfo, dropAdmin, grantPermissions, kioskVersion as appVersion, q, restoreRadioOff, startApp, type StepFn } from '@glassworks/app-adb';
 import { ACT, PKG, S1_KIOSK } from './app';
 import {
   type Carried, type SwitchOutcome, type SwitchPlan, handBackSecrets, isDowngrade, isKeyMismatch, openApiPort, panelWifi, planSwitch, resendWifi, switchSigningKey, wifiAtRisk,
@@ -179,6 +179,9 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
   sw: SwitchOutcome | undefined, sleep: (ms: number) => Promise<void>): Promise<Provisioned> {
   phase({ step: 'home' });
   await grantPermissions(r, S1_KIOSK);
+  // PackageInstaller fallback on Android 10 (without the root update service): Aqara's ROM ships no Android Settings
+  // app to grant "Install unknown apps" from Android's refusal dialog (#908).
+  await r.try(`appops set ${PKG} REQUEST_INSTALL_PACKAGES allow`);
 
   r.step('Make the kiosk the HOME app');
   await r.run(`cmd package set-home-activity ${ACT}`);
@@ -247,6 +250,8 @@ async function afterInstall(p: PanelShell, r: Steps, opts: ProvisionOptions, pha
     switched = { dataKept: sw.dataKept, signIn: settled(carried.signIn), apiKey: settled(carried.apiKey), wifi, ssid: sw.ssid, notes: sw.notes };
   }
 
+  await compileInBackground(r, S1_KIOSK);
+
   // A factory-fresh panel has no Wi-Fi yet (no wlan0): not an error.
   const m = /inet (\d+\.\d+\.\d+\.\d+)/.exec(await r.try('ip -4 -o addr show wlan0 2>/dev/null'));
   return { ...(m?.[1] ? { ip: m[1] } : {}), ...(switched ? { switched } : {}) };
@@ -271,9 +276,22 @@ export interface UndoResult {
  * unless Glassworks could not be turned off: then it is still a HOME app, and the result says so.
  * HOME being Aqara's says nothing about Glassworks, so the result says what happened to it.
  */
-export async function unprovision(p: PanelShell, onStep: StepFn = () => {},
-  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))): Promise<UndoResult> {
+export async function unprovision(
+  p: PanelShell,
+  onStep: StepFn = () => {},
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  radioMs = RADIO_OFF_MS,
+  radioPollMs = RADIO_POLL_MS,
+  radioFwMs = RADIO_FW_MS,
+): Promise<UndoResult> {
   const r = new Steps(p, onStep);
+  // Restore radio mode to off (restarting glassworks_agent) and flash Aqara stock RCP firmware if non-stock was loaded.
+  await restoreRadioOff(p, r, sleep, {
+    restartAgent: true,
+    stockFirmware: { appPackage: PKG, fwTimeoutMs: radioFwMs },
+    timeoutMs: radioMs,
+    pollMs: radioPollMs,
+  });
   r.step('Removing Glassworks\' device admin');
   const adminGone = await dropAdmin(p, sleep, S1_KIOSK);
   r.detail(adminGone ? 'device admin removed' : 'device admin still active: removing the app may fail');

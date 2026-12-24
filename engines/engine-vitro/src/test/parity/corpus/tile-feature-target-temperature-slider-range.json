@@ -1,0 +1,58 @@
+{
+ "title": "Tile: target-temperature style slider with heat/cool range",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "climate.hall": "heat_cool"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "climate.hall",
+  "features": [
+   {
+    "type": "target-temperature",
+    "style": "slider"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat_cool",
+    "last_changed": "-30m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "min_temp": 16,
+     "max_temp": 28,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.0,
+     "target_temp_low": 19.0,
+     "target_temp_high": 23.0,
+     "hvac_action": "idle",
+     "friendly_name": "Hall",
+     "supported_features": 2
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.hall",
+    "pl": "demo",
+    "di": "dev-hall-climate",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hall-climate",
+    "name": "Hall"
+   }
+  ]
+ }
+}

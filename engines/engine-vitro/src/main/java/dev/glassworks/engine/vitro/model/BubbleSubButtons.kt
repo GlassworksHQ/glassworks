@@ -1,0 +1,116 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.model
+
+import dev.glassworks.engine.vitro.compat.NativeOptions
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * A Bubble card's `sub_button`, as Bubble Card 3.4.3 groups it (components/sub-button, create.js and changes.js): the
+ * plain list, or `main` (at the card's end) and `bottom` (along its bottom edge), each with buttons and groups of them.
+ * Where they stand is [dev.glassworks.engine.vitro.cards.BubbleSubLayout]'s.
+ */
+internal class BubbleSubButtons(
+    val main: List<Group>, val bottom: List<Group>, val mainRows: Boolean, val bottomRows: Boolean,
+    /** The ones at the card's end stand on their own, in no group (`needsMainAutoGroup`): each has a cell of a [Grid]. */
+    val apart: Boolean = false,
+) {
+    /** What `card_layout` makes of the ones at the card's end: a row, or cells filled column by column. */
+    enum class Grid(val layout: String) { SUB_BUTTONS("large-sub-buttons-grid"), TWO_ROWS("large-2-rows") }
+
+    /** [justify]: how the group places its buttons, null where CSS drops the value it was given. */
+    class Group(val buttons: List<Button>, val column: Boolean, val justify: String?, val lane: Lane)
+
+    /** [fill]: `fill_width`, which a button along the bottom has unless it says otherwise. */
+    class Button(val raw: JSONObject, val fill: Boolean) {
+        /** Its own `width`: px, or a share of its group along the bottom ([Lane.FILL]). */
+        val width: Float? = if (fill) null else number("width")
+        val height: Float = number("custom_height") ?: 36f
+        private fun number(key: String) = raw.opt(key)?.toString()?.toFloatOrNull()?.takeIf { it > 0f && it.isFinite() }
+    }
+
+    /** `normalizeBottomAlignment`: the part of the bottom row a group stands in, in the order they come. */
+    enum class Lane { START, CENTER, FILL, END }
+
+    val all: List<Button> get() = (main + bottom).flatMap { it.buttons }
+
+    companion object {
+        /** Null for a card without any. */
+        fun of(raw: JSONObject): BubbleSubButtons? {
+            val given = raw.opt("sub_button")
+            val sections = given as? JSONObject
+            val main = items(given as? JSONArray ?: sections?.optJSONArray("main"))
+            val bottom = items(sections?.optJSONArray("bottom"))
+            if (main.isEmpty() && bottom.isEmpty()) return null
+            return BubbleSubButtons(
+                groups(main, bottom = false), groups(bottom, bottom = true),
+                mainRows = sections?.text("main_layout") == "rows", bottomRows = sections?.text("bottom_layout") == "rows",
+                apart = bottom.isEmpty() && sections?.text("main_layout") != "rows" && main.none { (it.opt("group") as? JSONArray)?.length().let { n -> n != null && n > 0 } },
+            )
+        }
+
+        /**
+         * A sub-button's menu Vitro doesn't draw: of a list [BubbleMenu] doesn't know, or with its icon over or under its
+         * text, where the arrow's box is squeezed. One without an entity takes its card's.
+         */
+        fun menuReason(raw: JSONObject): String? {
+            val card = raw.text("entity")
+            val menus = of(raw)?.all.orEmpty().filter { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: card) }
+            val gap = when {
+                menus.any { BubbleMenu.of(it.raw, it.raw.text("entity") ?: card) == null } -> "bubbleSubMenu"
+                menus.any(::isStacked) -> "bubbleMenuStack"
+                else -> return null
+            }
+            return NativeOptions.gapReason("custom:bubble-card", "sub_button", gap)
+        }
+
+        /** Its icon is over or under its text. */
+        private fun isStacked(b: Button): Boolean = b.raw.text("content_layout") in setOf("icon-top", "icon-bottom")
+
+        /** In `large-2-rows` a sub-button is 20 px tall: an icon over or under its text runs into it there. */
+        fun shortReason(raw: JSONObject): String? {
+            if (raw.text("card_layout") != Grid.TWO_ROWS.layout) return null
+            return if (of(raw)?.all.orEmpty().any(::isStacked)) NativeOptions.gapReason("custom:bubble-card", "sub_button", "bubbleShortStack") else null
+        }
+
+        private fun items(list: JSONArray?): List<JSONObject> = list?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
+
+        /**
+         * `createSubButtonStructure`: the buttons outside a group share one, in the place of the first of them; along the
+         * bottom, beside other groups, each has its own. An empty group isn't there.
+         */
+        private fun groups(items: List<JSONObject>, bottom: Boolean): List<Group> {
+            val (grouped, loose) = items.partition { it.opt("group") is JSONArray }
+            val apart = bottom && grouped.any { it.getJSONArray("group").length() > 0 }
+            var shared = false
+            return items.mapNotNull { item ->
+                val own = item.opt("group") as? JSONArray
+                val buttons = when {
+                    own != null -> items(own).ifEmpty { return@mapNotNull null }
+                    apart -> listOf(item)
+                    shared -> return@mapNotNull null
+                    else -> loose.also { shared = true }
+                }
+                val justify = if (own != null) item.text("justify_content") else null
+                Group(
+                    buttons.map { b -> Button(b, fill = if (b.has("fill_width") && !b.isNull("fill_width")) b.optBoolean("fill_width") else bottom) },
+                    column = own != null && item.text("buttons_layout") == "column",
+                    justify = if (justify == null) "end" else justify.takeIf { it in JUSTIFY },
+                    lane = lane(justify),
+                )
+            }
+        }
+
+        private fun lane(justify: String?): Lane = when (justify?.lowercase()?.trim()) {
+            "start", "flex-start", "left" -> Lane.START
+            "end", "flex-end", "right" -> Lane.END
+            "center" -> Lane.CENTER
+            else -> Lane.FILL
+        }
+
+        private val JUSTIFY = setOf("start", "flex-start", "left", "center", "end", "flex-end", "right", "space-between", "space-around", "space-evenly")
+    }
+}

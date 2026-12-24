@@ -1,0 +1,17 @@
+{
+ "title": "Markdown with keys nothing reads (`id`, `name`): stays strict, because its text says `config` and HA gives its template the whole config",
+ "route": "frontend",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "id": "notes-card",
+  "name": "Notes",
+  "content": "# Living room\n## Evening\nThe lights dim at **sunset** and the blinds close at *ten*.\n\n- Lamp on\n- Blinds open\n- Fan low\n\n[Open settings](/config)"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

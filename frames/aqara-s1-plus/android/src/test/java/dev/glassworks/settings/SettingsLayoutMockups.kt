@@ -64,16 +64,18 @@ class SettingsLayoutMockups {
         val defs = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app).map { if (it.id == "radio" && frame is AqaraS1Plus) radio else it }
         defs.forEach { d -> d.switch?.on = d.id !in off }
         val byId = running.associateBy { it.id }
-        fun model() = MenuFixture.model(app, radio, status = "screen on · presence near · voice=idle", panes = defs, running = { byId[it] }).let { m ->
-            // The frame's Device page, after Screen, as S1Settings puts it.
-            val device = if (frame is AqaraS1Plus) dev.glassworks.s1.frame.S1Device(dev.glassworks.s1.frame.AqaraCloud(run = { "stopped" }), props, reader = { it.run() },
+        fun model(): KioskSettingsOverlay.Model {
+            val device = if (frame is AqaraS1Plus) dev.glassworks.s1.frame.S1Device(dev.glassworks.s1.frame.AqaraCloud(run = {
+                if (it == listOf("getprop", dev.glassworks.s1.frame.AqaraCloud.BLOCK_STATUS)) "on: 4 uids local only, names blocked" else "stopped"
+            }), props, reader = { it.run() },
                 // #139's boot writer, half way (illustrative)
                 record = { dev.glassworks.s1.frame.BootWriter.Record("checking", 1_800_000_000, "patching a copy of boot") })
                 .section(app, frame.frameRelease) { byId[it] }
                 else frame.deviceSection(app) { byId[it] }
-            device?.let { lastDevice = it; lastFrame = frameName }
-            val at = m.sections.indexOfFirst { it.id == "screen" } + 1
-            m.copy(frame = frameName, sections = m.sections.toMutableList().apply { if (device != null) add(at, device) })
+            val m = MenuFixture.model(app, radio, status = "screen on · presence near · voice=idle", panes = defs, running = { byId[it] }, device = device)
+                .copy(frame = frameName)
+            m.sections.firstOrNull { it.id == "device" }?.let { lastDevice = it; lastFrame = frameName }
+            return m
         }
         val f = ManageFixture()
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
@@ -89,6 +91,29 @@ class SettingsLayoutMockups {
         o.show(model())
         Mockup.idle()
         return o
+    }
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = pagesFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = pagesFit()
+
+    private fun pagesFit() {
+        val o = menu(AqaraS1Plus(), "S1 Plus", panes.all(), emptySet(), "1.1 of 2 GB")
+        Mockup.assertFits("settings", o)
+        val model = checkNotNull(o.reload).invoke()
+        for (id in listOf(dev.glassworks.manage.SettingsNav.OVERVIEW) + model.sections.map { it.id }) {
+            o.previewSection(id)
+            Mockup.assertFits("settings-$id", o)
+        }
+        o.previewSection("screen")
+        o.previewEdit("Turn off when idle")
+        Mockup.assertFits("idle-picker", o)
+        o.back()
+        o.previewSection("dashboard")
+        o.previewEdit("Home Assistant")
+        Mockup.assertFits("address-sheet", o)
     }
 
     private var lastDevice: dev.glassworks.pane.SettingsSection? = null
@@ -122,6 +147,8 @@ class SettingsLayoutMockups {
             Mockup.save("$prefix-$name", o, w, h)
         }
         shot("01-overview", null)
+        // A narrow screen opens on the list (01); its Overview is a page like any other.
+        if (w < h) shot("01b-overview-page", dev.glassworks.manage.SettingsNav.OVERVIEW)
         shot("02-dashboard", "dashboard")
         shot("03-screen", "screen")
         shot("04-voice", "assist")
@@ -195,6 +222,30 @@ class SettingsLayoutMockups {
         manageDevice("layout-mirror-08-device")
     }
 
+    /**
+     * A phone (the generic app on a made-up Pixel 8), 360x640 dp at xhdpi, the smallest common phone: portrait, the way a phone
+     * is held, and on its side.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port-xhdpi")
+    fun phonePortrait() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        app.applicationInfo.targetSdkVersion = 35
+        shots("layout-phone", 720, 1280) {
+            menu(dev.glassworks.s1.frame.TestFrames.phone(app), "Pixel 8", listOf(panes.voice(), panes.music(), panes.timeZone()), setOf("diagnostics"), "3.1 of 8 GB")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land-xhdpi")
+    fun phoneLandscape() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        app.applicationInfo.targetSdkVersion = 35
+        shots("layout-phone-land", 1280, 720) {
+            menu(dev.glassworks.s1.frame.TestFrames.phone(app), "Pixel 8", listOf(panes.voice(), panes.music(), panes.timeZone()), setOf("diagnostics"), "3.1 of 8 GB")
+        }
+    }
+
     private fun aPixelTablet() {
         app.applicationInfo.targetSdkVersion = 35 // the app's; Robolectric's bare Application says 23
         ShadowBuild.setManufacturer("Google")
@@ -202,5 +253,26 @@ class SettingsLayoutMockups {
         for (f in listOf(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE, PackageManager.FEATURE_CAMERA_ANY)) {
             shadowOf(app.packageManager).setSystemFeature(f, true)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w500dp-h889dp-port-hdpi")
+    fun nsPanelPortrait() {
+        assumeTrue(Mockup.dir != null)
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        KioskPrefs(app).apply {
+            urlSetting = KioskPrefs.AUTO
+            setHaUrl("http://192.0.2.100:8123", "mdns")
+            zoom = 0f
+        }
+        o.show(MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = true))).copy(frame = "SONOFF NSPanel Pro 120"))
+        Mockup.idle()
+        o.previewSection("dashboard")
+        Mockup.idle()
+        Mockup.save("dashboard", o, 750, 1334)
+        o.previewSection(CoreSettings.SECURITY)
+        o.previewRestart()
+        Mockup.idle()
+        Mockup.save("restart", o, 750, 1334)
     }
 }

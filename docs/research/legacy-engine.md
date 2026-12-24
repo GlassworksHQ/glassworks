@@ -325,6 +325,7 @@ into API 24 at start (step 9); since Phase B (#412) it runs. On the Mirror it st
 | Hiding HA's header and sidebar, the external-auth bridge (`window.externalApp`) | Same `content.js`; needs the app's MainActivity to answer it | The bridge: inferred to work on the Mirror (2026-11-17, #459): after a sign-in from a phone the dashboard loaded signed in, which it can only do through the bridge. No log shows `getExternalAuth`. Hiding the header and sidebar: untested |
 | Camera cards | HLS only: WebRTC is off | Read (HA's frontend falls back when `RTCPeerConnection` is missing); untested |
 | Map cards, iframe and webpage cards, brand icons, anything from another origin | Blocked, with the note | Verified for the kinds of request (steps 4, 12); not with a real map card |
+| Home Assistant's other pages: history, logbook, settings, the profile (`/profile/dashboard`) | Work | Verified on API 23, Vitro off: history, logbook and settings in #823's run, the profile (2026-11-24, [below](#a-blank-profilegeneral-is-home-assistants-not-the-engines-2026-11-24)). `/profile/general` is blank in every browser: HA 2026.11 has no such route |
 | Downloads (backups, logs) | Refused | Verified (step 12) |
 | `window.open` to HA (e.g. "open in a new tab") | Loads in place | Verified (step 12) |
 
@@ -605,6 +606,151 @@ apply:
   (core-emulators.yml, `legacy-verify`).
 - **A part the panel can run without loads through `orWithout`** (the Manage page, the "Allow a new computer"
   card), so a class like this costs that part, not the app.
+
+## A blank `/profile/general` is Home Assistant's, not the engine's (2026-11-24)
+
+**Result: `/profile/general` no longer exists in Home Assistant, so it is blank in every browser. Nothing on the
+legacy engine to fix.** The S1 app's README used it as the example for `--es open`; it now opens `/history`.
+
+**How we got here.** The agent fixing the Vitro legacy fallback (#823) opened `/profile/general` with `--es open` on
+an API 23 emulator (Vitro off) and got a blank page, while history, logbook and settings loaded. A blank page on the
+frozen engine points first at the engine, so the hypotheses were, in order of cost to check:
+
+1. The lockdown refuses something the profile page loads (a second origin, a `blob:` or `data:` worker).
+2. GeckoView 144 lacks a JS feature the page uses (it pulls in push notifications, theme pickers, Assist).
+3. The external bus: HA's frontend sends the app a message that awaits an answer `content.js` never gives.
+4. The route itself.
+
+Number 4 was the cheapest and turned out to be it. HA's profile panel is one small chunk that lists its routes, and
+`general` isn't one of them; the other three were then ruled out by trying the same URL in a desktop browser.
+
+**What we ran (verified 2026-11-24, HA 2026.11.3 in Docker, `ghcr.io/home-assistant/home-assistant:stable`):**
+
+1. The profile panel's routes, read from HA's own frontend in the container (**read**: `hass_frontend/frontend_latest/56217.d21a1b26aa949498.js`,
+   the chunk that defines `ha-panel-profile`):
+   `grep -l profile-section-general frontend_latest/*.js` finds nothing; `ha-panel-profile`'s `routerOptions` are
+   `defaultPage: "dashboard"` and routes `dashboard`, `preferences`, `localization`, `browser` and `security`.
+   HA's router renders nothing for a path that matches no route, and the kiosk hides HA's header and sidebar, so
+   on a panel the whole screen is the page background.
+2. Desktop Chromium 141 (Playwright, headless, signed in as a test user): `/profile/general` shows HA's sidebar and
+   an empty page with no console error; `/profile/dashboard` shows the profile (user card, theme, Appearance,
+   Localization, This browser, Security). So hypotheses 1–3 are out: no lockdown, no GeckoView 144, no app bridge
+   in that run. (Playwright's Firefox didn't start on this Mac; not needed.)
+3. The legacy APK built from main (`./gradlew :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a`,
+   zipaligned and signed with the debug key) on an API 23 arm64 emulator (`system-images;android-23;default;arm64-v8a`,
+   `wm size 1280x800`), the app set to `--es url http://10.0.2.2:8133` and signed in with
+   `tools/legacy/emulator-signin.sh` (the panel's own QR sign-in server through `adb forward tcp:18099 tcp:8099`,
+   then HA's `/auth/login_flow` API with the S256 `code_challenge` from the authorize URL: HA 2026.11 refuses the
+   code exchange with `invalid_request` without it). Then, 45 s apart:
+   `am start -n dev.glassworks.generic_android.legacy/dev.glassworks.MainActivity --es open http://10.0.2.2:8133/profile/<route>`.
+   Each `open` loads a new page behind the app's connecting screen, which lifts on HA's `frontend/loaded` (logcat:
+   `Connecting screen hidden: ready, frontend/loaded`, 4.8 s for `general`, 2.9 s for `dashboard`), so a capture
+   taken sooner shows that screen, not HA.
+   - `general`: one color over the whole page, `#fafafa` (HA's background; counted with PIL), as in Chromium. The
+     kiosk hides HA's header and sidebar, so nothing else is left.
+   - `dashboard`: the full profile (1,763 colors), including **This mobile app**, the section HA shows only to an
+     external app, so the external-auth bridge answered `config/get` on GeckoView 144.
+   - Logcat over both: no `lockdown: blocked`, no `Loading failed for the module`, no `Script terminated by timeout`.
+
+**A dead end worth knowing.** The first emulator run, at the AVD's own 2560×1800 with SwiftShader, while the Mac ran
+other builds (load average 600–850), looked like a real engine bug: 87 `Loading failed for the module` warnings for
+HA's chunks, a `Script terminated by timeout` inside them, and the app's connecting screen that never left, for
+`/profile/dashboard` too. HA served every one of those chunks (200 to `curl`).
+
+The likely cause is the host, not GeckoView, but the runs don't prove it. The later runs changed two things at once,
+the display (1280×800 with `wm size`) and the load. At 1280×800 the load alone made a large difference: the dashboard
+took 59 s to load at load 440–700 (logcat `Connecting screen hidden … (58726 ms …)`), 7.8 s at about 300 after the
+reboot, and 6.4 s at about 50, with no module failure or script timeout in the last two. No run was made at
+2560×1800 with the host idle, so an engine problem at that size is not ruled out (**untested**). Before blaming the
+legacy engine for chunks that don't load on an emulator, check `uptime` on the host and try the display at 1280×800.
+
+Lesson for the next blank HA page on the legacy engine: open the same URL in a desktop browser before suspecting
+GeckoView 144. HA renames and removes frontend routes between releases.
+
+## `--es open /history` refused on the Mirror: a path has no origin (2026-11-28)
+
+**Result: the app handed the `open` extra to the engine as it came, so a bare path (`/history`) reached Vitro's
+fallback, and the legacy lockdown, without an origin. The app now puts a path on the dashboard's origin before any
+engine gets it (`FrontendUrls.resolve`), and Vitro does the same for a path that reaches its `load`.**
+
+**How we got here.** On the lululemon Mirror (Android 6, legacy GeckoView 144, a generic legacy test build of
+`exp/vitro` at 6e7f5b74e, Vitro on, HA 2026.11.0), `am start … --es open /history` (also `/logbook`,
+`/config/dashboard`) logged `Routing non-dashboard URL to fallback engine: /history`, then
+`Lockdown: refused page from a URL without a network origin`, and the screen showed the lockdown's "This address
+isn't the Home Assistant address the panel started with" note. On a Pixel Tablet (GeckoView 159), a fallback route
+had logged a full URL (`http://…/<dashboard>/camera`) and opened. Two readings fit: Vitro dropped the origin on its
+way to the fallback, or nothing ever added one. #983 had just changed how the app writes Home Assistant's address
+(default ports dropped), so a mismatch of `:80`/`:443` between the URL and the lockdown's origin was a third.
+
+The log settled it (**read**, `core/.../MainActivity.kt`, `applyIntent`): `open` went to `page.load(it)` as it
+came, and `VitroEngine.load` routes a URL that isn't a dashboard straight to `openInFallback`. The tablet's full URL
+was a dashboard view Vitro hands to the fallback, which `buildViewUrl` writes on the page's origin, so it never took
+this path. The lockdown
+was right to refuse: `Origin.of("/history")` is null, and a page with no origin never matches the dashboard's. #983
+isn't the cause: the refused URL had no port at all. Every other source of a URL already had an origin: a card's
+`navigate` and `url` actions and an island's links (`navigateInPlace`), More Info's "open in Home Assistant"
+(`buildViewUrl`), the core's notification views (absolute links, `NotifyRequest`), and Back (the URLs loaded before).
+
+**What changed.** A path (`/history`, `logbook?entity_id=…`, `#top`) goes on the origin the dashboard loads from:
+the test hold's while there is one, else `KioskPrefs.url`'s, which is what the lockdown started with
+(`engineStartWanted`). The origin is `OAuth.origin`'s (lower case, default port dropped), the query and fragment are
+kept, and a path in the dashboard's address is no prefix: Home Assistant serves its frontend at the root and has no
+setting for a base path. A URL with a scheme stays as it is, and a scheme-relative `//host` opens nothing.
+
+**Tests (verified 2026-11-28, unit tests only):** `FrontendUrlsResolveTest` (core), `VitroFallbackReturnTest`
+(`open /history` with Vitro on: the fallback gets `http://192.0.2.10:8123/history`, also on `:80`, `:443` and
+`:8443` dashboards, and from a card's `navigate`), `GeckoBehaviourPinTest` (the real `MainActivity` on GeckoView,
+Vitro off) and `LockdownPolicyTest` (the resolved URL loads under the lockdown for each port form, the bare path
+doesn't). **Untested** on the Mirror itself: the re-check is to run the same three `open`s there with Vitro on and
+off.
+
+## Back from History landed on HA's Home panel: `/home` isn't Overview (2026-11-28)
+
+**Result: Vitro read `/home` as Home Assistant's default Lovelace dashboard (Overview). In HA 2026.11 it's HA's own
+Home panel, and the route HA's router puts in place of one the user has no panel for. Vitro now leaves `/home` to HA's
+frontend, Back from a page HA's frontend draws returns to the last view Vitro drew (or the panel's dashboard), and
+the Home key goes back to the dashboard.**
+
+**How we got here.** After the `open` fix above, the same Mirror (legacy build of `exp/vitro` at 1c58990, Vitro on)
+opened `/history`, `/logbook` and `/history?…` correctly. But after `--es open /config/dashboard`, and after Back on
+History, the log read `Home Assistant didn't give the dashboard config for the default dashboard: config_not_found`,
+then `Routing non-dashboard URL to fallback engine: http://…/home?…`. The panel sat on HA's generated home page in
+the fallback, Back didn't leave it, and neither did `KEYCODE_HOME`. Only a restart did. Nothing had loaded `/home`,
+so the first question was who wrote it.
+
+1. **HA's router (read, the 2026.11 frontend, `hass_frontend-20261028.5`, `app.5ce0ede93b3f9512.js`,
+   `partial-panel-resolver`'s `beforeRender`, and `src/data/panel.ts`).** A route that isn't one of the user's panels,
+   or any route before the panels arrive, renders the default panel, and the router replaces the URL with
+   `/<default panel><search>` (`navigate(…, {replace: true})`). In 2026.11 `DEFAULT_PANEL` is `HOME_PANEL`, `home`.
+   The user's or the system's `default_panel` overrides it, and `lovelace` only counts while Overview has a config of
+   its own. So `/config/dashboard`, for a user who isn't an administrator, turns
+   into `/home?external_auth=1` in the fallback. Clarity's fake HA (`tools/perf/dashboards.py`, `panels()`) already
+   serves `home` as its own panel (`component_name: "home"`, no config).
+2. **Vitro (read, `LovelaceParser.parseRoute`, `isDashboardUrl`).** `home` was mapped to the default storage
+   dashboard, a mapping from v0.1. The fallback's `onLocationChange(/home?…)` then looked like a dashboard Vitro
+   draws, so Vitro took the page back and asked for Overview's config, which HA's generated Overview doesn't have
+   (`config_not_found`). Vitro then marked the default dashboard as HA's and put `/home?…` back in the fallback,
+   started over, without its history. HA dashboards' own `url_path` always has a hyphen, so `home` is never one.
+3. **Back (read, `VitroEngine.goBack`, `load`).** Every `load` pushed the URL before it, fallback pages included. The
+   hand-back had pushed `/config/dashboard` and then loaded `/home`, so Back on History went to `/home` again (the
+   second `config_not_found` in the log), and the Back after that went to `/config/dashboard`, which HA's router turns
+   into `/home` once more. The core's `onNewIntent` did nothing for the Home key.
+
+**What changed.** `home` is in `NON_DASHBOARD_PREFIXES`. Back from a fallback page goes through that page's own
+history first, as before, and then to the latest entry of Vitro's history that Vitro draws itself, skipping the
+pages HA's frontend drew on the way. When there is none, it goes to the panel's dashboard, even one HA's frontend
+draws (no config), unless that is the page already. Home (`CATEGORY_HOME`, the panel being the home app) loads the
+dashboard unless the page is on it (`FrontendUrls.onDashboard`: any host the app loads from, a dashboard set without
+a view on any of its views, `/` on `/home` or Overview), as a new start (`Page.loadHome`: Vitro drops its history, so
+Back on the dashboard doesn't reopen the page Home left). On a host java.net.URI reads none from (`home_assistant`),
+which Vitro leaves to HA's frontend, Back on the dashboard loads nothing instead of reloading it each time. `/` itself still reads as Overview (Vitro draws it when it has a config; else
+HA's frontend shows the default panel); that's unchanged.
+
+**Tests (verified 2026-11-28, unit tests only):** `VitroFallbackReturnTest`: HA's Home panel stays in the fallback
+with no Overview request; the Mirror's steps (`open /config/dashboard` → `/home`, `open /history`, Back) end on the
+panel's dashboard natively; fallback pages in a row are one step back; a configured dashboard with no config is still
+Back's target. `LovelaceModelTest` pins `/home` as no dashboard. `GeckoBehaviourPinTest` pins Home on GeckoView,
+Vitro off. **Untested** on the Mirror: the same steps with Vitro on and off, and Home where the app is the home app.
 
 ## How to reproduce
 

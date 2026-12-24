@@ -1,0 +1,14 @@
+{
+ "title": "A button that opens Assist keeps the view native (#2096)",
+ "card": {
+  "type": "button",
+  "name": "Ask",
+  "icon": "mdi:microphone",
+  "tap_action": {
+   "action": "assist"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

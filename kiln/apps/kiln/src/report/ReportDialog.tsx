@@ -6,8 +6,14 @@
 // Nothing is sent or kept unless the person presses Send.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { clean, FLOWS, githubForm, GRADES, issueOf, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, LIMITS, OS_KINDS, prefilled, problems, STEPS, type Problems, type ReportFields, type ReportPrefill } from './report';
+import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
+import { CopyReport, ReportPreview } from './CopyReport';
+import { useText } from '../i18n/I18n';
+import { kilnText as t, useKilnT } from '../i18n/kiln';
+import { ENGLISH } from '../i18n/made';
+import { rich } from '../i18n/rich';
 import './report.css';
 
 export interface Sent { url: string; number: number }
@@ -21,16 +27,29 @@ export class SendError extends Error {
 export interface ReportTransport {
   /** Whether Kiln can send from here, and the time token for this form. */
   open(): Promise<{ token: string } | 'off'>;
-  send(fields: ReportFields, token: string, honeypot: string): Promise<Sent>;
+  /** `kind`: a problem report's fields; without it, a device report's. */
+  send(fields: ReportFields | ProblemFields, token: string, honeypot: string, kind?: ReportKind): Promise<Sent>;
 }
 
-const WHY: Record<string, string> = {
-  'rate-limited': 'Kiln has had a few reports from your network this hour. Try again later, or send it on GitHub.',
-  'too-fast': 'That was quick. Wait a few seconds, then send it again.',
-  expired: 'This form was open a long time. Send it again in a few seconds.',
-  github: 'GitHub couldn\'t accept the report just now.',
-  'not-configured': 'Kiln can\'t send reports from here.',
-};
+const why = (error: string): string | undefined => ({
+  'rate-limited': () => t('report.why.rateLimited'),
+  'too-fast': () => t('report.why.tooFast'),
+  expired: () => t('report.why.expired'),
+  github: () => t('report.why.github'),
+  'not-configured': () => t('report.why.notConfigured'),
+} as Record<string, () => string>)[error]?.();
+
+/**
+ * A problem report.ts found (here, or in the route, whose answer is English JSON), in the person's language. Its English
+ * is the problem's identity: report.ts says each one in one of these ways (test/i18n-report.test.ts holds them to it).
+ * Any other words (a route that says it its own way) are shown as they came.
+ */
+export function problemText(t: ReturnType<typeof useKilnT>, field: keyof ReportFields, english: string): string {
+  if (english === `Keep this under ${LIMITS[field]} characters.`) return t('report.problem.tooLong', { n: LIMITS[field] });
+  if (english === 'Use a version number like 0.2.0.') return t('report.problem.version');
+  if (english === 'Use only letters, numbers, and simple punctuation.') return t('report.problem.characters');
+  return english === ENGLISH.kiln?.[`report.problem.${field}`] ? t(`report.problem.${field}`) : english;
+}
 
 /** How long a request to the route may take, its answer read included, before the sheet gives up on it. */
 export const REQUEST_MS = 20_000;
@@ -51,16 +70,16 @@ export function routeTransportFor(ms = REQUEST_MS): ReportTransport {
         return typeof j.token === 'string' ? { token: j.token } : 'off';
       } catch { return 'off'; }
     },
-    async send(fields, token, honeypot) {
+    async send(fields, token, honeypot, kind) {
       let got: { status: number; ok: boolean; j: { url?: unknown; number?: unknown; error?: unknown; problems?: Problems } };
       try {
-        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields, token, kiln_leave_empty: honeypot }) },
+        got = await timed('/api/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...(kind && kind !== 'device' ? { kind } : {}), fields, token, kiln_leave_empty: honeypot }) },
           async (res) => ({ status: res.status, ok: res.ok, j: await res.json().catch(() => ({})) }), ms);
-      } catch { throw new SendError('Kiln couldn\'t reach its server.'); }
+      } catch { throw new SendError(t('report.send.unreachable')); }
       const { j, status, ok } = got;
       if (ok && typeof j.url === 'string' && typeof j.number === 'number') return { url: j.url, number: j.number };
-      if (status === 422 && j.problems) throw new SendError('A few fields need a quick look before sending.', j.problems);
-      throw new SendError(WHY[typeof j.error === 'string' ? j.error : ''] ?? 'Kiln couldn\'t send the report right now.');
+      if (status === 422 && j.problems) throw new SendError(t('report.send.problems'), j.problems);
+      throw new SendError(why(typeof j.error === 'string' ? j.error : '') ?? t('report.send.failed'));
     },
   };
 }
@@ -72,7 +91,7 @@ type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
 /** The issue as GitHub will show it: its title, then its markdown, exactly as sent. */
 export const previewOf = (f: ReportFields) => issueOf(clean(f));
 
-function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
+export function Field({ label, error, children }: { label: string; error?: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <label className="field" htmlFor={id}>
@@ -84,13 +103,16 @@ function Field({ label, error, children }: { label: string; error?: string; chil
 }
 
 export function ReportSheet({ prefill, transport = routeTransport, start = 'form', fill }: { prefill: ReportPrefill; transport?: ReportTransport; start?: Stage; fill?: Partial<ReportFields> }) {
+  const t = useKilnT();
+  const tx = useText();
   const [f, setF] = useState<ReportFields>(() => ({ ...prefilled(prefill), ...fill }));
   const [stage, setStage] = useState<Stage>(start);
   const [shown, setShown] = useState<Problems>({});
   const [access, setAccess] = useState<{ token: string } | 'off' | undefined>();
   const [honeypot, setHoneypot] = useState('');
   const [sent, setSent] = useState<Sent>();
-  const [why, setWhy] = useState('');
+  const [whyNot, setWhy] = useState('');
+  const problem = (k: keyof ReportFields) => (shown[k] ? problemText(t, k, shown[k]) : undefined);
   useEffect(() => { let live = true; void transport.open().then((a) => { if (live) setAccess(a); }); return () => { live = false; }; }, [transport]);
   useEffect(() => { if (start === 'sent' || start === 'error') void go(start); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: keyof ReportFields) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
@@ -98,7 +120,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   const form = githubForm(f);
   const github = form.url;
   /** Said wherever GitHub's form is offered, when it gets less than was written. */
-  const cut = form.cut && <p className="small" role="note">GitHub&apos;s form can&apos;t take all of your answers from Kiln, so it opens with the start of them. Paste the rest there before you submit it.</p>;
+  const cut = form.cut && <p className="small" role="note">{t('report.cutCopy')}</p>;
 
   function preview() {
     const wrong = problems(clean(f));
@@ -111,12 +133,13 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
     if (a === 'off') { setAccess('off'); setStage('preview'); return; }
     setStage('sending');
     try {
-      const r = demo === 'error' ? Promise.reject(new SendError(WHY.github!)) : transport.send(clean(f), a.token, honeypot);
+      const r = demo === 'error' ? Promise.reject(new SendError(why('github')!)) : transport.send(clean(f), a.token, honeypot);
       setSent(await r);
       setStage('sent');
     } catch (e) {
-      const err = e instanceof SendError ? e : new SendError('Kiln couldn\'t send it.');
+      const err = e instanceof SendError ? e : new SendError(t('report.error.title'));
       if (err.problems) { setShown(err.problems); setStage('form'); return; }
+      // its English, as the transport made it (i18n/made.ts)
       if (/a long time/.test(err.message)) void transport.open().then(setAccess);
       setWhy(err.message);
       setStage('error');
@@ -124,26 +147,18 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
   }
 
   if (stage === 'sent' && sent) {
-    return (
-      <>
-        <Dialog.Title asChild><h3>Thanks, it&apos;s on GitHub</h3></Dialog.Title>
-        <Dialog.Description>Your report is issue #{sent.number}. Anyone can read it there, and we may ask a question under it.</Dialog.Description>
-        <div className="report-foot">
-          <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">See it on GitHub</a>
-          <Dialog.Close className="link">Close</Dialog.Close>
-        </div>
-      </>
-    );
+    return <SentSheet sent={sent} contact={cleanContact(f.contact)} />;
   }
   if (stage === 'error') {
     return (
       <>
-        <Dialog.Title asChild><h3>Kiln couldn&apos;t send it</h3></Dialog.Title>
-        <Dialog.Description>{why} GitHub&apos;s form opens with your report filled in. It needs a GitHub account.</Dialog.Description>
+        <Dialog.Title asChild><h3>{t('report.error.title')}</h3></Dialog.Title>
+        <Dialog.Description>{tx(whyNot)} {t('report.error.github')}</Dialog.Description>
         {cut}
         <div className="report-foot">
-          <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>
-          <button type="button" className="link" onClick={() => setStage('preview')}>Back</button>
+          <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>
+          <CopyReport {...previewOf(f)} />
+          <button type="button" className="link" onClick={() => setStage('preview')}>{t('common.back')}</button>
         </div>
       </>
     );
@@ -152,81 +167,130 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
     const { title, body } = previewOf(f);
     return (
       <>
-        <Dialog.Title asChild><h3>This goes on GitHub, in public</h3></Dialog.Title>
-        <Dialog.Description>Anyone can read it there. Kiln sends exactly this and keeps no copy.</Dialog.Description>
-        <div className="report-preview" aria-label="Your report as it will appear">
-          <b className="report-title">{title}</b>
-          <pre>{body}</pre>
-        </div>
-        {off && <p className="small" role="status">Kiln can&apos;t send reports from here right now, so GitHub&apos;s form opens with this filled in. It needs a GitHub account.</p>}
+        <Dialog.Title asChild><h3>{t('report.preview.title')}</h3></Dialog.Title>
+        <Dialog.Description>{t('report.preview.body')}</Dialog.Description>
+        <ReportPreview title={title} body={body} />
+        {off && <p className="small" role="status">{t('report.preview.off')}</p>}
         {cut}
         <div className="report-foot">
           {off
-            ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">Open it on GitHub</a>
-            : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? 'Sending…' : 'Send report'}</button>}
-          <button type="button" className="link" disabled={stage === 'sending'} onClick={() => setStage('form')}>Edit report</button>
-          {!off && <a className="link" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>}
+            ? <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.github')}</a>
+            : <button type="button" className="btn ember" disabled={stage === 'sending' || !access} onClick={() => void go()}>{stage === 'sending' ? t('report.sending') : t('report.send')}</button>}
+          <button type="button" className="link" disabled={stage === 'sending'} onClick={() => setStage('form')}>{t('report.edit')}</button>
+          {stage === 'preview' && <CopyReport title={title} body={body} />}
+          {!off && <a className="link" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>}
         </div>
       </>
     );
   }
   return (
     <>
-      <Dialog.Title asChild><h3>Tell us how it went</h3></Dialog.Title>
-      <Dialog.Description>Your report helps the next person with this device, even if everything worked. It&apos;s public, so leave out anything private.</Dialog.Description>
+      <Dialog.Title asChild><h3>{t('report.title')}</h3></Dialog.Title>
+      <Dialog.Description>{t('report.lede')}</Dialog.Description>
       <form className="report-form" onSubmit={(e) => { e.preventDefault(); preview(); }} noValidate>
         <fieldset>
-          <legend>What Kiln read</legend>
+          <legend>{t('report.read')}</legend>
           <div className="fields">
-            <Field label="Device model" error={shown.model}>{(id) => <input id={id} className="input" value={f.model} onChange={set('model')} maxLength={100} autoComplete="off" />}</Field>
-            <Field label="Android version" error={shown.android}>{(id) => <input id={id} className="input" value={f.android} onChange={set('android')} maxLength={40} autoComplete="off" />}</Field>
-            <Field label="Processor architecture (ABI)" error={shown.abi}>{(id) => <input id={id} className="input" value={f.abi} onChange={set('abi')} maxLength={80} autoComplete="off" />}</Field>
-            <Field label="Glassworks version" error={shown.appVersion}>{(id) => <input id={id} className="input" value={f.appVersion} onChange={set('appVersion')} maxLength={40} placeholder="0.2.0" autoComplete="off" />}</Field>
-            <Field label="How you installed it" error={shown.flow}>{(id) => (
+            <Field label={t('report.field.model')} error={problem('model')}>{(id) => <input id={id} className="input" value={f.model} onChange={set('model')} maxLength={100} autoComplete="off" />}</Field>
+            <Field label={t('report.field.android')} error={problem('android')}>{(id) => <input id={id} className="input" value={f.android} onChange={set('android')} maxLength={40} autoComplete="off" />}</Field>
+            <Field label={t('report.field.abi')} error={problem('abi')}>{(id) => <input id={id} className="input" value={f.abi} onChange={set('abi')} maxLength={80} autoComplete="off" />}</Field>
+            <Field label={t('report.field.appVersion')} error={problem('appVersion')}>{(id) => <input id={id} className="input" value={f.appVersion} onChange={set('appVersion')} maxLength={40} placeholder="0.2.0" autoComplete="off" />}</Field>
+            <Field label={t('report.field.flow')} error={problem('flow')}>{(id) => (
               <select id={id} className="select" value={f.flow} onChange={set('flow')}>
-                <option value="">Choose one</option>
-                {Object.entries(FLOWS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                <option value="">{t('report.choose')}</option>
+                {/* the options as the person reads them; the issue keeps the template's English (report.ts FLOWS) */}
+                {Object.keys(FLOWS).map((k) => <option key={k} value={k}>{t(`report.flow.${k}`)}</option>)}
               </select>
             )}</Field>
-            <Field label="How far Kiln got" error={shown.step}>{(id) => (
+            <Field label={t('report.field.step')} error={problem('step')}>{(id) => (
               <select id={id} className="select" value={f.step} onChange={set('step')}>
-                <option value="">Skip</option>
-                {Object.entries(STEPS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                <option value="">{t('report.skip')}</option>
+                {Object.keys(STEPS).map((k) => <option key={k} value={k}>{t(`report.step.${k}`)}</option>)}
               </select>
             )}</Field>
           </div>
         </fieldset>
         <div className="fields">
-          <Field label="Stock or custom Android?" error={shown.osKind}>{(id) => (
+          <Field label={t('report.field.osKind')} error={problem('osKind')}>{(id) => (
             <select id={id} className="select" value={f.osKind} onChange={set('osKind')}>
-              <option value="">Pick one</option>
-              {Object.entries(OS_KINDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              <option value="">{t('report.pick')}</option>
+              {Object.keys(OS_KINDS).map((k) => <option key={k} value={k}>{t(`report.os.${k}`)}</option>)}
             </select>
           )}</Field>
           {f.osKind === 'custom'
-            ? <Field label="Which custom OS?" error={shown.customOs}>{(id) => <input id={id} className="input" value={f.customOs} onChange={set('customOs')} maxLength={100} placeholder="LineageOS 21, unofficial" autoComplete="off" />}</Field>
+            ? <Field label={t('report.field.customOs')} error={problem('customOs')}>{(id) => <input id={id} className="input" value={f.customOs} onChange={set('customOs')} maxLength={100} placeholder={t('report.placeholder.customOs')} autoComplete="off" />}</Field>
             : <span />}
         </div>
-        <Field label="What worked" error={shown.worked}>{(id) => <textarea id={id} className="input" data-first rows={3} value={f.worked} onChange={set('worked')} maxLength={4000} placeholder="The dashboard, Home Assistant adding it, voice, the screen turning off…" />}</Field>
-        <Field label="What didn't work" error={shown.didnt}>{(id) => <textarea id={id} className="input" rows={3} value={f.didnt} onChange={set('didnt')} maxLength={4000} placeholder="Nothing so far, if it all worked" />}</Field>
-        <Field label="Clarity grade, if you ran it" error={shown.clarity}>{(id) => (
+        <Field label={t('report.field.worked')} error={problem('worked')}>{(id) => <textarea id={id} className="input" data-first rows={3} value={f.worked} onChange={set('worked')} maxLength={4000} placeholder={t('report.placeholder.worked')} />}</Field>
+        <Field label={t('report.field.didnt')} error={problem('didnt')}>{(id) => <textarea id={id} className="input" rows={3} value={f.didnt} onChange={set('didnt')} maxLength={4000} placeholder={t('report.placeholder.didnt')} />}</Field>
+        <Field label={t('report.field.clarity')} error={problem('clarity')}>{(id) => (
           <select id={id} className="select" value={f.clarity} onChange={set('clarity')}>
-            <option value="">I didn&apos;t run it</option>
+            <option value="">{t('report.noClarity')}</option>
             {GRADES.map((g) => <option key={g} value={g}>{g}</option>)}
           </select>
         )}</Field>
+        <ContactField value={f.contact} onChange={set('contact')} error={problem('contact')} />
         {/* for bots only: hidden from people and screen readers, and never autofilled */}
         <div className="report-trap" aria-hidden="true">
-          <label>Leave this empty<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
+          <label>{t('report.trap')}<input name="kiln_leave_empty" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} /></label>
         </div>
         {cut}
         <div className="report-foot">
-          <button type="submit" className="btn ember">Preview</button>
-          <a className="link" href={github} target="_blank" rel="noreferrer">Open it on GitHub instead</a>
-          <Dialog.Close className="link">Not now</Dialog.Close>
+          <button type="submit" className="btn ember">{t('report.preview')}</button>
+          <a className="link" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>
+          <Dialog.Close className="link">{t('ask.notNow')}</Dialog.Close>
         </div>
       </form>
     </>
+  );
+}
+
+/** "Thanks, it's on GitHub", on both reports. Without a contact, how to follow the issue: we can't reach them. */
+export function SentSheet({ sent, contact }: { sent: Sent; contact: string }) {
+  const t = useKilnT();
+  const at = sent.url.replace(/^https:\/\//, '');
+  const number = String(sent.number);
+  const email = (subject?: string) => <a className="link" href={`mailto:hi@glassworks.dev${subject ? `?subject=${encodeURIComponent(subject)}` : ''}`}>hi@glassworks.dev</a>;
+  return (
+    <>
+      <Dialog.Title asChild><h3>{t('report.sent.title')}</h3></Dialog.Title>
+      {contact
+        ? <Dialog.Description>{t('report.sent.body', { number })}</Dialog.Description>
+        : (
+          <>
+            <Dialog.Description>{rich(t, 'report.sent.noContact', { link: <a className="link" href={sent.url} target="_blank" rel="noreferrer">{at}</a> }, { number })}</Dialog.Description>
+            <ul className="report-next">
+              <li>{t('report.next.updates')}</li>
+              <li>{t('report.next.done')}</li>
+              {/* the subject is for us, so it stays English */}
+              <li>{rich(t, 'report.next.email', { email: email(`Issue #${number}`) })}</li>
+            </ul>
+          </>
+        )}
+      <div className="report-foot">
+        <a className="btn ember" href={sent.url} target="_blank" rel="noreferrer">{t('report.sent.see')}</a>
+        <Dialog.Close className="link">{t('common.close')}</Dialog.Close>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The optional "How can we reach you?", on both reports: free-form, so we can follow up. It shows on GitHub as typed, in
+ * a code block (GitHub neither links, mails nor notifies it), and Kiln doesn't check it. It's public, so the line under it
+ * gives the private way: copy the report and email it.
+ */
+export function ContactField({ value, onChange, error }: { value: string; onChange: (e: { target: { value: string } }) => void; error?: string }) {
+  const id = useId();
+  const t = useKilnT();
+  return (
+    <div className="field">
+      {/* in a span, as Field's label words are (.field > span); the line under it stays outside the label */}
+      <span><label htmlFor={id}>{t('report.contact.label')}</label></span>
+      <input id={id} className="input" value={value} onChange={onChange} maxLength={CONTACT_MAX} placeholder={t('report.contact.placeholder')} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-why`} />
+      <span id={`${id}-why`} className="small">{rich(t, 'report.contact.why', { email: <a className="link" href="mailto:hi@glassworks.dev">hi@glassworks.dev</a> })}</span>
+      {error && <span className="status err" role="alert">{error}</span>}
+    </div>
   );
 }
 
@@ -234,12 +298,13 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
  * "Tell us how it went" as a link-styled button, and the sheet it opens. `prefill`: what Kiln read. In a demo build,
  * `&report=form|preview|sent|error|off` opens it at that stage (./demo.ts).
  */
-export function ReportButton({ prefill, children = 'Tell us how it goes', transport }: { prefill: ReportPrefill; children?: ReactNode; transport?: ReportTransport }) {
+export function ReportButton({ prefill, children, transport }: { prefill: ReportPrefill; children?: ReactNode; transport?: ReportTransport }) {
+  const t = useKilnT();
   const [demo] = useState(() => reportDemo());
   const [open, setOpen] = useState(!!demo);
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
-      <Dialog.Trigger className="link">{children}</Dialog.Trigger>
+      <Dialog.Trigger className="link">{children ?? t('report.button')}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         {/* the person's part first: what Kiln read is already there */}

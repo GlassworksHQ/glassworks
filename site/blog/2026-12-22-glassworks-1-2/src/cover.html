@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif; }
+  .canvas {
+    position: relative; width: 1600px; height: 900px;
+    background:
+      radial-gradient(900px 620px at 84% 72%, rgba(251, 146, 60, 0.34), transparent 62%),
+      radial-gradient(760px 540px at 78% 36%, rgba(244, 114, 182, 0.28), transparent 60%),
+      radial-gradient(860px 680px at 18% 22%, rgba(56, 189, 248, 0.16), transparent 62%),
+      radial-gradient(900px 700px at 32% 85%, rgba(124, 58, 237, 0.24), transparent 65%),
+      linear-gradient(135deg, #0b0a22 0%, #151138 48%, #261649 78%, #1e1334 100%);
+    color: #fff;
+  }
+  /* Subtle dusk arch window silhouette on right */
+  .arch {
+    position: absolute; right: 78px; top: 82px; width: 520px; height: 736px;
+    border-radius: 260px 260px 24px 24px;
+    background:
+      radial-gradient(130px 130px at 66% 30%, #fde68a 0%, #fbbf24 55%, rgba(251,191,36,0) 72%),
+      linear-gradient(180deg, #4c1d6e 0%, #be3e7a 36%, #ea580c 70%, #f59e0b 100%);
+    box-shadow: 0 30px 90px rgba(0,0,0,0.45), inset 0 0 0 10px rgba(13, 10, 34, 0.85);
+    overflow: hidden;
+  }
+  .arch::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 58%, rgba(19,12,42,0.72) 76%, rgba(11,9,30,0.96) 100%);
+  }
+  .mtn { position: absolute; bottom: 0; left: 0; right: 0; height: 260px; z-index: 1; }
+  .mullion-v { position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; margin-left: -3px; background: rgba(13,10,34,0.68); z-index: 2; }
+  .mullion-h { position: absolute; left: 0; right: 0; top: 52%; height: 6px; background: rgba(13,10,34,0.68); z-index: 2; }
+
+  /* Subtle floor shelf line */
+  .grain {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(180deg, rgba(0,0,0,0.5), rgba(0,0,0,0.05));
+    pointer-events: none;
+  }
+
+  /* Left editorial header */
+  .left {
+    position: absolute; left: 88px; top: 96px; width: 640px; z-index: 5;
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: 16px; margin-bottom: 24px;
+  }
+  .brand-name {
+    font-size: 22px; font-weight: 600; letter-spacing: 0.01em; color: rgba(255,255,255,0.88);
+  }
+  .badge {
+    font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+    padding: 5px 12px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #7dd3fc;
+  }
+  h1 {
+    font-size: 84px; font-weight: 750; line-height: 1.02; letter-spacing: -0.035em;
+    background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    margin-bottom: 22px;
+  }
+  .sub {
+    font-size: 28px; line-height: 1.38; color: rgba(226,232,240,0.82); font-weight: 420;
+    max-width: 590px; margin-bottom: 34px;
+  }
+  .pills {
+    display: flex; flex-wrap: wrap; gap: 12px;
+  }
+  .pill {
+    font-size: 16px; font-weight: 560; padding: 10px 18px; border-radius: 999px;
+    background: rgba(255,255,255,0.065); border: 1px solid rgba(255,255,255,0.14);
+    backdrop-filter: blur(12px); color: rgba(255,255,255,0.92);
+    display: inline-flex; align-items: center; gap: 9px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* Floating Hero Panel (wall tablet showing Photos screensaver) */
+  .panel-wrap {
+    position: absolute; right: 98px; top: 200px; width: 660px; height: 430px; z-index: 6;
+    border-radius: 28px; padding: 16px;
+    background: linear-gradient(145deg, #272732, #0f0f17);
+    box-shadow:
+      0 42px 90px rgba(0,0,0,0.62),
+      0 0 0 1px rgba(255,255,255,0.14),
+      inset 0 1px 0 rgba(255,255,255,0.22);
+  }
+  .screen {
+    position: relative; width: 100%; height: 100%; border-radius: 16px; overflow: hidden;
+    background: linear-gradient(180deg, #1d2d5c 0%, #6f4074 36%, #d96b59 68%, #f4a261 100%);
+  }
+  .screen-sun {
+    position: absolute; right: 150px; top: 102px; width: 86px; height: 86px; border-radius: 50%;
+    background: radial-gradient(circle, #fff7d6 0%, #fde68a 42%, rgba(253,230,138,0) 72%);
+  }
+  .screen-clock {
+    position: absolute; left: 42px; bottom: 38px; z-index: 4;
+  }
+  .clock-t { font-size: 74px; font-weight: 600; letter-spacing: -0.04em; line-height: 1; text-shadow: 0 4px 20px rgba(0,0,0,0.35); }
+  .clock-d { font-size: 19px; color: rgba(255,255,255,0.88); margin-top: 6px; font-weight: 500; text-shadow: 0 2px 12px rgba(0,0,0,0.4); }
+  .screen-chip {
+    position: absolute; right: 28px; top: 24px; z-index: 4;
+    font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px;
+    background: rgba(12, 10, 28, 0.52); border: 1px solid rgba(255,255,255,0.22);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Floating Shard cards */
+  .shard-card {
+    position: absolute; z-index: 8; border-radius: 20px; padding: 18px 22px;
+    background: rgba(22, 18, 48, 0.80);
+    border: 1px solid rgba(255,255,255,0.18);
+    box-shadow: 0 26px 60px rgba(0,0,0,0.48), inset 0 1px 0 rgba(255,255,255,0.16);
+    backdrop-filter: blur(18px);
+  }
+  .sc-photos { left: 88px; bottom: 92px; width: 300px; }
+  .sc-intercom { left: 416px; bottom: 92px; width: 320px; }
+  .sc-langs { right: 98px; bottom: 92px; width: 340px; }
+  .sc-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .sc-icon {
+    width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .sc-title { font-size: 19px; font-weight: 680; }
+  .sc-desc { font-size: 14.5px; color: rgba(226,232,240,0.78); line-height: 1.4; }
+  .wave { display: flex; align-items: center; gap: 3px; height: 18px; margin-left: auto; }
+  .wave span { width: 3px; border-radius: 2px; background: #a78bfa; display: block; }
+  .tag-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .mini-tag {
+    font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 6px;
+    background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.88);
+    font-family: ui-monospace, "SF Mono", monospace;
+  }
+</style>
+</head>
+<body>
+<div class="canvas">
+  <div class="grain"></div>
+  <div class="arch">
+    <div class="mullion-v"></div>
+    <div class="mullion-h"></div>
+    <svg class="mtn" viewBox="0 0 520 260" preserveAspectRatio="none">
+      <path d="M0,175 L88,125 L164,158 L258,92 L348,144 L436,112 L520,152 L520,260 L0,260 Z" fill="#1b1236" opacity="0.9"/>
+      <path d="M0,206 L110,168 L210,196 L326,154 L424,186 L520,164 L520,260 L0,260 Z" fill="#0d0a20"/>
+    </svg>
+  </div>
+
+  <div class="left">
+    <div class="brand">
+      <svg width="46" height="36" viewBox="6 20 108 80">
+        <defs>
+          <linearGradient id="vLit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+          <linearGradient id="vEdge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0e7490"/><stop offset=".5" stop-color="#4c3d99"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+        </defs>
+        <path d="M7.92 53.50L11.50 48.50L60 23.43L108.50 48.50L112.08 53.50L112.08 66.50L108.50 71.50L60 96.57L11.50 71.50L7.92 66.50Z" fill="url(#vEdge)"/>
+        <path d="M108.50 48.50L60 83.57L11.50 58.50L7.92 53.50L11.50 48.50L60 23.43L108.50 48.50Z" fill="url(#vLit)"/>
+        <path d="M75.16 38.25L33.59 62.25L20.21 53.50L60 30.53Z" fill="#fff" fill-opacity="0.40"/>
+        <path d="M98.54 51.75L84.49 62.89L66.97 53.50L80.35 44.75Z" fill="#fff" fill-opacity="0.24"/>
+      </svg>
+      <span class="brand-name">Glassworks</span>
+      <span class="badge">Release 1.2</span>
+    </div>
+    <h1>Glassworks 1.2</h1>
+    <p class="sub">Shards, eight new languages, Vitro Beta, and two new 4-inch wall panels.</p>
+    <div class="pills">
+      <span class="pill"><span class="dot" style="background:#38bdf8"></span>Vitro Beta</span>
+      <span class="pill"><span class="dot" style="background:#a78bfa"></span>Shards (Beta)</span>
+      <span class="pill"><span class="dot" style="background:#fbbf24"></span>Shelly X1i</span>
+      <span class="pill"><span class="dot" style="background:#34d399"></span>NSPanel Pro Gen 2</span>
+    </div>
+  </div>
+
+  <div class="panel-wrap">
+    <div class="screen">
+      <div class="screen-sun"></div>
+      <div class="screen-chip">Photos · Immich</div>
+      <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 658 414" preserveAspectRatio="none">
+        <path d="M0,262 L118,192 L224,244 L362,158 L486,232 L584,186 L658,218 L658,414 L0,414 Z" fill="rgba(45, 29, 78, 0.72)"/>
+        <path d="M0,304 L144,248 L268,286 L418,220 L552,276 L658,244 L658,414 L0,414 Z" fill="rgba(22, 16, 48, 0.88)"/>
+        <rect x="0" y="346" width="658" height="68" fill="rgba(12, 10, 30, 0.45)"/>
+      </svg>
+      <div class="screen-clock">
+        <div class="clock-t">19:30</div>
+        <div class="clock-d">Tuesday · December 22</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="shard-card sc-photos">
+    <div class="sc-top">
+      <div class="sc-icon" style="background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.45)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+      </div>
+      <div class="sc-title">Photos</div>
+    </div>
+    <div class="sc-desc">Immich albums &amp; HA My media screensaver with clock.</div>
+  </div>
+
+  <div class="shard-card sc-intercom">
+    <div class="sc-top">
+      <div class="sc-icon" style="background:rgba(167,139,250,0.18);border:1px solid rgba(167,139,250,0.45)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+      </div>
+      <div class="sc-title">Intercom</div>
+      <div class="wave"><span style="height:8px"></span><span style="height:16px"></span><span style="height:12px"></span><span style="height:18px"></span><span style="height:9px"></span></div>
+    </div>
+    <div class="sc-desc">Encrypted panel-to-panel calling &amp; SIP door video.</div>
+  </div>
+
+  <div class="shard-card sc-langs">
+    <div class="sc-top">
+      <div class="sc-icon" style="background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.42)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fcd34d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+      </div>
+      <div class="sc-title">8 New Languages</div>
+    </div>
+    <div class="tag-row">
+      <span class="mini-tag">DE</span><span class="mini-tag">FR</span><span class="mini-tag">ES</span><span class="mini-tag">NL</span><span class="mini-tag">IT</span><span class="mini-tag">PT-BR</span><span class="mini-tag">PL</span><span class="mini-tag">SV</span>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // The installer page (index.html, design E). Renders kiln-core's InstallFlow with the S1 recipe; all hardware work lives there.
 import felImg from '../../../docs/img/fel-button.jpg?url';
 import { loadOrCreateAdbKey, type AdbKey, type PanelShell } from '@glassworks/adb';
-import type { Fastboot } from '@glassworks/fastboot';
+import type { InstallerLink } from '@glassworks/kiln-core';
 import { FelDevice } from '@glassworks/fel';
 import { kilnSignInUrl, openSignInWindow, SETUP_SOCKET, SetupChannel, validHaUrl, type SetupState } from '@glassworks/setup-channel';
 import {
@@ -88,9 +88,9 @@ function demoSetup(): ByteStream {
         { id: 'off', label: 'Off', detail: 'The radio stays idle. Choose this if you don\'t use Zigbee or Thread here.' },
         { id: 'zigbee_tcp', label: 'Zigbee coordinator', detail: 'Home Assistant runs a Zigbee network (ZHA) on this panel\'s radio, over the network.' },
         { id: 'thread', label: 'Thread border router', detail: 'Runs a Thread network for Matter devices, through Home Assistant\'s OpenThread Border Router integration.' },
-        // the app's repeater roles (RadioStep.OPTIONS), experimental like there
-        { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.', experimental: true, repeater: true },
-        { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Joins the Thread network you already have.', experimental: true, repeater: true },
+        // the app's repeater roles (RadioStep.OPTIONS)
+        { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.', repeater: true },
+        { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Joins the Thread network you already have.', repeater: true },
       ],
     },
   };
@@ -1027,7 +1027,7 @@ class Installer {
             kv: [['Radio type', 'EZSP'], ['Serial path', `socket://${ip}:6638`, true], ['Port speed', 'Leave as is (115200)']],
             link: 'https://my.home-assistant.io/redirect/config_flow_start/?domain=zha' },
           { title: '2 · Pair your Zigbee devices', body: 'Opens Home Assistant\'s Zigbee “Add device”, which starts pairing for a few minutes. Put each device in pairing mode.', link: zhaAdd },
-          { title: 'Using Zigbee2MQTT instead? (experimental)', body: 'On the panel\'s ESPHome device in Home Assistant, set Zigbee stack to Silicon Labs 8.2.2. The panel downloads it from Silicon Labs, which takes a minute. Then point Zigbee2MQTT at the panel. If the panel\'s Radio helper says v3, install the panel\'s software with this installer once more first.',
+          { title: 'Using Zigbee2MQTT instead?', body: 'On the panel\'s ESPHome device in Home Assistant, set Zigbee stack to Silicon Labs 8.2.2. The panel downloads it from Silicon Labs, which takes a minute. Then point Zigbee2MQTT at the panel. If the panel\'s Radio helper says v3, install the panel\'s software with this installer once more first.',
             kv: [['adapter', 'ember'], ['port', `tcp://${ip}:6638`, true]] },
         ],
       },
@@ -1039,14 +1039,14 @@ class Installer {
         ],
       },
       zigbee_router: {
-        title: 'Join your Zigbee network', lead: 'The panel is now a Zigbee router (repeater, experimental). It joins your existing network and extends it.',
+        title: 'Join your Zigbee network', lead: 'The panel is now a Zigbee router (repeater). It joins your existing network and extends it.',
         steps: [
           { title: '1 · Open pairing in Home Assistant', body: 'Opens your Zigbee “Add device”, which lets new devices join for a few minutes.', link: zhaAdd },
           { title: '2 · Tell the panel to join', body: 'In Home Assistant, open the panel\'s ESPHome device and press Join Zigbee network. It shows up in ZHA as a router.' },
         ],
       },
       thread_router: {
-        title: 'Join your Thread network', lead: 'The panel is now a Thread router (repeater, experimental). It joins your existing Thread network and extends it.',
+        title: 'Join your Thread network', lead: 'The panel is now a Thread router (repeater). It joins your existing Thread network and extends it.',
         steps: [
           { title: '1 · Copy your Thread network\'s dataset', body: 'Opens Home Assistant\'s Thread page. Under Preferred network, open ⓘ Network information and copy Active dataset TLVs. Home Assistant shows it to admin users, for a network from an OpenThread Border Router it manages.', link: threadPage },
           { title: '2 · Give it to the panel', body: 'Opens ESPHome in Home Assistant. Open the panel\'s device → Configuration and paste it into Thread dataset; spaces or line breaks in the copy are fine. The dataset contains the network key: paste it only there. It is never shown again.', link: esphome },
@@ -1288,7 +1288,7 @@ class Installer {
     this.show('fel');
   }
 
-  private async runRestore(fb: Fastboot) {
+  private async runRestore(fb: InstallerLink) {
     const parts = s1Plus.backup.restore.filter((p) => this.undoFiles!.has(p));
     const total = parts.reduce((n, p) => n + this.undoFiles!.get(p)!.length, 0);
     const before = (part: string) => parts.slice(0, parts.indexOf(part)).reduce((n, p) => n + this.undoFiles!.get(p)!.length, 0);

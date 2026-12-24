@@ -10,6 +10,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.os.SystemClock
 import android.util.Log
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
 import dev.glassworks.update.SilentUpdates
@@ -26,6 +27,8 @@ import dev.glassworks.Glassworks
 import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.friendlyName
 
+private val T = Catalog("update")
+
 /**
  * App updates from GitHub Releases, shown and installed through Home Assistant's update entity
  * (docs/esphome.md, docs/releasing.md).
@@ -38,6 +41,9 @@ import dev.glassworks.frame.friendlyName
  *   then hand `files/update/pending.apk` to the boot image's root service ([UpdateHelper]); without
  *   it (older boot image, generic Android), Android's PackageInstaller. That asks for confirmation on
  *   the screen unless Android lets the app install without one ([silentUpdates]).
+ * - **Google Play build** ([ReleaseLine.playId], #1499): the same check, but a release counts only once Play serves it
+ *   ([ReleaseLine.playMarkerName]), always on Stable, and Install opens the app's page in Google Play on the panel.
+ *   Play's policy bans installing updates any other way, so nothing is downloaded and silent updates aren't read.
  *
  * Everything runs on one "glassworks-update" thread. [onChange] fires (on that thread) whenever the entity's
  * state may have changed.
@@ -50,6 +56,8 @@ class UpdateManager(
     private val onChange: () -> Unit,
 ) {
     private val ctx = context.applicationContext
+    /** This app's id on Google Play when Play installs its updates ([ReleaseLine.playId]); null for GitHub's APKs. */
+    private val playId = runtime.releases.playId
     /** The frame agent's app updates (the S1 boot image's root update service); null on a frame without, which installs with PackageInstaller. */
     private val agent = runtime.frame.agent
     private val root = agent.appUpdates
@@ -69,7 +77,7 @@ class UpdateManager(
         private set
     private val exec: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "glassworks-update").apply { isDaemon = true } }
-    val model = UpdateModel(runtime.build.versionName, runtime.build.product)
+    val model = UpdateModel(runtime.build.versionName, runtime.build.product).apply { if (playId != null) installNote = PLAY_NOTE }
     /** The Frame update entity's model (#139), checked with the app's releases; null on a frame with no releases of its own. */
     val frame: FrameUpdateModel? = runtime.frame.frameRelease?.let {
         FrameUpdateModel(it, "${runtime.frame.friendlyName()} frame", installs = FrameUpdateModel.installs(it, agent) && agent.bundle != null)
@@ -101,7 +109,9 @@ class UpdateManager(
             cleanup()
             frameInstaller?.let { runCatching(it::atStart).onFailure { e -> Log.w(TAG, "frame update: cannot read the bundle state", e) } }
             root?.lastFailure()?.let { model.onInfo("Last update failed: $it") }
+            // A Google Play build never installs itself, so it has no silent updates to read (null: never read).
             rootService = when {
+                playId != null -> null
                 root == null -> SilentUpdates.Root.NONE
                 agent.offers(AgentCapability.APP_UPDATES) -> SilentUpdates.Root.PRESENT
                 else -> SilentUpdates.Root.MISSING
@@ -143,12 +153,12 @@ class UpdateManager(
     fun installFrame(done: (String?) -> Unit) {
         val f = frame
         val installer = frameInstaller
-        if (f == null || installer == null) return done(runtime.frame.frameRelease?.install ?: FrameUpdateModel.NOT_HERE)
-        if (f.busy || frameQueued.get()) return done(FrameUpdateModel.ALREADY)
+        if (f == null || installer == null) return done(runtime.frame.frameRelease?.install ?: FrameUpdateModel.NOT_HERE.shown)
+        if (f.busy || frameQueued.get()) return done(FrameUpdateModel.ALREADY.shown)
         // Refused here, not queued: the app update holds the update thread, and a frame install waiting behind it would
         // start on its own minutes later, or never (the app update restarts the app).
         if (appBusy()) return refused(f.begin(SystemClock.elapsedRealtime(), FrameInstaller.APP_BUSY), done)
-        if (!frameQueued.compareAndSet(false, true)) return done(FrameUpdateModel.ALREADY)
+        if (!frameQueued.compareAndSet(false, true)) return done(FrameUpdateModel.ALREADY.shown)
         val request = FrameRequest(done)
         frameRequests.add(request)
         val queued = !stopped && runCatching {
@@ -194,13 +204,14 @@ class UpdateManager(
 
     private fun refused(begin: FrameUpdateModel.Begin, done: (String?) -> Unit) {
         onChange()
-        done((begin as? FrameUpdateModel.Begin.Refused)?.reason)
+        done((begin as? FrameUpdateModel.Begin.Refused)?.why?.shown)
     }
 
     /** HA's update entity command (`UpdateCommand`: 1 install, 2 check). */
     fun onCommand(command: Int) {
         when (command) {
             CMD_INSTALL -> when {
+                playId != null -> onUpdateThread { openPlay(playId) }
                 frameBusy() -> refuseForFrame()
                 !appQueued.compareAndSet(false, true) -> Log.i(TAG, "install already queued")
                 else -> if (runCatching { exec.execute { install() } }.isFailure) appQueued.set(false)
@@ -230,7 +241,8 @@ class UpdateManager(
 
     /** This app's newest release in [list] on the [channel]; logs why a newer one wasn't usable. */
     private fun pick(list: List<GithubRelease>): UpdateOffer? {
-        val p = Releases.newest(list, Platform.supportedAbis, runtime.releases, channel())
+        // Play has its own testing tracks: a Play build takes Stable only, whatever channel was saved.
+        val p = Releases.newest(list, Platform.supportedAbis, runtime.releases, if (playId != null) UpdateChannel.STABLE else channel())
         p.problem?.let { problem("newest release not usable: $it") }
         return p.offer
     }
@@ -408,6 +420,26 @@ class UpdateManager(
 
     // ------------------------------------------------------------------ install
 
+    /**
+     * Install on a Google Play build (#1499): wakes the screen and opens this app's page in the Play Store app, or on
+     * Play's website without it, where someone taps Update. Nothing is downloaded here. Android lets the app open it
+     * while the dashboard is in front; from the background it may block the start without telling the app, so the card
+     * never claims Play opened, only that it was asked to, and says what to do if it isn't showing.
+     */
+    private fun openPlay(id: String) {
+        if (!model.updateAvailable) { Log.i(TAG, "install ignored: ${model.statusText()}"); return }
+        val v = model.latestOffer?.version
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runtime.screen.wake("update")
+            val opened = playIntents(id).any { i -> runCatching { ctx.startActivity(i) }.isSuccess }
+            Log.i(TAG, if (opened) "asked Android to open Google Play for $v" else "cannot open Google Play for $v")
+            onUpdateThread {
+                model.onInfo(if (opened) playAsked(v.toString()) else PLAY_CANNOT_OPEN)
+                onChange()
+            }
+        }
+    }
+
     /** An app update asked for while the frame update installs: said on the app's card, and not started. */
     private fun refuseForFrame() {
         model.onInfo(FRAME_BUSY)
@@ -426,7 +458,7 @@ class UpdateManager(
             Log.i(TAG, "install ignored: ${model.statusText()}")
             return
         }
-        Log.i(TAG, "installing ${a.offer.version} (${a.offer.apk.size} bytes)")
+        Log.i(TAG, "installing ${a.offer.version} (${a.offer.apk?.size} bytes)")
         onChange()
         try {
             installAttempt(a)
@@ -438,14 +470,20 @@ class UpdateManager(
     }
 
     private fun installAttempt(a: UpdateModel.Attempt) {
+        if (root?.takeIf { agent.offers(AgentCapability.APP_UPDATES) } == null) {
+            packageInstallerBlocker(ctx, hasRootBackend = root != null)?.let { return fail(a, it) }
+        }
         val o = a.offer
+        // A Google Play build's offer has no APK (#1499); it never gets here, as Install opens Play instead.
+        val apk = o.apk ?: return fail(a, "the release has no APK for this app")
+        val sha = o.sha256 ?: return fail(a, "the release has no .sha256 for this app")
         val dir = updateDir
         cleanup()
         if (!dir.isDirectory && !dir.mkdirs()) return fail(a, "cannot create ${dir.path}")
-        val need = o.apk.size.coerceAtLeast(0) * 2 + FREE_SPACE_MARGIN
+        val need = apk.size.coerceAtLeast(0) * 2 + FREE_SPACE_MARGIN
         if (dir.usableSpace < need) return fail(a, "not enough storage (${dir.usableSpace / 1_048_576} MiB free)")
 
-        val shaText = get(o.sha256.url).let { c ->
+        val shaText = get(sha.url).let { c ->
             try {
                 checkOk(c)
                 readCapped(c.inputStream, Releases.MAX_SHA_BYTES).toString(Charsets.UTF_8)
@@ -453,9 +491,9 @@ class UpdateManager(
                 c.disconnect()
             }
         }
-        val expected = Releases.parseSha256(shaText, o.apk.name) ?: return fail(a, "malformed ${o.sha256.name}")
-        o.apk.digest?.let { gh ->
-            if (!gh.contentEquals(expected)) return fail(a, "${o.sha256.name} disagrees with GitHub's digest of ${o.apk.name}")
+        val expected = Releases.parseSha256(shaText, apk.name) ?: return fail(a, "malformed ${sha.name}")
+        apk.digest?.let { gh ->
+            if (!gh.contentEquals(expected)) return fail(a, "${sha.name} disagrees with GitHub's digest of ${apk.name}")
         }
 
         val part = File(dir, "download.part")
@@ -469,7 +507,7 @@ class UpdateManager(
 
         val pending = File(dir, UpdateHelper.PENDING_NAME)
         if (!part.renameTo(pending)) return fail(a, "cannot move the APK into place")
-        Log.i(TAG, "verified ${o.apk.name} (sha256 ${Releases.hex(digest)})")
+        Log.i(TAG, "verified ${apk.name} (sha256 ${Releases.hex(digest)})")
         installVerified(a, pending)
     }
 
@@ -485,14 +523,14 @@ class UpdateManager(
 
     /** Streams the APK into [part], reporting progress; returns its SHA-256, or null after a failure. */
     private fun download(a: UpdateModel.Attempt, part: File): ByteArray? {
-        val o = a.offer
-        val c = get(o.apk.url)
+        val apk = a.offer.apk ?: run { fail(a, "the release has no APK for this app"); return null }
+        val c = get(apk.url)
         try {
             checkOk(c)
             val len = c.contentLength.toLong() // an Int is enough under MAX_APK_BYTES; contentLengthLong is API 24 (#198)
             if (len > Releases.MAX_APK_BYTES) { fail(a, "download too large ($len bytes)"); return null }
-            if (o.apk.size > 0 && len > 0 && len != o.apk.size) { fail(a, "size $len differs from the release's ${o.apk.size}"); return null }
-            val total = if (len > 0) len else o.apk.size
+            if (apk.size > 0 && len > 0 && len != apk.size) { fail(a, "size $len differs from the release's ${apk.size}"); return null }
+            val total = if (len > 0) len else apk.size
             val md = MessageDigest.getInstance("SHA-256")
             var done = 0L
             var lastPublish = 0L
@@ -563,6 +601,10 @@ class UpdateManager(
      */
     private fun installWithPackageInstaller(a: UpdateModel.Attempt, apk: File) {
         refreshSilent()
+        packageInstallerBlocker(ctx, hasRootBackend = root != null)?.let {
+            apk.delete()
+            return fail(a, it)
+        }
         val pi = ctx.packageManager.packageInstaller
         val id = pi.createSession(sessionParams(ctx.packageName, apk.length(), Platform))
         try {
@@ -710,10 +752,41 @@ class UpdateManager(
         /** PackageInstaller where Android asks for a tap ([silentUpdates] says no, and why). */
         const val CONFIRM_NOTE = "Installing asks for confirmation on the screen."
         /** The app's card when its Install comes while a frame update installs. */
-        const val STOPPED = "The update service isn't running."
+        /** The answer to the Device page's Install while the service is stopped: the panel's words. */
+        val STOPPED: String get() = T("update.service.stopped")
         const val FRAME_BUSY = "Not installed: a frame update is installing. Try again once the panel has restarted."
         /** PackageInstaller where Android lets the app install without a tap, unless it asks after all. */
         const val NO_TAP_NOTE = "Installs without a tap, unless Android asks for one on the screen."
+        /** A Google Play build's note under an offered update (#1499). */
+        const val PLAY_NOTE = "Installs from Google Play: Install opens Play on the panel, where someone taps Update."
+        const val PLAY_CANNOT_OPEN = "Couldn't open Google Play on the panel. Open Play there and update Glassworks."
+        /** After Install on a Play build: Android may still have blocked the start, so this never says Play opened. */
+        fun playAsked(version: String) =
+            "Google Play should be open on the panel: tap Update there to install $version. If it isn't, open Play there and update Glassworks."
+
+        /** Play's page for the app [id]: in the Play Store app first, else on Play's website. */
+        fun playIntents(id: String): List<Intent> = listOf(
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id")).setPackage(PLAY_STORE),
+            Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id")),
+        ).onEach { it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        private const val PLAY_STORE = "com.android.vending"
+        fun unknownAppsWithRootBackend(packageName: String) =
+            "Install unknown apps is not allowed for this app (reinstall with Kiln, or run: adb shell appops set $packageName REQUEST_INSTALL_PACKAGES allow)"
+        const val UNKNOWN_APPS_GENERIC =
+            "Install unknown apps is not allowed for this app (allow it in Android's settings, under Apps)"
+
+        /**
+         * Why a `PackageInstaller` session cannot proceed right now, or null when Android lets the app install.
+         * Checked before downloading and again before committing the session so an app without "Install unknown apps"
+         * fails fast instead of launching a refusal dialog and timing out after 10 minutes (#908).
+         */
+        internal fun packageInstallerBlocker(
+            context: Context,
+            hasRootBackend: Boolean,
+            platform: PlatformApi = Platform,
+        ): String? =
+            if (SilentUpdates.canInstallPackages(context, platform)) null
+            else if (hasRootBackend) unknownAppsWithRootBackend(context.packageName) else UNKNOWN_APPS_GENERIC
         private const val FIRST_CHECK_DELAY_S = 30L
         private const val TICK_S = 15 * 60L
         private const val NETWORK_SETTLE_S = 10L
@@ -733,10 +806,15 @@ class UpdateManager(
             PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(packageName)
                 setSize(size)
-                if (platform.canInstallWithoutUserAction) {
-                    setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-                }
+                if (platform.canInstallWithoutUserAction) Api31.needNoUserAction(this)
             }
+
+        /** Android 12's call in a class of its own, so Android 10 verifies UpdateManager at install (StartPathVerifyTest). */
+        private object Api31 {
+            fun needNoUserAction(params: PackageInstaller.SessionParams) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
 
         private fun readCapped(input: InputStream, max: Int): ByteArray = input.use {
             val out = java.io.ByteArrayOutputStream()

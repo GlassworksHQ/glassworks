@@ -1,0 +1,28 @@
+{
+ "title": "row:weblink: new_tab = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "new_tab",
+   "arm": "true"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "weblink",
+    "name": "Help",
+    "url": "/config",
+    "new_tab": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

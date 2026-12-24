@@ -1,5 +1,5 @@
 // The standard flow (issue 621): the steps every frame runs once its install is through, the same screens in the same
-// order: App (the app's settings), Wi-Fi, Home Assistant, Panes, Radio, then Done. The engine owns them, their routes
+// order: App (the app's settings), Wi-Fi, Home Assistant, Shards, Panes, Radio, then Done. The engine owns them, their routes
 // and their resume. A frame changes the list only in its data: a step its hardware can't use goes (no radio in its
 // frame.json, no Radio step), and its installer.json `setUp.remove` names any other it leaves out, each with why.
 import type { PanelShell } from '@glassworks/adb';
@@ -9,7 +9,7 @@ import { FRAMES, INSTALLERS } from '@glassworks/frames/catalog';
 import type { AskCopy, DeviceFrame, KilnFrame, SilentWords, StepCredits } from '@glassworks/kiln-core';
 
 /** The standard flow's steps, in order, by their routes' names (`set-up` is the App step). Done follows. */
-export const STANDARD_STEPS = ['set-up', 'wifi', 'home-assistant', 'panes', 'radio'] as const;
+export const STANDARD_STEPS = ['set-up', 'wifi', 'home-assistant', 'shards', 'panes', 'radio'] as const;
 export type StandardStep = (typeof STANDARD_STEPS)[number];
 
 /** What the standard flow reads of a frame, whichever way its install went. */
@@ -24,6 +24,8 @@ export interface StandardFrame {
   appId: AppId;
   /** Its screen takes a tap. Without one, no step offers "do it on the panel", and the App step has no on-screen keyboard. */
   touch: boolean;
+  /** The App step can install an optional on-screen keyboard. */
+  offersKeyboard?: boolean;
   /** The steps it runs: STANDARD_STEPS less what its data leaves out (standardSteps). */
   steps: readonly StandardStep[];
   /** The browser's list when set-up connects to it over adb. */
@@ -66,7 +68,7 @@ export function standardOf(k: KilnFrame): StandardFrame {
     id: k.id, name: k.name, short: k.short, the: k.the ?? `the ${k.short}`, app: k.app, appId: k.appId,
     connect: k.asks.connect, credits: k.credits, silent: k.silent,
     wifiName: (p, signal) => k.wifiName(p, signal), updates: (p, signal) => k.updates(p, signal),
-    ...standardData(k.id),
+    ...standardData(k.id), offersKeyboard: k.offersKeyboard,
   };
 }
 

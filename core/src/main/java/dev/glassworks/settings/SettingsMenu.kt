@@ -17,6 +17,11 @@ object SettingsMenu {
     /** The earlier name (`--ez settings true`), kept working. */
     const val LEGACY_EXTRA = "settings"
 
+    /** The corner gesture: [CORNER_TAPS] taps within [CORNER_WINDOW_MS], each in the top-left square [CORNER_DP] on a side. */
+    const val CORNER_DP = 80f
+    const val CORNER_TAPS = 5
+    const val CORNER_WINDOW_MS = 3_000L
+
     /** True when [boolExtra] (name -> value, null = absent) asks for the menu. */
     fun requested(boolExtra: (String) -> Boolean?): Boolean =
         boolExtra(EXTRA) == true || boolExtra(LEGACY_EXTRA) == true
@@ -24,7 +29,7 @@ object SettingsMenu {
     /** The detail under the link to the device's own settings app, last on the Screen page, quieter than the rest (#63): none. */
     const val DEVICE_SETTINGS_DETAIL = ""
     /** The link on a device whose own settings app is the system's. */
-    const val ANDROID_TITLE = "Android settings"
+    val ANDROID_TITLE: String get() = settingsText("settings.device.android")
 
     /** The link's name on [frame]: its own settings app's ([Frame.systemSettingsTitle]), else Android's. */
     fun deviceSettingsTitle(frame: Frame): String = frame.systemSettingsTitle ?: ANDROID_TITLE

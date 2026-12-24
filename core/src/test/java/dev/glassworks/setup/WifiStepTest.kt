@@ -17,8 +17,20 @@ class WifiStepTest {
         val l = WifiStep.improv(ImprovFacts())
         assertEquals(Phase.OFF, l.phase)
         assertEquals("Bluetooth setup is off", l.title)
-        assertEquals("Then Home Assistant can add the panel.", l.detail)
+        assertEquals("Turn it on so Home Assistant can send your Wi-Fi over Bluetooth.", l.detail)
         assertEquals(listOf(Action.START), l.actions)
+        assertEquals(false, l.expired)
+    }
+
+    @Test
+    fun expiredOffersToRestart() {
+        val l = WifiStep.improv(ImprovFacts(expired = true))
+        assertEquals(Phase.OFF, l.phase)
+        assertEquals("Bluetooth setup · timed out", l.label)
+        assertEquals("Bluetooth setup timed out", l.title)
+        assertEquals("Turn it back on to send your Wi-Fi from Home Assistant.", l.detail)
+        assertEquals(listOf(Action.START), l.actions)
+        assertEquals(true, l.expired)
     }
 
     @Test
@@ -40,11 +52,10 @@ class WifiStepTest {
 
     @Test
     fun readySaysToAddItInHomeAssistantThenAllow() {
-        // How Home Assistant sends it (its app or its settings) is the card's line above the tile (#468).
         val l = WifiStep.improv(on)
         assertEquals(Phase.READY, l.phase)
-        assertEquals("Bluetooth setup is on", l.title)
-        assertEquals("Add the panel in Home Assistant, then tap Allow here.", l.detail)
+        assertEquals("Bluetooth setup is ready", l.title)
+        assertEquals("In Home Assistant, open Settings → Devices & services, click Add under Discovered (Improv via BLE), then tap Allow here.", l.detail)
         assertEquals(listOf(Action.ALLOW, Action.NOT_NOW), l.actions)
     }
 
@@ -73,7 +84,7 @@ class WifiStepTest {
         assertEquals(Phase.AUTHORIZED, l.phase)
         assertEquals("Bluetooth setup · open for 5:00", l.label)
         assertEquals("Send Wi-Fi from a phone", l.title)
-        assertEquals("Open Home Assistant or improv-wifi.com on your phone to send the Wi-Fi.", l.detail)
+        assertEquals("Open Home Assistant (Settings → Devices & services) or improv-wifi.com on your phone to send your Wi-Fi.", l.detail)
         assertTrue(l.actions.isEmpty())
         val failed = WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, ssid = "Home", failure = "wrong password"), Input.NONE)
         assertEquals(Phase.FAILED, failed.phase)
@@ -140,14 +151,16 @@ class WifiStepTest {
 
     /**
      * The Improv overlay (ImprovController) and the setup step say a failed join through [WifiStep.failureText], so the
-     * doubled "send it again" (#418 verifier) can't come back in one of them: no other source writes the advice itself.
+     * doubled "send it again" (#418 verifier) can't come back in one of them: no other source writes the advice itself,
+     * nor asks the catalog for it (onboarding/en.json holds the words).
      */
     @Test
     fun onlyTheFailureTextWritesThePasswordAdvice() {
         val code = dev.glassworks.testing.RepoFiles.code(atLeast = 200)
-        val writers = code.filter { "Check the password and send it again" in it.readText() }.map { it.name }
-        assertEquals(listOf("WifiStep.kt"), writers)
+        assertEquals(emptyList<String>(), code.filter { "Check the password and send it again" in it.readText() }.map { it.name })
+        val askers = code.filter { "onboarding.improv.check_password" in it.readText() }.map { it.name }
+        assertEquals(listOf("WifiStep.kt"), askers)
         val overlay = code.single { it.name == "ImprovController.kt" }.readText()
-        assertTrue("the Improv overlay uses it", "WifiStep.failureText(fail)" in overlay)
+        assertTrue("the Improv overlay uses it", "WifiStep.failureText(fail, " in overlay)
     }
 }

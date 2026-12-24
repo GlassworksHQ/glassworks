@@ -50,7 +50,17 @@ class DeviceFrameTest {
         assertEquals("Studio Mirror", frame.hardware.model)
         assertEquals("the mDNS board record names its frame", "lululemon-mirror", frame.board)
         assertEquals("its camera is capped at 720p (#679)", 1280 * 720, frame.cameraMaxPixels)
+        assertEquals("its camera says 0 degrees but sits at 180", 180, frame.cameraSensorDegrees)
         assertEquals("it asks for portrait itself, whatever auto-rotate says (#686)", Orientation.PORTRAIT_FIXED, frame.orientation)
+        assertEquals("its display comes back from Android's display off with lines across it", SleepMode.BACKLIGHT_OFF, frame.sleepMode)
+    }
+
+    /** #1930: One UI cancels a screen wake from an app whose notifications are off, on Samsung's devices only. */
+    @Test fun onlyASamsungsWakesNeedNotifications() {
+        assertEquals(true, device("samsung", "SM-G998N").wakeNeedsNotifications)
+        assertEquals("however Android spells it", true, device("Samsung", "SM-T580").wakeNeedsNotifications)
+        assertEquals(false, device("Google", "Pixel Tablet").wakeNeedsNotifications)
+        assertEquals("the Mirror goes by its frame", false, device("Android", "MSM8916 for arm64", mirror).wakeNeedsNotifications)
     }
 
     @Test fun anotherMsm8916DeviceWithTheSameSystemImageIsNotAMirror() {
@@ -60,6 +70,49 @@ class DeviceFrameTest {
         assertEquals("Android", frame.hardware.manufacturer)
         assertEquals("generic-android", frame.board)
         assertEquals(Orientation.ANY, frame.orientation)
+        assertEquals(SleepMode.LOCK, frame.sleepMode)
+    }
+
+    /** The props of the NXP i.MX8M Mini Mirror 1.1, as hardware.md read them live on the unit (2026-12-12). */
+    private val mirror11 = mapOf(
+        "ro.board.platform" to "imx",
+        "ro.product.device" to "mirror_v1_1",
+        "ro.build.fingerprint" to "Mirror/mirror_v1_1/mirror_v1_1:10/QQ3A.200805.001/eng.larrys.20210602.221044:user/release-keys",
+        "ro.bootimage.build.fingerprint" to "Mirror/mirror_v1_1/mirror_v1_1:10/QQ3A.200805.001/larrys06022209:user/release-keys",
+    )
+
+    @Test fun theMirror11GoesByItsFrame() {
+        val frame = device("freescale", "mirror_v1_1", mirror11)
+        assertEquals("lululemon-mirror-1-1-a1b2c3", frame.nodeName(mac))
+        assertEquals("lululemon Studio Mirror 1.1", frame.friendlyName())
+        assertEquals("lululemon", frame.hardware.manufacturer)
+        assertEquals("Studio Mirror 1.1", frame.hardware.model)
+        assertEquals("lululemon-mirror-1.1", frame.board)
+        assertEquals(Orientation.PORTRAIT_FIXED, frame.orientation)
+        assertEquals(false, frame.mayHaveBattery)
+        assertEquals(false, frame.mayAutoRotate)
+        assertEquals(false, frame.wakeNeedsNotifications)
+        val unstamped = frame.frameRelease!!
+        assertEquals("lululemon-mirror-1.1", unstamped.id)
+        assertNull(unstamped.stamp)
+        assertEquals(DeviceFrame.MIRROR_INSTALL, unstamped.install)
+
+        val stamped = device("freescale", "mirror_v1_1", mirror11 + mapOf(
+            FrameRelease.ID_PROP to "lululemon-mirror-1.1",
+            FrameRelease.VERSION_PROP to "0.1.0",
+        )).frameRelease!!
+        assertEquals("lululemon-mirror-1.1", stamped.id)
+        assertEquals("0.1.0", stamped.stamp)
+        assertNull("stamped Mirror 1.1 installs signed frame bundles from Home Assistant", stamped.install)
+    }
+
+    @Test fun anotherImxDeviceIsNotAMirror11() {
+        val otherEvk = mirror11 + ("ro.product.device" to "evk_8mm")
+        assertNull(DeviceFrame.of { otherEvk[it].orEmpty() })
+        val otherFp = mirror11 + ("ro.bootimage.build.fingerprint" to "Freescale/evk_8mm/evk_8mm:10/QQ3A/1:user/release-keys")
+        assertNull(DeviceFrame.of { otherFp[it].orEmpty() })
+        val otherPlatform = mirror11 + ("ro.board.platform" to "msm8916")
+        assertNull(DeviceFrame.of { otherPlatform[it].orEmpty() })
     }
 
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {
@@ -69,6 +122,7 @@ class DeviceFrameTest {
 
     @Test fun aDeviceWithoutAFrameKeepsTheCamerasOwnLimit() {
         assertEquals(null, device("Google", "Pixel Tablet").cameraMaxPixels)
+        assertEquals("and goes by Android's sensor orientation", null, device("Google", "Pixel Tablet").cameraSensorDegrees)
     }
 
     @Test fun thePixelTabletKeepsItsOwnName() {
@@ -78,6 +132,7 @@ class DeviceFrameTest {
         assertEquals("Google", frame.hardware.manufacturer)
         assertEquals("generic-android", frame.board)
         assertEquals("as its KNOWN row", Orientation.LANDSCAPE, frame.orientation)
+        assertEquals(SleepMode.LOCK, frame.sleepMode)
     }
 
     @Test fun anUnknownDeviceWithNoPropertiesKeepsItsOwnName() {
@@ -106,6 +161,8 @@ class DeviceFrameTest {
         assertEquals("Glass Panes image 1", device("Android", "MSM8916 for arm64", image1).frameRelease!!.image)
         val image3 = mirror + ("ro.build.fingerprint" to "Android/msm8916_64/msm8916_64:6.0.1/MMB29M/11212248:userdebug/test-keys")
         assertEquals("Glass Panes image 3", device("Android", "MSM8916 for arm64", image3).frameRelease!!.image)
+        val image2ao = mirror + ("ro.build.fingerprint" to "Android/msm8916_64/msm8916_64:6.0.1/MMB29M/12010416:userdebug/test-keys")
+        assertEquals("Lemon Glass Panes 2AO v1.0.1226", device("Android", "MSM8916 for arm64", image2ao).frameRelease!!.image)
         val other = mirror + ("ro.build.fingerprint" to "Android/msm8916_64/msm8916_64:6.0.1/MMB29M/1:userdebug/test-keys")
         assertNull("an image Kiln doesn't know isn't named", device("Android", "MSM8916 for arm64", other).frameRelease!!.image)
     }
@@ -113,7 +170,7 @@ class DeviceFrameTest {
     @Test fun theImageKilnFlashesIsNamed() {
         val ts = RepoFiles.file("frames/lululemon-mirror/installer/src/image.ts").readText()
         val fingerprint = Regex("""fingerprint: '([^']+)'""").find(ts)!!.groupValues[1]
-        assertEquals("Glass Panes image 3", DeviceFrame.GLASS_PANES[fingerprint])
+        assertEquals("Lemon Glass Panes 2AO v1.0.1226", DeviceFrame.GLASS_PANES[fingerprint])
     }
 
     @Test fun aDeviceWithoutAFrameHasNoFrameReleases() {
@@ -125,14 +182,39 @@ class DeviceFrameTest {
     @Test fun eachIsNamedAsItsFrameJson() {
         for (frame in DeviceFrame.ALL) {
             val json = JSONObject(RepoFiles.file("frames/${frame.id}/design/frame.json").readText())
-            assertEquals(frame.id, "device", json.getString("kind"))
+            assertTrue("${frame.id}: kind should be device or full", json.getString("kind") in setOf("device", "full"))
             assertEquals(frame.id, json.getString("name"), frame.name)
             assertEquals(frame.id, json.getString("brand"), frame.brand)
-            assertEquals("${frame.id}: camera.maxPixels", json.optJSONObject("camera")?.getInt("maxPixels"), frame.cameraMaxPixels)
+            val camera = json.optJSONObject("camera")
+            assertEquals("${frame.id}: camera.maxPixels", camera?.takeIf { it.has("maxPixels") }?.getInt("maxPixels"), frame.cameraMaxPixels)
+            assertEquals("${frame.id}: camera.sensorDegrees", camera?.takeIf { it.has("sensorDegrees") }?.getInt("sensorDegrees"), frame.cameraSensorDegrees)
             val display = json.getJSONObject("display")
             if (frame.orientation == Orientation.PORTRAIT_FIXED) {
                 assertTrue("${frame.id}: a fixed portrait needs a portrait display", display.getInt("height") > display.getInt("width"))
             }
+            val hasFrameRelease = json.optJSONObject("release")?.optJSONObject("frame") != null
+            val release = frame.release { "" }
+            assertEquals("${frame.id}: DeviceFrame.release matches release.frame in frame.json", hasFrameRelease, release != null)
+            if (release != null) {
+                assertEquals("${frame.id}: DeviceFrame.release id", frame.id, release.id)
+            }
+        }
+    }
+
+    @Test fun everyDeviceFrameWithAReleaseIsRegistered() {
+        val registered = DeviceFrame.ALL.map { it.id }.toSet()
+        val framesDir = RepoFiles.file("frames")
+        for (dir in framesDir.listFiles { f -> java.io.File(f, "design/frame.json").isFile }.orEmpty()) {
+            val json = JSONObject(java.io.File(dir, "design/frame.json").readText())
+            val kind = json.optString("kind")
+            val apps = json.optJSONObject("release")?.optJSONArray("app")
+                ?.let { a -> (0 until a.length()).map(a::getString).toSet() }
+                .orEmpty()
+            val usesGenericApp = kind == "device" || (kind == "full" && "generic-android" in apps && !java.io.File(dir, "android").isDirectory)
+            if (!usesGenericApp) continue
+            if (json.optJSONObject("release")?.optJSONObject("frame") == null) continue
+            val id = dir.name
+            assertTrue("$id declares release.frame in frame.json, so it must be registered in DeviceFrame.ALL", id in registered)
         }
     }
 }

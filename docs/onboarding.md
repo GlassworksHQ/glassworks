@@ -28,9 +28,8 @@ lightly tested end to end. Nothing below is implemented unless marked ✅.
    whose boot image has no update service (Kiln adds it), or a tablet where Android needs "Install unknown
    apps" allowed or a device owner (#422). Never required: Continue or Not now answers it. A panel that was
    set up before this step existed never sees it.
-5. **Pick a dashboard** from a dropdown on the panel's device page in HA (defaults to your default
-   dashboard). HA adds that dropdown turned off: turn on **Dashboard** first
-   ([how](esphome.md#categories-and-defaults)).
+5. **Pick a dashboard and display mode** after signing in. Kiln, the panel and `/setup` offer Browser (the default) or Vitro (Beta). A generic tile identifies each dashboard. The Vitro label estimates how the opening view will render. Change either choice later in **Home Assistant & dashboard** in Settings or Manage. Home Assistant's **Dashboard** select still changes the dashboard.
+   Kiln over USB also offers compatible official shards when the panel has any available. Pick **Install and enable** to start them after setup. Configure each one under **Settings → Shards** or on Manage. You can skip this step.
 6. **Optional: night mode.** The panel has no night schedule of its own. To turn the screen off sooner
    and dim it at night, add the [Panel night mode](blueprints.md#panel-night-mode) blueprint from
    **Settings → Screen** and pick your panels. Setup doesn't ask for it.
@@ -259,6 +258,9 @@ line, both ways:
   `ip` (wlan0 IPv4), `ha.discovered` (the HA address the app found itself: `ha_url_source` `mdns` or
   `esphome`, not `manual`), `ha.url` (the address in use, `KioskPrefs.haBase`, "" until known),
   `ha.signedIn`, `ha.signinUrl` (`http://<ip>:8099/signin` once there is an ip and an HA address),
+  `ha.dashboards` (selectable dashboard labels once signed in),
+  `ha.dashboard` (the current label), `ha.engine` (`browser` or `vitro`), and optional `ha.compatibility` (label to browser card count, -1 for the full frontend, absent for unchecked),
+  `shards` (USB only, available official packages with their names, descriptions and required resources),
   `radio.mode` (RadioMode id), `radio.status` (RadioController's status text), `radio.options` (the
   radio's modes: id, label, detail, `experimental` only when true), `radio.helper`
   (root helper installed) and `radio.answered` (the panel's radio step is answered; an app that doesn't
@@ -266,6 +268,8 @@ line, both ways:
 - `ha.set_url` (first name `set_ha`, which still works) with `url` (http/https only): applied on the main thread exactly as the `url` intent extra
   (dashboard URL setting saved, then the dashboard reloads, or the process restarts when the
   secure-context hosts or the dashboard's origin (scheme, host or port) change, after the reply). The panel's setup screen moves on by itself.
+- `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place. An optional `engine` changes the display mode. Older clients leave the current mode alone.
+- `shards.install` takes an array of official catalog `ids` over USB. The panel verifies each package before installing and enabling it. Engine changes and newly enabled shards share one app restart after the channel closes.
 - `radio.set_mode` (first name `set_radio`) with `mode`: through `RadioController.request`, like the
   radio card on the panel's Panes step. Only the ids in `radio.options` (the radio step's options, `RadioStep.OPTIONS`)
   are accepted. Any other id, also a `RadioMode` id the step doesn't offer, is `ok:false` with
@@ -353,7 +357,7 @@ learns HA's URL without asking, in order:
    `external_url`, `internal_url` and `base_url` (= external or internal, "for backward
    compatibility"). Candidates are tried in order: `internal_url`, `base_url`, then the resolved
    `http://<ip>:<port>` (Android 10 can't resolve `.local` names). Verified: HA here advertises
-   `internal_url=http://192.168.1.100:8123`, and the panel found it over mDNS.
+   `internal_url=http://<HA's LAN address>:8123` (redacted here), and the panel found it over mDNS.
 2. ✅ The address of the first ESPHome API client whose Hello `client_info` starts with
    "Home Assistant" (HA's `CLIENT_INFO`), with port 8123.
 3. ✅ Manual entry on the sign-in screen when nothing was found.
@@ -455,7 +459,12 @@ The original design notes:
   `/signin/continue?then=setup`; its callback goes back to `/setup` instead (#453). Kiln over USB opens
   `/signin/continue?then=kiln` in a pop-up; its callback closes that window, and Kiln moves on when the
   panel reports the sign-in. The pages are one template in `SignInServer.kt` (system font, inline mark, dark
-  or light as the phone is).
+  or light as the phone is). Once the panel is signed in, `/signin`, `/signin/continue` and `/callback` no
+  longer replace that sign-in for anyone on the network: only a browser signed in to the Manage page may,
+  and only when that sign-in started from it. After a sign-out, a revoked token or a move of Home
+  Assistant the panel isn't signed in, and the pages work for anyone again. Like the Manage page, they answer
+  only to the panel's own names (its addresses, `localhost`, its `.local` names), so a page on another site
+  can't reach them by DNS rebinding.
 - **PKCE.** The callback is plain HTTP on the LAN, so both sign-ins (this one and the Thread join's
   admin sign-in) use PKCE (RFC 7636, S256). Each attempt gets a fresh secret that stays on the panel.
   HA gets its hash at `/auth/authorize` and the secret itself at `/auth/token`, so a code read off the
@@ -514,10 +523,13 @@ on the way:
   out. HA 2026.11.0 `lovelace/dashboard.py` `DashboardsCollectionWebSocket.ws_list_item` returns
   `dashboard.config` for every dashboard that has one (storage and YAML). The built-in default has
   none, so it is never listed.
-- **Not done:** the app-side fallback (fetching the list over HA's websocket with the refresh token
-  when no HA page is open). There's no websocket client in the app, and a hand-written one isn't
-  trivial. The frontend path covers both session types, so the list only goes stale while the panel
-  shows a non-HA page; the last list is kept in the prefs (`dashboards`).
+- ✅ **App-side WebSocket fetch on sign-in:** `HaGatewayClient.dashboards` connects to Home Assistant's
+  `/api/websocket` with the panel's access token right when sign-in completes, checks `auth/current_user`
+  (`is_admin`, filtering out `require_admin` dashboards for non-admins just like `content.js`), and calls
+  `lovelace/dashboards/list`. That makes the dashboard list available immediately during setup (Kiln and
+  `/setup`), in panel settings and Manage, and in Home Assistant before the dashboard frontend finishes
+  loading. The frontend path keeps refreshing the list every 10 minutes and covers cookie sessions. The
+  last list is persisted in prefs (`dashboards`).
 - ✅ **Options are static per entity listing**, so a changed option list rebuilds the entity set and
   drops the API connections (`ApiServer.setEntities`, the same mechanism as the wall base), and HA
   re-lists. It's debounced in `dashboard/StableChange.kt` (`StableChangeTest`): only when the
@@ -599,7 +611,7 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    Panes (`PaneDefinition.setupSteps`, each with a `title` for its row and a `screen` for the card).
    A pane with steps but no card is left out, with an error in the `Glassworks` log.
    **Radio**: "What should the radio do?", technology first (`radio/ui/RadioTechPicker.kt`): Zigbee
-   (Coordinator, Repeater β) or Thread (Border router, Repeater β), no Off (that is the Panes card).
+   (Coordinator, Repeater) or Thread (Border router, Repeater), no Off (that is the Panes card).
    Continue applies it through the same request as the installer's `radio.set_mode`, within 30 s
    ("The radio didn't answer. Try again, or turn it off on Panes."). Then the mode's follow-up card,
    the one Settings → Radio shows: the ZHA serial path, the QR codes, or Join for a Thread router. The
@@ -614,7 +626,13 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
 6. **Done**: the lit stack on its own, "You're all set." and "Opening your dashboard…". The dashboard
-   loads (unless it's already showing), then the screen fades out.
+   loads (unless it's already showing), then the screen fades out. On a touchscreen, the dashboard then shows a
+   one-time hint beside the top-left corner (`settings/CornerHint`): a ring over the corner and "Settings are in
+   this corner. Tap it five times, quickly, to open them." with **Got it**. Only Got it takes a tap, so the corner
+   still counts taps under it. Got it or the gesture itself ends it for good (`corner_hint_done`). A panel that
+   was set up before this build gets it marked done at the first start, so a setup it shows again later (Wi-Fi lost
+   for a while) never arms it. It waits while setup, the loading screen or the menu covers the dashboard. A screen
+   without touch never shows it.
 
 **When it shows** (`SetupState.decide`). Only strong evidence counts, so it never covers a panel
 that already works (the desk panel: Wi-Fi, ESPHome connection from HA, a saved URL, a cookie

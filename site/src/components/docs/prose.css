@@ -209,9 +209,17 @@
 }
 
 .md p > img:only-child,
-.md p[align="center"] img {
+.md p[align="center"] img,
+.md video {
   border-radius: 14px;
   border: 1px solid var(--edge);
+}
+
+.md video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #0c0f15;
 }
 
 .md p[align="center"] {

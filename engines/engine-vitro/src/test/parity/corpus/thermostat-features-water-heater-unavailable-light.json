@@ -1,0 +1,61 @@
+{
+ "title": "Thermostat: an unavailable water heater's operation modes, light theme (#3338)",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "expect": {
+  "water_heater.boiler": "unavailable"
+ },
+ "card": {
+  "type": "thermostat",
+  "entity": "water_heater.boiler",
+  "features": [
+   {
+    "type": "water-heater-operation-modes"
+   },
+   {
+    "type": "water-heater-operation-modes",
+    "style": "dropdown"
+   },
+   {
+    "type": "target-temperature",
+    "style": "slider"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "water_heater.boiler": {
+    "state": "unavailable",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_temp": 43.3,
+     "max_temp": 60,
+     "operation_list": [
+      "eco",
+      "electric",
+      "performance",
+      "off"
+     ],
+     "friendly_name": "Boiler",
+     "supported_features": 15
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "water_heater.boiler",
+    "pl": "demo",
+    "di": "dev-boiler",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-boiler",
+    "name": "Boiler"
+   }
+  ]
+ }
+}

@@ -58,6 +58,19 @@ describe('downloadWhole', () => {
     expect(ranges).toEqual([null, null]);
   });
 
+  it("waits out a 503 with Retry-After (Refract forwarding GitHub's 429) and surfaces its reason if retries run out", async () => {
+    const { f, ranges } = refract({ first: new Response('GitHub answered 429\n', { status: 503, headers: { 'retry-after': '15' } }) });
+    const waits: number[] = [];
+    expect(await downloadWhole('https://refract.test/x', { fetch: f, sleep: async (ms) => { waits.push(ms); } })).toEqual(FILE);
+    expect(waits).toEqual([15_000]);
+    expect(ranges).toEqual([null, null]);
+
+    const alwaysBusy = (async () => new Response('GitHub answered 429\n', { status: 503, headers: { 'retry-after': '10' } })) as typeof fetch;
+    const e = await downloadWhole('https://refract.test/x', { fetch: alwaysBusy, retries: 1, sleep: async () => {} }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ProxyError);
+    expect((e as Error).message).toBe('the download proxy is busy (503): GitHub answered 429');
+  });
+
   it("fails with a ProxyError on Refract's 502, without trying again", async () => {
     const { f, ranges } = refract({ first: new Response('GitHub answered 503\n', { status: 502 }) });
     const e = await downloadWhole('https://refract.test/x', { fetch: f, sleep: async () => {} }).catch((x: unknown) => x);

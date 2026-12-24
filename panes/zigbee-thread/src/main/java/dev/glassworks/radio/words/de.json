@@ -1,0 +1,4 @@
+{
+  "name": "Zigbee / Thread radio",
+  "does": "Zigbee-Koordinator oder -Router, Thread-Border-Router."
+}

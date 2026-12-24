@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Glass Panes' Wi-Fi from Kiln (maintainer, 2026-11-19): an optional network, saved in a copy of the
+// Lemon Glass Panes' Wi-Fi from Kiln (maintainer, 2026-11-19): an optional network, saved in a copy of the
 // checked userdata (one file), and after the first start Wi-Fi switched on over adb. The Mirror's own
 // recipe (image 3) first puts this browser's key in that userdata, in place of the published project key,
 // and switches Wi-Fi on with it. The engine's other way, a recipe whose wifi-on uses the image's own
@@ -35,7 +35,7 @@ const NET = { ssid: 'Home Net', password: 'not-a-real-password' };
 const tag = (b: Blob) => (b as Blob & { tag?: string }).tag;
 const BROWSER_KEY = 'QAAA= kiln@glassworks';
 
-/** A community image like Glass Panes' images 1 and 2: its userdata as published, and Wi-Fi on with its published key. */
+/** A community image like Lemon Glass Panes' images 1 and 2: its userdata as published, and Wi-Fi on with its published key. */
 const KEY_FILE = { name: 'adbkey', url: 'https://raw.githubusercontent.com/example/image/0000000000000000000000000000000000000000/adbkey', refract: 'example/adbkey', size: PEM.length, sha256: 'a'.repeat(64) };
 const [SYSTEM, USERDATA] = GLASS_PANES_IMAGE.files as [ImageRecipe['files'][number], ImageRecipe['files'][number]];
 const PUBLISHED: ImageRecipe = {
@@ -68,7 +68,7 @@ function setup(o: { keyChanged?: boolean; wifiOn?: 'enabled' | 'disabled'; adbFa
       calls.push(`check ${tag(blob)}`);
       if (o.keyChanged && want.name === 'adbkey') throw new WrongImage('its SHA-256 differs from the one Kiln pins');
     },
-    async build() { throw new Error('not for Glass Panes'); },
+    async build() { throw new Error('not for Lemon Glass Panes'); },
     async wifi(w) { calls.push(`wifi ${w.userdata.name}${w.made ? ` (on ${w.made})` : ''} from ${w.system.name} -> ${w.makes}`); expect(w.wifi).toEqual(NET); return Object.assign(new Blob(['W']), { tag: w.makes }); },
     async adbKey(k) { calls.push(`adb-key ${k.userdata.name} -> ${k.makes}`); expect(k.adbKey).toBe(BROWSER_KEY); return Object.assign(new Blob(['K']), { tag: k.makes }); },
     async systemKey(k) { calls.push(`system-key ${k.system.name} -> ${k.makes}`); expect(k.adbKey).toBe(BROWSER_KEY); return Object.assign(new Blob(['Y']), { tag: k.makes }); },
@@ -213,19 +213,19 @@ describe('with a Wi-Fi network', () => {
     await f.connectAdb(); // Connect again: the browser's list is closed with nothing picked
     expect(f.state).toMatchObject({ screen: 'error', wifiOnFailed: true, connectError: 'No device selected.' });
     render(<ImageFlow image={f} app={new AppSession({ frame: mirrorFrame, connect: async () => { throw new Error('x'); } }, true)} />);
-    expect(screen.getByText('No device selected.').getAttribute('role')).toBe('alert');
+    expect(screen.getByText('No device selected.').closest('[role=alert]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Connect again' })).toBeTruthy();
     cleanup();
     await f.connectAdb(); // and a third try works
     expect(f.state).toMatchObject({ screen: 'done', communityWifi: 'on' });
   });
 
-  it('a userdata partition too small for Glass Panes\' userdata stops at fastboot with a network saved too', async () => {
+  it('a userdata partition too small for Lemon Glass Panes\' userdata stops at fastboot with a network saved too', async () => {
     const { f, calls } = setup({ userdataBytes: 4 * 1024 ** 3 });
     f.setWifi(NET);
     await f.download(); f.toFastboot(); await f.connectFastboot();
     expect(f.state.screen).toBe('fastboot');
-    expect(f.state.fastboot?.checks.at(-1)).toMatchObject({ what: 'Userdata partition for Glass Panes', ok: false });
+    expect(f.state.fastboot?.checks.at(-1)).toMatchObject({ what: 'Userdata partition for Lemon Glass Panes', ok: false });
     f.understand(true); await f.flash();
     expect(calls.filter((c) => c.startsWith('flash') || c.startsWith('wifi'))).toEqual([]);
   });
@@ -320,20 +320,22 @@ describe('the screens', () => {
   it('the download screen offers an optional network, joined by itself after the first start', async () => {
     await show('image-wifi');
     expect(screen.getByText('Wi-Fi (optional)')).toBeTruthy();
-    expect(screen.getByText(/The Mirror joins it by itself after its first start\. Leave it empty to set up Wi-Fi in Glass Panes instead\./)).toBeTruthy();
+    expect(screen.getByText(/The Mirror joins it by itself after its first start\. Leave it empty to set up Wi-Fi in Lemon Glass Panes instead\./)).toBeTruthy();
     expect((screen.getByLabelText('Wi-Fi network') as HTMLInputElement).value).toBe('Home Net');
   });
 
   it('the install lists this browser\'s key, saving the network and switching Wi-Fi on', async () => {
     await show('image-wifi-writing');
-    expect([...document.querySelectorAll('ol.join li')].map((li) => li.textContent?.replace(/\d+%$/, ''))).toEqual([
-      'Replace the built-in USB key with this browser’s', 'Replace the shared USB key with this browser’s', 'Save your Wi-Fi network for first start', 'Write the operating system', 'Write fresh storage', 'Restart the Mirror', 'Turn Wi-Fi on after first start',
+    // every step in plain words, with the person's one click among them (docs/design/kiln/system.md)
+    expect([...document.querySelectorAll('.plist .plabel')].map((x) => x.textContent)).toEqual([
+      'Let only this browser connect to it', 'Remove the shared key anyone could connect with', 'Save your Wi-Fi for its first start', 'Write the new system', 'Start its app storage fresh', 'Restart the Mirror', 'Connect to the Mirror', 'Turn on its Wi-Fi',
     ]);
   });
 
   it('One last click says what Kiln does there', async () => {
     await show('image-adb');
-    expect(screen.getByText(/Click Connect and pick the Mirror, listed as “Android”, in the browser's list, and Kiln switches its Wi-Fi on\./)).toBeTruthy();
+    expect(screen.getByText(/Click Connect, and Kiln waits for it, then switches its Wi-Fi on\./)).toBeTruthy();
+    expect(document.querySelector('.ask')!.textContent).toContain('Pick Android, which is the Mirror');
   });
 
   it('Done says Wi-Fi is on, or how to switch it on once', async () => {
@@ -341,7 +343,7 @@ describe('the screens', () => {
     expect(screen.getByText(/The Mirror joins your Wi-Fi a few minutes after it starts\./)).toBeTruthy();
     cleanup();
     await show('image-done-wifi-unconfirmed');
-    expect(screen.getByText(/Android didn't confirm Wi-Fi is on — switch it on once in Settings inside Glass Panes/)).toBeTruthy();
+    expect(screen.getByText(/Android didn't confirm Wi-Fi is on — switch it on once in Settings inside Lemon Glass Panes/)).toBeTruthy();
   });
 });
 

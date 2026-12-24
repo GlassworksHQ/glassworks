@@ -1,0 +1,44 @@
+{
+ "title": "HA 2026.12: More Info of an unlocked lock that opens (#1908): the switch at the bottom, the Open door button under it",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "lock.front_door"
+ },
+ "more_info": "lock.front_door",
+ "expect": {
+  "lock.front_door": "unlocked"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "lock.front_door": {
+    "state": "unlocked",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "di": "dev-front-door",
+    "en": "Lock",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-door",
+    "name": "Front Door"
+   }
+  ]
+ }
+}

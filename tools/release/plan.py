@@ -12,6 +12,11 @@ Each frame's `release` block in frames/<id>/design/frame.json says what it ships
     "frame": { "bundle": "signed" | "notice", ... }   its own frame release, if it has one
   }
 
+A frame whose installer writes the frame version into the device names that file in `frame.versionFile` (the
+Mirror's Kiln recipe). The file declares `{ id: '<frame id>', version: '<version>' }`, and a due frame release at
+another version fails the plan, so devices installed after the release report the version it names. A dry run with
+the Unreleased notes only warns: the version is bumped in the same change that cuts the section.
+
 The plan is every app line some frame runs, each once whatever the number of frames on it, and every frame
 release. With --what all (the default), an item is due when its changelog has a `## [<version>]` section and no
 release has its tag yet. --what can name some instead, comma or space separated: `<frame>` (its app lines and its
@@ -19,7 +24,8 @@ frame release), `<frame>:app`, `<frame>:frame`, or an app line by name. A named 
 existing release or a beta of a frame release fail the plan. Frames have no betas, so --channel beta skips them.
 
 --released is a file of the tags that have a release (published or pre-release; not drafts), one per line, as
-`gh release list --exclude-drafts --json tagName --jq '.[].tagName'` prints them. Read-only: reads the frames and
+`gh release list --exclude-drafts --json tagName --jq '.[].tagName'` prints them. --stable is the same for stable
+releases only (no pre-releases): what a frame's needsApp counts, since stable panels don't take a beta app. Read-only: reads the frames and
 changelogs, runs tools/release/changelog-section.sh, writes only the files it is given. Exit 1 on a plan error, with
 the reasons on stderr (and in the summary).
 """
@@ -31,9 +37,15 @@ import re
 import subprocess
 import sys
 
-# The S1 app's and the generic app's rule (their build.gradle.kts): MAJOR.MINOR.PATCH, minor and patch below 100,
-# so versionCode = major*10000 + minor*100 + patch. No SemVer pre-release part: a beta is a plain version.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import appversion  # noqa: E402
+
+# The apps' rule (build-logic AppVersionCode.kt, tools/release/appversion.py): MAJOR.MINOR.PATCH, minor and patch below
+# 100, versionCode = major*10000 + minor*100 + patch; or a beta MAJOR.MINOR.0-beta.N, N 1 to 49, just below its release.
+# APP_VERSION is a release's, without the beta (a frame's needsApp, the stable releases it counts).
 APP_VERSION = re.compile(r'^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$')
+# How a frame's versionFile declares the version its installer writes: `id: '<frame id>', version: '<version>'`.
+VERSION_DECL = r"""\bid:\s*['"]{fid}['"]\s*,\s*version:\s*['"]([^'"]*)['"]"""
 # The frame loader's rule (glassworks_loader.sh semver): each part 0..999, no leading zeros, not 0.0.0.
 FRAME_VERSION = re.compile(r'^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$')
 RECIPES = ('s1-kiosk', 'gradle')
@@ -108,17 +120,30 @@ def lines_and_frames(frames):
     frame_rel = {}
     for fid in sorted(frames):
         fr = (frames[fid].get('release') or {}).get('frame')
+        caps = set(((frames[fid].get('agent') or {}).get('capabilities')) or ())
+        if 'frame-bundle' in caps and (not fr or fr.get('bundle') != 'signed'):
+            raise PlanError(f'{fid}: agent.capabilities declares frame-bundle without a signed release.frame')
         if not fr:
             continue
         if fr.get('bundle') not in BUNDLES:
             raise PlanError(f'{fid}: release.frame.bundle must be one of {", ".join(BUNDLES)}')
+        if fr['bundle'] == 'signed' and 'frame-bundle' not in caps:
+            raise PlanError(f'{fid}: release.frame.bundle is signed, but agent.capabilities lacks frame-bundle')
         for k in ('title', 'changelog'):
             if not fr.get(k):
                 raise PlanError(f'{fid}: release.frame has no {k}')
-        if fr['bundle'] == 'signed' and not (fr.get('script') and fr.get('pubkey') and fr.get('assets')):
-            raise PlanError(f'{fid}: a signed frame bundle names its script, pubkey and assets')
+        if fr['bundle'] == 'signed' and not (fr.get('script') and (fr.get('pubkey') or fr.get('keyring')) and fr.get('assets')):
+            raise PlanError(f'{fid}: a signed frame bundle names its script, its assets, and a pubkey or keyring (or both)')
+        if 'keyring' in fr and not (fr['bundle'] == 'signed' and isinstance(fr['keyring'], str) and fr['keyring']):
+            raise PlanError(f'{fid}: release.frame.keyring is the path of a signed bundle\'s keyring (Ed25519 + SLH-DSA)')
         if fr['bundle'] == 'notice' and fr.get('assets'):
             raise PlanError(f'{fid}: a notice has no assets')
+        if 'needsApp' in fr and not (isinstance(fr['needsApp'], str) and APP_VERSION.match(fr['needsApp'])
+                                     and (frames[fid].get('release') or {}).get('app')):
+            raise PlanError(f'{fid}: release.frame.needsApp is the oldest app version (MAJOR.MINOR.PATCH) of its '
+                            f'release.app lines that installs its bundle')
+        if 'versionFile' in fr and not (isinstance(fr['versionFile'], str) and fr['versionFile']):
+            raise PlanError(f'{fid}: release.frame.versionFile is the path of a file in the repo')
         frame_rel[fid] = fr
     return lines, users, frame_rel
 
@@ -130,6 +155,18 @@ def section(root, version, changelog):
         raise PlanError(f'{changelog} does not exist')
     r = subprocess.run([str(root / 'tools/release/changelog-section.sh'), version, str(path)], capture_output=True, text=True)
     return r.stdout if r.returncode == 0 else None
+
+
+def device_version(root, fid, version_file):
+    """The frame version `version_file` declares for `fid` (`id: '<fid>', version: '<version>'`, exactly once)."""
+    path = root / version_file
+    if not path.is_file():
+        raise PlanError(f'{fid}: release.frame.versionFile {version_file} does not exist')
+    found = re.findall(VERSION_DECL.format(fid=re.escape(fid)), path.read_text())
+    if len(found) != 1:
+        raise PlanError(f"{fid}: {version_file} should declare {{ id: '{fid}', version: '<version>' }} once, "
+                        f'not {len(found)} times')
+    return found[0]
 
 
 def parse_what(what, frames, lines, users, frame_rel):
@@ -172,14 +209,18 @@ def parse_what(what, frames, lines, users, frame_rel):
     return picked, warnings
 
 
-def plan(root, version, what='all', channel='stable', released=(), dry_run=False):
+def vkey(v):
+    return appversion.key(v)
+
+
+def plan(root, version, what='all', channel='stable', released=(), dry_run=False, stable=()):
     root = pathlib.Path(root)
     if channel not in ('stable', 'beta'):
         raise PlanError(f'--channel {channel}: stable or beta')
     frames = read_frames(root)
     lines, users, frame_rel = lines_and_frames(frames)
     picked, warnings = parse_what(what, frames, lines, users, frame_rel)
-    released = set(released)
+    released, stable = set(released), set(stable)
     errors, items = [], []
     every_abi = frame_abis(frames)
 
@@ -205,7 +246,7 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
         line = lines[name]
         abis = every_abi if line.get('abis') == 'every-frame' else list(frames[line['owner']].get('abis') or [])
         tag = line['tag'].replace('{version}', version)
-        title = f'{line["title"]} {version}' + (' beta' if channel == 'beta' else '')
+        title = f'{line["title"]} {version}' + (' beta' if channel == 'beta' and not appversion.is_prerelease(version) else '')
         item = {
             'kind': 'line', 'name': name, 'version': version, 'tag': tag, 'title': title, 'changelog': line['changelog'],
             'build': line['build'], 'frames': users[name], 'abis': abis, 'check': name,
@@ -218,10 +259,14 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
         item['status'], item['why'] = 'skipped', ''
         if not wanted('line', name):
             item['why'] = 'not picked'
-        elif not APP_VERSION.match(version):
-            item['why'] = f'{version} is not an app version (MAJOR.MINOR.PATCH, minor and patch below 100)'
+        elif appversion.code(version) is None:
+            item['why'] = (f'{version} is not an app version (MAJOR.MINOR.PATCH, minor and patch below 100, '
+                           f'or a beta MAJOR.MINOR.0-beta.N with N from 1 to 49)')
             if explicit:
                 errors.append(f'{name}: {item["why"]}')
+        elif appversion.is_prerelease(version) and channel != 'beta':
+            item['why'] = f'{version} is a beta: release it on the beta channel'
+            errors.append(f'{tag}: {item["why"]}')
         elif tag in released:
             item['why'] = f'{tag} is released already'
             if explicit:
@@ -233,6 +278,22 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
             item['assets'] = asset_names(line['assets'], abis, version)
         items.append(item)
 
+    def needs_app(fid, oldest):
+        """Why a frame release can't publish yet: an app line the frame runs has no stable release at `oldest` or
+        later, in this run or before it (a beta doesn't count: stable panels don't take it). Older apps refuse its bundle (a hybrid-signed one holds manifest.pqsig)."""
+        floor = vkey(oldest)
+        for name in frames[fid]['release']['app']:
+            if vkey(version) >= floor and any(i['kind'] == 'line' and i['name'] == name and i['status'] == 'due'
+                                              for i in items):
+                continue
+            pattern = re.escape(lines[name]['tag']).replace(re.escape('{version}'), '(.+)')
+            if any((m := re.fullmatch(pattern, t)) and APP_VERSION.match(m.group(1)) and vkey(m.group(1)) >= floor
+                   for t in stable):
+                continue
+            return (f'its bundle needs the {name} app {oldest} or later, and no such app is released (stable) or due in this '
+                    f'run: release the app first, or both together')
+        return None
+
     for fid in sorted(frame_rel):
         fr = frame_rel[fid]
         tag = f'frames/{fid}/v{version}'
@@ -242,7 +303,10 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
             'latest': False, 'prerelease': False, 'assets': [],
         }
         if fr['bundle'] == 'signed':
-            item.update(script=fr['script'], pubkey=fr['pubkey'])
+            item.update(script=fr['script'])
+            for k in ('pubkey', 'keyring'):
+                if fr.get(k):
+                    item[k] = fr[k]
         if fr.get('note'):
             item['note'] = fr['note']
         explicit = picked is not None and ('frame', fid) in picked
@@ -265,6 +329,21 @@ def plan(root, version, what='all', channel='stable', released=(), dry_run=False
             pass
         else:
             item['status'] = 'due'
+            if fr.get('versionFile'):
+                on_device = device_version(root, fid, fr['versionFile'])
+                if on_device != version:
+                    why = (f'{fr["versionFile"]} installs frame version {on_device}, not {version}: '
+                           f'bump it to {version} with the [{version}] section')
+                    if item['notes'] == version:
+                        errors.append(f'{tag}: {why}')
+                    else:
+                        warnings.append(f'{tag}: {why}; the dry run goes on, a real run would fail')
+            if fr.get('needsApp'):
+                why = needs_app(fid, fr['needsApp'])
+                if why and dry_run:
+                    warnings.append(f'{tag}: {why}; the dry run goes on, a real run would fail')
+                elif why:
+                    errors.append(f'{tag}: {why}')
             if fr['bundle'] == 'signed':
                 item['assets'] = [a.replace('{version}', version) for a in fr['assets']]
                 item['assets'] += [a + '.sha256' for a in item['assets']]
@@ -320,15 +399,27 @@ def github_outputs(p):
     }
 
 
+def frame_id_ok(name):
+    """A frame id may also hold a dot (lululemon-mirror-1.1); never a slash. Git refuses '..' and '.lock' in a tag."""
+    return (re.fullmatch(r'[a-z0-9]+(?:[.-][a-z0-9]+)*', name) is not None and '..' not in name
+            and not name.endswith('.lock'))
+
+
+def line_name_ok(name):
+    return re.match(r'^[a-z0-9][a-z0-9-]*$', name) is not None
+
+
 def print_item(root, version, spec):
     """One item of the plan, as the signing jobs read it: they take only its name from the plan job."""
     kind, _, name = spec.partition(':')
-    if kind not in ('line', 'frame') or not re.match(r'^[a-z0-9][a-z0-9-]*$', name):
+    if kind not in ('line', 'frame') or not (frame_id_ok(name) if kind == 'frame' else line_name_ok(name)):
         print(f'::error::--item {spec}: line:<name> or frame:<id>', file=sys.stderr)
         return 1
+    # A -beta.N version only goes out on the beta channel, so its item is the beta channel's; the jobs don't pass one.
+    channel = 'beta' if appversion.is_prerelease(version) else 'stable'
     try:
         p = plan(root, version, f'{name}:app' if kind == 'line' and (pathlib.Path(root) / 'frames' / name).is_dir()
-                 else (f'{name}:frame' if kind == 'frame' else name), 'stable', (), dry_run=True)
+                 else (f'{name}:frame' if kind == 'frame' else name), channel, (), dry_run=True)
     except PlanError as e:
         print(f'::error::{e}', file=sys.stderr)
         return 1
@@ -346,6 +437,7 @@ def main(argv=None):
     ap.add_argument('--what', default='all')
     ap.add_argument('--channel', default='stable')
     ap.add_argument('--released', help='file of the tags that have a release, one per line')
+    ap.add_argument('--stable', help='file of the tags that have a stable release (no pre-releases), one per line')
     ap.add_argument('--root', default=str(pathlib.Path(__file__).resolve().parents[2]))
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--json', help='write the whole plan here')
@@ -357,8 +449,9 @@ def main(argv=None):
     if a.item:
         return print_item(a.root, a.version, a.item)
     released = pathlib.Path(a.released).read_text().split() if a.released else []
+    stable = pathlib.Path(a.stable).read_text().split() if a.stable else []
     try:
-        p = plan(a.root, a.version, a.what, a.channel, released, a.dry_run)
+        p = plan(a.root, a.version, a.what, a.channel, released, a.dry_run, stable)
     except PlanError as e:
         p = {'version': a.version, 'channel': a.channel, 'dryRun': a.dry_run, 'what': a.what, 'items': [],
              'warnings': [], 'errors': [str(e)]}

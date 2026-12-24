@@ -1,0 +1,55 @@
+{
+ "title": "Mushroom media player card: a TV show's series, season and episode, and the picture as its icon",
+ "expect": {
+  "media_player.living_room_speaker": "playing"
+ },
+ "card": {
+  "type": "custom:mushroom-media-player-card",
+  "entity": "media_player.living_room_speaker",
+  "use_media_info": true,
+  "icon_type": "entity-picture",
+  "media_controls": [
+   "play_pause_stop"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.living_room_speaker": {
+    "state": "playing",
+    "last_changed": "-12m",
+    "attributes": {
+     "volume_level": 0.31,
+     "is_volume_muted": false,
+     "media_content_type": "tvshow",
+     "media_duration": 245,
+     "media_position": 92,
+     "media_position_updated_at": "@-60s",
+     "media_title": "The Long Lighthouse",
+     "shuffle": false,
+     "repeat": "off",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "device_class": "tv",
+     "friendly_name": "Living Room Speaker",
+     "supported_features": 8323007,
+     "media_series_title": "Coastal Tales",
+     "media_season": 2,
+     "media_episode": 5
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.living_room_speaker",
+    "pl": "demo",
+    "di": "dev-speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-speaker",
+    "name": "Living Room Speaker"
+   }
+  ]
+ }
+}

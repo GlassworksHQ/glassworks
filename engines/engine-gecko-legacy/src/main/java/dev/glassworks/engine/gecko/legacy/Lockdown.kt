@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import dev.glassworks.engine.gecko.PageGuard
+import dev.glassworks.engine.gecko.ensureRunning
 import org.json.JSONObject
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.WebExtension
@@ -65,8 +66,9 @@ internal class Lockdown(
     )
 
     override fun attach(runtime: GeckoRuntime) {
-        runtime.webExtensionController.ensureBuiltIn(LOCATION, ID).accept({ ext ->
-            ext?.setMessageDelegate(object : WebExtension.MessageDelegate {
+        // Started again if Gecko had it installed but stopped (#1890): its background script then connects as usual.
+        ensureRunning(runtime.webExtensionController, LOCATION, ID, logTag).accept({ started ->
+            started?.extension?.setMessageDelegate(object : WebExtension.MessageDelegate {
                 override fun onConnect(p: WebExtension.Port) {
                     port = p
                     p.setDelegate(object : WebExtension.PortDelegate {
@@ -96,11 +98,14 @@ internal class Lockdown(
         }
     }
 
-    override fun start(dashboard: String?) {
-        if (!policy.start(dashboard)) return
+    override fun start(dashboard: String?, local: String?) {
+        if (!policy.start(dashboard, local)) return
         val origin = policy.origin
         if (origin != null) Log.i(logTag, "Lockdown: pages may load $origin, for this process")
         else Log.w(logTag, "Lockdown: no dashboard address (or one the lockdown can't read), so nothing loads")
+        // The app's own loopback server: its port only. Nothing names an address on loopback but this one.
+        if (policy.local != null) Log.i(logTag, "Lockdown: and the app's own loopback server, each page held to its own origin")
+        else if (local != null) Log.w(logTag, "Lockdown: the app's loopback server isn't 127.0.0.1 with a port, so it doesn't load")
         sendOrigin()
     }
 
@@ -115,7 +120,9 @@ internal class Lockdown(
         return false
     }
 
-    private fun sendOrigin() = policy.origin?.let { send(JSONObject().put("type", "origin").put("origin", it)) }
+    private fun sendOrigin() = policy.origin?.let {
+        send(JSONObject().put("type", "origin").put("origin", it).apply { policy.local?.let { l -> put("local", l) } })
+    }
 
     private fun send(message: JSONObject) {
         runCatching { port?.postMessage(message) }.onFailure { Log.w(logTag, "Lockdown: the extension didn't take a message", it) }

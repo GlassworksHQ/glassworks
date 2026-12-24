@@ -118,7 +118,7 @@ class TimerMockups {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
         val d = 1.5f
 
-        // 1. Two timers, bottom right.
+        // 1. Two timers, top center (default).
         var s = scene()
         set(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 220, true))
         s.timers.refresh(); idle()
@@ -131,29 +131,30 @@ class TimerMockups {
 
         // 3. Tap a timer: "Hide timers".
         set(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 220, true))
-        s.timers.refresh(); idle()
+        s.timers.refresh(); settle(s.root)
         val dock = s.timers.getChildAt(1)
-        touch(dock, MotionEvent.ACTION_DOWN, 96 * d, 96 * d)
-        touch(dock, MotionEvent.ACTION_UP, 96 * d, 96 * d)
+        touch(dock, MotionEvent.ACTION_DOWN, dock.width / 2f, dock.height / 2f)
+        touch(dock, MotionEvent.ACTION_UP, dock.width / 2f, dock.height / 2f)
         idle(500)
         save("t3-hide-control", s.root)
 
-        // 4. Hidden: the half orb at the edge.
+        // 4. Hidden: tucked into the edge (beam + edge chip in Edge glow mode).
         s.timers.getChildAt(2).performClick()
         idle()
         save("t4-collapsed", s.root)
 
-        // 5. Dragging (bring them back first).
+        // 5. Dragging from top center to bottom right (bring them back first).
         s.timers.getChildAt(3).performClick()
         settle(s.root)
-        touch(dock, MotionEvent.ACTION_DOWN, 96 * d, 96 * d)
-        touch(dock, MotionEvent.ACTION_MOVE, -380 * d, -150 * d)
-        touch(dock, MotionEvent.ACTION_MOVE, -500 * d, -230 * d)
+        val cx = dock.width / 2f; val cy = dock.height / 2f
+        touch(dock, MotionEvent.ACTION_DOWN, cx, cy)
+        touch(dock, MotionEvent.ACTION_MOVE, cx + 220 * d, cy + 200 * d)
+        touch(dock, MotionEvent.ACTION_MOVE, cx + 320 * d, cy + 360 * d)
         idle(400)
         save("t5-drag", s.root)
-        touch(dock, MotionEvent.ACTION_UP, -500 * d, -230 * d)
+        touch(dock, MotionEvent.ACTION_UP, cx + 320 * d, cy + 360 * d)
         idle()
-        save("t6-dropped-top-left", s.root)
+        save("t6-dropped-bottom-right", s.root)
 
         // 7. Timer done: Eggs finished, Pasta still running.
         s = scene()

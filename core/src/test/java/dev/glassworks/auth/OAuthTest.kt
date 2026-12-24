@@ -69,10 +69,19 @@ class OAuthTest {
     fun origin() {
         assertEquals("http://192.168.1.100:8123", OAuth.origin("http://192.168.1.100:8123/s1-panel/home"))
         assertEquals("https://ha.example.com", OAuth.origin("https://HA.example.com/"))
+        assertEquals("default http port is stripped", "http://192.0.2.10", OAuth.origin("http://192.0.2.10:80/"))
+        assertEquals("default https port is stripped", "https://ha.example.com", OAuth.origin("https://ha.example.com:443/lovelace"))
+        assertEquals("IPv6 default http port is stripped", "http://[fd00::5]", OAuth.origin("http://[fd00::5]:80/"))
+        assertEquals("IPv6 default https port is stripped", "https://[fd00::5]", OAuth.origin("https://[FD00::5]:443/"))
+        assertEquals("non-default port for http stays", "http://192.0.2.10:443", OAuth.origin("http://192.0.2.10:443/"))
+        assertEquals("non-default port for https stays", "https://192.0.2.10:80", OAuth.origin("https://192.0.2.10:80/"))
         assertEquals("a user and password aren't part of it", "http://192.0.2.10:8123", OAuth.origin("http://user:secret@192.0.2.10:8123/"))
+        assertEquals("userinfo and default port are both stripped", "http://192.0.2.10", OAuth.origin("http://user:pass@192.0.2.10:80/"))
         // The dashboard-loaded check: a page loaded with them is on the base, which has none (#449).
         assertTrue(FrontendUrls.sameOrigin("http://user:secret@192.0.2.10:8123/lovelace/0", "http://192.0.2.10:8123"))
         assertTrue(FrontendUrls.sameOrigin("http://192.0.2.10:8123/lovelace/0", "http://user:secret@192.0.2.10:8123"))
+        assertTrue(FrontendUrls.sameOrigin("http://192.0.2.10/?external_auth=1", "http://192.0.2.10:80"))
+        assertTrue(FrontendUrls.sameOrigin("https://ha.example.com/?external_auth=1", "https://ha.example.com:443"))
         assertFalse(FrontendUrls.sameOrigin("http://user:secret@192.0.2.11:8123/", "http://192.0.2.10:8123"))
         assertNull(OAuth.origin("ftp://x/"))
         assertNull(OAuth.origin("auto"))
@@ -101,6 +110,45 @@ class OAuthTest {
         val x = s.create("c", "r", "h").state; s.create("c", "r", "h"); s.create("c", "r", "h"); s.create("c", "r", "h")
         assertNull(s.consume(x))
         assertEquals(3, s.size())
+    }
+
+    @Test
+    fun savedSignInsCarryOverAndRunOutAsBefore() {
+        var now = 1_000L
+        val disk = object : SavedSignIns {
+            var text: String? = null
+            override fun read() = text
+            override fun write(text: String?) { this.text = text }
+        }
+        fun store() = StateStore(ttlMs = 600_000, clock = { now }, saved = disk)
+        val first = store()
+        val a = first.create("cid", "redir", "http://ha", then = Then.SETUP)
+        now += 1_000
+        val b = first.create("cid", "redir", "http://ha", PendingSignIn.PURPOSE_THREAD)
+        val second = store()
+        assertEquals(2, second.size())
+        assertNull("a thread state is still no good for a sign-in", second.consume(b.state))
+        val p = second.consume(a.state)!!
+        assertEquals(Then.SETUP, p.then)
+        assertEquals(a.slot, p.slot)
+        assertEquals(1_000L, p.createdAt)
+        assertEquals("the 10 minutes count from the start, not the restart", 1, store().size())
+        now += 600_000
+        assertEquals(0, store().size())
+        assertNull("nothing left once they ran out", disk.text)
+    }
+
+    @Test
+    fun savedTextThatDoesntReadIsNoSignIn() {
+        for (bad in listOf("", "not json", "{}", "[1, {}, {\"state\":\"x\"}]", "[{\"state\":\"x\",\"client_id\":\"c\",\"redirect_uri\":\"r\"," +
+            "\"ha_base\":\"h\",\"created_at\":1,\"purpose\":\"signin\",\"verifier\":\"v\",\"then\":\"NOPE\",\"slot\":-1}]")) {
+            val s = StateStore(clock = { 2L }, saved = object : SavedSignIns {
+                override fun read() = bad
+                override fun write(text: String?) {}
+            })
+            assertEquals(bad, 0, s.size())
+            assertNull(s.consume("x"))
+        }
     }
 
     @Test
@@ -146,6 +194,27 @@ class OAuthTest {
     }
 
     @Test
+    fun aRefreshOfTheReplacedSignInNeverCachesOverTheNewOne() {
+        // HaAuth.accessToken and onSignedIn, interleaved in the order that lost the new sign-in's token: the refresh
+        // reads the sign-in (and its generation), the panel is signed in again as another user, then the refresh's
+        // answer for the old sign-in comes back.
+        val c = AccessTokenCache(clock = { 0L })
+        c.replace("old-user-token", 1800)
+        val refreshFor = c.generation()
+        c.replace("new-user-token", 1800)
+        assertFalse("the old sign-in's refresh is dropped", c.putIf(refreshFor, "old-user-refreshed", 1800))
+        assertEquals("new-user-token", c.get())
+        // A refresh of the sign-in that is still the panel's is cached as before.
+        assertTrue(c.putIf(c.generation(), "new-user-refreshed", 1800))
+        assertEquals("new-user-refreshed", c.get())
+        // Signed out meanwhile: nothing goes back into the cache either.
+        val beforeSignOut = c.generation()
+        c.clear()
+        assertFalse(c.putIf(beforeSignOut, "new-user-refreshed-again", 1800))
+        assertNull(c.get())
+    }
+
+    @Test
     fun storedAuthToStringHidesTheToken() {
         assertFalse(StoredAuth("http://ha", "cid", "SECRET").toString().contains("SECRET"))
     }
@@ -186,6 +255,8 @@ class OAuthTest {
         assertFalse(auth.isFor("https://192.0.2.20:8123")) // https turned on at the same host
         assertFalse(auth.isFor("http://192.0.2.20:8124"))
         assertFalse(auth.isFor("http://homeassistant.local:8123"))
+        assertTrue(StoredAuth("http://192.0.2.10:80", "cid", "rt").isFor("http://192.0.2.10"))
+        assertTrue(StoredAuth("https://ha.example.com:443", "cid", "rt").isFor("https://ha.example.com/lovelace/0"))
     }
 
     @Test
@@ -194,5 +265,17 @@ class OAuthTest {
         val slots = List(4) { s.create("c", "r", "h", then = Then.SETUP).slot }
         assertEquals("the fourth pushes out the first and takes its slot", listOf(0, 1, 2, 0), slots)
         assertEquals("a QR sign-in has none", -1, s.create("c", "r", "h").slot)
+    }
+
+    @Test
+    fun aReplacedSignInIsRevokedOnlyAtItsOwnHomeAssistant() {
+        val old = StoredAuth("http://192.0.2.10:8123", "cid", "old-refresh")
+        val next = StoredAuth("http://192.0.2.10:8123", "cid", "new-refresh")
+        // Another sign-in (Manage's, maybe as another user): Home Assistant drops the old one and its connections.
+        assertTrue(old.revokeWhenReplacedBy(next, "http://192.0.2.10:8123/lovelace/0"))
+        // The same refresh token again revokes nothing: it is the sign-in that goes on.
+        assertFalse(old.revokeWhenReplacedBy(old.copy(), "http://192.0.2.10:8123"))
+        // Home Assistant moved: the old address may be another device now, so the token never goes there.
+        assertFalse(old.revokeWhenReplacedBy(next.copy(haBase = "http://192.0.2.20:8123"), "http://192.0.2.20:8123"))
     }
 }

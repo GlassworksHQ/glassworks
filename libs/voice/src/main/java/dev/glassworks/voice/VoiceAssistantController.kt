@@ -101,6 +101,7 @@ public class VoiceAssistantController(
 
     private val lock = Any()
     private var subscribed = false
+    private var microphoneLent = false
     private var state = State.IDLE
     private var stateSince = clock()
     private val preroll = ArrayDeque<ByteArray>()
@@ -146,7 +147,12 @@ public class VoiceAssistantController(
     // ------------------------------------------------------------------ device side
 
     /** A local wake word, [phrase], fired: starts a run unless one runs. Returns true if a run was requested. */
-    public fun onWakeWord(phrase: String): Boolean {
+    public fun onWakeWord(phrase: String): Boolean = requestRun(phrase)
+
+    /** A person tapped the microphone. The run has no wake word and goes straight to listening. */
+    public fun startListening(): Boolean = requestRun(null)
+
+    private fun requestRun(phrase: String?): Boolean {
         var started = false
         locked {
             if (state != State.IDLE) return@locked
@@ -155,8 +161,17 @@ public class VoiceAssistantController(
         return started
     }
 
+    /** Claim and wake word compete under the same lock. A live conversation always wins. */
+    internal fun lendMicrophone(): Boolean = synchronized(lock) {
+        if (state != State.IDLE || closed) return false
+        microphoneLent = true
+        true
+    }
+
+    internal fun returnMicrophone() = synchronized(lock) { microphoneLent = false }
+
     private fun startRun(phrase: String?, fx: MutableList<() -> Unit>): Boolean {
-        if (closed) return false
+        if (closed || microphoneLent) return false
         if (!subscribed) {
             fx += { emit(VoiceEvent.Error("Home Assistant is not connected")) }
             return false

@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: seconds_motion = \"continuous\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "seconds_motion",
+   "arm": "continuous"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "seconds_motion": "continuous"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

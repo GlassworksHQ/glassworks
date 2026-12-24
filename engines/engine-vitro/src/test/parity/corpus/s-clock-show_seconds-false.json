@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: show_seconds = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "show_seconds",
+   "arm": "false"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "show_seconds": false
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

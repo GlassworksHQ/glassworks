@@ -26,6 +26,7 @@ const MAX_DENSITY = 1.1;
 // columns changes with the density it tries (three at 0.94, two at 0.71), so it never settles.
 const PINNED = {
   'lululemon-mirror': { density: 0.94, columns: 3, rows: 3 },
+  'lululemon-mirror-1.1': { density: 0.94, columns: 3, rows: 3 },
 };
 // The view's own padding under the last row, kept on screen.
 const BOTTOM_PAD = 12;
@@ -50,7 +51,7 @@ const inject = (now) => `(() => {
     localStorage.setItem('dockedSidebar', '"always_hidden"');
     localStorage.setItem('selectedTheme', JSON.stringify({ theme: 'default', dark: true }));
   } catch (e) {}
-  const css = ':host { --header-height: 0px !important; } .header { display: none !important; } #view { padding-top: 0 !important; min-height: 100vh !important; }';
+  const css = ':host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; } :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; } .header .action-items { display: none !important; }';
   setInterval(() => {
     const sr = (el) => el && el.shadowRoot;
     const ha = document.querySelector('home-assistant');

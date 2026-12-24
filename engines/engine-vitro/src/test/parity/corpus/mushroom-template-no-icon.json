@@ -1,0 +1,11 @@
+{
+ "title": "Mushroom template card with text and no icon: template-card.ts renders no ha-tile-icon at all",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Good evening",
+  "secondary": "Everything is off"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

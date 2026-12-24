@@ -1,0 +1,52 @@
+{
+ "title": "Entities: titled card with leading section row and unlabeled section",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Rooms",
+  "show_header_toggle": false,
+  "entities": [
+   {
+    "type": "section",
+    "label": "Downstairs"
+   },
+   "light.hall_lamp",
+   {
+    "type": "section"
+   },
+   "light.porch_lamp"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Hall Lamp"
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch Lamp"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.hall_lamp",
+    "pl": "demo",
+    "en": "Hall Lamp"
+   },
+   {
+    "ei": "light.porch_lamp",
+    "pl": "demo",
+    "en": "Porch Lamp"
+   }
+  ]
+ }
+}

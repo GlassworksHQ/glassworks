@@ -1,0 +1,213 @@
+public final class dev/glassworks/urlcast/MediaItem {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ldev/glassworks/urlcast/Metadata;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Double;
+	public final fun component5 ()Ljava/lang/Double;
+	public final fun component6 ()Ljava/lang/Double;
+	public final fun component7 ()Ljava/lang/Boolean;
+	public final fun component8 ()Ljava/lang/Double;
+	public final fun component9 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;)Ldev/glassworks/urlcast/MediaItem;
+	public static synthetic fun copy$default (Ldev/glassworks/urlcast/MediaItem;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Boolean;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;ILjava/lang/Object;)Ldev/glassworks/urlcast/MediaItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCache ()Ljava/lang/Boolean;
+	public final fun getContainer ()Ljava/lang/String;
+	public final fun getContent ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMetadata ()Ldev/glassworks/urlcast/Metadata;
+	public final fun getShowDuration ()Ljava/lang/Double;
+	public final fun getSpeed ()Ljava/lang/Double;
+	public final fun getTime ()Ljava/lang/Double;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun getVolume ()Ljava/lang/Double;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/urlcast/MediaItemEvent : java/lang/Enum {
+	public static final field CHANGE Ldev/glassworks/urlcast/MediaItemEvent;
+	public static final field END Ldev/glassworks/urlcast/MediaItemEvent;
+	public static final field START Ldev/glassworks/urlcast/MediaItemEvent;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/urlcast/MediaItemEvent;
+	public static fun values ()[Ldev/glassworks/urlcast/MediaItemEvent;
+}
+
+public final class dev/glassworks/urlcast/Metadata {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Ldev/glassworks/urlcast/Metadata;
+	public static synthetic fun copy$default (Ldev/glassworks/urlcast/Metadata;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/glassworks/urlcast/Metadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getThumbnailUrl ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/urlcast/PlayRequest {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Double;
+	public final fun component5 ()Ljava/lang/Double;
+	public final fun component6 ()Ljava/lang/Double;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Ldev/glassworks/urlcast/Metadata;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;)Ldev/glassworks/urlcast/PlayRequest;
+	public static synthetic fun copy$default (Ldev/glassworks/urlcast/PlayRequest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Double;Ljava/util/Map;Ldev/glassworks/urlcast/Metadata;ILjava/lang/Object;)Ldev/glassworks/urlcast/PlayRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContainer ()Ljava/lang/String;
+	public final fun getContent ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMetadata ()Ldev/glassworks/urlcast/Metadata;
+	public final fun getPlaylist ()Ldev/glassworks/urlcast/Playlist;
+	public final fun getSpeed ()Ljava/lang/Double;
+	public final fun getTime ()Ljava/lang/Double;
+	public final fun getUrl ()Ljava/lang/String;
+	public final fun getVolume ()Ljava/lang/Double;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/urlcast/Playback {
+	public static final field Companion Ldev/glassworks/urlcast/Playback$Companion;
+	public static final field IDLE Ldev/glassworks/urlcast/Playback;
+	public fun <init> (Ldev/glassworks/urlcast/PlaybackState;DDDLjava/lang/Integer;)V
+	public synthetic fun <init> (Ldev/glassworks/urlcast/PlaybackState;DDDLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ldev/glassworks/urlcast/PlaybackState;
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()Ljava/lang/Integer;
+	public final fun copy (Ldev/glassworks/urlcast/PlaybackState;DDDLjava/lang/Integer;)Ldev/glassworks/urlcast/Playback;
+	public static synthetic fun copy$default (Ldev/glassworks/urlcast/Playback;Ldev/glassworks/urlcast/PlaybackState;DDDLjava/lang/Integer;ILjava/lang/Object;)Ldev/glassworks/urlcast/Playback;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDuration ()D
+	public final fun getItemIndex ()Ljava/lang/Integer;
+	public final fun getSpeed ()D
+	public final fun getState ()Ldev/glassworks/urlcast/PlaybackState;
+	public final fun getTime ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/urlcast/Playback$Companion {
+}
+
+public final class dev/glassworks/urlcast/PlaybackState : java/lang/Enum {
+	public static final field IDLE Ldev/glassworks/urlcast/PlaybackState;
+	public static final field PAUSED Ldev/glassworks/urlcast/PlaybackState;
+	public static final field PLAYING Ldev/glassworks/urlcast/PlaybackState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/urlcast/PlaybackState;
+	public static fun values ()[Ldev/glassworks/urlcast/PlaybackState;
+}
+
+public final class dev/glassworks/urlcast/Playlist {
+	public static final field Companion Ldev/glassworks/urlcast/Playlist$Companion;
+	public fun <init> (Ljava/util/List;ILjava/lang/Double;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;Ldev/glassworks/urlcast/Metadata;)V
+	public synthetic fun <init> (Ljava/util/List;ILjava/lang/Double;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;Ldev/glassworks/urlcast/Metadata;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/Double;
+	public final fun component4 ()Ljava/lang/Double;
+	public final fun component5 ()Ljava/lang/Integer;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun component7 ()Ldev/glassworks/urlcast/Metadata;
+	public final fun copy (Ljava/util/List;ILjava/lang/Double;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;Ldev/glassworks/urlcast/Metadata;)Ldev/glassworks/urlcast/Playlist;
+	public static synthetic fun copy$default (Ldev/glassworks/urlcast/Playlist;Ljava/util/List;ILjava/lang/Double;Ljava/lang/Double;Ljava/lang/Integer;Ljava/lang/Integer;Ldev/glassworks/urlcast/Metadata;ILjava/lang/Object;)Ldev/glassworks/urlcast/Playlist;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackwardCache ()Ljava/lang/Integer;
+	public final fun getForwardCache ()Ljava/lang/Integer;
+	public final fun getItems ()Ljava/util/List;
+	public final fun getMetadata ()Ldev/glassworks/urlcast/Metadata;
+	public final fun getOffset ()I
+	public final fun getSpeed ()Ljava/lang/Double;
+	public final fun getVolume ()Ljava/lang/Double;
+	public fun hashCode ()I
+	public static final fun parse (Ljava/lang/String;)Ldev/glassworks/urlcast/Playlist;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/urlcast/Playlist$Companion {
+	public final fun parse (Ljava/lang/String;)Ldev/glassworks/urlcast/Playlist;
+}
+
+public final class dev/glassworks/urlcast/Sender {
+	public fun <init> (ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ldev/glassworks/urlcast/Sender;
+	public static synthetic fun copy$default (Ldev/glassworks/urlcast/Sender;ILjava/lang/String;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/glassworks/urlcast/Sender;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Ljava/lang/String;
+	public final fun getAppName ()Ljava/lang/String;
+	public final fun getAppVersion ()Ljava/lang/String;
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getId ()I
+	public final fun getVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/urlcast/UrlcastReceiver {
+	public static final field Companion Ldev/glassworks/urlcast/UrlcastReceiver$Companion;
+	public static final field PORT I
+	public static final field PROTOCOL_VERSION I
+	public static final field SERVICE_TYPE Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ldev/glassworks/urlcast/UrlcastReceiver$Listener;Ljava/lang/String;Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ldev/glassworks/urlcast/UrlcastReceiver$Listener;Ljava/lang/String;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getSenders ()Ljava/util/List;
+	public final fun keyEvent (ZLjava/lang/String;ZZ)V
+	public static synthetic fun keyEvent$default (Ldev/glassworks/urlcast/UrlcastReceiver;ZLjava/lang/String;ZZILjava/lang/Object;)V
+	public final fun mediaItemEvent (Ldev/glassworks/urlcast/MediaItemEvent;Ldev/glassworks/urlcast/MediaItem;)V
+	public final fun nowPlaying (Ldev/glassworks/urlcast/PlayRequest;)V
+	public final fun playbackChanged (Ldev/glassworks/urlcast/Playback;)V
+	public final fun playbackError (Ljava/lang/String;)V
+	public final fun start (ILjava/net/InetAddress;)I
+	public static synthetic fun start$default (Ldev/glassworks/urlcast/UrlcastReceiver;ILjava/net/InetAddress;ILjava/lang/Object;)I
+	public final fun stop ()V
+	public final fun volumeChanged (D)V
+}
+
+public final class dev/glassworks/urlcast/UrlcastReceiver$Companion {
+}
+
+public abstract interface class dev/glassworks/urlcast/UrlcastReceiver$Listener {
+	public abstract fun onPause ()V
+	public abstract fun onPlay (Ldev/glassworks/urlcast/PlayRequest;)V
+	public abstract fun onResume ()V
+	public abstract fun onSeek (D)V
+	public abstract fun onSendersChanged (Ljava/util/List;)V
+	public abstract fun onSetPlaylistItem (I)V
+	public abstract fun onSetSpeed (D)V
+	public abstract fun onSetVolume (D)V
+	public abstract fun onStop ()V
+}
+
+public final class dev/glassworks/urlcast/UrlcastReceiver$Listener$DefaultImpls {
+	public static fun onPause (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;)V
+	public static fun onResume (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;)V
+	public static fun onSeek (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;D)V
+	public static fun onSendersChanged (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;Ljava/util/List;)V
+	public static fun onSetPlaylistItem (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;I)V
+	public static fun onSetSpeed (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;D)V
+	public static fun onSetVolume (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;D)V
+	public static fun onStop (Ldev/glassworks/urlcast/UrlcastReceiver$Listener;)V
+}
+

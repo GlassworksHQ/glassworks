@@ -19,8 +19,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
-    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -59,8 +59,12 @@ current Home Assistant frontend. GeckoView ships its own up-to-date engine insid
   [docs/onboarding.md](../../../docs/onboarding.md).
 - **Microphone/camera work over plain `http://`.** The dashboard host is added to
   Gecko's `dom.securecontext.allowlist`, so `window.isSecureContext` is true and
-  `navigator.mediaDevices.getUserMedia()` / AudioWorklet are available. Mic, camera and
-  autoplay are granted without prompts (Gecko `PermissionDelegate` + Android `RECORD_AUDIO`).
+  `navigator.mediaDevices.getUserMedia()` / AudioWorklet are available. The mic, the camera and
+  the permissions a page asks for are granted without prompts (Gecko `PermissionDelegate` + Android
+  `RECORD_AUDIO`), but only to pages on the signed-in Home Assistant or a secure-context host. Any
+  other page, or a frame of another site inside the dashboard, is refused and logged, and what an
+  older build saved for such a page is forgotten at startup. Autoplay is allowed on every page
+  (Gecko's `media.autoplay.*` prefs), not through the delegate.
   Verified on the panel: `getUserMedia({audio:true})` returns a live 48 kHz track.
 - HOME + LAUNCHER intent filters (can be the default launcher), `BootReceiver`
   (`BOOT_COMPLETED`, `MY_PACKAGE_REPLACED`).
@@ -74,7 +78,8 @@ current Home Assistant frontend. GeckoView ships its own up-to-date engine insid
   tiles, every pane with its state). The sidebar has Panel (Home Assistant & dashboard: address, the
   dashboard's sign-in, full screen, zoom, secure hosts; Screen: presence, idle time,
   brightness, the Panel night mode blueprint, Aqara's own settings; S1 Plus: Block Aqara cloud, the cloud daemon, Aqara's apps, the
-  radio's mode), each pane under Panes with its status dot, and System (Log, About).
+  radio's mode), each pane under Panes with its status dot, and System (Log, Security, About). Choose
+  Browser or Vitro (Beta) during setup or under Home Assistant & dashboard.
   Changes apply as you make them; the few that need a restart offer one.
 - **Kiosk mode for HA**: a built-in Gecko web extension (`engines/engine-gecko/src/main/assets/extension/`) hides the HA dashboard
   header and the sidebar. Add `?kiosk=0` to the URL to show them for one page; while you're editing a
@@ -94,6 +99,9 @@ current Home Assistant frontend. GeckoView ships its own up-to-date engine insid
 - **Native Music Assistant player (Sendspin)**: MA sees the panel as its own player, named as Home Assistant names the device ("Aqara S1 Plus" on the S1), and plays
   to it in sync with your other Sendspin speakers (groupable). It pairs automatically: HA hands MA the
   panel's pairing token over the ESPHome API. See below and [docs/sendspin.md](../../../docs/sendspin.md).
+- **AirPlay speaker (off by default)**: iPhones, iPads and Macs play to the panel from their AirPlay menu
+  (AirPlay 1, audio). While AirPlay plays, the Sendspin player goes quiet and stays in sync. See
+  [docs/airplay.md](../../../docs/airplay.md).
 - **Notifications from Home Assistant**: `esphome.<panel>_notify` (named after the panel's node name;
   **Panes → Notifications → Action** shows it) shows a card over the dashboard (picture, up to three
   buttons, a sound), or opens a dashboard view full screen; a button press fires
@@ -162,19 +170,22 @@ $A --ez show_setup true    # preview the setup screen at its live step (changes 
 $A --ez show_setup true --es setup_step wifi   # ... or a given step: wifi|ha|signin|panes|radio|silent_updates|done
 $A --ez show_setup false   # close the preview
 $A --ez show_signin true   # preview the QR sign-in step (doesn't touch the session)
-$A --es open http://192.168.1.100:8123/profile/general      # navigate once (not persisted)
+$A --es open http://homeassistant.local:8123/history         # navigate once (not persisted)
+$A --es open /history       # ... or a path on the dashboard's Home Assistant (query and #fragment kept)
 $A --ef zoom 1.25          # CSS px ratio; 0 = auto (device density 1.5). Restarts the app.
 $A --es secure_hosts a.lan,b.lan   # extra secure-context hosts. Restarts the app.
 $A --ez remote_debug true  # Gecko remote debugging. Restarts the app.
+$A --ez vitro true         # native dashboard renderer (Vitro Beta); false turns it off. Restarts the app.
 $A --ez reload true
 $A --ez settings true      # open the settings dialog
 $A --ez hide_header false  # show HA header/sidebar
 $A --es screen_mode presence # or always (default)
+$A --es screen_rotation default # default | auto (with accelerometer) | landscape | landscape_flipped | portrait | portrait_flipped
 $A --ei idle_off_sec 120    # screen off after 120 s idle (0 = never)
 $A --ef presence_range_m 1.0   # VI5300 range (needs WRITE_SECURE_SETTINGS)
 $A --es screen off         # or on
 $A --ez test_hold true --ei test_hold_s 1800   # screen on past the idle timeout for 1800 s (at most 3600), brightness unchanged; no setting changes; outlives an app restart, not a reboot; test_hold false ends it (Clarity, #240)
-$A --ez test_hold true --es test_dashboard 'http://127.0.0.1:8089/clarity-ref/start'   # with a test hold only: shows that page (127.0.0.1 or localhost only) instead of the saved dashboard until the hold ends or test_dashboard ''; the dashboard setting and the sign-in don't change; outlives an app restart (Clarity's graded part, docs/perf.md)
+$A --ez test_hold true --es test_dashboard 'http://127.0.0.1:8089/clarity-ref/start'   # with a test hold only: shows that page (127.0.0.1, localhost or a local network IP address only, never a name) instead of the saved dashboard until the hold ends or test_dashboard ''; the dashboard setting and the sign-in don't change; outlives an app restart (Clarity's graded part, docs/perf.md)
 $A --ez restart true       # restart the app process
 $A --es wake_model okay_nabu --ef wake_threshold 0.9 --ef mic_gain 2.0 --ez mic_muted false  # wake word id (an old *.tflite name maps to its microWakeWord model); the threshold of that word
 $A --es api_key $(openssl rand -base64 32) --ez api_encryption true   # manual ESPHome API key (HA normally provisions one)
@@ -182,8 +193,12 @@ $A --ez voice_enabled false           # each pane on/off, applied live (default 
                                       #   wall_base_enabled, time_zone_enabled, diagnostics_enabled
 $A --ez notifications_enabled false   # notifications on/off, applied live (default on; docs/notifications.md)
 $A --ez bluetooth_proxy_enabled true  # the Bluetooth proxy on/off (default off)
-$A --ez sendspin_enabled false        # Music Assistant player (Sendspin) off/on (default on)
-$A --es sendspin_server 192.168.1.100 # Sendspin server: auto (default: mDNS, else <HA host>:8927) or host[:port][/path] / ws://
+$A --ez sendspin_enabled false        # the Music pane off/on: Sendspin and AirPlay (default on)
+$A --ez music_sendspin false          # the Music Assistant player (Sendspin) off/on inside it (default on)
+$A --ez music_airplay true            # AirPlay on/off inside it (default off; docs/airplay.md)
+$A --ez music_card true               # show what's playing (the audio halo) while music plays (default off)
+$A --ez video_fcast true              # FCast casting on/off inside the Video pane (default off; docs/video.md)
+$A --es sendspin_server 192.0.2.10    # Sendspin server: auto (default: mDNS, else <HA host>:8927) or host[:port][/path] / ws://
 $A --ez sendspin_unpaired_access true # let a server play without pairing (guest mode; default off)
 $A --ez sendspin_flac false           # offer only PCM to Music Assistant (default: FLAC first, PCM fallback)
 $A --es base_backend auto      # wall base: auto (UART unless Aqara cloud blocking is off) | uart | localservice
@@ -270,6 +285,17 @@ night background from `document_start`, hides its logo and attribution, and keep
 (HA writes why a start failed there). The style is scoped with `:has` and removed once the launch screen
 goes; not with `?kiosk=0` or `?edit=1`.
 
+The connecting screen covers the panel only while there is no page to keep: the first load after a
+start, a sign-in, and a load that failed. Once a page has said it's drawn, a page change keeps it on
+screen, and a thin loading bar runs along the top edge if the new page takes more than 180 ms, until it
+says it's drawn (or the same fallbacks). `Glassworks` logs `Loading bar shown (… ms after the page
+started)` and `Loading bar hidden: <reason>`, with the reasons above. A page ready within 180 ms, such
+as Vitro's switch to another view of the dashboard on screen, logs neither. A browser engine's next
+document paints its own first screen before it's ready, so on GeckoView and the legacy engine the app
+holds a still picture of the old page over it until then (`Page held on screen (picture in … ms)`).
+When no picture comes within 100 ms, that page change gets the connecting screen instead
+(`No picture of the page …`).
+
 > If the screen is blank/white and `innerWidth` is 0, the **display is off**. Gecko drops its
 > surface while the screen sleeps. Check `adb shell dumpsys power | grep mWakefulness`.
 > See [frames/aqara-s1-plus/research/screen-policy.md](../research/screen-policy.md) for why the panel turns itself off.
@@ -299,9 +325,8 @@ Encryption is automatic: a panel without a key lets HA 2026.11+ provision one wh
 (the API and the other entities stay). It turns off and on without a restart: Home Assistant
 reconnects to read the panel's voice features again.
 
-Not yet tested on the panel. The previous Wyoming satellite was verified there (HA connected,
-`announce` TTS played, wake-word inference used about 40% of one core); remove its Wyoming entry
-from HA when switching.
+The voice assistant works on the panel over ESPHome. If you used the older Wyoming satellite, remove its
+Wyoming entry from HA.
 
 ## Music Assistant: native Sendspin player
 
@@ -310,7 +335,8 @@ WebSocket to MA's server (`_sendspin-server._tcp`, else `ws://<HA host>:8927/sen
 sync, PCM 48 kHz stereo into an `AudioTrack` scheduled from `getTimestamp()` with single-frame drift
 correction. MA pairs with it automatically through HA (ESPHome pairing-token hand-off). Its entity in HA
 is `media_player.s1_panel` (from the Music Assistant integration). The ESPHome switch
-**Music Assistant player (Sendspin)** turns it off. While the voice assistant listens or talks, the
+**Sendspin** (`sendspin`, named **Music Assistant player (Sendspin)** before AirPlay) turns it off, and **Music**
+(`music`) turns off the whole pane. While the voice assistant listens or talks, the
 Sendspin output is muted locally and stays in sync. Verified on the panel against MA 2.10.9 (clock
 ±0.43 ms, ~0.9 corrected frames/s). Details, sources and tests: [docs/sendspin.md](../../../docs/sendspin.md).
 
@@ -330,11 +356,13 @@ Parts of the app are standalone modules other projects can use:
   Bluetooth proxy pane runs it (#121).
 - [`libs/sendspin`](../../../libs/sendspin/README.md): the Sendspin player for Music Assistant (protocol,
   Noise handshake, FLAC, playback in sync). The app's Sendspin pane runs it (#152).
+- [`libs/synced-audio`](../../../libs/synced-audio/README.md): plays audio at the time it's due, corrected
+  against the output's own clock. `sendspin` plays through it.
 - [`libs/voice`](../../../libs/voice/README.md): the voice assistant: microphone, on-device wake word
   (microWakeWord on TFLite) and the Assist client over `esphome-api`. The app's Assist pane runs it (#152).
 
 They build with the app (`./gradlew :esphome-api:test :esphome-api-android:assembleDebug
-:improv:testDebugUnitTest :bluetooth-proxy:testDebugUnitTest :sendspin:testDebugUnitTest :voice:testDebugUnitTest`).
+:improv:testDebugUnitTest :bluetooth-proxy:testDebugUnitTest :sendspin:testDebugUnitTest :synced-audio:testDebugUnitTest :voice:testDebugUnitTest`).
 `esphome-api`, `esphome-api-android` and `improv` are on Maven Central as `dev.glassworks:<name>`;
 `sendspin` and `voice` are set up for it but not released yet, and `bluetooth-proxy` isn't
 ([docs/releasing.md](../../../docs/releasing.md#libraries)).

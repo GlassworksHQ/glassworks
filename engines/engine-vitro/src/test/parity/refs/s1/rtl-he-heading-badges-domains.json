@@ -1,0 +1,316 @@
+{
+ "case": "rtl-he-heading-badges-domains",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5720ea4044c0011e3313015f58e03a85ae7f225b66dee57fd46d4af6ac8d0054",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 42
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 25.59,
+   "type": "hui-heading-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "אוויר",
+   "x": 464.44,
+   "y": 3,
+   "w": 31.56,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מופעל",
+   "x": 242.06,
+   "y": 4.8,
+   "w": 37.73,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 234.73,
+   "y": 4.8,
+   "w": 3.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "42%",
+   "x": 204.89,
+   "y": 4.8,
+   "w": 26.28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "פתוח",
+   "x": 146.42,
+   "y": 4.8,
+   "w": 31.47,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "·",
+   "x": 139.09,
+   "y": 4.8,
+   "w": 3.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "40%",
+   "x": 109.25,
+   "y": 4.8,
+   "w": 26.28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני 40 דקות",
+   "x": 4,
+   "y": 4.8,
+   "w": 78.25,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "event.doorbell": {
+   "s": "2026-11-12T15:28:00+00:00",
+   "a": {
+    "event_types": [
+     "ring"
+    ],
+    "event_type": "ring",
+    "friendly_name": "Doorbell"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "humidifier.nursery": {
+   "s": "on",
+   "a": {
+    "humidity": 50,
+    "current_humidity": 42,
+    "device_class": "humidifier",
+    "friendly_name": "Nursery"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "valve.garden": {
+   "s": "open",
+   "a": {
+    "current_position": 40,
+    "device_class": "water",
+    "supported_features": 15,
+    "friendly_name": "Garden"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "event",
+    "humidifier",
+    "valve"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "event": {
+     "_": {
+      "default": "mdi:eye-check"
+     }
+    },
+    "humidifier": {
+     "_": {
+      "default": "mdi:air-humidifier",
+      "state": {
+       "off": "mdi:air-humidifier-off"
+      },
+      "state_attributes": {
+       "action": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "drying": "mdi:arrow-down-bold",
+         "humidifying": "mdi:arrow-up-bold",
+         "idle": "mdi:clock-outline",
+         "off": "mdi:power"
+        }
+       },
+       "mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "auto": "mdi:refresh-auto",
+         "away": "mdi:account-arrow-right",
+         "baby": "mdi:baby-carriage",
+         "boost": "mdi:rocket-launch",
+         "comfort": "mdi:sofa",
+         "eco": "mdi:leaf",
+         "home": "mdi:home",
+         "normal": "mdi:water-percent",
+         "sleep": "mdi:power-sleep"
+        }
+       }
+      }
+     }
+    },
+    "valve": {
+     "_": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     },
+     "water": {
+      "default": "mdi:valve-open",
+      "state": {
+       "closed": "mdi:valve-closed",
+       "closing": "mdi:valve",
+       "opening": "mdi:valve"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.event.entity_component._.state_attributes.event_type.name": "סוג אירוע",
+    "component.event.entity_component._.state_attributes.event_types.name": "סוגי אירועים",
+    "component.humidifier.entity_component._.state.off": "כבוי",
+    "component.humidifier.entity_component._.state.on": "מופעל",
+    "component.humidifier.entity_component._.state_attributes.action.name": "פעולה",
+    "component.humidifier.entity_component._.state_attributes.action.state.drying": "ייבוש",
+    "component.humidifier.entity_component._.state_attributes.action.state.humidifying": "ליחוח",
+    "component.humidifier.entity_component._.state_attributes.action.state.idle": "מצב סרק",
+    "component.humidifier.entity_component._.state_attributes.action.state.off": "כבוי",
+    "component.humidifier.entity_component._.state_attributes.available_modes.name": "מצבים זמינים",
+    "component.humidifier.entity_component._.state_attributes.current_humidity.name": "לחות נוכחית",
+    "component.humidifier.entity_component._.state_attributes.humidity.name": "יעד לחות",
+    "component.humidifier.entity_component._.state_attributes.max_humidity.name": "לחות יעד מקסימלית",
+    "component.humidifier.entity_component._.state_attributes.min_humidity.name": "לחות יעד מינימלית",
+    "component.humidifier.entity_component._.state_attributes.mode.name": "מצב",
+    "component.humidifier.entity_component._.state_attributes.mode.state.auto": "אוטומטי",
+    "component.humidifier.entity_component._.state_attributes.mode.state.away": "בחוץ",
+    "component.humidifier.entity_component._.state_attributes.mode.state.baby": "תינוק",
+    "component.humidifier.entity_component._.state_attributes.mode.state.boost": "מוגבר",
+    "component.humidifier.entity_component._.state_attributes.mode.state.comfort": "נוח",
+    "component.humidifier.entity_component._.state_attributes.mode.state.eco": "חסכוני",
+    "component.humidifier.entity_component._.state_attributes.mode.state.home": "בבית",
+    "component.humidifier.entity_component._.state_attributes.mode.state.normal": "רגיל",
+    "component.humidifier.entity_component._.state_attributes.mode.state.sleep": "שינה",
+    "component.humidifier.entity_component.humidifier.name": "מכשיר אדים",
+    "component.valve.entity_component._.state.closed": "נסגר",
+    "component.valve.entity_component._.state.closing": "סוגר",
+    "component.valve.entity_component._.state.open": "פתוח",
+    "component.valve.entity_component._.state.opening": "פותח",
+    "component.valve.entity_component._.state.stopped": "עצר",
+    "component.valve.entity_component._.state_attributes.current_position.name": "מיקום",
+    "component.valve.entity_component.water.name": "מים"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

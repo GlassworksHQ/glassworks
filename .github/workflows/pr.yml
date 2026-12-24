@@ -3,9 +3,13 @@
 # release.yml makes releases. The changes job picks which jobs a change needs (tools/ci/changes.py; the map
 # is in docs/ci.md), and the nightly run runs them all.
 #
-#   app      every module's JVM unit tests, an unsigned release build, and
-#            tools/release/check-update-compat.sh (the APK still updates panels in place). When the
-#            libraries change, also the ESPHome keepalive test against the real aioesphomeapi client
+#   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
+#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro-0 and
+#            engine-vitro-1, Vitro's other tests split by class hash; others, every other module)
+#   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
+#            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
+#            aioesphomeapi client
+#   app      the required check: passes only when every app-tests shard and app-apk passed (app-apk may skip)
 #   libs-api23  the libraries' lint (NewApi at minSdk 23, #151). Their androidTest checks on an API 23 emulator
 #            run in core-emulators.yml, on main and nightly only, like every emulator test (docs/ci.md)
 #   api23    the legacy build's floor (#198): lint's NewApi over the core, the pane API, the panes and the
@@ -46,8 +50,9 @@
 #            adds it to the PR's size comment. Then its legacy build (#198, arm64-v8a) builds, with its
 #            id, minSdk, the system permissions and its icons on API 23 (tools/legacy/apk-icons.py)
 #            checked; no budget yet. Every APK also goes through tools/release/check-update-compat.sh --app (it still updates
-#            installed copies in place)
-#   branding rebuilds the S1's and the Mirror's boot animation and splash (branding/boot/generate.py) in a
+#            installed copies in place). Last, its Google Play bundle (#1499): its id, target, ABIs and the
+#            permissions Play refuses checked with bundletool
+#   branding rebuilds each frame's boot animation and splash (branding/boot/generate.py) in a
 #            pinned Python image, one frame per runner, and fails if the committed files differ
 #   site     glassworks.dev (site/): lint, typecheck, the static build, and the SEO check on the built
 #            site (every page in the sitemap with a title, description, canonical and preview image).
@@ -55,23 +60,52 @@
 name: PR checks
 
 on:
+  # ready_for_review too: draft PRs skip the Vitro device parity run, and marking a draft ready starts a run with it.
+  # converted_to_draft: a new run in the same concurrency group cancels the device run already going.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
+  # differences from a push's run (the nightly only runs main's workflow). A push run checks only what it changed.
   push:
-    branches: [main]
+    branches: [main, exp/vitro]
   # Every job once a night, whatever changed: the net under the changes job's map.
   schedule:
     - cron: '17 3 * * *'
+  # A manual run checks every job, or with `base` only what changed since that commit or branch, as a pull request
+  # against it would (the device parity run draws only its selection): to try a branch's CI without a pull request.
   workflow_dispatch:
+    inputs:
+      base:
+        description: 'Check only what changed since this commit or branch, as a pull request would (empty: everything)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
-# A new push to a PR cancels the PR's older run. Every other run has a group of its own, so a push to main
-# is never cancelled, nor held behind the next one. So does a rerun (attempt 2 on, by hand or by
+# Gradle waits and asks again when a repository answers 429 (too many requests) or 5xx: 7 tries, 2 s apart and then
+# twice as long each time (2 minutes in all), where its default gives up after 3 tries in 3 s and then stops asking that
+# repository for the rest of the build. A Gradle home restored without its dependency metadata (the failure step's
+# doing, below) asks Maven Central about every file it has, about 1,200 requests for libs-api23's lint, and Central
+# answers part of such a burst with 429 (docs/ci.md, Caches). The -D options reach the build's own JVM, with or
+# without a daemon.
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # How many shards vitro-parity-generated splits the generated parity cases into: its command and
+  # vitro-parity-coverage's count of their reports read it. Its matrix can't (a matrix reads no env), so it lists
+  # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
+  VITRO_GENERATED_SHARDS: 3
+
+# A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
+# results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
+# (GitHub keeps one waiting run per group and cancels the one before it): with a merge every ten minutes, nine in ten runs
+# used to be cancelled halfway. A run compares with the last one that finished (`changes`, below), so the merges it skips
+# are tested in it. The nightly run and a manual run
+# each have a group of their own, so nothing cancels them. So does a rerun (attempt 2 on, by hand or by
 # rerun-download-flakes.yml): rerunning an older commit's jobs must not cancel the newer commit's run.
 concurrency:
-  group: pr-${{ github.event.pull_request.number || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+  group: pr-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}${{ github.run_attempt != '1' && format('-rerun-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
 
 jobs:
   # Which jobs this change needs (tools/ci/changes.py, docs/ci.md). Every other job needs it and skips at job
@@ -80,18 +114,33 @@ jobs:
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # To find the last push run that wasn't cancelled (Pick the jobs, below).
+    permissions:
+      contents: read
+      actions: read
     outputs:
       app: ${{ steps.pick.outputs.app }}
+      app_others: ${{ steps.pick.outputs.app_others }}
+      app_kiosk: ${{ steps.pick.outputs.app_kiosk }}
+      app_vitro: ${{ steps.pick.outputs.app_vitro }}
       app_apk: ${{ steps.pick.outputs.app_apk }}
       esphome: ${{ steps.pick.outputs.esphome }}
+      raop: ${{ steps.pick.outputs.raop }}
+      urlcast: ${{ steps.pick.outputs.urlcast }}
+      avtransport: ${{ steps.pick.outputs.avtransport }}
       libs_api23: ${{ steps.pick.outputs.libs_api23 }}
       api23: ${{ steps.pick.outputs.api23 }}
       libs_publish: ${{ steps.pick.outputs.libs_publish }}
+      intercom: ${{ steps.pick.outputs.intercom }}
       wake_word: ${{ steps.pick.outputs.wake_word }}
       web: ${{ steps.pick.outputs.web }}
       refract: ${{ steps.pick.outputs.refract }}
       perf: ${{ steps.pick.outputs.perf }}
+      parity_ffmpeg: ${{ steps.pick.outputs.parity_ffmpeg }}
       perf_webrtc: ${{ steps.pick.outputs.perf_webrtc }}
+      vitro_parity: ${{ steps.pick.outputs.vitro_parity }}
+      immich_contract: ${{ steps.pick.outputs.immich_contract }}
+      nspanel_radio: ${{ steps.pick.outputs.nspanel_radio }}
       root: ${{ steps.pick.outputs.root }}
       size: ${{ steps.pick.outputs.size }}
       size_generic: ${{ steps.pick.outputs.size_generic }}
@@ -104,18 +153,50 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
+      # A push compares with the newest commit on its branch whose push run finished (passed or failed), not with the
+      # push before it: a newer push takes the place of a waiting one on main and cancels a running one elsewhere
+      # (concurrency, above), and those changes must still be tested here. With no such run (or it can't be read or
+      # fetched): every job on main, where the push before it may be the one whose run never started; elsewhere that push.
       - name: Pick the jobs
         id: pick
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_BASE: ${{ inputs.base }}
         run: |
+          base=""
+          if [ "$EVENT" = push ]; then
+            base=$(gh api "repos/$REPO/actions/workflows/pr.yml/runs?branch=$BRANCH&event=push&status=completed&per_page=30" \
+              -q '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""' 2>/dev/null || true)
+            if [ -z "$base" ] || ! git fetch -q --depth=1 origin "$base" 2>/dev/null; then
+              if [ "$BRANCH" = main ]; then base=""; else base="$BEFORE"; fi
+            fi
+          fi
+          if [ "$EVENT" = workflow_dispatch ] && [ -n "$DISPATCH_BASE" ]; then
+            EVENT=dispatch-base
+            if git fetch -q --depth=1 origin "$DISPATCH_BASE" 2>/dev/null; then base=$(git rev-parse FETCH_HEAD); fi
+          fi
           case "$EVENT" in
-            pull_request) set -- --base HEAD^1 ;;
-            push) if git fetch -q --depth=1 origin "$BEFORE" 2>/dev/null; then set -- --base "$BEFORE"; else set -- --all; fi ;;
+            # Only here: main, the nightly and a manual run check everything a pr.yml change could touch.
+            pull_request) set -- --base HEAD^1 --pull-request ;;
+            push|dispatch-base) if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
+          echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
+
+      # Draft PRs and pushes to main skip the Vitro device parity run (PRs and the nightly run cover it).
+      - name: Device parity skipped on draft PR
+        if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+        run: |
+          printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Device parity skipped on push to main
+        if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+        run: |
+          printf '\nDevice parity skipped: push to main (PRs and the nightly run cover it).\n' >> "$GITHUB_STEP_SUMMARY"
 
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
@@ -124,9 +205,11 @@ jobs:
         env:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # The generic app's size job still runs: without its report, an earlier comment stays as it is.
+          GENERIC: ${{ steps.pick.outputs.size_generic != 'false' }}
         run: |
           mkdir -p "$RUNNER_TEMP/size"
-          printf '{"pr": %d, "head_sha": "%s", "skipped": true}\n' "$PR" "$HEAD_SHA" > "$RUNNER_TEMP/size/pr.json"
+          printf '{"pr": %d, "head_sha": "%s", "skipped": true, "generic": %s}\n' "$PR" "$HEAD_SHA" "$GENERIC" > "$RUNNER_TEMP/size/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
         with:
@@ -134,40 +217,39 @@ jobs:
           path: ${{ runner.temp }}/size/pr.json
           retention-days: 7
 
-  app:
+  # The unit tests, split into scoped jobs so a docs/changelog, kiosk, pane, or unrelated-lib change never spawns
+  # Vitro's 6 runners (docs/ci.md, Faster jobs). `app-tests-others` runs `test` without `:kiosk:test` and
+  # `:engine-vitro:testDebugUnitTest`, so any new module's tests run there automatically.
+  # tools/ci/test/test_changes.py checks that the shards cover every test task.
+  app-tests-kiosk:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_kiosk != 'false') }}
+    name: app-tests (kiosk)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-
-      # Same toolchain as release.yml. setup-gradle restores Gradle's caches, the build cache among them, from
-      # what runs on main saved (a PR only reads them), so a PR rebuilds and retests only what it changed: every
-      # test declares the repo files it reads (build-logic, readsRepoFiles).
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
+      # Only app-tests-others, app-tests-vitro (engine-vitro-0) and size-generic save Gradle's home, on runs that aren't for a
+      # pull request. Every other job reads the one of those that builds the closest to what it does (docs/ci.md, Caches).
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
-
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-others
+        with:
+          cache-read-only: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
-
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-
-      # ContentScriptReadyTest runs the web extension's content.js under node; on CI it fails without it.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
-
-      # Robolectric fetches its Android jars (android-all-instrumented, one per SDK a test runs on) from Maven Central
-      # while the tests run, outside Gradle's caches. A failed fetch fails the whole test class: 6 of the 13 red app
-      # runs on 2026-11-18 and 19. Named by Robolectric's version; runs that aren't for a PR save what they fetched.
       - name: Robolectric's version
         id: robolectric
         run: |
@@ -179,12 +261,8 @@ jobs:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
           restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
-
-      # --parallel: the modules' test tasks side by side on the runner's 4 cores (no test shares a port or a file).
       - name: Unit tests
-        run: ./gradlew --no-daemon --parallel test
-
-      # Saved only when the tests fetched a jar the restored copy didn't have, and never by a PR.
+        run: ./gradlew --no-daemon --parallel :kiosk:test
       - name: Robolectric's jars, what changed
         id: robolectric-new
         env:
@@ -201,25 +279,341 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ steps.robolectric-new.outputs.key }}
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  app-tests-others:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_others != 'false') }}
+    name: app-tests (others)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      # ContentScriptReadyTest runs the web extension's content.js under node; on CI it fails without it.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Robolectric's version
+        id: robolectric
+        run: |
+          v=$(git grep -h -oE 'org\.robolectric:robolectric:[0-9][0-9A-Za-z.-]*' -- '*.gradle.kts' | cut -d: -f3 | sort -u | paste -sd+ -)
+          echo "version=${v:-none}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: robolectric-jars
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
+          restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
+      - name: Unit tests
+        run: ./gradlew --no-daemon --parallel test -x :kiosk:test -x :engine-vitro:testDebugUnitTest
+      - name: Robolectric's jars, what changed
+        id: robolectric-new
+        env:
+          RESTORED: ${{ steps.robolectric-jars.outputs.cache-matched-key }}
+          VERSION: ${{ steps.robolectric.outputs.version }}
+        run: |
+          dir=~/.m2/repository/org/robolectric
+          [ -d "$dir" ] || { echo "No $dir: the tests fetched nothing there."; exit 0; }
+          du -sh "$dir"
+          key="robolectric-$VERSION-$(cd "$dir" && find . -name '*.jar' | sort | sha256sum | cut -c1-16)"
+          if [ "$key" = "$RESTORED" ]; then echo "The same jars as $RESTORED."; else echo "New: $key (restored: ${RESTORED:-none})."; echo "key=$key" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.robolectric-new.outputs.key != '' && github.event_name != 'pull_request'
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-new.outputs.key }}
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  app-tests-vitro:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
+    name: app-tests (${{ matrix.shard }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues.
+    permissions:
+      contents: read
+      issues: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: engine-vitro-parity
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
+          # Every transition case drawn through its change and drawn fresh, both ways: native cards only (no Chromium).
+          - shard: engine-vitro-transitions
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
+          - shard: engine-vitro-0
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest -PvitroTestsShard=0/2'
+          - shard: engine-vitro-1
+            tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest -PvitroTestsShard=1/2'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # Only engine-vitro-0 on non-PR runs saves the Gradle cache; PRs and other shards only read it so they don't duplicate entries.
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ matrix.shard != 'engine-vitro-0' || github.event_name == 'pull_request' }}
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: matrix.shard != 'engine-vitro-transitions'
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/vitro-parity/package-lock.json
+
+      - name: Robolectric's version
+        id: robolectric
+        run: |
+          v=$(git grep -h -oE 'org\.robolectric:robolectric:[0-9][0-9A-Za-z.-]*' -- '*.gradle.kts' | cut -d: -f3 | sort -u | paste -sd+ -)
+          echo "version=${v:-none}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: robolectric-jars
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
+          restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
+
+      # The island end to end (IslandEndToEndTest, pinned to engine-vitro-0) and the parity harness's islands
+      # (ParityIslands, in engine-vitro-parity): community cards drawn in island pages by headless Chromium.
+      # TransitionConsistencyTest and engine-vitro-1 need neither Chromium nor cards.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: vitro-islands
+        if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
+      - name: libgbm1
+        if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgbm1
+      - name: The island end to end's browser and cards
+        if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
+        env:
+          ISLANDS_HIT: ${{ steps.vitro-islands.outputs.cache-hit }}
+        run: |
+          npm ci --prefix tools/vitro-parity
+          if [ "$ISLANDS_HIT" != 'true' ] || ! find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f 2>/dev/null | grep -q .; then
+            node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          fi
+          python3 tools/vitro-parity/cards.py fetch
+      # The capture's text reader in that Chromium (#1814): what it records of a page, input values included, against
+      # what the page draws. Seconds; the scripts job's Node step has no browser and skips it.
+      - name: The capture's text reader, end to end
+        if: matrix.shard == 'engine-vitro-parity'
+        env:
+          GW_VITRO_TEXTS_E2E: '1'
+        run: node --test tools/vitro-parity/test/texts.e2e.test.mjs
+      # The device probe's settles (masonry, graph footers, apexcharts, :has() restyles, the page reader) and the
+      # parity extension's config hold (#1871), each on a made-up page in that Chromium (#1874), and its pop-up step on
+      # Bubble Card itself (#3362) and that hold on HA's own cards with their texts late (#3777), on the fake Home
+      # Assistant: the emulator run uses them, but they need no emulator. Seconds; the scripts job's Node step skips them.
+      - name: The device probe's page checks, end to end
+        if: matrix.shard == 'engine-vitro-parity'
+        env:
+          GW_VITRO_DEVICEPAGE_E2E: '1'
+        run: node --test tools/vitro-parity/test/apexsettle.e2e.test.mjs tools/vitro-parity/test/confighold.e2e.test.mjs tools/vitro-parity/test/devicepage.e2e.test.mjs tools/vitro-parity/test/graphsettle.e2e.test.mjs tools/vitro-parity/test/hassettle.e2e.test.mjs tools/vitro-parity/test/late-texts.e2e.test.mjs tools/vitro-parity/test/masonry.e2e.test.mjs tools/vitro-parity/test/popup.e2e.test.mjs
+
+      - name: Unit tests
+        env:
+          GW_VITRO_ISLAND_E2E: ${{ (matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0') && '1' || '' }}
+          TASKS: ${{ matrix.tasks }}
+        run: |
+          read -ra tasks <<< "$TASKS"
+          ./gradlew --no-daemon --parallel "${tasks[@]}"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: parity-report
+        if: matrix.shard == 'engine-vitro-parity' && (failure() || (!cancelled() && github.event_name != 'pull_request'))
+        with:
+          name: vitro-parity-report-${{ matrix.shard }}
+          path: |
+            engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      # The host harness's per-case results alone, on every run that finishes, a passing pull request's too (#3008), so
+      # tools/vitro-parity/report_diff.py can list what a change to the host comparison moves against its base's run.
+      # report.json only, no images: about 1.8 kB a ref, some 4 MB for the ~2,200 refs this shard runs, a tenth of
+      # that zipped.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        with:
+          name: vitro-parity-host-report
+          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          retention-days: 30
+          if-no-files-found: ignore
+      - name: Vitro parity summary
+        if: failure() && matrix.shard == 'engine-vitro-parity' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        env:
+          ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
+        run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
+      # The reference capture's browser draws HA's page as a panel does (#1869): overlay scrollbars (a flag the
+      # capture passes Chromium) and a CJK font (the font a capture host installs). CI captures no references, but this
+      # is the capture's Chromium on Linux, so a Playwright update that drops the flag fails here. After the unit tests,
+      # so the island shots keep the fonts they had.
+      - name: CJK font for the capture's browser check
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        uses: ./.github/actions/apt-install
+        with:
+          packages: fonts-noto-cjk
+      # The builder contains the pinned SHA-256s and verifies the restored inputs on every run.
+      - name: Restore the capture fonts and Roboto archive
+        id: capture-fonts
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ runner.temp }}/u2e31/fonts
+            ${{ runner.temp }}/u2e31/roboto-android-2.138.zip
+          key: vitro-capture-fonts-${{ hashFiles('tools/vitro-parity/u2e31_fallback.py') }}
+      # And "⸱" (U+2E31, Mushroom's joiner) by weight, as a panel's GeckoView draws it from Android's Roboto (#2907):
+      # the fallback a capture host builds, from the same script (Roboto 2.138 by sha256, cut down to that glyph,
+      # family Noto), for the next step only. It also installs Android 10's Noto Sans Hebrew (#3086), by sha256.
+      - name: U+2E31 fallback for the capture's browser check
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fonttools-venv"
+          "$RUNNER_TEMP/fonttools-venv/bin/pip" install --quiet --require-hashes --only-binary :all: \
+            -r tools/vitro-parity/u2e31-requirements.txt
+          "$RUNNER_TEMP/fonttools-venv/bin/python" tools/vitro-parity/u2e31_fallback.py "$RUNNER_TEMP/u2e31"
+      - name: The capture's browser, as a panel's
+        if: ${{ !cancelled() && matrix.shard == 'engine-vitro-parity' }}
+        env:
+          GW_VITRO_CAPTURE_ENV_E2E: '1'
+          FONTCONFIG_FILE: ${{ runner.temp }}/u2e31/fonts.conf
+        run: node --test tools/vitro-parity/test/capture-env.e2e.test.mjs
+
+      - name: Save the verified capture fonts and Roboto archive
+        if: matrix.shard == 'engine-vitro-parity' && steps.capture-fonts.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            ${{ runner.temp }}/u2e31/fonts
+            ${{ runner.temp }}/u2e31/roboto-android-2.138.zip
+          key: ${{ steps.capture-fonts.outputs.cache-primary-key }}
+
+      - name: Robolectric's jars, what changed
+        id: robolectric-new
+        env:
+          RESTORED: ${{ steps.robolectric-jars.outputs.cache-matched-key }}
+          VERSION: ${{ steps.robolectric.outputs.version }}
+        run: |
+          dir=~/.m2/repository/org/robolectric
+          [ -d "$dir" ] || { echo "No $dir: the tests fetched nothing there."; exit 0; }
+          du -sh "$dir"
+          key="robolectric-$VERSION-$(cd "$dir" && find . -name '*.jar' | sort | sha256sum | cut -c1-16)"
+          if [ "$key" = "$RESTORED" ]; then echo "The same jars as $RESTORED."; else echo "New: $key (restored: ${RESTORED:-none})."; echo "key=$key" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.shard == 'engine-vitro-0' && steps.robolectric-new.outputs.key != '' && github.event_name != 'pull_request'
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ steps.robolectric-new.outputs.key }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.shard == 'engine-vitro-parity' && steps.vitro-islands.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels in place),
+  # beside the unit tests rather than after them, plus each library's interop check gated on its own library.
+  app-apk:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      # Same toolchain as release.yml.
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
 
       - name: Release build (unsigned)
         if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
-        run: ./gradlew --no-daemon :kiosk:assembleRelease
+        run: ./gradlew --stacktrace :kiosk:assembleRelease
 
       - name: Still updates panels in place
         if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
         run: |
           tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk
 
-      # EspHomeKeepaliveTest (#180), EspHomeActionsCameraTest (#120), EspHomeHaEventTest (#118), EspHomeCapsTimeTest (#337),
-      # EspHomeBluetoothConnectionsTest (#246) and BluetoothProxyHomeAssistantTest (#121) against the real aioesphomeapi
-      # client. They skip without ESPHOME_PYTHON, so this step fails if one skipped. About 30 s (venv
-      # from hashed wheels, then those tests only), and only when the libraries changed. The kiosk's EspHomeApiTest uses the same
-      # client but isn't here yet. It failed once in two CI runs (#184).
+      # Interop tests against real external clients: each gated on its own library so a change in one library doesn't
+      # build Rust or install Python venvs for the others. Pip wheels and Cargo artifacts are cached.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
+        if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.avtransport != 'false'
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            libs/esphome-api/test-requirements.txt
+            libs/raop/test-requirements.txt
+            libs/avtransport/test-requirements.txt
 
       - name: Keepalive, actions, camera, event and Bluetooth proxy tests (real aioesphomeapi client)
         if: needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false'
@@ -234,9 +628,9 @@ jobs:
             $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
             $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
             $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
-          # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the Unit tests step left the task up to date.
+          # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the build cache holds these tests' results from a run without it.
           # On a failure, the report's message holds the Python client's output.
-          ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --no-daemon --continue \
+          ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --continue \
             :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
             --tests dev.glassworks.esphome.EspHomeActionsCameraTest --tests dev.glassworks.esphome.EspHomeHaEventTest \
             --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest --rerun \
@@ -246,11 +640,216 @@ jobs:
             grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: a test skipped"; exit 1; }
           done
 
+      - name: AirPlay receiver against a real sender (pyatv)
+        if: needs.changes.result != 'success' || needs.changes.outputs.raop != 'false'
+        run: |
+          python -m venv "$RUNNER_TEMP/pyatv-venv"
+          "$RUNNER_TEMP/pyatv-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r libs/raop/test-requirements.txt
+          report=libs/raop/build/test-results/testDebugUnitTest/TEST-dev.glassworks.raop.PyatvInteropTest.xml
+          RAOP_ATVREMOTE="$RUNNER_TEMP/pyatv-venv/bin/atvremote" ./gradlew \
+            :raop:testDebugUnitTest --tests dev.glassworks.raop.PyatvInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: needs.changes.result != 'success' || needs.changes.outputs.urlcast != 'false'
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            libs/urlcast/interop/target
+          key: urlcast-interop-${{ runner.os }}-${{ hashFiles('libs/urlcast/interop/Cargo.lock') }}
+          restore-keys: urlcast-interop-${{ runner.os }}-
+
+      - name: FCast receiver against a real sender (FUTO's sender SDK)
+        if: needs.changes.result != 'success' || needs.changes.outputs.urlcast != 'false'
+        run: |
+          cargo build --quiet --release --locked --manifest-path libs/urlcast/interop/Cargo.toml
+          report=libs/urlcast/build/test-results/testDebugUnitTest/TEST-dev.glassworks.urlcast.FcastSenderInteropTest.xml
+          URLCAST_SENDER="$PWD/libs/urlcast/interop/target/release/urlcast-interop-sender" ./gradlew \
+            :urlcast:testDebugUnitTest --tests dev.glassworks.urlcast.FcastSenderInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
+      - name: DLNA-compatible renderer against a real control point (async_upnp_client)
+        if: needs.changes.result != 'success' || needs.changes.outputs.avtransport != 'false'
+        run: |
+          python -m venv "$RUNNER_TEMP/upnp-venv"
+          "$RUNNER_TEMP/upnp-venv/bin/pip" install --quiet --require-hashes --only-binary :all: -r libs/avtransport/test-requirements.txt
+          report=libs/avtransport/build/test-results/testDebugUnitTest/TEST-dev.glassworks.avtransport.ControlPointInteropTest.xml
+          AVTRANSPORT_PYTHON="$RUNNER_TEMP/upnp-venv/bin/python" ./gradlew \
+            :avtransport:testDebugUnitTest --tests dev.glassworks.avtransport.ControlPointInteropTest --rerun || { cat "$report"; exit 1; }
+          grep -q '<testsuite [^>]* skipped="0"' "$report" || { echo "::error::$report: the test skipped"; exit 1; }
+
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+  # The check branch protection requires (its name stays `app`). It runs when any Android test or APK check does,
+  # and passes only when every non-skipped child passed; a failed or cancelled child fails it.
+  app:
+    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every shard passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # Every job under `app` must have passed or been skipped by its own scoped rule; any failure or cancellation
+          # fails this required check. "Gate: " marks this as a gate for tools/ci/rerun_flakes.py.
+          jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'del(.changes) | [.[].result] | all(IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
+            || { echo "::error::Gate: a unit test shard, a generated parity shard or the release build didn't pass."; exit 1; }
+
+  # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
+  # transitions t-*), beside app-tests-vitro, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188).
+  vitro-parity-generated:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 0 .. VITRO_GENERATED_SHARDS - 1 (tools/ci/test/test_changes.py)
+        shard: [0, 1, 2]
+    name: vitro-parity-generated (${{ matrix.shard }} of ${{ strategy.job-total }})
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-vitro
+        with:
+          cache-read-only: true
+
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: tools/vitro-parity/package-lock.json
+
+      - name: Robolectric's version
+        id: robolectric
+        run: |
+          v=$(git grep -h -oE 'org\.robolectric:robolectric:[0-9][0-9A-Za-z.-]*' -- '*.gradle.kts' | cut -d: -f3 | sort -u | paste -sd+ -)
+          echo "version=${v:-none}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: robolectric-jars
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ steps.robolectric.outputs.version }}-${{ github.run_id }}
+          restore-keys: robolectric-${{ steps.robolectric.outputs.version }}-
+
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: vitro-islands
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/glassworks-perf/cards
+          key: vitro-islands-${{ hashFiles('tools/vitro-parity/package-lock.json', 'tools/vitro-parity/cards.json') }}
+      - name: libgbm1
+        uses: ./.github/actions/apt-install
+        with:
+          packages: libgbm1
+      - name: The island end to end's browser and cards
+        env:
+          ISLANDS_HIT: ${{ steps.vitro-islands.outputs.cache-hit }}
+        run: |
+          npm ci --prefix tools/vitro-parity
+          if [ "$ISLANDS_HIT" != 'true' ] || ! find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f 2>/dev/null | grep -q .; then
+            node tools/vitro-parity/node_modules/playwright-core/cli.js install --only-shell chromium
+          fi
+          python3 tools/vitro-parity/cards.py fetch
+
+      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
+        env:
+          GW_VITRO_ISLAND_E2E: '1'
+          SHARD: ${{ matrix.shard }}
+        run: >-
+          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
+          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        with:
+          name: vitro-generated-results-${{ matrix.shard }}
+          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          retention-days: 3
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: parity-report
+        if: failure() || (!cancelled() && github.event_name != 'pull_request')
+        with:
+          name: vitro-parity-generated-report-${{ matrix.shard }}
+          path: |
+            engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Vitro parity summary
+        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        env:
+          ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
+        run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over every vitro-parity-generated shard's
+  # results, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA.
+  vitro-parity-coverage:
+    needs: [changes, vitro-parity-generated]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: vitro-generated-results-*
+          path: ${{ runner.temp }}/generated-results
+      - name: Vitro branch coverage
+        env:
+          RESULTS: ${{ runner.temp }}/generated-results
+          GENERATED: ${{ needs.vitro-parity-generated.result }}
+        run: |
+          n=$(find "$RESULTS" -name report.json 2>/dev/null | wc -l)
+          if [ "$n" -ne "$VITRO_GENERATED_SHARDS" ]; then
+            echo "Coverage from $n of $VITRO_GENERATED_SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [ "$n" -gt 0 ] || exit 0
+          python3 tools/vitro-parity/sweep.py coverage --report "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
 
   libs-api23:
     needs: changes
@@ -266,13 +865,17 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
       - name: Lint (NewApi at minSdk 23)
-        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug
+        run: ./gradlew --no-daemon :esphome-api-android:lintDebug :improv:lintDebug :bluetooth-proxy:lintDebug :sendspin:lintDebug :voice:lintDebug :ha-webrtc:lintDebug :raop:lintDebug :synced-audio:lintDebug :urlcast:lintDebug :avtransport:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -298,11 +901,20 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
+      # The legacy lint graph compiles release Kotlin while lint analyzes debug libraries.
+      # Limit concurrent tasks and give the Kotlin daemon its own heap (#3170).
+      - name: Bound API 23 build concurrency and size the Kotlin compiler heap
+        run: |
+          printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
       - name: No new call above API 23
         run: |
           python3 tools/legacy/api23-report.py --check tools/legacy/api23-baseline.txt
@@ -310,16 +922,118 @@ jobs:
             echo "### Calls above API 23 (the legacy build's floor, #198)"
             python3 tools/legacy/api23-report.py --no-gradle | sed -n '1,/^$/p'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: The generic app's lint
-        # Without the report's init script: every check, at its own minSdk. Its manifest asks for
-        # INSTALL_PACKAGES, REBOOT and WRITE_SECURE_SETTINGS on purpose (tools:ignore="ProtectedPermissions").
-        run: ./gradlew --no-daemon :generic-android:lintDebug
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+  # The generic app's own lint, beside api23 rather than after it: together they took 20 minutes, often a pull request's
+  # last check. It has the same inputs, so the two run or skip together.
+  api23-generic-lint:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.api23 != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      # As api23 (#3170).
+      - name: Bound the build's concurrency and size the Kotlin compiler heap
+        run: |
+          printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
+      - name: The generic app's lint
+        # Without the report's init script: every check, at its own minSdk. Its manifest asks for
+        # INSTALL_PACKAGES, REBOOT and WRITE_SECURE_SETTINGS on purpose (tools:ignore="ProtectedPermissions").
+        run: ./gradlew :generic-android:lintDebug
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+
+  # Files the parity runs' differences as issues, one per family of cases with one cause
+  # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
+  # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
+  # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
+  # pass (app-tests' engine-vitro shards, vitro-parity-generated's shards, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
+  vitro-parity-issues:
+    needs: [changes, app, vitro-parity-generated, vitro-parity]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/exp/vitro')) || github.event_name == 'schedule') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # One reporter at a time across branches and the nightly, so two runs can't read the same issues and both file
+    # one family. Never cancelled: GitHub keeps one waiting run per group, so a newer one can replace a waiting older
+    # one, whose differences the next run's reports carry again.
+    concurrency:
+      group: vitro-parity-issues
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # The app's ID isn't a secret, but it's kept beside its key; here only to tell whether the app is set up.
+      REPORT_APP_ID: ${{ secrets.REPORT_APP_ID }}
+    steps:
+      # The whole history: the reporter closes a "Vitro parity" issue that open.json pointed at in an earlier commit and
+      # no longer does (tools/vitro-parity/report_issues.py), and a shallow checkout has no earlier commit to read.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The glassworks-reports app's token pushes the HA | Vitro | diff strips the issues show to the images-only
+      # parity-strips branch (one commit under <run id>/, never a force-push, never a new branch), which this job's
+      # GITHUB_TOKEN can't: it has contents: read. The issues embed them by a raw URL pinned to that commit. gh's
+      # --attach is no use here: gh checks a user's write access, and neither token has a user. The token is scoped to
+      # this repository, to issues and contents, and revoked when the job ends. Without the app's secrets (or if the
+      # token can't be had, or the push fails) the reporter files with GITHUB_TOKEN and names each strip by its file
+      # in the run's report artifact.
+      - name: The reports app's token
+        id: app-token
+        if: ${{ env.REPORT_APP_ID != '' }}
+        continue-on-error: true
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ secrets.REPORT_APP_ID }}
+          private-key: ${{ secrets.REPORT_APP_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+          permission-issues: write
+          permission-contents: write
+      # Every parity report this run uploaded, each artifact in its own folder; none when the jobs were skipped.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          pattern: vitro-parity-*
+          path: ${{ runner.temp }}/parity-reports
+      - name: File the parity issues
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          # Empty without the app: the strips then stay in the report artifact.
+          STRIPS_TOKEN: ${{ steps.app-token.outputs.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REPORTS: ${{ runner.temp }}/parity-reports
+        run: |
+          mkdir -p "$REPORTS"
+          python3 tools/vitro-parity/report_issues.py "$REPORTS" --apply --run-url "$RUN_URL" \
+            --strips-branch parity-strips --run-id "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
 
   libs-publish:
     needs: changes
@@ -336,6 +1050,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
@@ -346,11 +1064,11 @@ jobs:
       # Fails when a library's public API changed and libs/<name>/api/<name>.api didn't: run
       # ./gradlew apiDump and commit the dump (docs/releasing.md "The public API").
       - name: The public API matches its dump
-        run: ./gradlew --no-daemon apiCheck
+        run: ./gradlew apiCheck
 
       # No secrets here, so nothing is signed (the root build.gradle.kts signs only with a key).
       - name: Publish to mavenLocal
-        run: ./gradlew --no-daemon publishToMavenLocal
+        run: ./gradlew publishToMavenLocal
 
       - name: Check each library's files
         run: |
@@ -361,16 +1079,87 @@ jobs:
       - name: A fresh minSdk 23 app builds against them
         run: tools/release/lib-consumer-check.sh
 
-  # MicroWakeWordClipTest (#181, #184): each official microWakeWord model, run by LiteRT over a pipe to
-  # Python, must fire in its own word only and score within 0.01 of pymicro-wakeword. It skips without
-  # MWW_PYTHON, so this job fails if it skipped. The models come from raw.githubusercontent.com at
-  # the commit WakeWords.kt pins, checked against its SHA-256s, and are cached by that commit.
+      # The hello shard (shards/hello, #940), built as a third-party author builds one: its own Gradle build, with the
+      # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
+      # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
+      # will (HelloPackageTest).
+      - name: The hello shard builds against them
+        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+      - name: Build and test the photo screensaver against the published SDK
+        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
+  # The intercom shard (shards/intercom, #940). Its native libraries (baresip, re, OpenSSL, Opus and the JNI bridge)
+  # come from native/build.sh with NDK r27c, pinned like the script pins it, and are cached on the script, its
+  # CMakeLists.txt and the bridge's sources: the same inputs make the same bytes. The shard then builds against the SDK,
+  # the package format and the plugin from mavenLocal, signed with a key made for this run, and its tests open the .gwp
+  # as a panel will. Nothing is published.
+  intercom:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.intercom != 'false') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
+      - name: Ninja and the host video test generator
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build ffmpeg
+
+      - name: Cache the native libraries
+        id: native
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            shards/intercom/native/build
+            ~/.cache/glassworks-intercom/dl
+          key: intercom-native-${{ hashFiles('shards/intercom/native/build.sh', 'shards/intercom/native/CMakeLists.txt', 'shards/intercom/native/jni/**', 'shards/intercom/native/patches/**') }}
+      - name: The native libraries
+        if: steps.native.outputs.cache-hit != 'true'
+        env:
+          JOBS: '4'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
+      # Even on a cache hit, build the patched library on the runner for both panel calls and video loopback.
+      - name: Intercom panel calls and receive-only H.264 loopback
+        env:
+          JOBS: '4'
+        run: shards/intercom/native/test/run.sh
+
+      - name: The shard libraries to mavenLocal
+        run: ./gradlew --no-daemon publishToMavenLocal
+      - name: The intercom shard builds, and its tests pass
+        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # MicroWakeWordClipTest (#181, #184): each official microWakeWord model, run by LiteRT over a pipe to
+  # Python, must fire in its own word only and score within 0.01 of pymicro-wakeword. It skips without
+  # MWW_PYTHON, so this job fails if it skipped. The models come from raw.githubusercontent.com at
+  # the commit WakeWords.kt pins, checked against its SHA-256s, and are cached by that commit.
   wake-word:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.wake_word != 'false') }}
@@ -381,12 +1170,16 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same toolchain as the app job.
+      # Same toolchain as app-tests.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-others
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -398,6 +1191,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: libs/voice/mww-test-requirements.txt
 
       - name: LiteRT venv (hashed wheels)
         run: |
@@ -452,26 +1247,74 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - name: e2fsprogs, which checks the ext4 images @glassworks/ext4 writes
+      - name: Check preinstalled tools
+        id: tools
         run: |
-          command -v e2fsck debugfs mke2fs || { sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends e2fsprogs > /dev/null; }
-          e2fsck -V
+          if command -v e2fsck debugfs mke2fs >/dev/null 2>&1; then echo "e2fsprogs=false" >> "$GITHUB_OUTPUT"; else echo "e2fsprogs=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -x /usr/lib/llvm-18/bin/clang ] && [ -x /usr/lib/llvm-18/bin/llvm-objdump ]; then echo "llvm=false" >> "$GITHUB_OUTPUT"; else echo "llvm=true" >> "$GITHUB_OUTPUT"; fi
+      - name: e2fsprogs, which checks the ext4 images @glassworks/ext4 writes
+        if: steps.tools.outputs.e2fsprogs == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: e2fsprogs
+      - run: e2fsck -V
       - run: npm run typecheck
-      - run: npm test
+      # Run @glassworks/kiln-app (~100 s) in parallel with all other non-site workspaces (~65 s total);
+      # site runs its own tests in the site job.
+      - name: Workspace tests (parallel)
         env:
           GW_EXT4_TOOLS: require
+        run: |
+          npm test -w @glassworks/kiln-app > "$RUNNER_TEMP/kiln-app-test.log" 2>&1 &
+          pid_kiln=$!
+          other_rc=0
+          others=$(node -e '
+            const fs = require("fs");
+            const cp = require("child_process");
+            const res = JSON.parse(cp.execSync("npm query .workspace", {encoding: "utf8"}));
+            for (const w of res) {
+              if (w.name !== "@glassworks/kiln-app" && w.name !== "site" && w.scripts && w.scripts.test) console.log(w.name);
+            }
+          ')
+          for ws in $others; do
+            npm test -w "$ws" || other_rc=1
+          done
+          kiln_rc=0
+          wait "$pid_kiln" || kiln_rc=$?
+          echo "::group::@glassworks/kiln-app test output"
+          cat "$RUNNER_TEMP/kiln-app-test.log"
+          echo "::endgroup::"
+          [ "$other_rc" -eq 0 ] && [ "$kiln_rc" -eq 0 ]
+      - name: clang-18 and llvm-18 for FEL routine checks
+        if: steps.tools.outputs.llvm == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang-18 llvm-18
       - name: The FEL routines match their assembly source
         run: |
           llvm=/usr/lib/llvm-18/bin
-          [ -x "$llvm/clang" ] && [ -x "$llvm/llvm-objdump" ] || { sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends clang-18 llvm-18 > /dev/null; }
           "$llvm/clang" --version | head -1
           LLVM=$llvm kiln/packages/fel/scripts/check-routines.sh
       - name: The npm packages, as a consumer gets them (npm-release.yml's dry run)
         run: node tools/release/npm-consumer-check.mjs
       - name: The page s1.edm.sh serves builds
         run: npm run build -w kiln
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: kiln-next-cache
+        with:
+          path: kiln/apps/kiln/.next/cache
+          key: nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('kiln/apps/kiln/src/**', 'kiln/apps/kiln/next.config.*', 'packages/**') }}
+          restore-keys: |
+            nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-kiln-${{ runner.os }}-
       - name: Kiln (Next.js) builds
         run: npm run build -w @glassworks/kiln-app
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.kiln-next-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: kiln/apps/kiln/.next/cache
+          key: nextjs-kiln-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('kiln/apps/kiln/src/**', 'kiln/apps/kiln/next.config.*', 'packages/**') }}
       - name: The panel's setup page in core's assets matches its sources (#34)
         run: |
           npm run build:lan -w @glassworks/kiln-app
@@ -513,14 +1356,22 @@ jobs:
           persist-credentials: false
       - name: frames/aqara-s1-plus/tools/install.sh off-device tests
         run: frames/aqara-s1-plus/tools/install/test/install-tests.sh
+      # Whatever changed: the Manage page's script and the parity tools' node tests below always run.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         with:
           node-version: '24'
-      # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. From the cache
-      # of Ubuntu's packages (docs/ci.md, Caches): a plain apt-get took up to 26 minutes.
+          cache: npm
+          cache-dependency-path: tools/vitro-parity/package-lock.json
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/pip
+          key: pip-vitro-parity-${{ runner.os }}-${{ hashFiles('tools/vitro-parity/requirements.txt') }}
+          restore-keys: pip-vitro-parity-${{ runner.os }}-
+      # Clarity's camera streams are made with ffmpeg; a test checks it makes the same bytes twice. The parity harness's
+      # tests decode its committed camera still video and make it again (still_video.py), and fail on CI without it.
+      # From the cache of Ubuntu's packages (docs/ci.md, Caches): a plain apt-get took up to 26 minutes.
       - name: ffmpeg
-        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
+        if: needs.changes.result != 'success' || needs.changes.outputs.parity_ffmpeg != 'false' || needs.changes.outputs.perf != 'false'
         uses: ./.github/actions/apt-install
         with:
           packages: ffmpeg
@@ -530,24 +1381,79 @@ jobs:
         if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         run: |
           python3 tools/perf/test/parallel.py --set fast
-          node --test tools/perf/test/page.test.mjs tools/perf/test/grade.test.mjs tools/perf/test/browserguard.test.mjs
+          node --test tools/perf/test/page.test.mjs tools/perf/test/grade.test.mjs tools/perf/test/browserguard.test.mjs tools/perf/test/fakelog.test.mjs
       - name: The Manage page's All panels script (#466)
         run: node --test core/src/test/js/*.test.mjs
       - name: Perf test runner and fakes, end to end (slow set)
         if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
         run: python3 tools/perf/test/parallel.py --set slow
+      # Its device side runs in core-emulators.yml (vitro-camera): here its fake HA's home and its checks, off-device.
+      - name: Vitro camera end-to-end test's home and checks
+        if: needs.changes.result != 'success' || needs.changes.outputs.perf != 'false'
+        run: python3 -m unittest discover -s tools/vitro-camera-e2e/test -v
       - name: APK size tool
         run: python3 -m unittest discover -s tools/size/test -v
       - name: Release scripts and the publish steps' beta path (#605)
         run: python3 -m unittest discover -s tools/release/test -v
+      - name: The official shard catalog against the repo (#2483)
+        run: python3 tools/release/check_shard_catalog.py
       - name: API 23 report tool
         run: python3 -m unittest discover -s tools/legacy/test -v
       - name: Boot generator targets and layout
         run: python3 -m unittest discover -s branding/boot/test -v
       - name: The S1's stock fastboot tools (fastboot-usb.py, wrap-ram-boot.py)
         run: python3 -m unittest discover -s frames/aqara-s1-plus/tools/fel/test -v
+      # The parity harness's capture tools and its fake HA's home (#793): the corpus's fixtures resolve, and each
+      # committed reference still holds what its fixture serves (tools/vitro-parity/test/test_fakehome.py). The still
+      # video's two ffmpeg tests fail without ffmpeg when this says they must run (the ffmpeg step's own rule), and
+      # skip on a change that can't reach them.
+      - name: Vitro parity capture tools and fixtures
+        env:
+          GW_PARITY_FFMPEG: ${{ needs.changes.result != 'success' || needs.changes.outputs.parity_ffmpeg != 'false' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/vitro-parity-venv"
+          "$RUNNER_TEMP/vitro-parity-venv/bin/pip" install --quiet --require-hashes -r tools/vitro-parity/requirements.txt
+          "$RUNNER_TEMP/vitro-parity-venv/bin/python" -m unittest discover -s tools/vitro-parity/test -v
+          # The branch extractor's test parses TypeScript (branches.mjs): the tools' pinned packages, without scripts.
+          npm ci --prefix tools/vitro-parity --ignore-scripts --no-audit --no-fund
+          node --test tools/vitro-parity/test/*.test.mjs
+      # The test locale strings are what tools/vitro-parity/locale-data.mjs makes from the pinned frontend (#1966): its
+      # --check, without a browser. The frontend wheel is fetched once (SHA-256 checked, stdlib only) and cached.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: locale-frontend
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-locale-frontend-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py') }}
+      - name: Vitro locale strings agree with their generator
+        run: |
+          python3 tools/vitro-parity/frontend_pin.py > /dev/null
+          node tools/vitro-parity/locale-data.mjs --check
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.locale-frontend.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-locale-frontend-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py') }}
+      # Which branches of Home Assistant's code the parity cases cover (branches.json) goes out of date with a merge or two.
+      # A note at night, never a red: as a check it would fail every pull request that merges second. After the cache's save,
+      # which would else keep the upstream sources it clones.
+      - name: Vitro's list of upstream branches is up to date (a note)
+        if: ${{ !cancelled() && github.event_name == 'schedule' }}
+        continue-on-error: true
+        run: |
+          node tools/vitro-parity/branches.mjs fetch
+          node tools/vitro-parity/branches.mjs --check ||
+            echo "::warning title=Vitro parity::branches.json is out of date: run node tools/vitro-parity/branches.mjs, then python3 tools/vitro-parity/sweep.py"
+      # The engine's refactoring scripts (specs.py, split.py, classdiff.py) and the parity showcase's server: stdlib
+      # only, no network, seconds.
+      - name: Vitro refactoring tools and the parity showcase
+        run: |
+          python3 -m unittest discover -s tools/vitro-refactor/test -v
+          python3 -m unittest -v tools/vitro/test_showcase_ha.py
+          python3 -m unittest -v tools/vitro/test_tcp_relay.py
       - name: Docs links
         run: python3 tools/check-doc-links.py
+      - name: Status labels agree with the data
+        run: python3 tools/check-status.py && python3 -m unittest discover -s tools/test -v
       # Here, in a required check: a map that pr.yml or docs/ci.md no longer follows fails the PR.
       - name: CI job selection (tools/ci/changes.py)
         run: python3 -m unittest discover -s tools/ci/test -v
@@ -555,6 +1461,453 @@ jobs:
         run: python3 tools/check-parity-tables.py
       - name: Brand images are live on glassworks.dev
         run: python3 tools/check-brand-images.py
+      - name: Pinned device-bins artifacts match the Refract allowlist
+        run: python3 tools/check-device-bins.py
+      - name: Mechanically enforced repository rules
+        run: python3 tools/check-repo-rules.py
+      # The catalogs, the panel's and the web's: keys, arguments, plural forms, the text parses, every key asked for
+      # and every one used, and the ratchet on English still written into the code (docs/i18n.md, "Checks in CI").
+      - name: Translations (tools/i18n/check.py)
+        run: python3 tools/i18n/check.py && python3 -m unittest discover -s tools/i18n/test -v
+
+  # Which corpus cases the device parity run draws (tools/vitro-parity/affected.py, README.md "On the device"). Draft
+  # pull requests skip the device run (vitro-parity-select, vitro-parity-apk, vitro-parity); marking a PR ready for
+  # review triggers a new run that includes it. On a non-draft pull request: the cases its change can affect, picked
+  # from what changed (Vitro's code by the card types it reaches, the corpus case by case), plus a fixed smoke set, in
+  # shards sized by the device screen planner. A shared change, the device-full label, a nightly run or a missing
+  # base runs the full corpus with the same planner. A push compares with the last completed push where possible.
+  vitro-parity-select:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # pull-requests: read for the PR's labels as they are now; actions: read for the last finished push run on main.
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      mode: ${{ steps.pick.outputs.mode }}
+      shards: ${{ steps.pick.outputs.shards }}
+      count: ${{ steps.pick.outputs.count }}
+      big: ${{ steps.pick.outputs.big }}
+      cases: ${{ steps.pick.outputs.cases }}
+      affected: ${{ steps.pick.outputs.affected }}
+      smoke: ${{ steps.pick.outputs.smoke }}
+      affected_cases: ${{ steps.pick.outputs.affected_cases }}
+      web_cache_key: ${{ steps.webcache.outputs.key }}
+      web_set: ${{ steps.webcache.outputs.set }}
+      web_set_digest: ${{ steps.webcache.outputs.digest }}
+      web_set_run: ${{ steps.webcache.outputs.run }}
+      web_fresh: ${{ steps.pick.outputs.web_fresh }}
+    steps:
+      # A pull request checks out its merge commit: its first parent is the base it merges into.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: The stored pictures of Home Assistant's page
+        id: webcache
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/vitro-parity/lib/webset.mjs find >> "$GITHUB_OUTPUT"
+      - name: Say when this pull request changes the stored pictures' key
+        if: github.event_name == 'pull_request'
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD | node tools/vitro-parity/lib/webcache.mjs --changed-inputs | paste -sd ' ')
+          if [ -n "$files" ]; then
+            say="This pull request changes the stored pictures' key, so it merges only from about 08:00 UTC until the nightly starts (tools/vitro-parity/README.md). Because of: $files"
+            echo "::notice title=Stored pictures' key::$say"
+            echo "$say" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Pick the cases
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+          BRANCH: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          DISPATCH_BASE: ${{ inputs.base }}
+          WEB_SET: ${{ steps.webcache.outputs.set }}
+        run: bash tools/vitro-parity/select-ci.sh
+
+  # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
+  vitro-parity-apk:
+    needs: [changes, vitro-parity-select]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-vitro
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - name: The device parity APK and unit-test compile cache
+        id: compile-cache
+        run: |
+          touch "$RUNNER_TEMP/vitro-cache-marker"
+          ./gradlew --no-daemon --stacktrace :engine-vitro:assembleDebugAndroidTest \
+            :engine-vitro:compileDebugUnitTestKotlin :engine-vitro:compileDebugUnitTestJavaWithJavac \
+            -PvitroDeviceAbi=x86_64
+          cache_dir="$HOME/.gradle/caches/build-cache-1"
+          mkdir -p "$RUNNER_TEMP/vitro-compile-cache"
+          if [ -d "$cache_dir" ]; then
+            count=$(find "$cache_dir" -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" | wc -l | tr -d ' ')
+            if [ "$count" -gt 0 ]; then
+              (cd "$cache_dir" && find . -maxdepth 1 -type f -name '[0-9a-f]*' -newer "$RUNNER_TEMP/vitro-cache-marker" -print0 \
+                | tar -cf "$RUNNER_TEMP/vitro-compile-cache/entries.tar" --null -T -)
+              echo "Packaged $count build-cache entries ($(du -sh "$RUNNER_TEMP/vitro-compile-cache/entries.tar" | cut -f1))."
+              echo "ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "No new build-cache entries (all hits from main's cache)."
+            fi
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vitro-parity-androidtest-apk
+          path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 1
+      # Prefix `compile-cache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips this.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.compile-cache.outputs.ready == 'true'
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache/entries.tar
+          retention-days: 1
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # Vitro's device parity run (tools/vitro-parity/README.md, "On the device"): every corpus card drawn on an API 29
+  # emulator (Android 10, the S1's) by HA's frontend in GeckoView, the web engine panels run, and by Vitro, many
+  # cards per screenshot, then compared with the strict gates. Downloads the APK built once by vitro-parity-apk.
+  vitro-parity:
+    needs: [changes, vitro-parity-select, vitro-parity-apk]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && (github.event_name != 'pull_request' || needs.vitro-parity-select.outputs.big == 'false') }}
+    runs-on: ubuntu-24.04
+    # 50: the slowest shards take about 33 minutes, and a run capped at 16 shards whose stored web pictures mostly don't
+    # match could need nearly 50. A batch whose Vitro screen stops drawing is split to find the card (at most 6 redraws a
+    # shard, #1318), at about 90 s a screen. device.mjs stops a hung run itself (lib/hangwatch.mjs); this limit is for a
+    # machine that freezes whole.
+    timeout-minutes: 50
+    # issues: read for the parity issue reporter's dry run (below), which reads the open parity issues; actions: read for
+    # the stored pictures, an artifact of another run.
+    permissions: &draw-permissions
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+    strategy: &draw-shards
+      fail-fast: false
+      matrix:
+        # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43]') }}
+    name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
+    env: &draw-env
+      SHARDS: ${{ strategy.job-total }}
+      EMULATOR_PORT: "5554"
+    steps: &draw-steps
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # "Re-run failed jobs" keeps vitro-parity-go's yes and re-runs only the shard, which a newer push doesn't cancel.
+      - name: The pull request's head is still this one
+        if: github.event_name == 'pull_request' && github.run_attempt > 1
+        env:
+          COUNT: ${{ strategy.job-total }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/vitro-parity/draw-go.sh head
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      # All shards read Gradle's cache (and vitro-parity-apk's compile cache); saving on 22 shards thrashes the 10 GB cap.
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-vitro
+        with:
+          cache-read-only: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: platform-tools
+      - name: Android SDK platform
+        run: sdkmanager --install "platforms;android-37.2"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: vitro-parity-androidtest-apk
+          path: engines/engine-vitro/build/outputs/apk/androidTest/debug
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        continue-on-error: true
+        with:
+          name: compile-cache-vitro-parity
+          path: ${{ runner.temp }}/vitro-compile-cache
+      - name: Seed Gradle build cache with compiled :engine-vitro classes
+        run: |
+          tar_file="$RUNNER_TEMP/vitro-compile-cache/entries.tar"
+          if [ -s "$tar_file" ]; then
+            mkdir -p "$HOME/.gradle/caches/build-cache-1"
+            tar -xf "$tar_file" -C "$HOME/.gradle/caches/build-cache-1"
+            echo "Seeded build cache from $tar_file ($(du -sh "$tar_file" | cut -f1))."
+          fi
+      # Emulator and API 29 system image, saved once by shard 0 on non-PR runs so shards skip the ~40 s download.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-sdk-cache
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh', 'tools/vitro-parity/sdk-pins.txt') }}
+      # HA's pinned frontends and the pinned community cards, fetched once (SHA-256 checked) and cached: Clarity's
+      # (hafrontend.py) and the harness's own, which the fake HA serves (frontend_pin.py), so a moved pin misses.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: parity-fake
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json') }}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/pip
+          key: pip-vitro-parity-${{ runner.os }}-${{ hashFiles('tools/vitro-parity/requirements.txt') }}
+          restore-keys: pip-vitro-parity-${{ runner.os }}-
+      - name: The fake Home Assistant
+        run: |
+          python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
+          python3 -c 'import sys; sys.path.insert(0, "tools/perf"); import hafrontend; print(hafrontend.root())'
+          python3 tools/vitro-parity/frontend_pin.py
+          python3 tools/vitro-parity/cards.py fetch
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.parity-fake.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
+        with:
+          path: ~/.cache/glassworks-perf
+          key: vitro-parity-fake-${{ hashFiles('tools/perf/hafrontend.py', 'tools/vitro-parity/frontend_pin.py', 'tools/vitro-parity/cards.json') }}
+      # A pull request's selection (vitro-parity-select): the cases this shard's run picks its screens from.
+      - name: The selected cases
+        if: needs.vitro-parity-select.outputs.mode == 'selected'
+        env:
+          CASES: ${{ needs.vitro-parity-select.outputs.cases }}
+          AFFECTED: ${{ needs.vitro-parity-select.outputs.affected }}
+          AFFECTED_CASES: ${{ needs.vitro-parity-select.outputs.affected_cases }}
+          SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
+        run: |
+          printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
+          echo "DEVICE_CASES_FILE=$RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
+          # The cases this change can affect, without the smoke set: a device-known.json check of one of them that
+          # passes by a clear margin now fails Compare (README.md, "Stale known checks").
+          printf '%s\n' "$AFFECTED_CASES" | tr ',' '\n' | sed '/^$/d' > "$RUNNER_TEMP/device-affected.txt"
+          echo "DEVICE_AFFECTED=-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt" >> "$GITHUB_ENV"
+          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). The nightly draws the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Nightly and full manual runs redraw web fresh and publish shard entries for vitro-parity-web-cache to merge;
+      # PR and push runs restore the merged content-addressed cache and skip GeckoView on identical screens.
+      - name: Web render cache mode
+        id: webcache-mode
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ inputs.base }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          FRESH: ${{ needs.vitro-parity-select.outputs.web_fresh }}
+        run: |
+          if [ -z "$KEY" ] || [ "$FRESH" = true ]; then
+            echo "mode=off" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = schedule ] || { [ "$EVENT" = workflow_dispatch ] && [ -z "$BASE" ]; }; then
+            echo "mode=write" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=read" >> "$GITHUB_OUTPUT"
+          fi
+      # Without them every screen is drawn afresh, which is no failure.
+      - name: Get the stored pictures
+        if: steps.webcache-mode.outputs.mode == 'read' && needs.vitro-parity-select.outputs.web_set != ''
+        continue-on-error: true
+        env:
+          SET: ${{ needs.vitro-parity-select.outputs.web_set }}
+          DIGEST: ${{ needs.vitro-parity-select.outputs.web_set_digest }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: node tools/vitro-parity/lib/webset.mjs fetch "$RUNNER_TEMP/web-cache"
+      - name: Draw the shard
+        env:
+          ANDROID_SERIAL: emulator-${{ env.EMULATOR_PORT }}
+          WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
+          WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
+          WEB_CACHE_FROM: ${{ needs.vitro-parity-select.outputs.web_set_run }}
+        run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/emulator
+            ${{ env.ANDROID_HOME }}/system-images/android-29/default/x86_64
+          key: vitro-parity-sdk-${{ runner.os }}-android-29-x86_64-${{ hashFiles('tools/vitro-parity/sdk-install.sh', 'tools/vitro-parity/sdk-pins.txt') }}
+      - name: Compare
+        run: ./gradlew :engine-vitro:testDebugUnitTest --tests '*DeviceParityReportTest*' -PvitroDeviceParity=$PWD/build/vitro-parity-device $DEVICE_AFFECTED
+      # The screens drawn again to check the reused pictures: red here says that the stored set is out of date, never
+      # that Vitro differs.
+      - name: Reused pictures
+        if: ${{ !cancelled() && hashFiles('build/vitro-parity-device/reuse-check/driver.json') != '' }}
+        run: node tools/vitro-parity/lib/reusecheck.mjs build/vitro-parity-device
+      # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
+      # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
+      # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
+      # files every shard's differences from the uploaded reports (tools/vitro-parity/report_issues.py).
+      - name: Summary
+        if: always()
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - build/vitro-parity-device/run-*.json >> "$GITHUB_STEP_SUMMARY" <<'PY' || true
+          import json, sys
+          for path in sys.argv[1:]:
+              d = json.load(open(path))
+              p = d.get("partial")
+              of = " (a pull request's selection: %d of the corpus's %d cases)" % (p["cases"], p["corpus"]) if p else ""
+              wc = d.get("webCache")
+              wcn = " (web cache: %d hit(s), %d miss(es), %d s saved, %d written)" % (wc["hits"], wc["misses"], wc["savedMs"] // 1000, wc["written"]) if wc else ""
+              print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of, wcn))
+          PY
+          d=engines/engine-vitro/build/reports/vitro-parity-device
+          if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
+      # Over this shard's cards only, and on a pull request's selection only the cases it picked: the reporter reads the
+      # report alone here (no manifest), so it closes nothing either way.
+      - name: Vitro parity issues (dry run)
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity-device/report.json') != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ needs.vitro-parity-select.outputs.mode }}
+        run: |
+          if [ "$MODE" = selected ]; then
+            echo "The dry run below covers this shard's share of the pull request's selected cases, not the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity-device >> "$GITHUB_STEP_SUMMARY"
+      # Prefix `webcache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips these.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.webcache-mode.outputs.mode == 'write'
+        with:
+          name: webcache-vitro-parity-${{ matrix.shard }}
+          path: ${{ runner.temp }}/web-cache
+          retention-days: 1
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: vitro-parity-${{ matrix.shard }}
+          path: |
+            build/vitro-parity-device/
+            engines/engine-vitro/build/reports/vitro-parity-device/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  # A pull request's big draw (10 shards or more, and an emergency full one) starts only once the app tests are green:
+  # one in five of its minutes went into draws a red app test or the next push threw away. This job is red when they
+  # aren't, so pictures that weren't drawn never look checked. "Re-run failed jobs" runs the failed app test, then this,
+  # then the draw. The `device-draw-anyway` label, read as it is now, draws past a red that isn't this change's.
+  vitro-parity-go:
+    needs: [changes, vitro-parity-select, app]
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.vitro_parity != 'false') && github.event.pull_request.draft != true && (github.event_name != 'push' || github.ref != 'refs/heads/main') && needs.vitro-parity-select.outputs.mode != 'skip' && github.event_name == 'pull_request' && needs.vitro-parity-select.outputs.big != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/vitro-parity/draw-go.sh
+          sparse-checkout-cone-mode: false
+      - name: The app tests passed
+        env:
+          APP: ${{ needs.app.result }}
+          APP_NEEDED: ${{ needs.changes.result != 'success' || needs.changes.outputs.app != 'false' }}
+          COUNT: ${{ needs.vitro-parity-select.outputs.count }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/vitro-parity/draw-go.sh
+
+  # That big draw: vitro-parity's own shards and steps.
+  vitro-parity-big:
+    needs: [changes, vitro-parity-select, vitro-parity-apk, vitro-parity-go]
+    if: ${{ !cancelled() && needs.vitro-parity-go.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    permissions: *draw-permissions
+    strategy: *draw-shards
+    name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
+    env: *draw-env
+    steps: *draw-steps
+
+  # Merges the per-shard web render caches written by nightly and full manual runs on main into one artifact
+  # (lib/webset.mjs reads it, whatever else is red in the run). If this job fails, "Re-run failed jobs" does it again within
+  # a day. A shard whose part is missing only leaves its screens to be drawn afresh.
+  vitro-parity-web-cache:
+    needs: [changes, vitro-parity-select, vitro-parity]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: webcache-vitro-parity-*
+          path: ${{ runner.temp }}/web-cache-parts
+      - name: Merge shard caches
+        id: merge
+        env:
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+        run: |
+          merged=$(bash tools/vitro-parity/webcache-merge.sh "$RUNNER_TEMP/web-cache-parts" "$RUNNER_TEMP/web-cache")
+          echo "$merged Key: \`$KEY\`." | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.merge.outputs.count != '0'
+        with:
+          name: web-pictures-${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          path: ${{ runner.temp }}/web-cache
+          compression-level: 0 # pictures don't shrink
+          retention-days: 2
+          overwrite: true # a rerun of this job
 
   perf-webrtc:
     needs: changes
@@ -595,20 +1948,175 @@ jobs:
             dialogs)
               # Clarity v3 (#211): HA's more-info dialogs in HA's real frontend, at the S1's viewport.
               GW_PERF_FAKE_PYTHON="$PY" node --test tools/perf/test/dialog.e2e.test.mjs
+              # Clarity's scroll room against the GeckoView kiosk's own CSS for HA's view (#1608).
+              node --test tools/perf/test/room.e2e.test.mjs
               ;;
             *) echo "::error::no such part: $PART"; exit 1 ;;
           esac
 
-  root:
+  # The Immich client (libs/immich, #940) against real Immich servers: the oldest release it supports and the newest it
+  # was checked with, each from that release's own docker-compose.yml and example.env (pinned by SHA-256 in
+  # libs/immich/contract/releases.sha256), with only the server, Postgres and Redis: no machine learning. setup.py
+  # makes an admin, an API key with exactly the documented permissions, two images and an album; ImmichContractTest runs
+  # the client against them.
+  immich-contract:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.root != 'false') }}
-    # An Arm runner: the 32-bit ARM containers run on its CPU when it can, not under QEMU on x86 (about 20 minutes, #536).
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.immich_contract != 'false') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read   # pulls Immich's public images from ghcr.io signed in, at the higher rate limit
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        immich: [v2.0.0, v3.4.2]
+    env:
+      IMMICH_VERSION: ${{ matrix.immich }}
+      IMMICH_URL: http://localhost:2283
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+
+      - name: Immich's own compose file, pinned
+        working-directory: ${{ runner.temp }}
+        run: |
+          for f in docker-compose.yml example.env; do
+            curl -fsSL --retry 3 -o "$f" "https://github.com/immich-app/immich/releases/download/$IMMICH_VERSION/$f"
+          done
+          grep " $IMMICH_VERSION/" "$GITHUB_WORKSPACE/libs/immich/contract/releases.sha256" | sed "s# $IMMICH_VERSION/# #" | sha256sum -c -
+          mv example.env .env
+          sed -i "s#^IMMICH_VERSION=.*#IMMICH_VERSION=$IMMICH_VERSION#" .env
+          echo "IMMICH_MACHINE_LEARNING_ENABLED=false" >> .env
+
+      # Pulled on their own, with time to spare, so a registry's rate limit ("toomanyrequests") is waited out instead of
+      # failing the run. Immich's own images are on ghcr.io, pulled signed in; Valkey is on Docker Hub, pulled through
+      # Google's mirror of it (the same digest the compose file pins), with Docker Hub itself behind it.
+      - name: Docker Hub through its mirror, ghcr.io signed in
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Added to the runner's own daemon.json (its cgroup settings stay). One layer at a time: ghcr.io answers a burst
+          # of parallel layer requests with "toomanyrequests" (its per-second limit), however long the wait between tries.
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '. + {"registry-mirrors": ["https://mirror.gcr.io"], "max-concurrent-downloads": 1}' > "$RUNNER_TEMP/daemon.json"
+          sudo cp "$RUNNER_TEMP/daemon.json" "$f" && cat "$f"
+          sudo systemctl restart docker
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Pull the server, Postgres and Redis
+        working-directory: ${{ runner.temp }}
+        env:
+          COMPOSE_PARALLEL_LIMIT: 1   # one image at a time, as the layers are
+        run: |
+          for wait in 30 60 120 0; do
+            docker compose pull immich-server database redis && exit 0
+            [ "$wait" = 0 ] && break
+            echo "::warning::pulling Immich's images failed; trying again in $wait s"
+            sleep "$wait"
+          done
+          echo "::error::couldn't pull Immich's images after 4 tries"
+          exit 1
+
+      - name: Start the server, Postgres and Redis
+        working-directory: ${{ runner.temp }}
+        run: docker compose up -d --pull never immich-server database redis
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: An admin, a key, two images and an album
+        run: |
+          python3 -m pip install --quiet pillow==11.3.0
+          python3 libs/immich/contract/setup.py "$IMMICH_URL" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: app-tests-others
+        with:
+          cache-read-only: true
+      - name: The client against it
+        run: ./gradlew --no-daemon :immich:test --tests '*ImmichContractTest*'
+
+      - name: The server's log
+        if: failure()
+        working-directory: ${{ runner.temp }}
+        run: docker compose logs --no-color --tail 300 immich-server
+
+      # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
+      - name: Forget Gradle's dependency metadata after a failure
+        if: failure()
+        run: rm -rf ~/.gradle/caches/modules-2/metadata-*
+
+  nspanel-radio:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.nspanel_radio != 'false') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
+      # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
+          docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
+      - name: Rebuild the NSPanel Pro 120 radio files and check the release pins
+        working-directory: frames/sonoff-nspanel-pro-120/tools/radio
+        run: |
+          ./build.sh "$RUNNER_TEMP/nspanel-radio"
+          python3 pins.py "$RUNNER_TEMP/nspanel-radio"
+      # The files that matched the pins, for the blobs/nspanel-radio pre-release (docs/releasing.md).
+      - name: Keep the pinned radio files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nspanel-radio
+          path: |
+            ${{ runner.temp }}/nspanel-radio/radio-tool
+            ${{ runner.temp }}/nspanel-radio/otbr-agent
+            ${{ runner.temp }}/nspanel-radio/ot-ctl
+            ${{ runner.temp }}/nspanel-radio/rcp.gbl
+            ${{ runner.temp }}/nspanel-radio/router.gbl
+          if-no-files-found: error
+          retention-days: 30
+
+  root:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.root != 'false') }}
+    # Some Arm runners need QEMU for 32-bit containers. Two runs hit 40 minutes during the final suite.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
+      # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
+          docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
 
       # The image build-verify.sh builds in. armv8l: the CPU runs it (AArch32); armv7l: QEMU does.
       - name: Does this CPU run 32-bit ARM?
@@ -626,10 +2134,71 @@ jobs:
         with:
           platforms: arm
 
-      - name: Build and self-test s1kiosk_verify
-        run: frames/aqara-s1-plus/tools/root/build-verify.sh
+      - name: Shared frame-agent tests
+        run: frame-agent/test/run.sh
 
-      - name: Root-side tests
+      # The frames' suites below take their scripts from the boot overlay Kiln really assembles (GW_TEST_SCRIPTS), as
+      # a fresh install gets them with no frame bundle: a script missing from Kiln's boot image fails here.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # No dependency needs an install script here (only fsevents, macOS-only, has one).
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Kiln's assembled boot overlays
+        working-directory: kiln/apps/kiln
+        env:
+          GW_BOOT_OVERLAY_OUT: ${{ runner.temp }}/overlays
+        run: npx vitest run test/frame-updates-contract.test.ts
+
+      - name: Shelly Wall Display XL root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-xl
+        run: frames/shelly-wall-display-xl/tools/root/test/run.sh
+
+      - name: Shelly Wall Display X1i root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x1i
+        run: frames/shelly-wall-display-x1i/tools/root/test/run.sh
+
+      - name: lululemon Studio Mirror 1.1 root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
+        run: frames/lululemon-mirror-1.1/tools/root/test/run.sh
+
+      - name: SONOFF NSPanel Pro 120 root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
+        run: frames/sonoff-nspanel-pro-120/tools/root/test/run.sh
+
+      - name: SONOFF NSPanel Pro 120 radio tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-120
+        run: frames/sonoff-nspanel-pro-120/tools/root/test/radio.sh
+
+      - name: SONOFF NSPanel Pro (Gen 2) root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/sonoff-nspanel-pro-gen2
+        run: frames/sonoff-nspanel-pro-gen2/tools/root/test/run.sh
+
+      - name: Build and test the NSPanel Pro 120 serial bridge (host + aarch64)
+        run: |
+          frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --host
+          frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64
+
+      - name: Build and self-test glassworks_verify (armhf + aarch64)
+        run: |
+          frames/aqara-s1-plus/tools/root/build-verify.sh
+          frame-agent/verify/build.sh --arch aarch64
+
+      - name: Build and self-test the hybrid verifier (armhf + aarch64)
+        run: frame-agent/verify/build.sh --pq --arch all
+
+      - name: Hybrid bundle signing
+        run: frame-agent/test/hybrid-run.sh
+
+      - name: Aqara S1 Plus root-side tests
         run: frames/aqara-s1-plus/tools/radio/test/run.sh
 
   size:
@@ -637,18 +2206,25 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90   # two ABIs on two commits, plus the radio bundle's sisdk build on a cache miss
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
           fetch-depth: 0
 
-      # Same toolchain as the app job and release.yml.
+      # Same toolchain as app-tests and release.yml.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        env:
+          GRADLE_BUILD_ACTION_CACHE_KEY_JOB: size-generic
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -687,13 +2263,45 @@ jobs:
           mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/size"
           for abi in $ABIS; do
             bundle="$RUNNER_TEMP/bundle-head"; [ "$abi" = armeabi-v7a ] || bundle=""   # as release.yml
-            S1_RADIO_BUNDLE_ASSETS="$bundle" ./gradlew --no-daemon :kiosk:assembleRelease -Ps1Abi="$abi"
+            S1_RADIO_BUNDLE_ASSETS="$bundle" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"
             cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/head-$abi.apk"
           done
 
-      # The base: the PR's base commit, or the commit before a push. Without one, or for an ABI it
-      # doesn't build, the report says so (base_missing) and the budget is still checked.
+      # Look up a cached size.json from the base commit's last APK-affecting commit (saved by pushes/nightly on main).
+      # On a hit (and when tools/size/parts.json didn't change), skip the base git worktree and base APK builds (~4 m).
+      - name: Base size cache key
+        id: base-key
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          parts_hash=$(sha256sum tools/size/parts.json | cut -c1-16)
+          inputs=(libs core pane-api engines panes build-logic frames/*/android frames/*/panes frames/*/design/frame.json frame-agent frames/aqara-s1-plus/tools/radio kiln/assets.lock.json THIRD-PARTY-NOTICES.md LICENSE LICENSES settings.gradle.kts build.gradle.kts gradle.properties gradle)
+          head_sha=$(git log -n 1 --format=%H HEAD -- "${inputs[@]}" 2>/dev/null || git rev-parse HEAD)
+          echo "head_key=apk-size-v1-s1-$head_sha-$parts_hash" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- tools/size/parts.json; then
+            base_sha=$(git log -n 1 --format=%H "$BASE" -- "${inputs[@]}" 2>/dev/null || echo "$BASE")
+            echo "base_key=apk-size-v1-s1-$base_sha-$parts_hash" >> "$GITHUB_OUTPUT"
+            git show "$BASE:frames/aqara-s1-plus/budgets.json" > "$RUNNER_TEMP/size/base-budgets.json" 2>/dev/null || true
+          fi
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: base-cache
+        if: steps.base-key.outputs.base_key != ''
+        with:
+          path: ${{ runner.temp }}/base-size
+          key: ${{ steps.base-key.outputs.base_key }}
+      - name: Validate cached base size
+        id: base-size
+        if: steps.base-cache.outputs.cache-hit == 'true'
+        run: |
+          if python3 -c 'import json,os,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2].split(); sys.exit(0 if d.get("frame")=="aqara-s1-plus" and all(a in d.get("abis",{}) for a in want) else 1)' \
+              "$RUNNER_TEMP/base-size/size.json" "$ABIS"; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Using cached base size report (${{ steps.base-key.outputs.base_key }}); skipping base APK builds."
+          fi
+
+      # The base: the PR's base commit, or the commit before a push. Skipped when the cached base size.json hit above.
       - name: Release APKs of the base
+        if: steps.base-size.outputs.hit != 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -717,9 +2325,10 @@ jobs:
               echo "The base's radio bundle didn't build; no change column for $abi."
               echo "$abi=base-build-failed" >> "$missing"; continue
             fi
-            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --no-daemon :kiosk:assembleRelease -Ps1Abi="$abi"; then
+            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"; then
               cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/base-$abi.apk"
             else
+              "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
               echo "The base didn't build for $abi; no change column for it."
               echo "$abi=base-build-failed" >> "$missing"
             fi
@@ -732,12 +2341,28 @@ jobs:
             args="$args --apk $abi=$RUNNER_TEMP/apk/head-$abi.apk"
             [ -f "$RUNNER_TEMP/apk/base-$abi.apk" ] && args="$args --base-apk $abi=$RUNNER_TEMP/apk/base-$abi.apk"
           done
-          while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/size/base-missing"
+          [ -f "$RUNNER_TEMP/base-size/size.json" ] && args="$args --base-json $RUNNER_TEMP/base-size/size.json"
+          [ -f "$RUNNER_TEMP/size/base-missing" ] && while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/size/base-missing"
           base_budgets="$RUNNER_TEMP/base/frames/aqara-s1-plus/budgets.json"
+          [ -f "$base_budgets" ] || base_budgets="$RUNNER_TEMP/size/base-budgets.json"
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame aqara-s1-plus $args \
             --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md"
+
+      - name: Stage size.json for base cache
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -f "$RUNNER_TEMP/size/size.json" ]; then
+            mkdir -p "$RUNNER_TEMP/save-base-size"
+            cp "$RUNNER_TEMP/size/size.json" "$RUNNER_TEMP/save-base-size/size.json"
+          fi
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: github.event_name != 'pull_request' && steps.base-key.outputs.head_key != ''
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/save-base-size
+          key: ${{ steps.base-key.outputs.head_key }}
 
       - name: Job summary
         if: always()
@@ -764,6 +2389,10 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
+
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
         if: failure()
@@ -774,7 +2403,10 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size_generic != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60   # the Play bundle (#1499) after the APKs
+    env:
+      # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
+      JDK_JAVA_OPTIONS: '-Xlog:gc*:file=/tmp/gradle-gc-%p.log:uptime'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -786,20 +2418,42 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: platform-tools
 
-      - name: Android SDK platform
-        run: sdkmanager --install "platforms;android-37.2"
+      - name: Android SDK platform and NDK r27c
+        run: sdkmanager --install "platforms;android-37.2" "ndk;27.2.12479018"
+
+      # The Play bundle carries the Intercom shard compiled in (#2483), with its native libraries: native/build.sh's,
+      # cached on the same key as the intercom job's, so a hit is the same bytes.
+      - name: Ninja, for the Intercom shard's native libraries
+        uses: ./.github/actions/apt-install
+        with:
+          packages: ninja-build
+      - name: Cache the Intercom shard's native libraries
+        id: intercom-native
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            shards/intercom/native/build
+            ~/.cache/glassworks-intercom/dl
+          key: intercom-native-${{ hashFiles('shards/intercom/native/build.sh', 'shards/intercom/native/CMakeLists.txt', 'shards/intercom/native/jni/**', 'shards/intercom/native/patches/**') }}
+      - name: The Intercom shard's native libraries
+        if: steps.intercom-native.outputs.cache-hit != 'true'
+        env:
+          JOBS: '4'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
 
       - name: Release APKs, one per ABI of the frame
         run: |
           mkdir -p "$RUNNER_TEMP/generic"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
           for a in $(jq -r '.abis[]' frames/generic-android/design/frame.json); do
-            ./gradlew --no-daemon :generic-android:assembleRelease -Ps1Abi="$a"
+            ./gradlew --stacktrace :generic-android:assembleRelease -Ps1Abi="$a"
             cp frames/generic-android/android/build/outputs/apk/release/generic-android-release-unsigned.apk "$RUNNER_TEMP/generic/$a.apk"
             tools/release/check-update-compat.sh --app generic-android "$RUNNER_TEMP/generic/$a.apk"
             # Only the legacy build's hotspot needs it (setWifiApEnabled); on Android 8+ it would be a user grant for nothing.
@@ -809,8 +2463,43 @@ jobs:
             fi
           done
 
-      # The base, as the size job builds it: for the change column. An ABI the base doesn't build has none.
+      # Look up a cached size.json from the base commit's last generic-APK-affecting commit (saved by main/nightly).
+      # On a hit (and when tools/size/parts.json didn't change), skip the base worktree and base APK builds (~5 m).
+      - name: Base size cache key
+        id: base-key
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          parts_hash=$(sha256sum tools/size/parts.json | cut -c1-16)
+          inputs=(frames/generic-android/android frames/generic-android/design/frame.json core pane-api panes libs engines build-logic LICENSE LICENSES THIRD-PARTY-NOTICES.md settings.gradle.kts build.gradle.kts gradle.properties gradle)
+          head_sha=$(git log -n 1 --format=%H HEAD -- "${inputs[@]}" 2>/dev/null || git rev-parse HEAD)
+          echo "head_key=apk-size-v1-generic-$head_sha-$parts_hash" >> "$GITHUB_OUTPUT"
+          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- tools/size/parts.json; then
+            base_sha=$(git log -n 1 --format=%H "$BASE" -- "${inputs[@]}" 2>/dev/null || echo "$BASE")
+            echo "base_key=apk-size-v1-generic-$base_sha-$parts_hash" >> "$GITHUB_OUTPUT"
+            mkdir -p "$RUNNER_TEMP/generic-base"
+            git show "$BASE:frames/generic-android/budgets.json" > "$RUNNER_TEMP/generic-base/budgets.json" 2>/dev/null || true
+          fi
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: base-cache
+        if: steps.base-key.outputs.base_key != ''
+        with:
+          path: ${{ runner.temp }}/generic-base-size
+          key: ${{ steps.base-key.outputs.base_key }}
+      - name: Validate cached base size
+        id: base-size
+        if: steps.base-cache.outputs.cache-hit == 'true'
+        run: |
+          abis="$(jq -r '.abis[]' frames/generic-android/design/frame.json | paste -sd' ' -)"
+          if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2].split(); sys.exit(0 if d.get("frame")=="generic-android" and all(a in d.get("abis",{}) for a in want) else 1)' \
+              "$RUNNER_TEMP/generic-base-size/size.json" "$abis"; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+            echo "Using cached base size report (${{ steps.base-key.outputs.base_key }}); skipping base APK builds."
+          fi
+
+      # The base, as the size job builds it: for the change column. Skipped when the cached base size.json hit above.
       - name: Release APKs of the base
+        if: steps.base-size.outputs.hit != 'true'
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
@@ -822,9 +2511,10 @@ jobs:
           git worktree add -q "$RUNNER_TEMP/generic-base/src" "$BASE"
           cd "$RUNNER_TEMP/generic-base/src"
           for a in $abis; do
-            if ./gradlew --no-daemon :generic-android:assembleRelease -Ps1Abi="$a"; then
+            if ./gradlew --stacktrace :generic-android:assembleRelease -Ps1Abi="$a"; then
               cp frames/generic-android/android/build/outputs/apk/release/generic-android-release-unsigned.apk "$RUNNER_TEMP/generic-base/$a.apk"
             else
+              "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
               echo "The base didn't build for $a; no change column for it."; echo "$a=base-build-failed" >> "$missing"
             fi
           done
@@ -832,7 +2522,7 @@ jobs:
       - name: The legacy build (#198)
         # The Mirror's ABI. Its GeckoView follows -PlegacyAbi, the APK -Ps1Abi: the build checks they match.
         run: |
-          ./gradlew --no-daemon :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a
+          ./gradlew --stacktrace :generic-android:assembleLegacy -Ps1Abi=arm64-v8a -PlegacyAbi=arm64-v8a
           apk=frames/generic-android/android/build/outputs/apk/legacy/generic-android-legacy-unsigned.apk
           tools/release/check-update-compat.sh --app generic-android-legacy "$apk"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
@@ -851,6 +2541,16 @@ jobs:
           python3 tools/legacy/apk-icons.py --aapt2 "$aapt2" "$apk" drawable/ic_notification
           echo "Legacy APK (arm64-v8a): $(stat -c %s "$apk") bytes" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: The Google Play build (#1499)
+        # One app bundle with every ABI the frame runs, as dev.glassworks.play, with none of the permissions Play's
+        # policies refuse (src/play/AndroidManifest.xml), the official shards compiled in (#2483) and no loader. The
+        # checks are play-bundle.yml's too.
+        run: |
+          ./gradlew --stacktrace :glassworks-core:testPlayUnitTest :generic-android:bundlePlay
+          aab=frames/generic-android/android/build/outputs/bundle/play/generic-android-play.aab
+          tools/release/check-play-bundle.sh --github-apk "$RUNNER_TEMP/generic/arm64-v8a.apk" "$aab"
+          echo "Play bundle (every ABI): $(stat -c %s "$aab") bytes" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Size, change and budget
         run: |
           args=""
@@ -859,12 +2559,28 @@ jobs:
             args="$args --apk $a=$apk"
             [ -f "$RUNNER_TEMP/generic-base/$a.apk" ] && args="$args --base-apk $a=$RUNNER_TEMP/generic-base/$a.apk"
           done
-          while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/generic-base/missing"
+          [ -f "$RUNNER_TEMP/generic-base-size/size.json" ] && args="$args --base-json $RUNNER_TEMP/generic-base-size/size.json"
+          [ -f "$RUNNER_TEMP/generic-base/missing" ] && while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/generic-base/missing"
           base_budgets="$RUNNER_TEMP/generic-base/src/frames/generic-android/budgets.json"
+          [ -f "$base_budgets" ] || base_budgets="$RUNNER_TEMP/generic-base/budgets.json"
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame generic-android $args \
             --json "$RUNNER_TEMP/generic/size.json" --md "$RUNNER_TEMP/generic/size.md"
+
+      - name: Stage size.json for base cache
+        if: github.event_name != 'pull_request'
+        run: |
+          if [ -f "$RUNNER_TEMP/generic/size.json" ]; then
+            mkdir -p "$RUNNER_TEMP/save-generic-base-size"
+            cp "$RUNNER_TEMP/generic/size.json" "$RUNNER_TEMP/save-generic-base-size/size.json"
+          fi
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: github.event_name != 'pull_request' && steps.base-key.outputs.head_key != ''
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/save-generic-base-size
+          key: ${{ steps.base-key.outputs.head_key }}
 
       - name: Job summary
         if: always()
@@ -879,6 +2595,10 @@ jobs:
           path: ${{ runner.temp }}/generic/size.json
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: The machine after a failed build
+        if: failure()
+        run: tools/ci/gradle-failure-facts.sh
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -901,10 +2621,31 @@ jobs:
             out: branding/glass-tile
           - frame: lululemon-mirror
             out: branding/lululemon-mirror
+          - frame: shelly-wall-display-xl
+            out: branding/shelly-wall-display-xl
+          - frame: shelly-wall-display-x1i
+            out: branding/shelly-wall-display-x1i
+          - frame: sonoff-nspanel-pro-120
+            out: branding/sonoff-nspanel-pro-120
+          - frame: sonoff-nspanel-pro-gen2
+            out: branding/sonoff-nspanel-pro-gen2
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+      # Docker Hub refused and rate-limited pulls from the runners (2026-12-16). The images are pinned by
+      # digest, so Google's Docker Hub mirror serves the same bytes; the daemon still falls back to Docker Hub.
+      - name: Pull Docker Hub images through mirror.gcr.io
+        run: |
+          f=/etc/docker/daemon.json
+          { sudo cat "$f" 2>/dev/null || echo '{}'; } | jq '."registry-mirrors" = ["https://mirror.gcr.io"]' | sudo tee "$f.new" >/dev/null
+          sudo mv "$f.new" "$f"
+          sudo systemctl restart docker
+          docker info --format 'Registry mirrors: {{.RegistryConfig.Mirrors}}'
+          # The runners' saved Docker Hub login was refused ("incorrect username or password", then "too many failed
+          # login attempts"); public images need none.
+          docker logout || true
+          sudo docker logout || true
 
       # The versions are the ones in branding/boot/README.md; the outputs are byte-identical on
       # macOS arm64 and in this image (checked 2026-11-13).
@@ -948,20 +2689,37 @@ jobs:
         run: npm run lint -w site
       - name: Typecheck
         run: npm run typecheck -w site
+      - name: Unit tests
+        run: npm test -w site
       # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
-      # failed about one site run in seven on 2026-11-18 and 19. Then it builds once more; any other failure fails.
+      # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
+      # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: site-next-cache
+        with:
+          path: site/.next/cache
+          key: nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('site/src/**', 'site/next.config.*', 'packages/**') }}
+          restore-keys: |
+            nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+            nextjs-site-${{ runner.os }}-
       - name: Builds as Vercel builds it
         run: |
           set -o pipefail
           log="$RUNNER_TEMP/site-build.log"
           if npm run build -w site 2>&1 | tee "$log"; then exit 0; fi
-          grep -q 'fetch failed' "$log" || exit 1
-          echo "::warning::The site build lost a connection to GitHub's API (fetch failed). Building once more."
+          grep -qE 'fetch failed|api\.github\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
+          echo "::warning::The site build lost a connection to GitHub's API (fetch failed or HTTP 5xx). Building once more."
           npm run build -w site
         env:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner
           # IP runs out of its 60 calls an hour (HTTP 403). The workflow's read-only token gets the higher limit.
           GITHUB_TOKEN: ${{ github.token }}
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: steps.site-next-cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        continue-on-error: true
+        with:
+          path: site/.next/cache
+          key: nextjs-site-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('site/src/**', 'site/next.config.*', 'packages/**') }}
       - name: Each docs route carries the Markdown and images it renders
         run: npm run check:trace -w site
       - name: SEO check (sitemap, titles, descriptions, canonicals, preview images)

@@ -1,0 +1,61 @@
+{
+ "title": "card:area: exclude_entities = [\"binary_sensor.binary_sensor_motion\"], with alert_classes = [\"motion\"] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "exclude_entities",
+   "arm": "binary-sensor-binary-sensor-motion"
+  }
+ ],
+ "expect": {
+  "binary_sensor.binary_sensor_motion": "on"
+ },
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "alert_classes": [
+   "motion"
+  ],
+  "exclude_entities": [
+   "binary_sensor.binary_sensor_motion"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.binary_sensor_motion": {
+    "state": "on",
+    "last_changed": "-30s",
+    "attributes": {
+     "device_class": "motion",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.binary_sensor_motion",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device",
+    "ai": "kitchen"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-back",
+    "name": "Back"
+   }
+  ]
+ }
+}

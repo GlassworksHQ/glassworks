@@ -1,0 +1,63 @@
+{
+ "title": "Calendar: the day view with events that began before the day and end after it",
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.family"
+  ],
+  "initial_view": "dayGridDay"
+ },
+ "fixture": {
+  "states": {
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Recycling pickup",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Family"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Night shift",
+     "start": "@D-1 22:00",
+     "end": "@D+0 06:15"
+    },
+    {
+     "summary": "Trade fair",
+     "start": "@D-1 09:00",
+     "end": "@D+1 17:30"
+    },
+    {
+     "summary": "Ferry to the island",
+     "start": "@D+0 20:00",
+     "end": "@D+2 08:00"
+    },
+    {
+     "summary": "New Year's rehearsal",
+     "start": "@D+0 18:00",
+     "end": "@D+1 00:00"
+    },
+    {
+     "summary": "Reminder: water the plants",
+     "start": "@D+0 12:00",
+     "end": "@D+0 12:00"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,26 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.ui
+
+import android.content.Context
+import android.provider.Settings
+
+/** Whether the screens animate: one answer for every view that loops. */
+object Motion {
+    /**
+     * Whether animations run: the system's animator duration scale (Developer options, and 0 with Remove
+     * animations), read from the setting, since ValueAnimator.areAnimatorsEnabled is API 26 and the legacy build
+     * runs on API 23.
+     *
+     * A view that loops (a ValueAnimator with an INFINITE repeat count) starts only when this is true, and draws a
+     * still frame otherwise. Android 8 and later end such an animator at once when the scale is 0. Android 6 and 7
+     * don't: the loop runs a whole cycle on every frame, forever, so the main thread is drawing all the time.
+     * Android 6 and 7 are the legacy build's floor. There, the core's MainActivity never let its main thread go
+     * idle with animations off, so Espresso couldn't launch it on CI's API 23 emulator (core-emulators.yml).
+     */
+    fun animatorsOn(context: Context): Boolean = runCatching {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }.getOrDefault(true)
+}

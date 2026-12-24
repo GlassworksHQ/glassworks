@@ -1,0 +1,622 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.VitroMetrics
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.web.HaPageData
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * The warm start over a scripted Home Assistant ([FakeHaServer]): a restart draws the kept themes at once and the kept
+ * dashboard once HA has said the user may open it and the view's live states are in; HA's answer of the same config
+ * builds nothing again, a changed one builds once, and nothing on disk is a state, a token or who the user is.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class WarmStartTest {
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val base = FakeHaServer.BASE
+    private var dashboardUrl = "$base/wall-test/living"
+    private val server = FakeHaServer().apply { acceptedTokens = setOf(TOKEN, OTHER_TOKEN) }
+    private val host = RecordingHost()
+    private lateinit var activity: Activity
+    private val engines = ArrayList<VitroEngine>()
+    private val opened = ArrayList<Page>()
+
+    @Before
+    fun setUp() {
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    }
+
+    @After
+    fun tearDown() {
+        engines.forEach { runCatching { it.islandServer.stop() } }
+        opened.forEach(::closeClient)
+        server.shutdown()
+    }
+
+    private val warmDir: File get() = File(activity.applicationContext.cacheDir, HaPageData.WARM_CACHE)
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun awaitMain(message: String, timeoutMs: Long = 10_000, cond: () -> Boolean) =
+        awaitCondition(message, timeoutMs, tick = { idle() }, cond = cond)
+
+    /** Lets the reader thread and the main thread work through what's in flight. */
+    private fun settle(ms: Long = 300) {
+        val until = System.nanoTime() + ms * 1_000_000
+        while (System.nanoTime() < until) {
+            idle()
+            Thread.sleep(10)
+        }
+        idle()
+    }
+
+    /** Every write asked of the cache so far is on disk. */
+    private fun flushCache() {
+        val done = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { done.countDown() }
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+    }
+
+    private fun engine(warm: Boolean = true, token: String = TOKEN, tokenNow: () -> String? = { token }) = VitroEngine(
+        fallback = RecordingEngine(),
+        settings = {
+            EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
+        },
+        // #1572's HaToken: a token, or signed out when there is none.
+        tokenProvider = { _, done -> done(tokenNow()?.let { HaToken.Ok(it) } ?: HaToken.SignedOut("signed out")) },
+        socketFactory = server::connect,
+        testDashboard = { null },
+    ).also {
+        it.warmStart = warm
+        engines += it
+    }
+
+    private fun vitroView(page: Page): VitroView = (page.view as ViewGroup).getChildAt(0) as VitroView
+
+    private fun closeClient(page: Page) {
+        runCatching {
+            val f = page.javaClass.getDeclaredField("client")
+            f.isAccessible = true
+            (f.get(page) as? HaDashboardClient)?.close()
+        }
+    }
+
+    /** A page of [engine] (a new start of the app), with every view build it makes recorded in [builds]. */
+    private fun open(engine: VitroEngine, builds: MutableList<VitroMetrics>? = null): Page {
+        val page = engine.open(activity, host, Color.BLACK).also { opened += it }
+        idle()
+        if (builds != null) {
+            val vv = vitroView(page)
+            val inner = vv.onMetrics
+            vv.onMetrics = { m ->
+                builds += m
+                inner?.invoke(m)
+            }
+        }
+        return page
+    }
+
+    /** A start that draws the dashboard from Home Assistant and keeps it, then goes (the app stops). */
+    private fun firstStart(warm: Boolean = true, token: String = TOKEN) {
+        val page = open(engine(warm, token))
+        val before = host.messages("ready").size
+        page.load(dashboardUrl)
+        awaitMain("first start ready") { host.messages("ready").size > before }
+        settle(100)
+        flushCache()
+        page.javaClass.getMethod("dispose").invoke(page)
+        closeClient(page)
+        idle()
+    }
+
+    private fun liveThemes() = ThemeCatalog.parse(server.themes, server.haVersion)
+
+    @Test
+    fun aRestartDrawsTheKeptDashboardBeforeHomeAssistantAnswersAndItsSameAnswerBuildsNothing() {
+        firstStart()
+        // Home Assistant is slow to send the config, the themes and the resources this time.
+        server.holdTypes += listOf("lovelace/config", "frontend/get_themes", "lovelace/resources")
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val page = open(engine(), builds)
+        val vv = vitroView(page)
+        val answeredBefore = server.answered.size
+        page.load(dashboardUrl)
+
+        awaitMain("the kept dashboard built once its live states landed") { builds.isNotEmpty() }
+        val answered = server.answered.drop(answeredBefore)
+        assertFalse("HA hasn't sent the config yet", "lovelace/config" in answered)
+        assertTrue("but it has said who the user is", "get_panels" in answered && "auth/current_user" in answered)
+        assertEquals("the kept config is the one HA sent last time", LovelaceParser.parseDashboard(JSONObject(FakeHaServer.DASHBOARD_JSON)).source, vv.dashboard?.source)
+        assertEquals("in the kept themes", liveThemes(), vv.themeCatalog)
+        assertTrue("with the kept resources: the build didn't wait for HA's", vv.resourcesKnown)
+        assertEquals("Living", builds.single().viewTitle)
+
+        server.release("frontend/get_themes")
+        server.release("lovelace/resources")
+        server.release("lovelace/config")
+        awaitMain("HA answered") { server.answered.count { it == "lovelace/config" } >= 2 }
+        settle()
+        assertEquals("HA's answer is the kept config: no view is built again", 1, builds.size)
+        assertEquals(liveThemes(), vv.themeCatalog)
+    }
+
+    @Test
+    fun aChangedDashboardBuildsOnceMoreWhenHomeAssistantAnswers() {
+        firstStart()
+        server.dashboardConfig = JSONObject(FakeHaServer.DASHBOARD_JSON.replace("\"Living\"", "\"Lounge\""))
+        server.holdTypes += "lovelace/config"
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val page = open(engine(), builds)
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("the kept dashboard built") { builds.isNotEmpty() }
+        assertEquals("Living", builds.single().viewTitle)
+
+        server.release("lovelace/config")
+        awaitMain("the changed dashboard built") { builds.size >= 2 }
+        settle()
+        assertEquals("one build for HA's changed config, as a dashboard edit builds", 2, builds.size)
+        assertEquals("Lounge", builds.last().viewTitle)
+        assertEquals(server.dashboardConfig.toString(), vv.dashboard?.sentText)
+
+        // Kept for the next start.
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertEquals("Lounge", kept!!.config!!.views.first().title)
+    }
+
+    @Test
+    fun theKeptLookIsPaintedBeforeAnyAnswer() {
+        firstStart()
+        // Nothing of what an early frame needs comes from HA this time, not even who the user is.
+        server.holdTypes += listOf("lovelace/config", "frontend/get_themes", "lovelace/resources", "auth/current_user", "get_panels")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("the kept themes applied") { vv.themeCatalog == liveThemes() }
+        val painted = (vv.background as? ColorDrawable)?.color
+        assertNotNull("the theme's backdrop is painted", painted)
+        assertNotEquals("not the page's neutral color", Color.BLACK, painted)
+        assertTrue(vv.resourcesKnown)
+        assertNull("no dashboard before HA says who the user is", vv.dashboard)
+    }
+
+    @Test
+    fun withoutAKeptStartThePageWaitsForHomeAssistantAsBefore() {
+        firstStart(warm = false)
+        assertFalse("nothing is kept with the warm start off", warmDir.exists() && warmDir.listFiles().orEmpty().isNotEmpty())
+        server.holdTypes += listOf("lovelace/config", "frontend/get_themes", "lovelace/resources")
+        val page = open(engine(warm = false))
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        settle()
+        assertEquals("the page's neutral color until HA answers", Color.BLACK, (vv.background as? ColorDrawable)?.color)
+        assertNull(vv.dashboard)
+    }
+
+    @Test
+    fun anAdminOnlyDashboardIsNeverDrawnFromDiskForANonAdmin() {
+        dashboardUrl = "$base/admin-only/living"
+        firstStart()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "admin-only") { kept = it }
+        assertNotNull("an administrator's start kept it", kept!!.config)
+
+        // The same sign-in is no longer an administrator. HA takes its time to say so, and longer to send the config:
+        // between the two, only the access check stands between the kept config and the screen.
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        server.holdTypes += listOf("auth/current_user", "lovelace/config")
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val engine = engine()
+        val page = open(engine, builds)
+        val vv = vitroView(page)
+        var painted = false
+        fun watch(ms: Long = 300) {
+            val until = System.nanoTime() + ms * 1_000_000
+            while (System.nanoTime() < until) {
+                idle()
+                if (vv.dashboard != null) painted = true
+                Thread.sleep(10)
+            }
+        }
+        val answeredBefore = server.answered.size
+        page.load(dashboardUrl)
+        awaitMain("the kept look applied") {
+            if (vv.dashboard != null) painted = true
+            vv.themeCatalog == liveThemes()
+        }
+        watch()
+        assertFalse("the kept dashboard waits for HA to say who the user is", painted)
+
+        server.release("auth/current_user")
+        awaitMain("HA said who the user is and which panels they have") {
+            if (vv.dashboard != null) painted = true
+            server.answered.drop(answeredBefore).let { "auth/current_user" in it && "get_panels" in it }
+        }
+        watch(500)
+        assertTrue("HA's config is still on its way", "lovelace/config" !in server.answered.drop(answeredBefore))
+        assertFalse("access is known and this user may not open it: the kept config stays off screen", painted)
+
+        server.release("lovelace/config")
+        val fallback = engine.fallback as RecordingEngine
+        awaitMain("HA's frontend takes the refused dashboard") {
+            if (vv.dashboard != null) painted = true
+            fallback.pages.any { p -> p.loads.isNotEmpty() }
+        }
+        watch()
+        assertFalse("never drawn, before or after the check", painted || vv.dashboard != null)
+        assertTrue(builds.isEmpty())
+
+        // Not this user's to see: no start draws it from disk again.
+        flushCache()
+        kept = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "admin-only") { kept = it }
+        assertNull(kept!!.config)
+    }
+
+    /** Watches [vv] for [ms]: true if a dashboard was on it at any point. */
+    private fun paintedWithin(vv: VitroView, ms: Long): Boolean {
+        var painted = false
+        val until = System.nanoTime() + ms * 1_000_000
+        while (System.nanoTime() < until) {
+            idle()
+            if (vv.dashboard != null) painted = true
+            Thread.sleep(10)
+        }
+        return painted
+    }
+
+    @Test
+    fun aDashboardDeletedSinceIsNotDrawnFromDiskEvenForAnAdmin() {
+        firstStart()
+        // An administrator deleted the dashboard since: HA lists it no more, and has no config for it.
+        server.dashboards = org.json.JSONArray("""[{"url_path": "admin-only", "require_admin": true}]""")
+        server.configError = "config_not_found"
+        server.holdTypes += "lovelace/config"
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val engine = engine()
+        val page = open(engine, builds)
+        val vv = vitroView(page)
+        var painted = false
+        val answeredBefore = server.answered.size
+        page.load(dashboardUrl)
+        awaitMain("HA said who the user is and which panels they have") {
+            if (vv.dashboard != null) painted = true
+            server.answered.drop(answeredBefore).let { "auth/current_user" in it && "get_panels" in it }
+        }
+        painted = painted || paintedWithin(vv, 500)
+        assertFalse("an administrator may open any path, but this one is no panel now: not drawn from disk", painted)
+
+        server.release("lovelace/config")
+        val fallback = engine.fallback as RecordingEngine
+        awaitMain("HA's frontend takes the dashboard with no config") {
+            if (vv.dashboard != null) painted = true
+            fallback.pages.any { p -> p.loads.isNotEmpty() }
+        }
+        assertFalse(painted || paintedWithin(vv, 200))
+        assertTrue(builds.isEmpty())
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertNull("HA has no config for it: it's gone from disk too", kept!!.config)
+    }
+
+    @Test
+    fun afterASignOutNoQueuedAnswerPutsTheFilesBack() {
+        var token: String? = TOKEN
+        val engine = engine(tokenNow = { token }).apply { keepAliveMs = 100 }
+        val page = open(engine)
+        page.load(dashboardUrl)
+        awaitMain("ready") { host.messages("ready").isNotEmpty() }
+        flushCache()
+        val server1 = warmDir.listFiles().orEmpty().single { it.name.startsWith("s-") }
+
+        fun themesChange(primary: String) {
+            server.themes = JSONObject(server.themes.toString()).apply {
+                getJSONObject("themes").getJSONObject("glass_night").put("primary-color", primary)
+            }
+            val asked = server.answered.count { it == "frontend/get_themes" }
+            server.pushEvent(server.eventSubscriptionId("themes_updated")!!, JSONObject().put("event_type", "themes_updated"))
+            awaitMain("the themes asked for again") { server.answered.count { it == "frontend/get_themes" } > asked }
+            settle(200)
+            flushCache()
+        }
+        // While signed in, a theme change is written through.
+        themesChange("#00ff00")
+        assertTrue("written through while signed in", server1.readText().contains("#00ff00"))
+
+        // Signed out: the token goes, the warm start goes, and the page is still connected with its old answers due.
+        token = null
+        assertTrue(HaPageData.forgetWarmStart(activity.applicationContext.cacheDir))
+        settle(300)
+        themesChange("#0000ff")
+        assertFalse("nothing of the old sign-in comes back", warmDir.exists() && warmDir.walkTopDown().any { it.isFile })
+    }
+
+    @Test
+    fun aKeptDashboardMadeAdminOnlyBeforeHomeAssistantsAnswerLeavesTheScreen() {
+        // A user who isn't an administrator keeps a dashboard they may open.
+        server.currentUser = JSONObject("""{"id": "wall-user", "name": "Wall Panel", "is_owner": false, "is_admin": false}""")
+        firstStart()
+        server.holdTypes += "lovelace/config"
+        val engine = engine()
+        val page = open(engine)
+        val vv = vitroView(page)
+        val configsBefore = server.answered.count { it == "lovelace/config" }
+        page.load(dashboardUrl)
+        awaitMain("the kept dashboard on screen, HA's own answer still on its way") { vv.dashboard != null }
+
+        // An administrator makes it admin only meanwhile: HA's panels change, and its config still hasn't come.
+        server.panelRequireAdmin["wall-test"] = true
+        server.pushPanelsUpdated()
+        val fallback = engine.fallback as RecordingEngine
+        awaitMain("HA's frontend takes the dashboard this user may no longer open", 5_000) {
+            fallback.pages.any { p -> p.loads.isNotEmpty() }
+        }
+        assertEquals("HA's config never came: the panels' change alone took it off", configsBefore, server.answered.count { it == "lovelace/config" })
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertNull("nor does a later start draw it from disk", kept!!.config)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theStockProfileThemeRemovesTheServerGradientOnASectionsView() {
+        server.themes = JSONObject("""{"default_theme":"Ocean","themes":{"Ocean":{
+            "lovelace-background":"linear-gradient(120deg, #037eb6, #073969)",
+            "primary-text-color":"#ffffff","secondary-text-color":"#ccedfa",
+            "card-background-color":"rgba(8, 46, 74, 0.42)","primary-color":"#efcf84"
+        }}}""")
+        server.dashboardConfig = JSONObject("""{"views":[{"title":"Living","path":"living","type":"sections","sections":[
+            {"type":"grid","cards":[{"type":"heading","heading":"Living room"},
+             {"type":"tile","entity":"light.lounge_lamp","grid_options":{"columns":12}},
+             {"type":"tile","entity":"sensor.kitchen_temp","grid_options":{"columns":12}}]}
+        ]}]}""")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("server theme before a selection") { vv.dashboard != null && vv.backdrop.visibility == View.VISIBLE &&
+            vv.headerTheme().name == "Ocean" }
+        fun capture(name: String) {
+            val dir = System.getProperty("vitro.mockupDir") ?: return
+            fun exact(n: Int) = View.MeasureSpec.makeMeasureSpec(n, View.MeasureSpec.EXACTLY)
+            vv.measure(exact(498), exact(244))
+            vv.layout(0, 0, 498, 244)
+            val image = Bitmap.createBitmap(498, 244, Bitmap.Config.ARGB_8888)
+            vv.draw(Canvas(image))
+            File(dir, "profile-$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        capture("before")
+        val sub = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }
+        server.pushEvent(sub.getInt("id"), JSONObject("""{"value":{"theme":"default","dark":false}}"""))
+        awaitMain("the stock profile theme replaces the server gradient") {
+            vv.headerTheme().name == "default" && vv.backdrop.visibility == View.GONE
+        }
+        capture("after")
+    }
+
+    @Test
+    fun profileColorsReachTheDashboardAndAColorOnlyChangeRepaintsIt() {
+        server.themes.put("default_theme", "glass_night")
+        server.themeUserData = JSONObject("""{"theme":"default","dark":true,"primaryColor":"#123456","accentColor":"#ffee55"}""")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("dashboard and themes") { vv.dashboard != null && vv.themeCatalog.defaultTheme == "glass_night" &&
+            server.answered.contains("frontend/get_user_data") }
+        awaitMain("profile beats both server defaults") { vv.headerTheme().name == "default" && vv.darkMode }
+        // Computed on HA 20261125.1 with this theme user-data payload (apply_themes_on_element.ts).
+        val theme = vv.headerTheme()
+        assertEquals(Color.parseColor("#123456"), theme.primaryColor)
+        assertEquals(Color.parseColor("#ffee55"), theme.accentColor)
+        val expected = mapOf(
+            "light-primary-color" to "#425d83", "dark-primary-color" to "#000d2d", "darker-primary-color" to "#000004",
+            "text-primary-color" to "#fff", "text-light-primary-color" to "#fff", "text-accent-color" to "#212121",
+            "state-icon-color" to "#000d2d", "app-header-background-color" to "#121417",
+            "ha-color-primary-50" to "#123456", "ha-color-text-link" to "#415d7c", "rgb-primary-color" to "18,52,86",
+        )
+        for ((key, value) in expected) assertEquals(key, value, theme.vars[key])
+        val id = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }.getInt("id")
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"default","dark":true,"primaryColor":"#ffaa00"}}"""))
+        awaitMain("host received the new colors") { host.messages("haTheme").any { it.optString("primary") == "#ffaa00" } }
+        assertNotEquals(theme.accentColor, vv.headerTheme().accentColor)
+        server.pushEvent(id, JSONObject("""{"value":{"theme":"glass_night","dark":false,"primaryColor":"#ff0000","accentColor":"#ffee55"}}"""))
+        awaitMain("later profile choice") { vv.headerTheme().name == "glass_night" && !vv.darkMode }
+        assertEquals(Color.parseColor("#ff5722"), vv.headerTheme().primaryColor)
+        assertEquals(theme.accentColor, vv.headerTheme().accentColor)
+        vv.resetForServer()
+        assertEquals("default", vv.headerTheme().name)
+        assertNotEquals(theme.accentColor, vv.headerTheme().accentColor)
+    }
+
+    @Test
+    fun aNullProfileOnRestartPreservesTheKeptThemeAndBothColors() {
+        server.themeUserData = JSONObject("""{"theme":"default","dark":true,"primaryColor":"#123456","accentColor":"#ffee55"}""")
+        firstStart()
+        server.themeUserData = null
+        val before = server.answered.count { it == "frontend/get_user_data" }
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("warm dashboard and live null preference") { vv.dashboard != null &&
+            server.answered.count { it == "frontend/get_user_data" } > before }
+        val theme = vv.headerTheme()
+        assertTrue(theme.dark)
+        assertEquals("default", theme.name)
+        assertEquals(Color.parseColor("#123456"), theme.primaryColor)
+        assertEquals(Color.parseColor("#ffee55"), theme.accentColor)
+    }
+
+    @Test
+    fun autoAfterAKeptDarkChoiceFollowsAndroid() {
+        server.themes.getJSONObject("themes").getJSONObject("night").getJSONObject("modes").put("light", JSONObject())
+        server.themeUserData = JSONObject("""{"theme": "night", "dark": true}""")
+        firstStart()
+        // Since then the user picked auto for the mode (no `dark`), and Android is light here.
+        server.themeUserData = JSONObject("""{"theme": "night"}""")
+        server.holdTypes += "frontend/get_user_data"
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("the kept choice applied: dark") { vv.darkMode && vv.userThemeName == "night" }
+
+        server.release("frontend/get_user_data")
+        awaitMain("auto follows Android's light mode, not the kept dark one", 5_000) { !vv.darkMode }
+        assertEquals("night", vv.userThemeName)
+    }
+
+    @Test
+    fun noProfilePicksTheServerDefaultBeforeRestrictingItsMode() {
+        val vv = VitroView(activity, EntityStore(), Color.BLACK)
+        vv.darkMode = true
+        vv.setThemes(liveThemes())
+        assertEquals("glass_night", vv.headerTheme().name)
+        assertFalse("a theme with no modes forces light", vv.darkMode)
+        vv.setThemes(liveThemes().copy(defaultDarkTheme = "night"))
+        assertEquals("the system still prefers dark", "night", vv.headerTheme().name)
+        assertTrue(vv.darkMode)
+        vv.darkMode = false
+        vv.setThemes(liveThemes().copy(defaultTheme = "night"))
+        assertEquals("night", vv.headerTheme().name)
+        assertTrue("a dark-only default forces dark", vv.darkMode)
+    }
+
+    @Test
+    fun warningModesTemporarilyOverrideTheThemeWithoutReplacingTheProfile() {
+        server.themeUserData = JSONObject("""{"theme":"night","dark":true,"accentColor":"#ffee55"}""")
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("profile selected") { vv.headerTheme().name == "night" && vv.darkMode && vv.dashboard != null }
+        fun mode(safe: Boolean, recovery: Boolean, name: String, primary: String, accent: String) {
+            server.haConfig.put("safe_mode", safe).put("recovery_mode", recovery)
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+            awaitMain("theme for safe=$safe recovery=$recovery") {
+                val style = vv.headerTheme()
+                style.name == name && style.primaryColor == Color.parseColor(primary) && style.accentColor == Color.parseColor(accent)
+            }
+            assertTrue("warning mode respects the dark setting", vv.darkMode)
+        }
+        mode(true, false, "default", "#e48629", "#db4437")
+        mode(true, true, "default", "#db4437", "#ffca28")
+        mode(false, false, "night", "#123456", "#ffee55")
+    }
+
+    @Test
+    fun aProfileThemeWithOnlyOneModeUsesItEvenWhenTheCatalogArrivesLast() {
+        val vv = VitroView(activity, EntityStore(), Color.BLACK)
+        vv.setUserTheme("night", false)
+        vv.setThemes(liveThemes())
+        assertTrue("night only offers dark", vv.darkMode)
+        vv.setUserTheme("glass_night", true)
+        assertFalse("no modes means light base variables", vv.darkMode)
+    }
+
+    @Test
+    fun aChoiceWithoutDarkFollowsAndroidsModeEvenAfterAForcedOne() {
+        // No cache involved: the user forces a mode in HA, then goes back to auto.
+        val light = VitroView(activity, EntityStore(), Color.BLACK)
+        light.setUserTheme("night", true)
+        assertTrue(light.darkMode)
+        light.setUserTheme("night", null)
+        assertFalse("auto on a light Android is light", light.darkMode)
+
+        RuntimeEnvironment.setQualifiers("+night")
+        val night = VitroView(Robolectric.buildActivity(Activity::class.java).setup().get(), EntityStore(), Color.BLACK)
+        night.setUserTheme("night", false)
+        assertFalse(night.darkMode)
+        night.setUserTheme("night", null)
+        assertTrue("auto on a dark Android is dark", night.darkMode)
+    }
+
+    @Test
+    fun anotherSignInDoesNotStartFromThisOnesDashboard() {
+        firstStart()
+        server.holdTypes += listOf("lovelace/config", "frontend/get_themes")
+        val page = open(engine(token = OTHER_TOKEN))
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        settle()
+        assertNull("another account's start has nothing kept", vv.dashboard)
+        assertEquals("nor its themes", ThemeCatalog(), vv.themeCatalog)
+    }
+
+    @Test
+    fun nothingOnDiskIsAStateATokenOrTheUser() {
+        // States, display registries and the user all came in on this start.
+        server.entityRegistryDisplay = JSONObject("""{"entities": [{"ei": "light.lounge_lamp", "en": "Registry Lamp Name"}]}""")
+        server.deviceRegistry = org.json.JSONArray("""[{"id": "dev-1", "name": "Device Name From Registry"}]""")
+        firstStart()
+        val text = warmDir.walkTopDown().filter { it.isFile }.joinToString("\n") { it.readText() }
+        assertTrue("something was kept", text.contains("Test Home"))
+        val never = listOf(
+            TOKEN, SIGN_IN, // the token and its sign-in
+            "Lounge Lamp", "Kitchen Temperature", "1700000000", "\"lc\"", "rgb_color", // entity states and attributes
+            "wall-user", "Wall Panel", "is_admin", "is_owner", // the user
+            "require_admin", "component_name", // the panels
+            "Registry Lamp Name", "Device Name From Registry", "area_id", // registries
+            "192.0.2.10", "time_zone", "unit_system", // the origin, HA's config
+        )
+        never.forEach { assertFalse("\"$it\" is on disk", text.contains(it)) }
+    }
+
+    companion object {
+        const val SIGN_IN = "warm-signin-1"
+
+        /** A token as Home Assistant issues them: a JWT whose issuer is the sign-in (its refresh token's id). */
+        fun jwt(iss: String): String {
+            val enc = java.util.Base64.getUrlEncoder().withoutPadding()
+            fun part(json: String) = enc.encodeToString(json.toByteArray(Charsets.UTF_8))
+            return part("""{"alg":"HS256","typ":"JWT"}""") + "." + part("""{"iss":"$iss","iat":1700000000,"exp":1700001800}""") + "." + part("signature")
+        }
+
+        val TOKEN = jwt(SIGN_IN)
+        val OTHER_TOKEN = jwt("warm-signin-2")
+    }
+}

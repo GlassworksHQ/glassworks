@@ -1,0 +1,22 @@
+{
+ "title": "Webpage with a blank URL shows the configuration error",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "iframe",
+    "url": null
+   },
+   {
+    "type": "heading",
+    "heading": "Webpages"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

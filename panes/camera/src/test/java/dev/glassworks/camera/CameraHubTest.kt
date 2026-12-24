@@ -10,9 +10,11 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.os.Handler
 import android.os.Looper
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,7 +54,16 @@ class CameraHubTest {
         )
     }
 
-    @After fun release() { hubs.forEach { it.release() }; ShadowMediaCodecList.reset() }
+    /** Each hub's thread ends with its test, so none touches Robolectric's camera (its callbacks are static) in the next. */
+    @After fun release() {
+        // Read before release(): a HandlerThread's looper is null once the thread has quit (a test may release its hub itself).
+        val threads = hubs.mapNotNull { it.looper?.thread }
+        hubs.forEach { it.release() }
+        // A hub thread still running here would keep its availability callback registered into the next test.
+        val stuck = threads.onEach { it.join(5_000) }.filter { it.isAlive }
+        ShadowMediaCodecList.reset()
+        check(stuck.isEmpty()) { "${stuck.size} hub thread(s) didn't end within 5 s of release()" }
+    }
 
     private val logs = java.util.Collections.synchronizedList(mutableListOf<String>())
 
@@ -64,6 +75,16 @@ class CameraHubTest {
         val c = ShadowCameraCharacteristics.newCameraCharacteristics()
         Shadow.extract<ShadowCameraCharacteristics>(c).set(CameraCharacteristics.LENS_FACING, facing)
         cameras.addCamera(id, c)
+    }
+
+    /**
+     * Adds or removes a camera the way Android tells the hub: on the hub's thread, the handler it registered its
+     * availability callback with. Robolectric calls that callback on whatever thread changes the camera list, so from
+     * the test's thread it would race the hub's own work (closeCamera logs "camera closed" before it forgets openId).
+     */
+    private fun onHubThread(hub: CameraHub, change: () -> Unit) {
+        Handler(hub.looper).post(change)
+        settled(hub)
     }
 
     private fun eventually(what: String, check: () -> Boolean) {
@@ -86,7 +107,7 @@ class CameraHubTest {
     @Test fun aCameraThatAppearsAfterTheRefusalIsRead() {
         val hub = hub()
         assertEquals(StreamFit.Refused(CameraHub.NO_CAMERA), hub.streamFit)
-        camera("0", CameraCharacteristics.LENS_FACING_EXTERNAL)
+        onHubThread(hub) { camera("0", CameraCharacteristics.LENS_FACING_EXTERNAL) }
         eventually("the new camera is read") { hub.streamFit == StreamFit.Size(1280, 720) }
     }
 
@@ -103,9 +124,8 @@ class CameraHubTest {
     @Test fun aCameraUnpluggedWhileNobodyHoldsItIsReadAgain() {
         camera("1", CameraCharacteristics.LENS_FACING_EXTERNAL)
         val hub = hub()
-        settled(hub) // the hub registers for availability on its thread: unplug only once it has
         assertEquals(StreamFit.Size(1280, 720), hub.streamFit)
-        cameras.removeCamera("1")
+        onHubThread(hub) { cameras.removeCamera("1") } // after the hub registered for availability, on its thread too
         eventually("unplugged: no stream") { hub.streamFit == StreamFit.Refused(CameraHub.NO_CAMERA) }
     }
 
@@ -133,7 +153,7 @@ class CameraHubTest {
         assertEquals(StreamFit.Size(1280, 720), hub.streamFit)
         held.close()
         eventually("the camera closes") { synchronized(logs) { "camera closed" in logs } }
-        cameras.removeCamera("0")
+        onHubThread(hub) { cameras.removeCamera("0") }
         eventually("unplugged: no stream") { hub.streamFit == StreamFit.Refused(CameraHub.NO_CAMERA) }
     }
 
@@ -304,5 +324,253 @@ class CameraHubTest {
         assertEquals(0, b.attempt)
         assertEquals(0L, b.silence())
         assertEquals(1, b.attempt)
+    }
+
+    // ------------------------------------------------------------ blank frames are no frames (the Mirror, 2026-11-25)
+
+    private fun onHub(hub: CameraHub, run: () -> Unit) { android.os.Handler(hub.looper).post(run); settled(hub) }
+
+    private val noStill: () -> ByteArray = { throw AssertionError("a blank frame was made into a still") }
+    private val noLuma: () -> LumaFrame = { throw AssertionError("a blank frame reached presence") }
+
+    private fun blank(hub: CameraHub) = onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), blank = true, luma = noLuma, jpeg = noStill) }
+
+    /** A session that sends only blank frames is reopened like one that sends nothing, and presence never sees them. */
+    @Test fun blankFramesCountAsNoFrames() {
+        val hub = silentCamera()
+        val events = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val sink = object : FrameSink {
+            override fun frame(frame: LumaFrame) { events += "frame" }
+            override fun lost(why: String) { events += "lost: $why" }
+        }
+        hub.open(5f, sink).use {
+            opened(); settled(hub)
+            blank(hub); blank(hub)
+            assertEquals("logged once a session", 1, lines("camera: blank frame"))
+            advance(hub, CameraHub.FIRST_FRAME_MS)
+            assertEquals(1, reopens())
+            assertEquals("camera: reopen 1 now (no first frame in 10 s, 2 blank)", synchronized(logs) { logs.first { it.startsWith("camera: reopen ") } })
+            assertEquals(listOf("lost: no first frame in 10 s, 2 blank"), events.toList())
+        }
+    }
+
+    /** Blank frames after good ones: the mid-run silence catches them, and the backoff isn't reset by them. */
+    @Test fun blankFramesAfterGoodOnesAreASilence() {
+        val hub = silentCamera()
+        hub.open(5f, presence()).use {
+            opened(); settled(hub)
+            onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), false, { LumaFrame(2, 2, 2, ByteArray(4)) }, noStill) }
+            advance(hub, 1_000)
+            blank(hub)
+            advance(hub, CameraHub.SILENT_MS - 1_000)
+            assertEquals("camera: reopen 1 now (no frames for 5 s, 1 blank)", synchronized(logs) { logs.first { it.startsWith("camera: reopen ") } })
+        }
+    }
+
+    /** A still waits past a blank frame for a good one: Home Assistant never gets the green picture. */
+    @Test fun aStillSkipsBlankFrames() {
+        val hub = silentCamera()
+        val got = java.util.concurrent.atomic.AtomicReference<ByteArray?>()
+        val still = Thread { got.set(hub.jpeg()) }.apply { start() }
+        // The still's request is on the hub's queue once its thread waits; frames posted after it come after it.
+        eventually("the still waits") { still.state == Thread.State.TIMED_WAITING }
+        opened(); settled(hub)
+        blank(hub)
+        assertTrue("a blank frame answers nothing", still.isAlive)
+        onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), false, { LumaFrame(2, 2, 2, ByteArray(4)) }, { byteArrayOf(1, 2, 3) }) }
+        still.join(5_000)
+        assertTrue(byteArrayOf(1, 2, 3).contentEquals(got.get()))
+    }
+
+    /** Only blank frames: the still fails as one with no frame does (null after [CameraHub.STILL_WAIT_MS]). */
+    @Test fun aStillWithOnlyBlankFramesFails() {
+        val hub = silentCamera()
+        var got: ByteArray? = byteArrayOf(9)
+        val still = Thread { got = hub.jpeg() }.apply { start() }
+        eventually("the still waits") { still.state == Thread.State.TIMED_WAITING }
+        opened(); settled(hub)
+        blank(hub); blank(hub)
+        still.join(CameraHub.STILL_WAIT_MS + 3_000)
+        assertEquals(null, got)
+    }
+
+    // ------------------------------------------------------------ the reader on a streaming camera
+
+    @Test fun theReaderIsInEveryRequestUnlessTheCameraStreams() {
+        assertEquals("presence alone", 1, readerEvery(streaming = false, minFps = 30))
+    }
+
+    /** The Mirror streams at a steady 30 fps: the reader gets 1 frame in 10 (3 fps), the encoder all 30. */
+    @Test fun aStreamingCameraGivesTheReaderAFewFrames() {
+        assertEquals(10, readerEvery(streaming = true, minFps = 30))
+        assertEquals(5, readerEvery(streaming = true, minFps = 15))
+        assertEquals("a camera that may drop to 7 fps: 1 in 2, still 3.5 fps at its slowest", 2, readerEvery(streaming = true, minFps = 7))
+        assertEquals("a fast one is capped at 1 in 30", 30, readerEvery(streaming = true, minFps = 120))
+    }
+
+    /**
+     * CodeRabbit on #924: with no rate asked, the camera picks its own and may slow down in the dark, so the interval
+     * comes from its slowest rate, never an assumed one. Too slow for the reader to keep 3 fps, or unknown: every request.
+     */
+    @Test fun aSlowOrUnknownFloorKeepsTheReaderInEveryRequest() {
+        assertEquals("floor 5: 1 in 2 would be 2.5 fps", 1, readerEvery(streaming = true, minFps = 5))
+        assertEquals("floor 1", 1, readerEvery(streaming = true, minFps = 1))
+        assertEquals("unknown", 1, readerEvery(streaming = true, minFps = 0))
+    }
+
+    // ------------------------------------------------------------ a camera that won't open is tried at a pace
+
+    @Test fun theConnectBackoffDoublesAndIsCapped() {
+        val b = ConnectBackoff(firstMs = 5_000, capMs = 60_000, minGapMs = 2_000)
+        assertEquals(listOf(5_000L, 10_000L, 20_000L, 40_000L, 60_000L, 60_000L), List(6) { b.failed(0) })
+        assertEquals(6, b.attempt)
+        repeat(100) { b.failed(0) }
+        assertEquals("no overflow", 60_000L, b.failed(0))
+        b.reset()
+        assertEquals(0, b.attempt)
+        assertEquals(5_000L, b.failed(0))
+    }
+
+    /** A freed camera is tried at once, but never sooner than the gap after the last failure. */
+    @Test fun aFreedCameraIsTriedAfterTheGap() {
+        val b = ConnectBackoff(firstMs = 5_000, capMs = 60_000, minGapMs = 2_000)
+        assertEquals("no failure yet: now", 100L, b.freed(100))
+        b.failed(1_000)
+        assertEquals(3_000L, b.freed(1_500))
+        assertEquals(4_000L, b.freed(4_000))
+    }
+
+    /**
+     * The Mirror, 2026-11-25: a camera another app held was tried every 5 s in bursts, and Android 6's media server
+     * crashed. Now each failure waits longer, and nothing else that asks for the camera meanwhile tries it.
+     */
+    @Test fun aCameraThatWontOpenIsTriedAtAPace() {
+        val hub = hub() // no camera: every open fails
+        val tries = { lines("camera: this device has no camera") }
+        hub.open(5f, presence()).use {
+            settled(hub)
+            assertEquals(1, tries())
+            assertTrue(synchronized(logs) { "camera: try 1 failed; next in 5 s or once the camera is free" in logs })
+            // More users while it waits (presence restarting, a still's linger): no extra tries.
+            repeat(5) { hub.open(5f, presence()) }
+            settled(hub)
+            advance(hub, 4_999)
+            assertEquals(1, tries())
+            advance(hub, 1)
+            assertEquals(2, tries())
+            advance(hub, 9_999)
+            assertEquals("the second wait doubles", 2, tries())
+            advance(hub, 1)
+            assertEquals(3, tries())
+            advance(hub, 20_000)
+            assertEquals("then 20 s", 4, tries())
+            advance(hub, 39_999)
+            assertEquals(4, tries())
+            advance(hub, 1)
+            assertEquals("then 40 s", 5, tries())
+            advance(hub, 60_000)
+            assertEquals("capped at 60 s", 6, tries())
+        }
+    }
+
+    /** A camera that comes while the hub waits is opened at once, without the rest of the wait. */
+    @Test fun aCameraThatComesDuringTheWaitOpensAtOnce() {
+        val hub = hub()
+        hub.open(5f, presence()).use {
+            settled(hub)
+            advance(hub, ConnectBackoff.FIRST_MS) // a second failure: the wait is now 10 s
+            assertEquals(0, opens())
+            advance(hub, ConnectBackoff.MIN_GAP_MS)
+            onHubThread(hub) { camera("0", CameraCharacteristics.LENS_FACING_FRONT) }
+            opened()
+            assertTrue(synchronized(logs) { "camera: 0 is free again; opening now" in logs })
+        }
+    }
+
+    // ---- a shard's frames (#2493)
+
+    private fun yuvFrame(width: Int) = object : dev.glassworks.pane.SharedCamera.Frame {
+        override val width = width
+        override val height = 2
+        override val rotationDegrees = 0
+        override val timestampNanos = 0L
+        override val y: java.nio.ByteBuffer = java.nio.ByteBuffer.allocate(width * 2)
+        override val yRowStride = width
+        override val u: java.nio.ByteBuffer = java.nio.ByteBuffer.allocate(width / 2)
+        override val v: java.nio.ByteBuffer = java.nio.ByteBuffer.allocate(width / 2)
+        override val uvRowStride = width / 2
+        override val uvPixelStride = 1
+    }
+
+    @Test fun aHubNothingUsesRunsNoThreadEvenWhenIdledOrReleased() {
+        // Made, as the wiring makes it on a frame with a camera, and never used: the pane off, no shard asking.
+        val unused = CameraHub(app, log = { logs += it })
+        unused.idle()
+        unused.release()
+        assertFalse(unused.started)
+        assertFalse(Thread.getAllStackTraces().keys.any { it.name == "glassworks-camera" && it.isAlive })
+    }
+
+    @Test fun aShardsSinkGetsWholeFramesAtItsOwnRateAndOneThatThrowsStopsNoOther() {
+        val hub = hub()
+        val widths = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        val slow = mutableListOf<Int>()
+        val fast = hub.openYuv(1000f, object : dev.glassworks.pane.SharedCamera.Sink {
+            override fun frame(frame: dev.glassworks.pane.SharedCamera.Frame) { widths += frame.width }
+        })
+        hub.openYuv(1000f, object : dev.glassworks.pane.SharedCamera.Sink {
+            override fun frame(frame: dev.glassworks.pane.SharedCamera.Frame) = throw IllegalStateException("a shard's bug")
+        })
+        hub.openYuv(0.5f, object : dev.glassworks.pane.SharedCamera.Sink {
+            override fun frame(frame: dev.glassworks.pane.SharedCamera.Frame) { slow += frame.width }
+        })
+        val luma = { LumaFrame(2, 2, 2, ByteArray(4)) }
+        val t = android.os.SystemClock.elapsedRealtime() + 10_000
+        onHub(hub) { hub.onFrame(t, false, luma, noStill) { yuvFrame(4) } }
+        onHub(hub) { hub.onFrame(t + 100, false, luma, noStill) { yuvFrame(6) } }
+        assertEquals("every frame, past the one that threw", listOf(4, 6), widths.toList())
+        assertEquals("half a frame a second: the second came too soon", listOf(4), slow)
+        fast.close()
+        onHub(hub) { hub.onFrame(t + 200, false, luma, noStill) { yuvFrame(8) } }
+        assertEquals(listOf(4, 6), widths.toList())
+    }
+
+    /** Privacy going on while a shard holds the camera: its frames stop, and the camera closes if nothing else wants it. */
+    @Test fun privacyStopsAShardsFramesAndClosesTheCameraUntilItGoesOff() {
+        val hub = silentCamera()
+        var allowed = true
+        val got = mutableListOf<Int>()
+        val heard = mutableListOf<String>()
+        hub.openYuv(1000f, object : dev.glassworks.pane.SharedCamera.Sink {
+            override fun frame(frame: dev.glassworks.pane.SharedCamera.Frame) { got += frame.width }
+            override fun lost() { heard += "lost" }
+            override fun started() { heard += "started" }
+        }) { allowed }
+        opened(); settled(hub)
+        val luma = { LumaFrame(2, 2, 2, ByteArray(4)) }
+        val t = android.os.SystemClock.elapsedRealtime() + 10_000
+        onHub(hub) { hub.onFrame(t, false, luma, noStill) { yuvFrame(4) } }
+        assertEquals(listOf(4), got)
+        heard.clear()
+        allowed = false
+        onHub(hub) { hub.onFrame(t + 100, false, luma, noStill) { yuvFrame(6) } }
+        assertEquals("no frame once privacy is on", listOf(4), got)
+        assertEquals(listOf("lost"), heard)
+        assertTrue("nothing else wants it: closed", synchronized(logs) { "camera closed" in logs })
+        hub.idle(); settled(hub) // what the wiring does when privacy goes off again
+        assertEquals("still closed", 1, opens())
+        allowed = true
+        hub.idle(); settled(hub)
+        assertEquals("open again for the shard", 2, opens())
+    }
+
+    @Test fun aBlankFrameReachesNoShard() {
+        val hub = hub()
+        val got = mutableListOf<Int>()
+        hub.openYuv(1000f, object : dev.glassworks.pane.SharedCamera.Sink {
+            override fun frame(frame: dev.glassworks.pane.SharedCamera.Frame) { got += frame.width }
+        })
+        onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), blank = true, luma = noLuma, jpeg = noStill) { yuvFrame(4) } }
+        assertTrue(got.isEmpty())
     }
 }

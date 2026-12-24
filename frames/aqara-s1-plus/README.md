@@ -10,8 +10,8 @@
 <h1 align="center">Aqara S1 Plus</h1>
 
 <p align="center">
-  <b>Rooted Allwinner A133 wall panel and Glassworks' reference frame</b><br>
-  Supports every pane matched to its hardware—including the built-in Zigbee/Thread radio and wall base relays (no camera hardware).
+  <b>A 6.9-inch in-wall smart panel with mains relays and a Zigbee/Thread radio</b><br>
+  Installs from your browser with Kiln over USB and supports every pane matched to its hardware, including the built-in radio and wall base relays.
 </p>
 
 <p align="center">
@@ -43,6 +43,12 @@
       <img alt="Clarity" src="https://www.glassworks.dev/frames/aqara-s1-plus/clarity-on-light.svg" height="30">
     </picture>
   </a>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/aqara-s1-plus">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/aqara-s1-plus">Install with Kiln</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
 This folder defines the Glassworks **frame** for the Aqara Panel Hub S1 Plus. Its hardware metadata lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/aqara-s1-plus](https://www.glassworks.dev/frames/aqara-s1-plus).
@@ -81,7 +87,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 ## What you get
 
-**Your dashboard, full screen:** A modern Home Assistant frontend running as the panel's home screen with the header and sidebar hidden. Sign in by scanning a QR code with your phone so you never type passwords on the wall, and choose which dashboard to show from Home Assistant or the Manage page.
+**Your dashboard, full screen:** A modern Home Assistant frontend running as the panel's home screen with the header and sidebar hidden (a subview keeps its back arrow, so you can always leave it). Sign in by scanning a QR code with your phone so you never type passwords on the wall, and choose which dashboard to show from Home Assistant or the Manage page.
 
 **Built-in Assist voice assistant:** On-device wake word detection (microWakeWord), Assist pipelines, on-screen voice timers, and spoken announcements with a calm full-screen overlay ([Voice and timers guide](../../docs/voice-and-timers.md)).
 
@@ -91,9 +97,9 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 🎵 **Music Assistant player** | Native Sendspin player that streams synchronized multi-room audio alongside your other Sendspin speakers ([Sendspin guide](../../docs/sendspin.md)). |
 | 🔔 **Rich notifications** | Show alerts from Home Assistant right over your dashboard with camera snapshots, action buttons, and chimes, or open a full-screen or half-screen doorbell view ([Notifications guide](../../docs/notifications.md)). |
 | 👋 **Smart wake and dimming** | Wakes smoothly as you approach, sleeps when the room is empty, and adapts brightness to ambient light using the built-in sensors. Pair it with [Panel night mode](../../docs/blueprints.md) to dim at night ([Sensors guide](docs/sensors.md)). |
-| 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or experimental Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
+| 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
-| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon—tested against an emulator, awaiting first run on a physical wall base ([Wall bases](research/bases.md)). |
+| 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). If Home Assistant stops answering, the relays fill the screen by themselves, one large card each: tap a card to switch it. Name them under Settings → Wall base, or from Home Assistant with the *Base relay N name* entities (off until you enable them); the names stay on the panel, so they're there during an outage too. |
 | 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
 | ✨ **Custom boot branding** | Displays the Glassworks splash and animated glass-tile boot sequence ([Boot branding](../../branding/glass-tile/README.md)). |
 
@@ -103,11 +109,11 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 ## Status
 
-**Status: stable.** It passes every case of Kiln's install contract, with none marked as failing (2026-11-20).
+**Status: stable.** It passes every case of Kiln's install contract, with none marked as failing, and installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels.
 
-**Clarity v1: D** — performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C grade: without a live camera, the view draws in 0.9 seconds, but the main thread remains blocked for 2.7 seconds afterward. Home Assistant more-info dialogs settle in about 1 second on light dashboards and 1.2 to 1.4 seconds on typical dashboards, while heavy dashboards struggle with thermostat dialogs and sensor history graphs. See the full benchmark report in [clarity/report.md](clarity/report.md) and summary in [clarity/clarity.json](clarity/clarity.json) ([how Clarity grades](../../docs/perf.md)).
+**Clarity v1: web D, Vitro A+** (measured 2026-12-07, app build 33a683af8). On the web engine it performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C: without a live camera, the main thread stays blocked for 2.8 seconds after the view draws, and heavy dashboards are slow to scroll and to show changes. With [Vitro](../../docs/vitro.md) on, every task holds 60 fps on the heavy reference dashboard. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/perf.md)).
 
-Here is the current feature maturity on `main` (rows marked **New** ship in the upcoming release following v0.4.3):
+Here is where each feature stands today. ✅ means it works: anything that depends on the hardware has been checked on real panels, and features that are the same on every device are covered by the app's tests or checked in Home Assistant. 🧪 means it works but is still being tested or tuned.
 
 | Feature | Status |
 |---|---|
@@ -115,30 +121,32 @@ Here is the current feature maturity on `main` (rows marked **New** ship in the 
 | ESPHome device with automatic encryption | ✅ Works |
 | Voice assistant (on-device wake word, timers, announcements) | ✅ Works · far-field tuning ongoing |
 | Music Assistant synchronized player (Sendspin) | ✅ Works |
-| Notifications (cards, snapshots, buttons, sounds, full/half views) | 🧪 New · core cards, buttons, Do not disturb, and full/half views tested on hardware; final edge-case runs ongoing |
+| Notifications (cards, snapshots, buttons, sounds, full/half views) | ✅ Works · cards, buttons, Do not disturb, and full/half views checked on hardware; edge-case testing continues |
+| Live activities (badges over the dashboard and screensaver) | ✅ Works ([how to send one](../../docs/notifications.md#live-activities)) |
 | Presence wake, idle screen-off, auto-brightness | ✅ Works |
-| Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | 🧪 New · validated in Home Assistant, awaiting panel run |
+| Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | ✅ Works |
 | Reversible Aqara cloud and bloat disabling | ✅ Works |
-| Boot splash and animation | 🧪 Previous Glass Tile animation verified; updated Glassworks redraw awaiting hardware run |
-| Web installer, CLI installer, and undo | ✅ End-to-end install verified with the original S1 installer (firmware 4.5.80) and boot patch tested on two firmware versions; full Kiln UI run on hardware pending |
-| Browser Manage page (`:8099`, HA sign-in, logs, diagnostics, multi-panel) | 🧪 New · HA sign-in and core pages checked on hardware; ongoing polish |
-| Network setup page (`:8099/setup`, 6-digit pairing code) | 🧪 New · core setup flow verified on hardware |
-| Phone setup via temporary setup Wi-Fi | 🧪 New · unit-tested, awaiting hardware run |
+| Boot splash and animation | ✅ Works |
+| Web installer (Kiln), CLI installer, and undo | ✅ Works · installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels; boot patch tested on two stock firmware versions |
+| Browser Manage page (`:8099`, HA sign-in, logs, diagnostics, multi-panel) | ✅ Works · ongoing polish |
+| Vitro, the native dashboard renderer (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)) | Beta · off by default; turns itself off if the app keeps crashing right after it starts |
+| Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
+| Phone setup via temporary setup Wi-Fi | ✅ Works |
 | Change Wi-Fi after setup (Network page, goes back on its own if the new network fails) | 🧪 New · unit-tested, awaiting hardware run |
-| Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | 🧪 New · awaiting hardware check |
-| Bluetooth proxy (listen and active GATT connections) | 🧪 New · scanning and single-device GATT verified on hardware; concurrent multi-device links untested |
+| Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |
+| Bluetooth proxy (listen and active GATT connections) | ✅ Works |
 | Hands-free app updates from Home Assistant | ✅ Works from v0.4.1 onward ([one manual update](#updates) needed on older versions) |
-| Frame version display and *Frame update* entity | 🧪 New · unit-tested; with the frame loader, Install downloads the signed frame bundle and restarts the panel (awaiting hardware run) |
+| Frame version display and *Frame update* entity | ✅ Works · Install downloads the signed frame bundle, checks it, and restarts the panel once |
 | Persistent time zone across reboots | ✅ Works (requires boot software from v0.4.0+) |
 | Radio: Zigbee coordinator for **ZHA** | ✅ Verified (choose *keep the radio's network settings*; see [Known issues](#known-issues)) |
-| Radio: Zigbee coordinator for **Zigbee2MQTT** | 🧪 Experimental · `ember` adapter forms networks and pairs devices; long-term soak testing ongoing |
+| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining |
 | Radio: **Thread border router** | ✅ Works · verified standalone with Matter devices and alongside existing border routers (must share Home Assistant's network) |
-| Radio: **Zigbee router** and **Thread router** repeaters | 🧪 Experimental · verified joining existing home networks |
+| Radio: **Zigbee router** and **Thread router** repeaters | ✅ Works · verified joining existing home networks |
 | Radio firewall (Home Assistant only by default) | ✅ Verified |
-| Radio firmware flashing | 🧪 Experimental · verified re-flashing Aqara's stock image; no third-party firmware offered yet |
-| Wall base relays | 🧪 Driver verified against emulator matching Aqara's `bracket_cli`; not yet tested on a physical wall base |
+| Radio firmware flashing | ✅ Works · verified re-flashing Aqara's stock image; no third-party firmware offered yet |
+| Wall base relays | ✅ Verified · driver checked against an emulator matching Aqara's `bracket_cli` and now on a physical wall base: relays, buttons, and live power and energy readings (protection states so far only on the emulator) |
 | Wi-Fi setup over Bluetooth (Improv) | 🧪 Implemented; lightly tested |
-| Streamlined default HA entity list | 🧪 New · upgrade verification on existing HA installs ongoing |
+| Streamlined default HA entity list | 🧪 Checking upgrades on existing Home Assistant installs |
 
 ## Hardware
 
@@ -203,7 +211,7 @@ Kiln runs entirely inside your browser and uploads nothing to any server. It gui
 See **[docs/install.md](docs/install.md)** for per-OS driver setup, every screen walkthrough, undo instructions, and troubleshooting.
 
 > [!NOTE]
-> The installation recipe has been verified end to end on real S1 Plus hardware (firmware 4.5.80) using the original S1 installer, and the boot patch has been verified across two stock firmware versions. Because this is still a beta tested on a relatively small number of panels, stop and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) if anything looks unexpected—your backup remains safe.
+> The installation has been verified end to end on real S1 Plus hardware (firmware 4.5.80) through Kiln, and the boot patch has been verified across two stock firmware versions. Glassworks has still run on a relatively small number of panels, so stop and [open an issue](https://github.com/GlassworksHQ/glassworks/issues) if anything looks unexpected—your backup remains safe.
 
 ### The command line
 
@@ -222,9 +230,9 @@ See [Command line in docs/install.md](docs/install.md#command-line) for all opti
 Glassworks lets you assign the S1 Plus's built-in Silicon Labs EFR32 radio to one role at a time—either from **Settings → Radio** on the panel (with helpful phone QR codes for Home Assistant setup) or via **Radio mode** on the panel's Home Assistant device page:
 
 - **Zigbee coordinator (ZHA):** Radio type `EZSP`, serial path `socket://<panel IP>:6638`.
-- **Zigbee coordinator (Zigbee2MQTT, experimental):** Switch **Zigbee stack** to *Silicon Labs 8.2.2* first (downloaded automatically from Silicon Labs), then configure `adapter: ember` and `port: tcp://<panel IP>:6638`.
+- **Zigbee coordinator (Zigbee2MQTT):** Switch **Zigbee stack** to *Silicon Labs 8.2.2* first (downloaded automatically from Silicon Labs), then configure `adapter: ember` and `port: tcp://<panel IP>:6638`.
 - **Thread border router:** Hosts a Thread network for Home Assistant's OpenThread Border Router integration.
-- **Zigbee or Thread router (repeater, experimental):** Joins and extends your existing Zigbee or Thread mesh.
+- **Zigbee or Thread router (repeater):** Joins and extends your existing Zigbee or Thread mesh.
 
 By default, only Home Assistant is allowed to connect to the radio ports. Read the [step-by-step radio guide](docs/radio-guide.md) or dive into the [technical radio reference](docs/radio.md).
 
@@ -238,7 +246,7 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 
 ## Known issues
 
-- **ZHA network creation and restore:** Creating a new Zigbee network or restoring a backup onto the panel hangs on older ZHA builds until upstream fix [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774) reaches Home Assistant. Choose **Keep the radio's network settings** during ZHA setup until then.
+- **ZHA network creation and restore:** Creating a new Zigbee network or restoring a backup onto the panel hangs on Home Assistant 2026.11 and older. Home Assistant 2026.12 includes the fix, so update first, or choose **Keep the radio's network settings** during ZHA setup.
 - **Zigbee2MQTT startup timing:** The Silicon Labs stack answers reset commands in ~4.3 seconds while Zigbee2MQTT waits 5 seconds. If a startup occasionally times out, restarting Zigbee2MQTT usually succeeds.
 - **Zigbee2MQTT soak testing:** The Silicon Labs 8.2.2 stack has not yet had extended multi-device field testing.
 - **Thread border router subnet:** The panel must sit on the same LAN/VLAN as Home Assistant (not an isolated IoT VLAN) so Home Assistant can route to Thread devices.
@@ -249,7 +257,7 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 - **Backups always come first:** Nothing is written until Kiln or the CLI saves a verified backup of your panel's partitions (as a `.zip` with `SHA256SUMS`). Keep the backup from your **first** install—it is the only copy of your original Aqara software.
 - **Verified writes and hardware checks:** Every flashed partition is read back and compared byte for byte. Kiln also checks the SoC ID and partition layout before writing anything and stops if it sees unfamiliar hardware.
 - **Minimal footprint:** Only `boot`, `vbmeta` flags, and the boot splash are modified. Android's `system` and `vendor` partitions are untouched, and Aqara's stock apps are disabled reversibly rather than deleted.
-- **Built-in undo:** Open **Undo an install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **As it came from Aqara** to restore the original partitions and factory reset, or **Keep its settings** to bring back Aqara's apps while preserving Wi-Fi.
+- **Built-in undo:** Open **Undo an install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
 - **Hard to brick:** FEL recovery mode lives in the A133 chip's read-only mask ROM and cannot be erased. As long as you have your original backup, you can always recover the panel.
 
 > [!WARNING]
@@ -280,7 +288,7 @@ No. A brand-new panel that has never been paired with Aqara works right away. If
 <details>
 <summary><b>Will my existing Aqara Zigbee devices stay paired?</b></summary>
 
-Not through Aqara's hub software, which Glassworks disables. Instead, you can run the panel's radio as a Zigbee coordinator for Home Assistant (ZHA or experimental Zigbee2MQTT) and pair your Zigbee devices directly to Home Assistant.
+Not through Aqara's hub software, which Glassworks disables. Instead, you can run the panel's radio as a Zigbee coordinator for Home Assistant (ZHA or Zigbee2MQTT) and pair your Zigbee devices directly to Home Assistant.
 </details>
 
 <details>
@@ -317,16 +325,18 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 
 | Pane | Support | Notes |
 |---|---|---|
-| Assist | Beta | On-device wake word and Home Assistant Assist satellite |
-| Timers | Beta | On-screen voice timers and chimes |
-| Sendspin | Beta | Synchronized Music Assistant player |
-| Zigbee and Thread radio | Beta | Zigbee coordinator/repeater and Thread border router/repeater |
-| Time zone | Beta | Automatically supported; persists time zone across reboots |
-| Diagnostics | Alpha | System and app health sensors; awaiting final panel check |
-| Bluetooth proxy | Alpha | Passive BLE scanning and active GATT connections (single-device GATT verified; concurrent links untested) |
-| Notifications | Alpha | Rich alerts, snapshots, buttons, and dashboard views |
+| Assist | Stable | On-device wake word and Home Assistant Assist satellite |
+| Timers | Stable | On-screen voice timers and chimes |
+| Sendspin | Stable | Synchronized Music Assistant player |
+| Zigbee / Thread radio | Stable | Zigbee coordinator/repeater and Thread border router/repeater |
+| Time zone | Stable | Automatically supported; persists time zone across reboots |
+| Diagnostics | Stable | System and app health sensors |
+| Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections |
+| Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
+| Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |
-| Wall base | Alpha | Verified against emulator matching Aqara's `bracket_cli`; awaiting physical base test ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
+| Wall base | Stable | Verified on a physical wall base over the direct UART driver: relays, buttons, live power and energy readings ([base-protocol.md](research/base-protocol.md), [bases.md](research/bases.md)) |
+| Relay | Not supported | The Shelly Wall Display XL's built-in relay; the S1's relays are on its wall base |
 
 Panes without an explicit override in `frame.json` derive their compatibility automatically from the frame's declared hardware capabilities ([how it works](../README.md#the-panes-a-frame-runs)).
 
@@ -337,11 +347,14 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [hardware.md](research/hardware.md): Board teardown, SoC, FEL button, and 3-pin UART console setup
 - [boot-log.md](research/boot-log.md): Annotated stock boot log, BOOT0 DRAM bring-up, secure boot, and partitions
 - [findings.md](research/findings.md): Root, SELinux, AVB, partitions, USB/adb defaults, and why buttonless USB entry is unavailable
+- [adb-keys.md](research/adb-keys.md): Why the panel never asks for an adb key, letting a new computer in from Manage, and Android 10's key timeout
 - [fel.md](research/fel.md): Mainline U-Boot over FEL, A133 DDR4 fix, CPU clocking, chunked uploads, and fastboot
 - [root.md](research/root.md): Persistent Magisk root, root helper threat model, first-boot adb provisioning, and `fel-install.sh`
 - [web-installer.md](research/web-installer.md): WebUSB installer design spec (FEL, fastboot, byte-exact boot patching, per-OS setup)
 - [screen-policy.md](research/screen-policy.md): Investigating Aqara's stock night Do Not Disturb rule and replacing it
+- [system-dialogs.md](research/system-dialogs.md): Aqara's white accent color hides the buttons of Android's dialogs, and the setting that makes them readable
 - [debloat.md](research/debloat.md): Aqara package inventory, reversible de-bloating, and cloud daemon Wi-Fi watchdog
+- [aqara-egress.md](research/aqara-egress.md): Everything that sends data to Aqara, and how the frame agent blocks it
 - [bases.md](research/bases.md): Wall base variants, communication path, and kiosk driver architecture
 - [base-protocol.md](research/base-protocol.md): Wall base UART protocol specification and emulator proof against `bracket_cli`
 - [zigbee2mqtt.md](research/zigbee2mqtt.md): Running Silicon Labs `zigbeed` 8.2.2 on Aqara's RCP firmware
@@ -353,6 +366,8 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [view-open.md](research/view-open.md): Profiling Home Assistant dashboard view-open latency on GeckoView at 1.5 GHz
 - [install-crash-loop.md](research/install-crash-loop.md): Android 10 ActivityManager LRU bug after force-stops and framework watchdog recovery
 - [frame-loader.md](research/frame-loader.md): Frame loader architecture, fixed service slots, frame bundles, and over-the-air frame updates
+- [loader-keys-upgrade.md](research/loader-keys-upgrade.md): Moving a loader panel's boot image to hybrid Ed25519 + SLH-DSA signatures over the air
+- [webrtc-camera.md](research/webrtc-camera.md): Real camera playback over WebRTC in GeckoView on the S1 Plus and software vs hardware decoding
 
 ## Files
 

@@ -1,0 +1,30 @@
+{
+  "name": "@glassworks/rockusb",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Rockchip RockUSB Loader protocol over WebUSB: read and write eMMC by LBA, read the flash and chip info, parse a GPT, and patch a U-Boot FIT image, all from the browser. Written clean-room.",
+  "keywords": [
+    "rockchip",
+    "rockusb",
+    "webusb",
+    "u-boot",
+    "emmc",
+    "gpt",
+    "fit"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./transport": "./src/transport.ts",
+    "./fakes": "./test/fakes.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@types/w3c-web-usb": "^1.0.14"
+  }
+}

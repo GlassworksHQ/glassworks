@@ -47,13 +47,18 @@ const schema: SanitizeSchema = {
   // keep GitHub's anchors as written, so #links into the page work
   clobberPrefix: "",
   clobber: [],
-  tagNames: [...(defaultSchema.tagNames ?? []), "picture", "source"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "picture", "source", "video"],
   attributes: {
     ...defaultSchema.attributes,
     "*": [...(defaultSchema.attributes?.["*"] ?? []), "align", "id", "name"],
     img: [...(defaultSchema.attributes?.img ?? []), "width", "height", "align"],
-    source: ["srcSet", "media"],
+    source: ["srcSet", "media", "src", "type"],
+    video: ["controls", "playsInline", "muted", "loop", "preload", "poster", "src", "width", "height", "ariaLabel"],
     code: [["className", /^language-/]],
+  },
+  protocols: {
+    ...defaultSchema.protocols,
+    poster: ["http", "https"],
   },
 };
 
@@ -100,7 +105,7 @@ function takeHeader(tree: Root) {
       }
       else if (isBanner(n)) continue;
       else if (hasImg(n)) head.badges.push(...n.children);
-      else if (n.properties.align === "center") head.tagline.push(...n.children.map((c) => (isEl(c, "br") ? { type: "text" as const, value: " " } : c)));
+      else if (n.properties.align === "center" && head.badges.length === 0) head.tagline.push(...n.children.map((c) => (isEl(c, "br") ? { type: "text" as const, value: " " } : c)));
       else break;
     }
     tree.children = kids.slice(i);
@@ -248,6 +253,8 @@ export async function render(src: string, r: Resolver): Promise<Rendered> {
       themes: { light: "github-light", dark: "github-dark" },
       defaultColor: false,
       fallbackLanguage: "text",
+      // Without an explicit list Shiki preloads every bundled grammar, even for prose-only pages.
+      langs: [],
       lazy: true,
       transformers: [
         {

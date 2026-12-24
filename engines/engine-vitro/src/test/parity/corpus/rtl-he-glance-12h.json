@@ -1,0 +1,45 @@
+{
+ "title": "A glance at a time in Hebrew on a 12-hour clock",
+ "frames": [
+  "s1"
+ ],
+ "panel_words": {
+  "issue": 3974,
+  "why": "Chromium 141 writes \"לפנה״צ\" and \"אחה״צ\" where GeckoView writes \"AM\" and \"PM\"",
+  "differs": [
+   "date:time.h12"
+  ],
+  "texts": [
+   "1:05 AM"
+  ]
+ },
+ "card": {
+  "type": "glance",
+  "entities": [
+   {
+    "entity": "sensor.c",
+    "format": "time"
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "12"
+   }
+  },
+  "states": {
+   "sensor.c": {
+    "state": "2026-11-09T07:05:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "timestamp",
+     "friendly_name": "Stamp"
+    }
+   }
+  }
+ }
+}

@@ -18,30 +18,26 @@ import dev.glassworks.pane.SettingsItem
  * the app ([WifiChange.Block]), a line says so and why, and nothing is offered. The words live here once.
  */
 object WifiSettings {
-    const val TITLE = "Wi-Fi"
-    const val LABEL = "Change"
+    val TITLE: String get() = settingsText("settings.wifi.title")
 
-    /** The sheet's line, on both surfaces. */
-    val HINT = "The panel keeps its current network saved. If it can't join this one or reach Home Assistant there, " +
-        "it goes back within ${minutes(WifiChange.BUDGET_MS)}."
+    /** The sheet's line, on both surfaces. It promises 2 minutes: [WifiChange.BUDGET_MS]. */
+    val HINT: String get() = settingsText("settings.wifi.hint")
 
-    /** On the Manage page after a change is accepted: the page loses the panel while it switches. */
-    val SWITCHING = "The panel is switching Wi-Fi networks, so this page may stop responding. Once it's on the new " +
-        "network, open it again with Visit on its device page in Home Assistant. If that network doesn't work, the panel " +
-        "comes back here within ${minutes(WifiChange.BUDGET_MS)}."
+    /** On the Manage page after a change is accepted: the page loses the panel while it switches, and how to find it again. */
+    val SWITCHING: String get() = settingsText("settings.wifi.switching")
 
     /** The row for [change], or the line that says why the device can't change Wi-Fi here. Null without one at all. */
     fun item(change: WifiChange?, connected: () -> Boolean): SettingsItem? {
         change ?: return null
         val block = runCatching { change.block() }.getOrNull()
         if (block == Block.SUGGESTIONS_ONLY || block == Block.NO_LOCATION) {
-            return SettingsItem.Info(title = { TITLE }, detail = { blocked(block, if (connected()) "Connected" else "Not connected") })
+            return SettingsItem.Info(title = { TITLE }, detail = { settingsText("settings.wifi.blocked", "now" to link(connected()), "how" to blocked(block)) })
         }
         return SettingsItem.Wifi(
             title = TITLE,
             detail = { detail(change.state, change.current()?.name, connected()) },
             hint = HINT,
-            label = LABEL,
+            label = settingsText("settings.wifi.change"),
             problem = { val s = change.state; s is State.Idle && (s.last is Last.Back || s.last is Last.Stuck) },
             nearby = { change.nearby() },
             open = { change.state is State.Idle },
@@ -52,49 +48,40 @@ object WifiSettings {
 
     /** The row's line for [s]: [current] is the network the panel is on now, when it can tell. */
     fun detail(s: State, current: String?, connected: Boolean): String = when (s) {
-        is State.Joining -> joining(s.target, s.previous.name)
-        is State.GoingBack -> "${s.target} didn't work: ${why(s.why)}. Going back to ${s.previous.name}"
+        is State.Joining -> settingsText("settings.wifi.joining", "target" to s.target, "previous" to s.previous.name)
+        is State.Waiting -> settingsText("settings.wifi.waiting", "target" to s.target)
+        is State.GoingBack -> settingsText("settings.wifi.goingBack", "target" to s.target, "why" to why(s.why), "previous" to s.previous.name)
         is State.Idle -> when (val l = s.last) {
-            is Last.Back -> "Back on ${l.previous}. ${l.target} didn't work: ${why(l.why)}"
-            is Last.Stuck -> "${l.target} didn't work, and ${l.previous} didn't come back. If the panel stays offline, it opens its setup hotspot"
-            is Last.Joined, null -> current ?: if (connected) "Connected" else "Not connected"
+            is Last.Back -> settingsText("settings.wifi.back", "previous" to l.previous, "target" to l.target, "why" to why(l.why))
+            is Last.Stuck -> settingsText("settings.wifi.stuck", "target" to l.target, "previous" to l.previous)
+            is Last.Joined, null -> current ?: link(connected)
         }
     }
 
-    /** While a change is under way: where it goes, and the way back. */
-    fun joining(target: String, previous: String) =
-        "Joining $target. If it doesn't work, the panel goes back to $previous within ${minutes(WifiChange.BUDGET_MS)}"
+    private fun link(connected: Boolean) = if (connected) settingsText("settings.wifi.connected") else settingsText("settings.wifi.notConnected")
 
     fun why(w: Why): String = when (w) {
-        Why.PASSWORD -> "the password was wrong"
-        Why.NO_CONNECTION -> "the panel couldn't connect"
-        Why.NO_HOME_ASSISTANT -> "Home Assistant didn't answer there"
-        Why.TIMED_OUT -> "it took too long"
-        Why.INTERRUPTED -> "the app restarted during the change"
+        Why.PASSWORD -> settingsText("settings.wifi.whyPassword")
+        Why.NO_CONNECTION -> settingsText("settings.wifi.whyConnection")
+        Why.NO_HOME_ASSISTANT -> settingsText("settings.wifi.whyHomeAssistant")
+        Why.TIMED_OUT -> settingsText("settings.wifi.whyTime")
+        Why.INTERRUPTED -> settingsText("settings.wifi.whyRestart")
+        Why.REPLACED -> settingsText("settings.wifi.whyReplaced")
     }
 
     fun refusal(r: Refusal): String = when (r) {
-        is Refusal.Blocked -> when (r.block) {
-            Block.NOT_READY -> "The panel's Wi-Fi isn't ready yet. Try again in a moment."
-            else -> blocked(r.block, null) + "."
-        }
+        is Refusal.Blocked -> blocked(r.block)
         Refusal.Busy -> dev.glassworks.pane.SettingsChange.WIFI_BUSY
-        Refusal.NotOnWifi -> "The panel isn't on Wi-Fi now, so it would have no network to go back to. Set up Wi-Fi from the panel's setup instead."
-        Refusal.Same -> "The panel is already on that network."
-        Refusal.NotSaved -> "The panel couldn't save the change, so it didn't start. Try again."
-        Refusal.SavedUnknown -> "The panel couldn't read its saved networks, so it didn't start. Try again."
+        Refusal.NotOnWifi -> settingsText("settings.wifi.offline")
+        Refusal.Same -> settingsText("settings.wifi.same")
+        Refusal.NotSaved -> settingsText("settings.wifi.notSaved")
+        Refusal.SavedUnknown -> settingsText("settings.wifi.savedUnknown")
     }
 
-    /** Why this device can't change Wi-Fi from the app, after what it is on ([now]), if given. */
-    private fun blocked(b: Block, now: String?): String {
-        val why = when (b) {
-            Block.SUGGESTIONS_ONLY -> "Android only lets this app suggest networks here, and a suggestion can't move the panel off one that works"
-            Block.NO_LOCATION -> "the app has no location access, so Android hides which network the panel is on"
-            Block.NOT_READY -> "the panel's Wi-Fi isn't ready yet"
-        }
-        val line = "Change it in Android's settings: $why"
-        return if (now == null) line else "$now. $line"
+    /** Why this device can't change Wi-Fi from the app, and what to do instead. */
+    private fun blocked(b: Block): String = when (b) {
+        Block.SUGGESTIONS_ONLY -> settingsText("settings.wifi.suggestionsOnly")
+        Block.NO_LOCATION -> settingsText("settings.wifi.noLocation")
+        Block.NOT_READY -> settingsText("settings.wifi.notReady")
     }
-
-    private fun minutes(ms: Long): String = (ms / 60_000).let { if (it == 1L) "1 minute" else "$it minutes" }
 }

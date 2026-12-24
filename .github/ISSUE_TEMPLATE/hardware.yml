@@ -1,32 +1,29 @@
 name: Hardware report
-description: You tried Glassworks on an Aqara S1 model, firmware or wall base we haven't tested. Reports that it worked help too. For an Android tablet or phone, use Device report.
+description: Share results or hardware details for a dedicated panel, smart mirror, or accessory.
 labels: ["hardware report"]
 body:
   - type: markdown
     attributes:
       value: |
-        Tested so far: MP-K03D on firmware 4.5.80 and the December 2025 firmware. The installer
-        refuses hardware it doesn't recognise before it writes anything; if it did that, say so below.
+        Reports help even if everything worked or you haven't tried installing yet.
+        For an Android tablet or phone, use [Device report](https://github.com/GlassworksHQ/glassworks/issues/new?template=device-report.yml).
 
-  - type: dropdown
+        Remove serial numbers, MAC addresses, Wi-Fi names, passwords, tokens, Thread datasets, and other private details from logs and photos.
+
+  - type: input
     id: model
     attributes:
-      label: Panel model
-      options:
-        - MP-K03D (S1 Plus, wall-mounted)
-        - JYMKP01LM (S1 Plus for China)
-        - MP-K05D (S1 Plus Desktop)
-        - Other
+      label: Device model
+      description: Include the manufacturer, model code, and hardware revision if known.
+      placeholder: Shelly Wall Display XL
     validations:
       required: true
 
   - type: input
     id: firmware
     attributes:
-      label: Aqara firmware version
-      placeholder: 4.5.80
-    validations:
-      required: true
+      label: Firmware or Android version
+      description: Include the original firmware version if you know it.
 
   - type: input
     id: region
@@ -34,18 +31,19 @@ body:
       label: Where it was bought
       placeholder: Germany
 
-  - type: dropdown
+  - type: input
     id: base
     attributes:
-      label: Wall base
-      options:
-        - None / not attached
-        - 2-gang relay base (lumi.switch.agl003)
-        - 3-gang relay base (lumi.switch.acn034)
-        - Ethernet base
-        - Other
-    validations:
-      required: true
+      label: Wall base or other accessories
+      description: If relevant, include the type and model code.
+      placeholder: Ethernet wall base
+
+  - type: input
+    id: method
+    attributes:
+      label: Installation method
+      description: If you tried installing, tell us which installer or image you used.
+      placeholder: Kiln over USB, keeping the stock software
 
   - type: dropdown
     id: result
@@ -54,7 +52,7 @@ body:
       options:
         - Everything worked
         - Installed, but some features don't work
-        - The installer refused the panel ("Unknown hardware")
+        - The installer didn't recognize the device or firmware
         - The installer failed partway
         - Didn't try to install, reporting hardware details only
     validations:
@@ -64,7 +62,7 @@ body:
     id: details
     attributes:
       label: Details
-      description: What worked, what didn't, and the installer's log if it stopped. Photos of the board or label are welcome.
+      description: What worked and what didn't? If installation stopped, include the step and relevant log lines. Hardware details or redacted photos are welcome too.
     validations:
       required: true
 
@@ -72,4 +70,4 @@ body:
     id: app_version
     attributes:
       label: Glassworks version
-      placeholder: 0.4.3
+      description: If installed, check **Manage → Overview**.

@@ -157,6 +157,24 @@ class BluetoothProxyMockups {
         )) html(name) { dev.glassworks.bluetoothproxy.ProxyPage.twin(m) }
     }
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = proxyFits()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = proxyFits()
+
+    private fun proxyFits() {
+        for ((name, definition) in listOf(
+            "connected" to proxy(true, ProxyPhase.LISTENING, listening, connect = true, links = 3),
+            "retry" to proxy(true, ProxyPhase.RETRYING, retrying),
+            "location" to proxy(true, ProxyPhase.LOCATION_OFF, waiting, ScanFailure.LOCATION_OFF),
+        )) {
+            val o = menu(definition)
+            o.previewSection("bluetooth-proxy")
+            Mockup.assertFits("bluetooth-$name", o)
+        }
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
@@ -179,5 +197,15 @@ class BluetoothProxyMockups {
         setup("bt-12-setup-panes-six-scrolled", allCards.take(6), scrolled = true)
         setup("bt-13-setup-panes-eight", allCards)
         setup("bt-14-setup-panes-eight-scrolled", allCards, scrolled = true)
+    }
+
+    /** The page on a phone in portrait (360 dp): its tiles two to a row, none cut off. */
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xxhdpi")
+    fun phone() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val o = menu(proxy(true, ProxyPhase.LISTENING, listening.copy(advertisementsPerMinute = 2225, devicesPerMinute = 48)))
+        o.previewSection("bluetooth-proxy")
+        Mockup.idle()
+        Mockup.save("bt-15-phone-listening", o, 1080, 2340)
     }
 }

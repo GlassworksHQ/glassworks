@@ -1,0 +1,182 @@
+{
+ "title": "picture-elements: the light a conditional element reads turns on (transition)",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.bedroom_accent": "on",
+  "sensor.printer_black_ink": "74"
+ },
+ "transition": {
+  "states": {
+   "light.bedroom_accent": {
+    "state": "on",
+    "last_changed": "-1m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "color_mode": "xy",
+     "brightness": 200,
+     "hs_color": [
+      30.0,
+      65.0
+     ],
+     "rgb_color": [
+      255,
+      170,
+      89
+     ],
+     "xy_color": [
+      0.537,
+      0.388
+     ],
+     "off_with_transition": false,
+     "off_brightness": 254,
+     "icon": "mdi:led-strip-variant",
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   }
+  },
+  "source": []
+ },
+ "card": {
+  "type": "picture-elements",
+  "image": "/static/icons/favicon-192x192.png",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Ink ",
+    "style": {
+     "top": "15%",
+     "left": "50%"
+    }
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "entity": "light.bedroom_accent",
+      "state": "on"
+     }
+    ],
+    "elements": [
+     {
+      "type": "state-icon",
+      "entity": "light.bedroom_accent",
+      "style": {
+       "top": "40%",
+       "left": "25%"
+      }
+     },
+     {
+      "type": "conditional",
+      "conditions": [
+       {
+        "condition": "numeric_state",
+        "entity": "sensor.printer_black_ink",
+        "above": 50
+       }
+      ],
+      "elements": [
+       {
+        "type": "state-label",
+        "entity": "sensor.printer_black_ink",
+        "suffix": " left",
+        "style": {
+         "top": "80%",
+         "left": "30%"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.bedroom_accent",
+      "state_not": "on"
+     }
+    ],
+    "elements": [
+     {
+      "type": "icon",
+      "icon": "mdi:lightbulb-off",
+      "style": {
+       "top": "40%",
+       "left": "75%"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.bedroom_accent": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "hs_color": null,
+     "rgb_color": null,
+     "xy_color": null,
+     "off_with_transition": false,
+     "off_brightness": 254,
+     "icon": "mdi:led-strip-variant",
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   },
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "marker_high_level": 100,
+     "marker_low_level": 15,
+     "marker_type": "ink",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "tk": "light",
+    "ic": "mdi:led-strip-variant",
+    "di": "dev-bedroom-strip",
+    "en": "Accent",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-office-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom-strip",
+    "name": "Bedroom Strip"
+   },
+   {
+    "id": "dev-office-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

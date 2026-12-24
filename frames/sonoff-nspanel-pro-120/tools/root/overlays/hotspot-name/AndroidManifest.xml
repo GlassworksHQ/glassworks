@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The NSPanel Pro 120's setup hotspot name: a static resource overlay of one framework string, so Android 8.1's
+     local-only hotspot is called Glassworks_NNNN instead of AndroidShare_NNNN, as on the S1 (Android 10). Android 8.1
+     applies framework overlays only from /vendor/overlay's top level (zygote's idmap scan), where stock 3.7.0 already
+     keeps Rockchip's framework-res__auto_generated_rro.apk at priority 0; the frame agent's Magisk module adds this one
+     next to it (glassworks_agent.sh). The package name doesn't start with the app's, so `pm list packages
+     dev.glassworks.nspanel_pro_120` stays one line. No code, no permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.glassworks.overlay.nspanel_pro_120.hotspotname">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" android:label="Glassworks hotspot name" />
+</manifest>

@@ -1,0 +1,68 @@
+{
+ "title": "Census shape: mini-graph-card with a large state, a thick accent line, no icon and card_mod on its state and card (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "sensor.sensor_temperature"
+  ],
+  "name": "Inside",
+  "font_size": 80,
+  "height": 50,
+  "line_color": "var(--accent-color)",
+  "line_width": 8,
+  "show": {
+   "icon": false
+  },
+  "card_mod": {
+   "style": ".state {\n  flex-wrap: wrap !important;\n}\n.state__uom {\n  overflow: unset !important;\n}\nha-card {\n  --ha-card-background: rgba(80, 80, 80, 0.06);\n}\n"
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "22.93",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 2.0
+    }
+   }
+  }
+ }
+}

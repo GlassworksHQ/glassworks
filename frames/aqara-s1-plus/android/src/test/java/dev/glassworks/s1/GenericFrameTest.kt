@@ -140,14 +140,14 @@ class GenericFrameTest {
     @Test fun aTabletRunsThePanesItsHardwareAllows() {
         val runtime = generic()
         val definitions = runtime.paneDefinitions(app)
-        assertEquals("the S1 frame's own panes aren't there", listOf("assist", "sendspin", "notifications", "radio", "bluetooth-proxy", "camera", "diagnostics"), definitions.map { it.id })
+        assertEquals("the S1 frame's own panes aren't there", listOf("assist", "sendspin", "notifications", "video", "radio", "bluetooth-proxy", "camera", "diagnostics"), definitions.map { it.id })
         assertEquals(listOf("radio"), definitions.filterIsInstance<CantRun>().map { it.id })
         assertFalse("setup asks nothing about a radio", runtime.setupSteps(app).any { it.id == "radio" })
         assertFalse(runtime.setupPanes(app).any { it.choice.title == "Radio" })
 
         val (_, device) = run(runtime)
         val built = device.paneList().map { it.id }
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "bluetooth-proxy", "camera", "diagnostics"), built)
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics"), built)
         assertFalse("no radio entities in Home Assistant", device.entityList().any { it.objectId.startsWith("radio_") })
         assertTrue("a tablet with a camera has the camera pane's on/off (the S1 doesn't)", device.entityList().any { it.objectId == "camera_pane" })
     }
@@ -197,10 +197,10 @@ class GenericFrameTest {
 
     @Test fun theAppLogsTheFrameItPicked() {
         ShadowLog.clear()
-        KioskApp().glassworks
+        attachedKioskApp().glassworks
         assertTrue(ShadowLog.getLogsForTag("Glassworks").any { it.msg == "Frame: generic-android (tangorpro)" })
         ShadowBuild.setHardware(AqaraS1Plus.HARDWARE)
-        KioskApp().glassworks
+        attachedKioskApp().glassworks
         assertTrue(ShadowLog.getLogsForTag("Glassworks").any { it.msg == "Frame: aqara-s1-plus (sun50iw10p1)" })
     }
 
@@ -216,14 +216,16 @@ class GenericFrameTest {
         assertEquals(words(s1.getJSONArray("provides")), AqaraS1Plus().provides.map { it.id }.toSet())
         assertFalse("generic has no fixed list: it depends on the device", JSONObject(File(repo, "frames/generic-android/design/frame.json").readText()).has("provides"))
 
-        val paneJson = RepoFiles.sources(atLeast = 8) { it.name == "pane.json" }
-            .map { JSONObject(it.readText()) }.associate { it.getString("id") to words(it.getJSONArray("requires")) }
+        val files = RepoFiles.sources(atLeast = 8) { it.name == "pane.json" }.map { JSONObject(it.readText()) }
+        val paneJson = files.associate { it.getString("id") to words(it.getJSONArray("requires")) }
+        // Another frame's own pane (the Shelly XL's relay) is gated by that frame's app, not this one.
+        val othersOwn = files.filter { it.optString("frame", "aqara-s1-plus") != "aqara-s1-plus" }.map { it.getString("id") }.toSet()
         val definitions = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app)
         for (d in definitions) assertEquals(d.id, paneJson.getValue(d.id), d.requires.map { it.id }.toSet())
         // The other way: a pane.json that requires something has a definition that gates it, or rides with one.
         val ridesWith = mapOf("timers" to "assist")
         val byId = definitions.associateBy { it.id }
-        for ((id, req) in paneJson.filterValues { it.isNotEmpty() }) {
+        for ((id, req) in paneJson.filterValues { it.isNotEmpty() }.filterKeys { it !in othersOwn }) {
             val gate = byId[ridesWith[id] ?: id]
             assertTrue("$id requires $req but no definition gates it", gate != null)
             assertEquals(id, req, gate!!.requires.map { it.id }.toSet())

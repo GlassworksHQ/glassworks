@@ -7,7 +7,9 @@ import { EditGlyph } from "@/components/Glyphs";
 import { JsonLd } from "@/components/JsonLd";
 import { Mark } from "@/components/Mark";
 import { DraftFlag, PostCover, longDate } from "@/components/blog/PostBits";
-import { getPosts } from "@/lib/docs";
+import { ClientText } from "@/i18n/ClientText";
+import { VitroBlindTest } from "@/components/blog/VitroBlindTest";
+import { getPost } from "@/lib/docs";
 import { ALL_POSTS } from "@/lib/blog/posts";
 import { articleLd, breadcrumbLd, pageMetadata, type SitePath } from "@/lib/seo";
 import b from "@/components/blog/Blog.module.css";
@@ -18,10 +20,8 @@ export function generateStaticParams() {
   return ALL_POSTS.map((p) => ({ slug: p.slug }));
 }
 
-const postBySlug = async (slug: string) => (await getPosts()).find((p) => p.slug === slug);
-
 export async function generateMetadata(props: PageProps<"/blog/[slug]">): Promise<Metadata> {
-  const p = await postBySlug((await props.params).slug);
+  const p = await getPost((await props.params).slug);
   if (!p) notFound();
   return pageMetadata({
     title: p.title,
@@ -30,7 +30,7 @@ export async function generateMetadata(props: PageProps<"/blog/[slug]">): Promis
     type: "article",
     published: p.date,
     authors: [p.author],
-    image: { path: `${p.url}/card.png` as SitePath, alt: `${p.title}, on the Glassworks blog` },
+    image: { path: `${p.url}/card.png` as SitePath, alt: p.coverAlt ?? `${p.title}, on the Glassworks blog` },
     noindex: p.draft,
   });
 }
@@ -44,7 +44,7 @@ export default function PostPage(props: PageProps<"/blog/[slug]">) {
 }
 
 async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] }) {
-  const p = await postBySlug((await params).slug);
+  const p = await getPost((await params).slug);
   if (!p) notFound();
   return (
     <article className={`${m.card} ${b.post}`}>
@@ -85,7 +85,7 @@ async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] })
         </p>
         <PostCover post={p} priority />
         {/* the post's own Markdown, rendered and sanitized at build time (src/lib/docs/render.ts) */}
-        <div className="md" dangerouslySetInnerHTML={{ __html: p.html }} />
+        <PostBody slug={p.slug} html={p.html} />
         <nav className={b.foot} aria-label="More">
           <Link href="/blog" className={b.pager}>
             <small>Blog</small>
@@ -98,5 +98,29 @@ async function Post({ params }: { params: PageProps<"/blog/[slug]">["params"] })
         </nav>
       </div>
     </article>
+  );
+}
+
+const VITRO_GAME_ANCHOR = /<h2\b[^>]*id="your-dashboard-minus-the-browser[^"]*"/;
+
+function PostBody({ slug, html }: { slug: string; html: string }) {
+  if (slug !== "vitro") {
+    return <div className="md" dangerouslySetInnerHTML={{ __html: html }} />;
+  }
+  const match = VITRO_GAME_ANCHOR.exec(html);
+  if (!match) {
+    return (
+      <>
+        <div className="md" dangerouslySetInnerHTML={{ __html: html }} />
+        <ClientText lang="en" ns="blind"><VitroBlindTest /></ClientText>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="md" dangerouslySetInnerHTML={{ __html: html.slice(0, match.index) }} />
+      <ClientText lang="en" ns="blind"><VitroBlindTest /></ClientText>
+      <div className="md" dangerouslySetInnerHTML={{ __html: html.slice(match.index) }} />
+    </>
   );
 }

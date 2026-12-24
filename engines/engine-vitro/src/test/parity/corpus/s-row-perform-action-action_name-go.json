@@ -1,0 +1,28 @@
+{
+ "title": "row:perform-action: action_name = \"Go\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "action_name",
+   "arm": "go"
+  }
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "perform-action",
+    "name": "Wake",
+    "action": "homeassistant.update_entity",
+    "action_name": "Go"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

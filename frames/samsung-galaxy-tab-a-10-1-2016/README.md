@@ -13,8 +13,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
-    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -22,6 +22,12 @@
       <img alt="Roadmap" src="https://www.glassworks.dev/brand/badge-roadmap-on-light.svg" height="30">
     </picture>
   </a>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/samsung-galaxy-tab-a-10-1-2016">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/android">Install with Kiln</a> ·
+  <a href="https://kiln.glassworks.dev/android/tablet">Download APK on device</a>
 </p>
 
 The Samsung Galaxy Tab A 10.1 (2016), model SM-T580, is a **tested device** that runs [Glassworks for Generic Android](../generic-android/README.md) as it is, with no device-specific code. Its catalog profile lives in [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at [glassworks.dev/frames/samsung-galaxy-tab-a-10-1-2016](https://www.glassworks.dev/frames/samsung-galaxy-tab-a-10-1-2016).

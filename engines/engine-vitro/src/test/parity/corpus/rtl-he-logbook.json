@@ -1,0 +1,90 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a logbook card with a title: its rows' icons on the right, and the header's link a left chevron (#3104)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "lock.front_door",
+    "binary_sensor.bedroom_window"
+   ]
+  },
+  "hours_to_show": 24,
+  "title": "יומן"
+ },
+ "expect": {
+  "lock.front_door": "unlocked",
+  "binary_sensor.bedroom_window": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "lock.front_door": {
+    "state": "unlocked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "גן"
+    }
+   },
+   "binary_sensor.bedroom_window": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "device_class": "window",
+     "friendly_name": "גג"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "en": "גן",
+    "ai": "hall"
+   },
+   {
+    "ei": "binary_sensor.bedroom_window",
+    "en": "גג",
+    "ai": "bedroom"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "מסדרון",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "חדר שינה",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "state": "on",
+    "entity_id": "binary_sensor.bedroom_window",
+    "when": "-40m"
+   },
+   {
+    "state": "locked",
+    "entity_id": "lock.front_door",
+    "when": "-2h"
+   },
+   {
+    "state": "unlocked",
+    "entity_id": "lock.front_door",
+    "when": "-10m"
+   }
+  ]
+ }
+}

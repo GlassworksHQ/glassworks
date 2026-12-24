@@ -1,0 +1,196 @@
+{
+ "title": "HA 2026.11: Sensor: a line graph whose sensor went quiet for 12 hours (HA 2026.12 holds the value flat)",
+ "ha": "2026.11",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "sensor",
+  "entity": "sensor.attic_temperature",
+  "name": "Attic",
+  "graph": "line"
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_temperature": {
+    "state": "22.8",
+    "last_changed": -1200,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Attic Sensor Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "dev-attic-sensor",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-attic-sensor",
+    "name": "Attic Sensor"
+   }
+  ],
+  "history": {
+   "sensor.attic_temperature": {
+    "steps": [
+     [
+      "-24h",
+      "21.0"
+     ],
+     [
+      "-23h40m",
+      "21.3"
+     ],
+     [
+      "-23h20m",
+      "21.5"
+     ],
+     [
+      "-23h",
+      "21.7"
+     ],
+     [
+      "-22h40m",
+      "21.8"
+     ],
+     [
+      "-22h20m",
+      "21.8"
+     ],
+     [
+      "-22h",
+      "21.7"
+     ],
+     [
+      "-21h40m",
+      "21.6"
+     ],
+     [
+      "-21h20m",
+      "21.4"
+     ],
+     [
+      "-21h",
+      "21.1"
+     ],
+     [
+      "-20h40m",
+      "20.8"
+     ],
+     [
+      "-20h20m",
+      "20.6"
+     ],
+     [
+      "-20h",
+      "20.4"
+     ],
+     [
+      "-19h40m",
+      "20.3"
+     ],
+     [
+      "-19h20m",
+      "20.2"
+     ],
+     [
+      "-19h",
+      "20.2"
+     ],
+     [
+      "-18h40m",
+      "20.3"
+     ],
+     [
+      "-18h20m",
+      "20.5"
+     ],
+     [
+      "-18h",
+      "20.8"
+     ],
+     [
+      "-17h40m",
+      "21.0"
+     ],
+     [
+      "-17h20m",
+      "21.3"
+     ],
+     [
+      "-17h",
+      "21.5"
+     ],
+     [
+      "-16h40m",
+      "21.7"
+     ],
+     [
+      "-16h20m",
+      "21.8"
+     ],
+     [
+      "-16h",
+      "21.8"
+     ],
+     [
+      "-4h",
+      "23.4"
+     ],
+     [
+      "-3h40m",
+      "23.3"
+     ],
+     [
+      "-3h20m",
+      "23.3"
+     ],
+     [
+      "-3h",
+      "23.2"
+     ],
+     [
+      "-2h40m",
+      "23.2"
+     ],
+     [
+      "-2h20m",
+      "23.1"
+     ],
+     [
+      "-2h",
+      "23.1"
+     ],
+     [
+      "-1h40m",
+      "23.0"
+     ],
+     [
+      "-1h20m",
+      "23.0"
+     ],
+     [
+      "-1h",
+      "22.9"
+     ],
+     [
+      "-0h40m",
+      "22.9"
+     ],
+     [
+      "-0h20m",
+      "22.8"
+     ]
+    ]
+   }
+  }
+ }
+}

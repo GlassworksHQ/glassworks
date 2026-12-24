@@ -1,7 +1,8 @@
 import type { RatingKey, Support } from "@/lib/frameText";
-import { ratingFields, ratingText, severity, supportText } from "@/lib/frameText";
+import { ratingText, severity, supportText } from "@/lib/frameText";
 import type { ComponentType, SVGProps } from "react";
 import { panes, type PaneId } from "@/lib/site";
+import type { T } from "@/i18n/text";
 import {
   AppsGlyph,
   BackupGlyph,
@@ -33,13 +34,15 @@ import styles from "./DeviceBits.module.css";
  * fails the build instead of reaching a page.
  */
 const UNSAFE = /<script|<foreignobject|<image|<style|\bon\w+\s*=|href|url\(|style=/i;
-const safeIcon = (id: string, svg: string) => {
+const safeIcon = (name: string, svg: string) => {
   if (!/^<svg\b[^>]*\bviewBox="0 0 24 24"/.test(svg) || UNSAFE.test(svg)) {
-    throw new Error(`pane "${id}": its icon.svg isn't a plain 24 × 24 stroke icon (PaneCatalogTest)`);
+    throw new Error(`${name}: its icon.svg isn't a plain 24 × 24 stroke icon (PaneCatalogTest)`);
   }
   return svg;
 };
 const svgInner = (svg: string) => svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>\s*$/, "");
+/** The icon in [svg], a pane's or a shard's icon.svg, as a component; `name` says whose it is if it can't be drawn. */
+export const iconOf = (name: string, svg: string) => catalogIcon(safeIcon(name, svg));
 const catalogIcon = (svg: string) => {
   const inner = { __html: svgInner(svg) };
   const Icon = (props: SVGProps<SVGSVGElement>) => (
@@ -48,7 +51,7 @@ const catalogIcon = (svg: string) => {
   return Icon;
 };
 export const paneIcon: Record<PaneId, ComponentType<SVGProps<SVGSVGElement>>> = Object.fromEntries(
-  panes.map((p) => [p.id, catalogIcon(safeIcon(p.id, p.icon))]),
+  panes.map((p) => [p.id, iconOf(`pane "${p.id}"`, p.icon)]),
 );
 
 /* one glyph per install field; difficulty draws a meter instead */
@@ -94,7 +97,7 @@ function RatingIcon({
 }
 
 /** A field's name with its glyph, for table rows and device pages. */
-export function RatingLabel({ field }: { field: RatingKey }) {
+export function RatingLabel({ field, t }: { field: RatingKey; t: T }) {
   return (
     <span className={styles.label}>
       {field === "difficulty" ? (
@@ -102,7 +105,7 @@ export function RatingLabel({ field }: { field: RatingKey }) {
       ) : (
         <RatingIcon field={field} className={styles.labelIcon} />
       )}
-      {ratingFields[field].label}
+      {t(`rating.${field}`)}
     </span>
   );
 }
@@ -116,17 +119,18 @@ const specIcon: Record<string, typeof UndoGlyph> = {
   Radio: RadioGlyph,
   Presence: SensorGlyph,
   Audio: SpeakerGlyph,
+  Buttons: DeviceGlyph,
   Extras: BaseGlyph,
   Mount: BaseGlyph,
-  Root: KeyGlyph,
 };
 
-export function SpecLabel({ label }: { label: string }) {
+/** `label`: frame.json's own, in English: it picks the icon. */
+export function SpecLabel({ label, t }: { label: string; t: T }) {
   const Icon = specIcon[label];
   return (
     <span className={styles.label}>
       {Icon && <Icon className={styles.labelIcon} />}
-      {label}
+      {t(`spec.${label}`)}
     </span>
   );
 }
@@ -135,7 +139,9 @@ export function SpecLabel({ label }: { label: string }) {
 export function RatingValue({
   field,
   rating,
+  t,
 }: {
+  t: T;
   field: RatingKey;
   rating: { value: string; detail?: string };
 }) {
@@ -154,7 +160,7 @@ export function RatingValue({
             className={styles.meter}
           />
         )}
-        {ratingText(field, value)}
+        {ratingText(t, field, value)}
       </span>
       {rating.detail && (
         <span className={styles.ratingDetail}>{rating.detail}</span>
@@ -172,12 +178,12 @@ export function StageMark({ stage }: { stage: Support }) {
   return <span className={`${styles.mark} ${styles[`m_${stage}`]}`} aria-hidden="true" />;
 }
 
-/** Pane support on a device: its marker and its label. */
-export function SupportTag({ support }: { support: Support }) {
+/** Pane support on a device: its marker and its label, in English without [t]. */
+export function SupportTag({ support, t }: { support: Support; t?: T }) {
   return (
     <span className={`${styles.support} ${styles[`s_${support}`]}`}>
       <StageMark stage={support} />
-      {supportText[support]}
+      {t ? t(`support.${support}`) : supportText[support]}
     </span>
   );
 }

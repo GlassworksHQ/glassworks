@@ -90,11 +90,30 @@ internal class MicroWakeWord private constructor(
 ) : WakeDetector {
 
     companion object {
+        /**
+         * Loads [file] as [model]. With [sha256], the bytes read must have that hash, and TensorFlow Lite gets those same
+         * bytes: a file replaced after the check is refused, never loaded unchecked, and a refused one holds nothing (no
+         * mapping left behind for the engine's retries to pile up).
+         */
         @Throws(ModelsMissingException::class, WakeEngineException::class)
-        fun load(file: File, model: MicroModel): MicroWakeWord {
+        fun load(file: File, model: MicroModel, sha256: String? = null): MicroWakeWord {
             if (!file.isFile) throw ModelsMissingException("Wake word model missing: $file")
+            val buf: ByteBuffer = if (sha256 == null) {
+                try {
+                    FileInputStream(file).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.channel.size()) }
+                } catch (e: Throwable) {
+                    throw WakeEngineException("Failed to load $file: ${e.message}", e)
+                }
+            } else {
+                // A custom word's model is at most ModelFetcher.MAX_BYTES; a bigger file can't be the one checked.
+                if (file.length() > ModelFetcher.MAX_BYTES) throw ModelsMissingException("$file is larger than a model", ModelFailure.CheckFailed)
+                val bytes = try { file.readBytes() } catch (e: java.io.IOException) { throw WakeEngineException("Failed to read $file: ${e.message}", e) }
+                if (ModelFetcher.sha256(ByteBuffer.wrap(bytes)) != sha256) {
+                    throw ModelsMissingException("$file doesn't match the hash taken when it was added", ModelFailure.CheckFailed)
+                }
+                ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).put(bytes).apply { rewind() }
+            }
             val interpreter = try {
-                val buf = FileInputStream(file).use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, file.length()) }
                 Interpreter(buf, Interpreter.Options().setNumThreads(1))
             } catch (e: Throwable) {
                 throw WakeEngineException("Failed to load $file: ${e.message}", e)

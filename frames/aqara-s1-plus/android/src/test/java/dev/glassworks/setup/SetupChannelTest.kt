@@ -44,6 +44,19 @@ class SetupChannelTest {
             state = state.copy(ha = state.ha.copy(url = url))
             return SetupChannel.Change(afterReply = { after += "reload $url" })
         }
+        override fun setDashboard(dashboard: String, engine: DisplayEngine?): SetupChannel.Change {
+            calls += "set_dashboard $dashboard"
+            if (haError != null) return SetupChannel.Change(error = haError)
+            state = state.copy(ha = state.ha.copy(dashboard = dashboard, engine = engine?.wire ?: state.ha.engine))
+            return SetupChannel.Change(afterReply = { after += "dashboard $dashboard" })
+        }
+
+        override fun installShards(ids: List<String>): String? {
+            calls += "install ${ids.joinToString()}"
+            return null
+        }
+        var disconnected = false
+        override fun disconnected() { disconnected = true }
 
         val step = object : SetupStep {
             override val id = "radio"
@@ -108,9 +121,8 @@ class SetupChannelTest {
             val opt = opts.getJSONObject(i)
             val id = opt.getString("id")
             assertTrue(opt.getString("label").isNotEmpty() && opt.getString("detail").isNotEmpty())
-            // `experimental` and `repeater` only where true (optional in RadioOption).
-            if (id in setOf("zigbee_router", "thread_router")) assertEquals(true, opt.get("experimental"))
-            else assertFalse(opt.has("experimental"))
+            // `experimental` only where true (optional in RadioOption): no mode is experimental now.
+            assertFalse(opt.has("experimental"))
             if (id.endsWith("_router")) assertEquals(true, opt.get("repeater")) else assertFalse(opt.has("repeater"))
         }
     }
@@ -503,5 +515,69 @@ class SetupChannelTest {
         }
         val r = JSONObject(SetupChannel(old).handle("""{"id":9,"op":"pairing.arm"}""").first)
         assertFalse(r.getBoolean("ok"))
+    }
+
+    @Test fun setupCarriesModeAndOnlyKnownOpeningViewResults() {
+        val ha = base.ha.copy(signedIn = true, dashboards = listOf("Default", "Kitchen", "Climate", "Energy"),
+            engine = "browser", compatibility = mapOf("Kitchen" to 0, "Climate" to 2, "Energy" to -1))
+        val fake = Fake(base.copy(ha = ha))
+        val c = fake.channel()
+        val before = reply(c, """{"id":1,"op":"state"}""").getJSONObject("state").getJSONObject("ha")
+        assertEquals("browser", before.getString("engine"))
+        val checks = before.getJSONObject("compatibility")
+        assertFalse(checks.has("Default"))
+        assertEquals(0, checks.getInt("Kitchen"))
+        assertEquals(2, checks.getInt("Climate"))
+        assertEquals(-1, checks.getInt("Energy"))
+        val response = reply(c, """{"id":2,"op":"ha.set_dashboard","dashboard":"Default","engine":"vitro"}""")
+        assertEquals("vitro", response.getJSONObject("state").getJSONObject("ha").getString("engine"))
+    }
+
+    @Test fun shardsGoThroughThePairingGateAndFinishBeforeDisconnect() {
+        val offer = dev.glassworks.PanelExtensions.Offer("photos", "Photos", "Show a clock", listOf("network"))
+        val fake = Fake(base.copy(shards = listOf(offer)))
+        val c = fake.channel()
+        val state = reply(c, """{"id":1,"op":"state"}""").getJSONObject("state")
+        val photo = state.getJSONArray("shards").getJSONObject(0)
+        assertEquals(setOf("id", "name", "description", "uses"), photo.keyNames())
+        val request = """{"id":2,"op":"shards.install","ids":["photos"]}"""
+        assertEquals(SetupChannel.NOT_PAIRED, reply(fake.channel { false }, request).getString("error"))
+        for (ids in listOf("[]", "[1]", "[null]", """["photos","photos"]""", """["photos",false]""")) {
+            assertFalse(reply(c, """{"id":3,"op":"shards.install","ids":$ids}""").getBoolean("ok"))
+        }
+        assertTrue(fake.calls.isEmpty())
+        val out = ByteArrayOutputStream()
+        c.serve((request + "\n").byteInputStream(), out)
+        assertTrue(JSONObject(out.toString()).getBoolean("ok"))
+        assertEquals(listOf("install photos"), fake.calls)
+        assertTrue(fake.disconnected)
+    }
+
+    @Test fun invalidEngineDoesNotApplyTheDashboard() {
+        val fake = Fake(base)
+        assertFalse(reply(fake.channel(), """{"id":1,"op":"ha.set_dashboard","dashboard":"Default","engine":"unknown"}""").getBoolean("ok"))
+        assertTrue(fake.calls.isEmpty())
+    }
+
+    @Test
+    fun dashboardsAndSetDashboardRoundTrip() {
+        val withDash = base.copy(ha = base.ha.copy(signedIn = true, dashboards = listOf("Default", "Tablet", "Energy"), dashboard = "Default"))
+        val fake = Fake(withDash)
+        val c = fake.channel()
+        val s = reply(c, """{"id":1,"op":"state"}""").getJSONObject("state").getJSONObject("ha")
+        assertEquals("""["Default","Tablet","Energy"]""", s.getJSONArray("dashboards").toString())
+        assertEquals("Default", s.getString("dashboard"))
+
+        val (line, after) = c.handle("""{"id":2,"op":"ha.set_dashboard","dashboard":"Tablet"}""")
+        val r = JSONObject(line)
+        assertTrue(r.getBoolean("ok"))
+        assertEquals("Tablet", r.getJSONObject("state").getJSONObject("ha").getString("dashboard"))
+        assertEquals(listOf("set_dashboard Tablet"), fake.calls)
+        assertTrue(fake.after.isEmpty())
+        after!!()
+        assertEquals(listOf("dashboard Tablet"), fake.after)
+
+        assertFalse(reply(c, """{"id":3,"op":"ha.set_dashboard","dashboard":""}""").getBoolean("ok"))
+        assertEquals(SetupChannel.NOT_PAIRED, reply(fake.channel { false }, """{"id":4,"op":"ha.set_dashboard","dashboard":"Tablet"}""").getString("error"))
     }
 }

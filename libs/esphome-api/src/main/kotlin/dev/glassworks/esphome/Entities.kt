@@ -165,9 +165,26 @@ public class TextSensorEntity(
     disabledByDefault: Boolean = false,
     private val get: () -> String?,
 ) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
+    private var deviceClass: String = ""
+
+    /**
+     * A text sensor that also reports a device class. The parameter sits before [get], so the
+     * constructor above keeps its positions for existing callers.
+     *
+     * @param deviceClass Home Assistant's text sensor device class, `timestamp` or `date`, or "". Home
+     *   Assistant then reads the text as that kind of value.
+     */
+    public constructor(
+        objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.NONE,
+        disabledByDefault: Boolean = false, deviceClass: String, get: () -> String?,
+    ) : this(objectId, name, icon, category, disabledByDefault, get) {
+        this.deviceClass = deviceClass
+    }
+
     override val listType: Int = Msg.LIST_ENTITIES_TEXT_SENSOR
     override val stateType: Int = Msg.TEXT_SENSOR_STATE
     override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
+        .string(8, deviceClass)
     override fun state(): ProtoWriter {
         val v = get()
         return ProtoWriter().fixed32(1, key, true).string(2, v).bool(3, v == null)
@@ -304,6 +321,61 @@ public class TextEntity(
 }
 
 /**
+ * A calendar date with named fields, so year, month, and day cannot be swapped accidentally.
+ *
+ * @property year The year, 1 through 9999.
+ * @property month The month, 1 through 12.
+ * @property day The day of the month, 1 through the month's last day.
+ */
+public data class DateData(public val year: Int, public val month: Int, public val day: Int)
+
+/**
+ * A date (`date`): a calendar date Home Assistant reads and sets, such as a vacation start.
+ *
+ * The common parameters are [ApiEntity]'s. Only dates with years from 1 through 9999, months
+ * from 1 through 12, and valid days (including leap-year rules) are accepted. Invalid values from
+ * [get] are reported as missing; invalid commands are dropped.
+ * @param get The date now, or null for unknown.
+ * @param set Called with a valid date.
+ */
+public class DateEntity(
+    objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
+    disabledByDefault: Boolean = false,
+    private val get: () -> DateData?,
+    private val set: (DateData) -> Unit,
+) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
+    override val listType: Int = Msg.LIST_ENTITIES_DATE
+    override val stateType: Int = Msg.DATE_STATE
+    override val commandType: Int = Msg.DATE_COMMAND
+    override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
+    override fun state(): ProtoWriter {
+        val d = get()?.takeIf { isRealDate(it.year, it.month, it.day) }
+        return ProtoWriter().fixed32(1, key, true).bool(2, d == null)
+            .uint32(3, d?.year ?: 0).uint32(4, d?.month ?: 0).uint32(5, d?.day ?: 0)
+    }
+    override fun command(msg: ProtoMessage) {
+        val year = msg.uint32(2)
+        val month = msg.uint32(3)
+        val day = msg.uint32(4)
+        if (isRealDate(year, month, day)) set(DateData(year, month, day))
+    }
+    override fun shownState(): String? = get()?.takeIf { isRealDate(it.year, it.month, it.day) }?.let {
+        String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", it.year, it.month, it.day)
+    }
+
+    private fun isRealDate(year: Int, month: Int, day: Int): Boolean {
+        if (year !in 1..9999 || month !in 1..12 || day < 1) return false
+        val leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        val daysInMonth = when (month) {
+            2 -> if (leap) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+        return day <= daysInMonth
+    }
+}
+
+/**
  * A button (`button`): Home Assistant presses it; it has no state.
  *
  * The common parameters are [ApiEntity]'s.
@@ -348,7 +420,7 @@ public class EventEntity(
 /**
  * The state of an [UpdateEntity]: the `UpdateStateResponse` fields (api.proto 117).
  *
- * @property missingState The state is unknown; Home Assistant ignores the other fields.
+ * @property missingState The protocol’s missing_state flag. Home Assistant still reads the version fields.
  * @property inProgress An install is running.
  * @property hasProgress [progress] means something.
  * @property progress How far the install is, in percent (0 to 100).
@@ -377,14 +449,14 @@ public data class UpdateStateData(
  *
  * The common parameters are [ApiEntity]'s.
  * @param deviceClass Home Assistant's update device class, `firmware` by default.
- * @param get The state now.
+ * @param get The state now, or null to defer the first report until versions are known.
  * @param onCommand Called with the `UpdateCommand`: 1 install, 2 check for updates.
  */
 public class UpdateEntity(
     objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
     disabledByDefault: Boolean = false,
     private val deviceClass: String = "firmware",
-    private val get: () -> UpdateStateData,
+    private val get: () -> UpdateStateData?,
     private val onCommand: (Int) -> Unit,
 ) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
     override val listType: Int = Msg.LIST_ENTITIES_UPDATE
@@ -392,8 +464,8 @@ public class UpdateEntity(
     override val commandType: Int = Msg.UPDATE_COMMAND
     override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
         .string(8, deviceClass)
-    override fun state(): ProtoWriter {
-        val s = get()
+    override fun state(): ProtoWriter? {
+        val s = get() ?: return null
         return ProtoWriter().fixed32(1, key, true).bool(2, s.missingState).bool(3, s.inProgress)
             .bool(4, s.hasProgress).float(5, s.progress).string(6, s.currentVersion).string(7, s.latestVersion)
             .string(8, s.title).string(9, s.releaseSummary).string(10, s.releaseUrl)

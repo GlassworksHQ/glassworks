@@ -276,7 +276,17 @@ class WifiWaysScreenTest {
                 val r = Rect().also { t.getGlobalVisibleRect(it) }
                 val loc = IntArray(2).also { t.getLocationInWindow(it) }
                 val full = Rect(loc[0], loc[1], loc[0] + t.width, loc[1] + t.height)
-                assertTrue("$at: '${t.text}' is clipped ($full, visible $r)", screenRect.contains(full) && r == full)
+                // In the card's scroll (#2130), a text fits when it's whole and the scroll reaches it: it may sit below
+                // the fold on a small screen, never squeezed. Everything else is on the screen as it is.
+                val scroll = generateSequence(t.parent as? View) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().firstOrNull()
+                if (scroll != null) {
+                    val need = (t.layout?.height ?: 0) + t.totalPaddingTop + t.totalPaddingBottom
+                    assertTrue("$at: '${t.text}' is squeezed (${t.height} < $need)", t.height + 1 >= need)
+                    val inScroll = Rect().also { t.getDrawingRect(it); scroll.offsetDescendantRectToMyCoords(t, it) }
+                    assertTrue("$at: '${t.text}' is past the scroll's end", inScroll.bottom <= scroll.getChildAt(0).height + 1)
+                    // Sideways from its own place, not its visible rect: a text wholly below the fold has none.
+                    assertTrue("$at: '${t.text}' is clipped sideways ($full in a screen $w wide)", full.left >= 0 && full.right <= w)
+                } else assertTrue("$at: '${t.text}' is clipped ($full, visible $r)", screenRect.contains(full) && r == full)
                 if (t.isClickable) boxes += t.text.toString() to full
                 val layout = t.layout ?: continue
                 for (line in 0 until layout.lineCount) assertEquals("$at: '${t.text}' ends in …", 0, layout.getEllipsisCount(line))
@@ -293,8 +303,33 @@ class WifiWaysScreenTest {
         }
     }
 
+    @Test fun expiredBluetoothShowsRestartActionAndTimedOutHint() {
+        val expired = ImprovFacts(expired = true)
+        val asked = mutableListOf<WifiStep.Action>()
+        // Hotspot available: hotspot leads with a quiet timeout hint, and Other ways offers Restart Bluetooth.
+        val hs = screen(expired, offer)
+        hs.onImprovAction = { asked += it }
+        assertTrue(texts(hs).toString(), texts(hs).any { "timed out" in it })
+        button(hs, LINK).performClick()
+        relayout(hs)
+        button(hs, "Restart Bluetooth").performClick()
+        assertEquals(listOf(WifiStep.Action.START), asked)
+        // No hotspot (Wi-Fi off): Bluetooth tile leads with timed out title and Restart Bluetooth button.
+        val bt = screen(expired, wifiOff)
+        bt.onImprovAction = { asked += it }
+        assertTrue(texts(bt).toString(), "Bluetooth setup timed out" in texts(bt))
+        button(bt, "Restart Bluetooth").performClick()
+        assertEquals(listOf(WifiStep.Action.START, WifiStep.Action.START), asked)
+    }
+
+    @Test fun authorizedShowsLiveCountdownInCardLabel() {
+        val allowed = btOn.copy(state = ImprovState.AUTHORIZED, authLeftMs = 119_001)
+        val s = screen(allowed, offer)
+        assertTrue(texts(s).toString(), texts(s).any { it.contains("allowed for 2:00", ignoreCase = true) })
+    }
+
     private companion object {
-        const val LINK = "Other ways to set up ›"
+        const val LINK = "Other ways to connect ›"
     }
 
     @Test fun fitsTheS1() = fits("S1") { TestFrames.s1() }
@@ -309,6 +344,12 @@ class WifiWaysScreenTest {
     fun fitsPortrait() {
         w = 1080; h = 1920
         fits("portrait") { TestFrames.tablet(it) }
+    }
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun fitsNsPanel() {
+        w = 750; h = 1334
+        fits("NSPanel") { TestFrames.tablet(it) }
     }
 
     @Test @Config(qualifiers = "w480dp-h800dp-port-hdpi")

@@ -1,0 +1,30 @@
+{
+ "title": "row:divider: style = {\"height\": \"2px\", \"margin\": \"8px 0\"} (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "style",
+   "arm": "height-2px-margin-8px-0"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "divider",
+    "style": {
+     "height": "2px",
+     "margin": "8px 0"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

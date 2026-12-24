@@ -1,0 +1,27 @@
+{
+ "title": "Mushroom template card with `color` (the new name of icon_color) on a light, whose icon toggles: the tinted shape",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "entity": "light.reading_lamp",
+  "primary": "Reading lamp",
+  "secondary": "{{ states('light.reading_lamp') }}",
+  "icon": "mdi:floor-lamp",
+  "color": "amber"
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Reading lamp"
+    }
+   }
+  }
+ }
+}

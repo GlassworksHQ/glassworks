@@ -329,16 +329,17 @@ class MemoryBudget(unittest.TestCase):
         self.assertEqual(switchable, {"assist", "sendspin", "wall-base", "time-zone", "diagnostics"})
         for k in switchable:
             self.assertIsInstance(s1["panes"][k]["ram_pss_max_kb"], int)
-        # Every pane in the app's code is in the frame's file, so a new one can't be left out of RAM or size.
-        ids = pane_ids_in(main_sources(root))
+        # Every pane in the S1 app's code (shared panes + frames/aqara-s1-plus) is in the frame's file, so a new
+        # one can't be left out of RAM or size.
+        ids = pane_ids_in(main_sources(root, frame="aqara-s1-plus"))
         self.assertIn("camera", ids, "a pane declared by a constant is found")
         self.assertEqual(set(), ids - set(s1["panes"]), "panes in the code without a budget in budgets.json")
         self.assertEqual(set(s1["panes"]), ids)
         # #67 gave every pane a switch: the radio's is its mode, and timers come with voice. The Bluetooth
         # proxy has one, but only scans while HA listens, which the reference run doesn't (#121). The S1
         # has no camera, so the camera pane can't run there (#117). Notifications is off by default and
-        # idle until a notify call (#118).
-        unswitched = {"radio", "timers", "bluetooth-proxy", "camera", "notifications"}
+        # idle until a notify call (#118). Video is off by default and idle until a play call.
+        unswitched = {"radio", "timers", "bluetooth-proxy", "camera", "notifications", "video"}
         self.assertEqual({k for k, v in s1["panes"].items() if v.get("not_switched")}, unswitched)
         self.assertEqual(set(s1["panes"]), switchable | unswitched)
 
@@ -424,10 +425,36 @@ class SharedCases(unittest.TestCase):
     def test_letters_and_levels(self):
         for c in self.data["cases"]:
             with self.subTest(c["name"]):
-                g = G.grade(c["tiers"], c["start_ms"])
-                got = {k: g[k] for k in c["expect"] if k != "limits"}
+                g = G.grade(c["tiers"], c["start_ms"], touch=c.get("touch", True))   # touch: false, rubric 2
+                got = {k: g[k] for k in c["expect"] if k != "limits" and k in g}
                 got["limits"] = G.next_limits(g)
                 self.assertEqual(got, c["expect"])
+                # Only when something is missing and it can't change the letter (grade.ts the same).
+                self.assertEqual("missing_settled_by" in g, "missing_settled_by" in c["expect"])
+
+    def test_missing_makes_it_provisional_only_when_it_could_change_the_letter(self):
+        """The shared cases cover each side of the rule: missing on a page that already fails a measured task (not
+        provisional, and why), missing that alone holds back the next letter, a missing restart that could cap the
+        letter, and one that can't."""
+        by = {c["name"]: c["expect"] for c in self.data["cases"]}
+        settled = by["missing, can't change the letter: heavy's camera not measured, heavy already fails on blocking: "
+                     "B, not provisional"]
+        self.assertEqual((settled["grade"], settled["provisional"], settled["missing"]), ("B", False, ["heavy.camera"]))
+        self.assertEqual(settled["missing_settled_by"],
+                         {"capped_by_start": False, "limits": [{"page": "heavy", "needs": "good", "tasks": ["blocking"]}]})
+        alone = by["missing, alone holds back the next letter: heavy's camera not measured, the rest premium: B, provisional"]
+        self.assertEqual((alone["grade"], alone["provisional"], alone["missing"]), ("B", True, ["heavy.camera"]))
+        start = by["missing restart, could cap the letter at C: A+, provisional"]
+        self.assertEqual((start["grade"], start["provisional"], start["missing"]), ("A+", True, ["start"]))
+        low = by["missing restart, can't change a D (the cap never raises a letter): not provisional"]
+        self.assertEqual((low["grade"], low["provisional"], low["missing"]), ("D", False, ["start"]))
+        capped = by["missing, can't change the letter: heavy's camera not measured, a slow restart caps it at C: "
+                    "not provisional"]
+        self.assertEqual((capped["grade"], capped["provisional"], capped["missing_settled_by"]),
+                         ("C", False, {"capped_by_start": True, "limits": []}))
+        for c in self.data["cases"]:
+            if "provisional" in c["expect"] and not c["expect"].get("missing"):
+                self.assertFalse(c["expect"]["provisional"], c["name"])
 
     def test_the_name_lives_in_rubric_json(self):
         self.assertEqual((G.NAME, G.RUBRIC["name"]), ("Clarity", "Clarity"))

@@ -32,20 +32,26 @@ class WifiWaysMockups {
 
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)
     private val ready = HotspotPermission.Step.Ready
-    private val offer = HotspotStep.card(SetupHotspot.View.Off(null, null), ready, null)
-    private val wifiOff = HotspotStep.card(SetupHotspot.View.Off(null, HotspotFailure.WIFI_OFF), ready, null)
+    // Made when a shot is taken, not with the class: a card's words are read in the language set by then (#2130).
+    private val offer get() = HotspotStep.card(SetupHotspot.View.Off(null, null), ready, null)
+    private val wifiOff get() = HotspotStep.card(SetupHotspot.View.Off(null, HotspotFailure.WIFI_OFF), ready, null)
     private val btOn = ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZATION_REQUIRED)
+    private val btAllowed = ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZED, authLeftMs = 115_000)
     private val btOff = ImprovFacts()
+    private val btExpired = ImprovFacts(expired = true)
     private val noBt = ImprovFacts(startError = "this panel has no Bluetooth adapter")
 
-    /** Each way leading: Bluetooth on, Bluetooth switched off (the hotspot leads, Use Bluetooth is another way), no Bluetooth, neither; then Wi-Fi off. */
-    private val cases = listOf(
+    /** Each way leading: Bluetooth on, Bluetooth allowed, Bluetooth switched off, Bluetooth timed out, no Bluetooth, neither; then Wi-Fi off. */
+    private val cases get() = listOf(
         "1-improv-leads" to (btOn to offer),
+        "1b-improv-allowed" to (btAllowed to offer),
         "2-hotspot-leads" to (btOff to offer),
+        "2b-hotspot-leads-bt-expired" to (btExpired to offer),
         "3-hotspot-leads-no-bluetooth" to (noBt to offer),
         "4-manual-leads" to (noBt to wifiOff),
         "5-wifi-off-bluetooth-on" to (btOn to wifiOff),
         "6-wifi-off-bluetooth-switched-off" to (btOff to wifiOff),
+        "7-wifi-off-bluetooth-expired" to (btExpired to wifiOff),
     )
 
     private fun model(improv: ImprovFacts, spot: HotspotStep.Card?) = SetupOverlay.Model(
@@ -66,7 +72,7 @@ class WifiWaysMockups {
         Mockup.idle()
         Mockup.save(name, s, w, h)
         // Main has no link: its "before" has no opened shot.
-        val link = views(s).filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == "Other ways to set up ›" } ?: return
+        val link = views(s).filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == "Other ways to connect ›" } ?: return
         link.performClick()
         Mockup.idle()
         Mockup.save("$name-opened", s, w, h)

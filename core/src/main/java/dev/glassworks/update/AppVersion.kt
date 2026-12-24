@@ -5,8 +5,12 @@ package dev.glassworks.update
  * leading `v` as in git tags. Ordering follows SemVer precedence: numeric core, then a pre-release
  * sorts before the release, identifiers compared numerically or lexically; build metadata is ignored.
  *
- * The same rule derives the Android versionCode (frames/aqara-s1-plus/android/build.gradle.kts):
- * `major * 10000 + minor * 100 + patch`, so minor and patch must stay below 100.
+ * The same rule derives the Android versionCode (build-logic AppVersionCode.kt, docs/releasing.md "Versions"):
+ * `major * 10000 + minor * 100 + patch`, so minor and patch must stay below 100. A beta `X.Y.0-beta.N` (N 1 to 49)
+ * takes one of the 50 codes just below X.Y.0's, so it installs over the release before it, a later beta installs over
+ * it, and X.Y.0 itself installs over every beta of it. Those codes are the previous minor's patches 50 to 99:
+ * check-newer-than-released.sh refuses a beta whose code isn't above every release's. Any other pre-release has no
+ * versionCode.
  */
 data class AppVersion(
     val major: Int,
@@ -17,9 +21,20 @@ data class AppVersion(
 
     val isPreRelease: Boolean get() = preRelease.isNotEmpty()
 
-    /** Deterministic versionCode (see class doc); null if out of range. */
+    /** Deterministic versionCode (see class doc); null if out of range or a pre-release other than `X.Y.0-beta.N`. */
     val versionCode: Int?
-        get() = if (major in 0..9_999 && minor in 0..99 && patch in 0..99) major * 10_000 + minor * 100 + patch else null
+        get() {
+            if (major !in 0..9_999 || minor !in 0..99 || patch !in 0..99) return null
+            val release = major * 10_000 + minor * 100 + patch
+            if (preRelease.isEmpty()) return release
+            val n = betaNumber ?: return null
+            return if (patch == 0 && release >= BETA_ROOM) release - BETA_ROOM + n else null
+        }
+
+    /** N of a `-beta.N` pre-release (1 to [BETA_MAX]), else null. */
+    val betaNumber: Int?
+        get() = preRelease.takeIf { it.size == 2 && it[0] == "beta" && it[1].all(Char::isDigit) && it[1].length <= 2 }
+            ?.get(1)?.toInt()?.takeIf { it in 1..BETA_MAX }
 
     override fun compareTo(other: AppVersion): Int {
         compareValues(major, other.major).let { if (it != 0) return it }
@@ -39,6 +54,11 @@ data class AppVersion(
         "$major.$minor.$patch" + if (preRelease.isEmpty()) "" else "-" + preRelease.joinToString(".")
 
     companion object {
+        /** The codes below a release that its betas may take. */
+        const val BETA_ROOM = 50
+        /** The highest beta number: beta.49 is the code just below its release's. */
+        const val BETA_MAX = BETA_ROOM - 1
+
         private val RE = Regex(
             """^[vV]?(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})""" +
                 """(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$""",

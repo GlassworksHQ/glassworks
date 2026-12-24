@@ -13,12 +13,14 @@ class RadioSettingsView(private val host: SettingsItem.NativeHost, private val d
 
     private val dialog = RadioDialog(host.context).also { host.addLayer(it) }
 
-    val section = RadioSectionView(host.context).apply {
+    val section = RadioSectionView(host.context, def.supportedModes).apply {
         onRun = { r, done -> def.run(r, "settings menu", done, ::refresh) }
         // Same path as HA's `Thread dataset` text entity; never logged.
         onDataset = def::setDataset
         onFieldFocus = { v -> v.post { host.reveal(v) } }
-        onAsk = { a, answer -> host.hideKeyboard(); dialog.show(a, answer) }
+        // Cancel answers no; Back or the menu closing answers nothing (only Cancel turns back a held switch).
+        onAsk = { a, answer -> host.hideKeyboard(); dialog.show(a, onDismiss = { answer(null) }) { answer(it) } }
+        onDismissAsk = dialog::dismiss
     }
 
     override val view = LinearLayout(host.context).apply {
@@ -31,6 +33,7 @@ class RadioSettingsView(private val host: SettingsItem.NativeHost, private val d
     override fun refresh() {
         def.readout.controller()?.refreshSoon()
         if (def.readout.mode() != dev.glassworks.radio.RadioMode.OFF) def.choosing = false
+        section.updateModes(def.supportedModes)
         section.choosing = def.choosing
         def.readout.facts()?.let(section::bind)
     }

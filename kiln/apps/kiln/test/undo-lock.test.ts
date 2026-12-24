@@ -49,7 +49,7 @@ describe('the backup the apps were given back against', () => {
   it('stays through a depth change and a new Undo', async () => {
     const { s, inUse, pick, otherFile } = await setup();
     const browser = inUse();
-    const giving = s.click('undo-continue', () => s.undoContinue());
+    const giving = s.click('undo-remove', () => s.undoRemove());
     pick();
     await giving;
     expect(s.store.state.undo).toMatchObject({ appsBack: true, locked: true });
@@ -66,7 +66,7 @@ describe('the backup the apps were given back against', () => {
   it('can\'t be switched while the give-back runs', async () => {
     const { s, inUse, pick, otherFile } = await setup();
     const browser = inUse();
-    const giving = s.click('undo-continue', () => s.undoContinue());
+    const giving = s.click('undo-remove', () => s.undoRemove());
     await s.undoFromFile(otherFile); // picked while the adb device list is open
     expect(s.store.state.undo.source).toBe('browser');
     pick();
@@ -82,7 +82,7 @@ describe('the backup the apps were given back against', () => {
     gate.on = true;
     const back = s.undoFromBrowser(); // "Use this browser's": the read waits
     await vi.waitFor(() => expect(gate.release).toBeDefined());
-    const giving = s.click('undo-continue', () => s.undoContinue()); // gives back against the file
+    const giving = s.click('undo-remove', () => s.undoRemove()); // gives back against the file
     gate.release!();
     await back; // the read ends while the give-back runs
     pick();
@@ -95,7 +95,7 @@ describe('the backup the apps were given back against', () => {
     const { s, inUse, pick, browserReads } = await setup();
     const browser = inUse();
     const reads = browserReads.mock.calls.length;
-    const giving = s.click('undo-continue', () => s.undoContinue());
+    const giving = s.click('undo-remove', () => s.undoRemove());
     await s.undoFromBrowser();
     expect(browserReads.mock.calls.length).toBe(reads);
     pick();
@@ -109,7 +109,7 @@ describe('giving the apps back', () => {
 
   it('counts as changing the panel: a closed device list afterwards keeps Undo and says what changed', async () => {
     const { s, pick } = await setup();
-    const giving = s.click('undo-continue', () => s.undoContinue());
+    const giving = s.click('undo-remove', () => s.undoRemove());
     pick();
     await giving;
     expect(s.store.state.changed).toBe('apps');
@@ -122,7 +122,7 @@ describe('giving the apps back', () => {
     const { s, pick } = await setup();
     let seen: unknown;
     apps.unprovision = async () => { seen = s.store.state.changed; throw new Error('pm enable failed'); };
-    const giving = s.click('undo-continue', () => s.undoContinue());
+    const giving = s.click('undo-remove', () => s.undoRemove());
     pick();
     await giving;
     expect(seen).toBe('apps'); // set before it started
@@ -136,7 +136,7 @@ describe('giving the apps back', () => {
     apps.unprovision = async () => { throw new Error('must not run'); };
     s.store.dispatch({ type: 'undo', patch: { depth: 'keep' } });
     (s as unknown as { undoFiles: Map<string, Uint8Array> }).undoFiles = new Map([['boot', new Uint8Array(8)]]); // no vbmeta, no bootloader
-    const giving = s.click('undo-continue', () => s.undoContinue());
+    const giving = s.click('undo-remove', () => s.undoRemove());
     pick();
     await giving;
     expect(s.store.state.undo.note?.title).toBe('This backup can\'t undo the install');

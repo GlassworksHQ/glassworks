@@ -1,0 +1,61 @@
+{
+ "title": "Entity: a footer of buttons",
+ "card": {
+  "type": "entity",
+  "entity": "sensor.living_room_temperature",
+  "footer": {
+   "type": "buttons",
+   "entities": [
+    "light.desk_lamp",
+    {
+     "entity": "switch.fan",
+     "show_name": true
+    },
+    {
+     "entity": "scene.movie_night",
+     "name": "Movie"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "21.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living room temperature"
+    }
+   },
+   "light.desk_lamp": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 255,
+     "friendly_name": "Desk lamp"
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "scene.movie_night": {
+    "state": "@-2d",
+    "last_changed": "-2d",
+    "attributes": {
+     "friendly_name": "Movie night"
+    }
+   }
+  }
+ }
+}

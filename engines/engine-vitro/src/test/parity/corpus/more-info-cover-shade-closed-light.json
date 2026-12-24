@@ -1,0 +1,47 @@
+{
+ "title": "HA 2026.12, light theme: More Info of a closed roller shade: the light drawing palette, \"Closed\" with no position, Close disabled and the 0% favorite active",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "cover.office_shade"
+ },
+ "more_info": "cover.office_shade",
+ "expect": {
+  "cover.office_shade": "closed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.office_shade": {
+    "state": "closed",
+    "last_changed": -7200,
+    "attributes": {
+     "device_class": "shade",
+     "current_position": 0,
+     "supported_features": 15,
+     "friendly_name": "Office Shade"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.office_shade",
+    "pl": "zha",
+    "di": "dev-office-shade",
+    "en": "Shade",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-office-shade",
+    "name": "Office"
+   }
+  ]
+ }
+}

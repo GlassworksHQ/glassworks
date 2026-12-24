@@ -1,10 +1,11 @@
 package dev.glassworks.sendspin
 
+import dev.glassworks.syncedaudio.PcmChunk
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Where decoded audio goes: [PlaybackScheduler] on the panel. Always 16-bit PCM. */
+/** Where decoded audio goes: the player's `PlaybackScheduler` (synced-audio). Always 16-bit PCM. */
 internal interface PcmOutput {
     fun start(f: SsFormat)
     fun push(c: PcmChunk)
@@ -222,7 +223,7 @@ internal class AudioPipeline(
             "pcm" -> {
                 val fb = f.frameBytes
                 val len = c.dataLength - c.dataLength % fb
-                val pcm = PlaybackScheduler.decodePcm(c.data, c.dataOffset, len, f.bitDepth)
+                val pcm = decodePcm(c.data, c.dataOffset, len, f.bitDepth)
                 synchronized(statsLock) { stats.pcmChunks++ }
                 out.push(PcmChunk(c.timestampUs, pcm, pcm.size / f.channels, f.sampleRate, f.channels, c.data.size))
             }
@@ -382,6 +383,23 @@ internal class AudioPipeline(
 
     companion object {
         const val CODEC_FLAC = "flac"
+
+        /** Little-endian signed PCM bytes → 16-bit samples (24/32-bit keep the top 16 bits). */
+        fun decodePcm(data: ByteArray, offset: Int, length: Int, bitDepth: Int): ShortArray {
+            val bps = maxOf(1, bitDepth / 8)
+            val n = length / bps
+            val out = ShortArray(n)
+            var i = offset
+            for (k in 0 until n) {
+                out[k] = when (bps) {
+                    2 -> ((data[i].toInt() and 0xFF) or (data[i + 1].toInt() shl 8)).toShort()
+                    1 -> (data[i].toInt() shl 8).toShort() // Sendspin PCM is signed at every depth
+                    else -> ((data[i + bps - 2].toInt() and 0xFF) or (data[i + bps - 1].toInt() shl 8)).toShort()
+                }
+                i += bps
+            }
+            return out
+        }
         const val FLAC_FAILURE_LIMIT = 3
         const val FLAC_FAILURE_WINDOW_MS = 60_000L
     }

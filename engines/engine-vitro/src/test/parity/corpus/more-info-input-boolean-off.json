@@ -1,0 +1,43 @@
+{
+ "title": "HA 2026.12, dark theme, input_boolean More Info (#1908). Helper switched off.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "input_boolean.study"
+ },
+ "more_info": "input_boolean.study",
+ "expect": {
+  "input_boolean.study": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "input_boolean.study": {
+    "state": "off",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Study Quiet mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.study",
+    "pl": "demo",
+    "di": "dev-study",
+    "en": "Quiet mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-study",
+    "name": "Study"
+   }
+  ]
+ }
+}

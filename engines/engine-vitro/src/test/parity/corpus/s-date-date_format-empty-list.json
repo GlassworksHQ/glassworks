@@ -1,0 +1,20 @@
+{
+ "title": "card:date: date_format = [] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "date_format",
+   "arm": "empty-list"
+  }
+ ],
+ "card": {
+  "type": "date",
+  "date_format": []
+ },
+ "fixture": {
+  "states": {}
+ }
+}

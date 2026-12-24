@@ -1,0 +1,25 @@
+{
+ "title": "Mushroom entity card without an entity, between two cards of a vertical stack: it renders nothing",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Above",
+    "icon": "mdi:arrow-up"
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "name": "Nothing"
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "Below",
+    "icon": "mdi:arrow-down"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -1,114 +1,19 @@
 package dev.glassworks.sendspin
 
 import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTimestamp
-import android.media.AudioTrack
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Process
+import dev.glassworks.syncedaudio.AudioSink
+import dev.glassworks.syncedaudio.AudioTrackSink
+import dev.glassworks.syncedaudio.PcmChunk
+import dev.glassworks.syncedaudio.PcmFormat
+import dev.glassworks.syncedaudio.PlaybackScheduler
 import java.net.URI
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-
-/**
- * The output under an [AudioTrackSink]: an [AudioTrack] on the panel ([openAudioTrack]), a fake in
- * tests. Interleaved 16-bit samples.
- */
-internal interface PcmTrack {
-    /** Blocking write of [samples] samples; returns how many were written, or ≤ 0 on an error. */
-    fun write(buf: ShortArray, samples: Int): Int
-
-    /** Like [AudioSink.timestamp]. */
-    fun timestamp(out: LongArray): Boolean
-
-    fun setVolume(gain: Float)
-
-    /** Stops the output, drops what it still holds and frees it. */
-    fun release()
-}
-
-/**
- * A playing [AudioTrack] (USAGE_MEDIA, PCM 16-bit, streaming, ~100 ms buffer) at [gain]. Creating
- * one is the call that can block (`AudioTrack.Builder.build()`).
- */
-internal fun openAudioTrack(sampleRate: Int, channels: Int, gain: Float): PcmTrack {
-    val mask = if (channels == 1) AudioFormat.CHANNEL_OUT_MONO else AudioFormat.CHANNEL_OUT_STEREO
-    val enc = AudioFormat.ENCODING_PCM_16BIT
-    val frame = 2 * channels
-    val minBuf = AudioTrack.getMinBufferSize(sampleRate, mask, enc)
-    val bytes = (maxOf(minBuf, sampleRate * frame / 10) + frame - 1) / frame * frame
-    val t = AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-        .setAudioFormat(AudioFormat.Builder().setSampleRate(sampleRate).setEncoding(enc).setChannelMask(mask).build())
-        .setTransferMode(AudioTrack.MODE_STREAM)
-        .setBufferSizeInBytes(bytes)
-        .build()
-    t.setVolume(gain)
-    t.play()
-    SsLog.i("AudioTrack open: $sampleRate Hz, $channels ch, buffer ${bytes / frame} frames (min ${minBuf / frame}), latency hint ${bytes * 1000 / (frame * sampleRate)} ms")
-    return object : PcmTrack {
-        private val at = AudioTimestamp()
-        override fun write(buf: ShortArray, samples: Int) = t.write(buf, 0, samples, AudioTrack.WRITE_BLOCKING)
-        override fun timestamp(out: LongArray): Boolean {
-            if (!t.getTimestamp(at)) return false
-            out[0] = at.framePosition
-            out[1] = at.nanoTime
-            return true
-        }
-        // Can race the audio thread's release (a gain change from another thread): nothing to set then.
-        override fun setVolume(gain: Float) { try { t.setVolume(gain) } catch (_: IllegalStateException) {} }
-        override fun release() {
-            try { t.pause(); t.flush() } catch (_: IllegalStateException) {}
-            t.release()
-        }
-    }
-}
-
-/**
- * [AudioSink] on one [PcmTrack] at a time, from [newTrack] (an [AudioTrack] on the panel). Like any
- * sink it serves one run: [SendspinPlayer] makes a new one per run.
- */
-internal class AudioTrackSink(
-    private val newTrack: (sampleRate: Int, channels: Int, gain: Float) -> PcmTrack = ::openAudioTrack,
-) : AudioSink {
-    /** Guards publishing [track] and [gain] together, so no gain change is lost; never held while a track is created. */
-    private val lock = Any()
-    @Volatile private var track: PcmTrack? = null
-    private var gain = 1f
-    private var channels = 2
-
-    override fun open(sampleRate: Int, channels: Int) {
-        close()
-        this.channels = channels
-        val t = newTrack(sampleRate, channels, synchronized(lock) { gain })
-        // A gain change while the track was being created found no track: apply the latest now.
-        synchronized(lock) { track = t; t.setVolume(gain) }
-    }
-
-    override fun write(buf: ShortArray, frames: Int): Int {
-        val t = track ?: return 0
-        val n = t.write(buf, frames * channels)
-        return if (n <= 0) 0 else n / channels
-    }
-
-    override fun timestamp(out: LongArray): Boolean = track?.timestamp(out) ?: false
-
-    override fun setGain(gain: Float) {
-        synchronized(lock) {
-            this.gain = gain
-            track?.setVolume(gain)
-        }
-    }
-
-    override fun close() {
-        val t = synchronized(lock) { track.also { track = null } } ?: return
-        t.release()
-    }
-}
 
 /**
  * A native [Sendspin](https://github.com/Sendspin/spec) player for Music Assistant:
@@ -124,7 +29,7 @@ internal class AudioTrackSink(
  * - Pairing: the server pairs with the [pairingToken] (Home Assistant hands it to Music Assistant), or
  *   plays without pairing when [Settings.unpairedAccess] allows it.
  * - Audio: FLAC (preferred, decoded by MediaCodec) or PCM, 48 kHz stereo, scheduled against the
- *   server's clock onto an [AudioTrack] (USAGE_MEDIA). If FLAC keeps failing, the player reconnects
+ *   server's clock onto an `AudioTrack` (USAGE_MEDIA). If FLAC keeps failing, the player reconnects
  *   offering PCM only (see [statusText]).
  *
  * Its secrets, volume and pairings are in the [SsStore] it is given. Logs use the tag `Glassworks.Sendspin`
@@ -230,6 +135,64 @@ public class SendspinPlayer internal constructor(
         public val codec: String? = null,
     )
 
+    /**
+     * What the server says plays (Sendspin's metadata role), as [track] gives it. A field the server didn't send is
+     * null.
+     */
+    public data class Track(
+        /** The track's title. */
+        public val title: String? = null,
+        /** Its artist. */
+        public val artist: String? = null,
+        /** Its album. */
+        public val album: String? = null,
+        /** A link to its cover image (http or https), as the server gives it. */
+        public val artworkUrl: String? = null,
+        /** Where playback is in it, or null when the server didn't say. */
+        public val progress: Progress? = null,
+    )
+
+    /**
+     * Where playback is in a [Track]: [positionMs] at [atNanos] (`System.nanoTime`), moving at [speed] (1 at normal
+     * speed, 0 while paused). [durationMs] is 0 when the length is unknown or endless, as for live radio.
+     */
+    public data class Progress(
+        /** The position in milliseconds at [atNanos]. */
+        public val positionMs: Long,
+        /** The track's length in milliseconds, or 0. */
+        public val durationMs: Long,
+        /** How fast the position moves: 1 at normal speed, 0 while paused. */
+        public val speed: Float,
+        /** When [positionMs] was the position, on `System.nanoTime`'s clock. */
+        public val atNanos: Long,
+    ) {
+        /** The position at [nanos] (`System.nanoTime`), within the track. */
+        public fun positionAt(nanos: Long): Long {
+            val p = positionMs + ((nanos - atNanos) / 1_000_000.0 * speed).toLong()
+            return if (durationMs > 0) p.coerceIn(0, durationMs) else p.coerceAtLeast(0)
+        }
+    }
+
+    /**
+     * A transport command for the player's whole group (Sendspin's controller role), as Music Assistant carries it
+     * out: [PAUSE] pauses every speaker in the group, [NEXT] skips the queue's track. [commands] says which the server
+     * accepts now; [send] sends one.
+     */
+    public enum class Command(internal val wire: String) {
+        /** Starts or resumes the group's playback. */
+        PLAY("play"),
+        /** Pauses it. */
+        PAUSE("pause"),
+        /** Stops it. */
+        STOP("stop"),
+        /** The next track. */
+        NEXT("next"),
+        /** The previous track (a server may restart the current one first). */
+        PREVIOUS("previous");
+
+        internal companion object { fun of(wire: String) = entries.firstOrNull { it.wire == wire } }
+    }
+
     private val ctx = context.applicationContext
     @Volatile private var session: SsConnection? = null
     /** The run since the last [start], or null when stopped. Written only under this player's lock. */
@@ -240,15 +203,32 @@ public class SendspinPlayer internal constructor(
      */
     private val outputLock = Any()
     @Volatile private var ducked = false
+    @Volatile private var outputGain = 1f
     private val wake = Object()
     /** The connection's state. */
     @Volatile public var status: Status = Status(Phase.CLOSED); private set
+    /**
+     * The [Command]s the server accepts from this player now (its controller state), or none: not connected, a server
+     * without the controller role, or one that gave it no commands. [onStatusChanged] runs when it changes.
+     */
+    @Volatile public var commands: Set<Command> = emptySet(); private set
+
+    /**
+     * Called on the audio thread with each block the player writes to its output: [count] interleaved 16-bit samples
+     * in `samples`, before the volume and the gain. For a level meter; keep it quick, and don't keep the array. Null by
+     * default.
+     */
+    @Volatile public var outputTap: ((samples: ShortArray, count: Int) -> Unit)? = null
     /** True once [start] has run, and never cleared. */
     @Volatile public var started: Boolean = false; private set
     @Volatile private var lastUrl: String? = null
     /** The server of the session that runs now, or null. */
     @Volatile private var activeUrl: String? = null
     @Volatile private var nowPlaying: String? = null
+    // Under trackLock: the metadata role's state now, and one scheduled update at most (spec "Metadata").
+    private val trackLock = Any()
+    @Volatile private var trackNow: Track? = null
+    private var trackNext: Pair<Long, Track>? = null
     /** Why FLAC is no longer offered this run (decoder failures), or null. */
     @Volatile private var flacFailure: String? = null
     /** The platform's FLAC decoder, or null if there is none (then only PCM is offered). */
@@ -291,7 +271,7 @@ public class SendspinPlayer internal constructor(
      * it when it comes back. It can't keep, write into or close the next run's track.
      */
     private inner class Run {
-        val sink = newSink()
+        val sink = TappedSink(newSink()) { outputTap }
         val scheduler = PlaybackScheduler(sink, { session?.timeFilter?.snapshot ?: EMPTY }).apply {
             outputDelayUs = store.outputDelayMs * 1000L
         }
@@ -314,7 +294,7 @@ public class SendspinPlayer internal constructor(
 
     /** [r]'s scheduler as its pipeline sees it: a decode thread still busy after [stop] can't start or feed a stream. */
     private fun outputFor(r: Run) = object : PcmOutput {
-        override fun start(f: SsFormat) { ifOutputCurrent(r) { r.scheduler.start(f) } }
+        override fun start(f: SsFormat) { ifOutputCurrent(r) { r.scheduler.start(PcmFormat(f.sampleRate, f.channels)) } }
         override fun push(c: PcmChunk) { ifOutputCurrent(r) { r.scheduler.push(c) } }
         override fun clear(fromUs: Long?) { ifOutputCurrent(r) { r.scheduler.clear(fromUs) } }
         override fun end() { ifOutputCurrent(r) { r.scheduler.end() } }
@@ -370,6 +350,8 @@ public class SendspinPlayer internal constructor(
         val r = current ?: return
         synchronized(outputLock) { current = null }
         nowPlaying = null // the stopped run's stream/end can come too late to clear it
+        clearTrack()
+        commands = emptySet()
         r.netCallback?.let { cb -> runCatching { ctx.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         var interrupted = session?.let { closeOffThisThread(it, reason) } ?: false
         session = null
@@ -439,15 +421,29 @@ public class SendspinPlayer internal constructor(
     }
 
     /** Silences the output while [d] (a voice assistant speaks), and stays in sync with the group. */
-    public fun setDucked(d: Boolean) {
+    public fun setDucked(d: Boolean): Unit = synchronized(gainLock) {
         if (ducked == d) return
         ducked = d
         applyGain()
     }
 
-    private fun applyGain() {
-        val g = if (ducked || store.muted) 0f else PlaybackScheduler.amplitude(store.volume)
-        current?.sink?.setGain(g)
+    /**
+     * A gain over the player's own volume, 0 to 1: the host's master volume, for a device whose volume Android keeps
+     * fixed. The server isn't told: the player's volume stays as it set it. Safe from any thread.
+     */
+    public fun setOutputGain(gain: Float) {
+        outputGain = gain.coerceIn(0f, 1f)
+        applyGain()
+    }
+
+    /**
+     * The gain's inputs are read and the sink set in one step, so overlapping changes (a duck and a volume change)
+     * can't leave an older gain on the output last.
+     */
+    private val gainLock = Any()
+
+    private fun applyGain(): Unit = synchronized(gainLock) {
+        current?.sink?.setGain(gain(store.volume, store.muted, ducked, outputGain))
     }
 
     // ------------------------------------------------------------------ threads
@@ -469,6 +465,8 @@ public class SendspinPlayer internal constructor(
             val stillCurrent = ifCurrent(r) {
                 session = null
                 activeUrl = null
+                clearTrack() // the metadata was the session's
+                commands = emptySet() // and so was the controller state
                 status = s.status()
                 if (res.established) lastUrl = url else if (url == lastUrl) lastUrl = null
             }
@@ -630,17 +628,33 @@ public class SendspinPlayer internal constructor(
             minBufferMs = MIN_BUFFER_MS,
         )
 
-        override fun onMetadata(title: String?, artist: String?) {
-            val np = listOfNotNull(artist, title).joinToString(" – ").takeIf { it.isNotEmpty() }
+        override fun onMetadata(track: Track, atNanos: Long) {
+            val np = listOfNotNull(track.artist, track.title).joinToString(" – ").takeIf { it.isNotEmpty() }
             var changed = false
-            ifCurrent(r) { if (np != nowPlaying) { nowPlaying = np; changed = true } }
-            if (changed) { SsLog.i("Now playing: ${np ?: "-"}"); onStatusChanged() }
+            val current = ifCurrent(r) {
+                if (np != nowPlaying) { nowPlaying = np; changed = true }
+                synchronized(trackLock) { scheduleTrack(track, atNanos, System.nanoTime()) }
+            }
+            if (changed) SsLog.i("Now playing: ${np ?: "-"}")
+            if (current) onStatusChanged()
+        }
+
+        override fun onController(commands: Set<Command>) {
+            if (ifCurrent(r) { this@SendspinPlayer.commands = commands }) onStatusChanged()
         }
 
         override fun onStatus(status: Status) {
             if (ifCurrent(r) { this@SendspinPlayer.status = status }) onStatusChanged()
         }
     }
+
+    /**
+     * Sends [command] to the server for the player's group: true once it is sent, false when the server doesn't accept
+     * it now (it isn't in [commands]) or there's no connection. Music Assistant's answer comes back as the stream and
+     * [track] change. Safe from any thread, but blocking (it writes to the server's socket): don't call it from the
+     * main thread.
+     */
+    public fun send(command: Command): Boolean = session?.command(command) ?: false
 
     /** Sets the volume (0 to 100) and tells the server. Safe from any thread, but blocking (it writes to the server's socket): don't call it from the main thread. */
     public fun setVolume(volume: Int) { store.volume = volume.coerceIn(0, 100); applyGain(); session?.sendState() }
@@ -653,6 +667,30 @@ public class SendspinPlayer internal constructor(
 
     /** What plays now (`artist – title`), or null. */
     public val nowPlayingText: String? get() = nowPlaying
+
+    /**
+     * What the server says plays now, with its album, cover link and position, or null while it hasn't said (or the
+     * server gave the player no metadata role). A scheduled update shows here once its time comes; [onStatusChanged]
+     * runs when the server sends one, not when it takes effect. Safe from any thread, and never blocks on the network.
+     */
+    public val track: Track? get() = synchronized(trackLock) {
+        trackNext?.let { (at, t) -> if (System.nanoTime() - at >= 0) { trackNow = t; trackNext = null } }
+        trackNow
+    }
+
+    private fun clearTrack() = synchronized(trackLock) { trackNow = null; trackNext = null }
+
+    /**
+     * The metadata role's next state, at [now] (`System.nanoTime`), under [trackLock]. A held update whose time has come
+     * applies first, whether or not anything read [track] since: the next message must not drop it. Then a future
+     * time holds [track] as the scheduled update, replacing any held one; a past or present one applies now and drops
+     * the held one.
+     */
+    internal fun scheduleTrack(track: Track, atNanos: Long, now: Long) {
+        trackNext?.let { (at, t) -> if (now - at >= 0) { trackNow = t; trackNext = null } }
+        if (atNanos - now > 0) trackNext = atNanos to track
+        else { trackNow = track; trackNext = null }
+    }
 
     /** The server of the session that runs now, or null between sessions. */
     public val serverUrl: String? get() = activeUrl
@@ -683,5 +721,27 @@ public class SendspinPlayer internal constructor(
         internal const val MIN_BUFFER_MS = 200
         private val MAC_RE = Regex("^([0-9a-f]{2}:){5}[0-9a-f]{2}$")
         private val EMPTY = TimeFilter.Snapshot(0.0, 0.0, 0, false, 0, Double.POSITIVE_INFINITY)
+    }
+}
+
+/** The output's gain: the player's volume on the spec's curve, under the host's [outputGain]; 0 while muted or ducked. */
+internal fun gain(volume: Int, muted: Boolean, ducked: Boolean, outputGain: Float): Float =
+    if (ducked || muted) 0f else amplitude(volume) * outputGain.coerceIn(0f, 1f)
+
+/** Sendspin's volume curve (spec): `amplitude = (volume / 100)^1.5`. */
+internal fun amplitude(volume: Int): Float = Math.pow(volume.coerceIn(0, 100) / 100.0, 1.5).toFloat()
+
+/** [inner], with each block it is given handed to [tap] first (the player's [SendspinPlayer.outputTap]). */
+internal class TappedSink(private val inner: AudioSink, private val tap: () -> ((ShortArray, Int) -> Unit)?) : AudioSink by inner {
+    private var channels = 2
+
+    override fun open(sampleRate: Int, channels: Int) {
+        this.channels = channels.coerceAtLeast(1)
+        inner.open(sampleRate, channels)
+    }
+
+    override fun write(buf: ShortArray, frames: Int): Int {
+        tap()?.let { t -> try { t(buf, frames * channels) } catch (e: Exception) { SsLog.w("output tap failed", e) } }
+        return inner.write(buf, frames)
     }
 }

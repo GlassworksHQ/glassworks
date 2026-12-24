@@ -4,6 +4,8 @@
 
 package dev.glassworks.update
 
+import dev.glassworks.esphome.ProtoMessage
+import dev.glassworks.esphome.UpdateEntity
 import dev.glassworks.frame.FrameRelease
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,6 +64,21 @@ class FrameUpdateTest {
             assertNull(line.id, pick.offer)
             assertNull("${line.id}: skipped silently", pick.problem)
         }
+    }
+
+    @Test fun restartingTheMirrorDoesNotPublishAnInterimVersionThatClearsHomeAssistantsSkip() {
+        val m = FrameUpdateModel(release("1.0.0"), "Mirror frame")
+        val entity = UpdateEntity("frame_update", "Frame update", get = m::entityState, onCommand = {})
+        fun latest() = entity.state()?.let { ProtoMessage(it.toByteArray()).string(7) }
+        fun check(version: String) {
+            m.onChecked(FrameOffer.newest(listOf(gh("frames/lululemon-mirror/v$version")), "lululemon-mirror"))
+        }
+
+        assertNull("no version until the first successful check", latest())
+        check("1.0.1")
+        assertEquals("the version skipped before restart", "1.0.1", latest())
+        check("1.0.2")
+        assertEquals("a new release should notify", "1.0.2", latest())
     }
 
     @Test fun beforeTheFirstCheckAndWithNoReleaseTheCardShowsNoUpdate() {
@@ -179,10 +196,10 @@ class FrameUpdateTest {
     @Test fun theInstallRowSaysWhatInstallDoes() {
         val m = FrameUpdateModel(FrameRelease("aqara-s1-plus", "1.0.0", install = null), "Aqara S1 Plus frame", installs = true)
         assertEquals("Not checked yet", m.installLine())
-        assertEquals(FrameUpdateModel.NOT_CHECKED, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
+        assertEquals(FrameUpdateModel.NOT_CHECKED.ha, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
         m.onChecked(null)
         assertEquals("Up to date", m.installLine())
-        assertEquals(FrameUpdateModel.UP_TO_DATE, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
+        assertEquals(FrameUpdateModel.UP_TO_DATE.ha, (m.begin(0, null) as FrameUpdateModel.Begin.Refused).reason)
         assertEquals("up to date is no error on the card", "", m.view().releaseSummary)
         val tag = "frames/aqara-s1-plus/v1.0.1"
         val zip = "frame-bundle-aqara-s1-plus-1.0.1.zip"

@@ -4,6 +4,7 @@
 
 package dev.glassworks.web
 
+import dev.glassworks.i18n.Catalog
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -23,6 +24,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
+private val T = Catalog("panel")
+
 /** One HTTP request. Header names are lowercase. */
 class HttpRequest(
     val method: String,
@@ -33,6 +36,18 @@ class HttpRequest(
     val body: ByteArray = ByteArray(0),
     /** The client's IP address, for the log. Null in tests that build requests by hand. */
     val remote: String? = null,
+    /**
+     * The request line's target as the client wrote it (an absolute `http://host/…` or `//host/…` one included), for a
+     * handler that must refuse what isn't a plain path. Null in tests that build requests by hand.
+     */
+    val rawTarget: String? = null,
+    /**
+     * A body the server didn't read ([HttpServer]'s `streamed`): exactly [bodyLength] bytes, read by the handler as it
+     * goes. [body] is empty then. A handler that refuses the request never reads it, and the connection closes.
+     */
+    val bodyStream: InputStream? = null,
+    /** The body's length as `Content-Length` gives it. */
+    val bodyLength: Long = body.size.toLong(),
 ) {
     /** The `Cookie` header's pairs. */
     val cookies: Map<String, String> by lazy { HttpServer.parseCookies(headers["cookie"]) }
@@ -53,14 +68,22 @@ class HttpResponse(
     val body: ByteArray,
     /** `101 Switching Protocols`: the connection is handed to this once the answer is written ([upgrade]). */
     val upgrade: Upgrade? = null,
+    /**
+     * Runs once the server is done with this answer: written, failed to write, or replaced before writing. What the
+     * body holds on to (a memory budget, say) is released here, not when the handler returns.
+     */
+    val onDone: (() -> Unit)? = null,
 ) {
-    fun with(extra: Map<String, String>) = HttpResponse(status, headers + extra, body, upgrade)
+    fun with(extra: Map<String, String>) = HttpResponse(status, headers + extra, body, upgrade, onDone)
 
     /**
-     * What runs on an upgraded connection, on its worker, until it returns; then the connection closes. No request
-     * deadline any more: a read waits at most [idleMs].
+     * What runs on an upgraded connection until it returns; then the connection closes. It runs on the request's
+     * worker, or on a thread of its own when the server has [HttpServer]'s `upgradeThreads`. No request deadline any
+     * more: a read waits at most [idleMs] (0: no limit). [abandoned] runs instead of [run] when the server won't hand the
+     * connection over after all (no upgrade thread free, the answer replaced, or the 101 not written): what the
+     * handler opened for [run] (a socket to another server) is closed there.
      */
-    class Upgrade(val idleMs: Int, val run: (InputStream, OutputStream) -> Unit)
+    class Upgrade(val idleMs: Int, val abandoned: (() -> Unit)? = null, val run: (InputStream, OutputStream) -> Unit)
 
     companion object {
         fun html(status: Int, html: String, extra: Map<String, String> = emptyMap()) =
@@ -103,7 +126,22 @@ class HttpServer(
      * It counts from when a worker picks the connection up, not from accept: time in the queue comes first.
      */
     private val requestDeadlineMs: Long = 10_000L,
+    /**
+     * Upgraded connections (WebSockets) that may run at once on threads of their own, off the worker pool, so
+     * long-lived ones never keep plain requests waiting. Past it an upgrade is answered 503. Zero (the default) runs
+     * them on the request's worker.
+     */
+    upgradeThreads: Int = 0,
+    /**
+     * Which requests' bodies the handler reads itself, as a stream ([HttpRequest.bodyStream]), past [maxBody]: asked
+     * with the request's line and headers only, before a byte of its body is read. Such a request has no overall
+     * deadline; each read of its body waits at most [streamIdleMs]. The handler caps what it reads.
+     */
+    private val streamed: (HttpRequest) -> Boolean = { false },
+    private val streamIdleMs: Int = 30_000,
 ) {
+    private val upgradeSlots: java.util.concurrent.Semaphore? =
+        upgradeThreads.takeIf { it > 0 }?.let { java.util.concurrent.Semaphore(it) }
     private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
     private val pool = ThreadPoolExecutor(workers, workers, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(queued)) { r ->
@@ -117,6 +155,9 @@ class HttpServer(
 
     /** Sees every request before [handler]; null passes it on. Set before [start] (the panel's setup over the LAN, #34). */
     @Volatile var front: ((HttpRequest) -> HttpResponse?)? = null
+    /** The thread accepting connections, while the server listens ([stop] waits for it). */
+    @Volatile private var acceptThread: Thread? = null
+
     /** Every connection accepted and not yet closed, also those still waiting for a worker, so [stop] can close them. */
     private val open: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
 
@@ -126,10 +167,16 @@ class HttpServer(
     fun start() {
         val ss = ServerSocket()
         ss.reuseAddress = true
-        ss.bind(InetSocketAddress(bindAddress, port))
+        try {
+            ss.bind(InetSocketAddress(bindAddress, port))
+        } catch (e: IOException) {
+            // A port another socket holds: the caller may try another, so this one isn't left open.
+            try { ss.close() } catch (_: IOException) {}
+            throw e
+        }
         serverSocket = ss
         running = true
-        Thread({
+        acceptThread = Thread({
             while (running) {
                 val s = try { ss.accept() } catch (e: IOException) { if (running) log("accept failed: ${e.message}"); break }
                 open += s
@@ -143,10 +190,20 @@ class HttpServer(
         log("listening on ${ss.localPort}")
     }
 
+    /**
+     * Stops listening and closes every connection. The port is free again when this returns: closing a socket that
+     * a thread is blocked accepting on only releases it once that thread leaves `accept()` (the JDK hands the descriptor
+     * over to it on Linux), so this waits for the accept thread, up to [STOP_WAIT_MS].
+     */
     fun stop() {
         running = false
         try { serverSocket?.close() } catch (_: IOException) {}
         serverSocket = null
+        acceptThread?.takeIf { it !== Thread.currentThread() }?.let { t ->
+            try { t.join(STOP_WAIT_MS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            if (t.isAlive) log("the listener didn't stop within $STOP_WAIT_MS ms")
+        }
+        acceptThread = null
         // Tasks still in the queue never run: close their connections here, and the running ones' too.
         pool.shutdownNow()
         refusals.shutdownNow()
@@ -156,29 +213,94 @@ class HttpServer(
 
     private fun serve(s: Socket) {
         val id = ids.incrementAndGet()
-        try { serveOn(s, id) } finally { open -= s }
+        var handedOff = false
+        try {
+            handedOff = serveOn(s, id)
+        } finally {
+            if (!handedOff) {
+                try { s.close() } catch (_: IOException) {}
+                open -= s
+            }
+        }
     }
 
-    private fun serveOn(s: Socket, id: Int) {
-        s.use { sock ->
-            try {
-                val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
-                val input = BufferedInputStream(deadline)
-                val req = try { read(input, maxBody, sock.inetAddress?.hostAddress) } catch (e: TooLarge) {
-                    write(sock.getOutputStream(), HttpResponse.text(413, "Too large"), head = false); return
-                } ?: return
-                val res = try { front?.invoke(req) ?: handler(req) } catch (t: Throwable) {
-                    log("[$id] ${req.method} ${req.path} failed: $t")
-                    HttpResponse.text(500, "Something went wrong on the panel.")
-                }
-                log("[$id] ${req.method} ${req.path} -> ${res.status}")
-                write(sock.getOutputStream(), res, head = req.method == "HEAD")
-                val up = res.upgrade ?: return
-                deadline.idleMs = up.idleMs
-                try { up.run(input, sock.getOutputStream()) } catch (t: RuntimeException) { log("[$id] ${req.path} upgraded connection failed: $t") }
-            } catch (e: IOException) {
-                log("[$id] ${e.message}")
+    /** Serves one request on [sock]; true when an upgrade thread now owns the connection (and closes it). */
+    private fun serveOn(sock: Socket, id: Int): Boolean {
+        var slot = false
+        try {
+            val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000)
+            val input = BufferedInputStream(deadline)
+            val req = try { read(input, maxBody, sock.inetAddress?.hostAddress, streamed) } catch (e: TooLarge) {
+                write(sock.getOutputStream(), HttpResponse.text(413, T("panel.http.too_large")), head = false); return false
+            } catch (e: BadRequest) {
+                log("[$id] refused: ${e.message}")
+                write(sock.getOutputStream(), HttpResponse.text(400, T("panel.http.bad_request")), head = false); return false
+            } ?: return false
+            // A streamed body may take minutes to arrive: no deadline for the whole of it, an idle limit on each read.
+            if (req.bodyStream != null) deadline.idleMs = streamIdleMs
+            var res = try { front?.invoke(req) ?: handler(req) } catch (t: Throwable) {
+                log("[$id] ${req.method} ${req.path} failed: $t")
+                HttpResponse.text(500, T("panel.http.error"))
             }
+            // A header value with a line break would split the answer (response splitting): checked before it is
+            // written. A refused answer is released (onDone) once, as a written one would be, before the 500 replaces it.
+            try { checkHeaders(res) } catch (t: Throwable) {
+                log("[$id] ${req.method} ${req.path} failed: $t")
+                res.onDone?.invoke()
+                res.upgrade?.abandoned?.invoke()
+                res = HttpResponse.text(500, T("panel.http.error"))
+            }
+            val slots = upgradeSlots
+            if (res.upgrade != null && slots != null) {
+                slot = slots.tryAcquire()
+                if (!slot) {
+                    res.onDone?.invoke()
+                    res.upgrade?.abandoned?.invoke()
+                    res = HttpResponse.text(503, T("panel.http.too_many"))
+                }
+            }
+            log("[$id] ${req.method} ${req.path} -> ${res.status}")
+            try {
+                write(sock.getOutputStream(), res, head = req.method == "HEAD")
+            } catch (e: IOException) {
+                res.upgrade?.abandoned?.invoke()
+                throw e
+            } finally {
+                res.onDone?.invoke()
+            }
+            val up = res.upgrade ?: return false
+            deadline.idleMs = up.idleMs
+            if (slots == null) {
+                runUpgrade(up, input, sock, req.path, id)
+                return false
+            }
+            val t = Thread({
+                try {
+                    runUpgrade(up, input, sock, req.path, id)
+                } finally {
+                    slots.release()
+                    try { sock.close() } catch (_: IOException) {}
+                    open -= sock
+                }
+            }, "glassworks-http-upgrade").apply { isDaemon = true }
+            t.start()
+            slot = false // the thread releases it now
+            return true
+        } catch (e: IOException) {
+            log("[$id] ${e.message}")
+            return false
+        } finally {
+            if (slot) upgradeSlots?.release()
+        }
+    }
+
+    private fun runUpgrade(up: HttpResponse.Upgrade, input: InputStream, sock: Socket, path: String, id: Int) {
+        try {
+            up.run(input, sock.getOutputStream())
+        } catch (t: RuntimeException) {
+            log("[$id] $path upgraded connection failed: $t")
+        } catch (e: IOException) {
+            log("[$id] $path upgraded connection ended: ${e.message}")
         }
     }
 
@@ -210,7 +332,7 @@ class HttpServer(
      */
     private fun busy(s: Socket) {
         try {
-            write(s.getOutputStream(), HttpResponse.text(503, "The panel is busy. Try again in a moment."))
+            write(s.getOutputStream(), HttpResponse.text(503, T("panel.http.busy")))
         } catch (_: IOException) {}
         try {
             refusals.execute { drainAndClose(s) }
@@ -239,9 +361,32 @@ class HttpServer(
 
     private class TooLarge : IOException("request too large")
 
+    /** [input]'s next [length] bytes, then the end: a streamed body never reads into what follows it. */
+    private class Exactly(private val input: InputStream, private var left: Long) : InputStream() {
+        override fun read(): Int {
+            if (left <= 0) return -1
+            val b = input.read()
+            if (b >= 0) left-- else left = 0
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (left <= 0) return -1
+            val n = input.read(b, off, minOf(len.toLong(), left).toInt())
+            if (n > 0) left -= n else if (n < 0) left = 0
+            return n
+        }
+    }
+
+    /** A request line or header with a bare CR or LF, or a header line that isn't `name: value`. */
+    class BadRequest(why: String) : IOException(why)
+
     companion object {
         /** How long the refusal thread reads a refused connection's request, in all. */
         private const val BUSY_DRAIN_MS = 300L
+
+        /** How long [stop] waits for the accept thread to leave `accept()` and release the port. */
+        private const val STOP_WAIT_MS = 2_000L
 
         /** Refused connections that may wait for the refusal thread. Beyond that they close without the drain. */
         private const val BUSY_QUEUED = 8
@@ -255,7 +400,7 @@ class HttpServer(
         fun reason(status: Int) = REASONS[status] ?: "Status"
 
         /** Reads one request, or null when the connection closed first. Public for tests. */
-        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null): HttpRequest? {
+        fun read(input: InputStream, maxBody: Int = 16 * 1024, remote: String? = null, streamed: (HttpRequest) -> Boolean = { false }): HttpRequest? {
             val head = ByteArrayOutputStream()
             var matched = 0
             val end = "\r\n\r\n".toByteArray()
@@ -266,16 +411,34 @@ class HttpServer(
                 matched = if (b.toByte() == end[matched]) matched + 1 else if (b.toByte() == end[0]) 1 else 0
                 if (head.size() > 16 * 1024) throw TooLarge()
             }
-            val lines = head.toString("ISO-8859-1").split("\r\n")
+            // The head ends in CRLF CRLF, so the last two pieces are empty. A CR or LF left inside a line is a bare one:
+            // other parsers (a proxy, the browser) may split there and read another header than this server does.
+            val lines = head.toString("ISO-8859-1").removeSuffix("\r\n\r\n").split("\r\n")
+            if (lines.any { l -> l.any { it == '\r' || it == '\n' } }) throw BadRequest("a bare CR or LF in the request head")
             val parts = lines.first().split(' ')
             if (parts.size < 2) return null
             val headers = HashMap<String, String>()
             for (l in lines.drop(1)) {
                 val i = l.indexOf(':')
-                if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
+                // An obsolete folded line (starts with a space or tab) or a name with a space: refused (RFC 9112 5.1, 5.2).
+                if (l.startsWith(" ") || l.startsWith("\t")) throw BadRequest("a folded header line")
+                if (i > 0) {
+                    val name = l.substring(0, i)
+                    if (name.any { it == ' ' || it == '\t' }) throw BadRequest("whitespace in a header name")
+                    headers[name.lowercase()] = l.substring(i + 1).trim()
+                }
             }
-            val length = headers["content-length"]?.toIntOrNull() ?: 0
-            if (length < 0 || length > maxBody) throw TooLarge()
+            val declared = headers["content-length"]?.toLongOrNull() ?: 0L
+            if (declared < 0) throw TooLarge()
+            val uri = try { URI(parts[1]) } catch (_: Exception) { null }
+            if (uri != null && declared > 0) {
+                val head = HttpRequest(parts[0], uri.rawPath ?: "/", parseQuery(uri.rawQuery), headers, ByteArray(0), remote, parts[1])
+                if (streamed(head)) {
+                    return HttpRequest(head.method, head.path, head.query, headers, ByteArray(0), remote, parts[1], Exactly(input, declared), declared)
+                }
+            }
+            if (declared > maxBody) throw TooLarge()
+            val length = declared.toInt()
             val body = ByteArray(length)
             var got = 0
             while (got < length) {
@@ -283,11 +446,25 @@ class HttpServer(
                 if (n < 0) return null
                 got += n
             }
-            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote) }
-            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote)
+            val target = try { URI(parts[1]) } catch (_: Exception) { return HttpRequest(parts[0], "?", emptyMap(), headers, body, remote, parts[1]) }
+            return HttpRequest(parts[0], target.rawPath ?: "/", parseQuery(target.rawQuery), headers, body, remote, parts[1])
+        }
+
+        /**
+         * Throws when a header of [r] could split the answer: a CR or LF in a name or a value (Set-Cookie's values are
+         * joined by LF on purpose, each of them is checked), or a name with a colon. [write] checks too; the server
+         * checks before it writes, so such an answer becomes a 500 instead.
+         */
+        fun checkHeaders(r: HttpResponse) {
+            for ((k, v) in r.headers) {
+                require(k.isNotEmpty() && k.none { it == '\r' || it == '\n' || it == ':' || it == ' ' }) { "bad response header name" }
+                val values = if (k.equals("Set-Cookie", ignoreCase = true)) v.split('\n') else listOf(v)
+                for (one in values) require(one.none { it == '\r' || it == '\n' }) { "line break in response header $k" }
+            }
         }
 
         fun write(out: OutputStream, r: HttpResponse, head: Boolean = false) {
+            checkHeaders(r)
             val sb = StringBuilder("HTTP/1.1 ${r.status} ${reason(r.status)}\r\n")
             for ((k, v) in r.headers) {
                 // Set-Cookie can repeat: the value holds them joined by "\n".

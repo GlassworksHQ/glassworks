@@ -22,7 +22,7 @@ export const DEXDUMP = find();
  * by design: the indexes (`string@…`, `source_file_idx`) and the instruction bytes. `fingerprint`
  * texts become <FP>, so the only expected change disappears too.
  */
-export function disassemble(dex: Uint8Array): { ok: boolean; text: string; err: string } {
+export function disassemble(dex: Uint8Array, maskStrings: readonly string[] = []): { ok: boolean; text: string; err: string } {
   const dir = mkdtempSync(join(tmpdir(), 'gw-dex-'));
   try {
     const f = join(dir, 'classes.dex');
@@ -36,6 +36,7 @@ export function disassemble(dex: Uint8Array): { ok: boolean; text: string; err: 
       .replace(/source_file_idx {3}: \d+ /g, 'source_file_idx   : ? ')
       .replace(/^([0-9a-f]{6}:) (?:[0-9a-f]{4} )+/gm, '$1 ')
       .replace(/"(?:[0-9A-F]{2}:){15}[0-9A-F]{2}"/g, '"<FP>"');
+    for (const s of maskStrings) text = text.replaceAll(`"${s}"`, '"<MASK>"');
     return { ok: true, text, err: '' };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

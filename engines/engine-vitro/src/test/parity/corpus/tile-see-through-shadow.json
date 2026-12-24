@@ -1,0 +1,27 @@
+{
+ "title": "A tile with no fill and a box-shadow: CSS draws the shadow around the card, never under it (#3533)",
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "light.reading_lamp",
+  "card_mod": {
+   "style": "ha-card { background: transparent; box-shadow: 0 2px 8px rgba(0,0,0,0.5); }"
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128,
+     "friendly_name": "Reading lamp"
+    }
+   }
+  }
+ }
+}

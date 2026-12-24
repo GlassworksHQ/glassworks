@@ -1,0 +1,25 @@
+{
+ "title": "Padded panel card around a short heading",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "fixture": {
+  "states": {}
+ },
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "custom:mod-card",
+    "card": {
+     "type": "heading",
+     "heading": "Kitchen"
+    },
+    "card_mod": {
+     "style": "ha-card { padding: 24px 32px; }"
+    }
+   }
+  ]
+ }
+}

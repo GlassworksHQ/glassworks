@@ -118,7 +118,7 @@ class CameraMockups {
                     build = AppBuild("1.0.0", 10000, debug = false),
                 ),
                 def.prefs, camera, { byteArrayOf(1) }, stream, egress,
-                permitted = { allowed }, ownSensor = { false }, toScreen = { _, _ -> }, exec = exec,
+                permitted = { allowed }, roomSensor = { false }, toScreen = { _, _ -> }, exec = exec,
                 // The front camera: presence asks 5 frames a second, the stream 15 (CameraHub on a device).
                 facts = object : CameraFacts {
                     override val lens = CameraFacts.Lens.FRONT
@@ -218,6 +218,20 @@ class CameraMockups {
         then(s)
         Mockup.idle()
         Mockup.save(name, s, size.first, size.second)
+    }
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = cameraFits()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = cameraFits()
+
+    private fun cameraFits() {
+        val o = menu(Rig { it.use = CameraUse.PRESENCE_AND_SNAPSHOTS; it.onvif = true }.someoneWalksUp())
+        o.previewSection("camera")
+        Mockup.assertFits("camera", o)
+        o.previewEdit("Sign-in")
+        Mockup.assertFits("camera-sign-in", o)
     }
 
     @Test

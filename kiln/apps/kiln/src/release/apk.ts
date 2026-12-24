@@ -5,7 +5,8 @@
 // before its SHA-256 matches the .sha256 the release publishes. Never releases/latest: that is another line's.
 import { ProxyError, downloadWhole } from '@glassworks/kiln-core';
 import { ships, type Support } from '@glassworks/frame-card';
-import { download, loadRelease, type Abi, type Line, type Release } from '../device/onDevice/model';
+import { download, loadRelease, RELEASE_STALL_MS, type Abi, type Line, type Release } from '../device/onDevice/model';
+import { kilnText as t } from '../i18n/kiln';
 
 /** Where a page's APK comes from: the newest release, or a file the tester picks. */
 export type ApkFrom = 'release' | 'local';
@@ -29,8 +30,8 @@ export function apkMode(search: string, demosOn: boolean, demos: readonly string
   return open ? { on: true, apk: 'release' } : { on: false };
 }
 
-/** Which APK a page installs: its release line, and the ABI it downloads. */
-export interface ReleaseLine { line: Line; abi: Abi }
+/** Which APK a page installs: its release line, and the ABI it downloads (none: the line's one APK, download()). */
+export interface ReleaseLine { line: Line; abi?: Abi }
 
 /** A release as the route listed it: its tag, version and files. */
 export type ListedRelease = Extract<Release, { state: 'out' }>;
@@ -56,19 +57,19 @@ export type ReleaseApk =
 /** No published release of the line has an APK for the ABI. */
 export class NoRelease extends Error {}
 
-/**
- * How long Refract may stay silent, waiting for an answer or for the APK's next bytes, before Kiln counts the connection
- * as dropped and resumes it. Without it a request that never answers left the row on "Looking…" (first real run,
- * 2026-11-19, PR 607).
- */
-export const RELEASE_STALL_MS = 30_000;
+export { RELEASE_STALL_MS };
 
-/** How a release download waits: the stall time above, and how often a dropped connection resumes before Try again. */
+/** How long to wait and how often to resume a dropped connection before offering Try again. */
 export interface ReleaseFetch {
   stallMs?: number;
   /** Resumes after a dropped or silent connection; default kiln-core's (5). */
   retries?: number;
   sleep?: (ms: number) => Promise<void>;
+  /**
+   * Only GitHub's own SHA-256 (Kiln's route, `digests`), never the `.sha256` Refract serves beside the file: a page that
+   * writes a device's boot first takes nothing whose bytes and checksum came from one place. Every release has one.
+   */
+  requireDigest?: boolean;
 }
 
 export const releasePage = (tag: string) => `https://github.com/GlassworksHQ/glassworks/releases/tag/${encodeURIComponent(tag)}`;
@@ -80,21 +81,6 @@ const step = (got: number, before: number, size?: number) =>
   size ? Math.floor((got * 100) / size) !== Math.floor((before * 100) / size) : got >> 20 !== before >> 20;
 
 /**
- * The line's newest release from Kiln's list, or an error once it has been silent for `stallMs` (no answer, or no
- * body): without that deadline a list that never answers left the row on "Looking…" (first real run, 2026-11-19).
- */
-async function listed(line: Line, get: typeof fetch, stallMs: number): Promise<Release> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), stallMs);
-  try {
-    const r = await loadRelease(line, ((u: RequestInfo | URL, init?: RequestInit) => get(u, { ...init, signal: abort.signal })) as typeof fetch);
-    return abort.signal.aborted ? { state: 'error', why: `the release server stopped responding after ${stallMs / 1000} seconds` } : r;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
  * The newest release's APK for `of`, its bytes checked against the release's .sha256. Throws NoRelease before the
  * first release (or when the release has no APK for the ABI), and an Error that says what went wrong otherwise,
  * including when Refract stays silent through every resume. `of.from`: that release, as an earlier call listed it, not
@@ -103,21 +89,26 @@ async function listed(line: Line, get: typeof fetch, stallMs: number): Promise<R
 export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get: typeof fetch, onState: (s: ReleaseApk) => void, o: ReleaseFetch = {}): Promise<{ bytes: Uint8Array; ready: Extract<ReleaseApk, { state: 'ready' }>; release: ListedRelease }> {
   const dl = { fetch: get, stallMs: o.stallMs ?? RELEASE_STALL_MS, ...(o.retries !== undefined ? { retries: o.retries } : {}), ...(o.sleep ? { sleep: o.sleep } : {}) };
   onState({ state: 'looking' });
-  const r: Release = of.from ?? await listed(of.line, get, dl.stallMs);
-  if (r.state === 'error') throw new Error(`Couldn't check for releases: ${r.why}`);
+  const r: Release = of.from ?? await loadRelease(of.line, get, dl.stallMs);
+  if (r.state === 'error') throw new Error(t('release.error.check', { why: r.why }, ['why']));
   const apk = download(r, of.abi);
   if (r.state !== 'out' || !apk) throw new NoRelease();
   const { tag } = r;
   const { version, name } = apk;
 
-  let sum: Uint8Array;
-  try {
-    sum = await downloadWhole(`${apk.href}.sha256`, dl);
-  } catch (e) {
-    throw new Error(`Couldn't verify the release checksum for ${version} (${e instanceof ProxyError ? e.message : String(e)})`);
+  // GitHub's own SHA-256 of the file, from Kiln's route, so Refract only carries the bytes; else the release's .sha256
+  let want = r.digests?.[name] ?? '';
+  if (!want && o.requireDigest) throw new Error(t('release.error.noDigest', { version }));
+  if (!want) {
+    let sum: Uint8Array;
+    try {
+      sum = await downloadWhole(`${apk.href}.sha256`, dl);
+    } catch (e) {
+      throw new Error(t('release.error.digest', { version, reason: e instanceof ProxyError ? e.message : String(e) }));
+    }
+    want = new TextDecoder().decode(sum).trim().split(/\s+/)[0]?.toLowerCase() ?? '';
   }
-  const want = new TextDecoder().decode(sum).trim().split(/\s+/)[0]?.toLowerCase() ?? '';
-  if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(`The release checksum for ${version} wasn't valid`);
+  if (!/^[0-9a-f]{64}$/.test(want)) throw new Error(t('release.error.badDigest', { version }));
 
   onState({ state: 'downloading', tag, version, name, got: 0 });
   let before = 0;
@@ -128,9 +119,9 @@ export async function releaseApk(of: ReleaseLine & { from?: ListedRelease }, get
       onProgress: (got, size) => { if (step(got, before, size)) onState({ state: 'downloading', tag, version, name, got, ...(size ? { size } : {}) }); before = got; },
     });
   } catch (e) {
-    throw new Error(`Couldn't download Glassworks ${version} (${e instanceof ProxyError ? e.message : String(e)})`);
+    throw new Error(t('release.error.download', { version, reason: e instanceof ProxyError ? e.message : String(e) }));
   }
   const sha256 = hex(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
-  if (sha256 !== want) throw new Error(`The downloaded file didn't match the published release, so Kiln discarded it`);
+  if (sha256 !== want) throw new Error(t('release.error.mismatch'));
   return { bytes, ready: { state: 'ready' as const, tag, version, name, size: bytes.length, sha256 }, release: r };
 }

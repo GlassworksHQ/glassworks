@@ -14,6 +14,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.platform.Platform
 import dev.glassworks.screen.LightSource
 import dev.glassworks.screen.PresenceSource
+import dev.glassworks.screen.ScreenButtonSource
 import java.util.concurrent.ScheduledExecutorService
 
 /**
@@ -43,6 +44,9 @@ interface Frame {
     /** Whether someone is near, for the screen policy. Null when the device has no sensor for it. */
     val presence: PresenceSource?
 
+    /** A dedicated screen key that Android does not already handle. */
+    val screenButton: ScreenButtonSource? get() = null
+
     /** Ambient light, for the screen policy's brightness curve. Null when the device has no light sensor. */
     val light: LightSource?
 
@@ -53,10 +57,47 @@ interface Frame {
     val cpuThermalZone: String? get() = null
 
     /**
+     * The device's ESPHome node name is known, before mDNS announces it: for a frame whose Android announces its
+     * host name and may have none (Shelly's). Stock Android announces a fixed `Android` whatever the host name is, so
+     * setting one there changes nothing. Runs on the device thread at every start.
+     */
+    fun onNodeName(name: String) {}
+
+    /**
+     * Whether the device may run on a battery (#1331). True (the default, any Android device): the diagnostics pane has
+     * battery entities when Android reports one. False for a frame on wall power, whose Android may report a battery
+     * anyway: some boards make one up (a Shelly Wall Display says 50 %, discharging, on mains).
+     */
+    val mayHaveBattery: Boolean get() = true
+
+    /**
+     * Whether the device may auto-rotate using an orientation sensor (#1420). True (the default, any generic Android
+     * device): **Auto** is offered in Screen → Rotation and Home Assistant when Android reports a real accelerometer
+     * (`Sensor.TYPE_ACCELEROMETER` with `maximumRange > 0`). False for fixed wall frames whose Android lacks an
+     * accelerometer or exposes a disabled/stub AOSP sensor (Aqara S1 Plus, Shelly Wall Display XL, lululemon Mirror).
+     */
+    val mayAutoRotate: Boolean get() = true
+
+    /**
+     * Whether the device refuses to turn the screen on for an app whose notifications are off (#1930). False (the
+     * default). True on Samsung's One UI, which cancels an `ACQUIRE_CAUSES_WAKEUP` wake lock then ("Screen__On : Cancel
+     * (notifications are disabled …)"), so nothing wakes the screen: not someone near, Home Assistant, voice or a
+     * notification. The Screen page says so while they're off.
+     */
+    val wakeNeedsNotifications: Boolean get() = false
+
+    /**
      * The most pixels the camera and its stream may run at (frame.json's `camera.maxPixels`), for a device whose memory
      * can't hold more next to the page; null (the default) for the camera pane's own limit, 1080p.
      */
     val cameraMaxPixels: Int? get() = null
+
+    /**
+     * How the camera's sensor really sits (frame.json's `camera.sensorDegrees`), for a device whose camera reports its
+     * mounting wrong; null (the default) to go by Android's `SENSOR_ORIENTATION`. The lululemon Mirror's says 0, and
+     * its stills came out upside down.
+     */
+    val cameraSensorDegrees: Int? get() = null
 
     /** The device's own settings screens, best first. [systemSettings] picks the first that opens. */
     /**
@@ -64,6 +105,9 @@ interface Frame {
      * continues it without a cut (#63); null when the frame has none.
      */
     val bootRest: BootRest? get() = null
+
+    /** Minimum screen pixels per design pixel (frame.json's boot.scaleFloor), or zero to fit the viewport. */
+    val bootScaleFloor: Float get() = 0f
 
     /**
      * The frame's agent (docs/frame-agent.md): what it asks of the root side, by capability, never by frame id.
@@ -103,6 +147,13 @@ interface Frame {
      * (`dev.glassworks.dock.Docked`). [Dock.NO] by default: a panel on a wall has none.
      */
     val dock: Dock get() = Dock.NO
+
+    /**
+     * How the app puts the screen to sleep: [SleepMode.LOCK] by default, Android's own screen off. A frame whose
+     * display breaks when Android turns it off says [SleepMode.BACKLIGHT_OFF] (the lululemon Mirror's LVDS bridge,
+     * frames/lululemon-mirror/research/display-sleep-lines.md).
+     */
+    val sleepMode: SleepMode get() = SleepMode.LOCK
 
     /**
      * Work the frame runs while the app's service runs, or null for none (the S1's: Wi-Fi scans while the
@@ -182,6 +233,22 @@ enum class Dock {
  * auto-rotate back on by itself (the lululemon Mirror's does on every app update, #686).
  */
 enum class Orientation { LANDSCAPE, PORTRAIT, ANY, PORTRAIT_FIXED }
+
+/** How a frame's screen sleeps ([Frame.sleepMode]). */
+enum class SleepMode {
+    /**
+     * Android turns the display off: `DevicePolicyManager.lockNow()` with device admin, else the system's screen-off
+     * timeout. Every frame but one.
+     */
+    LOCK,
+
+    /**
+     * The display stays on in Android's eyes and only goes dark: the backlight at 0 and a black screen over the page,
+     * which a tap, a key or any wake takes away. For hardware that can't come back from Android's display off (the
+     * lululemon Mirror draws lines across the screen after it).
+     */
+    BACKLIGHT_OFF,
+}
 
 /** [manufacturer] ("Aqara"), [model] ("Panel Hub S1 Plus") and [chip] ("Allwinner A133", or the board's name where Android gives no chip). */
 class Hardware(val manufacturer: String, val model: String, val chip: String)

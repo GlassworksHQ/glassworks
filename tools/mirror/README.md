@@ -7,7 +7,7 @@ Node's WebUSB (the `usb` package), and adb goes through the computer's adb serve
 
 **It writes the Mirror's system and userdata partitions.** The Mirror's bootloader can't read
 anything back, so lululemon's software can't be backed up or restored. The way back is the plain
-Glass Panes image (`--way-back`).
+Lemon Glass Panes image (`--way-back`).
 
 ## Steps
 
@@ -17,7 +17,7 @@ Each step is printed and waits for `y`. `--yes` answers every question.
    (`dev.glassworks.generic_android.legacy`, or the probe with `--probe`) for Android 6, ask for
    `INSTALL_PACKAGES`, `REBOOT` and `WRITE_SECURE_SETTINGS`, and have a home screen Android can open
    (an enabled activity or alias with MAIN, HOME and DEFAULT in one intent filter). Every
-   `--adb-key` line must be an adb key, and none the published Glass Panes project key. Then over adb the
+   `--adb-key` line must be an adb key, and none the published Lemon Glass Panes project key. Then over adb the
    board must be `msm8916`.
 2. The warning above.
 3. Load `system.img` (a local file, or `--refract`), and check its size and SHA-256.
@@ -110,6 +110,12 @@ Two read-only scripts for #334 ([option-c.md](../../frames/lululemon-mirror/rese
   Mirror as adb's shell and compares its hash. Nothing is written on the Mirror or kept on the
   computer but the hash. Only the root runs it, through the adb server already bound to the Mirror.
 
+## Camera spike (`camera-spike/`)
+
+A throwaway app that opens the Mirror's camera through Camera1 and Camera2 and logs whether frames arrive and whether
+they are blank. It found the camera pane's green stills; see [camera-spike/README.md](camera-spike/README.md) and
+[camera-stock.md](../../frames/lululemon-mirror/research/camera-stock.md).
+
 ## Stock Mirror probe (`stock-probe.ts`)
 
 `stock-probe.ts` is a guided 6-step tool for inspecting a Mirror that is still running lululemon's
@@ -117,7 +123,7 @@ stock firmware. It **never** writes `system`, `boot`, `recovery`, `modem`, or `p
 step, it updates `<out>/report.md` (a redacted Markdown progress report safe to paste into an issue
 or chat) and prints a checkpoint so you can report progress at any stage.
 
-1. **Preflight (read-only):** checks your `--adb-key` (refuses the published Glass Panes project key)
+1. **Preflight (read-only):** checks your `--adb-key` (refuses the published Lemon Glass Panes project key)
    and checks whether stock already answers on USB adb.
 2. **Fastboot checks (read-only):** runs `fastboot oem device-info` and individual `getvar` queries
    (`product`, `variant`, `secure`, `version-bootloader`, `max-download-size`, partition sizes).
@@ -155,4 +161,50 @@ npx -y tsx@4.23.15 tools/mirror/stock-probe.ts --with-probe-apk # single userdat
 npx -y tsx@4.23.15 tools/mirror/stock-probe.ts --extract-only   # Step 1 preflight + Steps 5-6 over ADB (no flash)
 npx --prefer-offline tsx@4.23.15 tools/mirror/stock-probe.ts --http-only --probe-host 192.168.43.1  # over stock SoftAP (no flash)
 npx -y tsx@4.23.15 tools/mirror/stock-probe.ts --help
+```
+
+## Phase 2: Reversible surgical ADB & optional stock backup (`stock-surgical-adb.ts`)
+
+`stock-surgical-adb.ts` builds on a Mirror that already has the Phase 1 HTTP probe app running on
+stock's `mirror-<serial>` SoftAP (`192.168.43.1:18765`). Instead of overwriting `system` with a
+third-party image, it backs up the original `/system/framework/services.jar`,
+`/system/etc/init.qcom.post_boot.sh`, and (with `--backup`) `/system/vendor/lib64/libdpmframework.so`
+plus their `FS_IOC_FIEMAP` block maps first, writes byte-exact
+`restore-*.sparse` undo images under `<out>/backup/`, and patches **only** `services.jar`'s
+physical 4 KiB blocks (`DONT_CARE` everywhere else) to authorize your own `--adb-key` in
+`UsbDebuggingManager.startConfirmation()`.
+
+- **Hard stop-gate:** aborts before any write if `/system/framework/oat/.../services.odex` exists.
+- **Also replaces `userdata`:** Step 3 flashes a fresh `userdata` alongside the surgical `system`
+  patch (keeping the Phase 1 probe APK as a SoftAP safety net, wiping `dalvik-cache`). `--undo`
+  restores the `system` blocks above; it leaves `userdata` as Step 3 left it unless
+  `--erase-userdata` is passed, which runs `fastboot erase userdata` for a factory reset — neither
+  path brings back whatever was in `userdata` before Step 3 ran.
+- **Exact byte size:** recompresses `classes.dex` with `@glassworks/bootpatch`'s `zlib-rs` level-9
+  deflate and pads the ZIP EOCD comment so `patched.length === original.length` (zero ext4 metadata
+  edits).
+- **Optional Step 4 raw backup (`--backup`):** loads the pinned `selinux_permissive` kernel module
+  and embeds it in an in-place, same-length patch of `/system/vendor/lib64/libdpmframework.so`.
+  `dpmd` runs as root with `CAP_SYS_MODULE` and links that ELF64 library, so its constructor loads
+  the module and makes `mmcblk0p22` and `mmcblk0p19` world-readable for one boot. The tool then
+  streams raw `system` and `boot` over USB ADB, scrubs those blocks back to the original bytes inside
+  the saved image, and flashes `restore-dpmd.sparse`. `init.qcom.post_boot.sh` is not the hook: on
+  stock 1.24.0 that shell has no `sys_module` and cannot see `/data/local/tmp`. The 32-bit copy under
+  `/system/vendor/lib/` is refused.
+
+  The module is a GPL-2.0 kernel module, so it can't live in this repo (Hard Rule 4). It's published
+  with its Corresponding Source in [`GlassworksHQ/glassworks-device-bins`](https://github.com/GlassworksHQ/glassworks-device-bins)
+  and consumed here by pinned release URL + SHA-256 (`tools/mirror/device-bins.json`, held to the
+  Refract allowlist by `tools/check-device-bins.py`). The published build only loads where its ABI
+  matches stock 1.24.0 (`module_layout=0xa5b7f7dd`); for another Mirror revision, build that module
+  yourself from the device-bins source and pass it with `--backup-module <path-to-ko>`.
+
+```sh
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --preflight-only                  # Step 1 only (read-only over SoftAP)
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --build-only                      # Steps 1-2 locally (no flash)
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --keep-adb                        # Steps 1-3: reversible authorized USB ADB (Enforcing)
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --backup --keep-adb               # Steps 1-4: pinned module, dpmd hook, raw system+boot, then restore the library
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --backup-only --backup-dir <out>/backup  # Step 4 only over USB (adb forward, no SoftAP swap)
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --undo --backup-dir <out>/backup  # Restore untouched stock system (add --erase-userdata for factory reset)
+npx --prefer-offline tsx@4.23.15 tools/mirror/stock-surgical-adb.ts --apply-adb --backup-dir <out>/backup  # Re-apply saved USB ADB hook without Wi-Fi AP
 ```

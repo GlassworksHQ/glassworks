@@ -1,0 +1,45 @@
+{
+ "title": "HA 2026.12, light theme, switch More Info (#1908). Outlet state color and power icon.",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "switch.study"
+ },
+ "more_info": "switch.study",
+ "expect": {
+  "switch.study": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "switch.study": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Study Outlet",
+     "device_class": "outlet"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.study",
+    "pl": "demo",
+    "di": "dev-study",
+    "en": "Outlet",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-study",
+    "name": "Study"
+   }
+  ]
+ }
+}

@@ -4,7 +4,7 @@
   "name": "Generic Android",
   "brand": "Generic",
   "aka": "Tablets, old phones, other Android panels",
-  "status": "beta",
+  "status": "stable",
   "summary": "Core plus the panes that need no special hardware. No root.",
   "tagline": "Any Android device, as an app. No root.",
   "legacy": "On Android 6–7, legacy: frozen engine, your Home Assistant only",
@@ -30,6 +30,10 @@
   },
   "render": "render.webp",
   "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
   "specs": [
     {
       "label": "Radio",
@@ -42,10 +46,6 @@
     {
       "label": "Audio",
       "value": "Whatever the device has"
-    },
-    {
-      "label": "Root",
-      "value": "Not needed"
     }
   ],
   "panes": {
@@ -61,10 +61,6 @@
       "support": "depends",
       "note": "Needs a speaker."
     },
-    "notifications": {
-      "support": "alpha",
-      "note": "Needs no special hardware. Both builds have it."
-    },
     "bluetooth-proxy": {
       "support": "depends",
       "note": "Needs Bluetooth LE. Both builds have it."
@@ -72,10 +68,6 @@
     "camera": {
       "support": "depends",
       "note": "Needs a camera. Both builds have it."
-    },
-    "diagnostics": {
-      "support": "alpha",
-      "note": "Needs no special hardware. Both builds have it, with no CPU temperature: no frame here names a thermal zone."
     },
     "radio": {
       "support": "no",
@@ -117,18 +109,7 @@
       "value": "none"
     },
     "updates": {
-      "value": "planned"
-    }
-  },
-  "facts": {
-    "install": ["usb-debugging"],
-    "kiosk": { "onlyHome": true },
-    "setup": ["screen", "computer"],
-    "panelRuns": false,
-    "unverified": ["install", "kiosk", "setup"],
-    "notes": {
-      "install": "Android 6 also asks for a tap on Always, to keep Glassworks as the home app.",
-      "silentUpdates": "Depends on the device: Android 12 or newer can update the app with no tap once Install unknown apps is allowed; older Android asks for one unless the app is device owner."
+      "value": "ha"
     }
   },
   "release": {

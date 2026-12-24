@@ -1,0 +1,29 @@
+{
+ "title": "card:area: vertical = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "vertical",
+   "arm": "true"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "vertical": true
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

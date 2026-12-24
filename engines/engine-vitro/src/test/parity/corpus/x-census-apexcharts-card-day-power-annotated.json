@@ -1,0 +1,263 @@
+{
+ "title": "Census shape: a tall chart of today from midnight, power as areas and lines, with a now marker, a zero line and apex_config for its fill, grid, stroke and tooltip (2 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "grid_options": {
+   "columns": "full",
+   "rows": 8
+  },
+  "header": {
+   "show": true,
+   "title": "Today",
+   "show_states": true,
+   "colorize_states": true
+  },
+  "graph_span": "24h",
+  "span": {
+   "start": "day"
+  },
+  "now": {
+   "show": true,
+   "label": "Now"
+  },
+  "update_interval": "1min",
+  "yaxis": [
+   {
+    "id": "power",
+    "decimals": 0,
+    "apex_config": {
+     "title": {
+      "text": "Power (W)"
+     }
+    }
+   }
+  ],
+  "apex_config": {
+   "chart": {
+    "height": 430,
+    "toolbar": {
+     "show": true
+    },
+    "zoom": {
+     "enabled": true
+    }
+   },
+   "dataLabels": {
+    "enabled": false
+   },
+   "stroke": {
+    "curve": "smooth"
+   },
+   "grid": {
+    "strokeDashArray": 4
+   },
+   "fill": {
+    "type": "solid"
+   },
+   "legend": {
+    "show": true
+   },
+   "tooltip": {
+    "shared": true,
+    "intersect": false
+   },
+   "annotations": {
+    "yaxis": [
+     {
+      "y": 0,
+      "borderWidth": 2,
+      "strokeDashArray": 0,
+      "label": {
+       "show": false
+      }
+     }
+    ]
+   }
+  },
+  "series": [
+   {
+    "entity": "sensor.house_solar_power",
+    "name": "Solar",
+    "type": "area",
+    "color": "rgb(240, 180, 40)",
+    "curve": "smooth",
+    "stroke_width": 2,
+    "opacity": 0.24,
+    "extend_to": false,
+    "group_by": {
+     "func": "avg",
+     "duration": "10min"
+    }
+   },
+   {
+    "entity": "sensor.house_grid_power",
+    "name": "Grid",
+    "type": "area",
+    "color": "rgb(70, 130, 220)",
+    "curve": "smooth",
+    "stroke_width": 2,
+    "opacity": 0.3,
+    "extend_to": false,
+    "group_by": {
+     "func": "avg",
+     "duration": "10min"
+    }
+   },
+   {
+    "entity": "sensor.house_battery_power",
+    "name": "Battery",
+    "type": "line",
+    "transform": "return -x;",
+    "color": "rgb(60, 170, 110)",
+    "curve": "smooth",
+    "stroke_width": 2,
+    "extend_to": false,
+    "group_by": {
+     "func": "avg",
+     "duration": "10min"
+    }
+   },
+   {
+    "entity": "sensor.house_heat_pump_power",
+    "name": "Heat pump",
+    "type": "line",
+    "color": "rgb(200, 80, 160)",
+    "curve": "smooth",
+    "stroke_width": 2,
+    "extend_to": false,
+    "group_by": {
+     "func": "avg",
+     "duration": "10min"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_solar_power": {
+    "state": "2726",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Solar Power"
+    }
+   },
+   "sensor.house_grid_power": {
+    "state": "-750",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Grid Power"
+    }
+   },
+   "sensor.house_battery_power": {
+    "state": "838",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Battery Power"
+    }
+   },
+   "sensor.house_heat_pump_power": {
+    "state": "464",
+    "last_changed": -180,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "House Heat Pump Power"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_solar_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Solar Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_grid_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Grid Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_battery_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Battery Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_heat_pump_power",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Heat Pump Power",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_solar_power": {
+    "wave": {
+     "min": 0,
+     "max": 3400,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 1.1
+    }
+   },
+   "sensor.house_grid_power": {
+    "wave": {
+     "min": -1800,
+     "max": 2600,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 4.0
+    }
+   },
+   "sensor.house_battery_power": {
+    "wave": {
+     "min": -1500,
+     "max": 1500,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 2.3
+    }
+   },
+   "sensor.house_heat_pump_power": {
+    "wave": {
+     "min": 300,
+     "max": 2100,
+     "period": "24h",
+     "step": "5m",
+     "decimals": 0,
+     "phase": 5.2
+    }
+   }
+  }
+ }
+}

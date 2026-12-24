@@ -17,10 +17,10 @@ use the panel's settings menu. The steps on this page assume it is on.
 | Mode (select option) | Needs root helper | State (2026-11-10, reference panel) |
 |---|---|---|
 | `Off` (default) | no | **works**: stops Aqara's radio services, radio idle |
-| `Zigbee coordinator (TCP)` | yes | **works with ZHA (bellows)**: verified with Home Assistant's ZHA on the panel; form, read-back, restart verified from a computer. Forming/restoring from ZHA needs bellows#774 in a Home Assistant release ([below](#bellows-reset-bug-zha-form-and-restore)); "keep the radio's network" works today. **Zigbee2MQTT** (`ember`, experimental): with the `Zigbee stack` select on *Silicon Labs 8.2.2* (helper v4; [Zigbee stack](#zigbee-stack-aqara-or-silicon-labs-helper-v4)); form, resume and the joining window verified on the panel, not soak-tested with real devices |
-| `Zigbee router (repeater)` | helper v2 | **experimental**: joined a real ZHA network as a repeater (2026-11-10, strong link); not soak-tested |
+| `Zigbee coordinator (TCP)` | yes | **works with ZHA (bellows)**: verified with Home Assistant's ZHA on the panel; form, read-back, restart verified from a computer. Forming/restoring from ZHA needs bellows#774, in Home Assistant 2026.12 and later ([below](#bellows-reset-bug-zha-form-and-restore)); "keep the radio's network" works today. **Zigbee2MQTT** (`ember`): with the `Zigbee stack` select on *Silicon Labs 8.2.2* (helper v4; [Zigbee stack](#zigbee-stack-aqara-or-silicon-labs-helper-v4)); form, resume and the joining window verified on the panel; no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested with real devices |
+| `Zigbee router (repeater)` | helper v2 | **works**: joined a real ZHA network as a repeater (2026-11-10, strong link); no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested |
 | `Thread border router` | yes | **works**: border-router build (`PROFILE=br`); Home Assistant's OTBR REST calls verified against a fresh test network; as a second border router on a real network, LAN <-> Thread routing to real Matter devices verified both ways and left running; as the only border router, a Matter bulb commissioned with the HA app and controlled from HA; both across a Wi-Fi off/on and a reboot (2026-11-10). Must be on Home Assistant's network |
-| `Thread router (repeater)` | helper v2 | **experimental**: joined Home Assistant's real Thread network and was promoted to router (2026-11-10); not soak-tested |
+| `Thread router (repeater)` | helper v2 | **works**: joined Home Assistant's real Thread network and was promoted to router (2026-11-10); no longer tagged experimental since 2026-12-01 (maintainer's call), though not soak-tested |
 
 There is no "Aqara (stock)" mode: with Aqara's launcher/apps disabled and its cloud blocked
 ([frames/aqara-s1-plus/research/debloat.md](../research/debloat.md), AqaraCloud.kt), nothing can use the hub's own Zigbee network. **Stock comes back by
@@ -193,8 +193,9 @@ everything that resets mid-session breaks: `form_network`, `write_network_info` 
 migration). One-line fix in bellows (verified here as a monkeypatch):
 `startup_reset()` must call `self._switch_protocol_version(v4.EZSPv4.VERSION)` instead of only
 creating `v4.EZSPv4(...)`. Submitted as [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774)
-and merged on 2026-11-10. ZHA gets it with the first Home Assistant release that ships a bellows
-containing it; until then, use "keep the radio's network settings".
+and merged on 2026-11-10. It shipped in bellows 1.3.0, which Home Assistant 2026.12.0 is the first to pin
+(zha 2.5.2; 2026.11.3 still has zha 2.4.3 with bellows 1.2.1; **read** from their manifests, 2026-12-24). Forming
+from ZHA itself on 2026.12 hasn't been run on the panel. On older versions, use "keep the radio's network settings".
 
 ### Who may connect
 
@@ -442,7 +443,7 @@ Glassworks names, run in the loader's `glassworks_agent` slot. What changes agai
 | `/data/s1kiosk-pub` (bundle state, Bluetooth address) | `/data/glassworks-pub` (`frame-bundle`, `bluetooth-address`) |
 | iptables chains `S1RADIO`, `S1PORTAL` | `GWRADIO`, `GWPORTAL` |
 | the hotspot name overlay from the radio bundle | from the frame bundle (`hotspot-name.apk` at its top level). The Magisk module keeps its id `s1kiosk_hotspot_name` and the overlay its package `sh.edm.s1kiosk.overlay.hotspotname`: a 0.4.3 helper made that module, and a second id would leave two |
-| developer override `$DIR/dev-override` + `$DIR/s1kiosk_radio.sh` | the loader's `/data/glassworks/dev/override` + `dev/agent.sh` |
+| developer override `$DIR/dev-override` + `$DIR/s1kiosk_radio.sh` | the loader's `/data/glassworks/dev/override` + `dev/agent.sh` + `dev/glassworks_agent_lib.sh` (stage `frame-agent/glassworks_agent_lib.sh` beside `dev/agent.sh` before enabling `dev/override`, so the override works even on a 1.0.0 boot image with no active frame bundle) |
 
 **Getting there over the air (#139 route 2).** On a 0.4.3 boot image, the radio bundle's helper starts the boot
 writer (`bootwriter/glassworks_bootwriter.sh`), which puts this loader into the panel's own boot image once and
@@ -454,6 +455,53 @@ Unchanged: `$DIR` stays `/data/s1kiosk/radio`, because `otbr-agent` has `$DIR/ru
 settings under it) compiled in. Everything else in the v4 table holds. The app reads both sets of names
 for one release; `s1kiosk_radio.sh` and `s1kiosk_bundle.sh` stay in the repo for that release, for the
 old radio bundle that 0.4.3 boot images install.
+
+### Computers over USB adb
+
+Manage's Security page answers Android's "Allow USB debugging?" on the S1, as it does on the Mirror. Here the
+agent does the work, because the app can't hold `MANAGE_DEBUGGING` and can't read the system log. Why it goes
+this way is in [adb-keys.md](../research/adb-keys.md).
+
+| What | Where | Who writes it |
+|---|---|---|
+| The computer asking: `<epoch> <fingerprint> <key line>` | `/data/glassworks-pub/adb-asking` (root 0644) | the agent, from `Received public key:` lines that system_server's pid logged under `AdbDebuggingManager` in the last 10 minutes |
+| The allowed keys: `<installer\|added> <fingerprint> <key line>` per line of `/data/misc/adb/adb_keys` | `/data/glassworks-pub/adb-keys` | the agent; `installer` = a key in the boot image's `glassworks_adb_keys` |
+| A request: `<id> allow\|once\|remove <fingerprint>` | the app's `files/adb/request` (taken with `--move`, at most 2 minutes old) | the app |
+| The answer: `<id> <ok\|error> <detail>` | `/data/glassworks-pub/adb-result` | the agent |
+| Status: `starting`, `ok`, `error <detail>` | `sys.glassworks.adb.status` | the agent |
+
+- `allow` takes only the computer asking now, by its fingerprint, so the app can never name a key of its own. The
+  agent answers Android with `IAdbManager.allowDebugging(true, key)` (`service call adb 1 i32 1 s16 <key>`, as root),
+  which answers the waiting computer, and then makes sure the key is in `adb_keys`. Stock Android 10's adbd gives that
+  answer to the first connection that claimed it, often a listed computer already connected, so the module also
+  patches `libadbd.so` to hand it to the computer asking ([adb-keys.md](../research/adb-keys.md#the-fix)).
+- `once` is the same with `allowDebugging(false, key)`, Android's plain "Allow": the computer gets in for this
+  connection only, nothing is written, and it asks again the next time it connects. The agent keeps each question it
+  answered this way in the last 10 minutes in `$DIR/adb-once` (root 0600, one line per computer), so reading the same
+  log line again doesn't show it as asking.
+- After `allow` or `once`, Android's own "Allow USB debugging?" dialog (`UsbDebuggingActivity`) would stay on the
+  screen. The agent records it in `$DIR/adb-dialog` (root 0600) and, once a loop, presses Back (`input keyevent 4`)
+  only while `dumpsys window displays` shows that dialog as `mCurrentFocus` (Android 10 has no focus line in
+  `windows`) and `dumpsys power` says `mWakefulness=Awake` (Back does nothing with the screen off). That's 3 presses
+  at most, for up to 10 minutes. A new question in the meantime is left for the person at the panel. Back never
+  reaches the kiosk, and Android already has its answer, so closing the dialog doesn't change who gets in.
+- `remove` takes a key out of `adb_keys`, keeping the file's owner, mode and label. A computer that is connected stays
+  connected until it disconnects. The installer's key (Kiln's, or the command-line installer's computer) can be
+  removed too. Its fingerprint then goes to `$DIR/adb-revoked` (root 0600), so it stays out.
+- At every start the agent puts back any boot image key that's missing from `adb_keys` (Android dropped it, see
+  below), unless it's in `$DIR/adb-revoked`. Allowing that computer again takes it off `adb-revoked`.
+- **adbd checks keys again.** Aqara's adbd reads `ro.adb.secure`, then overwrites it with "no check", so it lets every
+  computer in ([adb-keys.md](../research/adb-keys.md#the-fix)). At every start the agent makes a Magisk module,
+  `glassworks_adbd_auth`. The module holds a copy of the panel's own `/system/bin/adbd` with that one store turned into
+  a no-op (2 bytes at offset `0x20d0`). It also holds a copy of `/system/lib/libadbd.so` with one branch turned into a
+  no-op (2 bytes at `0x29cde`), so Android's answer reaches the computer asking. The agent checks each copy by hash
+  before and after the patch, and leaves any other firmware's files alone. Magisk mounts them at the next restart. If
+  adb is on and the patched adbd doesn't run within 2 minutes, the agent takes the module out, puts Aqara's adbd and
+  library back at once, and records `$DIR/adbd-auth-failed`, so the module doesn't come back. `persist.glassworks.adb_auth=off` turns the check off: the module goes at the next restart. Status:
+  `sys.glassworks.adb.auth` = `on`, `on after a restart`, `off`, `off after a restart`, `off: …` or `error: …`.
+- At every start the agent sets `adb_allowed_connection_time` to `0`. Android 10 would otherwise drop a key from
+  `adb_keys` 7 days after its computer last connected, the installer's key included. `tools/install.sh --undo`
+  deletes the setting again.
 
 ## Root helper contract (v4)
 
@@ -490,6 +538,7 @@ the last one the root side needs, since everything above the loader then updates
 | Time zone (v4) | app/installer: `persist.s1kiosk.timezone` = an Olson id; helper: a background loop re-applies it with `service call alarm 3 s16 <id>` when `persist.sys.timezone` differs (Aqara's SystemManager resets it to `Antarctica/Casey` at boot), every 5 s for 10 min, then every 15 s; `sys.s1kiosk.timezone.status` = `<ok\|error\|none> [<id>][: detail]`. Runs in every mode, also after the helper gave up; part of the helper, so it updates with the radio bundle. With no zone chosen, the zone in place at the helper's first look is adopted unless it is `Antarctica/Casey`/`GMT`/`UTC`. So an empty value doesn't mean "keep none": the app's time zone pane, turned off (#67), writes `(off)`, which isn't an id, and the helper keeps and adopts nothing and reports `error: '(off)' is not a time zone id` (read 2026-11-14 from `tz_valid`/`tz_check`; pinned in `frames/aqara-s1-plus/tools/radio/test/shell-tests.sh`). Turned on, the app writes the zone back, or empty if it kept none |
 | Setup hotspot portal (#197) | no input but the kernel's socket tables. While hostapd runs and the kiosk's uid owns a udp socket on :8053 and a listening tcp socket on :8098 on one IPv4 address of a `wlan`/`ap` interface, the helper sends that interface's udp:53 and tcp:80 (from its subnet, to that address) there, plus udp:53 to the kiosk's IPv6 DNS socket on the same interface (nat `PREROUTING` → `S1PORTAL`, both families); checked every 2 s, removed at the next check once one condition fails, and at start. helper: `sys.s1kiosk.portal.status` = `off` \| `on <iface>` \| `error: <why>`. Runs in every mode; part of the helper, so it comes with the radio bundle (`docs/research/setup-hotspot-portal-and-name.md`) |
 | Setup hotspot name (#197) | helper, once per start: with `hotspot-name.apk` in the running bundle (or, with dev-override, a root-made `$DIR/hotspot-name.apk`), a Magisk module `/data/adb/modules/s1kiosk_hotspot_name` puts it on `/product/overlay`, so Android names its local-only hotspot `Glassworks_NNNN` from the next restart; without it, or with `persist.s1kiosk.hotspot_name` = `android` (the undo), the module is removed (Android's `AndroidShare_NNNN` from the next restart). `sys.s1kiosk.hotspot_name.status` = `glassworks` \| `android` \| `glassworks after a restart` \| `android after a restart` \| `android: the module is disabled in Magisk` \| `android: Magisk loads no modules here (no /data/adb/magisk/busybox)` (Magisk stops at post-fs-data without its own setup in `/data/adb/magisk`; the boot image puts it there since #615, so a panel installed before that needs a new install with Kiln, and the module waits in place) \| `error: <why>` (a failed module change, or Android not answering the overlay query, bounded at 20 s). A new overlay for an installed module is written under `$DIR` and renamed onto its APK (same `/data`), so the module's dir, `module.prop` and a Magisk `disable` switch never move; a first install stages the whole module under `$DIR`, never in Magisk's modules dir. A failed change leaves the working module as it was. Android 10 keeps its `[x]` record of the overlay after the APK is gone (`cmd overlay list` still lists it, inert), so the helper counts the overlay as on only with its APK mounted at `/product/overlay/S1HotspotName/` |
+| Nothing reaches Aqara (agent v5 only) | app: `persist.glassworks.aqara_block` = `on` \| `off` (the wall base pane's **Block Aqara cloud**, on by default; unset counts as on). agent, every loop, OUTPUT chains `GWAQARA`, `GWAQARA_NAMES` and `GWAQARA_DST` in both families, replaced atomically: DNS (udp/tcp 53) for any name under `aqara.com`, `aqara.cn` or `lumiunited.com` refused for every process (`-m string`); DNS over TLS (tcp 853) refused unless a private DNS hostname is set; `43.131.7.8` refused for everyone; replies to connections opened to the panel pass (`--ctdir REPLY`); then root, `system` (uid 1000, where Aqara's Lumi apps run) and every Aqara app's uid (`/data/system/packages.list`) reach only DNS, NTP, private, link-local and multicast ranges and the panel's own subnets. With the block on, `captive_portal_mode` is `0` (Android's network check runs in `system_server` here), the old value kept in `$DIR/aqara-captive-portal-mode` and put back when it goes off. Without the string match or conntrack's direction, the strongest form iptables takes. `sys.glassworks.aqara.block` = `off` \| `on: <n> uids local only, names blocked` \| `on: <n> uids local only, names not checked (<why>)` \| `error: <why>` (the log line also lists the uids and domains) ([aqara-egress.md](../research/aqara-egress.md)) |
 | Connected now (#217) | helper: `sys.s1kiosk.radio.peer` = `none` \| `<address> <epoch first seen>` in `zigbee_tcp` (and `zigbee_tcp_thread`), `""` in every other mode. Read every 3 s from the ESTABLISHED sockets on `ZIGBEE_PORT` in `/proc/net/tcp` and `/proc/net/tcp6` (Android 10 doesn't let the app read them); IPv4-mapped IPv6 as IPv4, IPv6 as 8 groups. One client at most: the one shown stays while it is connected. The log says only "EZSP client connected/disconnected", never the address. Helpers before it leave the prop unset. Parsing verified read-only on the reference panel (2026-11-16, kiosk 0.4.3, `thread_router`, no mode change): the helper's `peer_find`/`hex_ip6`, run as the adb shell user on port 6053, decoded Home Assistant's ESPHome API connection from `/proc/net/tcp6` (IPv4-mapped) to the address the app keeps in `persist.s1kiosk.radio_allow`. The EZSP port itself still needs a panel run |
 | Thread leave (v4) | app: `files/radio/thread-leave` (taken within 3 s in any mode, ignored after 2 min); helper: `sys.s1kiosk.radio.thread_leave` = `<ok\|error> <epoch>: <detail>`. The Leave's request time goes to `$DIR/thread-left` (no `ok` without it), and each hand-off's file time to `thread-dataset.in.t` when it is taken. A hand-off not newer than the last Leave (pending, or still in the app's files, taken later in any mode) is discarded, so a Join from before a Leave never joins (a hand-off whose time wasn't recorded counts as older than a recorded Leave); a newer one (a Join after the Leave) is stored, and storing one drops `thread-left` (#645) |
 | Bundle state (v4) | root: `/data/s1kiosk-pub/radio-bundle` (root 0644 in a root 0755 dir) = `<ok\|bad\|none> <version> <floor>`, what the app decides from |
@@ -527,8 +576,8 @@ current helper as the fallback; everything else comes with app updates as a **si
 
 **What's in the boot image (once):** `s1kiosk_radio.sh` (loader + the v4 helper as fallback),
 `s1kiosk_bundle.sh` + `.rc` (the install service), `s1kiosk_verify` (a 70 KB static ARM Ed25519
-checker: [`frames/aqara-s1-plus/tools/root/verify/`](../tools/root/verify/s1kiosk_verify.c), Monocypher 4.0.3, built
-reproducibly by `frames/aqara-s1-plus/tools/root/build-verify.sh`), `s1kiosk_bundle.pub` (the project's public key), and
+checker: [`frame-agent/verify/`](../../../frame-agent/verify/glassworks_verify.c), Monocypher 4.0.3, built
+reproducibly by `frame-agent/verify/build.sh` / `frames/aqara-s1-plus/tools/root/build-verify.sh`), `s1kiosk_bundle.pub` (the project's public key), and
 otbr-agent/ot-ctl as before.
 
 **What's in a bundle:** a `manifest` (format in `frames/aqara-s1-plus/tools/root/s1kiosk_bundle.sh`), its Ed25519
@@ -594,7 +643,7 @@ same pty pair, the same `:6638` bridge and firewall):
 | `Zigbee stack` option | Stack | EZSP | Works with |
 |---|---|---|---|
 | `Aqara 7.3.3 (EZSP 12, ZHA)` (default) | Aqara's `/vendor/bin/zigbeed`, its init service | 12 | ZHA (bellows); Zigbee2MQTT's deprecated `ezsp` adapter |
-| `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT, experimental)` | Silicon Labs' zigbeed 8.2.2 from Simplicity SDK 2025.6.3, through the bundle's glibc runtime | 18 | Zigbee2MQTT `ember` (`adapter: ember`, `port: tcp://<panel>:6638`), ZHA |
+| `Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)` (before 1.1: `…, Zigbee2MQTT, experimental)`; a setting saved under that name still loads, but Home Assistant's select only offers and takes the new one) | Silicon Labs' zigbeed 8.2.2 from Simplicity SDK 2025.6.3, through the bundle's glibc runtime | 18 | Zigbee2MQTT `ember` (`adapter: ember`, `port: tcp://<panel>:6638`), ZHA |
 
 How it works ([frames/aqara-s1-plus/research/zigbee2mqtt.md](../research/zigbee2mqtt.md) has the panel tests):
 
@@ -628,8 +677,9 @@ How it works ([frames/aqara-s1-plus/research/zigbee2mqtt.md](../research/zigbee2
   `ember` adapter waits 5 s for it. The margin is thin: a slow moment on the panel could make Zigbee2MQTT
   fail a start (it retries on its next start). Watch it in the soak test.
 - Thread modes are unaffected; the router mode always uses Aqara's stack (the app's router host speaks
-  EZSP 12). It is an unsupported pairing for Silicon Labs (an 8.2.2 host on a 4.3.3 RCP): experimental
-  until soak-tested with real devices.
+  EZSP 12). The Silicon Labs Zigbee coordinator stack is an unsupported pairing for Silicon Labs (an 8.2.2
+  host on a 4.3.3 RCP). It was tagged experimental until 2026-12-01, when the maintainer dropped the tag without a
+  soak test.
 - Needs helper v4 and a bundle with `sisdk/`; otherwise the select snaps back and `Radio helper` says why.
   `ZIGBEE_STACK=` in `radio.conf` overrides the app.
 
@@ -859,7 +909,7 @@ so a custom image is now possible but still not needed.
 | Mode | Recommendation | Risk |
 |---|---|---|
 | Off | stop the services, leave the firmware alone | none |
-| Zigbee coordinator (TCP) | current RCP + Aqara's zigbeed 7.3.3 (or Silicon Labs' 8.2.2, the `Zigbee stack` choice) on `iid=1` only, supervised by the helper | low with Aqara's (ZHA only, EZSP 12); 8.2.2 for Z2M `ember` is experimental |
+| Zigbee coordinator (TCP) | current RCP + Aqara's zigbeed 7.3.3 (or Silicon Labs' 8.2.2, the `Zigbee stack` choice) on `iid=1` only, supervised by the helper | low with Aqara's (ZHA only, EZSP 12); 8.2.2 for Z2M `ember` is not soak-tested |
 | Zigbee router (repeater) | current RCP + zigbeed + the app's EZSP host (see [Zigbee router](#zigbee-router)) | joined a real network; not soak-tested |
 | Thread border router | current RCP + the `PROFILE=br` otbr-agent on `iid=2`, zigbeed stopped | low; routing to real devices untested |
 | Thread router (repeater) | current RCP + otbr-agent (either build) on `iid=2`, zigbeed stopped | low |
@@ -976,11 +1026,11 @@ and the **proof build from `build-otbr.sh` already is that profile** (all of tho
   over or intercept HA's address (same segment, the router) still gets in. `ZIGBEE_RANGE`,
   `REST_LISTEN=127.0.0.1` and the VLAN firewall add to it. HA's last IPv4 and IPv6 are both kept; a stale
   one stays allowed until HA connects from a new address of that family.
-- **bellows reset bug** (above): ZHA can't form or restore onto this radio until a Home Assistant
-  release ships bellows with #774 (merged 2026-11-10).
+- **bellows reset bug** (above): ZHA can't form or restore onto this radio on Home Assistant
+  2026.11 and older. 2026.12.0 ships bellows 1.3.0, which has #774.
 - **Zigbee2MQTT on Silicon Labs' zigbeed 8.2.2** (helper v4): an unsupported host/RCP pairing (8.2.2 on
   a 4.3.3 RCP), not soak-tested with real devices yet; its 4.1-4.4 s reset answer vs herdsman's 5 s wait is
-  a thin margin. Experimental; Aqara's stack stays the default.
+  a thin margin. No longer tagged experimental (2026-12-01); Aqara's stack stays the default.
 - **Radio bundle key:** whoever holds it (and can put a file into the kiosk's storage) can run root code
   on panels. Kept offline + one CI secret; rotation needs a new boot image per panel.
 - **Radio firmware flashing** (helper v4): only on an explicit, armed request, with rollback to the stock

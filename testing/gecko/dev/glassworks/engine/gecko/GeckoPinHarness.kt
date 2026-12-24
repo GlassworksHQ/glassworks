@@ -32,6 +32,8 @@ import java.time.Duration
 class GeckoPinHarness(
     startIntent: Intent? = null,
     prefs: (KioskPrefs) -> Unit = {},
+    /** Sets up GeckoShadows (after their reset) before the activity starts. */
+    shadows: () -> Unit = {},
 ) : AutoCloseable {
     val app: Application = RuntimeEnvironment.getApplication()
     /** The app's own activity class (its subclass at the name its manifest declares, #22). */
@@ -40,6 +42,7 @@ class GeckoPinHarness(
 
     init {
         GeckoShadows.reset()
+        shadows()
         Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
         haAuthPrefs()?.auth = null
         holdRestarts()
@@ -84,6 +87,14 @@ class GeckoPinHarness(
 
     val loading: dev.glassworks.setup.LoadingOverlay
         get() = rootChildren().filterIsInstance<dev.glassworks.setup.LoadingOverlay>().single()
+
+    /** The top edge's loading bar, for a page change over a page already shown. */
+    val loadingBar: dev.glassworks.setup.LoadingBar
+        get() = rootChildren().filterIsInstance<dev.glassworks.setup.LoadingBar>().single()
+
+    /** The old page's picture, held over the page through a page change. */
+    val pageHold: dev.glassworks.setup.PageHold
+        get() = rootChildren().filterIsInstance<dev.glassworks.setup.PageHold>().single()
 
     /** The loading screen's title and detail, once its cross-fade has run. */
     fun loadingTexts(): List<String> {

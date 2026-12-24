@@ -1,0 +1,63 @@
+{
+ "title": "feature:vacuum-commands: commands = [\"start_pause\", \"clean_spot\", \"locate\"] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "commands",
+   "arm": "start-pause-clean-spot-locate"
+  }
+ ],
+ "expect": {
+  "vacuum.vacuum_cleaning": "cleaning"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "vacuum.vacuum_cleaning",
+  "features": [
+   {
+    "type": "vacuum-commands",
+    "commands": [
+     "start_pause",
+     "clean_spot",
+     "locate"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "vacuum.vacuum_cleaning": {
+    "state": "cleaning",
+    "last_changed": "-12m",
+    "attributes": {
+     "fan_speed_list": [
+      "silent",
+      "standard"
+     ],
+     "fan_speed": "standard",
+     "battery_level": 64,
+     "supported_features": 14204,
+     "friendly_name": "Ground Floor Robot"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "vacuum.vacuum_cleaning",
+    "pl": "demo",
+    "di": "dev-ground-floor",
+    "en": "Robot",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-ground-floor",
+    "name": "Ground Floor"
+   }
+  ]
+ }
+}

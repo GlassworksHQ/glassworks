@@ -5,8 +5,11 @@
 package dev.glassworks.update
 
 import dev.glassworks.frame.BundleAgent
+import dev.glassworks.i18n.Catalog
 import java.io.File
 import java.io.IOException
+
+private val T = Catalog("update")
 
 /**
  * A frame update from Home Assistant's Frame update entity (#139), on a frame whose loader installs signed bundles (the
@@ -65,7 +68,7 @@ class FrameInstaller(
     fun loaderHolds(): Boolean = handedOff && bundle.running()
 
     /** Why the device can't take a frame update now, or null; [appBusy]: an app update is under way. Reads the device. */
-    fun busy(appBusy: Boolean): String? = when {
+    fun busy(appBusy: Boolean): Said? = when {
         appBusy -> APP_BUSY
         bundle.running() -> SERVICE_BUSY
         FrameBundleState.parse(bundle.state()) == null -> NO_LOADER
@@ -146,6 +149,7 @@ class FrameInstaller(
         model.onPhase(a, FrameUpdateModel.Phase.RESTARTING, now(), "Frame $v is staged. Restarting the panel to finish")
         onChange()
         sleep(RESTART_NOTICE_MS) // Home Assistant's card and the Device page show it first
+        keepPqSig()
         stage.deleteRecursively() // the loader is done: it staged its own copy
         bundle.restart()
         sleep(RESTART_WAIT_MS)
@@ -178,6 +182,19 @@ class FrameInstaller(
         return "its bundle service is still running" to false
     }
 
+    /**
+     * The staged bundle's SLH-DSA signature (#1430), kept next to the staging dir as [KEPT_PQSIG]: loaders from before
+     * hybrid signing never copy `manifest.pqsig`, so the boot writer's keys mode takes it from here (with
+     * `glassworks_verify --copy`, and checks it) to carry the loaded bundle over to the loader that requires both. A
+     * bundle without one leaves none, so a kept signature always belongs to the bundle staged last.
+     */
+    private fun keepPqSig() {
+        val kept = File(stage.parentFile, KEPT_PQSIG)
+        val sig = File(stage, KEPT_PQSIG)
+        runCatching { if (sig.isFile) sig.copyTo(kept, overwrite = true) else kept.delete() }
+            .onFailure { log("cannot keep $KEPT_PQSIG: ${it.message}") }
+    }
+
     private fun expired(a: FrameUpdateModel.Attempt): Boolean {
         model.expire(now())?.let { why ->
             log("frame update $why")
@@ -186,9 +203,11 @@ class FrameInstaller(
         return !model.isActive(a)
     }
 
-    private fun fail(a: FrameUpdateModel.Attempt, reason: String) {
-        if (model.onFailed(a, reason)) {
-            log("install of frame ${a.offer.version} failed: $reason")
+    private fun fail(a: FrameUpdateModel.Attempt, reason: String) = fail(a, Said(reason) { reason })
+
+    private fun fail(a: FrameUpdateModel.Attempt, why: Said) {
+        if (model.onFailed(a, why)) {
+            log("install of frame ${a.offer.version} failed: ${why.ha}")
             onChange()
         }
     }
@@ -196,9 +215,11 @@ class FrameInstaller(
     companion object {
         /** Where the zip downloads, in the app's files dir: apart from the staging dir the loader reads. */
         const val DOWNLOAD_DIR = "frame-update"
-        const val APP_BUSY = "an app update is installing. Try again once it's done."
-        const val SERVICE_BUSY = "the panel's bundle service is busy. Try again in a minute."
-        const val NO_LOADER = "the panel's loader hasn't written its record. Try again after a restart."
+        /** The staged bundle's `manifest.pqsig`, kept beside the staging dir for the boot writer (glassworks_bootwriter.sh). */
+        const val KEPT_PQSIG = "manifest.pqsig"
+        val APP_BUSY = Said("an app update is installing. Try again once it's done.") { T("update.frame.app_busy") }
+        val SERVICE_BUSY = Said("the panel's bundle service is busy. Try again in a minute.") { T("update.frame.service_busy") }
+        val NO_LOADER = Said("the panel's loader hasn't written its record. Try again after a restart.") { T("update.frame.no_loader") }
         private const val FREE_SPACE_MARGIN = 32L * 1024 * 1024
         private const val PROGRESS_PUBLISH_MS = 1_000L
         internal const val POLL_MS = 500L

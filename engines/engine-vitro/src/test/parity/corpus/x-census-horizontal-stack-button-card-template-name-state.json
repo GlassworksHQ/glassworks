@@ -1,0 +1,94 @@
+{
+ "title": "Census shape: a horizontal stack of two template button-cards that show a sensor's name and state (11 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "template": "census_name_state_row",
+    "entity": "sensor.sensor_temperature",
+    "name": "Attic"
+   },
+   {
+    "type": "custom:button-card",
+    "template": "census_name_state_row",
+    "entity": "sensor.sensor_power",
+    "name": "Load"
+   }
+  ]
+ },
+ "button_card_templates": {
+  "census_name_state_row": {
+   "color_type": "card",
+   "color": "rgb(54, 56, 60)",
+   "show_state": true,
+   "show_icon": false,
+   "layout": "name_state",
+   "tap_action": {
+    "action": "more-info"
+   },
+   "styles": {
+    "card": [
+     {
+      "padding": "3px"
+     },
+     {
+      "font-size": "14px"
+     }
+    ]
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.sensor_power": {
+    "state": "1234.5",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

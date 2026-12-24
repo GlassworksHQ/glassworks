@@ -1,0 +1,44 @@
+{
+ "title": "Tile: lock-commands while locked (Lock disabled, Unlock enabled)",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "lock.front_door": "locked"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "lock.front_door",
+  "features": [
+   {
+    "type": "lock-commands"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_features": 0,
+     "friendly_name": "Front Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "pl": "zha",
+    "di": "dev-front-door",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-door",
+    "name": "Front Door"
+   }
+  ]
+ }
+}

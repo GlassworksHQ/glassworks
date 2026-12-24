@@ -1,0 +1,69 @@
+{
+ "title": "Subview with back_path, the kiosk's header hidden: HA keeps the subview's toolbar, its back arrow and title (#1001)",
+ "view_config": {
+  "title": "Garden",
+  "path": "view-subview-back-path",
+  "subview": true,
+  "back_path": "/vitro-harness/home",
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Lights"
+     },
+     {
+      "type": "tile",
+      "entity": "light.garden_path"
+     },
+     {
+      "type": "tile",
+      "entity": "light.garden_shed"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "markdown",
+      "content": "The garden lights follow the sunset."
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.garden_path": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Garden Path",
+     "supported_features": 40
+    }
+   },
+   "light.garden_shed": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Garden Shed",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

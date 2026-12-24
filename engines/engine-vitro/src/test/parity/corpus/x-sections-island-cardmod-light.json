@@ -1,0 +1,73 @@
+{
+ "title": "sections holding a card Vitro draws in an island, card_mod on it, light theme (combinations)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "islands": true,
+ "expect": {
+  "vacuum.vacuum_docked": "docked",
+  "switch.switch_on": "on"
+ },
+ "route": "island",
+ "card": {
+  "type": "custom:mushroom-vacuum-card",
+  "entity": "vacuum.vacuum_docked",
+  "icon_animation": true,
+  "card_mod": {
+   "style": "ha-card { background: none; border: none; }"
+  }
+ },
+ "fixture": {
+  "states": {
+   "vacuum.vacuum_docked": {
+    "state": "docked",
+    "last_changed": "-3h",
+    "attributes": {
+     "fan_speed_list": [
+      "silent",
+      "standard"
+     ],
+     "fan_speed": "standard",
+     "battery_level": 100,
+     "supported_features": 14204,
+     "friendly_name": "Ground Floor Robot"
+    }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "vacuum.vacuum_docked",
+    "pl": "demo",
+    "di": "dev-ground-floor",
+    "en": "Robot",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-ground-floor",
+    "name": "Ground Floor"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}

@@ -201,9 +201,13 @@ class VoiceReadinessTest {
         val e = engine { Quiet }.also { it.onMicLevel = { level -> if (level == 0f) closed.release() } }
         eventually("ready") { e.readiness == VoiceReadiness.Ready }
         e.setMuted(false)
+        assertFalse("A loaded model cannot supply audio", e.microphoneReady)
+        e.onMicFrame(ShortArray(1280))
+        assertTrue(e.microphoneReady)
         e.micReadFailed(-3)
         e.micReadFailed(-3)
         e.setMuted(true)
+        assertFalse(e.microphoneReady)
         assertTrue("muted", closed.tryAcquire(5, TimeUnit.SECONDS))
         e.setMuted(false)
         e.micReadFailed(-3)
@@ -319,6 +323,31 @@ class VoiceReadinessTest {
         Thread.sleep(200)
         assertEquals("no read from a microphone it may not use", 0, reads.get())
         assertEquals(VoiceReadiness.MicrophoneNotAllowed, states.last())
+    }
+
+    private fun micThreads() = Thread.getAllStackTraces().keys.filter { it.name == "voice-mic" && it.isAlive }.toSet()
+
+    @Test
+    fun stoppingWhileTheMicrophoneOpensClosesIt() {
+        // stop() on the caller's thread while the engine's thread was opening the microphone missed it, and that
+        // microphone kept recording after stop(). The next test's recorder source then counted its reads (the flaky
+        // withoutThePermissionItNeverOpensTheMicrophone).
+        ShadowAudioRecord.setSource(object : ShadowAudioRecord.AudioRecordSource {
+            override fun readInShortArray(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int, isBlocking: Boolean): Int =
+                try { Thread.sleep(1); sizeInShorts } catch (_: InterruptedException) { 0 }
+        })
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val before = micThreads()
+        repeat(200) { i ->
+            val e = engine { Quiet }
+            eventually("ready") { e.readiness == VoiceReadiness.Ready }
+            e.setMuted(false)
+            // Stop at a different point of the engine's thread opening the microphone each time: 0 to 190 µs later.
+            val at = System.nanoTime() + (i % 20) * 10_000L
+            while (System.nanoTime() < at) Thread.onSpinWait()
+            e.stop()
+        }
+        eventually("every microphone closed") { (micThreads() - before).isEmpty() }
     }
 
     @Test

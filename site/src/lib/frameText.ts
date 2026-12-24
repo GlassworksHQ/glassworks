@@ -1,4 +1,5 @@
-import { RATING_KEYS, STAGE_TEXT, type FrameDesign, type RatingKey, type Support } from "@glassworks/frame-card";
+import type { T } from "@/i18n/text";
+import { RATING_KEYS, type FrameDesign, type FrameTested, type RatingKey, type Support } from "@glassworks/frame-card";
 
 /*
  * The site's words for a frame's data. The data itself is each frame's `frame.json` in this repo
@@ -9,84 +10,28 @@ import { RATING_KEYS, STAGE_TEXT, type FrameDesign, type RatingKey, type Support
 
 export type { RatingKey, Support };
 
+// Kiln groups devices by installation recipe. On the site, distinguish a
+// verified installation from a community report even when both use the same APK.
+export function hardwareTier(f: Pick<FrameDesign, "id" | "kind" | "tested">) {
+  if (f.id === "generic-android") return null;
+  if (f.kind === "tested" && f.tested?.by === "glassworks") return "device";
+  return f.kind;
+}
+
+/** The device's kind as a page names it: "Full device frame", "Tested"; Generic Android is the app itself. */
+export const tierLabel = (t: T, f: Pick<FrameDesign, "id" | "kind" | "tested">) => t(`tier.${hardwareTier(f) ?? "app"}`);
+
+/** Who tested a tested device, and on what: "Tested by the community on LineageOS". */
+export const testedLine = (t: T, by: FrameTested) => t(`card.tested.${by.by}`, { os: by.os === "stock" ? t("card.stock") : by.os });
+
 /** Installable, or runs, now: a frame's stage or a pane's support that is alpha, beta or stable (frame-card's, one copy). */
 export { ships } from "@glassworks/frame-card";
 
-/*
- * What installing does to a device, rated on fixed scales so devices compare at a
- * glance. Every device has every field; "unknown" shows as "Not checked".
- */
-export const ratingFields = {
-  difficulty: {
-    label: "Difficulty",
-    options: {
-      preinstalled: "Pre-installed",
-      easy: "Easy",
-      medium: "Medium",
-      hard: "Hard",
-    },
-  },
-  reversible: {
-    label: "Reversible",
-    options: { yes: "Yes", partly: "Partly", no: "No" },
-  },
-  modifiesAndroid: {
-    label: "Modifies Android",
-    options: { yes: "Yes", no: "No" },
-  },
-  root: {
-    label: "Root",
-    options: {
-      required: "Required",
-      already: "Already there",
-      none: "Not needed",
-    },
-  },
-  opensDevice: { label: "Opens the device", options: { yes: "Yes", no: "No" } },
-  vendorApps: {
-    label: "Vendor apps",
-    options: {
-      kept: "Kept",
-      disabled: "Disabled",
-      partly: "Partly stopped",
-      removed: "Removed",
-    },
-  },
-  wipes: { label: "Wipes the device", options: { yes: "Yes", no: "No" } },
-  backup: {
-    label: "Backup",
-    options: {
-      automatic: "Automatic",
-      manual: "Manual",
-      none: "Not needed",
-      unavailable: "Not possible",
-      planned: "Planned",
-    },
-  },
-  updates: {
-    label: "Updates",
-    options: {
-      ha: "Through Home Assistant",
-      manual: "Manual",
-      planned: "Planned",
-    },
-  },
-} as const;
-
+/** The install ratings, in the order pages list them. Every device has every field; "unknown" shows as "Not checked". */
 export const ratingKeys = RATING_KEYS;
 
-export const difficultyHelp: { name: string; means: string }[] = [
-  { name: "Pre-installed", means: "The device ships with Glassworks." },
-  {
-    name: "Easy",
-    means: "Install from the browser or as an app. The device stays closed.",
-  },
-  {
-    name: "Medium",
-    means: "You open the device, for a screw or a hidden button. No soldering.",
-  },
-  { name: "Hard", means: "Soldering, test pads or a UART adapter." },
-];
+/** The answers to "Difficulty", easiest first, each with a line that explains it (`rating.difficulty.easy.means`). */
+export const difficulties = ["preinstalled", "easy", "medium", "hard"] as const;
 
 /** Only answers worth a warning get colour: a harder install, or one you can't fully undo. */
 export type Severity = "caution" | "warn" | undefined;
@@ -105,11 +50,9 @@ export function severity(key: RatingKey, value: string): Severity {
   return undefined;
 }
 
-export function ratingText(key: RatingKey, value: string) {
-  if (value === "unknown") return "Not checked";
-  return (ratingFields[key].options as Record<string, string>)[value] ?? value;
-}
+export const ratingText = (t: T, key: RatingKey, value: string) => t(value === "unknown" ? "support.unknown" : `rating.${key}.${value}`);
 
+/** English, for the pages that are in English only; the others say `support.*` from the site's catalog. */
 export const supportText: Record<Support, string> = {
   development: "In development",
   alpha: "Alpha",
@@ -132,26 +75,23 @@ const inline = (t: string) => {
 /** Search titles stay under about 60 characters with " · Glassworks" (13) added. */
 const TITLE_MAX = 47;
 
-export function frameSeo(f: Pick<FrameDesign, "name" | "status" | "summary">) {
+export function frameSeo(t: T, lang: string, f: Pick<FrameDesign, "name" | "status" | "summary">) {
   return {
-    title: `${f.name} as a Home Assistant panel`,
-    description: `${f.name} as an open Home Assistant wall panel with Glassworks (${STAGE_TEXT[f.status].toLowerCase()}). ${f.summary}`,
+    title: t("frame.seo.title", { name: f.name }),
+    description: t("frame.seo.description", { name: f.name, stage: lang === "en" ? t(`support.${f.status}`).toLowerCase() : t(`support.${f.status}`), summary: f.summary }),
   };
 }
 
 /**
  * A pane: "Assist pane: wake word and voice overlay". When what it does is too long for a search
- * title, "Bluetooth proxy pane for Home Assistant panels". `frameName` marks a frame pane.
+ * title, "Bluetooth proxy pane for Home Assistant panels". `frameName` marks a frame pane; `needs` is its sentence.
  */
-export function paneSeo(p: { name: string; does: string; requires: string }, frameName?: string) {
-  const short = `${p.name} pane: ${inline(p.does)}`;
-  // "A microphone and a speaker" → "Needs a microphone and a speaker."; "Bluetooth LE" stays as it is
-  const needs =
-    p.requires === "Nothing special" ? "Runs on any panel." : `Needs ${p.requires.replace(/^(A|An|The) /, (a) => a.toLowerCase())}.`;
+export function paneSeo(t: T, lang: string, p: { name: string; does: string }, needs: string | undefined, frameName?: string) {
+  const short = t("pane.seo.short", { name: p.name, does: lang === "en" ? inline(p.does) : p.does.replace(/\.\s*$/, "") });
   return {
-    title: short.length <= TITLE_MAX ? short : `${p.name} pane for Home Assistant panels`,
+    title: short.length <= TITLE_MAX ? short : t("pane.seo.title", { name: p.name }),
     description: frameName
-      ? `${p.does} Runs only on the ${frameName}.`
-      : `${p.does} ${needs} A Glassworks pane for Home Assistant panels.`,
+      ? t("pane.seo.only", { does: p.does, frame: frameName })
+      : t("pane.seo.description", { does: p.does, needs: needs ?? t("pane.seo.any") }),
   };
 }

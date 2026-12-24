@@ -1,0 +1,133 @@
+{
+ "title": "mini-graph-card: per-entity aggregates (the hourly first, last, sum and change) over six hours, the line only for one",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "name": "Aggregates",
+  "hours_to_show": 6,
+  "points_per_hour": 1,
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "aggregate_func": "delta",
+    "name": "Delta"
+   },
+   {
+    "entity": "sensor.house_humidity",
+    "aggregate_func": "last",
+    "show_fill": false,
+    "name": "Last"
+   },
+   {
+    "entity": "sensor.sensor_power",
+    "aggregate_func": "median",
+    "y_axis": "secondary",
+    "show_line": false,
+    "name": "Median"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.40",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "sensor.house_humidity": {
+    "state": "67",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "House Humidity"
+    }
+   },
+   "sensor.sensor_power": {
+    "state": "2026.3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.house_humidity",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   },
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.9,
+     "max": 22.8,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 3.1
+    }
+   },
+   "sensor.house_humidity": {
+    "wave": {
+     "min": 58,
+     "max": 74,
+     "period": "24h",
+     "step": "20m",
+     "decimals": 0,
+     "phase": 0.4
+    }
+   },
+   "sensor.sensor_power": {
+    "wave": {
+     "min": 400,
+     "max": 2200,
+     "period": "72h",
+     "step": "1h",
+     "decimals": 1,
+     "phase": 1.3
+    }
+   }
+  }
+ }
+}

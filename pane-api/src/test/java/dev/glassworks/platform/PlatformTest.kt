@@ -10,6 +10,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.os.Build
+import android.text.StaticLayout
+import android.text.TextPaint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,20 +32,41 @@ class PlatformTest {
         Triple("hasLocaleList", 24) { it.hasLocaleList },
         Triple("hasSetProgressAction", 24) { it.hasSetProgressAction },
         Triple("hasProcessStartTime", 24) { it.hasProcessStartTime },
+        Triple("hasLogcatEpoch", 24) { it.hasLogcatEpoch },
+        Triple("hasIcuBreakIterator", 24) { it.hasIcuBreakIterator },
         Triple("hasIsrgRootX1", 25) { it.hasIsrgRootX1 },
         Triple("hasActivityManagerGetService", 26) { it.hasActivityManagerGetService },
         Triple("hasNotificationChannels", 26) { it.hasNotificationChannels },
         Triple("hasForegroundServiceStart", 26) { it.hasForegroundServiceStart },
+        Triple("hasPerAppUnknownSources", 26) { it.hasPerAppUnknownSources },
         Triple("hasDisplayCutoutMode", 28) { it.hasDisplayCutoutMode },
         Triple("hasSigningInfo", 28) { it.hasSigningInfo },
         Triple("hasLongVersionCode", 28) { it.hasLongVersionCode },
         Triple("hasForegroundServiceTypes", 29) { it.hasForegroundServiceTypes },
         Triple("hasSettingsPanel", 29) { it.hasSettingsPanel },
         Triple("hasFontBuilder", 29) { it.hasFontBuilder },
+        Triple("hasPaintUnderlineMetrics", 29) { it.hasPaintUnderlineMetrics },
+        Triple("hasPaintFontVariations", 26) { it.hasPaintFontVariations },
+        Triple("hasTextJustification", 26) { it.hasTextJustification },
+        Triple("hasPaintWordSpacing", 29) { it.hasPaintWordSpacing },
+        Triple("hasDoubleRoundRect", 29) { it.hasDoubleRoundRect },
+        Triple("hasFrameCommitCallbacks", 29) { it.hasFrameCommitCallbacks },
+        Triple("hasGestureExclusion", 29) { it.hasGestureExclusion },
+        Triple("hasFallbackLineSpacing", 28) { it.hasFallbackLineSpacing },
+        Triple("hasBoringFallbackLineSpacing", 33) { it.hasBoringFallbackLineSpacing },
+        Triple("hasTypefaceBuilder", 26) { it.hasTypefaceBuilder },
+        Triple("hasFocusableAuto", 26) { it.hasFocusableAuto },
+        Triple("hasDescendantInvalidated", 26) { it.hasDescendantInvalidated },
+        Triple("hasFrameMetrics", 26) { it.hasFrameMetrics },
+        Triple("hasAccessibilityPaneTitle", 28) { it.hasAccessibilityPaneTitle },
+        Triple("hasAccessibilityHintText", 26) { it.hasAccessibilityHintText },
         Triple("hasWindowInsetsController", 30) { it.hasWindowInsetsController },
+        Triple("hasWindowMetrics", 30) { it.hasWindowMetrics },
+        Triple("hasStateDescription", 30) { it.hasStateDescription },
         Triple("hasSystemCameraIndicator", 31) { it.hasSystemCameraIndicator },
         Triple("canInstallWithoutUserAction", 31) { it.canInstallWithoutUserAction },
         Triple("hasApplicationExitInfo", 30) { it.hasApplicationExitInfo },
+        Triple("hasBootCount", 24) { it.hasBootCount },
         Triple("foregroundServiceTypesNeedTheirPermission", 34) { it.foregroundServiceTypesNeedTheirPermission },
         Triple("hasSoftApConfiguration", 30) { it.hasSoftApConfiguration },
         Triple("hasDockPowerSource", 33) { it.hasDockPowerSource },
@@ -68,6 +91,14 @@ class PlatformTest {
             assertEquals("permission at API $level", permission, PlatformApi(level).hotspotPermission)
             assertEquals("location on at API $level", level in 26..32, PlatformApi(level).hotspotNeedsLocationOn)
             assertEquals("an app turns Wi-Fi on at API $level", level < 29, PlatformApi(level).appCanEnableWifi)
+        }
+    }
+
+    /** #1930: from Android 13 notifications are off until the app asks for them, and Samsung's screen wakes need them. */
+    @Test
+    fun `notifications need a grant from Android 13`() {
+        for (level in 21..40) {
+            assertEquals("API $level", if (level >= 33) android.Manifest.permission.POST_NOTIFICATIONS else null, PlatformApi(level).notificationPermission)
         }
     }
 
@@ -98,11 +129,27 @@ class PlatformTest {
 @Config(sdk = [34], application = Application::class)
 class PlatformOnDeviceTest {
     @Test
+    fun `a layout includes fallback font spacing on Android 14`() {
+        val builder = StaticLayout.Builder.obtain("abc", 0, 3, TextPaint(), 200)
+        assertTrue(Platform.withFallbackSpacing(builder).build().isFallbackLineSpacingEnabled)
+    }
+
+    @Test
     fun `Platform answers for the running Android`() {
         assertEquals(Build.VERSION.SDK_INT, Platform.apiLevel)
         assertEquals(34, Platform.apiLevel)
         assertEquals(PendingIntent.FLAG_MUTABLE, Platform.mutablePendingIntentFlag)
         assertEquals(Build.SUPPORTED_ABIS.toList(), Platform.supportedAbis)
+    }
+
+    /** Unicode's: after a blank, after a slash before a letter, between two ideographs; not at a no-break space. */
+    @Test
+    fun `lineBreaks are ICU's from Android 7`() {
+        assertEquals(listOf(3, 6), Platform.lineBreaks("ab cde"))
+        assertEquals(listOf(5, 6), Platform.lineBreaks("5\u00A0m³/h"))
+        assertEquals(listOf(1, 2), Platform.lineBreaks("不可"))
+        assertEquals(emptyList<Int>(), Platform.lineBreaks(""))
+        assertEquals("java.text's below it", listOf(3, 6), PlatformApi(23).lineBreaks("ab cde"))
     }
 
     @Test
@@ -121,6 +168,24 @@ class PlatformOnDeviceTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23], application = Application::class)
 class PlatformApi23Test {
+    @Test
+    fun `fallback spacing leaves the Android 6 layout builder usable`() {
+        val builder = StaticLayout.Builder.obtain("abc", 0, 3, TextPaint(), 200).setMaxLines(1)
+        val layout = Platform.withFallbackSpacing(builder).build()
+        assertEquals("abc", layout.text.toString())
+        assertEquals(1, layout.lineCount)
+    }
+
+    @Test
+    fun `lineBreaks need no android icu on Android 6`() {
+        assertEquals(listOf(3, 6), Platform.lineBreaks("ab cde"))
+    }
+
+    @Test
+    fun `a variable font keeps its default face on Android 6`() {
+        assertEquals(null, Platform.typefaceAtWeight(java.io.File("variable.ttf"), 500, false))
+    }
+
     @Test
     fun `the default-network callback falls back to an internet request on Android 6`() {
         assertEquals(23, Platform.apiLevel)

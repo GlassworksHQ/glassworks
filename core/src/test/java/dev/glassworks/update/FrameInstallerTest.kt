@@ -108,6 +108,28 @@ class FrameInstallerTest {
         assertFalse("staging dir cleaned up once the loader is done", File(files, loader.stageDir).exists())
     }
 
+    // #1430: the boot writer's keys mode needs the loaded bundle's SLH-DSA signature, which today's loader never copies.
+    @Test fun aStagedPqSignatureIsKeptBesideTheStagingDirForTheBootWriter() {
+        val pq = "cd".repeat(7856) + "\n"
+        val withPq = FrameBundleFixture.zip(linkedMapOf("manifest" to FrameBundleFixture.manifest().toByteArray(),
+            "manifest.sig" to "ab".repeat(64).toByteArray(), "manifest.pqsig" to pq.toByteArray()) + FrameBundleFixture.FILES)
+        served["$base/$zipName"] = withPq
+        served["$base/$zipName.sha256"] = "${Releases.hex(MessageDigest.getInstance("SHA-256").digest(withPq))}  $zipName\n".toByteArray()
+        install(release(listOf(asset(zipName, withPq.size.toLong()), asset("$zipName.sha256", 90))))
+        assertEquals(listOf("request", "restart"), loader.calls)
+        val kept = File(File(files, loader.stageDir).parentFile, FrameInstaller.KEPT_PQSIG)
+        assertEquals(pq, kept.readText())
+        assertFalse("the staging dir itself is still cleaned up", File(files, loader.stageDir).exists())
+    }
+
+    @Test fun aBundleWithoutAPqSignatureLeavesNoneKept() {
+        val kept = File(File(files, loader.stageDir).parentFile, FrameInstaller.KEPT_PQSIG)
+        kept.apply { parentFile.mkdirs(); writeText("from an older bundle") }
+        install()
+        assertEquals(listOf("request", "restart"), loader.calls)
+        assertFalse("a signature never outlives its bundle", kept.exists())
+    }
+
     @Test fun theRestartComesOnlyAfterTheLoadersRecordSaysStaged() {
         loader.state = "none - 1000000 -"
         var stateAtRestart: String? = null
@@ -172,7 +194,7 @@ class FrameInstallerTest {
         assertFalse(last().inProgress)
         loader.running = true
         val svc = model.begin(clock, installer.busy(false)) as FrameUpdateModel.Begin.Refused
-        assertEquals(FrameInstaller.SERVICE_BUSY, svc.reason)
+        assertEquals(FrameInstaller.SERVICE_BUSY.ha, svc.reason)
         loader.running = false
         loader.state = null
         assertEquals(FrameInstaller.NO_LOADER, installer.busy(false))
@@ -226,7 +248,7 @@ class FrameInstallerTest {
         model.onChecked(FrameOffer.newest(listOf(release()), "aqara-s1-plus"))
         assertTrue(model.begin(clock, null) is FrameUpdateModel.Begin.Started)
         assertTrue(model.busy)
-        assertEquals(FrameUpdateModel.ALREADY, (model.begin(clock, null) as FrameUpdateModel.Begin.Refused).reason)
+        assertEquals(FrameUpdateModel.ALREADY.ha, (model.begin(clock, null) as FrameUpdateModel.Begin.Refused).reason)
     }
 
     @Test fun aStuckDownloadTimesOut() {

@@ -90,7 +90,7 @@ class WifiChangeMockups {
         both("wifi-01-network")
         panel("wifi-02-sheet") { it.previewEdit(WifiSettings.TITLE) }
         val csrf = browser.csrf()
-        html("wifi-02-sheet", browser.post("/settings", mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to WifiSettings.TITLE)))
+        html("wifi-02-sheet", browser.post("/settings", mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to "Wi-Fi")))
 
         change.start("Garden Shed", "illustrative")
         timers.filter { it.first < 60_000 }.forEach { timers.remove(it); it.second() }

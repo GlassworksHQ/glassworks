@@ -1,0 +1,31 @@
+{
+ "title": "Masonry view: a Markdown card's `card_size` weighs it in HA's columns",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "cards": [
+   {
+    "type": "markdown",
+    "content": "## Notes\nThe lights dim at **sunset**.",
+    "card_size": 8
+   },
+   {
+    "type": "markdown",
+    "content": "Second"
+   },
+   {
+    "type": "markdown",
+    "content": "Third"
+   },
+   {
+    "type": "markdown",
+    "content": "Fourth"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

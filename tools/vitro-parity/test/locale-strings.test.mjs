@@ -1,0 +1,96 @@
+// locale-data.mjs's key list (#1966): every literal key and every key the code builds (BUILT_KEYS), and a built key
+// whose source no longer builds it reported, key by key, so the list follows the code. Reads two Kotlin sources; no
+// frontend, no browser.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { BUILT_KEYS } from '../lib/localekeys.mjs';
+import { FRAGMENTS, TEST_LANGUAGES, testStrings, usedKeys, within } from '../lib/localestrings.mjs';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const JAVA = join(ROOT, 'engines/engine-vitro/src/main/java');
+const SOURCES = [...new Set(BUILT_KEYS.map((b) => b.source))];
+
+/** The built keys' real sources, by path, each with [edit] applied to it. */
+function sources(edit = (text) => text) {
+  return Object.fromEntries(SOURCES.map((s) => [join(JAVA, s), edit(readFileSync(join(JAVA, s), 'utf8'), s)]));
+}
+
+test('every built key is used, and current in its source', () => {
+  const { keys, stale } = usedKeys(sources());
+  for (const { key } of BUILT_KEYS) assert.ok(keys.includes(key), key);
+  assert.deepEqual(stale, []);
+});
+
+test('a branch gone from its source makes that key stale, and only that key', () => {
+  const { stale } = usedKeys(sources((t) => t.replace('"temperature_up"', '"temperature_raise"')));
+  assert.equal(stale.length, 1, stale.join('\n'));
+  assert.ok(stale[0].startsWith('ui.components.climate-control.temperature_up ('), stale[0]);
+  // "lower_temperature_up" and "upper_temperature_up" hold "temperature_up" too: only the quoted literal counts.
+  const lights = usedKeys(sources((t) => t.replace('"on" to "off"', 'true to false'))).stale.map((s) => s.split(' ')[0]).sort();
+  assert.deepEqual(lights, ['ui.panel.lovelace.strategy.light.on', 'ui.panel.lovelace.strategy.light.turn_off_area']);
+});
+
+test('a template gone makes every key it built stale, and a source file gone too', () => {
+  const { stale } = usedKeys(sources((t) => t.replace('"ui.components.climate-control." + when', 'climateName(')));
+  assert.equal(stale.length, 6, stale.join('\n'));
+  const none = usedKeys({}).stale;
+  assert.equal(none.length, BUILT_KEYS.length);
+  assert.ok(none.every((s) => s.includes('(no dev/glassworks/')), none.join('\n'));
+});
+
+test('the keys are sorted and each once', () => {
+  const { keys } = usedKeys({ '/a.kt': '"ui.card.lock.lock" "ui.card.lock.lock" "state.default.on"' }, []);
+  assert.deepEqual(keys, ['state.default.on', 'ui.card.lock.lock']);
+});
+
+test('a file the generator reads or writes stays inside its directory', () => {
+  const dir = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale');
+  assert.equal(within(dir, 'strings-en.json'), join(dir, 'strings-en.json'));
+  for (const bad of ['../strings-en.json', '../../x.json', '/etc/passwd', '', '.']) assert.throws(() => within(dir, bad), bad);
+});
+
+test('the generator reads the same fragments in the same order as HaFrontend', () => {
+  const frontend = readFileSync(join(JAVA, 'dev/glassworks/engine/vitro/data/HaFrontend.kt'), 'utf8');
+  const list = frontend.match(/val FRAGMENTS = listOf\(([^)]*)\)/);
+  assert.ok(list, 'expected the Kotlin FRAGMENTS list');
+  assert.deepEqual(FRAGMENTS, JSON.parse('[' + list[1] + ']'));
+});
+
+test('a host fixture cannot supply a label only found in an unrelated panel fragment', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vitro-words-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const base = join(dir, 'static/translations');
+  for (const part of ['', 'lovelace', 'config', 'history', 'logbook', 'map']) {
+    mkdirSync(join(base, part), { recursive: true });
+    for (const lang of TEST_LANGUAGES) {
+      const file = join(base, part, lang + '-' + 'a'.repeat(32) + '.json');
+      writeFileSync(file, JSON.stringify({ ui: { common: { cancel: part || 'core' }, panel: { [part]: { title: part } } } }));
+    }
+  }
+  const keys = ['ui.common.cancel', 'ui.panel.history.title', 'ui.panel.logbook.title', 'ui.panel.map.title'];
+  const { files, missing } = testStrings(dir, keys);
+  assert.deepEqual(missing, ['ui.panel.map.title']);
+  for (const text of Object.values(files)) {
+    assert.deepEqual(JSON.parse(text), {
+      'ui.common.cancel': 'logbook',
+      'ui.panel.history.title': 'history',
+      'ui.panel.logbook.title': 'logbook',
+    });
+  }
+});
+
+test('the test strings cover a language with few and many plural forms, so Vitro\'s choice of them is tested (#2971)', () => {
+  // German and French have only one and other. HA 20261125.1-.3 lost Russian's and Polish's few and many in every
+  // browser (an English-only Intl.PluralRules polyfill); nothing in the tests read them.
+  const fewMany = TEST_LANGUAGES.filter((lang) => {
+    const categories = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
+    return categories.includes('few') && categories.includes('many');
+  });
+  assert.ok(fewMany.length, `none of ${TEST_LANGUAGES.join(', ')} has few and many plural forms`);
+  const dir = join(ROOT, 'engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/locale');
+  for (const lang of fewMany) assert.ok(existsSync(join(dir, `strings-${lang}.json`)), `strings-${lang}.json`);
+});

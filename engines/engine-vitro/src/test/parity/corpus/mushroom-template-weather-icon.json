@@ -1,0 +1,12 @@
+{
+ "title": "Mushroom template card whose icon template renders weather-sunny: Mushroom's weather picture, 36 px, no shape",
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Outside",
+  "secondary": "Sunny",
+  "icon": "{{ 'weather-' ~ 'sunny' }}"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -1,0 +1,23 @@
+{
+ "title": "card:iframe: allow_open_top_navigation = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "allow_open_top_navigation",
+   "arm": "true"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "iframe",
+  "url": "/local/vitro-harness-fixtures/images/album.png",
+  "allow_open_top_navigation": true
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "title": "Census shape: a titled donut of two network speeds, one labeled in percent (2 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "chart_type": "donut",
+  "header": {
+   "show": true,
+   "title": "Network"
+  },
+  "series": [
+   {
+    "entity": "sensor.house_download_speed",
+    "unit": "Mbit/s",
+    "show": {
+     "datalabels": "percent"
+    }
+   },
+   {
+    "entity": "sensor.house_upload_speed"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_download_speed": {
+    "state": "0",
+    "last_changed": "-1m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "Mbit/s",
+     "device_class": "data_rate",
+     "friendly_name": "House Download Speed"
+    }
+   },
+   "sensor.house_upload_speed": {
+    "state": "0",
+    "last_changed": "-1m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "Mbit/s",
+     "device_class": "data_rate",
+     "friendly_name": "House Upload Speed"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_download_speed",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Download Speed",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_upload_speed",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Upload Speed",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

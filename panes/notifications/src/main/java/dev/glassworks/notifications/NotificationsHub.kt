@@ -24,6 +24,9 @@ class NotificationsHub {
     ) {
         /** How many views wait behind [page]: every view in the line is [NotificationStore.Entry.queued] (#230). */
         val waiting: Int get() = (list.count { it.queued } - 1).coerceAtLeast(0)
+
+        /** The live activities to draw as badges, in the list's order ([NotificationStore.Entry.badge]). */
+        val live: List<NotificationStore.Entry> get() = list.filter { it.badge }
     }
 
     @Volatile var state = State()
@@ -68,6 +71,7 @@ class NotificationsHub {
     fun show(id: Long) { center?.show(id) }
     fun openPage(title: String, url: String, size: ViewSize = ViewSize.FULL) { center?.openPage(title, url, size) }
     fun openView(id: Long) { center?.openView(id) }
+    /** Clears the list. A live activity's badge hides and its row stays, as with a swipe ([NotificationStore.dismiss]). */
     fun clearAll() { center?.let { c -> state.list.forEach { c.dismiss(it.id) } } }
 
     /** The settings page's "Send a test notification". False while the pane is off, or stopping meanwhile. */
@@ -88,8 +92,8 @@ class NotificationsHub {
     fun openList() { onOpenList?.invoke() }
 
     companion object {
-        const val TEST_TITLE = "Test notification"
-        const val TEST_MESSAGE = "This is how a notification from Home Assistant looks on this panel."
+        val TEST_TITLE: String get() = notificationText("notifications.testTitle")
+        val TEST_MESSAGE: String get() = notificationText("notifications.testMessage")
         /** Its button reports `test_ok`, so an automation can be tried with it too. */
         const val TEST_DATA = """{"tag":"glassworks_test","actions":[{"action":"test_ok","title":"OK"}]}"""
     }

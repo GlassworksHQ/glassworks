@@ -4,7 +4,7 @@
   "base": "generic-android",
   "name": "Google Pixel Tablet",
   "brand": "Google",
-  "status": "beta",
+  "status": "stable",
   "summary": "A common 11-inch tablet that runs Glassworks for generic Android as it is.",
   "model": {
     "body": {
@@ -59,6 +59,10 @@
     "height": 1600
   },
   "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": true }
+  ],
   "dock": true,
   "specs": [
     {
@@ -76,10 +80,6 @@
     {
       "label": "Screen",
       "value": "10.95-inch, 2560 × 1600"
-    },
-    {
-      "label": "Root",
-      "value": "Not needed"
     }
   ],
   "panes": {},
@@ -114,37 +114,7 @@
       "value": "none"
     },
     "updates": {
-      "value": "planned"
-    }
-  },
-  "run": {
-    "on": "2026-11-17",
-    "app": "test build 9755076",
-    "plan": {
-      "model": "Pixel Tablet",
-      "android": "17",
-      "sdk": 37,
-      "abi": "arm64-v8a",
-      "app": "dev.glassworks.generic_android"
-    },
-    "install": {
-      "grants": {
-        "microphone": "granted",
-        "camera": "not-asked",
-        "secure-settings": "granted",
-        "overlay": "granted",
-        "device-admin": "granted"
-      },
-      "silentUpdates": "allowed",
-      "home": { "how": "set-home-activity", "state": "set" },
-      "setupPage": true
-    },
-    "seen": {
-      "setup": ["screen", "computer"],
-      "notes": {
-        "silentUpdates": "Kiln allowed Install unknown apps on 2026-11-17. The panel's Silent updates sensor isn't read yet.",
-        "setup": "Home Assistant added it, and the QR sign-in on its screen loaded the dashboard (2026-11-17)."
-      }
+      "value": "ha"
     }
   },
   "tested": {

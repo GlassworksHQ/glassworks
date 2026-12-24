@@ -4,8 +4,11 @@
 
 package dev.glassworks.dock
 
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+
+private val T = Catalog("panel")
 
 /**
  * The Device page's live dock row: *Docked · On its dock*, or *Not docked*. A status, not a setting. Only where Home
@@ -13,9 +16,9 @@ import dev.glassworks.pane.SettingsSection
  * Every surface reads it again while the page is open.
  */
 object DockRow {
-    const val DOCKED = "Docked"
-    const val ON_ITS_DOCK = "On its dock"
-    const val NOT_DOCKED = "Not docked"
+    val DOCKED: String get() = T("panel.dock.docked")
+    val ON_ITS_DOCK: String get() = T("panel.dock.on_its_dock")
+    val NOT_DOCKED: String get() = T("panel.dock.not_docked")
 
     /** The row, reading [docked] each time it's drawn. */
     fun item(docked: () -> Boolean?): SettingsItem.Info = SettingsItem.Info(

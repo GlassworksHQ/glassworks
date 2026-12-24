@@ -1,0 +1,202 @@
+{
+ "case": "x-vertical-stack-island-cardmod-glass",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "b188a4a5fc3777f1b648acd3d5efbe689b793076bb411f2aebe60af3bfafefb5",
+ "captureEnv": 4,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 12,
+  "y": 12,
+  "width": 936,
+  "height": 134
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 20,
+   "y": 20,
+   "w": 920,
+   "h": 118,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Ground Floor Robot",
+   "x": 55,
+   "y": 10,
+   "w": 132.16,
+   "h": 17,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Docked",
+   "x": 55,
+   "y": 29,
+   "w": 45.78,
+   "h": 15,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Patio Heater",
+   "x": 56,
+   "y": 73.61,
+   "w": 83.56,
+   "h": 17,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 93,
+   "w": 17.08,
+   "h": 15,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(244, 244, 245)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "switch.switch_on": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Patio Heater"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "vacuum.vacuum_docked": {
+   "s": "docked",
+   "a": {
+    "fan_speed_list": [
+     "silent",
+     "standard"
+    ],
+    "fan_speed": "standard",
+    "battery_level": 100,
+    "supported_features": 14204,
+    "friendly_name": "Ground Floor Robot"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Heater",
+    "np": "device"
+   },
+   {
+    "ei": "vacuum.vacuum_docked",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Robot",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Patio"
+   },
+   {
+    "id": "device-2",
+    "name": "Ground Floor"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "switch",
+    "vacuum"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    },
+    "vacuum": {
+     "_": {
+      "default": "mdi:robot-vacuum"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.cleaning": "Cleaning",
+    "component.vacuum.entity_component._.state.docked": "Docked",
+    "component.vacuum.entity_component._.state.error": "Error",
+    "component.vacuum.entity_component._.state.idle": "Idle",
+    "component.vacuum.entity_component._.state.off": "Off",
+    "component.vacuum.entity_component._.state.on": "On",
+    "component.vacuum.entity_component._.state.paused": "Paused",
+    "component.vacuum.entity_component._.state.returning": "Returning to dock"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

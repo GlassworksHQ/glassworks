@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.i18n.Language
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.text
 import dev.glassworks.pane.SettingsItem
@@ -80,12 +81,49 @@ class DevicePageTest {
         val s = s1()
         assertEquals("device", s.id)
         assertEquals("S1 Plus", s.title)
-        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara apps", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s))
+        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara's internet access", "Aqara apps", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s))
         assertEquals("Turned off: Firmware updater (1 of 2)", s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara apps" }.detail())
         val radio = s.items.filterIsInstance<SettingsItem.Link>().single()
         assertEquals("opens the Radio pane", "radio", radio.section)
         assertEquals("Thread border router", radio.detail)
         assertEquals("init said nothing", "Unknown", s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara cloud daemon" }.detail())
+        assertEquals("an agent without the block", "Not blocked: this panel's frame agent can't block it yet",
+            s.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara's internet access" }.detail())
+    }
+
+    @Test fun theLoaderFollowsTheMenuAndManageLanguageWithoutReadingTheRecordAgain() {
+        var reads = 0
+        val device = S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }, clock = { 0L },
+            record = { reads++; BootWriter.Record("error", 1, "helper: A & B") })
+        fun page() = device.section(app) { null }
+        val f = ManageFixture().apply { statusFn = { status.copy(sections = listOf(page())) } }
+        val browser = f.Browser().also { it.signInWithHa() }
+        try {
+            Language.setProfile("en")
+            val row = page().items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Frame loader" }
+            assertEquals("Error: helper: A & B", row.detail())
+            assertTrue(browser.get("/device").text().contains("Error: helper: A &amp; B"))
+            Language.setProfile("de")
+            assertEquals("Frame-Loader", row.title())
+            assertEquals("Fehler: helper: A & B", row.detail())
+            val html = browser.get("/device").text()
+            assertTrue(html.contains("Frame-Loader"))
+            assertTrue(html.contains("Fehler: helper: A &amp; B"))
+            assertEquals(1, reads)
+        } finally {
+            Language.reset()
+        }
+    }
+
+    @Test fun aqarasInternetAccessSaysWhatTheFrameAgentDoes() {
+        val on = "on: 4 uids local only"
+        assertEquals("Blocked", S1Device.networkText("$on, names blocked"))
+        assertEquals("Blocked, except lookups of Aqara's names", S1Device.networkText("$on, names not checked (no string match)"))
+        assertEquals("Allowed", S1Device.networkText("off"))
+        assertEquals("Not blocked: iptables refused the rules", S1Device.networkText("error: iptables refused the rules"))
+        val row = S1Device(AqaraCloud(run = { if (it == listOf("getprop", AqaraCloud.BLOCK_STATUS)) "$on, names blocked" else "" }), props, reader = { it.run() })
+            .section(app) { null }.items.filterIsInstance<SettingsItem.Info>().single { it.title() == "Aqara's internet access" }
+        assertEquals("Blocked", row.detail())
     }
 
     @Test fun getpropRunsOffTheCallingThreadAtMostEveryFiveSeconds() {
@@ -112,7 +150,7 @@ class DevicePageTest {
     }
 
     @Test fun aqaraAppsTheAppCantSeeAreLeftOut() {
-        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s1()))
+        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara's internet access", "Radio mode", "Silent updates", "Frame loader", "Update channel"), titles(s1()))
     }
 
     @Test fun blockAqaraCloudIsTheWallBasesSettingUnderItsOwnKey() {
@@ -210,7 +248,7 @@ class DevicePageTest {
     /** #139: an S1 without the loader in its boot image has no stamp, so it shows the version before the first. */
     @Test fun theS1sFrameVersionComesLast() {
         val s = S1Device(AqaraCloud(run = { "" }), props, reader = { it.run() }).section(app, AqaraS1Plus().frameRelease) { null }
-        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Radio mode", "Silent updates", "Frame loader", "Update channel", "Frame version"), titles(s))
+        assertEquals(listOf("Block Aqara cloud", "Aqara cloud daemon", "Aqara's internet access", "Radio mode", "Silent updates", "Frame loader", "Update channel", "Frame version"), titles(s))
         assertEquals("Before 1.0.0", frameVersion(s).detail())
         assertFalse("no release checked: nothing to do", frameVersion(s).fixable())
     }
@@ -239,9 +277,10 @@ class DevicePageTest {
             val prefs = KioskPrefs(app)
             val panel = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app)
             val ids = panel.sections.map { it.id }
-            // Screen, then Appearance (#691), then the frame's own page.
-            assertEquals("after Screen and Appearance", ids.indexOf("screen") + 2, ids.indexOf("device"))
-            assertEquals("appearance", ids[ids.indexOf("screen") + 1])
+            // Screen, then Sound (the master volume), then Appearance (#691), then the frame's own page.
+            assertEquals("after Screen, Sound and Appearance", ids.indexOf("screen") + 3, ids.indexOf("device"))
+            assertEquals("sound", ids[ids.indexOf("screen") + 1])
+            assertEquals("appearance", ids[ids.indexOf("screen") + 2])
             val manage = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs)
             val f = ManageFixture().apply { statusFn = { manage.status() } }
             val b = f.Browser().also { it.signInWithHa() }

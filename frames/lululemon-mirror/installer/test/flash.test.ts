@@ -180,6 +180,7 @@ describe('first boot', () => {
       `pm grant ${pkg} android.permission.ACCESS_FINE_LOCATION`,
       `pm grant ${pkg} android.permission.ACCESS_COARSE_LOCATION`,
       `dumpsys package ${pkg}`,
+      'dumpsys device_policy',
       'settings put system accelerometer_rotation 0',
       'settings put system user_rotation 3',
       'dumpsys window windows',
@@ -300,6 +301,17 @@ describe('first boot', () => {
     expect(lines).toContain('Wi-Fi: the network you entered');
     expect(lines.join('\n')).not.toContain('Made-up Home Net');
     expect(lines.join('\n')).not.toContain('not-a-real-password');
+  });
+
+  it('logs a failed location pm grant during firstBoot instead of swallowing it', async () => {
+    const base = new FirstBootMirror();
+    const p = {
+      run: async (cmd: string) => (cmd.includes('ACCESS_FINE_LOCATION') ? { out: 'SecurityException: denied', code: 255 } : base.run(cmd)),
+      push: base.push.bind(base),
+    };
+    const details: string[] = [];
+    await firstBoot(p, { onStep: (_s, d) => { if (d) details.push(d); }, sleep: async () => {} });
+    expect(details).toContain('ACCESS_FINE_LOCATION: not granted (SecurityException: denied)');
   });
 });
 

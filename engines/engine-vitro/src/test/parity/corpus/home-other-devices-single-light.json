@@ -1,0 +1,93 @@
+{
+ "title": "Home Other devices: one device with two readings (HA's generated view)",
+ "dark": false,
+ "expect": {
+  "sensor.temp": "23",
+  "sensor.humidity": "41"
+ },
+ "view_config": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Desk",
+      "tap_action": {
+       "action": "none"
+      },
+      "badges": []
+     },
+     {
+      "type": "entities",
+      "entities": [
+       {
+        "entity": "sensor.temp",
+        "name": {
+         "type": "entity"
+        }
+       },
+       {
+        "entity": "sensor.humidity",
+        "name": {
+         "type": "entity"
+        }
+       }
+      ]
+     }
+    ],
+    "column_span": 2
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.temp": {
+    "state": "23",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   },
+   "sensor.humidity": {
+    "state": "41",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Humidity",
+     "unit_of_measurement": "%",
+     "device_class": "humidity"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.temp",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Temperature"
+   },
+   {
+    "ei": "sensor.humidity",
+    "di": "desk",
+    "pl": "demo",
+    "en": "Humidity"
+   }
+  ],
+  "devices": [
+   {
+    "id": "desk",
+    "name": "Meter",
+    "name_by_user": "  Desk  "
+   }
+  ],
+  "areas": [],
+  "floors": []
+ }
+}

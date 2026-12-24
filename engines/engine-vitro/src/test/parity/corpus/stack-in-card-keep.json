@@ -1,0 +1,84 @@
+{
+ "title": "stack-in-card: keep background, border_radius, box_shadow and margin with visible card_mod shadow",
+ "card": {
+  "type": "custom:stack-in-card",
+  "keep": {
+   "background": true,
+   "border_radius": true,
+   "box_shadow": true,
+   "margin": true
+  },
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.living_room_lamp",
+    "card_mod": {
+     "style": "ha-card { box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.45); }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.hallway_lamp",
+    "card_mod": {
+     "style": "ha-card { box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.45); }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 32
+    }
+   },
+   "light.hallway_lamp": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hallway Lamp",
+     "supported_features": 32
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room_lamp",
+    "pl": "zha",
+    "di": "dev-living-room-lamp",
+    "tk": "light",
+    "np": "device"
+   },
+   {
+    "ei": "light.hallway_lamp",
+    "pl": "zha",
+    "di": "dev-hallway-lamp",
+    "tk": "light",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-lamp",
+    "name": "Living Room Lamp"
+   },
+   {
+    "id": "dev-hallway-lamp",
+    "name": "Hallway Lamp"
+   }
+  ]
+ }
+}

@@ -12,9 +12,11 @@ import org.json.JSONObject
  * The web engine that shows the dashboard. One per process: it reads its [EngineSettings] once, at
  * the first [open], so the process must restart to change them.
  *
- * It is a kiosk engine. It allows every permission a page asks for without a prompt, and grants
- * the microphone and the camera to `getUserMedia`. Only Android's own runtime permissions go to the
- * app ([PageHost.onAndroidPermissions]), because only an activity can ask for them.
+ * It is a kiosk engine, with no prompts. A page the app trusts ([PageHost.trusts]: Home Assistant and the
+ * secure-context hosts) gets every permission it asks for and the microphone and the camera for
+ * `getUserMedia`. Any other page gets none of them, and the engine logs the refusal (#847). Only Android's
+ * own runtime permissions go to the app ([PageHost.onAndroidPermissions]), because only an activity can ask
+ * for them.
  */
 interface Engine {
     /** What the engine started with, or null before the first [open]. */
@@ -37,6 +39,36 @@ interface Engine {
      * shows a Legacy chip that says so, and the app never turns on remote debugging for it (#29).
      */
     val lockedDown: Boolean get() = false
+
+    /**
+     * True when the engine draws cards outside Home Assistant's origin that start from the copy of HA's `localStorage`
+     * the app keeps (Vitro's web islands, [dev.glassworks.web.HaPageStorage]). Only then does the helper extension read
+     * the page's storage and the app keep it: with any other engine, nothing is copied.
+     */
+    val keepsPageStorage: Boolean get() = false
+
+    /**
+     * How the engine draws the dashboard now, for Settings → Labs ([Drawing]). Null for an engine that shows the whole
+     * dashboard in a browser, as GeckoView does, and so whenever Vitro is off. Cheap, and safe on any thread.
+     */
+    fun drawing(): Drawing? = null
+
+    /**
+     * Hears the HA user's profile language (`frontend/subscribe_user_data`, key `language`) through the engine's own
+     * connection to Home Assistant, live, so the panel's own words follow the dashboard's (docs/i18n.md). [changed]
+     * gets HA's tag ("de", "pt-BR"), on any thread: at once if the profile has said, then at each change. Closing what
+     * it returns stops it; a new call replaces the last one, so an engine holds one at most. Null, and nothing heard,
+     * for an engine with no connection of its own: in GeckoView the page holds HA's connection, so the core asks HA
+     * itself (dev.glassworks.i18n.PanelLanguage), as it does in any engine at start and at sign-in.
+     */
+    fun watchLanguage(changed: (String) -> Unit): AutoCloseable? = null
+
+    /**
+     * The app is about to kill its own process to restart it (MainActivity.restartProcess). [done] runs on the main
+     * thread once nothing the engine is saving would be lost with the process: at once for most engines. GeckoView
+     * saves some of its profile a moment after a change, and a kill before then leaves it broken for good (#1890).
+     */
+    fun beforeRestart(done: () -> Unit) = done()
 }
 
 /** What an engine starts with. */
@@ -53,6 +85,13 @@ data class EngineSettings(
      * settings it can't change in this process, so a new dashboard address needs a process restart.
      */
     val dashboard: String? = null,
+    /**
+     * The app's own loopback server (`http://127.0.0.1:<port>`, Vitro's island server), or null. An engine that holds
+     * pages to the dashboard's origin also lets pages of exactly this origin load, each page held to its own origin:
+     * Home Assistant's pages fetch only from Home Assistant, the server's only from the server. Set once, like
+     * [dashboard].
+     */
+    val localOrigin: String? = null,
 )
 
 /** A page in one activity. Call it on the main thread. */
@@ -60,12 +99,29 @@ interface Page {
     val view: View
 
     fun load(url: String)
+
+    /**
+     * Loads [url], the dashboard the panel is set to, as the Home key asks: a new start, the pages before it no steps
+     * back. An engine whose Back goes through its own history (Vitro's) starts that over; GeckoView loads it as [load].
+     */
+    fun loadHome(url: String) = load(url)
+
     fun reload()
 
-    /** Goes back one page, if the page has history. */
+    /** Goes back one page, if the page has history, or out of a Lovelace subview (Vitro, as HA's back arrow). */
     fun goBack()
 
-    /** Replaces the page with a new, empty one in the same view, after [PageHost.onContentGone]. */
+    /**
+     * True when [goBack] has somewhere to go: a page of the page's own history, or, on a Lovelace subview Vitro draws,
+     * the way out HA's back arrow takes even with no history (#1001). False when the engine can't tell: a page that
+     * wraps this one (Vitro's fallback) then takes Back for itself.
+     */
+    val canGoBack: Boolean get() = false
+
+    /**
+     * Replaces the page with a new, empty one in the same view, with no history: after [PageHost.onContentGone], or
+     * when a page that wraps this one starts it over.
+     */
     fun restart()
 
     /** Sends [message] to every connected [PagePort]. A port that fails is skipped. */
@@ -77,6 +133,54 @@ interface Page {
      * dashboard behind it this way, with one page and no second engine.
      */
     fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(null)
+
+    /**
+     * Whether what the page shows stays on screen by itself from [PageHost.onPageStart] until the new page is ready,
+     * as Vitro's native dashboard does. False (the default) for a browser, whose next document paints its own first
+     * screen before it's ready: over a page already shown, the core then holds a [capture] of the old page on screen
+     * until the new one says it's ready. Read at each page start, so it may change with what is in front.
+     */
+    val keepsPageThroughLoad: Boolean get() = false
+
+    /**
+     * Whether what the page shows now says itself that something is loading (Vitro's "Opening Energy"): the core keeps
+     * its own loading bar off until it no longer does. Read as the bar would show, so it may change at any time.
+     */
+    val showsLoading: Boolean get() = false
+
+    /**
+     * Whether the page is shown. A page that isn't shown stops painting and runs as a background tab does, its
+     * timers slowed; [active] true shows it again. Only a page in a view that is on screen should be active: an
+     * engine may also follow the view's own surface (GeckoView does), so call it when the page is hidden or shown
+     * inside an activity that stays in front, not to show a page behind another app. Does nothing after [close].
+     */
+    fun setActive(active: Boolean) {}
+
+    /**
+     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
+     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound, a call and an
+     * open dialog go on. Does nothing by default, and after [close].
+     */
+    fun setCovered(covered: Boolean) {}
+
+    /**
+     * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why
+     * not. On the main thread, never after the block closed. [done] is called again when that changes: with a new view to
+     * put in the last one's place (it was edited), or with null (it was deleted, the user may not open it any more, Home
+     * Assistant is gone). After [ViewProblem.OFFLINE] ask again with a new block. Closing what this returns ends the
+     * block; take its view off the screen too. Null, and [done] never called, when the engine draws no cards itself.
+     */
+    fun openBlock(block: ViewBlock, done: (view: View?, problem: ViewProblem?) -> Unit): AutoCloseable? = null
+
+    /**
+     * Ends the page for good: its content (scripts, timers, sockets) stops and the engine frees what it held. Its
+     * view lets go of the engine's session and the session closes, so an activity that is destroyed (a recreate for a
+     * new locale or font scale) leaves no live session holding it. The [view] stays where it is, empty. Every call
+     * after it does nothing, a second [close] included. A page that leaves before its activity (a Vitro island whose
+     * card is gone) closes too.
+     */
+    fun close() {}
 }
 
 /** A page script's connection to the app (the web extension's native port). */
@@ -92,6 +196,27 @@ interface PagePort {
 
 /** What a [Page] reports. Every call comes on the main thread. */
 interface PageHost {
+    /** The panel's microphone switch applies to both the pane and the browser dialog. */
+    val assistMicMuted: Boolean get() = false
+    /**
+     * Returns a main-thread release action, including while waiting for Assist. On setActive(false)
+     * or dismissal, stop any camera recorder before releasing the request. After a grant, Assist
+     * can call [ready] with false to revoke it. Stop and release in the same order then.
+     */
+    fun acquireCameraMicrophone(ready: (Boolean) -> Unit): () -> Unit {
+        ready(false)
+        return {}
+    }
+    /** Notify an open Assist page when mute is enabled. The returned function stops watching. */
+    fun watchAssistMute(onMute: () -> Unit): () -> Unit = {}
+    /** Identify this panel in HA's device registry without exposing its local identity to the page. */
+    fun isAssistDevice(device: JSONObject): Boolean = false
+    val hasAssistPane: Boolean get() = false
+    fun closeAssistPrompt() {}
+
+    /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
+    fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean = false
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
@@ -100,8 +225,29 @@ interface PageHost {
     /** A top-level load in the page's own window. Return a URL to load instead, or null to let it load. */
     fun redirect(url: String): String?
 
+    /**
+     * Whether the page may load [url] at the top level, in its own window or in one it opens (a link, `window.open`).
+     * False drops the load: the page stays where it is. Asked before [redirect]. A page that hosts a card in a frame of
+     * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
+     */
+    fun allowsLoad(url: String): Boolean = true
+
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)
+
+    /**
+     * The engine blocked a load or couldn't start its guard, and is showing its own explanation over the page
+     * (the legacy engine's lockdown). Hosts covering the page with a loading screen should hide it so the
+     * message is visible.
+     */
+    fun onBlocked(reason: String) {}
+
+    /**
+     * Whether a page at [url] may have the microphone, the camera and the permissions it asks for, with no prompt
+     * (#847). The engine asks for the top-level page and for the document that asks, and grants only when both are
+     * trusted.
+     */
+    fun trusts(url: String): Boolean
 
     /** The page needs these Android runtime permissions. Call [answer] once: true if all are granted. */
     fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit)

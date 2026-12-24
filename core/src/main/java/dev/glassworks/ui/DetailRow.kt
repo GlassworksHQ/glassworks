@@ -1,0 +1,45 @@
+package dev.glassworks.ui
+
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+
+/** Give the words the remaining width, or their own line when the companion would crowd them. */
+class DetailRow(
+    private val words: View,
+    private val companionView: View,
+    private val gap: Int,
+    private val stackBelow: Int,
+    companionFirst: Boolean = false,
+    private val align: Int = Gravity.CENTER_VERTICAL,
+) : LinearLayout(words.context) {
+    init {
+        if (companionFirst) addView(companionView)
+        addView(words)
+        if (!companionFirst) addView(companionView)
+        arrange(false)
+    }
+
+    private fun arrange(stack: Boolean) {
+        orientation = if (stack) VERTICAL else HORIZONTAL
+        gravity = if (stack) Gravity.CENTER_HORIZONTAL else align
+        words.layoutParams = if (stack) LayoutParams(-1, -2) else LayoutParams(0, -2, 1f)
+        val lp = companionView.layoutParams as LayoutParams
+        // Drop any resolved side margins from the previous orientation before centering.
+        lp.setMargins(0, 0, 0, 0)
+        val first = getChildAt(0) === companionView
+        lp.marginStart = if (!stack && !first) gap else 0
+        lp.marginEnd = if (!stack && first) gap else 0
+        lp.topMargin = if (stack && !first) gap else 0
+        lp.bottomMargin = if (stack && first) gap else 0
+        // Set again so the view resolves the start/end margins: turned while measuring, they'd stay unresolved and leave no gap.
+        companionView.layoutParams = lp
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val stack = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+            MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight < stackBelow
+        if (stack != (orientation == VERTICAL)) arrange(stack)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+}

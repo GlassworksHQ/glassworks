@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { getDocs, type Doc } from "./index";
+import { getDocs, type DocItem } from "./index";
 import { REPO } from "./sources";
 import { TOPICS, type Topic } from "./notes";
 
@@ -13,7 +13,7 @@ import { TOPICS, type Topic } from "./notes";
 
 export const INDEX = "docs/research/README.md";
 
-export type Note = Doc & {
+export type Note = DocItem & {
   /** the Status line's date, else the file's last commit */
   date?: string;
   dateFrom?: "status" | "commit";

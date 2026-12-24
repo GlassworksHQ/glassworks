@@ -348,3 +348,28 @@
   background-size: 260% 100%;
   background-position: var(--sheen, 30%) 0;
 }
+
+/* physical buttons on the front face (frame.json model.parts kind: "button") */
+.button {
+  position: absolute;
+  pointer-events: none;
+  background-image: linear-gradient(
+    165deg,
+    color-mix(in srgb, white 5%, transparent),
+    transparent 45%,
+    color-mix(in srgb, black 6%, transparent)
+  );
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, white 10%, transparent),
+    inset 0 -0.5px 0 color-mix(in srgb, black 16%, transparent),
+    0 0 0 0.5px color-mix(in srgb, black 45%, transparent);
+}
+
+.buttonDot {
+  position: absolute;
+  width: max(1.5px, calc(var(--u) * 0.28));
+  height: max(1.5px, calc(var(--u) * 0.28));
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, black 42%, transparent);
+}

@@ -1,0 +1,150 @@
+{
+ "title": "HA's History panel in its narrow layout (720 px: the sources pane closed), which Vitro draws natively (ha-panel-history) for a day that ended before now: a door's timeline with its name under the bar, a temperature, and a humidity and a battery split into two % charts, with hourly statistics merged (#1736)",
+ "frames": [
+  "mirror"
+ ],
+ "route": "native",
+ "panel": "/history?entity_id=binary_sensor.front_door%2Csensor.office_temperature%2Csensor.office_humidity%2Csensor.phone_battery&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+ "fixture": {
+  "states": {
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Front Door"
+    }
+   },
+   "sensor.office_temperature": {
+    "state": "21.3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Office Temperature"
+    }
+   },
+   "sensor.office_humidity": {
+    "state": "47",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Office Humidity"
+    }
+   },
+   "sensor.phone_battery": {
+    "state": "88",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "friendly_name": "Phone Battery"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "group",
+    "en": "Front Door"
+   },
+   {
+    "ei": "sensor.office_temperature",
+    "pl": "group",
+    "en": "Office Temperature",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.office_humidity",
+    "pl": "group",
+    "en": "Office Humidity",
+    "dp": 0
+   },
+   {
+    "ei": "sensor.phone_battery",
+    "pl": "group",
+    "en": "Phone Battery",
+    "dp": 0
+   }
+  ],
+  "history": {
+   "binary_sensor.front_door": {
+    "steps": [
+     [
+      "-24h",
+      "off"
+     ],
+     [
+      "-21h",
+      "on"
+     ],
+     [
+      "-20h50m",
+      "off"
+     ],
+     [
+      "-12h",
+      "on"
+     ],
+     [
+      "-11h30m",
+      "off"
+     ],
+     [
+      "-6h10m",
+      "on"
+     ],
+     [
+      "-6h",
+      "off"
+     ],
+     [
+      "-50m",
+      "on"
+     ],
+     [
+      "-45m",
+      "off"
+     ]
+    ]
+   },
+   "sensor.office_temperature": {
+    "wave": {
+     "min": 19.5,
+     "max": 22.5,
+     "period": "20h",
+     "step": "10m",
+     "decimals": 1,
+     "quantum": 0.1,
+     "phase": 0.3
+    }
+   },
+   "sensor.office_humidity": {
+    "wave": {
+     "min": 40,
+     "max": 52,
+     "period": "16h",
+     "step": "10m",
+     "decimals": 0,
+     "quantum": 1,
+     "phase": 0.2
+    }
+   },
+   "sensor.phone_battery": {
+    "wave": {
+     "min": 35,
+     "max": 100,
+     "period": "30h",
+     "step": "15m",
+     "decimals": 0,
+     "quantum": 1,
+     "phase": 0.7
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "title": "card:empty-state: buttons = [{\"text\": \"Edit areas\", \"appearance\": \"plain\", \"variant\": \"brand\", \"tap_action\": {\"action\": \"navigate\", \"navigation_path\": \"/config/areas/dashboard\"}}] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "buttons",
+   "arm": "text-edit-areas-appearance-plain-variant"
+  }
+ ],
+ "card": {
+  "type": "empty-state",
+  "content": "Add your devices and areas to see them here.",
+  "buttons": [
+   {
+    "text": "Edit areas",
+    "appearance": "plain",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/areas/dashboard"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

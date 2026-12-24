@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: border = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "border",
+   "arm": "true"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "border": true
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

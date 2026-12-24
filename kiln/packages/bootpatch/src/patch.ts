@@ -18,6 +18,8 @@ export interface OverlayFile {
 
 export interface PatchImageInput {
   boot: Uint8Array;
+  /** Expected boot header. Defaults to v1 or v2; pass 0 for legacy v0. */
+  headerVersion?: 0 | 1 | 2;
   magisk: MagiskBinaries;
   overlay: OverlayFile[];
   /** PREINITDEVICE for a stock image. Default 'cache'. */
@@ -57,12 +59,31 @@ interface OpenedBoot {
   ramdisk: Ramdisk;
 }
 
-export function openBoot(img: Uint8Array, comp: Compressor): OpenedBoot {
-  const boot = readBootImage(img);
+export function openBoot(img: Uint8Array, comp: Compressor, headerVersion?: 0 | 1 | 2): OpenedBoot {
+  const boot = readBootImage(img, headerVersion);
   const compression = ramdiskCompression(boot.ramdisk);
   let cpio: Uint8Array;
-  if (compression === 'gzip') cpio = comp.gunzip(boot.ramdisk);
-  else if (compression === 'xz') {
+  if (compression === 'gzip') {
+    try {
+      cpio = comp.gunzip(boot.ramdisk);
+    } catch (error) {
+      // Some v0 images (e.g. Rockchip's 4-byte ramdisk alignment) count 1 to 3
+      // trailing zero pad bytes in ramdisk_size. Retry each pad length while
+      // keeping the decoder's CRC and length checks.
+      const data = boot.ramdisk;
+      if (headerVersion !== 0 || data.length % 4) throw error;
+      let decoded: Uint8Array | undefined;
+      for (const pad of [1, 2, 3]) {
+        if (data.length <= pad || data[data.length - pad] !== 0) break;
+        try {
+          decoded = comp.gunzip(data.subarray(0, -pad));
+          break;
+        } catch { /* try next pad length */ }
+      }
+      if (!decoded) throw error;
+      cpio = decoded;
+    }
+  } else if (compression === 'xz') {
     const d = comp.unxz(boot.ramdisk);
     if (!d) throw new Error('Damaged ramdisk: the xz data does not decode.');
     cpio = d;
@@ -120,6 +141,38 @@ function backup(original: Ramdisk, next: Ramdisk, comp: Compressor): void {
   for (const [name, e] of saved) next.set(name, e);
 }
 
+/** e_machine values bootpatch names in its refusal; any other value is shown as hex alone. */
+const MACHINES: Record<number, string> = { 0x03: 'x86', 0x28: '32-bit ARM', 0x3e: 'x86-64', 0xb7: '64-bit AArch64', 0xf3: 'RISC-V' };
+const machineName = (m: number) => `${MACHINES[m] ?? 'unknown'} (e_machine 0x${m.toString(16)})`;
+
+/**
+ * The ELF e_machine of `d` (the u16 at offset 18, in the byte order EI_DATA at offset 5 gives), or null when `d`
+ * isn't an ELF file: no `7f 45 4c 46` magic, fewer than 20 bytes, or an EI_DATA other than 1 (LE) or 2 (BE).
+ */
+export function elfMachine(d: Uint8Array): number | null {
+  if (d.length < 20 || d[0] !== 0x7f || d[1] !== 0x45 || d[2] !== 0x4c || d[3] !== 0x46) return null;
+  if (d[5] === 1) return d[18]! | (d[19]! << 8);
+  if (d[5] === 2) return (d[18]! << 8) | d[19]!;
+  return null;
+}
+
+/**
+ * Refuse binaries built for another CPU than the ramdisk's: magiskinit replaces `/init`, so a mismatch (an ARM
+ * magiskinit on an AArch64 ramdisk, or the other way round) gives an image that can't start. Compared only when
+ * both are ELF: a `/init` that is a symlink, absent, or not ELF has no machine to compare.
+ */
+function checkAbi(r: Ramdisk, magiskinit: Uint8Array): void {
+  const init = r.get('init');
+  if (!init || !isRegular(init)) return;
+  const want = elfMachine(init.data), got = elfMachine(magiskinit);
+  if (want === null || got === null || want === got) return;
+  throw new Error(
+    `Magisk ABI mismatch: this boot image's /init is ${machineName(want)}, but magiskinit is ${machineName(got)}. ` +
+    'The patched image would not boot, so it is refused: patch with the Magisk ABI that matches the device ' +
+    `(${want === 0xb7 ? 'arm64-v8a' : want === 0x28 ? 'armeabi-v7a' : 'its own'}).`,
+  );
+}
+
 export async function sha1Hex(d: Uint8Array): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-1', d as Uint8Array<ArrayBuffer>));
   return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -127,7 +180,7 @@ export async function sha1Hex(d: Uint8Array): Promise<string> {
 
 export async function patchWith(input: PatchImageInput, comp: Compressor): Promise<PatchResult> {
   const log: string[] = [];
-  const { boot, compression, ramdisk } = openBoot(input.boot, comp);
+  const { boot, compression, ramdisk } = openBoot(input.boot, comp, input.headerVersion);
   log.push(`boot image: page ${boot.pageSize}, ${compression} ramdisk, ${boot.avb ? 'AVB footer' : 'no AVB footer'}`);
 
   const state = ramdiskState(ramdisk);
@@ -147,6 +200,7 @@ export async function patchWith(input: PatchImageInput, comp: Compressor): Promi
     preinit = configValue(old, 'PREINITDEVICE');
     log.push('restored the stock ramdisk from the earlier Magisk patch');
   }
+  checkAbi(ramdisk, input.magisk.magiskinit);
 
   const original: Ramdisk = new Map(ramdisk);
   ramdisk.set('init', entry(S_IFREG, 0o750, input.magisk.magiskinit));

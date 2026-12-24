@@ -47,7 +47,11 @@ class StartupPermissionsTest {
         val pm = shadowOf(app.packageManager)
         for (f in listOf(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_CAMERA_ANY)) pm.setSystemFeature(f, true)
         shadowOf(app).denyPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
+        // Allowed already: the tests below are about the panes'. The ones after them ask for notifications too (#1930).
+        shadowOf(app).grantPermissions(notifications)
     }
+
+    private val notifications = Manifest.permission.POST_NOTIFICATIONS
 
     private fun cameraOn() = app.glassworks.paneFile(app, "camera").edit().putBoolean(CameraPrefs.KEY_ENABLED, true).commit()
 
@@ -118,5 +122,37 @@ class StartupPermissionsTest {
         cameraOn()
         shadowOf(app.getSystemService(InputManager::class.java)).addInputDevice(ShadowInputDevice.makeInputDeviceNamed("gpio-keys"))
         assertNull("no dialog nobody could answer", asked())
+    }
+
+    /** #1930: Android 13+ keeps notifications off until the app asks, and a Samsung then won't let it wake the screen. */
+    @Test fun notificationsAreAskedAfterThePanes() {
+        shadowOf(app).denyPermissions(notifications)
+        assertEquals(listOf(Manifest.permission.RECORD_AUDIO, notifications), asked())
+    }
+
+    @Test fun notificationsAreAskedWithNoPaneOn() {
+        shadowOf(app).denyPermissions(notifications)
+        app.glassworks.paneFile(app, "assist").edit().putBoolean(VoicePrefs.KEY_ENABLED, false).commit()
+        assertEquals(listOf(notifications), asked())
+    }
+
+    /** Refused, it isn't asked again in this run: the Screen page says what that means on a Samsung. */
+    @Test fun refusedNotificationsAreNotAskedAgain() {
+        shadowOf(app).denyPermissions(notifications)
+        GeckoPinHarness().use { h ->
+            val asked = shadowOf(h.activity).lastRequestedPermission
+            assertEquals(listOf(Manifest.permission.RECORD_AUDIO, notifications), asked?.requestedPermissions?.toList())
+            h.permissionDialogAnswered()
+            h.activity.onRequestPermissionsResult(1, arrayOf(Manifest.permission.RECORD_AUDIO, notifications),
+                intArrayOf(PackageManager.PERMISSION_DENIED, PackageManager.PERMISSION_DENIED))
+            h.advance(6_000)
+            assertSame("not asked again in this run", asked, shadowOf(h.activity).lastRequestedPermission)
+        }
+    }
+
+    @Test fun withoutTouchNotificationsAreLeftToKiln() {
+        shadowOf(app).denyPermissions(notifications)
+        shadowOf(app.getSystemService(InputManager::class.java)).addInputDevice(ShadowInputDevice.makeInputDeviceNamed("gpio-keys"))
+        assertNull(asked())
     }
 }

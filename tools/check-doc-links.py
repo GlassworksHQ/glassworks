@@ -14,7 +14,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # Folders whose Markdown is checked, besides README.md. frames/ holds frames/<id>/android and /panes.
-DOC_ROOTS = ('docs', 'frames', 'app', 'libs', 'core', 'pane-api', 'engines', 'panes', 'testing', 'site')
+DOC_ROOTS = ('docs', 'frames', 'frame-agent', 'app', 'libs', 'core', 'pane-api', 'engines', 'panes', 'testing', 'site')
 SKIP = {'node_modules', 'build', '.gradle', '.kotlin', '.next'}
 LINK = re.compile(r'(?<!!)\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)|!\[[^\]]*\]\(\s*<?([^)\s>]+)>?[^)]*\)'
                   r'|<(?:a|img)\b[^>]*?\b(?:href|src)="([^"]+)"')

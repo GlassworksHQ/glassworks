@@ -6,7 +6,7 @@
 #   glassworks_loader.sh (frame bundles: install, boot, slots, fallback, quick-exit marking, refusals),
 #   the frame agent glassworks_agent.sh (off, firmware flashing + rollback + request guards, GBL
 #   checks, Zigbee stack, the old setting names), glassworks_update.sh (incl. a framework restart
-#   mid-install), glassworks_netwatch.sh's ActivityManager check (#248), the setup hotspot's portal rules and
+#   mid-install, and the compile after an update), glassworks_netwatch.sh's ActivityManager check (#248), the setup hotspot's portal rules and
 #   name module (#197), and glassworks.rc's Magisk setup (static checks).
 set -uo pipefail
 R=/repo; T=/t; TB=/tb
@@ -59,16 +59,50 @@ case "$1" in
         [ -f /t/pm-down-after ] && cp /t/pm-down-after /t/pm-down
         echo "Exception occurred while executing: android.os.DeadObjectException"; exit 1 ;;
     esac
-    echo 30300 > /t/pm-version; echo Success; exit 0 ;;
+    # /t/pm-next: the versionCode this install brings (default 30300), for a second update after a first.
+    v=30300; [ -f /t/pm-next ] && read -r v < /t/pm-next; echo "$v" > /t/pm-version; echo Success; exit 0 ;;
 esac
 if [ -s /t/pm-down ] && [ "$(cat /t/pm-down)" -gt 0 ]; then
   echo $(( $(cat /t/pm-down) - 1 )) > /t/pm-down; echo "pm list" >> /t/pm-down.log
   echo "cmd: Can't find service: package"; exit 20
 fi
+[ "$1" = path ] && { echo "package:/data/app/sh.edm.s1kiosk-abc==/base.apk"; exit 0; }
 echo "package:sh.edm.s1kiosk.other versionCode:1 uid:10077"
 echo "package:sh.edm.s1kiosk versionCode:$(cat /t/pm-version 2>/dev/null || echo 30200) uid:10050"
 EOF
-printf '#!/bin/sh\nexit 0\n' | w "$T/bin/am"
+# am: the ProfileInstaller broadcast is recorded in /t/am.log and writes the kiosk's current profile, as its
+# receiver does (/t/am-noprofile: it writes nothing); its result code is /t/am-result (default 1, success).
+w "$T/bin/am" <<'EOF'
+#!/bin/sh
+[ "$1" = broadcast ] || exit 0
+echo "$*" >> /t/am.log
+if [ ! -e /t/am-noprofile ]; then
+  mkdir -p /data/misc/profiles/cur/0/sh.edm.s1kiosk; printf 'pro\0010' > /data/misc/profiles/cur/0/sh.edm.s1kiosk/primary.prof
+fi
+echo "Broadcasting: Intent { act=$3 flg=0x400000 cmp=$5 }"
+echo "Broadcast completed: result=$(cat /t/am-result 2>/dev/null || echo 1)"
+EOF
+# cmd package compile: recorded in /t/cmd.log. installd's dex2oat is a child process named dex2oat that names
+# the APK's path (/t/dex2oat.pid holds its pid), for /t/dex2oat-secs (default 4) s; then a 3 MiB odex, and
+# Success (/t/cmd-mode fail: Failure).
+w "$T/bin/cmd" <<'EOF'
+#!/bin/sh
+echo "$*" >> /t/cmd.log
+[ "$1 $2" = "package compile" ] || exit 1
+A=/data/app/sh.edm.s1kiosk-abc==
+dex2oat --oat-location=$A/oat/arm/base.odex &
+wait
+if [ "$(cat /t/cmd-mode 2>/dev/null)" = fail ]; then echo "Failure: package sh.edm.s1kiosk could not be compiled"; exit 1; fi
+mkdir -p $A/oat/arm; head -c 3145728 /dev/zero > $A/oat/arm/base.odex
+echo Success
+EOF
+w "$T/bin/dex2oat" <<'EOF'
+#!/bin/sh
+echo $$ > /t/dex2oat.pid; ls /proc/$$/task > /t/dex2oat.tids   # its threads (qemu adds one of its own)
+s=4; [ -f /t/dex2oat-secs ] && read -r s < /t/dex2oat-secs   # a builtin: no second process named dex2oat
+sleep "$s"
+EOF
+for b in renice ionice; do printf '#!/bin/sh\necho "%s $*" >> /t/nice.log\n' "$b" | w "$T/bin/$b"; done
 w "$T/bin/pidof" <<'EOF'
 #!/bin/sh
 p=$(pgrep -x "$1" | tr '\n' ' '); [ -n "$p" ] && echo "${p% }"
@@ -77,6 +111,16 @@ EOF
 # back to GMT for anything else (zones listed in /t/tz-unknown).
 w "$T/bin/service" <<'EOF'
 #!/bin/sh
+# IAdbManager.allowDebugging(true, key) as `service call adb 1 i32 1 s16 <key>`: recorded in /t/adb-calls; with
+# /t/adb-android-writes (naming an adb_keys file) Android writes the key there itself, as it does for a new key.
+if [ "$1 $2 $3 $4 $5 $6" = "call adb 1 i32 1 s16" ]; then
+  echo "$7" >> /t/adb-calls; [ -s /t/adb-android-writes ] && echo "$7" >> "$(cat /t/adb-android-writes)"
+  echo "Result: Parcel(00000000    '....')"; exit 0
+fi
+# allowDebugging(false, key), Android's plain "Allow" (this connection only): recorded in /t/adb-once-calls.
+if [ "$1 $2 $3 $4 $5 $6" = "call adb 1 i32 0 s16" ]; then
+  echo "$7" >> /t/adb-once-calls; echo "Result: Parcel(00000000    '....')"; exit 0
+fi
 [ "$1 $2 $3 $4" = "call alarm 3 s16" ] || exit 1
 echo "$5" >> /t/tz-calls
 if grep -qx -- "$5" /t/tz-unknown 2>/dev/null; then printf GMT > /t/props/persist.sys.timezone
@@ -91,6 +135,7 @@ echo "$*" >> /t/settings.calls
 case "$1" in
   get) cat "/t/settings.$2.$3" 2>/dev/null || echo 1 ;;
   put) echo "$4" > "/t/settings.$2.$3" ;;
+  delete) rm -f "/t/settings.$2.$3" ;;
 esac
 EOF
 for b in iptables ip6tables iptables-restore ip6tables-restore iptables-save ip6tables-save; do printf '#!/bin/sh\nexit 0\n' | w "$T/bin/$b"; done
@@ -151,7 +196,8 @@ touch /dev/shm/cpcd/cpcd_0/ctrl.cpcd.sock
 
 # The boot image: helper + loader, bundle service, verifier, a throwaway test key, fake otbr.
 cp "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh" "$R/frames/aqara-s1-plus/tools/root/s1kiosk_bundle.sh" "$R/frames/aqara-s1-plus/tools/root/out/s1kiosk_verify" "$TB/"
-cp "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" "$TB/"; cp "$TB/s1kiosk_verify" "$TB/glassworks_verify"
+cp "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" "$R/frames/aqara-s1-plus/tools/root/glassworks_frame.sh" "$R/frame-agent/glassworks_agent_lib.sh" "$TB/"
+cp "$TB/s1kiosk_verify" "$TB/glassworks_verify"
 openssl genpkey -algorithm ed25519 -out "$T/key.pem" 2>/dev/null
 openssl pkey -in "$T/key.pem" -pubout -outform DER | tail -c 32 | xxd -p -c 64 > "$TB/s1kiosk_bundle.pub"
 cp "$TB/s1kiosk_bundle.pub" "$TB/glassworks_bundle.pub"
@@ -199,7 +245,7 @@ echo "$STOCK_SHA 0017" >> "$T/fw-apps"
 
 mkbundle() { # out version key extra-args...
   local out=$1 v=$2 k=$3; shift 3
-  python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version "$v" --key "$k" --out "$out" --created test --force "$@" >/dev/null
+  python3 "$R/frame-agent/make-bundle.py" --version "$v" --key "$k" --out "$out" --created test --force "$@" >/dev/null
 }
 stage() { # bundle-dir: copy it where the app stages it, owned by the kiosk
   rm -rf "$APP/files/radio/bundle-in"; cp -r "$1/radio-bundle" "$APP/files/radio/bundle-in"
@@ -221,16 +267,24 @@ mkbundle "$T/bx" 100 "$T/other.pem" --file "s1kiosk_radio.sh=$R/frames/aqara-s1-
 "$TB/s1kiosk_verify" "$TB/s1kiosk_bundle.pub" "$T/bx/radio-bundle/manifest" "$T/bx/radio-bundle/manifest.sig" 2>/dev/null
 check "verifier rejects another key (exit 1)" test $? = 1
 printf '\x7fELFfake' > "$T/zigbeed"
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bz" --file "sisdk/bin/zigbeed=$T/zigbeed" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bz" --file "sisdk/bin/zigbeed=$T/zigbeed" >/dev/null 2>&1
 check "make-bundle refuses to package zigbeed (MSLA)" test $? != 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bp" --force --file "../x=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 1 --key "$T/key.pem" --out "$T/bp" --force --file "../x=$TB/ot-ctl" >/dev/null 2>&1
 check "make-bundle refuses a bad path" test $? != 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 3020000 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 3020000 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "make-bundle refuses a version above the app's versionCode" test $? != 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 30200 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 30200 --app-version 3.2.0 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "...and accepts the versionCode itself" test $? = 0
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --version 30200 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+python3 "$R/frame-agent/make-bundle.py" --version 30200 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
 check "...and needs --app-version (or --force)" test $? != 0
+python3 "$R/frame-agent/make-bundle.py" --version 30151 --app-version 3.2.0-beta.1 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+check "...and a beta's versionCode, 50 - N below its release's" test $? = 0
+python3 "$R/frame-agent/make-bundle.py" --version 30152 --app-version 3.2.0-beta.1 --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+check "...but not above it" test $? != 0
+for bad in 3.2.1-beta.1 3.2.0-beta.50 3.2.0-beta.0 3.2.0-rc.1 0.0.0-beta.1; do
+  python3 "$R/frame-agent/make-bundle.py" --version 1 --app-version "$bad" --key "$T/key.pem" --out "$T/bv" --file "ot-ctl=$TB/ot-ctl" >/dev/null 2>&1
+  check "...and refuses --app-version $bad" test $? != 0
+done
 
 # ------------------------------------------------------------------------------- bundle service
 echo "--- s1kiosk_bundle.sh (the old radio bundle, #528 transition)"
@@ -313,7 +367,7 @@ rm -f "$T/props/test.dev"
 # ------------------------------------------------------------------------------- frame loader
 echo "--- glassworks_loader.sh (frame bundles)"
 TBL=/tbl; mkdir -p "$TBL"
-cp "$R/frames/aqara-s1-plus/tools/root/glassworks_loader.sh" "$TBL/"
+cp "$R/frame-agent/glassworks_loader.sh" "$R/frames/aqara-s1-plus/tools/root/glassworks_frame.sh" "$TBL/"
 cp "$TB/s1kiosk_verify" "$TBL/glassworks_verify"; cp "$TB/s1kiosk_bundle.pub" "$TBL/glassworks_bundle.pub"
 printf 'boot-anim' > "$TBL/glassworks_bootanimation.zip"
 for s in agent netwatch firstboot update; do   # fake boot copies: they report how they were run
@@ -340,7 +394,7 @@ reset_frame() {
 }
 mkframe() { # out frame-version key extra-args...
   local out=$1 v=$2 k=$3; shift 3
-  python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --frame aqara-s1-plus --frame-version "$v" --key "$k" --out "$out" --created test "$@" >/dev/null
+  python3 "$R/frame-agent/make-bundle.py" --frame aqara-s1-plus --frame-version "$v" --key "$k" --out "$out" --created test "$@" >/dev/null
 }
 stage_frame() { # a bundle dir: put it where the app stages it, owned by the kiosk
   rm -rf "${APP:?}/files/frame"; mkdir -p "$APP/files/frame"; cp -r "$1" "$APP/files/frame/bundle-in"
@@ -385,7 +439,7 @@ s=$(install_frame); check "the same bundle again: nothing to do" has "$s" "alrea
 
 mkframe "$T/f0" 1.0.0 "$T/key.pem" --file "services/agent.sh=$T/svc-agent.sh:0700"
 stage_frame "$T/f0/frame-bundle"; s=$(install_frame); check "an older frame version is refused" has "$s" "below the floor"
-python3 "$R/frames/aqara-s1-plus/tools/radio/make-bundle.py" --frame other-frame --frame-version 2.0.0 --key "$T/key.pem" \
+python3 "$R/frame-agent/make-bundle.py" --frame other-frame --frame-version 2.0.0 --key "$T/key.pem" \
   --out "$T/fo" --created test --file "services/agent.sh=$T/svc-agent.sh:0700" >/dev/null
 stage_frame "$T/fo/frame-bundle"; s=$(install_frame); check "another frame's bundle is refused" has "$s" "a bundle for other-frame, not aqara-s1-plus"
 mkframe "$T/fx" 2.0.0 "$T/other.pem" --file "services/agent.sh=$T/svc-agent.sh:0700"
@@ -562,7 +616,49 @@ check "...with the hotspot name overlay where the agent looks for it, readable" 
 check "...with the Silicon Labs launcher the frame agent looks for" cmp -s "$T/fakert/zigbeed.sh" /data/glassworks/bundle/current/sisdk/zigbeed.sh
 check "...the runtime's loader stays executable" test "$(stat -c %a /data/glassworks/bundle/current/sisdk/lib/ld-linux-armhf.so.3)" = 755
 check "...and every slot script of the release" test -s /data/glassworks/bundle/current/services/agent.sh -a -s /data/glassworks/bundle/current/services/netwatch.sh \
-  -a -s /data/glassworks/bundle/current/services/firstboot.sh -a -s /data/glassworks/bundle/current/services/update.sh
+  -a -s /data/glassworks/bundle/current/services/firstboot.sh -a -s /data/glassworks/bundle/current/services/update.sh \
+  -a -s /data/glassworks/bundle/current/services/frame.sh -a -s /data/glassworks/bundle/current/services/agent_lib.sh
+
+# #1430: a hybrid-signed bundle carries manifest.pqsig too. This loader checks Ed25519 only and must still take it.
+reset_frame
+L boot
+mkframe "$T/fpq" 1.0.1 "$T/key.pem" --file "services/agent.sh=$T/svc-agent.sh:0700"
+head -c 7856 /dev/urandom | xxd -p -c 7856 > "$T/fpq/frame-bundle/manifest.pqsig"
+stage_frame "$T/fpq/frame-bundle"; s=$(install_frame)
+check "a bundle with manifest.pqsig stages on an Ed25519-only loader" has "$s" "ok: frame bundle 1.0.1 staged"
+check "...which never copies manifest.pqsig" test -d /data/glassworks/bundle/next -a ! -e /data/glassworks/bundle/next/manifest.pqsig
+L boot
+check "...and loads at boot" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+
+# #1430: a boot image with a keyring takes only bundles signed with both keys of one of its lines. The bundles
+# come from run.sh (/pqfix): OpenSSL 3.5 signs SLH-DSA, this container's 3.0 can't.
+echo "--- glassworks_loader.sh with a keyring (hybrid signatures)"
+reset_frame
+cp /pqfix/keys "$TBL/glassworks_bundle.keys"
+L boot
+stage_frame /pqfix/edonly/frame-bundle; s=$(install_frame)
+check "an Ed25519-only bundle is refused" has "$s" "manifest.pqsig does not exist (this panel takes only bundles signed with both keys)"
+check "...nothing staged" test ! -e /data/glassworks/bundle/next
+stage_frame /pqfix/edonly/frame-bundle; cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/bundle-in/"; chown 10050:10050 "$APP/files/frame/bundle-in/manifest.pqsig"
+s=$(install_frame); check "...also with another bundle's manifest.pqsig" has "$s" "bad signature (not signed with both of the project's keys)"
+stage_frame /pqfix/mixed/frame-bundle; s=$(install_frame)
+check "a bundle whose SLH-DSA key isn't on the keyring is refused" has "$s" "bad signature (not signed with both of the project's keys)"
+stage_frame /pqfix/hybrid/frame-bundle; s=$(install_frame)
+check "a bundle signed with both keys stages" has "$s" "ok: frame bundle 1.0.1 staged"
+check "...with its manifest.pqsig, root-only" test "$(stat -c %u /data/glassworks/bundle/next/manifest.pqsig)" = 0
+L boot
+check "...and loads at boot" test "$(prop ro.glassworks.frame.version)/$(prop sys.glassworks.bundle.state)" = "1.0.1/ok 1.0.1"
+GW_LOADER_ONCE=1 L run agent
+check "...its agent script runs" test "$(prop test.agent)" = "bundle-script|bundle 1.0.1|/data/glassworks/bundle/current"
+# A bundle loaded before the keyring came (an Ed25519-only loader never copied manifest.pqsig) isn't trusted any more.
+rm /data/glassworks/bundle/current/manifest.pqsig
+L boot
+check "a loaded bundle without manifest.pqsig falls back to the boot copies" has "$(prop sys.glassworks.bundle.state)" "bad: manifest.pqsig missing"
+stage_frame /pqfix/hybrid/frame-bundle; s=$(install_frame)
+check "...staging it again with its manifest.pqsig puts it back" has "$s" "ok: frame bundle 1.0.1 staged"
+L boot
+check "...and it loads" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+rm -f "$TBL/glassworks_bundle.keys"
 
 reset_frame
 
@@ -572,6 +668,8 @@ reset_frame
 CUR=""
 reset_radio() { rm -rf /data/s1kiosk/radio; rm -f "${T:?}"/props/sys.s1kiosk.* "${T:?}"/props/sys.glassworks.* "${T:?}/restarts" "${T:?}/log"; CUR=""; }
 helper() { # env... : run the helper for a couple of loops
+  # The Aqara block stays off unless a test turns it on ("nothing reaches Aqara"): elsewhere it would only add calls.
+  [ -e "$T/props/persist.glassworks.aqara_block" ] || echo off > "$T/props/persist.glassworks.aqara_block"
   env GWA_ONCE=${LOOPS:-2} GWA_SLEEP=0 GW_BOOT="$TB" GW_BUNDLE="$CUR" "$@" /system/bin/sh "$TB/glassworks_agent.sh" >/dev/null 2>&1
 }
 echo "--- glassworks_agent.sh: names"
@@ -824,7 +922,11 @@ timeout 120 env GWA_ONCE=25 GWA_SLEEP=0 GW_BOOT="$TB" GW_BUNDLE="$CUR" /system/b
 check "a backup failing for 25 passes isn't counted: no 'giving up', the agent goes on" test $? != 124 -a -z "$(grep 'giving up' "$T/log")"
 check "...still waiting, with the reason" has "$(prop sys.glassworks.radio.status)" "error zigbee_router: no complete backup of the zigbeed NVM (/data full?): router waits"
 : > "$T/setprop.log"; LOOPS=60 helper GWA_SLEEP=0.2 & AG=$!
-sleep 4; rm -f "$T/cp-nvm"; wait $AG
+# The space comes back only once the first attempt has failed for it ('router waits'), so the same process has to
+# retry. A fixed `sleep 4` raced a slow host: under QEMU the agent hadn't tried yet, so its first attempt found the
+# space back and nothing was retried (#3293's run 50709880352). 60 s at most, or until the agent ends.
+i=0; until grep -q 'router waits' "$T/setprop.log" || ! kill -0 $AG 2>/dev/null || [ $i -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
+rm -f "$T/cp-nvm"; wait $AG
 check "space again in the same process: the backup is retried" grep -q 'router waits' "$T/setprop.log"
 check "...then the bridge starts" test "$(grep -c 'TCP-LISTEN:6639' "$T/bridge.log")" = 1
 check "...status ok" has "$(prop sys.glassworks.radio.status)" "ok zigbee_router"
@@ -1061,12 +1163,15 @@ for f in backup_nvm router_bridge children_ok num_in take_app_dataset thread_lea
   b=$(fnbody "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh" $f)
   check "old helper's $f is the agent's, names aside" test -n "$a" -a "$a" = "$b"
 done
-a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g')
+# Less the computers over USB adb (adb_*): the agent's alone, the old helper never had them.
+a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | grep -v '^  adb_' | grep -v '^  aq_apply ' | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g')
 check "...and its main loop is the agent's" test -n "$a" -a "$a" = "$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")"
 
 # ------------------------------------------------------------------------------- app updates
 echo "--- glassworks_update.sh"
-cp "$R/frames/aqara-s1-plus/tools/root/glassworks_update.sh" "$TB/"
+cp "$R/frame-agent/glassworks_update.sh" "$TB/"
+# The compile after an update is off for the install cases; it has its own cases below.
+printf off > "$T/props/persist.glassworks.compile_after_update"; rm -f "$T/cmd.log"
 mkdir -p "$APP/files/update"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown -R 10050 "$APP/files/update"
 echo 30200 > "$T/pm-version"
 /system/bin/sh "$TB/glassworks_update.sh" >/dev/null 2>&1
@@ -1097,7 +1202,131 @@ rm -f "$T/pm-down-after" "$T/pm-down" "$T/pm-down.log"
 check "a test wait (not 300 s) is logged" grep -q "RESTART_WAIT is 10s (GWU_RESTART_WAIT), not 300" "$T/log"
 check "framework restarted, package not committed: an error that says so" has "$(upd restart-noup)" "error: framework restarted mid-install, not updated; pm install: Exc"
 check "...cut to what a property holds" test "$(prop sys.glassworks.update.status | wc -c)" -le 91
+check "compile off: the update reports it, and nothing compiles" has "$(upd none)" "ok: sh.edm.s1kiosk 30200 -> 30300"
+check "...said so, nothing compiled" test "$(prop sys.glassworks.compile.status)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
 rm -f "$T/pm-mode"; pkill -x system_server
+
+# A refused install leaves no compile status from the update before (a stale "ok" read as this update's).
+printf 'ok: speed-profile, versionCode 30200, 70 s' > "$T/props/sys.glassworks.compile.status"
+check "a new update clears the last update's compile status" has "$(upd fail)" "error: pm install:"
+check "...to empty" test -z "$(prop sys.glassworks.compile.status)" -a -e "$T/props/sys.glassworks.compile.status"
+rm -f "$T/pm-mode"
+
+# The compile after an update (art-start-path.md): in the update service's foreground, after its ok.
+mkdir -p "$T/cg/cpuset" "$T/cg/stune"; : > "$T/cg/cpuset/tasks"; : > "$T/cg/stune/tasks"
+printf 'MemTotal:        2000000 kB\nMemAvailable:     800000 kB\n' > "$T/meminfo"
+stage() { rm -f "$APP/files/update/pending.apk"; printf 'PK-apk' > "$APP/files/update/pending.apk"; chown 10050 "$APP/files/update/pending.apk"; }
+cprep() { # what the case before left, cleared before the service starts (a background case polls these)
+  pkill -x system_server; (system_server 2000 >/dev/null 2>&1 &); sleep 0.2
+  stage; : > "$T/log"; : > "$T/setprop.log"
+  echo 30200 > "$T/pm-version"; rm -f "$T/pm-mode" "$T/pm-next" "$T/cmd.log" "$T/am.log" "$T/nice.log" "$T/dex2oat.pid" "$T/dex2oat.tids"
+  rm -f "$T/props/sys.glassworks.compile.status" "$T/props/sys.glassworks.update.status"
+  rm -rf /data/misc/profiles/cur/0/sh.edm.s1kiosk /data/app/sh.edm.s1kiosk-abc==
+  : > "$T/cg/cpuset/tasks"; : > "$T/cg/stune/tasks"
+}
+crun() { # env...: run the update with the compile's test knobs; returns when the service's script does
+  env GWU_COMPILE_DELAY=0 GWU_COMPILE_RETRY=0 GWU_COMPILE_TRIES=3 GWU_MEMINFO="$T/meminfo" GWU_CGROUPS="$T/cg/cpuset $T/cg/stune" "$@" \
+    timeout 90 /system/bin/sh "$TB/glassworks_update.sh" >/dev/null 2>&1
+}
+cupd() { cprep; crun "$@"; }
+cbg() { cprep; crun "$@" & CP=$!; }   # the same, in the background ($CP), for a case that acts while it runs
+cend() { wait "$CP"; pkill -x dex2oat; }   # (a dex2oat whose cmd was stopped may still run, as installd's would)
+until_() { i=0; until "$@" || [ $i -ge 600 ]; do sleep 0.1; i=$((i + 1)); done; }   # 60 s at most
+cstat() { prop sys.glassworks.compile.status; }
+is_ok() { case "$(prop sys.glassworks.update.status)" in ok*) return 0 ;; esac; return 1; }
+in_stat() { case "$(cstat)" in *"$1"*) return 0 ;; esac; return 1; }
+request() { # <versionCode>: the app asks for the next update while the service still runs (init ignores its ctl.start)
+  echo "$1" > "$T/pm-next"; stage; printf requested > "$T/props/sys.glassworks.update.status"
+}
+rm -f "$T/props/persist.glassworks.compile_after_update"; echo 3 > "$T/dex2oat-secs"
+cbg
+until_ is_ok
+check "compile: the update's ok comes first, while the service still runs" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30200 -> 30300"
+c=$(cstat)
+check "...the compile not done when the ok is set" test "${c%%:*}" != ok
+check "...the service's script still running for it" kill -0 "$CP"
+cend
+check "...the update's ok logged before the compile's first line" \
+  test "$(grep -n "ok: sh.edm.s1kiosk 30200 -> 30300" "$T/log" | tail -n 1 | cut -d: -f1)" -lt "$(grep -n "compile: waiting: versionCode 30300" "$T/log" | tail -n 1 | cut -d: -f1)"
+check "...the script returns only once the compile is done" has "$(cstat)" "ok: speed-profile, versionCode 30300, "
+check "...with the odex size" has "$(cstat)" ", odex 3 MB"
+check "...after ProfileInstaller's broadcast to its receiver" has "$(cat "$T/am.log" 2>/dev/null)" "broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n sh.edm.s1kiosk/androidx.profileinstaller.ProfileInstallReceiver"
+check "...its result logged" grep -q "compile: ProfileInstaller result=1" "$T/log"
+check "...one forced speed-profile compile of the kiosk" test "$(cat "$T/cmd.log")" = "package compile -m speed-profile -f sh.edm.s1kiosk"
+# Each thread is written to a group's tasks file in turn (a real one keeps them all; this file keeps the last).
+check "...dex2oat's threads moved to the background cgroups" test -s "$T/dex2oat.tids" \
+  -a "$(cat "$T/cg/cpuset/tasks")" = "$(tail -n 1 "$T/dex2oat.tids")" -a "$(cat "$T/cg/stune/tasks")" = "$(tail -n 1 "$T/dex2oat.tids")"
+check "...each thread niced once, CPU and I/O" test "$(cat "$T/nice.log")" = "$(while read -r t; do echo "renice -n 19 -p $t"; echo "ionice -c 2 -n 7 -p $t"; done < "$T/dex2oat.tids")"
+check "...the test knobs logged" grep -q "compile test knobs: delay 0 retry 0 tries 3" "$T/log"
+check "...no compile output left behind" test -z "$(ls /data/glassworks/update/ | grep compile)"
+check "...the compile status cleared while the update installed, then set" \
+  test "$(grep '^sys.glassworks.compile.status=' "$T/setprop.log" | head -n 2 | tr '\n' '|')" = "sys.glassworks.compile.status=|sys.glassworks.compile.status=waiting: versionCode 30300, the kiosk's first start|"
+cupd GWU_CGROUPS="$T/cg/none-cpuset $T/cg/none-stune"
+check "no cpuset or schedtune groups (the S1's kernel): still compiles, niced" sh -c 'case "$1" in "ok: speed-profile"*) test -s "$2" ;; *) exit 1 ;; esac' - "$(cstat)" "$T/nice.log"
+echo 1 > "$T/dex2oat-secs"
+printf off > "$T/props/persist.glassworks.compile_after_update"
+cupd
+check "compile off (persist.glassworks.compile_after_update=off): said, no broadcast, no compile" \
+  test "$(cstat)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log" -a ! -e "$T/am.log"
+printf on > "$T/props/persist.glassworks.compile_after_update"
+cupd
+check "...anything else is on" has "$(cstat)" "ok: speed-profile"
+rm -f "$T/props/persist.glassworks.compile_after_update"
+cbg GWU_COMPILE_DELAY=3; until_ in_stat "waiting: versionCode"; printf off > "$T/props/persist.glassworks.compile_after_update"; cend
+check "turned off during the wait: nothing compiles" test "$(cstat)" = "off: persist.glassworks.compile_after_update" -a ! -e "$T/cmd.log"
+rm -f "$T/props/persist.glassworks.compile_after_update"
+printf 'MemTotal:        2000000 kB\nMemAvailable:     100000 kB\n' > "$T/meminfo"
+cupd
+check "low memory through every check: skipped, says how much" test "$(cstat)" = "skipped: low memory, 97 MB available" -a ! -e "$T/cmd.log"
+check "...after the waits" grep -q "compile: waiting: low memory, 97 MB available" "$T/log"
+cbg GWU_COMPILE_RETRY=2; until_ in_stat "waiting: low memory"; printf 'MemAvailable:     800000 kB\n' > "$T/meminfo"; cend
+check "memory freed during the waits: compiles" has "$(cstat)" "ok: speed-profile"
+cbg GWU_COMPILE_DELAY=3; until_ in_stat "waiting: versionCode"; echo 30400 > "$T/pm-version"; cend
+check "installed over outside the service during the wait (adb): this job stops, says so" \
+  test ! -e "$T/cmd.log" -a "$(cstat)" = "skipped: versionCode 30300 was replaced by 30400 during the wait"
+echo 4 > "$T/dex2oat-secs"; cbg
+until_ in_stat "running: speed-profile"; echo 30400 > "$T/pm-version"; cend
+check "...while compiling: skipped, no ok for code that isn't this update's" \
+  test "$(cstat)" = "skipped: versionCode 30300 was replaced by 30400 while compiling"
+# A newer update the app asks for while the service compiles: init ignores its ctl.start, so the job
+# takes it: it runs the update script again from the top, which installs it and compiles that one.
+echo 1 > "$T/dex2oat-secs"
+cbg GWU_COMPILE_DELAY=4; until_ in_stat "waiting: versionCode 30300"; request 30400; cend
+check "an update requested during the compile's wait: installed by the same service" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
+check "...the wait stopped and said why" grep -q "a newer update was requested during the compile's wait; running the update service again" "$T/log"
+check "...no compile for the replaced update, one for the new" test "$(cat "$T/cmd.log" 2>/dev/null)" = "package compile -m speed-profile -f sh.edm.s1kiosk"
+check "...the new update's job owns the status" has "$(cstat)" "ok: speed-profile, versionCode 30400"
+check "...the status went skipped, cleared, then the new job's" \
+  test "$(grep '^sys.glassworks.compile.status=' "$T/setprop.log" | sed -n '3,5p' | tr '\n' '|')" = "sys.glassworks.compile.status=skipped: a newer update was requested|sys.glassworks.compile.status=|sys.glassworks.compile.status=waiting: versionCode 30400, the kiosk's first start|"
+echo 6 > "$T/dex2oat-secs"
+cbg; until_ test -s "$T/dex2oat.pid"; request 30400; echo 1 > "$T/dex2oat-secs"; cend
+check "an update requested while compiling: installed by the same service" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
+check "...cmd stopped, said why" grep -q "a newer update was requested while compiling (cmd stopped after " "$T/log"
+check "...the new update compiled again" test "$(grep -c '^package compile -m speed-profile -f sh.edm.s1kiosk$' "$T/cmd.log")" = 2
+check "...its job owns the status" has "$(cstat)" "ok: speed-profile, versionCode 30400"
+check "...the replaced update reported no result" test -z "$(grep 'compile.status=ok: speed-profile, versionCode 30300' "$T/setprop.log")"
+printf off > "$T/props/persist.glassworks.compile_after_update"
+cbg; until_ is_ok; request 30400; cend
+check "compile off, an update requested just after the ok: not lost, installed" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
+check "...said why" grep -q "a newer update was requested after the compile; running the update service again" "$T/log"
+rm -f "$T/props/persist.glassworks.compile_after_update"
+cbg GWU_COMPILE_DELAY=2; until_ in_stat "waiting: versionCode"; echo 1 > "$T/pm-down"; cend
+check "PackageManager away for a check (a framework restart): waits, then compiles" has "$(cstat)" "ok: speed-profile, versionCode 30300"
+check "...said while it waited" grep -q "compile: waiting: PackageManager isn't answering" "$T/log"
+rm -f "$T/pm-down" "$T/pm-down.log"
+cbg GWU_COMPILE_DELAY=2; until_ in_stat "waiting: versionCode"; printf 'running: installing' > "$T/props/sys.glassworks.update.status"; cend
+check "another update running through every check (the script run by hand): skipped" test "$(cstat)" = "skipped: another update is running" -a ! -e "$T/cmd.log"
+touch "$T/am-noprofile"; echo 6 > "$T/am-result"
+cupd
+check "no profile after ProfileInstaller: skipped, with its result" test "$(cstat)" = "skipped: no profile (ProfileInstaller result=6)" -a ! -e "$T/cmd.log"
+rm -f "$T/am-noprofile" "$T/am-result"
+echo fail > "$T/cmd-mode"
+cupd
+check "compile fails: an error with cmd's reason" has "$(cstat)" "error: after "
+check "...cmd's last line" has "$(cstat)" "Failure: package sh.edm.s1kiosk could not be"
+check "...cut to what a property holds" test "$(cstat | wc -c)" -le 91
+rm -f "$T/cmd-mode" "$T/dex2oat-secs" "$T/pm-next"; pkill -x system_server
+printf off > "$T/props/persist.glassworks.compile_after_update"
 
 # ------------------------------------------------------------------ Magisk's setup (boot image)
 # glassworks.rc's post-fs-data copies Magisk's busybox in init, before Magisk's own step (docs/research/magisk-modules.md).
@@ -1114,7 +1343,7 @@ check "...never makes a top-level /data directory (init would give it an encrypt
 check "...copies the boot image's busybox to where Magisk checks, executable" sh -c 'printf "%s\n" "$1" | grep -qx "    copy \${MAGISKTMP}/magisk-busybox /data/adb/magisk/busybox" && printf "%s\n" "$1" | grep -qx "    chmod 0755 /data/adb/magisk/busybox"' _ "$body"
 check "patch-boot-magisk.sh puts the busybox in the ramdisk (its overlay.list), from the Magisk APK" sh -c 'grep -qx "0700 overlay.d/sbin/magisk-busybox magisk-busybox" "$1" && grep -q "libbusybox.so\" \"\$W/p/magisk-busybox\"" "$1"' _ "$R/frames/aqara-s1-plus/tools/root/patch-boot-magisk.sh"
 check "...and so does the boot writer, from the same APK" sh -c 'grep -q "echo \"0700 overlay.d/sbin/magisk-busybox magisk-busybox\"" "$1" && grep -q "libbusybox.so\" \"\$W/p/magisk-busybox\"" "$1"' _ "$R/frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh"
-check "...and Kiln's overlay the same path and mode" sh -c 'grep -q "path: .overlay.d/sbin/magisk-busybox., mode: 0o700" "$1"' _ "$R/frames/aqara-s1-plus/installer/src/overlay.ts"
+check "...and Kiln's overlay the same path and mode" sh -c 'grep -q "frameAgentOverlay(" "$1" && grep -q "execMode: 0o700" "$1" && grep -q "magiskBusybox: .overlay.d/sbin/magisk-busybox." "$2" && grep -q "path: FRAME_AGENT_OVERLAY.magiskBusybox, mode: exec" "$2"' _ "$R/frames/aqara-s1-plus/installer/src/overlay.ts" "$R/kiln/packages/bootpatch/src/frame-agent.ts"
 
 # --------------------------------------------------------------- ActivityManager watchdog (#248)
 echo "--- glassworks_netwatch.sh: ActivityManager"
@@ -1291,7 +1520,7 @@ rm -f "$T"/props/persist.s1kiosk.* "$T/props/persist.glassworks.timezone"
 
 # ------------------------------------------------------------------------------------ first boot
 echo "--- glassworks_firstboot.sh"
-cp "$R/frames/aqara-s1-plus/tools/root/glassworks_firstboot.sh" "$TB/"; echo 'QAAAAfake-key test@host' > "$TB/glassworks_adb_keys"
+cp "$R/frame-agent/glassworks_firstboot.sh" "$TB/"; echo 'QAAAAfake-key test@host' > "$TB/glassworks_adb_keys"
 fb() { rm -f "$T/settings.calls"; GW_BOOT="$TB" GWF_ROOT="$T/fbnew" GWF_OLD="$T/fbold" /system/bin/sh "$TB/glassworks_firstboot.sh" >/dev/null 2>&1; }
 mkdir -p "$T/fbold"; touch "$T/fbold/.firstboot-done"
 fb
@@ -1339,6 +1568,186 @@ check "a lookup that prints an address and then fails: nothing written" test ! -
 rm -f "$T/settings-fail"
 rm -rf "$BTP" "$T/not-ours" "$T/settings.secure.bluetooth_address"
 
+# ------------------------------------------------------------------------- computers over USB adb
+# Manage's "Allow a new computer" on the S1: the agent follows Android's log for the computer asking (from
+# system_server only), answers it with allowDebugging, keeps adb_keys, and turns Android's 7-day key timeout off.
+# Every key here is made up (random bytes in adb's key layout).
+echo "--- computers over USB adb"
+reset_radio; echo off > "$T/props/persist.glassworks.radio_mode"
+AP=$T/adbpub; AK=$T/adb/adb_keys; rm -rf "$AP" "$T/adb" /t/adb-calls /t/adb-once-calls /t/adb-android-writes /t/logcat.args; mkdir -p "$T/adb"
+rm -f "$T/settings.global.adb_allowed_connection_time"; : > "$T/settings.calls"
+w "$T/bin/logcat" <<'EOF'
+#!/bin/sh
+echo "$*" >> /t/logcat.args; cat /t/logcat.out 2>/dev/null; exit 0
+EOF
+mkkey() { python3 -c 'import base64, os, struct, sys; print(base64.b64encode(struct.pack("<I", 64) + os.urandom(520)).decode() + " " + sys.argv[1])' "$1"; }
+kfp() { printf '%s' "${1%% *}" | base64 -d | md5sum | cut -c1-32 | tr a-f A-F | sed 's/../&:/g; s/:$//'; }
+K1=$(mkkey installer@example); K2=$(mkkey me@laptop); K3=$(mkkey old@desk); K4=$(mkkey forged@app); K5=$(mkkey new@desk)
+F1=$(kfp "$K1"); F2=$(kfp "$K2"); F3=$(kfp "$K3"); F4=$(kfp "$K4"); F5=$(kfp "$K5")
+cp "$TB/glassworks_adb_keys" "$T/boot-adb-keys.bak"; echo "$K1" > "$TB/glassworks_adb_keys"
+# Android dropped the installer's key (7 days without a connection): only K3 is left.
+printf '%s\n' "$K3" > "$AK"; chown 1000:2000 "$AK"; chmod 640 "$AK"
+pkill -x system_server 2>/dev/null; sleep 0.2; system_server 1000 & SSP=$!
+now=$(date +%s)
+{ echo "$((now - 2000)).100  $SSP  900 D AdbDebuggingManager: Received public key: $K5"
+  echo "$((now - 9)).100  4242  4243 D AdbDebuggingManager: Received public key: $K4"
+  echo "$((now - 5)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K2"
+  echo "$((now - 4)).100  4242  4243 D AdbDebuggingManager: Received public key: $K4"
+  echo "$((now - 3)).100  $SSP   900 D AdbDebuggingManager: Received public key: not-a-key me@laptop"; } > /t/logcat.out
+# Android's "Allow USB debugging?": as on the S1 (run 20f), "dumpsys window displays" prints /t/focus as the focused
+# window and "windows" has no focus line; "dumpsys power" says Awake unless /t/asleep. Back (input keyevent 4, logged
+# in /t/input.calls) closes the dialog while the screen is on, unless /t/dialog-stays.
+DLG=com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity; KIOSK=sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity
+w "$T/bin/dumpsys" <<'EOF2'
+#!/bin/sh
+case "$1 $2" in
+  "window windows") echo "WINDOW MANAGER WINDOWS (dumpsys window windows)" ;;
+  "window displays") echo "WINDOW MANAGER DISPLAY CONTENTS (dumpsys window displays)"
+    echo "  mCurrentFocus=Window{4d2a1c u0 $(cat /t/focus 2>/dev/null)}" ;;
+  "power ") [ -e /t/asleep ] && echo "  mWakefulness=Asleep" || echo "  mWakefulness=Awake" ;;
+  *) exit 1 ;;
+esac
+EOF2
+w "$T/bin/input" <<'EOF2'
+#!/bin/sh
+echo "$*" >> /t/input.calls
+[ "$*" = "keyevent 4" ] && [ ! -e /t/dialog-stays ] && [ ! -e /t/asleep ] && echo sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity > /t/focus
+exit 0
+EOF2
+echo "$KIOSK" > /t/focus; rm -f /t/input.calls /t/dialog-stays /t/asleep
+presses() { grep -c 'keyevent 4' /t/input.calls 2>/dev/null || echo 0; }
+adbrun() { LOOPS=${1:-3} helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0; }
+adbreq() { # content [age-seconds]
+  mkdir -p "$APP/files/adb"; printf '%s\n' "$1" > "$APP/files/adb/request"; chown -R 10050:10050 "$APP/files/adb"
+  [ -n "${2:-}" ] && touch -d "@$(( $(date +%s) - $2 ))" "$APP/files/adb/request"
+}
+asking() { cut -d' ' -f2 "$AP/adb-asking" 2>/dev/null; }
+result() { cat "$AP/adb-result" 2>/dev/null; }
+adbrun
+check "the installer's key Android dropped is back in adb_keys" test "$(grep -cxF "$K1" "$AK")/$(grep -cxF "$K3" "$AK")" = 1/1
+check "...owner and mode kept" test "$(stat -c %u:%g:%a "$AK")" = 1000:2000:640
+check "Android's 7-day key timeout is turned off" test "$(cat "$T/settings.global.adb_allowed_connection_time" 2>/dev/null)" = 0
+check "...and the card's status is ok" test "$(prop sys.glassworks.adb.status)" = ok
+check "the computer asking is the one system_server logged: not a line any app could write, not one too old" test "$(asking)" = "$F2"
+check "...its key published with it, for the page" has "$(cat "$AP/adb-asking")" "$K2"
+check "...root 0644" test "$(stat -c %a:%u "$AP/adb-asking")" = 644:0
+check "the list: the installer's key marked, the other one added" \
+  sh -c "grep -qxF 'installer $F1 $K1' '$AP/adb-keys' && grep -qxF 'added $F3 $K3' '$AP/adb-keys' && [ \$(wc -l < '$AP/adb-keys') = 2 ]"
+check "the log is read from 10 minutes back first" sh -c "head -1 /t/logcat.args | grep -q -- '-b system -v epoch -T [0-9]*\.000 -s AdbDebuggingManager:D'"
+check "...and from its newest line once that logcat ends at once" grep -q -- '-T 1 ' /t/logcat.args
+: > "$T/settings.calls"; adbrun 1
+check "the timeout already off: only read again" sh -c "! grep -q 'put global adb_allowed_connection_time' '$T/settings.calls'"
+
+adbreq "r1 allow $F4"; adbrun
+check "allow names a computer other than the one asking: refused" test "$(result)" = "r1 error changed"
+check "...the request taken" test ! -e "$APP/files/adb/request"
+check "...nothing asked of Android, nothing written" test ! -e /t/adb-calls -a "$(grep -c . "$AK")" = 2
+echo "$DLG" > /t/focus; echo "$AK" > /t/adb-android-writes; adbreq "r2 allow $F2"; adbrun
+check "allow the computer asking: Android answers it (allowDebugging, always)" test "$(cat /t/adb-calls)" = "$K2"
+check "...ok" test "$(result)" = "r2 ok allowed"
+check "...its key in adb_keys once (Android wrote it)" test "$(grep -cxF "$K2" "$AK")" = 1
+check "...on the list" grep -qxF "added $F2 $K2" "$AP/adb-keys"
+check "...and Android's dialog closed: one Back, while it had the focus" test "$(presses)/$(cat /t/focus)" = "1/$KIOSK"
+check "...nothing left to close" test ! -e /data/s1kiosk/radio/adb-dialog
+cp "$AK" "$AK.one"; echo "$K2" >> "$AK"; touch -d '@1' "$AK"; adbrun 1
+check "a key twice in adb_keys (Android wrote it again): listed once" test "$(grep -c " $F2 " "$AP/adb-keys")" = 1
+cat "$AK.one" > "$AK"; rm -f "$AK.one"
+check "...no longer asking, also with its old log line read again" test -z "$(asking)"
+rm -f /t/adb-android-writes /t/adb-calls
+echo "$((now - 2)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K5" >> /t/logcat.out; adbrun
+check "a new computer asks" test "$(asking)" = "$F5"
+adbreq "r3 allow $F5"; adbrun
+check "allowed where Android writes nothing (it knew the key): the agent writes it" test "$(result)/$(grep -cxF "$K5" "$AK")" = "r3 ok allowed/1"
+check "...no dialog in focus (the kiosk is): no Back" test "$(presses)" = 1
+check "...adb_keys keeps its owner and mode" test "$(stat -c %u:%g:%a "$AK")" = 1000:2000:640
+check "...and the keys it had" sh -c "grep -qxF '$K1' '$AK' && grep -qxF '$K2' '$AK' && grep -qxF '$K3' '$AK'"
+echo "$(($(date +%s) - 1)).100  $SSP   900 D AdbDebuggingManager: Received public key: $K4" >> /t/logcat.out; adbrun
+echo "$DLG" > /t/focus; touch /t/asleep; adbreq "r3b once $F4"; adbrun
+check "once: Android answers it for this connection only (allowDebugging, not always)" test "$(cat /t/adb-once-calls 2>/dev/null)" = "$K4"
+check "...ok once, nothing written, no longer asking" test "$(result)/$(grep -cxF "$K4" "$AK")/$(asking)" = "r3b ok once/0/"
+check "...the screen asleep: no Back yet (it does nothing then), the dialog still to close" \
+  test "$(presses)/$(cut -d' ' -f2 /data/s1kiosk/radio/adb-dialog)" = "1/$F4"
+echo "$(date +%s).200  $SSP   900 D AdbDebuggingManager: Received public key: $K4" >> /t/logcat.out; sleep 1; adbrun
+check "...and when it connects again (a new log line), it asks again" test "$(asking)" = "$F4"
+rm -f /t/asleep; adbrun 1
+check "...the screen on again, its new question is the dialog now: left for the person, no Back" \
+  test "$(presses)/$(cat /t/focus)/$(ls /data/s1kiosk/radio/adb-dialog 2>/dev/null)" = "1/$DLG/"
+adbreq "r3c once $F4"; adbrun
+check "...once again: answered, nothing written" test "$(result)/$(grep -cxF "$K4" "$AK")/$(asking)" = "r3c ok once/0/"
+check "...Android's dialog closed" test "$(presses)/$(cat /t/focus)" = "2/$KIOSK"
+adbreq "r4 allow $F5" 200; adbrun 1
+check "a request over 2 minutes old: ignored" has "$(result)" "r4 error too old ("
+adbreq "r5 allow $F3"; adbrun 1
+check "allow with no computer asking: refused" test "$(result)" = "r5 error none-asking"
+mkdir /data/s1kiosk/radio/adb-revoked.tmp; adbreq "r6a remove $F1"; adbrun 1
+check "remove the installer's key, its removal can't be recorded: refused, the key kept" \
+  test "$(result)/$(grep -cxF "$K1" "$AK")/$(ls /data/s1kiosk/radio/adb-revoked 2>&1 >/dev/null | grep -c .)" = "r6a error couldn't record the removal/1/1"
+rmdir /data/s1kiosk/radio/adb-revoked.tmp
+adbreq "r6 remove $F1"; adbrun 1
+check "remove the installer's key on Manage: removed" test "$(result)/$(grep -cxF "$K1" "$AK")" = "r6 ok removed/0"
+check "...recorded, root 0600" test "$(cat /data/s1kiosk/radio/adb-revoked)/$(stat -c %a:%u /data/s1kiosk/radio/adb-revoked)" = "$F1/600:0"
+adbrun 1
+check "...and not put back at the next start" test "$(grep -cxF "$K1" "$AK")" = 0
+cp "$AK" "$T/ak.before"; ln -s /dev/full "$AK.gw.tmp"; adbreq "r7f remove $F3"; adbrun 1
+check "remove, the new list can't be written in full (a full /data): refused, adb_keys as it was" \
+  test "$(result)/$(cmp -s "$AK" "$T/ak.before" && echo same)/$(ls "$AK.gw.tmp" 2>/dev/null)" = "r7f error couldn't write the adb key list/same/"
+rm -f "$AK.gw.tmp" "$T/ak.before"
+adbreq "r7 remove $F3"; adbrun 1
+check "remove an added key: gone from adb_keys" test "$(result)/$(grep -cxF "$K3" "$AK")" = "r7 ok removed/0"
+check "...the others kept, owner and mode too" test "$(grep -c . "$AK")/$(stat -c %u:%g:%a "$AK")" = "2/1000:2000:640"
+check "...and off the list" sh -c "! grep -q '$F3' '$AP/adb-keys'"
+adbreq "r8 remove $F3"; adbrun 1
+check "remove one that isn't there: says so" test "$(result)" = "r8 error not-listed"
+for bad in "R9 allow $F5" "r9; allow $F5" "r10 allow ${F5%:*}" "r11 allow $(echo "$F5" | tr A-F a-f)" "r12 open $F5"; do
+  adbreq "$bad"; adbrun 1
+  check "a bad request '${bad%% *} ...': nothing done" sh -c "test \"\$(cut -d' ' -f1-2 '$AP/adb-result')\" != 'r9 ok' && test \$(grep -c . '$AK') = 2"
+done
+check "...a bad fingerprint is answered, a bad id isn't" test "$(result)" = "r12 error unknown request"
+s1=$(($(date +%s) - 1)); echo "$s1.100  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
+adbreq "r12o once $F1"; adbrun 1
+check "the removed installer key allowed once: in for now, still recorded as removed" \
+  test "$(result)/$(grep -cxF "$K1" "$AK")/$(cat /data/s1kiosk/radio/adb-revoked)" = "r12o ok once/0/$F1"
+adbrun 1
+check "...and not put back at the next start" test "$(grep -cxF "$K1" "$AK")" = 0
+check "...and the computer answered once before it doesn't ask again when its line is read again" \
+  test "$(asking)/$(grep -c . /data/s1kiosk/radio/adb-once)" = "/2"
+echo "$s1.900  $SSP   900 D AdbDebuggingManager: Received public key: $K1" >> /t/logcat.out; adbrun
+check "...and when it connects again in that same second, it asks again" test "$(asking)" = "$F1"
+p0=$(presses); echo "$DLG" > /t/focus; touch /t/dialog-stays; adbreq "r13 allow $F1"; adbrun 5
+check "a dialog that stays open: three Backs, one a loop, then the log says so" \
+  sh -c "test \$(grep -c 'keyevent 4' /t/input.calls) = $((p0 + 3)) && grep -q \"Android's dialog is still open\" /t/log && test ! -e /data/s1kiosk/radio/adb-dialog"
+rm -f /t/dialog-stays; echo "$KIOSK" > /t/focus
+check "the installer's computer allowed again: in, and no longer recorded as removed" \
+  test "$(result)/$(grep -cxF "$K1" "$AK")/$(grep -c . /data/s1kiosk/radio/adb-revoked)" = "r13 ok allowed/1/0"
+grep -vxF "$K1" "$AK" > "$AK.t"; cat "$AK.t" > "$AK"; rm -f "$AK.t"; adbrun 1
+check "...so it comes back the next time Android drops it" test "$(grep -cxF "$K1" "$AK")" = 1
+# Network ADB on S1: refused while Aqara's unpatched adbd is live (sys.glassworks.adb.auth != on),
+# allowed on port 5556 only when ro.adb.secure=1 and sys.glassworks.adb.auth=on.
+echo 1 > "$T/props/ro.adb.secure"; echo 5555 > "$T/props/service.adb.tcp.port"; rm -f "$T/props/sys.glassworks.adb.auth"
+adbreq "n1 net-on 1800"; LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=100 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800000000
+check "S1 net adb: refused when adbd auth module is not active" has "$(result)" "n1 error insecure:"
+check "S1 net adb: closes port 5555 when off/insecure" test "$(prop service.adb.tcp.port)" = -1
+# Simulate active patched adbd (both adbd + libadbd.so installed in module and live -> aa_apply sets sys.glassworks.adb.auth=on)
+NAA=$T/net-aa; rm -rf "$NAA"; mkdir -p "$NAA/modules/glassworks_adbd_auth/system/bin" "$NAA/modules/glassworks_adbd_auth/system/lib" "$NAA/magisk"
+: > "$NAA/magisk/busybox"
+echo "patched-adbd" > "$NAA/adbd.fixed"; AA_F_SHA=$(sha256sum "$NAA/adbd.fixed" | cut -d' ' -f1)
+echo "patched-libadbd" > "$NAA/lib.fixed"; AA_LF_SHA=$(sha256sum "$NAA/lib.fixed" | cut -d' ' -f1)
+cp "$NAA/adbd.fixed" "$NAA/modules/glassworks_adbd_auth/system/bin/adbd"
+cp "$NAA/lib.fixed" "$NAA/modules/glassworks_adbd_auth/system/lib/libadbd.so"
+echo adb > "$T/props/sys.usb.config"; echo running > "$T/props/init.svc.adbd"
+adbreq "n2 net-on 1800"; LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=100 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800000000 \
+  GWA_MODULES="$NAA/modules" GWA_MAGISK_BB="$NAA/magisk/busybox" GWA_AA_LIVE="$NAA/adbd.fixed" GWA_AA_FIXED="$AA_F_SHA" GWA_AA_LLIVE="$NAA/lib.fixed" GWA_AA_LFIXED="$AA_LF_SHA" \
+  GWA_AA_WAIT=1 GWA_AA_EVERY=1 GWA_AA_STEADY=1 GWA_AA_SETTLE=0
+check "S1 net adb: enables port 5556 when patched adbd auth is on" test "$(result)/$(prop service.adb.tcp.port)" = "n2 ok enabled 5556 1800/5556"
+LOOPS=1 helper GWA_PUB="$AP" GWA_ADB_KEYS="$AK" GWA_SLEEP=1 GWA_ADB_RETRY=1 GWA_ADB_SETTLE=0 GWA_UPTIME=1900 GWA_BOOT_ID_VAL=s1-b1 GWA_NET_NOW=1800001800 \
+  GWA_MODULES="$NAA/modules" GWA_MAGISK_BB="$NAA/magisk/busybox" GWA_AA_LIVE="$NAA/adbd.fixed" GWA_AA_FIXED="$AA_F_SHA" GWA_AA_LLIVE="$NAA/lib.fixed" GWA_AA_LFIXED="$AA_LF_SHA" \
+  GWA_AA_WAIT=1 GWA_AA_EVERY=1 GWA_AA_STEADY=1 GWA_AA_SETTLE=0
+check "S1 net adb: expires lease and closes port" test "$(prop service.adb.tcp.port)/$(cat "$AP/adb-net")" = "-1/off 0 none 0 0"
+rm -rf "$NAA" /data/s1kiosk/radio/adb-net /data/s1kiosk/radio/adbd-auth-failed "$T/props/sys.usb.config" "$T/props/init.svc.adbd" "$T/props/sys.glassworks.adb.auth"
+pkill -x system_server 2>/dev/null; mv "$T/boot-adb-keys.bak" "$TB/glassworks_adb_keys"
+rm -rf "$AP" "$T/adb" "$APP/files/adb" /t/logcat.out /t/logcat.args /t/adb-calls /t/adb-once-calls "$T/bin/logcat" /data/s1kiosk/radio/adb-once "$T/settings.global.adb_allowed_connection_time"
+rm -f "$T/bin/dumpsys" "$T/bin/input" /t/focus /t/input.calls /t/dialog-stays /t/asleep /data/s1kiosk/radio/adb-dialog
+
 # ------------------------------------------------------------------------- setup hotspot portal
 # #197: while hostapd runs and the kiosk (uid 10050) has its DNS (udp:8053) and redirect (tcp:8098)
 # sockets on one address of a Wi-Fi interface, the helper sends the hotspot's udp:53 and tcp:80 there
@@ -1360,14 +1769,14 @@ table = 'filter'
 if '-t' in args: i = args.index('-t'); table = args[i + 1]; del args[i:i + 2]
 def path(t): return '/t/ipt/%s-%s' % (fam, t)
 def load(t):
-    chains, rules = ['PREROUTING'] if t == 'nat' else ['INPUT'], []
+    chains, rules = ['PREROUTING'] if t == 'nat' else ['INPUT', 'OUTPUT'], []
     if os.path.exists(path(t)):
         for l in open(path(t)).read().splitlines():
             if l.startswith(':'): chains.append(l[1:])
             elif l: rules.append(l)
     return chains, rules
 def store(t, chains, rules):
-    builtin = ['PREROUTING', 'INPUT']
+    builtin = ['PREROUTING', 'INPUT', 'OUTPUT']
     open(path(t), 'w').write(''.join(':%s\n' % c for c in chains if c not in builtin) + ''.join(r + '\n' for r in rules))
 def spec(r): return r.split(' ', 2)  # ['-A', chain, rest]
 if name.endswith('-save'):
@@ -1380,14 +1789,18 @@ if name.endswith('-save'):
         if n > 0:
             open('/t/ipt-save-fail', 'w').write(str(n - 1)); sys.exit(1)
     chains, rules = load(table); print('*' + table)
-    for c in chains: print(':%s %s [0:0]' % (c, 'ACCEPT' if c in ('PREROUTING', 'INPUT') else '-'))
+    for c in chains: print(':%s %s [0:0]' % (c, 'ACCEPT' if c in ('PREROUTING', 'INPUT', 'OUTPUT') else '-'))
     for r in rules: print(r)
     print('COMMIT'); sys.exit(0)
 if name.endswith('-restore'):
     open('/t/ipt/restores', 'a').write(name + '\n')
     if os.path.exists('/t/ipt-refuse') and fam in open('/t/ipt-refuse').read(): sys.exit(1)
+    data = sys.stdin.read()
+    # a kernel without the string match, or without conntrack's direction: rules using them are refused
+    if os.path.exists('/t/ipt-nostring') and '-m string' in data: sys.exit(1)
+    if os.path.exists('/t/ipt-noctdir') and '--ctdir' in data: sys.exit(1)
     t = None
-    for l in sys.stdin.read().splitlines():
+    for l in data.splitlines():
         if l.startswith('*'): t = l[1:]; chains, rules = load(t)
         elif l.startswith(':'):
             c = l[1:].split()[0]
@@ -1422,7 +1835,7 @@ done
 # `ip -4 -o addr show` from /t/ip-addr4
 w "$T/bin/ip" <<'EOF'
 #!/bin/sh
-case "$*" in *"rule del"*) exit 1 ;; "-4 -o addr show") cat /t/ip-addr4 2>/dev/null ;; esac; exit 0
+case "$*" in *"rule del"*) exit 1 ;; "-4 -o addr show") cat /t/ip-addr4 2>/dev/null ;; "-6 -o addr show scope global") cat /t/ip-addr6 2>/dev/null ;; esac; exit 0
 EOF
 cp "$(command -v sleep)" "$T/hostapd/hostapd"
 hostapd_on() { "$T/hostapd/hostapd" 1000 & HOSTAPD=$!; sleep 0.2; }
@@ -1580,12 +1993,141 @@ check "(setup: an old agent's chain, rule and jump in both families)" test "$(na
 portal
 check "a new helper removes what an old one left" test -z "$(nat 4 | grep GWPORTAL)$(nat 6 | grep GWPORTAL)"
 check "...the filter tables untouched" test "$(cat "$T/ipt/4-filter")" = "$FILTER" -a "$(cat "$T/ipt/6-filter")" = "$FILTER"
+
+# ------------------------------------------------------------------------------ nothing reaches Aqara
+# The OUTPUT chain against the same fake iptables: DNS for Aqara's domains refused for everyone, Aqara's address
+# refused, and root, system and the Aqara apps' uids kept to the local network. Made-up uids and addresses only
+# (192.0.2.10/24, 2001:db8:5::10/64).
+echo "--- nothing reaches Aqara"
+reset_radio; mkdir -p /data/s1kiosk/radio; rm -f "$T"/ipt/* /t/ipt-refuse /t/ipt-nodel /t/ipt-nostring /t/ipt-noctdir
+printf '%s\n' "$FILTER" > "$T/ipt/4-filter"; printf '%s\n' "$FILTER" > "$T/ipt/6-filter"
+rm -f /t/settings.global.captive_portal_mode /t/settings.global.private_dns_mode
+printf '%s\n' "com.aqara.inhome.manager 10061 0 /data/user/0/com.aqara.inhome.manager default:privapp none" \
+  "sh.edm.s1kiosk 10050 0 /data/user/0/sh.edm.s1kiosk default:targetSdkVersion=29 3003" \
+  "com.lumi.settings 1000 0 /data/user/0/com.lumi.settings platform:privapp none" \
+  "com.baidu.input_auto 10070 0 /data/user/0/com.baidu.input_auto default none" > "$T/packages.list"
+echo "23: wlan0    inet 192.0.2.10/24 brd 192.0.2.255 scope global wlan0\       valid_lft forever preferred_lft forever" > /t/ip-addr4
+echo "23: wlan0    inet6 2001:db8:5::10/64 scope global dynamic noprefixroute \       valid_lft 86000sec preferred_lft 14000sec" > /t/ip-addr6
+echo on > "$T/props/persist.glassworks.aqara_block"
+aq() { LOOPS=${1:-1} helper GWA_PACKAGES_LIST="$T/packages.list"; ipt_idle; }
+f4() { cat "$T/ipt/4-filter"; }; f6() { cat "$T/ipt/6-filter"; }
+aq
+check "on: OUTPUT jumps to the chain once in each family" test "$(f4 | grep -c '^-A OUTPUT -j GWAQARA$')/$(f6 | grep -c '^-A OUTPUT -j GWAQARA$')" = 1/1
+check "...the unrelated rule kept" sh -c "cat '$T/ipt/4-filter' | grep -qxF -- '$FILTER'"
+check "...DNS over udp and tcp goes through the names" test "$(f4 | grep -c -- '--dport 53 -j GWAQARA_NAMES$')/$(f6 | grep -c -- '--dport 53 -j GWAQARA_NAMES$')" = 2/2
+for d in '|05|aqara|03|com|00|' '|05|aqara|02|cn|00|' '|0a|lumiunited|03|com|00|'; do
+  check "...a query for any name under $d refused, whoever asks" sh -c "cat '$T/ipt/4-filter' '$T/ipt/6-filter' | grep -cF -- '-A GWAQARA_NAMES -m string --hex-string \"$d\" --algo bm --icase -j REJECT' | grep -qx 2"
+done
+check "...DNS over TLS refused (Android falls back to plain DNS)" test "$(f4 | grep -c -- '-A GWAQARA -p tcp -m tcp --dport 853 -j REJECT')/$(f6 | grep -c -- '-A GWAQARA -p tcp -m tcp --dport 853 -j REJECT')" = 1/1
+check "...Aqara's address refused for everyone" test "$(f4 | grep -c -- '-A GWAQARA -d 43.131.7.8 -j REJECT')" = 1
+check "...replies to connections opened to the panel pass" test "$(f4 | grep -c -- '--ctdir REPLY -j RETURN')/$(f6 | grep -c -- '--ctdir REPLY -j RETURN')" = 1/1
+check "...root, system and the Aqara apps' own uids are kept to the local network" \
+  test "$(f4 | sed -n 's/^-A GWAQARA -m owner --uid-owner \([0-9]*\) -j GWAQARA_DST$/\1/p' | tr '\n' ' ')" = "0 1000 10061 10070 "
+check "...the kiosk's uid isn't" sh -c "! cat '$T/ipt/4-filter' | grep -q 'uid-owner 10050'"
+check "...they reach DNS, NTP, the local network and the panel's own subnets, nothing else" sh -c "
+  cat '$T/ipt/4-filter' | grep -qxF -- '-A GWAQARA_DST -p udp -m udp --dport 123 -j RETURN' &&
+  cat '$T/ipt/4-filter' | grep -qxF -- '-A GWAQARA_DST -d 192.168.0.0/16 -j RETURN' &&
+  cat '$T/ipt/4-filter' | grep -qxF -- '-A GWAQARA_DST -d 192.0.2.0/24 -j RETURN' &&
+  cat '$T/ipt/6-filter' | grep -qxF -- '-A GWAQARA_DST -d fc00::/7 -j RETURN' &&
+  cat '$T/ipt/6-filter' | grep -qxF -- '-A GWAQARA_DST -d 2001:db8:5::10/64 -j RETURN' &&
+  test \"\$(cat '$T/ipt/4-filter' | grep '^-A GWAQARA_DST ' | tail -1)\" = '-A GWAQARA_DST -j REJECT'"
+check "...Android's network check off, its old value kept" test "$(cat /t/settings.global.captive_portal_mode)/$(cat /data/s1kiosk/radio/aqara-captive-portal-mode)" = "0/1"
+check "...and said" test "$(prop sys.glassworks.aqara.block)" = "on: 4 uids local only, names blocked"
+n=$(grep -c . "$T/ipt/restores"); aq 3
+check "a new agent puts them in once (one restore a family), then leaves them at its next loops" test "$(grep -c . "$T/ipt/restores")" = "$((n + 2))"
+grep -v '^-A GWAQARA_DST ' "$T/ipt/4-filter" > "$T/ipt/4-f"; mv "$T/ipt/4-f" "$T/ipt/4-filter"
+grep -v '^-A OUTPUT -j GWAQARA$' "$T/ipt/6-filter" > "$T/ipt/6-f"; mv "$T/ipt/6-f" "$T/ipt/6-filter"
+aq
+check "a chain flushed and a jump dropped (netd restarting): both put back" test "$(f4 | grep -c '^-A GWAQARA_DST ')/$(f6 | grep -c '^-A OUTPUT -j GWAQARA$')" = "14/1"
+echo hostname > /t/settings.global.private_dns_mode; rm -f "$T"/ipt/[46]-filter; aq
+check "a private DNS hostname set: DNS over TLS kept, and said names aren't checked" \
+  test "$(f4 | grep -c -- '--dport 853 -j REJECT')/$(prop sys.glassworks.aqara.block)" = "0/on: 4 uids local only, names not checked (private DNS hostname)"
+rm -f /t/settings.global.private_dns_mode; : > /t/ipt-nostring; rm -f "$T"/ipt/[46]-filter; aq
+check "a kernel without the string match: no names, the rest still on, and said" \
+  test "$(f4 | grep -c '^-A .*GWAQARA_NAMES')/$(f4 | grep -c 'uid-owner 1000 ')/$(prop sys.glassworks.aqara.block)" = "0/1/on: 4 uids local only, names not checked (no string match)"
+rm -f /t/ipt-nostring; : > /t/ipt-noctdir; rm -f "$T"/ipt/[46]-filter; aq
+check "without conntrack's direction: established connections instead, names still blocked" \
+  test "$(f4 | grep -c -- '-m state --state RELATED,ESTABLISHED -j RETURN')/$(f4 | grep -c 'GWAQARA_NAMES -m string')" = "1/3"
+rm -f /t/ipt-noctdir; echo "4 6" > /t/ipt-refuse; rm -f "$T"/ipt/[46]-filter; aq
+check "iptables refusing the rules: said" test "$(prop sys.glassworks.aqara.block)" = "error: iptables refused the rules"
+rm -f /t/ipt-refuse; aq
+check "...and on again once it takes them" has "$(prop sys.glassworks.aqara.block)" "on: "
+printf '%s\n' "$FILTER" | cat - "$T/ipt/4-filter" > "$T/ipt/4-f"; mv "$T/ipt/4-f" "$T/ipt/4-filter"
+echo off > "$T/props/persist.glassworks.aqara_block"; aq
+check "off (Block Aqara cloud off): every chain and jump gone in both families" sh -c "! cat '$T/ipt/4-filter' '$T/ipt/6-filter' | grep -q GWAQARA"
+check "...Android's network check back as it was" test "$(cat /t/settings.global.captive_portal_mode)" = 1 -a ! -e /data/s1kiosk/radio/aqara-captive-portal-mode
+check "...and said" test "$(prop sys.glassworks.aqara.block)" = off
+rm -f "$T/props/persist.glassworks.aqara_block" "$T/packages.list" /t/ip-addr6 /t/settings.global.captive_portal_mode
 for b in iptables ip6tables iptables-restore ip6tables-restore iptables-save ip6tables-save; do printf '#!/bin/sh\nexit 0\n' | w "$T/bin/$b"; done
 w "$T/bin/ip" <<'EOF'
 #!/bin/sh
 case "$*" in *"rule del"*) exit 1 ;; esac; exit 0
 EOF
 rm -rf "$T/net" "$T/ipt" "$T/ip-addr4"; rm -f /data/s1kiosk/radio/radio.conf
+
+# ------------------------------------------------------------------------------ adbd checks keys
+# Aqara's adbd stores false over auth_required (0x20d0); a Magisk module mounts a copy with that store a nop. A made-up
+# file stands in for adbd: random bytes, with 4.5.80's four bytes at 0x20ce (movs r0,#0; strb r0,[r4]).
+echo "--- adbd checks keys"
+reset_radio; echo off > "$T/props/persist.glassworks.radio_mode"
+AA=$T/aa; rm -rf "$AA"; mkdir -p "$AA/modules" "$AA/magisk"; : > "$AA/magisk/busybox"
+python3 -c 'import os,sys; b=bytearray(os.urandom(30336)); b[0x20ce:0x20d2]=bytes([0,0x20,0x20,0x70]); open(sys.argv[1],"wb").write(b); b[0x20d0:0x20d2]=bytes([0,0xbf]); open(sys.argv[2],"wb").write(b)' "$AA/adbd" "$AA/adbd.fixed"
+AS=$(sha256sum "$AA/adbd" | cut -d' ' -f1); AF=$(sha256sum "$AA/adbd.fixed" | cut -d' ' -f1)
+# libadbd.so likewise: 4.5.80's four bytes at 0x29cdc (str r2,[sp,#0x14]; bne), the bne a nop in the fixed one
+python3 -c 'import os,sys; b=bytearray(os.urandom(239892)); b[0x29cdc:0x29ce0]=bytes([5,0x92,5,0xd1]); open(sys.argv[1],"wb").write(b); b[0x29cde:0x29ce0]=bytes([0,0xbf]); open(sys.argv[2],"wb").write(b)' "$AA/lib" "$AA/lib.fixed"
+LS=$(sha256sum "$AA/lib" | cut -d' ' -f1); LF=$(sha256sum "$AA/lib.fixed" | cut -d' ' -f1)
+rm -f "$T/props/persist.glassworks.adb_auth" "$T/props/sys.glassworks.adb.auth"
+aa() { LOOPS=1 helper GWA_MODULES="$AA/modules" GWA_MAGISK_BB="$AA/magisk/busybox" GWA_AA_STOCK="$AS" GWA_AA_FIXED="$AF" \
+  GWA_AA_LSTOCK="$LS" GWA_AA_LFIXED="$LF" GWA_AA_LLIVE="$AA/lib" GWA_AA_WAIT=3 GWA_AA_EVERY=1 GWA_AA_STEADY=2 GWA_AA_SETTLE=0 "$@"; prop sys.glassworks.adb.auth; }
+AM=$AA/modules/glassworks_adbd_auth
+st=$(aa GWA_AA_LIVE="$AA/adbd")
+check "Aqara's adbd: the module is made, from the next restart" test "$st" = "on after a restart"
+check "...its adbd is the panel's with the one store a nop, byte for byte" cmp -s "$AM/system/bin/adbd" "$AA/adbd.fixed"
+check "...0755 root:shell, module.prop with its id" test "$(stat -c %a:%u:%g "$AM/system/bin/adbd")" = 755:0:2000 -a "$(grep -c '^id=glassworks_adbd_auth$' "$AM/module.prop")" = 1
+check "...its libadbd.so the panel's with the one bne a nop, byte for byte, 0644 root:root" \
+  sh -c "cmp -s '$AM/system/lib/libadbd.so' '$AA/lib.fixed' && test \$(stat -c %a:%u:%g '$AM/system/lib/libadbd.so') = 644:0:0"
+check "...the panel's own adbd and libadbd.so untouched" test "$(sha256sum "$AA/adbd" "$AA/lib" | cut -c1-64 | tr '\n' ' ')" = "$AS $LS "
+check "...no stage left in the agent's dir" test ! -e /data/s1kiosk/radio/adbd-auth-module.new
+echo adb > "$T/props/sys.usb.config"; echo running > "$T/props/init.svc.adbd"
+st=$(aa GWA_AA_LIVE="$AA/adbd.fixed" GWA_AA_LLIVE="$AA/lib.fixed")
+check "mounted (the live adbd is the patched one) and running: on" test "$st" = on
+sleep 3; check "...and the watch leaves it" test -f "$AM/system/bin/adbd" -a ! -e /data/s1kiosk/radio/adbd-auth-failed
+touch "$AM/disable"; st=$(aa GWA_AA_LIVE="$AA/adbd")
+check "disabled in Magisk: said so" test "$st" = "off: the module is disabled in Magisk"
+rm -f "$AM/disable"; st=$(aa GWA_AA_LIVE="$AA/adbd" GWA_MAGISK_BB="$AA/magisk/none")
+check "Magisk loads no modules here: said so" has "$st" "off: Magisk loads no modules here"
+echo stopped > "$T/props/init.svc.adbd"
+aa GWA_AA_LIVE="$AA/adbd.fixed" >/dev/null
+# The watch removes the module, remembers it and says so in the background, a few seconds on: until it has, not a fixed
+# `sleep 5`, which a slow (emulated) host can outrun. 60 s at most.
+aa_failed() {
+  test ! -e "$AM" -a -e /data/s1kiosk/radio/adbd-auth-failed || return 1
+  case "$(prop sys.glassworks.adb.auth)" in *"error: the patched adbd didn't run"*) return 0 ;; esac; return 1
+}
+until_ aa_failed
+check "the patched adbd mounted but not running: the module goes" test ! -e "$AM"
+check "...remembered, root 0600" test "$(stat -c %a:%u /data/s1kiosk/radio/adbd-auth-failed)" = 600:0
+check "...and said" has "$(prop sys.glassworks.adb.auth)" "error: the patched adbd didn't run"
+check "...adbd stopped, then started again from the panel's own file" sh -c "grep -E '^ctl\.(stop|start)=adbd\$' /t/setprop.log | tail -2 | tr '\n' ' ' | grep -q 'ctl.stop=adbd ctl.start=adbd'"
+st=$(aa GWA_AA_LIVE="$AA/adbd")
+check "...not made again at the next start" test ! -e "$AM" -a "$st" = "off: the patched adbd didn't run, so it was taken out"
+rm -f /data/s1kiosk/radio/adbd-auth-failed; echo running > "$T/props/init.svc.adbd"
+aa GWA_AA_LIVE="$AA/adbd" >/dev/null
+echo off > "$T/props/persist.glassworks.adb_auth"; st=$(aa GWA_AA_LIVE="$AA/adbd.fixed")
+check "the undo (persist.glassworks.adb_auth=off): the module goes, from the next restart" test ! -e "$AM" -a "$st" = "off after a restart"
+st=$(aa GWA_AA_LIVE="$AA/adbd"); check "...then off" test "$st" = off
+rm -f "$T/props/persist.glassworks.adb_auth"; head -c 30336 /dev/urandom > "$AA/other"
+st=$(aa GWA_AA_LIVE="$AA/other")
+check "another firmware's adbd: left alone" test ! -e "$AM"
+check "...said so" has "$st" "off: not the adbd this patch knows"
+st=$(aa GWA_AA_LIVE="$AA/adbd" GWA_AA_LLIVE="$AA/other")
+check "another firmware's libadbd.so: left alone, said so" sh -c "test ! -e '$AM' && echo '$st' | grep -q 'off: not the libadbd this patch knows'"
+# The module before libadbd.so (version 1: adbd only), its adbd mounted now: made again with both, from the live files
+aa GWA_AA_LIVE="$AA/adbd" >/dev/null; rm -rf "$AM/system/lib"; sed -i 's/^version=.*/version=1/' "$AM/module.prop"
+st=$(aa GWA_AA_LIVE="$AA/adbd.fixed")
+check "an older module without libadbd.so, its adbd mounted: made again with both, still on" \
+  sh -c "test '$st' = on && cmp -s '$AM/system/bin/adbd' '$AA/adbd.fixed' && cmp -s '$AM/system/lib/libadbd.so' '$AA/lib.fixed' && grep -q '^version=2\$' '$AM/module.prop'"
+rm -rf "$AA" "$T/props/sys.usb.config" "$T/props/init.svc.adbd" "$T/props/sys.glassworks.adb.auth" /data/s1kiosk/radio/adbd-auth-failed
 
 # ------------------------------------------------------------------------------ setup hotspot name
 # #197: with hotspot-name.apk in the running frame bundle, the agent puts it on /product through a Magisk module
@@ -1732,6 +2274,8 @@ printf '#!/bin/sh\nexit 1\n' | w "$T/bin/cmd"; rm -rf "$T/rb" "$T/modules" /t/ov
 # header and cpio entries, padded with zeros to the partition), a fake boot_patch.sh and a busybox that is sh. The
 # real patch-ramdisk.sh (the FEL install's patch) and the real writer run against them. The boot partition is a file.
 echo "--- glassworks_bootwriter.sh"
+check "every boot writer and agent message keeps its English record and log" \
+  /system/bin/sh "$R/frames/aqara-s1-plus/tools/radio/test/bootwriter-messages.sh"
 BW=/tbw; rm -rf "$BW"; mkdir -p "$BW/apk/lib/armeabi-v7a" "$BW/apk/assets"
 bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$BW/files" >/dev/null
 cp "$TB/otbr-agent" "$TB/ot-ctl" "$BW/" 2>/dev/null || { printf 'otbr' > "$BW/otbr-agent"; printf 'otctl' > "$BW/ot-ctl"; }
@@ -1764,6 +2308,7 @@ elif a[0] == 'repack':
     k, h, _ = load(orig); size = os.path.getsize(orig)
     if os.path.exists('kernel'): k = open('kernel').read()
     e = open('ramdisk.cpio').read().splitlines()
+    if os.path.exists('/t/repack-extra'): e.append('overlay.d/sbin/evil 0700 6576696c')
     b = ('ANDROID!\nkernel %s\n' % k + ''.join('header %s\n' % x for x in h) + ''.join('entry %s\n' % x for x in e)).encode()
     if len(b) > size: sys.exit(1)
     open(out, 'wb').write(b + b'\0' * (size - len(b)))
@@ -1821,7 +2366,7 @@ for n in a[1:]:
     z.extract(n, '.')
 PY
 # a 0.4.3 image: Magisk's entries, the old services, the adb key, the boot animation (toy format, 1 MiB)
-mkimg() { # out kind: patched043 | dev043 | loader | stock | nosvc | garbage
+mkimg() { # out kind: patched043 | dev043 | loader | hybrid | stock | nosvc | garbage
   python3 - "$1" "$2" <<'PY'
 import sys
 out, kind = sys.argv[1], sys.argv[2]
@@ -1837,8 +2382,12 @@ if kind in ('patched043', 'dev043'):
     add('overlay.d/sbin/s1kiosk_bootanimation.zip', '0644', 'anim-043')
 if kind == 'dev043':
     add('overlay.d/s1kiosk_devsu.rc', '0644', 'service s1kiosk_devsu'); add('overlay.d/sbin/s1kiosk_devsu.sh', '0700', 'devsu 8760')
-if kind == 'loader':
+if kind in ('loader', 'hybrid'):
     add('overlay.d/glassworks.rc', '0644', 'service glassworks_agent')
+    add('overlay.d/sbin/glassworks_loader.sh', '0700', 'loader 1.0.0'); add('overlay.d/sbin/glassworks_verify', '0700', 'ed25519 verify')
+    add('overlay.d/sbin/glassworks_bundle.pub', '0644', 'ab' * 32); add('overlay.d/sbin/glassworks_adb_keys', '0600', 'QAAAAfake-installer-key test@host')
+if kind == 'hybrid':
+    add('overlay.d/sbin/glassworks_bundle.keys', '0644', 'keyring')
 b = 'ANDROID!\nkernel stock-kernel-4.5.80\nheader cmdline=console=fake\nheader os_version=10.0.0\n' + ''.join('entry %s %s %s\n' % (p, *e[p]) for p in sorted(e))
 if kind == 'garbage': b = 'NOTANIMAGE\n'
 b = b.encode(); open(out, 'wb').write(b + b'\0' * (1048576 - len(b)))
@@ -1849,7 +2398,9 @@ b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
 for l in b.split("\n"):
     if l.startswith("entry " + sys.argv[2] + " "):
         m, x = l.split(" ")[2:4]; print(m, bytes.fromhex(x).decode() if x != "dir" else "dir")' "$1" "$2"; }
-entmode() { ent "$1" "$2" 2>/dev/null | head -1 | cut -d' ' -f1; }
+entmode() { python3 -c 'import sys
+b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
+print(next((l.split(" ")[2] for l in b.split("\n") if l.startswith("entry " + sys.argv[2] + " ")), ""))' "$1" "$2"; }   # binaries too
 kern() { sed -n 's/^kernel //p' "$1" | head -1; }
 BWD=/data/s1kiosk/radio/boot-writer; BDEV=$T/bootdev
 w "$T/bin/fake-reboot" <<'EOF'
@@ -1881,7 +2432,7 @@ bwrun() { # env...: one writer run, as the bundle's helper starts it
     GWB_MAGISK_SHA256="$MAPK_SHA" GWB_MAGISK_SIZE="$MAPK_SIZE" GWB_NEED_KB=1024 GWB_BUNDLE_VERSION=40400 GWB_MAGISK_WAIT=0 \
     GWB_REBOOT="$T/bin/fake-reboot" "$@" /system/bin/sh "$BW/files/glassworks_bootwriter.sh" >/dev/null 2>&1
 }
-bwpub() { cut -d' ' -f1 /data/glassworks-pub/boot-writer 2>/dev/null; }
+bwpub() { head -n 1 /data/glassworks-pub/boot-writer 2>/dev/null | cut -d' ' -f1; }
 same_boot() { cmp -s "$BDEV" "$T/boot-before.img"; }
 
 bw_reset; bwrun
@@ -2061,6 +2612,184 @@ bwagent "restarting aaa 0000 40400 thread_router" thread_router
 check "boot no longer holds the image written: an error" has "$(cat /data/glassworks-pub/boot-writer)" "no longer holds"
 bwagent "checked ok" thread_router
 check "checked once: a later start writes nothing" test ! -e /data/glassworks-pub/boot-writer
+
+# ---------------------------------------------------------------- boot writer, keys mode (#1430, step 4)
+# A loader panel's frame bundle carries bootwriter/ with the hybrid verifier and the keyring; the frame agent starts the
+# writer in keys mode. It checks the loaded bundle's SLH-DSA signature (kept by the app) with the new verifier, adds the
+# four files to the image's ramdisk, puts the signature into the loaded bundle, writes, and restarts once. /pqfix holds
+# frame bundles hybrid-signed with throwaway keys (run.sh makes them with OpenSSL 3.5) and their keyring.
+echo "--- glassworks_bootwriter.sh: keys mode"
+PQV=$TB/s1kiosk_verify   # build-verify.sh's build: the hybrid one
+printf '#!/bin/sh\nexit 2\n' > "$T/ed-only-verify"; chmod 755 "$T/ed-only-verify"   # stands for a verifier without --hybrid
+BU=/tbu; rm -rf "$BU"; mkdir -p "$BU"
+bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$BU/files" "$PQV" >/dev/null
+check "bootwriter-files.sh stages the hybrid verifier and the project's keyring together" \
+  test "$(sha256sum < "$BU/files/glassworks_verify")/$(cat "$BU/files/glassworks_bundle.keys")" = "$(sha256sum < "$PQV")/$(cat "$R/frame-agent/glassworks_bundle.keys")"
+bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$T/bwf-plain" >/dev/null
+check "...and neither without a verifier" test ! -e "$T/bwf-plain/glassworks_verify" -a ! -e "$T/bwf-plain/glassworks_bundle.keys"
+bash "$R/frames/aqara-s1-plus/tools/root/bootwriter-files.sh" "$T/bwf-ed" "$T/ed-only-verify" >/dev/null 2>&1; rc=$?
+check "...and refuses a verifier without the --hybrid mode" test "$rc" != 0
+cp /pqfix/keys "$BU/files/glassworks_bundle.keys"   # the test bundles' keyring, in place of the project's
+BUD=/data/s1kiosk/radio/boot-upgrade; CURB=/data/glassworks/bundle/current
+bu_reset() { # a loader panel on frame 1.0.1: this image in boot, the bundle loaded, the app kept its signature and Magisk
+  rm -rf "$BUD" /data/glassworks-pub /data/glassworks/bundle /t/reboots /t/dd-read-flip /t/dd-write-flip /t/repack-extra
+  mkimg "$BDEV" "${1:-loader}"; cp "$BDEV" "$T/boot-before.img"
+  mkdir -p "$CURB"; cp -r /pqfix/hybrid/frame-bundle/. "$CURB/"; rm -f "$CURB/manifest.pqsig"; chmod 700 "$CURB"   # today's loader drops it
+  mkdir -p "$APP/files/boot-writer" "$APP/files/frame"; cp "$BW/magisk.apk" "$APP/files/boot-writer/magisk.apk"
+  rm -f "$APP/files/frame/manifest.pqsig"; cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"
+  chown -R 10050:10050 "$APP/files/boot-writer" "$APP/files/frame"
+  echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"; echo thread_router > "$T/props/persist.glassworks.radio_mode"
+}
+burun() { # env...: one keys-mode run, as the frame agent starts it
+  env GWB_MODE=keys GWB_FILES="$BU/files" GWB_BOOTFILES="$TB" GWB_DIR="$BUD" GWB_CURRENT="$CURB" GWB_BOOTDEV="$BDEV" \
+    GWB_DROP_CACHES="$T/drop_caches" GWB_MAGISK_SHA256="$MAPK_SHA" GWB_MAGISK_SIZE="$MAPK_SIZE" GWB_NEED_KB=1024 \
+    GWB_BUNDLE_VERSION=1000001 GWB_MAGISK_WAIT=0 GWB_REBOOT="$T/bin/fake-reboot" "$@" \
+    /system/bin/sh "$BU/files/glassworks_bootwriter.sh" >/dev/null 2>&1
+}
+entsha() { python3 -c 'import hashlib, sys
+b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
+for l in b.split("\n"):
+    if l.startswith("entry " + sys.argv[2] + " "):
+        print(hashlib.sha256(bytes.fromhex(l.split(" ")[3])).hexdigest())' "$1" "$2"; }
+others() { python3 -c 'import sys
+b = open(sys.argv[1], "rb").read().rstrip(b"\0").decode()
+skip = ("overlay.d/sbin/glassworks_verify", "overlay.d/sbin/glassworks_loader.sh", "overlay.d/sbin/glassworks_frame.sh",
+        "overlay.d/sbin/glassworks_bundle.keys")
+print("\n".join(l for l in b.split("\n") if not (l.startswith("entry ") and l.split(" ")[1] in skip)))' "$1"; }
+reason() { head -n 1 /data/glassworks-pub/boot-writer 2>/dev/null | cut -d' ' -f3-; }
+
+bu_reset; burun; rec_=$(reason)
+check "a loader image: written, read back, restarted once" test "$(bwpub)/$(wc -l < /t/reboots 2>/dev/null)" = restarting/1
+check "...the hybrid verifier in, as patch-boot-magisk.sh adds it (0700)" \
+  test "$(entmode "$BDEV" overlay.d/sbin/glassworks_verify)/$(entsha "$BDEV" overlay.d/sbin/glassworks_verify)" = "0700/$(sha256sum < "$PQV" | cut -d' ' -f1)"
+check "...the loader the bundle carries (0700)" \
+  test "$(entmode "$BDEV" overlay.d/sbin/glassworks_loader.sh)/$(entsha "$BDEV" overlay.d/sbin/glassworks_loader.sh)" = "0700/$(sha256sum < "$R/frame-agent/glassworks_loader.sh" | cut -d' ' -f1)"
+check "...the keyring (0644)" test "$(ent "$BDEV" overlay.d/sbin/glassworks_bundle.keys)" = "0644 $(cat /pqfix/keys)"
+# The dev S1 run (2026-12-03): an image from before the shared loader has no glassworks_frame.sh, and the shared loader
+# exits without it ("missing frame config"), so no frame service started. The fixture's loader image has none either.
+check "...the frame config the shared loader reads (0644), which an image from before it lacks" \
+  test "$(ent "$T/boot-before.img" overlay.d/sbin/glassworks_frame.sh)/$(ent "$BDEV" overlay.d/sbin/glassworks_frame.sh)" = "/0644 $(cat "$R/frames/aqara-s1-plus/tools/root/glassworks_frame.sh")"
+check "...and every other entry, the kernel and the header exactly as they were" test "$(others "$BDEV")" = "$(others "$T/boot-before.img")"
+check "...the loaded bundle's SLH-DSA signature carried into it, root 0600" \
+  test "$(cmp -s "$CURB/manifest.pqsig" /pqfix/hybrid/frame-bundle/manifest.pqsig && echo same)/$(stat -c %a:%u "$CURB/manifest.pqsig")" = same/600:0
+check "...so the new verifier passes the loaded bundle with the keyring, as the new loader will" \
+  "$PQV" --hybrid /pqfix/keys "$CURB/manifest" "$CURB/manifest.sig" "$CURB/manifest.pqsig"
+# The restart, as far as the loader goes: the upgraded image's loader (with the keyring) loads the carried bundle
+rm -f "$TBL/glassworks_bundle.keys.off"; [ -e "$TBL/glassworks_bundle.keys" ] && /bin/mv "$TBL/glassworks_bundle.keys" "$TBL/glassworks_bundle.keys.off"
+cp /pqfix/keys "$TBL/glassworks_bundle.keys"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
+check "...and the hybrid loader loads it at boot, not the boot copies" test "$(prop sys.glassworks.bundle.state)" = "ok 1.0.1"
+/bin/mv "$CURB/manifest.pqsig" "$T/carried.pqsig"; rm -rf /data/glassworks-pub "${T:?}/run"; L boot
+check "...where without the carried signature it would have refused it" has "$(prop sys.glassworks.bundle.state)" "bad"
+/bin/mv "$T/carried.pqsig" "$CURB/manifest.pqsig"; rm -f "$TBL/glassworks_bundle.keys" "$T"/props/ro.glassworks.* "$T"/props/sys.glassworks.bundle.*
+[ -e "$TBL/glassworks_bundle.keys.off" ] && /bin/mv "$TBL/glassworks_bundle.keys.off" "$TBL/glassworks_bundle.keys"
+echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"
+check "...the backup is the loader image as it was" cmp -s "$BUD/backup.img" "$T/boot-before.img"
+check "...the state says restarting, with the frame's radio mode" test "$(cut -d' ' -f1,4,5 "$BUD/state")" = "restarting 1000001 thread_router"
+check "...and the record says what it wrote" has "$rec_" "hybrid verifier and keyring are written"
+mkdir -p "$T/tbk"; cp -r "$TB/." "$T/tbk/"; echo keyring > "$T/tbk/glassworks_bundle.keys"; after=$(sha256sum "$BDEV")
+burun GWB_BOOTFILES="$T/tbk"
+check "after the restart, an image with the keyring: the writer does nothing" test "$(wc -l < /t/reboots)/$(sha256sum "$BDEV")" = "1/$after"
+rm -rf "$T/tbk"
+rm -f "$T/props/ro.glassworks.frame.id"; burun
+check "a boot the loader didn't start: the keys mode does nothing" test "$(wc -l < /t/reboots)/$(sha256sum "$BDEV")" = "1/$after"
+
+bu_reset hybrid; burun
+check "boot already checks both signatures: left alone, said so" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = installed/ -a -n "$(same_boot && echo y)"
+for k in patched043 stock garbage; do
+  bu_reset "$k"; burun
+  check "an image without the frame loader ($k): refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+done
+check "...and the loaded bundle is left without a signature it would never need" test ! -e "$CURB/manifest.pqsig"
+
+bu_reset; rm -f "$APP/files/frame/manifest.pqsig"; burun
+check "the app kept no signature: refused before Magisk or boot, nothing written, no backup" \
+  test "$(bwpub)/$(ls /t/reboots "$BUD/backup.img" 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+check "...saying the next frame update tries again" has "$(reason)" "next frame update tries again"
+burun
+check "...not tried again with the same bundle" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/
+cp /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; chown 10050:10050 "$APP/files/frame/manifest.pqsig"
+burun GWB_BUNDLE_VERSION=1000002
+check "...a newer bundle tries again" test "$(bwpub)" = restarting
+bu_reset; cp /pqfix/hybrid2/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; burun
+check "a signature of another bundle (1.0.2's): refused, nothing written, none carried" \
+  test "$(bwpub)/$(ls /t/reboots "$CURB/manifest.pqsig" 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+check "...saying the loaded bundle doesn't pass" has "$(reason)" "doesn't pass the new verifier"
+bu_reset; cp "$R/frame-agent/glassworks_bundle.keys" "$BU/files/glassworks_bundle.keys"; burun; cp /pqfix/keys "$BU/files/glassworks_bundle.keys"
+check "a keyring the signature isn't from: refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+bu_reset; cp "$T/ed-only-verify" "$BU/files/glassworks_verify"; burun; cp "$PQV" "$BU/files/glassworks_verify"
+check "a verifier without the hybrid mode in the bundle: refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+bu_reset; rm -f "$APP/files/frame/manifest.pqsig"; ln -s /pqfix/hybrid/frame-bundle/manifest.pqsig "$APP/files/frame/manifest.pqsig"; burun
+check "a signature the app's dir holds as a symlink: refused (taken only with verify --copy)" \
+  test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+check "...saying it can't be taken safely" has "$(reason)" "can't be taken safely"
+bu_reset; chown 10077 "$APP/files/frame/manifest.pqsig"; burun
+check "...one another app owns: refused" test "$(bwpub)" = refused
+bu_reset; rm -rf "$CURB"; burun
+check "no loaded frame bundle: refused" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/
+bu_reset; mkdir -p /data/glassworks/bundle/next; burun
+check "a frame update staged for the next restart: waits, nothing written" \
+  test "$(bwpub)/$(ls /t/reboots "$BUD/backup.img" 2>/dev/null)" = waiting/ -a -n "$(same_boot && echo y)"
+rm -rf /data/glassworks/bundle/next; burun
+check "...and goes ahead once it has loaded" test "$(bwpub)" = restarting
+bu_reset; rm -f "$BU/files/glassworks_bundle.keys"; burun; cp /pqfix/keys "$BU/files/glassworks_bundle.keys"
+check "a bundle without the keyring: an error, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = error/ -a -n "$(same_boot && echo y)"
+
+bu_reset; touch /t/repack-extra; burun
+check "a repack whose ramdisk holds more than the four files: refused, nothing written, none carried" \
+  test "$(bwpub)/$(ls /t/reboots "$CURB/manifest.pqsig" 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+check "...saying so" has "$(reason)" "isn't the old one plus the four files"
+bu_reset; echo 1 > /t/dd-read-flip; burun
+check "two exports that differ: refused, nothing written" test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = refused/ -a -n "$(same_boot && echo y)"
+bu_reset; rm -f "$APP/files/boot-writer/magisk.apk"; burun
+check "no Magisk APK yet: asks the app for it, nothing written" test "$(bwpub)" = need-magisk -a -n "$(same_boot && echo y)"
+
+bu_reset; echo 1 > /t/dd-write-flip; burun
+check "a readback that differs after the write: the backup goes back, checked, no restart" \
+  test "$(bwpub)/$(ls /t/reboots 2>/dev/null)/$(cut -d' ' -f1,2 "$BUD/state")" = "restored//restored 1000001" -a -n "$(same_boot && echo y)"
+bu_reset; mkdir -p "$BUD"; touch "$BUD/force-readback-mismatch"; burun
+check "the root-made test switch forces the mismatch: the real restore runs, the switch is used up" \
+  test "$(bwpub)/$(ls /t/reboots 2>/dev/null)" = restored/ -a ! -e "$BUD/force-readback-mismatch" -a -n "$(same_boot && echo y)"
+check "...the carried signature stays: today's loader never reads it" cmp -s "$CURB/manifest.pqsig" /pqfix/hybrid/frame-bundle/manifest.pqsig
+bu_reset; burun GWB_REBOOT=true; set -- $(cat "$BUD/state"); echo "written $2 $3 $4 $5" > "$BUD/state"
+burun
+check "cut after the write, before the restart: only the restart" test "$(bwpub)/$(wc -l < /t/reboots)" = restarting/1
+
+# The frame agent starts it: from a loaded bundle that carries bootwriter/, while the boot image has no keyring
+reset_radio; rm -f /t/bu-ran; mkdir -p "$T/fbun/bootwriter"
+printf '#!/bin/sh\necho "$GWB_MODE|$GWB_FILES|$GWB_BOOTFILES|$GWB_DIR|$GWB_CURRENT|$GWB_BUNDLE_VERSION" > /t/bu-ran\n' \
+  > "$T/fbun/bootwriter/glassworks_bootwriter.sh"
+printf 'GLASSWORKS-BUNDLE 1\nframe aqara-s1-plus 1.0.1\nversion 1000001\nend\n' > "$T/fbun/manifest"
+waitbu() { i=0; until [ -e /t/bu-ran ] || [ $i -ge 30 ]; do sleep 0.1; i=$((i + 1)); done; }
+LOOPS=1 helper GW_BUNDLE="$T/fbun" GW_SOURCE="bundle 1.0.1"; waitbu
+check "a loaded bundle's agent starts the keys mode with the bundle's files, the boot image's, and its version" \
+  test "$(cat /t/bu-ran 2>/dev/null)" = "keys|$T/fbun/bootwriter|$TB|/data/s1kiosk/radio/boot-upgrade|$T/fbun|1000001"
+rm -f /t/bu-ran; LOOPS=1 helper GW_BUNDLE="$T/fbun" GW_SOURCE=boot; sleep 0.5
+check "...the boot copy never does" test ! -e /t/bu-ran
+rm -f /t/bu-ran; LOOPS=1 helper GW_BUNDLE="$T/fbun" GW_SOURCE=dev; sleep 0.5
+check "...nor a developer override" test ! -e /t/bu-ran
+echo keyring > "$TB/glassworks_bundle.keys"; rm -f /t/bu-ran; LOOPS=1 helper GW_BUNDLE="$T/fbun" GW_SOURCE="bundle 1.0.1"; sleep 0.5
+check "...nor an agent whose boot image has the keyring already" test ! -e /t/bu-ran
+rm -f "$TB/glassworks_bundle.keys"; rm -rf "$T/fbun"
+
+# After its restart, the agent checks it as it checks the loader's write, plus the keyring in the boot image
+buagent() { # state-line: one agent start on the upgraded image; waits for its check
+  rm -rf /data/glassworks-pub; mkdir -p "$BUD"; echo "$1" > "$BUD/state"
+  echo thread_router > "$T/props/persist.glassworks.radio_mode"
+  echo aqara-s1-plus > "$T/props/ro.glassworks.frame.id"; echo running > "$T/props/init.svc.glassworks_agent"
+  echo running > "$T/props/init.svc.glassworks_netwatch"
+  LOOPS=1 helper GWA_BOOTDEV="$BDEV" GWA_BW_EVERY=0.1 GWA_BW_TRIES=5
+  i=0; until grep -q '^checked' "$BUD/state" 2>/dev/null || [ $i -ge 100 ]; do sleep 0.1; i=$((i + 1)); done
+}
+mkimg "$BDEV" hybrid; NS=$(sha256sum "$BDEV" | cut -d' ' -f1)
+echo keyring > "$TB/glassworks_bundle.keys"
+buagent "restarting aaa $NS 1000001 thread_router"
+check "the first boot with the keyring: ok for Manage, once" test "$(bwpub)/$(cat "$BUD/state")" = "ok/checked ok"
+check "...in words" has "$(cat /data/glassworks-pub/boot-writer)" "boot checks both signatures now"
+rm -f "$TB/glassworks_bundle.keys"
+buagent "restarting aaa $NS 1000001 thread_router"
+check "a boot image without the keyring after the restart: an error that says so" has "$(cat /data/glassworks-pub/boot-writer)" "no keyring"
+rm -rf "$BU" "$BUD" /data/glassworks/bundle "$APP/files/frame" "$T/bwf-plain" "$T/bwf-ed" "$T/ed-only-verify"
+rm -f "$T/props/init.svc.glassworks_agent" "$T/props/init.svc.glassworks_netwatch"
 rm -f "$T/bin/dd" "$T/props/ro.glassworks.frame.id" "$T/props/init.svc.glassworks_agent" "$T/props/init.svc.glassworks_netwatch"
 rm -rf "$BW" "$BWD" /data/glassworks-pub "$APP/files/boot-writer"
 

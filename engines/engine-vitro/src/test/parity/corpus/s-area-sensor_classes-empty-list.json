@@ -1,0 +1,29 @@
+{
+ "title": "card:area: sensor_classes = [] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "sensor_classes",
+   "arm": "empty-list"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "sensor_classes": []
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

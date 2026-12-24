@@ -14,8 +14,13 @@ describe('agentProblems', () => {
   });
 
   it('knows which frames have an agent', () => {
-    expect(ids.filter((id) => read(id).agent).sort()).toEqual(['aqara-s1-plus']);
-    expect(keyProblems(read('aqara-s1-plus'))).toEqual([]);
+    const agents = ['aqara-s1-plus', 'lululemon-mirror-1.1', 'shelly-wall-display-x1i', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'];
+    expect(ids.filter((id) => read(id).agent).sort()).toEqual(agents);
+    for (const id of agents) expect(keyProblems(read(id))).toEqual([]);
+    expect(read('sonoff-nspanel-pro-120').agent?.capabilities).toEqual([
+      'time-zone', 'app-updates', 'bluetooth-address', 'hotspot-portal', 'hotspot-name', 'frame-bundle',
+      'radio-mode', 'radio-firewall',
+    ]);
   });
 
   it('passes a frame without one', () => {

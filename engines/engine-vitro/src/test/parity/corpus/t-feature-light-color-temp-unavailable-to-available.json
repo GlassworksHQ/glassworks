@@ -1,0 +1,93 @@
+{
+ "title": "feature:light-color-temp: light.light_on_ct comes back from unavailable (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_ct": "on"
+ },
+ "transition": {
+  "states": {
+   "light.light_on_ct": {
+    "state": "on",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "min_mireds": 153,
+     "max_mireds": 500,
+     "supported_features": 40,
+     "color_mode": "color_temp",
+     "brightness": 128,
+     "color_temp_kelvin": 2702,
+     "color_temp": 370,
+     "hs_color": [
+      28.874,
+      72.522
+     ],
+     "rgb_color": [
+      255,
+      167,
+      70
+     ],
+     "xy_color": [
+      0.536,
+      0.389
+     ],
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:125 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:133 disabled"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "light.light_on_ct",
+  "features": [
+   {
+    "type": "light-color-temp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_ct": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "supported_features": 40,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_ct",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

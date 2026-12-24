@@ -1,0 +1,22 @@
+{
+ "title": "card:heading: badges = [] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "badges",
+   "arm": "empty-list"
+  }
+ ],
+ "card": {
+  "type": "heading",
+  "heading": "Living Room",
+  "badges": []
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

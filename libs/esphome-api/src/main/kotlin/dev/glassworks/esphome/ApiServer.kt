@@ -1002,7 +1002,7 @@ public class ApiServer(
                     if (authenticated && onTimeZone != null) send(listOf(Frame(Msg.GET_TIME_REQUEST, ByteArray(0))))
                 }
                 Msg.LIGHT_COMMAND, Msg.SWITCH_COMMAND, Msg.NUMBER_COMMAND, Msg.SELECT_COMMAND,
-                Msg.BUTTON_COMMAND, Msg.TEXT_COMMAND, Msg.MEDIA_PLAYER_COMMAND, Msg.UPDATE_COMMAND -> {
+                Msg.BUTTON_COMMAND, Msg.TEXT_COMMAND, Msg.DATE_COMMAND, Msg.MEDIA_PLAYER_COMMAND, Msg.UPDATE_COMMAND -> {
                     val e = byKey[m.fixed32(1)]
                     if (e == null || e.commandType != f.type) {
                         EspHomeLog.w("[$id] command type ${f.type} for unknown key ${m.fixed32(1)}")
@@ -1069,10 +1069,12 @@ public class ApiServer(
         /**
          * `SendspinPairingTokenResponse` (ESPHome sendspin_hub.cpp semantics): only over an encrypted
          * session with a provisioned key, since the token is a long-lived credential. Never logged.
+         * [authenticated], not whether the device has a key now: a connection that came in on the zero PSK before a key
+         * was provisioned is Noise too, but with a key anyone could use.
          */
         private fun sendspinToken(): ProtoWriter {
             val ss = sendspin
-            val encrypted = keys?.hasKey == true && transport is NoiseTransport
+            val encrypted = authenticated
             val (status, token) = when {
                 ss == null -> SendspinApi.STATUS_DISABLED to null
                 !encrypted -> SendspinApi.STATUS_ENCRYPTION_REQUIRED to null
@@ -1090,7 +1092,8 @@ public class ApiServer(
                 val st = safeState(e) ?: return@mapNotNull null
                 val prev = lastStates[e.key]
                 lastStates[e.key] = st
-                if (prev != null && !prev.contentEquals(st)) {
+                // A deferred state may become available between another client’s subscription and the first publish.
+                if (prev == null || !prev.contentEquals(st)) {
                     connections.filter { it !== this && it.subscribedStates }
                         .forEach { it.sendStates(listOf(e.key to Frame(e.stateType, st))) }
                 }

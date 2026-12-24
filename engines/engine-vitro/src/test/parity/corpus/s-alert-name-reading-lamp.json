@@ -1,0 +1,43 @@
+{
+ "title": "card:alert: name = \"Reading Lamp\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "name",
+   "arm": "reading-lamp"
+  }
+ ],
+ "card": {
+  "type": "alert",
+  "entity": "binary_sensor.back_door",
+  "name": "Reading Lamp"
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ]
+ }
+}

@@ -91,7 +91,9 @@ fi
 
 openssl genpkey -algorithm ed25519 -out "$W/throwaway.pem" 2>/dev/null
 rm -rf "$OUT/radio-bundle"
-python3 "$RADIO/make-bundle.py" --version 1 --force --key "$W/throwaway.pem" --out "$OUT" \
+MAKE_BUNDLE="$SRC/frame-agent/make-bundle.py"
+[ -f "$MAKE_BUNDLE" ] || MAKE_BUNDLE="$RADIO/make-bundle.py"
+python3 "$MAKE_BUNDLE" --version 1 --force --key "$W/throwaway.pem" --out "$OUT" \
   --file s1kiosk_radio.sh="$RADIO/s1kiosk_radio.sh":0700 \
   --file "otbr-agent=$W/radio-in/otbr-agent:0700" \
   --file "ot-ctl=$W/radio-in/ot-ctl:0700" \

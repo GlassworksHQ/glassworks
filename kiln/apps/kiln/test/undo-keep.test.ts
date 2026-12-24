@@ -27,18 +27,31 @@ async function setup(parts: Record<string, Uint8Array>, recipe = s1Plus) {
 }
 
 describe('Undo, keeping the settings', () => {
-  it('refuses a backup undo can\'t restore, before touching the panel', async () => {
+  it('refuses a backup undo can\'t restore on Step 1, before opening USB or touching the panel', async () => {
     const { session, panel, requestAdb } = await setup({ boot: demoBootImage() }); // no vbmeta, no splash
     await session.undoContinue();
-    expect(requestAdb).toHaveBeenCalledTimes(1); // the picker still opens inside the click
+    expect(requestAdb).not.toHaveBeenCalled();
+    expect(panel.run).not.toHaveBeenCalled();
+    expect(panel.push).not.toHaveBeenCalled();
+    expect(session.store.state.screen).toBe('undo');
+    expect(session.store.state.undo).toMatchObject({
+      appsBack: false,
+      note: {
+        kind: 'err', title: 'This backup can\'t undo the install', sub: expect.stringMatching(/^This backup is missing .+\. Your panel is safe and nothing was changed\.$/),
+        link: { href: s1PlusUi.help.undo, text: 'Manual restore guide' }, // frames/aqara-s1-plus/docs/install.md#undo: the way on
+      },
+    });
+  });
+
+  it('still refuses a bad backup inside undoRemove before touching the panel', async () => {
+    const { session, panel, requestAdb } = await setup({ boot: demoBootImage() });
+    await session.undoRemove();
+    expect(requestAdb).toHaveBeenCalledTimes(1); // the picker opens inside the click
     expect(panel.run).not.toHaveBeenCalled();
     expect(panel.push).not.toHaveBeenCalled();
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
-      note: {
-        kind: 'err', title: 'This backup can\'t undo the install', sub: expect.stringMatching(/^This backup has no .+\. Nothing on the panel was changed\.$/),
-        link: { href: s1PlusUi.help.undo, text: 'Manual restore guide' }, // frames/aqara-s1-plus/docs/install.md#undo: the way on
-      },
+      note: { kind: 'err', title: 'This backup can\'t undo the install', link: { href: s1PlusUi.help.undo } },
     });
   });
 
@@ -48,8 +61,8 @@ describe('Undo, keeping the settings', () => {
     await session.undoContinue();
     expect(panel.run).not.toHaveBeenCalled();
     const note = session.store.state.undo.note!;
-    expect(note).toMatchObject({ kind: 'err', title: 'Kiln couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
-    expect(note.sub).toMatch(/not-backed-up.*Nothing on the panel was changed\.$/);
+    expect(note).toMatchObject({ kind: 'err', title: 'Couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
+    expect(note.sub).toMatch(/not-backed-up.*Your panel is safe and nothing was changed\.$/);
     expect(note.title).not.toMatch(/adb/);
   });
 
@@ -63,28 +76,35 @@ describe('Undo, keeping the settings', () => {
       : cmd === 'pm list packages sh.edm.s1kiosk' ? { out: 'package:sh.edm.s1kiosk\n', code: 0 }
       : { out: '', code: 0 }));
     await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoRemove();
+    expect(session.store.state.screen).toBe('undo-remove');
     expect(session.store.state.undo).toMatchObject({
       appsBack: false,
       locked: true,
-      note: { kind: 'err', title: 'Aqara\'s apps are back, though Glassworks is still running', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*"As it came from Aqara"/) },
+      note: { kind: 'err', title: 'Aqara\'s apps are back on, but Glassworks is still active', sub: expect.stringMatching(/would not turn Glassworks off[\s\S]*switch to a factory reset/) },
     });
     expect(panel.close).toHaveBeenCalledTimes(1); // "Try again" picks the panel afresh
   });
 
-  it('says Glassworks is removed when it is', async () => {
+  it('says Glassworks is removed and moves to recovery mode when it is', async () => {
     const { session, panel } = await setup({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
     panel.run.mockImplementation(async (cmd: string) => (
       cmd.startsWith('cmd package resolve-activity') ? { out: 'com.aqara.inhome.launcher/.MainActivity\n', code: 0 }
       : cmd === 'pm uninstall sh.edm.s1kiosk' ? { out: 'Success\n', code: 0 }
       : { out: '', code: 0 }));
     await session.undoContinue();
-    expect(session.store.state.undo).toMatchObject({ appsBack: true, note: { kind: 'ok', sub: expect.stringMatching(/^Glassworks is removed\. Click Continue/) } });
+    await session.undoRemove();
+    expect(session.store.state.screen).toBe('connect');
+    expect(session.store.state.undo).toMatchObject({ appsBack: true, note: { kind: 'ok', title: 'Glassworks is removed and Aqara\'s apps are back on', sub: expect.stringMatching(/^Glassworks is removed\.?$/) } });
     expect(panel.close).toHaveBeenCalledTimes(1);
   });
 
   it('goes on to give the apps back for a backup it can restore', async () => {
     const { session, panel } = await setup({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
     await session.undoContinue();
+    expect(session.store.state.screen).toBe('undo-remove');
+    await session.undoRemove();
     expect(panel.run).toHaveBeenCalled(); // unprovision ran (the stand-in panel then fails it; that's not this test)
     expect(session.store.state.undo.note?.title).not.toBe('This backup can\'t undo the install');
   });

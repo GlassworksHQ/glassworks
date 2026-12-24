@@ -1,0 +1,112 @@
+{
+ "case": "mushroom-title-undefined-area",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "14ef83e461630e131837f9b00413690d54a1c96a14963be71dd371441f01be17",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 72
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 56,
+   "type": "mushroom-title-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lights",
+   "x": 12,
+   "y": 26,
+   "w": 43.77,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "render_template",
+    "template": "{{ area }}",
+    "variables": {
+     "config": {
+      "title_tap_action": {
+       "action": "navigate",
+       "navigation_path": "/lovelace/0"
+      },
+      "subtitle_tap_action": {
+       "action": "none"
+      },
+      "type": "custom:mushroom-title-card",
+      "title": "{{ area }}",
+      "subtitle": "Lights"
+     },
+     "user": "Sam"
+    },
+    "strict": true
+   },
+   "events": [],
+   "result": null
+  }
+ ]
+}

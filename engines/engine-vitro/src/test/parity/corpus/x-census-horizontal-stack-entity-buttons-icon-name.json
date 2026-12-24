@@ -1,0 +1,101 @@
+{
+ "title": "Census shape: a horizontal stack of three legacy entity-buttons for scripts, each with its own name and icon (4 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "script.house_movie_time": "off",
+  "script.house_morning": "off",
+  "script.house_good_night": "off"
+ },
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "entity-button",
+    "entity": "script.house_movie_time",
+    "name": "Movie",
+    "icon": "mdi:television-play"
+   },
+   {
+    "type": "entity-button",
+    "entity": "script.house_morning",
+    "name": "Morning",
+    "icon": "mdi:coffee"
+   },
+   {
+    "type": "entity-button",
+    "entity": "script.house_good_night",
+    "name": "Night",
+    "icon": "mdi:power-sleep"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "script.house_movie_time": {
+    "state": "off",
+    "last_changed": "-2d",
+    "attributes": {
+     "last_triggered": "@-2d",
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:movie-open",
+     "friendly_name": "House Movie Time"
+    }
+   },
+   "script.house_morning": {
+    "state": "off",
+    "last_changed": "-14h",
+    "attributes": {
+     "last_triggered": "@-14h",
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:weather-sunset-up",
+     "friendly_name": "House Morning"
+    }
+   },
+   "script.house_good_night": {
+    "state": "off",
+    "last_changed": "-1d",
+    "attributes": {
+     "last_triggered": "@-1d",
+     "mode": "single",
+     "current": 0,
+     "icon": "mdi:weather-night",
+     "friendly_name": "House Good Night"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "script.house_movie_time",
+    "pl": "script",
+    "di": "dev-house",
+    "en": "Movie Time",
+    "np": "device"
+   },
+   {
+    "ei": "script.house_morning",
+    "pl": "script",
+    "di": "dev-house",
+    "en": "Morning",
+    "np": "device"
+   },
+   {
+    "ei": "script.house_good_night",
+    "pl": "script",
+    "di": "dev-house",
+    "en": "Good Night",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

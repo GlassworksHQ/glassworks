@@ -1,0 +1,36 @@
+{
+ "title": "An empty-state button longer than its row: HA's ha-button shrinks to the row (no min-width: fit-content in .buttons) and wraps its text inside the pill",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "empty-state",
+  "icon": "mdi:home-assistant",
+  "content_only": true,
+  "title": "Welcome home",
+  "buttons": [
+   {
+    "text": "Add a device from the integrations page so that it shows up here on this dashboard for everyone in the home",
+    "appearance": "filled",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/integrations/dashboard"
+    }
+   },
+   {
+    "text": "Edit areas",
+    "appearance": "plain",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/areas/dashboard"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

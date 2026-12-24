@@ -4,8 +4,15 @@
 
 package dev.glassworks.assist
 
+import dev.glassworks.assist.VoiceTexts.assistText
+import android.app.Activity
+import android.os.Handler
+import android.os.Looper
+import android.widget.Toast
+import dev.glassworks.voice.CustomWords
 import dev.glassworks.voice.VoiceConfig
 import dev.glassworks.voice.VoiceEvent
+import dev.glassworks.voice.WakeWords
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
@@ -16,14 +23,18 @@ import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.NumberEntity
 import dev.glassworks.esphome.SwitchEntity
+import dev.glassworks.esphome.TextEntity
 import dev.glassworks.esphome.TextSensorEntity
 import dev.glassworks.voice.VoiceAssistantController
+import dev.glassworks.voice.ShareableVoiceInput
 import dev.glassworks.voice.VoiceInput
 import dev.glassworks.voice.VoiceReadiness
 import dev.glassworks.device.UrlPlayer
+import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import kotlin.reflect.KMutableProperty0
 
 /** The panel's speaker as the assistant sees it: music it pauses while it listens and talks. */
 interface SpeakerMedia {
@@ -47,7 +58,8 @@ interface SpeakerMedia {
  * it again while the panel runs. Its entities stay while it is off, because the panel has always shown them.
  *
  * The core keeps the speaker. It hands over [player] (the voice channel, shared with announcements),
- * [speaker] (the music to pause), [resolveUrl] and [wakeChime] (the chime player is shared with timers).
+ * [speaker] (the music to pause), [resolveUrl] and [wakeChime] (the chime player is shared with timers), which plays
+ * the sound it is given, or the built-in chime for null.
  * [createInput] makes the microphone and wake word engine from the config, the stored wake word id and
  * a callback that stores the word the user picks. [onVoiceEvent] is how the voice overlay hears about
  * every event.
@@ -57,13 +69,71 @@ class AssistPane(
     private val player: UrlPlayer,
     private val speaker: SpeakerMedia,
     private val resolveUrl: (String) -> String,
-    private val wakeChime: () -> Unit,
+    private val wakeChime: (ChimeSound?) -> Unit,
     private val onVoiceEvent: (VoiceEvent) -> Unit,
     private val createInput: (VoiceConfig, String, (String) -> Unit) -> VoiceInput,
-) : Pane {
+) : Pane, dev.glassworks.pane.VoiceMicrophone, AssistLauncher {
+    // A claim can span the owner switching Assist off and on. Keep it across engine instances.
+    private var microphoneLent = false
+
+    // Turning Assist off (even off and on again) must not grant a claim while a timed-out
+    // capture thread still has its AudioRecord.
+    private val draining = mutableListOf<ShareableVoiceInput>()
+
+    @Synchronized override fun yieldMicrophone(): Boolean {
+        draining.removeAll { it.microphoneReleased }
+        if (draining.isNotEmpty()) return false
+        val engine = input
+        if (engine != null && (engine !is ShareableVoiceInput || !engine.yieldMicrophone())) return false
+        microphoneLent = true
+        return true
+    }
+
+    @Synchronized override fun resumeMicrophone() {
+        microphoneLent = false
+        (input as? ShareableVoiceInput)?.resumeMicrophone()
+    }
+
     override val id = "assist"
 
+    private val prompt = AssistPrompt()
+
+    override fun closeAssistPrompt() = prompt.close()
+
+    override fun openAssist(activity: Activity, startListening: Boolean, typeInstead: () -> Unit): Boolean {
+        if (prefs.micMuted || cameraTalk.held) {
+            Toast.makeText(activity, assistText("assist.muted"), Toast.LENGTH_SHORT).show()
+            return true
+        }
+        val current = controller ?: return false
+        return prompt.open(activity, startListening, ready = {
+            controller === current && current.isSubscribed && !prefs.micMuted && input?.microphoneReady == true
+        }, typeInstead = typeInstead) { current.startListening() }
+    }
+
     private val prefs = VoicePrefs(ctx.prefs(id))
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val cameraTalk = CameraTalk(
+        muted = { prefs.micMuted },
+        pause = { done ->
+            closeAssistPrompt()
+            when (val current = input) {
+                null -> done(VoiceInput.microphoneReleased)
+                is VoiceInput.Releasable -> {
+                    // Close the wake-word gate before cancel returns the controller to idle.
+                    current.muteAndAwaitRelease { released ->
+                        main.post { done(released && current === input) }
+                    }
+                    cancel()
+                }
+                else -> done(false)
+            }
+        },
+        resume = { input?.setMuted(false) },
+    )
+
+    override fun acquireCameraMicrophone(revoked: (() -> Unit)?, ready: (Boolean) -> Unit): () -> Unit =
+        cameraTalk.acquire(revoked, ready)
 
     @Volatile private var input: VoiceInput? = null
     @Volatile private var controller: VoiceAssistantController? = null
@@ -98,7 +168,102 @@ class AssistPane(
             "voice_status", "Voice status", "mdi:microphone-message", EntityCategory.DIAGNOSTIC,
             get = { VoiceStatus.entity(readiness) },
         ),
+        // One microWakeWord manifest address (#2528): setting it downloads the model and offers the word in Home Assistant's
+        // wake word select; clearing it removes the word. Its progress and status are on the Manage page. Home Assistant's
+        // text entity holds 255 characters at most: a longer address is added on the Manage page, and reads unknown here.
+        TextEntity(
+            "custom_wake_word_url", name = "Custom wake word URL", icon = "mdi:link-variant", category = EntityCategory.CONFIG,
+            disabledByDefault = true, maxLength = 255,
+            get = { customWords.requestedUrl.takeIf { it.length <= 255 } },
+            set = { addCustomWord(it) },
+        ),
+        SwitchEntity(
+            "timer_sound", name = "Timer sound", "mdi:timer-alert-outline", EntityCategory.CONFIG,
+            disabledByDefault = true, get = { prefs.timerSound }, set = { prefs.timerSound = it },
+        ),
+        soundUrl("wake_sound_url", name = "Wake sound URL", wakeSound),
+        soundUrl("timer_sound_url", name = "Timer sound URL", timerSound),
     )
+
+    /** A sound file's address (#3590), as `custom_wake_word_url` is a wake word's: setting it downloads the sound, clearing it brings the chime back. It reads the address of the sound in use. */
+    private fun soundUrl(id: String, name: String, sound: CustomSound) = TextEntity(
+        id, name = name, icon = "mdi:music-note-outline", category = EntityCategory.CONFIG,
+        disabledByDefault = true, maxLength = 255,
+        get = { sound.keptUrl.takeIf { it.length <= 255 } },
+        set = { sound.set(it) },
+    )
+
+    /** The person's own sound for the wake word (#3590), or none. */
+    val wakeSound: CustomSound by lazy { customSound(prefs::wakeSoundUrl, "wake.wav") }
+
+    /** The person's own sound for a finished timer, or none. Here and not in the timers pane, which has no settings and rides with this one. */
+    val timerSound: CustomSound by lazy { customSound(prefs::timerSoundUrl, "timer.wav") }
+
+    private fun customSound(address: KMutableProperty0<String>, name: String) =
+        CustomSound(address, File(ctx.context.filesDir, "sounds/$name"), changed = { ctx.publishStates() })
+
+    /**
+     * The device stops for good: a sound still downloading is dropped, so it can't land under the next device. Not in
+     * [stop], which turning voice off calls too: a sound can be added while it is off.
+     */
+    fun closeSounds() {
+        wakeSound.close()
+        timerSound.close()
+    }
+
+    /** Plays the finished-timer sound on [output], unless it is turned off. Returns the length in ms of one of the person's own, else 0. */
+    fun timerChime(output: AudioOutput): Long {
+        if (!prefs.timerSound) return 0
+        val sound = timerSound.sound
+        output.chime(sound)
+        return sound?.millis ?: 0
+    }
+
+    /**
+     * The custom wake word: a microWakeWord manifest address added on the Manage page or through Home Assistant's
+     * `custom_wake_word_url`. It lives with the pane, so it can be added while voice is off; the engine offers it and loads it
+     * through [VoiceConfig.customWords]. Its model is in `custom/` of the models directory, its record in [prefs].
+     */
+    val customWords: CustomWords by lazy {
+        CustomWords(File(VoiceConfig.defaultModelsDir(ctx.context), "custom"), ctx.prefs(id)).also { it.onChanged = ::customWordChanged }
+    }
+
+    /** Adds the word at [address], or removes it for an empty one. Downloads in the background ([CustomWords.add]). */
+    fun addCustomWord(address: String) = customWords.add(address)
+
+    /** Removes the word and its model. */
+    fun removeCustomWord() = customWords.remove()
+
+    /**
+     * Whether the wake word [id] is the custom word's, added by URL, so it follows that word: not an official word, and not
+     * a legacy openWakeWord file of that name on the panel (`<id>.tflite` in the models directory), which is never replaced
+     * or removed here (#3217 review). The select offers only the words the panel has, so any other `custom_` id was the
+     * URL word's.
+     */
+    private fun followsCustomWord(id: String): Boolean = id.startsWith(CUSTOM_PREFIX) && WakeWords.MICRO.none { it.id == id } &&
+        !File(VoiceConfig.defaultModelsDir(ctx.context), "$id.tflite").isFile
+
+    /**
+     * The download moved, or the word changed (any thread). A new word, or one gone, makes Home Assistant read the wake words
+     * again, as [useWakeWord] does. The word in use that was replaced or removed follows: another model under the same id
+     * loads at once; a new phrase takes over from the old; with none left the panel goes back to [WakeWords.DEFAULT], so
+     * the select never holds a word the panel can't offer.
+     */
+    private fun customWordChanged(wordChanged: Boolean) {
+        ctx.publishStates()
+        if (!wordChanged) return
+        val word = customWords.word
+        val active = prefs.wakeWord
+        val custom = followsCustomWord(active)
+        when {
+            custom && word == null -> useWakeWord(WakeWords.DEFAULT)
+            custom && word != null && word.model.id != active -> useWakeWord(word.model.id)
+            else -> {
+                if (custom) { input?.retryNow(); input?.threshold = prefs.threshold }
+                ctx.entitiesChanged()
+            }
+        }
+    }
 
     /** Whether the wake word can listen, and if not why, as the engine last said; null while voice is off. */
     @Volatile var readiness: VoiceReadiness? = null
@@ -188,8 +353,16 @@ class AssistPane(
         server.voice = controller
     }
 
-    override fun start() {
-        val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain)
+    @Synchronized override fun start() {
+        // The panel stopped between the word's record and its selection (#3217): the selection follows the record as
+        // [customWordChanged] would have, to the new phrase's id, or to the default when no word is left.
+        if (followsCustomWord(prefs.wakeWord)) {
+            val now = customWords.word?.model?.id ?: WakeWords.DEFAULT
+            if (now != prefs.wakeWord) prefs.wakeWord = now
+        }
+        wakeSound.load()
+        timerSound.load()
+        val cfg = VoiceConfig(threshold = prefs.threshold, micGain = prefs.micGain, customWords = customWords)
         val engine = createInput(cfg, prefs.wakeWord) { id -> prefs.wakeWord = id }
         engine.onError = { msg -> dispatch(VoiceEvent.Error(msg, local = true)) }
         engine.onMicLevel = { VoiceLevels.mic = it }
@@ -215,23 +388,33 @@ class AssistPane(
             onConfigurationRead = ::configurationRead,
         )
         engine.controller = c
+        if (microphoneLent && (engine !is ShareableVoiceInput || !engine.yieldMicrophone())) {
+            engine.stop()
+            return
+        }
         controller = c
         // Started again while the server runs (voice turned on): bind() has run already.
         server?.voice = c
-        input = engine
-        engine.start(muted = prefs.micMuted)
+        synchronized(cameraTalk) {
+            input = engine
+            engine.start(muted = prefs.micMuted || cameraTalk.held)
+        }
         watchdog = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "assist-watchdog").apply { isDaemon = true } }
             .also { it.scheduleWithFixedDelay({ c.tick() }, 1, 1, TimeUnit.SECONDS) }
     }
 
-    override fun stop() {
+    @Synchronized override fun stop() {
+        cameraTalk.beginStop { main.post(it) }
         val running = controller != null
         // Turned off mid-run: end the run, so its Idle resumes the music and lets go of the speaker. Closed,
         // not only cancelled: a wake word on its way from the microphone can't start a new run.
         controller?.close()
         watchdog?.shutdownNow()
         watchdog = null
-        input?.stop()
+        val engine = input
+        engine?.stop()
+        draining.removeAll { it.microphoneReleased }
+        if (engine is ShareableVoiceInput && !engine.microphoneReleased) draining += engine
         synchronized(lifecycle) {
             input = null
             readiness = null
@@ -239,6 +422,7 @@ class AssistPane(
         // The server outlives the pane (voice turned off, or the panel stopping): take the stopped controller back.
         server?.let { if (it.voice === controller) it.voice = null }
         controller = null
+        cameraTalk.endStop()
         satellite = IDLE
         // No voice, no timer reports: the board would stand still.
         if (running) ctx.emit(PanelEvent.TimersChanged(emptyList()))
@@ -249,7 +433,9 @@ class AssistPane(
         if (event !is PanelEvent.SettingChanged) return
         val engine = input ?: return
         when (event.key) {
-            VoicePrefs.KEY_MIC_MUTED -> engine.setMuted(prefs.micMuted)
+            VoicePrefs.KEY_MIC_MUTED -> synchronized(cameraTalk) {
+                input?.setMuted(prefs.micMuted || cameraTalk.held)
+            }
             VoicePrefs.KEY_MIC_GAIN -> engine.setGain(prefs.micGain)
             VoicePrefs.KEY_WAKE_THRESHOLD, VoicePrefs.KEY_WAKE_CUTOFF -> engine.threshold = prefs.threshold
             VoicePrefs.KEY_WAKE_WORD -> {
@@ -266,7 +452,7 @@ class AssistPane(
 
     /** Public for tests. */
     fun dispatch(e: VoiceEvent) {
-        if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime()
+        if (e is VoiceEvent.WakeDetected && prefs.wakeSound) wakeChime(wakeSound.sound)
         satellite = when (e) {
             is VoiceEvent.WakeDetected, is VoiceEvent.Listening -> "Listening"
             is VoiceEvent.Thinking -> "Processing"
@@ -291,6 +477,9 @@ class AssistPane(
 
     companion object {
         const val IDLE = "Idle"
+
+        /** What every custom wake word id starts with ([CustomWords.idFor]). */
+        private const val CUSTOM_PREFIX = "custom_"
 
         /** How long after the panel's pick Home Assistant's reads still count ([useWakeWord]). Public for tests. */
         const val REREAD_WINDOW_MS = 30_000L

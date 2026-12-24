@@ -1,0 +1,40 @@
+{
+ "title": "More Info of a running timer with hours left (1:23:45) from a two-hour duration",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "timer.roast"
+ },
+ "more_info": "timer.roast",
+ "expect": {
+  "timer.roast": "active"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "timer.roast": {
+    "state": "active",
+    "last_changed": -2175,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "2:00:00",
+     "remaining": "2:00:00",
+     "finishes_at": "@+1h23m45s",
+     "friendly_name": "Roast"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.roast",
+    "pl": "timer",
+    "en": "Roast"
+   }
+  ]
+ }
+}

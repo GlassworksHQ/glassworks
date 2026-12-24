@@ -1,0 +1,71 @@
+{
+ "title": "bar-card: direction: up and positions.minmax inside and outside (#3367)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:bar-card",
+  "title": "Tanks",
+  "columns": 2,
+  "direction": "up",
+  "height": "140px",
+  "color": "#2196f3",
+  "entities": [
+   {
+    "entity": "sensor.hall_motion_battery",
+    "name": "Cistern",
+    "min": 0,
+    "max": 100,
+    "positions": {
+     "minmax": "inside"
+    }
+   },
+   {
+    "entity": "sensor.door_contact_battery",
+    "name": "Reserve",
+    "min": 10,
+    "max": 90,
+    "positions": {
+     "minmax": "outside",
+     "value": "outside"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall_motion_battery": {
+    "state": "72",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Cistern"
+    }
+   },
+   "sensor.door_contact_battery": {
+    "state": "41",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "battery",
+     "state_class": "measurement",
+     "friendly_name": "Reserve"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.hall_motion_battery",
+    "pl": "demo",
+    "en": "Cistern"
+   },
+   {
+    "ei": "sensor.door_contact_battery",
+    "pl": "demo",
+    "en": "Reserve"
+   }
+  ]
+ }
+}

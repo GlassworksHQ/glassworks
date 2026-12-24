@@ -110,6 +110,19 @@ class TestDashboardTest {
         assertEquals(DASHBOARD, KioskPrefs(h.app).urlSetting)
     }
 
+    /**
+     * Vitro on the legacy build is given the panel's own dashboard during a hold, as on the S1: the Home Assistant its
+     * token is for. Given the test's (as GeckoView is, #198), it sent the panel's token to Clarity's fake.
+     */
+    @Test @Config(application = LegacyApp::class)
+    fun vitroOnTheLegacyBuildKeepsThePanelsOwnDashboardDuringAHold() = signedInPanel().use { h ->
+        h.newIntent(Intent().putExtra("test_hold", true).putExtra("test_dashboard", FAKE))
+        assertEquals(FAKE, TestHold.dashboard(h.app))
+        assertEquals("GeckoView is held to the test's origin", FAKE,
+            GenericApp.engineSettings(h.app, BUILD, GenericApp.LEGACY_APPLICATION_ID).dashboard)
+        assertEquals("Vitro's is the panel's own", DASHBOARD, GenericApp.vitroSettings(h.app, BUILD, GenericApp.LEGACY_APPLICATION_ID).dashboard)
+    }
+
     private class LockedDown(engine: Engine) : Engine by engine {
         override val lockedDown = true
     }

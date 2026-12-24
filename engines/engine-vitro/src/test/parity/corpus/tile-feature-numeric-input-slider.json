@@ -1,0 +1,49 @@
+{
+ "title": "Tile: numeric-input with unset style (default slider)",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "number.aquarium_light": "40"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "number.aquarium_light",
+  "features": [
+   {
+    "type": "numeric-input"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "number.aquarium_light": {
+    "state": "40",
+    "last_changed": "-1h",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "unit_of_measurement": "%",
+     "friendly_name": "Aquarium Light Level"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "number.aquarium_light",
+    "pl": "demo",
+    "di": "dev-aquarium",
+    "en": "Light Level",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-aquarium",
+    "name": "Aquarium"
+   }
+  ]
+ }
+}

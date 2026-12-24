@@ -1,0 +1,11 @@
+{
+ "title": "HA's History panel in its narrow layout (720 px: the sources pane closed), which Vitro draws natively with nothing picked: its start state, \"Start by choosing…\" (#1736)",
+ "frames": [
+  "mirror"
+ ],
+ "route": "native",
+ "panel": "/history",
+ "fixture": {
+  "states": {}
+ }
+}

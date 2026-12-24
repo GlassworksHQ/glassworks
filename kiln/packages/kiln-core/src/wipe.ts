@@ -1,0 +1,84 @@
+// Undo's factory reset, done by the device's own recovery: Kiln writes Android's bootloader message (the "BCB") to
+// `misc`, asking for `recovery --wipe_data` at the next start, the same request Android's Settings → Factory reset
+// writes. The device's bootloader sees `boot-recovery`, starts its own recovery, which wipes data (and cache), clears
+// the message and restarts into the device's software, as new. Frame-neutral: the frame names the partition
+// (installer.json `wayBack.wipe.part`); where its bootloader reads the message is the frame's research to confirm.
+//
+// Read first, write second: the message is written only over an empty one (all zero) or over this same request (a run
+// that stopped after it). The rest of the partition is written back as it was read. Recovery zeroes the message when it
+// is done, so afterwards the partition is byte for byte what Kiln read. The write is read back whole.
+import type { InstallerLink } from './recipe';
+
+/** AOSP's `struct bootloader_message`, at offset 0 of misc: command[32], status[32], recovery[768], stage[32], reserved[1184]. */
+export const BCB_BYTES = 2048;
+const COMMAND = { at: 0, size: 32 };
+const RECOVERY = { at: 64, size: 768 };
+
+/** The message that asks the bootloader for recovery, and recovery for a data wipe (bootable/recovery's own format). */
+export function wipeMessage(): Uint8Array {
+  const m = new Uint8Array(BCB_BYTES);
+  const enc = new TextEncoder();
+  m.set(enc.encode('boot-recovery'), COMMAND.at);
+  m.set(enc.encode('recovery\n--wipe_data\n'), RECOVERY.at);
+  return m;
+}
+
+/** `checkWipe`'s refusal: the reset can't be asked for, and nothing was written. */
+export class WipeRefused extends Error {
+  constructor(message: string) { super(message); this.name = 'WipeRefused'; }
+}
+
+/** The reset request didn't take, after the original software was restored (`restoreFromBackup`). */
+export class WipeFailed extends Error {
+  constructor(message: string) { super(message); this.name = 'WipeFailed'; }
+}
+
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** The command field as text, for a refusal: what someone else asked of the bootloader. */
+function command(head: Uint8Array): string {
+  const c = head.subarray(COMMAND.at, COMMAND.at + COMMAND.size);
+  const end = c.indexOf(0);
+  return new TextDecoder().decode(c.subarray(0, end < 0 ? c.length : end)).replace(/[^\x20-\x7e]/g, '?');
+}
+
+/**
+ * Reads `part` and checks the message can be written: the partition holds one, and its message is empty or already
+ * this request. Throws, with nothing written, otherwise. Returns what it read, for `queueWipe`.
+ */
+export async function checkWipe(fb: InstallerLink, part: string): Promise<Uint8Array> {
+  const now = await fb.readPartition(part);
+  if (now.length < BCB_BYTES) throw new WipeRefused(`Kiln couldn't schedule a factory reset because the panel's reset area is smaller than expected (${now.length} bytes). Nothing was changed.`);
+  const head = now.subarray(0, BCB_BYTES);
+  if (head.every((x) => x === 0) || equal(head, wipeMessage())) return now;
+  const cmd = command(head);
+  throw new WipeRefused(`The panel already has a pending recovery command${cmd ? ` ("${cmd}")` : ''}, so Kiln stopped before scheduling a factory reset. Nothing was changed.`);
+}
+
+/**
+ * Writes the wipe request over the message `checkWipe` read, the rest of the partition as it was, and reads it back
+ * whole. If the read-back differs, puts back what it read and throws.
+ */
+export async function queueWipe(fb: InstallerLink, part: string, read: Uint8Array, log: (s: string) => void): Promise<void> {
+  const want = read.slice();
+  want.set(wipeMessage(), 0);
+  if (equal(want, read)) {
+    log(`${part}: factory reset already requested for the next start`);
+    return;
+  }
+  try {
+    await fb.flashVerified(part, want);
+  } catch (e) {
+    // a message half written could send the next start somewhere nobody asked for: put back what was there. `want`
+    // differs from `read` only in the message (the first 2 KiB), so a write that stopped partway changed nothing else.
+    try {
+      await fb.flashVerified(part, read);
+      log(`${part}: the request didn't read back; ${part} put back as it was and read back`);
+    } catch {
+      log(`${part}: the request didn't read back, and putting ${part} back didn't either`);
+      throw new Error(`${(e as Error).message}; putting ${part} back as it was didn't read back either`);
+    }
+    throw e;
+  }
+  log(`${part}: factory reset requested for the next start (recovery --wipe_data), written and read back`);
+}

@@ -1,0 +1,94 @@
+{
+ "title": "Census shape: a titled picture-glance on a camera's still with three entity ids (4 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "binary_sensor.binary_sensor_door_open": "on",
+  "binary_sensor.binary_sensor_motion": "on"
+ },
+ "card": {
+  "type": "picture-glance",
+  "title": "Front door",
+  "entities": [
+   "binary_sensor.binary_sensor_door_open",
+   "binary_sensor.binary_sensor_motion",
+   "sensor.sensor_temperature"
+  ],
+  "camera_image": "camera.porch"
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.binary_sensor_door_open": {
+    "state": "on",
+    "last_changed": "-4m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   },
+   "binary_sensor.binary_sensor_motion": {
+    "state": "on",
+    "last_changed": "-30s",
+    "attributes": {
+     "device_class": "motion",
+     "friendly_name": "Back Door"
+    }
+   },
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   },
+   "camera.porch": {
+    "state": "idle",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Porch Camera",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.binary_sensor_door_open",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "binary_sensor.binary_sensor_motion",
+    "pl": "zha",
+    "di": "dev-back",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-back",
+    "name": "Back"
+   },
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

@@ -29,7 +29,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Optional, granted over adb (`pm grant <pkg> android.permission.WRITE_SECURE_SETTINGS`):
-         lets the app set the proximity sensor's presence range (secure proximity_threshold). -->
+         lets the app set the proximity sensor's presence range (secure proximity_threshold) and a
+         readable accent color for Android's dialogs (s1/frame/DialogColors.kt). -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
@@ -189,5 +190,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- Perfetto and simpleperf can profile the release build over adb (Android 10+), with Vitro's trace
+             sections: no rebuild or re-signing to find what's slow on a panel. -->
+        <profileable android:shell="true" tools:targetApi="29" />
     </application>
 </manifest>

@@ -1,0 +1,10 @@
+<!-- The Network page's Wi-Fi row and its sheet on the Manage page (ManagePages, #660). Each fragment starts at its @name
+     line; {{key}} takes an escaped value, {{key_html}} markup. No words here: every text comes from the catalogs. -->
+<!--@line--><span>{{text}}</span>
+<!--@fix--><span class="fix">{{text}}</span>
+<!--@static--><div class="row static" id="{{id}}"><div><b>{{title}}</b>{{line_html}}</div></div>
+<!--@row--><form class="row" id="{{id}}" method="post" action="/settings">{{fields_html}}<div><b>{{title}}</b>{{line_html}}</div><button class="pill sm" type="submit">{{label}}</button></form>
+<!--@option--><option value="{{name}}"{{selected}}>{{name}}</option>
+<!--@pick--><select class="fld" name="pick" aria-label="{{label}}"><option value="">{{label}}</option>{{options_html}}</select>
+<!--@fields--><input type="hidden" name="answer" value="{{answer}}"><div class="flds">{{pick_html}}<input class="fld" name="network" value="{{network}}" placeholder="{{hint}}" autocomplete="off" autocapitalize="none" spellcheck="false" aria-label="{{label}}"><input class="fld" type="password" name="password" value="" placeholder="{{passwordHint}}" autocomplete="new-password" aria-label="{{password}}"></div><p class="wpl">{{plain}}</p>
+<!--@code--><p class="wcd">{{text}}</p><div class="code"><span></span><span></span><span></span><span></span><span></span><span></span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required aria-label="{{label}}"></div>

@@ -11,14 +11,17 @@ import { Assets, BackupRefused, checkRestorable, fmtSize, type BackupFile, type 
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { kilnText as t } from '../i18n/kiln';
+import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
-import type { Changed } from './state';
+import { firstStart, undoCanFactoryReset, undoDepth, type Changed } from './state';
 import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
+import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-apps-back', 'undo-still-on', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
-  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-not-started', 'error-adb-held',
+export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
+  'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
 
@@ -48,19 +51,20 @@ export interface DemoPanes { cards: PaneCard[]; refuse?: string }
  * The app's setup channel on a simulated panel. `radio`: the app reports one (a frame without one leaves it out).
  * `panes`: the app offers the Panes step (issue 621); without, it has none, as apps before it.
  */
-function setupStream(net: Net, radio = true, panes?: DemoPanes): ByteStream {
+function setupStream(net: Net, radio = true, panes?: DemoPanes, ha?: Partial<SetupState['ha']>, shards?: SetupState['shards']): ByteStream {
   let cb: (c: Uint8Array) => void = () => {};
   const state: SetupState = {
+    shards,
     ip: net.online ? IP : undefined,
-    ha: { discovered: 'http://homeassistant.local:8123', url: '', signedIn: false, signinUrl: `http://${IP}:8099/signin` },
+    ha: { discovered: 'http://homeassistant.local:8123', url: '', signedIn: false, signinUrl: `http://${IP}:8099/signin`, ...ha },
     radio: {
       mode: 'off', status: 'Off: radio idle', helper: true, answered: false,
       options: [
         { id: 'off', label: 'Off', detail: 'The radio stays idle. Choose this if you don\'t use Zigbee or Thread here.' },
         { id: 'zigbee_tcp', label: 'Zigbee coordinator', detail: 'Home Assistant runs a Zigbee network (ZHA) on this panel\'s radio, over the network.' },
         { id: 'thread', label: 'Thread border router', detail: 'Runs a Thread network for Matter devices, through Home Assistant\'s OpenThread Border Router integration.' },
-        { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.', experimental: true, repeater: true },
-        { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Joins the Thread network you already have.', experimental: true, repeater: true },
+        { id: 'zigbee_router', label: 'Zigbee router (repeater)', detail: 'Joins the Zigbee network you already have.', repeater: true },
+        { id: 'thread_router', label: 'Thread router (repeater)', detail: 'Joins the Thread network you already have.', repeater: true },
       ],
     },
   };
@@ -72,13 +76,18 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes): ByteStream {
     close: async () => {},
     write: async (data) => {
       for (const line of new TextDecoder().decode(data).split('\n').filter(Boolean)) {
-        const m = JSON.parse(line) as { id: number; op: string; url?: string; mode?: string; on?: string };
+        const m = JSON.parse(line) as { id: number; op: string; url?: string; dashboard?: string; engine?: SetupState['ha']['engine']; ids?: string[]; mode?: string; on?: string };
         if (m.op === 'panes.set' && panes?.refuse) { send({ id: m.id, ok: false, error: panes.refuse }, 1200); continue; }
         if (m.op === 'panes.set') {
           const on = new Set((m.on ?? '').split(',').filter(Boolean));
           state.panes = state.panes?.map((c) => ({ ...c, on: on.has(c.id) }));
         }
         if (m.op === 'set_ha') { state.ha.url = m.url; setTimeout(() => { state.ha.signedIn = true; send({ event: 'state', state }); }, 6000); }
+        if (m.op === 'ha.set_dashboard' && m.dashboard) {
+          state.ha.dashboard = m.dashboard;
+          if (m.engine) state.ha.engine = m.engine;
+        }
+        if (m.op === 'shards.install') state.shards = state.shards?.filter((card) => !m.ids?.includes(card.id));
         if (m.op === 'set_radio') {
           state.radio.mode = m.mode!;
           state.radio.answered = true;
@@ -86,7 +95,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes): ByteStream {
           state.radio.allowed = m.mode === 'off' ? undefined : '';
         }
         state.ip = net.online ? IP : undefined;
-        send({ id: m.id, ok: true, state }, m.op === 'set_radio' || m.op === 'panes.set' ? 1500 : 200);
+        send({ id: m.id, ok: true, state }, m.op === 'set_radio' || m.op === 'panes.set' || m.op === 'shards.install' ? 1500 : 200);
       }
     },
   };
@@ -96,7 +105,7 @@ function setupStream(net: Net, radio = true, panes?: DemoPanes): ByteStream {
 function improvStream(fail: boolean, net: Net): ByteStream {
   const reader = new PacketReader();
   let cb: (c: Uint8Array) => void = () => {};
-  const send = (t: number, d: Uint8Array, ms = 0) => setTimeout(() => cb(packet(t, d)), ms);
+  const send = (type: number, d: Uint8Array, ms = 0) => setTimeout(() => cb(packet(type, d)), ms);
   const result = (cmd: number, ss: string[], ms = 0) => {
     const b = strings(...ss);
     send(PacketType.RpcResult, Uint8Array.of(cmd, b.length, ...b), ms);
@@ -141,6 +150,7 @@ export function withAppStreams(p: PanelShell, o: { online: boolean; wifiFails?: 
       return r;
     },
     push: (path, data, mode) => p.push(path, data, mode),
+    ...(p.pull ? { pull: (path: string, x?: { signal?: AbortSignal; maxBytes?: number }) => p.pull!(path, x) } : {}),
     openStream: async (svc) => (svc === SETUP_SOCKET ? setupStream(net, o.radio ?? true, o.panes) : svc === IMPROV_SOCKET ? improvStream(!!o.wifiFails, net) : p.openStream!(svc)),
   };
 }
@@ -150,7 +160,7 @@ export function withAppStreams(p: PanelShell, o: { online: boolean; wifiFails?: 
  * `app`: Glassworks' version on the device (`dumpsys package`), or null when it isn't installed. `current`: its
  * software is current, so it answers the frame's `sim.props`.
  */
-export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, online = true, app: { name: string; code: number } | null = { name: '0.5.0', code: 500 }, current = true, panes?: DemoPanes): PanelShell {
+export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, online = true, app: { name: string; code: number } | null = { name: '0.5.0', code: 500 }, current = true, panes?: DemoPanes, ha?: Partial<SetupState['ha']>, shards?: SetupState['shards']): PanelShell {
   const net: Net = { online };
   const pkg = frame.appId.package;
   const prop = (cmd: string) => (current ? sim.props[cmd.replace(/^getprop /, '')] : undefined);
@@ -163,7 +173,7 @@ export function simulatedPanel({ frame, sim }: DemoFrame, wifiFails = false, onl
   return {
     run: async (cmd) => ({ out: out(cmd), code: 0 }),
     push: async () => {},
-    openStream: async (svc) => (svc === SETUP_SOCKET ? setupStream(net, true, panes) : improvStream(wifiFails, net)),
+    openStream: async (svc) => (svc === SETUP_SOCKET ? setupStream(net, true, panes, ha, shards) : improvStream(wifiFails, net)),
   };
 }
 
@@ -225,7 +235,19 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     : which === 'radio-thread-old' ? { name: '0.4.3', code: 403 } : { name: '0.5.0', code: 500 };
   // the Panes mockup (issue 621, for approval): an app that offers the step; every other state's app has none, as today's
   const panes = which.startsWith('panes') ? { cards: sim.panes ?? [], refuse: which === 'panes-refused' ? 'Voice couldn\'t open the microphone. Try again, or leave Voice off.' : undefined } : undefined;
-  const panel = simulatedPanel(d, which === 'wifi-fail', which !== 'wifi-fail' && which !== 'wifi-new', app, true, panes);
+  const picker = which === 'dashboard' || which === 'dashboard-many' || which === 'shards';
+  const shards = picker ? fixture.shards : undefined;
+  const ha: Partial<SetupState['ha']> | undefined = picker ? {
+    url: 'http://homeassistant.local:8123', signedIn: true, dashboard: fixture.dashboards[0], engine: 'vitro',
+    dashboards: which === 'dashboard-many' ? [...fixture.dashboards, ...fixture.more] : fixture.dashboards,
+    compatibility: fixture.compatibility,
+  } : which === 'home-assistant-signed-in'
+    ? { url: 'http://homeassistant.local:8123', signedIn: true, dashboards: ['Default', 'Tablet', 'Energy'], dashboard: 'Default' }
+    : undefined;
+  const panel = simulatedPanel(d, which === 'wifi-fail', which !== 'wifi-fail' && which !== 'wifi-new', app, true, panes, ha, shards);
+  const connectedPanel = async () => which === 'run' && sim.android
+    ? withAppStreams(await sim.android(), { online: true, radio: false })
+    : panel;
   let adbAllowed = which !== 'run'; // the static states start on an installed panel
   const deps: SessionDeps = {
     recipe: sim.recipe,
@@ -241,20 +263,20 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     hasAsset: async () => false,
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
-      original: async () => saved[0]?.meta ?? (which.startsWith('undo')
+      original: async () => saved.find(s => !s.meta.checkpoint)?.meta ?? (which.startsWith('undo')
         ? { id: `${frame.recipe.backup.idPrefix}-20261112-090000`, created: '', bootWasPatched: false, files: parts.map((part) => ({ part, size: 4096, sha256: '' })) }
         : undefined),
-      files: async () => {
+      files: async (meta) => {
         if (which === 'undo-unreadable') throw new DOMException('The operation failed for reasons unrelated to the database itself.', 'UnknownError');
-        return saved[0]?.files ?? parts.map((part) => ({ part, data: new Uint8Array(4096), sha256: '', crc: 0 }));
+        return saved.find(s => s.meta.id === meta.id)?.files ?? parts.map((part) => ({ part, data: part === 'boot' || part === 'boot_b' ? demoBootImage(64 << 10) : new Uint8Array(4096), sha256: '', crc: 0 }));
       },
     },
     loadKey: async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never,
     devices: {
       knownFastboot: async () => undefined,
-      requestFastboot: async () => fakeFastboot(parts),
-      knownAdb: async () => (adbAllowed ? panel : undefined),
-      requestAdb: async () => { adbAllowed = true; return panel; },
+      requestFastboot: sim.requestInstaller ?? (async () => fakeFastboot(parts)),
+      knownAdb: async () => (adbAllowed ? connectedPanel() : undefined),
+      requestAdb: async () => { adbAllowed = true; return connectedPanel(); },
     },
     openTab: () => null,
     confirm: () => true,
@@ -271,7 +293,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
   /** what the real check says of `files` against `p`, worded as the give-back shows it */
   const refused = async (p: typeof plan, files: Map<string, Uint8Array>) => {
     const why = await checkRestorable(p, files).then(() => '', (e: Error) => e.message);
-    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: 'This backup can\'t undo the install.', sub: `${why.charAt(0).toUpperCase()}${why.slice(1)}. This step changed nothing on the panel.`, link: { href: frame.help.undo, text: 'Undo by hand' } } } });
+    dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: t('explain.backupRefused.title'), sub: t('undo.check.body', { reason: `${why.charAt(0).toUpperCase()}${why.slice(1).replace(/\.$/, '')}` }), link: { href: frame.help.undo, text: t('undo.check.guide') } } } });
   };
   const never = new AbortController().signal;
   const progress = (overall: number, phase: 'boot' | 'backup' | 'patch' | 'flash' | 'verify', title: string, sub: string) =>
@@ -301,8 +323,11 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       progress(0.68, 'flash', 'Writing the new software', 'Writing boot');
       return;
     case 'ask-adb':
-      dispatch({ type: 'setup', setup: { phase: 'waiting', note: 'The panel is starting its new software. The first start takes a minute or two.' } });
+      dispatch({ type: 'setup', setup: firstStart(frame) });
       void session.asks.open('adb', () => new Promise(() => {}), never);
+      return;
+    case 'first-boot': // picked: waiting for the panel's first start
+      dispatch({ type: 'setup', setup: firstStart(frame) });
       return;
     case 'app': // a first install: the panel has no Glassworks yet
     case 'app-update': // Glassworks is on the panel: installing replaces it
@@ -322,7 +347,13 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.route('wifi');
       return;
     case 'home-assistant':
+    case 'dashboard':
+    case 'dashboard-many':
+    case 'home-assistant-signed-in':
       await session.route('home-assistant');
+      return;
+    case 'shards':
+      await session.route('shards');
       return;
     case 'panes': // the Panes step (issue 621): a switch per pane the app offers
     case 'panes-refused': // Continue, and a pane couldn't apply its switch (click Continue)
@@ -345,28 +376,56 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await session.applyRadio('thread_router');
       return;
     case 'done':
-    case 'done-old-boot': // set up on a panel whose boot image is from before the root update service
+    case 'done-launchers': // another kiosk app was on the panel before
+    case 'done-old-boot': { // set up on a panel whose boot image is from before the root update service
+      const updates = (await frame.updates(simulatedPanel(d, false, true, undefined, which !== 'done-old-boot'))).state;
       dispatch({ type: 'done', done: {
-        title: 'You\'re all set', body: 'The panel is on Home Net. Home Assistant finds it by itself.',
-        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: 'Original software, backed up. Keep it.' },
+        title: t('done.title'), body: cap(t('done.body.onWifi', { the: 'the panel', ssid: 'Home Net' })),
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
         managePage: `http://${IP}:8099/`,
-        updates: frame.silent[(await frame.updates(simulatedPanel(d, false, true, undefined, which === 'done'))).state],
+        updates: frame.silent[updates], updatesState: updates,
+        ...(which === 'done-launchers' ? { otherLaunchers: ['com.example.kiosk'] } : {}),
       } });
       return;
+    }
     case 'undo':
       await session.openUndo();
       return;
-    case 'undo-refused': // what the give-back shows for a backup undo can't restore: one with only boot
+    case 'undo-refused': // what Backup shows for a backup undo can't restore: one with only boot
       await session.openUndo();
       await refused(plan, new Map([['boot', new Uint8Array(16)]]));
       return;
-    case 'undo-apps-back': // "Keep its settings" after the apps are back: the backup is the one they were checked against
+    case 'undo-remove': // step 2 (Remove Glassworks) with "Keep your settings"
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, locked: true, note: { kind: 'ok', title: frame.undo.keep.back, sub: 'Glassworks is removed. Next, put the original software back: Continue, then recovery mode.' } } });
+      dispatch({ type: 'undo', patch: { depth: 'keep' } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
-    case 'undo-still-on': // the apps are back, but Android would not remove or disable Glassworks
+    case 'undo-remove-factory': // step 2 (Remove Glassworks) with "Reset to factory settings" (offers Skip)
       await session.openUndo();
-      dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'err', title: frame.undo.keep.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again, or choose "${frame.undo.factory.title}".` } } });
+      dispatch({ type: 'undo', patch: { depth: 'factory' } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-removing': // step 2 while removing Glassworks over USB
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'keep', note: { kind: 'busy', title: frame.undo.giveBack.giving, sub: `Removing ${frame.app} and turning the original apps back on…` } } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    case 'undo-apps-back': // step 3 (Recovery) right after Glassworks is removed
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'keep', appsBack: true, tried: true, locked: true, note: { kind: 'ok', title: frame.undo.giveBack.back, sub: 'Glassworks is removed.' } } });
+      dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
+      return;
+    case 'undo-still-on': { // step 2: the maker's apps are back on, but Android would not remove or disable Glassworks
+      await session.openUndo();
+      const or = undoCanFactoryReset(frame) ? ', or switch to a factory reset' : '';
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, note: { kind: 'err', title: frame.undo.giveBack.stillOn, sub: `Android would not turn Glassworks off. It is still installed, so the panel may start it again or ask which home screen to use. Try again${or}.` } } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
+      return;
+    }
+    case 'undo-reset-no-usb': // step 2 in factory mode when no panel was picked: try again or continue to recovery mode
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, note: { kind: 'ok', title: t('undo.unreachable.title'), sub: t('undo.unreachable.wipes', { reason: t('undo.noPanelPicked'), app: frame.app }, ['reason']) } } });
+      dispatch({ type: 'go', screen: 'undo-remove', flow: 'undo' });
       return;
     case 'undo-unreadable': // this browser has a backup, but IndexedDB fails to read it
       await session.openUndo();
@@ -378,17 +437,18 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       await refused(theirs, new Map(plan.restore.map((p) => [p, new Uint8Array(16)])));
       return;
     }
-    case 'undo-connect':
+    case 'undo-connect': // step 3 (Recovery) after skipping step 2 in factory mode
       await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: true } });
       dispatch({ type: 'go', screen: 'connect', flow: 'undo' });
       return;
     case 'restore':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() - 40_000 });
-      progress(0.45, 'flash', 'Putting the original software back', 'Writing boot');
+      progress(0.45, 'flash', 'Restoring original software', 'Writing boot');
       return;
     case 'undo-done':
       dispatch({ type: 'start', flow: 'undo', now: Date.now() });
-      dispatch({ type: 'done', done: { title: 'The original software is back', body: 'One last step, on the panel: swipe down, tap Settings on the app\'s notification, then Advanced settings → Factory reset.' } });
+      dispatch({ type: 'done', done: { title: t('undo.restored.title'), body: frame.undo[undoDepth(session.store.state.undo, frame)].restored } });
       return;
     case 'error':
       install();
@@ -397,7 +457,10 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'error-written':
       install();
       dispatch({ type: 'log', line: '10:15:00 vbmeta flashed and verified' });
-      dispatch({ type: 'fail', failure: explain(new Error('boot: read-back does not match what was written'), 2, 'verified') });
+      dispatch({ type: 'fail', failure: {
+        ...explain(new Error('boot: read-back does not match what was written'), 2, 'verified'),
+        backup: { name: `${plan.idPrefix}-20261112-101500.zip`, info: sim.backupInfo, hint: t('backup.demoHint') },
+      } });
       return;
     default: {
       // every other way explain.ts can put a failure, one demo each (ERRORS)
@@ -416,6 +479,9 @@ const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Writt
   'error-not-this-panel': { error: new Error('this does not look like the expected device (product sunxi, boot 0, super 0). Nothing was changed.'), at: 2 },
   'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2 },
   'error-download': { error: new Error('could not download magisk: HTTP 503'), at: 2 },
+  // the app from its newest release (wizard/assets.ts), after the new software is in place
+  'error-release': { error: new Error('Couldn\'t download Glassworks 1.0.0 (the download proxy sent nothing for 30 s)'), at: 3, installed: true },
+  'error-no-release': { error: new Error('There\'s no Glassworks release to install yet'), at: 3, installed: true },
   'error-not-started': { error: new Error('the panel did not finish starting in 5 minutes'), at: 3, installed: true },
   'error-adb-held': { error: new Error('another program holds the panel\'s adb connection: run "adb kill-server" on this computer and try again'), at: 3, installed: true },
   'error-backup-refused': { error: new BackupRefused('this backup has no super partition'), at: 1, earlier: 'written' },

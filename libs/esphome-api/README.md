@@ -167,8 +167,7 @@ camera entity `camera.my_device_porch`.
   call the frame function, so nothing from the camera leaves the device unless a client asks.
 - **`authOnly`** works for both: the action runs, or the camera sends images, only over Noise with
   the provisioned key.
-- **Not in yet:** the camera's idle image every few seconds (ESPHome's `idle_update_interval`), and
-  argument descriptions (HA doesn't show them).
+- **Not in yet:** the camera's idle image every few seconds (ESPHome's `idle_update_interval`).
 
 ## Compared with ESPHome
 
@@ -189,7 +188,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 31 supported, 9 partial, 0 planned, 16 not yet, 15 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 34 supported, 7 partial, 0 planned, 15 not yet, 15 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -228,7 +227,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 |---|---|---|---|---|
 | Binary sensor (`binary_sensor`) | 12, 21 | Supported | 0.1.0 | No `is_status_binary_sensor`, which only ESPHome's own `status` sensor sets |
 | Sensor (`sensor`) | 16, 25 | Partial: no `force_update` | 0.1.0 | |
-| Text sensor (`text_sensor`) | 18, 27 | Partial: no `device_class` (`timestamp`, `date`) | 0.1.0 | |
+| Text sensor (`text_sensor`) | 18, 27 | Supported | Unreleased | `TextSensorEntity(deviceClass)`: `timestamp` or `date`, at list field 8 |
 | Switch (`switch`) | 17, 26, 33 | Partial: no `assumed_state` | 0.1.0 | The state is always known, so `missing_state` is never sent |
 | Button (`button`) | 61, 62 | Supported | 0.1.0 | |
 | Number (`number`) | 49–51 | Supported | 0.1.0 | |
@@ -239,7 +238,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 | Camera (`camera`) | 43–45 | Partial: no idle image | 0.1.0 | Single images and streams work. ESPHome also sends a frame every `idle_update_interval`; this sends one empty image on subscribe instead, which keeps the entity available |
 | Event (`event`) | 107, 108 | Supported | 0.1.0 | |
 | Update (`update`) | 116–118 | Supported | 0.1.0 | Install and check commands go to your callback |
-| Date (`date`) | 100–102 | Not yet | | |
+| Date (`date`) | 100–102 | Supported | Unreleased | |
 | Time (`time`) | 103–105 | Not yet | | |
 | Date and time (`datetime`) | 112–114 | Not yet | | |
 | Siren (`siren`) | 55–57 | Not yet | | A device with a speaker could be one |
@@ -256,7 +255,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 
 | Feature | ESPHome | esphome-api | Since | Notes |
 |---|---|---|---|---|
-| User-defined actions | `ListEntitiesServicesResponse`, `ExecuteServiceRequest` (41, 42) | Partial: no descriptions | 0.1.0 | All eight argument types. The action's and arguments' `description` and `example` aren't sent |
+| User-defined actions | `ListEntitiesServicesResponse`, `ExecuteServiceRequest` (41, 42) | Supported | 0.1.0 | All eight argument types. The action's and each argument's `description` (and each argument's `example`) are sent. ESPHome's api.proto has no action-level `example`, so none is sent |
 | Action responses | `ExecuteServiceResponse` (131) | Supported | 0.1.0 | Status, error message and JSON data |
 | Events on HA's bus | `HomeassistantActionRequest` (35) with `is_event` | Supported | 0.1.0 | `sendHomeAssistantEvent` |
 | Calling HA actions from the device | `HomeassistantActionRequest` (35), `homeassistant.action` | Not yet | | Events only. HA needs "Allow the device to perform Home Assistant actions" for these |

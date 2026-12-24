@@ -5,7 +5,7 @@ evidence: verified
 
 # Mirror images: what Kiln changes in the community system image, and what a fresh userdata needs
 
-**Status (2026-11-17): flashed on a real Mirror end to end, with image 1 (2026-11-16) and image 2 (2026-11-17).**
+**Status (2026-11-23): flashed on a real Mirror end to end, with image 1 (2026-11-16), image 2 (2026-11-17) and image 3 from kiln.glassworks.dev (2026-11-23).**
 Image 2's fully dark sleep is still to check. Kiln patches the Glass Panes
 `system.img` and builds a new `userdata` (`frames/lululemon-mirror/installer/src/image.ts`). The
 root's first real flash (below) booted it. Its adb came up, but **not through the key Kiln wrote**: the
@@ -23,11 +23,24 @@ Glassworks for generic Android instead ([The app](#the-app-the-legacy-build-of-g
 the only home screen, upright, with no crashes (2026-11-17, #443's run).
 
 **2026-11-22: Kiln pins image 3 (`mirror-android-3`)** ([Image 3](#image-3-mirror-android-3-2026-11-22)).
-Read from its files and checked offline against the real image; **untested on a unit**.
+Read from its files and checked offline against the real image.
+
+**2026-12-03: Kiln pins `lemonglass-panes-2ao-v1.0.1226`** ([its section](#lemon-glass-panes-2ao-v101226-2026-12-02)), Glass Panes'
+image after image 3 under the project's new "lemon glass" name. Read from its files and checked offline against the
+real image; not flashed on a unit yet.
+
+**2026-11-23: image 3 installed end to end on the Mirror from kiln.glassworks.dev (verified; the maintainer's
+run, reported in the V1 status pass).** The deployed Kiln (main) took the Mirror through the whole install and the
+standard setup to Done, with nothing done on the Mirror's own screen. Seen with Glassworks after it: the Glassworks
+boot animation (after lululemon's bootloader logo, which stays), Glassworks as the only home screen with no vendor
+screens, back after a reboot, the screen sleeping and waking, and an app update installed from Home Assistant with
+no click on the Mirror. The setup hotspot had passed on the same unit that day (#197 part M). The run's step-by-step
+log wasn't recorded here; `frame.json`'s `facts` now come from it (`panelRuns`, nothing `unverified`).
 
 Device: lululemon Mirror (MSM8916), community image Glass Panes `mirror-android-1` (the real flash
 below), and since 2026-11-16 `mirror-android-2` (below; on the unit since 2026-11-17), and since
-2026-11-22 `mirror-android-3` in Kiln (below; not on a unit yet) (Android 6.0.1,
+2026-11-22 `mirror-android-3` in Kiln (below; flashed on the unit from Kiln on 2026-11-23), and since 2026-12-03
+`lemonglass-panes-2ao-v1.0.1226` in Kiln (below; not on the unit yet) (Android 6.0.1,
 `userdebug`, `test-keys`), stock signed `boot` (`IFC-6309-2.0-MIR.S22Q401`). Tools:
 `@glassworks/ext4` (#353), e2fsprogs 1.47.4.
 
@@ -87,14 +100,14 @@ comes up as Glassworks and lets Kiln in over adb with its own key, with no share
 |---|---|---|
 | `/priv-app/Glassworks/Glassworks.apk` (until 2026-11-16 `/priv-app/S1Kiosk/S1Kiosk.apk`, which the probe still uses), `root:root` 0644, `system_file`; its directory 0755 | A privileged system app: Android 6 grants privileged permissions (`WRITE_SECURE_SETTINGS`, `CHANGE_CONFIGURATION`) to `/system/priv-app` apps with no whitelist (that came in Android 8). It survives a factory reset, and the app's own updates install over it in `/data/app` | Read (AOSP 6 `PackageManagerService`). On the unit (2026-11-16) the APK was in `/system/priv-app/S1Kiosk`; the probe there got its privileged permissions ([privileged-app.md](privileged-app.md)) |
 | Its native libraries in `/priv-app/Glassworks/lib/arm64/` (or `lib/arm/`) | Android 6 doesn't unpack a bundled app's libraries: it looks for `lib/<abi>` next to the APK, as the image's own priv-apps have them. Only the primary ABI the APK has is unpacked (arm64-v8a first) | Read (the image's layout, AOSP 6 `setBundledAppAbisAndRoots`); untested |
-| `/media/bootanimation.zip` (PR 5 makes it) | `bootanimation` reads `/system/media/bootanimation.zip` when there's no `/oem/media` or `/data/local` one, and the Mirror has neither | Read |
+| `/media/bootanimation.zip` (PR 5 makes it) | `bootanimation` reads `/system/media/bootanimation.zip` when there's no `/oem/media` one, and the Mirror has none. **Corrected 2026-11-25:** an earlier version also named `/data/local`; stock 1.24.0's `bootanimation` has no such path (`strings` over its system image, [stock-inplace-parity.md](stock-inplace-parity.md)) | Read |
 | `build.prop`: `ro.glassworks.frame.id=lululemon-mirror` and `ro.glassworks.frame.version` (`MIRROR_FRAME` in `installer/src/image.ts`) | The frame version the app shows on the Device page and compares with the newest `frames/lululemon-mirror/v*` release (#139; the tags are in docs/releasing.md, *Frame releases*). A Mirror flashed before has neither, and the app names its image from `ro.build.fingerprint` | Off-device test (2026-11-18); not yet on a Mirror |
 | `build.prop`: `ro.glassworks.device.mac` (#523), from `fastboot getvar serialno` with the app's own formula (`macFromSerial` in `installer/src/image.ts`, `PanelDevice.macFromSerial` in the core) | The app's Home Assistant identity when its data is new. A flash wipes userdata, and with it the MAC the app had saved, so before this every reflash made a new HA device | Off-device tests (2026-11-18). That LK answers `serialno`: read (Qualcomm LK publishes it), untested on this unit. Panel run pending |
 | `build.prop`: `ro.glassworks.api_key.handover=1` (#574), only when the headless flash read an ESPHome API key from the running app before the flash. A flag, never the key | The flash wipes the key Home Assistant set, and HA, which still holds it, opens a re-authentication when the fresh app answers with no key (the root's run on 2026-11-18). On the flag the fresh app keeps its API server shut until the flash hands the key back at the first boot (up to 15 minutes), so HA never meets it keyless ([esphome.md](../../../docs/esphome.md#identity-across-reinstalls)). A rebuild without a key drops the flag | Off-device tests (2026-11-19). Panel run pending: one reflash with an app that has the key socket |
 | ~~`build.prop`: `ro.sf.hwrotation=270`~~ **Dropped 2026-11-17**: nothing on the image reads it, and the UI stayed landscape with it ([below](#the-rotation-2026-11-17)). The first boot sets `user_rotation=3` over adb instead (`setPortrait`) | The panel is landscape (1920×1080), and the Mirror stands portrait. The stock portrait comes from `user_rotation=3`, locked, which lives in `userdata`, so a fresh `userdata` comes up landscape. The property was meant to turn Android's UI; on this image it turns nothing. The boot animation draws straight to the panel, so its frames are turned themselves (`boot.rotate`) | **Corrected 2026-11-17.** The property turns neither the boot animation (sideways on the first real flash, 2026-11-16, the maintainer's photo) nor the UI (landscape with the real app, 2026-11-17). An earlier version said the UI was portrait with it: that was the probe app asking for portrait itself. The turned boot animation is upright on the glass (2026-11-16, photo). The UI upright at `user_rotation=3`, set by Kiln's first boot: **verified** 2026-11-17 (the maintainer, on the glass) |
-| `/framework/services.jar`: `UsbDebuggingManager` lets in the installer's key (the first `adbKey` line) in place of the key the image names (`IMAGE_OWNER_FINGERPRINT`); same mode, owner and label | The image's own way in over adb is a constant. Image 2's named the published project key, and its adbd ignored `adb_keys` ([below](#who-the-image-lets-in-over-adb)). Image 3's names `A1:EC:…`, a key that isn't published, and its framework also lets in `adb_keys` ([below](#image-3-a-new-constant-and-adb_keys)) | Verified offline: image 2 patched (2026-11-16), `dexdump` verifies the result and prints the same code; image 3 patched (2026-11-22, the real-image test). Untested on the unit |
-| `/priv-app/MirrorKiosk` removed (`IMAGE_KIOSK`), image 3 only | Glass Panes' own kiosk app, a persistent home app in image 3's `system`: kept, it would run beside Glassworks ([below](#image-3-a-new-constant-and-adb_keys)) | Read and left out by the real-image test (2026-11-22). Untested on the unit |
-| 36 app folders removed from `/app` and `/priv-app` (`installer/src/unused.ts`, `UNUSED_APPS`): phone and SMS front ends, Qualcomm diagnostics, modem settings, RCS and tethering, demo apps and wallpapers, Bluetooth and ANT test tools. The phone stack (`TeleService`, `TelephonyProvider`, `Telecom`), the contacts provider, the keyboard, the display's post-processing apps (`PPPreference`, `SVIService`, `CABLService`, `colorservice`), WebView, Bluetooth, Settings and SystemUI stay (`KEPT_APPS`) | Under memory pressure the Qualcomm services died and restarted 53 to 55 times each in 43 minutes while the Mirror ran at "critical" (2026-11-18, the memory note in #519). The root hid the same set with `pm hide` on the unit (`pm disable-user` is refused from adb's shell on this image), and free RAM went from about 60 MB to 205 MB (one sample). The way back is the plain image | Folders read from image 2 with `tools/mirror/list-apps.ts` (2026-11-18); the real-image test checks each folder's APK names the listed package. Image 3 already lacks 24 of them, so 12 are removed there (2026-11-22). The removed image boots: **untested** on the unit (panel run pending). Image 2's community kiosk was never in `system` (read 1); image 3's is (the row above) |
+| `/framework/services.jar`: `UsbDebuggingManager` lets in the installer's key (the first `adbKey` line) in place of the key the image names (`IMAGE_OWNER_FINGERPRINT`); same mode, owner and label | The image's own way in over adb is a constant. Image 2's named the published project key, and its adbd ignored `adb_keys` ([below](#who-the-image-lets-in-over-adb)). Image 3's names `A1:EC:…`, a key that isn't published, and its framework also lets in `adb_keys` ([below](#image-3-a-new-constant-and-adb_keys)) | Verified offline: image 2 patched (2026-11-16), `dexdump` verifies the result and prints the same code; image 3 patched (2026-11-22, the real-image test). On the unit: the 2026-11-23 Kiln install from kiln.glassworks.dev got in over adb with the browser's key and finished (verified, [above](#mirror-images-what-kiln-changes-in-the-community-system-image-and-what-a-fresh-userdata-needs)) |
+| `/priv-app/MirrorKiosk` removed (`IMAGE_KIOSK`), image 3 only | Glass Panes' own kiosk app, a persistent home app in image 3's `system`: kept, it would run beside Glassworks ([below](#image-3-a-new-constant-and-adb_keys)) | Read and left out by the real-image test (2026-11-22). On the unit (2026-11-23 Kiln install): Glassworks was the only home screen, with no other kiosk showing (verified). Whether its removal leaves anything behind that expects it is unchecked |
+| 36 app folders removed from `/app` and `/priv-app` (`installer/src/unused.ts`, `UNUSED_APPS`): phone and SMS front ends, Qualcomm diagnostics, modem settings, RCS and tethering, demo apps and wallpapers, Bluetooth and ANT test tools. The phone stack (`TeleService`, `TelephonyProvider`, `Telecom`), the contacts provider, the keyboard, the display's post-processing apps (`PPPreference`, `SVIService`, `CABLService`, `colorservice`), WebView, Bluetooth, Settings and SystemUI stay (`KEPT_APPS`) | Under memory pressure the Qualcomm services died and restarted 53 to 55 times each in 43 minutes while the Mirror ran at "critical" (2026-11-18, the memory note in #519). The root hid the same set with `pm hide` on the unit (`pm disable-user` is refused from adb's shell on this image), and free RAM went from about 60 MB to 205 MB (one sample). The way back is the plain image | Folders read from image 2 with `tools/mirror/list-apps.ts` (2026-11-18); the real-image test checks each folder's APK names the listed package. Image 3 already lacks 24 of them, so 12 are removed there (2026-11-22). The removed image boots: **verified** on the unit in the 2026-11-23 Kiln install. Image 2's community kiosk was never in `system` (read 1); image 3's is (the row above) |
 
 The patcher refuses, with nothing written, an image whose fingerprint isn't the one above, and an
 APK that isn't the app the frame names. A second run gives the same image.
@@ -145,7 +158,8 @@ The image ships Launcher3 (`com.android.launcher3`) as a home app, and the Mirro
 to answer Android's chooser. adb's shell can't disable another app on Android 6, but it holds
 `MANAGE_USERS` (read 2026-11-15, [home-app.md](home-app.md)), which `pm hide` needs. So on the first
 boot Kiln runs `pm hide com.android.launcher3` (and `com.cyanogenmod.trebuchet` if present), and our
-app is the only home app left: Android opens it with no chooser. **Untested** on the unit. The way
+app is the only home app left: Android opens it with no chooser. **Verified** on the unit in the 2026-11-23 Kiln
+install from kiln.glassworks.dev: Glassworks came up as the only home screen, with no chooser. The way
 back (the plain Glass Panes image) brings the launcher back, because it comes with a fresh userdata.
 
 Kiln then checks what HOME opened (`dumpsys activity activities`, `mFocusedActivity`). If it isn't
@@ -232,8 +246,102 @@ What Kiln changes for it (read, then checked offline):
   released; `e2fsck -fn` on the image before and after reports the same one finding (the stock
   image's "Padding at end of inode bitmap is not set"), 23 blocks more in use (the re-deflated jar).
 
-Not checked: a flash on a unit (Glassworks or Glass Panes), and whether the kiosk's removal leaves
-anything behind that expects it (a receiver, a job). **Untested.**
+Not checked: whether the kiosk's removal leaves anything behind that expects it (a receiver, a job).
+**Untested.** The Glassworks flash on a unit is covered by the 2026-11-23 entry at the top; a Glass Panes
+(way back) flash of image 3 on a unit isn't.
+
+**Room for the app (verified 2026-11-23, the root, offline).** The first Kiln run on a unit with image 3
+stopped in the build: `no room for /priv-app/Glassworks/lib/arm64/libxul.so: it needs up to 35906 blocks,
+18451 are free`. The `GW_MIRROR_SYSTEM_IMG` test above patches with a small fake APK, so it never saw this.
+That test now takes a real APK too (`GW_MIRROR_APK`). Read on the real image 3 and the real legacy 0.3.0 arm64
+APK (96,035,319 bytes; its 13 arm64 libraries unpack to 170 MB, `libxul.so` alone 147 MB):
+
+```sh
+curl -sSfLO https://refract.glassworks.dev/glass-panes/mirror-android-3/system.img
+curl -sSfLO https://refract.glassworks.dev/glassworks/generic-android-legacy-v0.3.0/glassworks-generic-android-legacy-arm64-v8a-0.3.0.apk
+unzip -lv glassworks-generic-android-legacy-arm64-v8a-0.3.0.apk 'lib/arm64-v8a/*'   # unpacked sizes
+cd frames/lululemon-mirror/installer
+GW_MIRROR_SYSTEM_IMG=<system.img> GW_MIRROR_APK=<the APK> npx vitest run test/image.test.ts   # e2fsprogs on PATH; ~45 s
+```
+
+The test prints the free blocks after the patch (`free after the patch: …`). The rows before it were read with
+`Ext4.freeBlocks` from `@glassworks/ext4` after each `fs.remove` of the same folders, in a one-off script
+that wasn't kept. Without the fix, the same test stops at `libxul.so` with the error above.
+
+| | Free blocks (4 KiB) |
+|---|---|
+| Image 3 as released | 47,556 (186 MB) |
+| `/priv-app/MirrorKiosk` left out | +63,091 (246 MB: its own GeckoView) |
+| The 12 unused apps left out | +6,462 |
+| After the whole patch (app and libraries, boot animation, settings overlay in) | 53,154 (208 MB), the test above |
+
+`patchSystem` wrote the app before it left anything out, so the kiosk still held its 246 MB when the
+libraries went in. It now leaves out the kiosk and the unused apps first. Image 2 had no kiosk in
+`system` and about 437 MB free, so the order never mattered before.
+
+## lemon glass panes 2AO v1.0.1226 (2026-12-02)
+
+Glass Panes renamed itself Lemon Glass Panes and published the image after image 3 as `lemonglass-panes-2ao-v1.0.1226`, for the
+2AO board (FCC ID `2AOSD-RLSYM1R0`, board `MIR63A0-00-P1`; a separate Linux image now covers the Mirror 1.1's NXP board,
+which Kiln doesn't install). Its notes say what changed: their Mirror app 1.0.0 built in (0.13.0 in image 3) and a
+new boot logo. Kiln pins it for both options on 2026-12-03.
+
+The question was whether Kiln's patch still holds: it depends on the build fingerprint, the owner constant in
+`services.jar`, the kiosk's folder, the unused apps and the Wi-Fi template. Read 2026-12-03 (files downloaded to
+`/tmp` for the tests only, deleted after). Commands:
+
+```sh
+gh api repos/git-nimrod/glass-panes/releases/tags/lemonglass-panes-2ao-v1.0.1226 --jq '.assets[]|"\(.name) \(.size) \(.digest)"'
+npx -y tsx@4.23.15 tools/mirror/image-facts.ts system.img userdata.sparse   # read-only
+npx -y tsx@4.23.15 tools/mirror/list-apps.ts system.img                     # read-only, also on image 3's system.img
+```
+
+| | Image 3 | `lemonglass-panes-2ao-v1.0.1226` |
+|---|---|---|
+| `system.img` | 1,074,051,108 bytes, `bd7f2e33…ec19` | 1,087,125,540 bytes, `7f5fcb46…bd65` |
+| `userdata.sparse` | 154,952,764 bytes, `81eb5648…c521d` | the same file |
+| `SHA256SUMS` | `cf9660a2…7bd87` | `fdc78ef2…0b3`, 159 bytes |
+| `ro.build.fingerprint` | `…/MMB29M/11212248:userdebug/test-keys` | `…/MMB29M/12010416:userdebug/test-keys` |
+| The owner constant in `services.jar` | `A1:EC:24:9E:…` | `9B:D7:32:84:C4:D9:8D:C7:3C:57:94:F4:3E:49:36:9F`, also unpublished |
+| `adb_keys` in userdata | the project key, 0640 1000:2000 `adb_keys_file` | the same |
+| Both log lines (owner key, "listed in adb_keys") | present | present |
+| Their kiosk | `/priv-app/MirrorKiosk`, `com.nimrod.mirrorkiosk`, persistent | the same folder and package |
+| App folders (`list-apps.ts`) | 65 | the same 65, line for line; 12 of Kiln's 36 `UNUSED_APPS` still in it |
+| Wi-Fi template (`/etc/wifi/wpa_supplicant.conf`) | present | present |
+
+The one change that matters is the owner constant: a new key, again one Glass Panes didn't publish (its repository's
+`mirror-app/android/project-key/` still holds only the project key; whose it is: **unknown**). Kiln's retarget looks
+for exactly the pinned constant and refuses an image without it, so `IMAGE_OWNER_FINGERPRINT` is now `9B:D7:…` and the
+dex fixture (`test/fixtures/dex`) was rebuilt with it. The core's `DeviceFrame.GLASS_PANES` names the new fingerprint
+too, for a Mirror flashed with this image outside Kiln.
+
+Checked offline on 2026-12-03 (**verified**, offline):
+
+- `GP_DIR=<lemonglass-panes-2ao-v1.0.1226> npx vitest run test/glass-panes-files.test.ts`: both tests passed (40 s): the Glass Panes
+  option's key goes into `services.jar` in place of `9B:D7:…` and into `adb_keys`, then the network.
+- `GW_MIRROR_SYSTEM_IMG=<its system.img> GW_MIRROR_APK=<generic-android-legacy-v1.0.0 arm64 APK> npx vitest run
+  test/image.test.ts` with e2fsprogs on `PATH`: 36 passed (62 s), the real-image block included: the hash, the kiosk
+  and the 12 unused apps left out, the real 1.0.0 app with its libraries fitting after them, `services.jar` retargeted,
+  and nothing new from e2fsck.
+
+Not checked: a flash of this image on a unit, from Kiln or by hand. **Untested** until the root's Mirror run.
+
+### Default runtime permissions on first boot (2026-12-07)
+
+A Mirror flashed with the Glassworks image ("replacing lululemon") reported all three runtime permission errors after setup: microphone (`RECORD_AUDIO`), camera (`CAMERA`), and Bluetooth proxy location (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`).
+
+**Read** from `lemonglass-panes-2ao-v1.0.1226`'s `/framework/services.jar` and `/framework/pm.jar` with `jadx` and `dexdump` (downloaded to a temporary scratch folder, deleted after):
+
+- `PackageManagerService.grantRuntimePermission` and `Pm.runGrantRevokePermission` match stock AOSP 6.0.1 — nothing in `v1.0.1226` blocks `pm grant`.
+- `DefaultPermissionGrantPolicy.grantDefaultSystemHandlerPermissions` calls `getSystemPackageLPr("com.nimrod.mirrorkiosk")` and grants `CAMERA_PERMISSIONS`, `MICROPHONE_PERMISSIONS`, and `LOCATION_PERMISSIONS` (`systemFixed = false`) on first boot. Full `dexdump -d -a` scan of `services.jar`'s `classes.dex` confirmed `"com.nimrod.mirrorkiosk"` (`string@5d51`) has **exactly one reference** in the entire `services.jar` (`Lcom/android/server/pm/DefaultPermissionGrantPolicy;.grantDefaultSystemHandlerPermissions`, bytecode `076d: const-string v83, "com.nimrod.mirrorkiosk"`), so retargeting that string has no side effects elsewhere in `services.jar`. Because `patchSystem` removes `MirrorKiosk` and puts Glassworks (`dev.glassworks.generic_android.legacy`, `targetSdk = 35`) in `/system/priv-app/Glassworks`, Android 6 granted none of those runtime permissions on boot. If the person skipped or didn't finish Kiln's post-reboot ADB `first-start` step (for instance, because Glassworks already opened upright in portrait with its setup QR code and hotspot), all three runtime permission groups stayed denied.
+- `Settings.dumpRuntimePermissionsLPr` in `services.jar` only iterates `PermissionsState.getRuntimePermissionStates(userId)`: on Android 6, a runtime permission that was never granted and has `flags == 0` is omitted from `runtime permissions:` in `dumpsys package` (it appears only under `requested permissions:`). `AdbSetUp.ensureRuntimeGrants` therefore checks `requested permissions:` in addition to explicit `granted=false` lines, while still skipping `granted=true` and user-revoked (`USER_SET` / `USER_FIXED`) entries.
+
+**Fix (`services.ts`, `image.ts`).** `replaceDexString` now supports variable-length ASCII strings when explicitly opted in via `{ resize: true }` (default remains equal-length-only so stock in-place patching can never accidentally resize a DEX) by relocating `string_data_item` and subsequent DEX 035 sections (`map_list`, `debug_info_item`, `annotation_item`, `encoded_array_item`, `class_data_item`, and any 4-byte-aligned tables). `patchSystem` retargets `DefaultPermissionGrantPolicy` from `com.nimrod.mirrorkiosk` to the flashed app's package (`dev.glassworks.generic_android.legacy`), leaving the community Lemon Glass Panes option (`setImageKey`) untouched.
+
+**Verified offline (2026-12-07)** on the real `lemonglass-panes-2ao-v1.0.1226` `services.jar` (`classes.dex`: 5,351,048 → 5,351,064 bytes for `dev.glassworks.generic_android.legacy`, 5,351,056 bytes for `dev.glassworks.mirror.probe`) with build-tools 37 `dexdump -d -a`:
+
+- Early, late, and mid ADB fingerprints combined with Glassworks and Mirror probe packages: all passed `dexdump` verification with zero errors and byte-identical normalized disassembly (~780 ms each), and a second pass returned `undefined` (idempotent).
+- On a real Mirror unit: **untested** (no panel on hand). `firstBoot` also continues running `pm grant` and now logs any grant refusal, and `AdbSetUp` repairs missing runtime grants on touchless frames when reconnected to Kiln set-up.
 
 ## The first real flash (2026-11-16, verified by the root)
 

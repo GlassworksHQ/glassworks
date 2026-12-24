@@ -1,0 +1,97 @@
+{
+ "title": "Button cards with a scene's, a button's, a doorbell's, a date's, a time helper's and an image's state",
+ "card": {
+  "type": "grid",
+  "columns": 3,
+  "square": false,
+  "cards": [
+   {
+    "type": "button",
+    "entity": "scene.movie",
+    "show_state": true
+   },
+   {
+    "type": "button",
+    "entity": "input_button.feed",
+    "show_state": true
+   },
+   {
+    "type": "button",
+    "entity": "event.doorbell",
+    "show_state": true
+   },
+   {
+    "type": "button",
+    "entity": "date.trip",
+    "show_state": true
+   },
+   {
+    "type": "button",
+    "entity": "input_datetime.bed",
+    "show_state": true
+   },
+   {
+    "type": "button",
+    "entity": "image.plan",
+    "show_state": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "scene.movie": {
+    "state": "2026-11-10T16:08:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Movie"
+    }
+   },
+   "input_button.feed": {
+    "state": "2026-11-12T13:08:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Feed"
+    }
+   },
+   "event.doorbell": {
+    "state": "2026-11-12T15:28:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   },
+   "date.trip": {
+    "state": "2026-12-05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Trip"
+    }
+   },
+   "input_datetime.bed": {
+    "state": "22:15:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "has_date": false,
+     "has_time": true,
+     "hour": 22,
+     "minute": 15,
+     "second": 0,
+     "timestamp": 80100,
+     "editable": true,
+     "friendly_name": "Bedtime"
+    }
+   },
+   "image.plan": {
+    "state": "2026-11-12T14:08:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Floor plan"
+    }
+   }
+  }
+ }
+}

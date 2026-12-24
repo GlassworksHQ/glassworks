@@ -4,8 +4,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ABIS, PANE_IDS, RATING_KEYS, creditProblems, factProblems, framePanes, geometry, isCapability, isPaneAlias, keyProblems, kindProblems, testedProblems, type FrameDesign } from '@glassworks/frame-card';
-import { FRAMES, MEASURED, RENDERS } from '../src/frames/catalog';
+import { ABIS, PANE_IDS, RATING_KEYS, creditProblems, engineProblems, framePanes, geometry, isCapability, isPaneAlias, keyProblems, kindProblems, testedProblems, type FrameDesign } from '@glassworks/frame-card';
+import { CLARITY, FRAMES, MEASURED, RENDERS, VITRO_CLARITY, VITRO_MEASURED } from '../src/frames/catalog';
 
 const frames = fileURLToPath(new URL('../../../../frames', import.meta.url));
 const folders = readdirSync(frames, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -53,8 +53,8 @@ describe('frame designs', () => {
     expect(creditProblems(f), 'credits (frames/README.md#credits)').toEqual([]);
     expect(kindProblems(f, folders.map(read)), 'kind (frames/README.md)').toEqual([]);
     expect(testedProblems(f), 'tested (frames/README.md#who-tested-it)').toEqual([]);
-    expect(factProblems(f), 'facts and run (frames/README.md#how-complete-it-is)').toEqual([]);
     expect(keyProblems(f), 'fields (frames/README.md#designframejson)').toEqual([]);
+    expect(engineProblems(f), 'engines (frames/README.md#engines)').toEqual([]);
     // it rates only panes that exist (by id or an old alias); every other pane is worked out, with a reason (#231)
     expect(Object.keys(f.panes).filter((k) => !PANE_IDS.includes(k) && !isPaneAlias(k)), 'panes rated that the app has no pane for').toEqual([]);
     expect((f.provides ?? []).filter((c) => !isCapability(c)), 'provides: unknown capability words').toEqual([]);
@@ -72,7 +72,7 @@ describe('frame designs', () => {
     if (f.kiln) expect(f.install.href, 'install.href on a frame Kiln installs').toBeUndefined();
     const sides = (s?: { dark: string; light: string }) => (s ? [s.dark, s.light] : []);
     const partColours = (f.model.parts ?? []).flatMap((p) =>
-      p.kind === 'tube' ? [p.color, ...(p.dark ? [p.dark.color] : [])] : [...sides(p.sides), ...sides(p.dark?.sides)]);
+      p.kind === 'tube' || p.kind === 'button' ? [p.color, ...(p.dark ? [p.dark.color] : [])] : [...sides(p.sides), ...(p.dark ? sides(p.dark.sides) : [])]);
     const night = f.model.dark;
     const darkColours = [...(night?.face ? [night.face] : []), ...sides(night?.sides)];
     expect([...sides(f.model.sides), ...(f.model.face ? [f.model.face] : []), ...partColours, ...darkColours].filter((c) => !COLOUR.test(c)), 'colours').toEqual([]);
@@ -89,23 +89,45 @@ describe('frame designs', () => {
     const f = read(id);
     expect(f.render, 'frame.json render').toBe('render.webp');
     const b = readFileSync(join(frames, id, 'design', f.render!));
-    expect(webpSize(b)).toEqual(f.display ?? TABLET);
+    const { width, height } = f.display ?? TABLET;
+    expect(webpSize(b)).toEqual({ width, height });
     expect(b.length, 'bytes').toBeLessThan(80 * 1024);
     expect(RENDERS[id], 'Kiln imports it').toMatch(/render/);
   });
 
-  it('the S1 is stable, the Mirror, generic Android and the Pixel Tablet beta, all installable from Kiln', () => {
+  it('the S1, the Mirror, generic Android and the Pixel Tablet are stable, all installable from Kiln', () => {
     expect(read('aqara-s1-plus')).toMatchObject({ status: 'stable', kiln: '/aqara-s1-plus', recovery: 'recovery.json' });
     expect(read('aqara-s1-plus').abis, 'the S1 runs a 32-bit userspace').toEqual(['armeabi-v7a']);
-    expect(read('lululemon-mirror')).toMatchObject({ status: 'beta', kiln: '/lululemon-mirror' });
-    expect(read('generic-android')).toMatchObject({ status: 'beta', kiln: '/android' });
-    // a tested device: beta, with no route of its own; it installs as its base, generic Android (kilnRoute)
-    expect(read('google-pixel-tablet')).toMatchObject({ status: 'beta', base: 'generic-android' });
+    expect(read('lululemon-mirror')).toMatchObject({ status: 'stable', kiln: '/lululemon-mirror' });
+    expect(read('generic-android')).toMatchObject({ status: 'stable', kiln: '/android' });
+    // a tested device: stable, with no route of its own; it installs as its base, generic Android (kilnRoute)
+    expect(read('google-pixel-tablet')).toMatchObject({ status: 'stable', base: 'generic-android' });
     expect(read('google-pixel-tablet').kiln).toBeUndefined();
   });
 
-  it('knows which frames have a Clarity result, for the "not measured yet" tag on /android\'s Done', () => {
+  it('knows which frames have a Clarity result and derives a grade or status for each', () => {
     const measured = folders.filter((d) => existsSync(join(frames, d, 'clarity', 'clarity.json')));
-    expect([...MEASURED].sort(), 'change MEASURED in src/frames/catalog.ts').toEqual(measured.sort());
+    expect([...MEASURED].sort(), 'change PUBLISHED_CLARITY in packages/frames/src/catalog.ts').toEqual(measured.sort());
+    for (const id of measured) {
+      const c = CLARITY[id];
+      expect(c, id).toBeDefined();
+      if (c?.state === 'graded') {
+        expect(c.grade, id).toMatch(/^(A\+|[A-E])$/);
+        expect(c.meaning, id).toMatch(/\S/);
+      } else {
+        expect(['re-measure', 'not-comparable']).toContain(c?.state);
+        expect(c?.why, id).toMatch(/\S/);
+      }
+    }
+  });
+
+  it('knows which frames have a Vitro Clarity result, and shows it only where frame.json publishes it', () => {
+    const measured = folders.filter((d) => existsSync(join(frames, d, 'clarity', 'vitro', 'clarity.json')));
+    expect([...VITRO_MEASURED].sort(), 'change VITRO_SUMMARIES in packages/frames/src/catalog.ts').toEqual(measured.sort());
+    for (const id of Object.keys(VITRO_CLARITY)) {
+      const vitro = read(id).engines?.find((e) => e.id === 'vitro');
+      expect(vitro, id).toBeDefined();
+      expect(vitro?.published, `${id}: Vitro's grade shown while frame.json says published: false`).not.toBe(false);
+    }
   });
 });

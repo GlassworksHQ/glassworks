@@ -1,0 +1,62 @@
+{
+ "title": "modern-circular-gauge: below zero on -20-40 °C, from zero",
+ "card": {
+  "type": "custom:modern-circular-gauge",
+  "entity": "sensor.outdoor_temperature",
+  "min": -20,
+  "max": 40,
+  "start_from_zero": true
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_humidity": {
+    "state": "47.3",
+    "last_changed": "-9m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Living Room Sensor Humidity"
+    }
+   },
+   "sensor.outdoor_temperature": {
+    "state": "-4.6",
+    "last_changed": "-20m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Outdoor Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "di": "dev-living-room-sensor",
+    "en": "Humidity",
+    "dp": 0,
+    "np": "device"
+   },
+   {
+    "ei": "sensor.outdoor_temperature",
+    "pl": "esphome",
+    "di": "dev-outdoor",
+    "en": "Temperature",
+    "dp": 1,
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   },
+   {
+    "id": "dev-outdoor",
+    "name": "Outdoor"
+   }
+  ]
+ }
+}

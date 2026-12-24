@@ -33,7 +33,7 @@ class MusicPageTest {
         pane.player.setVolume(40)
         val queued = ArrayList<Runnable>()
         val page = SendspinDefinition(PanePrefs(app).paneFile("sendspin")) { queued += it }.settings(pane).single()
-        val volume = page.items.filterIsInstance<SettingsItem.Slider>().single()
+        val volume = page.items.flatMap { (it as? SettingsItem.Group)?.items ?: listOf(it) }.filterIsInstance<SettingsItem.Slider>().single()
         var answered: String? = "not yet"
         volume.save(25f) { answered = it }
         assertEquals("nothing ran on the caller's thread", 40, pane.player.volume)
@@ -55,7 +55,7 @@ class MusicPageTest {
         val pane = SendspinPane(ctx, haBase = { null })
         // The app's own definition, with the runtime's settings worker.
         val definition = dev.glassworks.s1.KioskApp.runtime(dev.glassworks.s1.frame.AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false)).paneDefinitions(app).single { it.id == "sendspin" }
-        val volume = definition.settings(pane).single().items.filterIsInstance<SettingsItem.Slider>().single()
+        val volume = definition.settings(pane).single().items.flatMap { (it as? SettingsItem.Group)?.items ?: listOf(it) }.filterIsInstance<SettingsItem.Slider>().single()
         val answered = java.util.Collections.synchronizedList(ArrayList<Int>())
         val all = java.util.concurrent.CountDownLatch(50)
         repeat(50) { n -> volume.save(n.toFloat()) { answered += n; all.countDown() } }
@@ -75,5 +75,27 @@ class MusicPageTest {
     @Test fun theAudioLine() {
         assertEquals("FLAC · 48 kHz · stereo", SendspinDefinition.audio(Status(Phase.PLAYING, codec = "flac")))
         assertEquals("Not playing", SendspinDefinition.audio(Status(Phase.READY, codec = "flac")))
+    }
+
+    @Test fun showWhatsPlayingIsOnThePageAndOffByDefault() {
+        val app = RuntimeEnvironment.getApplication()
+        val ctx = PaneContext(
+            app, PanePrefs(app)::paneFile,
+            DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
+            publishStates = {}, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+            build = AppBuild("1.0.0", 10000, debug = false),
+        )
+        val pane = SendspinPane(ctx, haBase = { null })
+        val page = SendspinDefinition(PanePrefs(app).paneFile("sendspin")) { it.run() }.settings(pane).single()
+        assertEquals("Home Assistant's switch is this page's", true, "music_card" in page.covers.orEmpty())
+        val group = page.items.filterIsInstance<SettingsItem.Group>().single { it.title == SendspinDefinition.ON_THE_SCREEN }
+        val card = group.items.filterIsInstance<SettingsItem.Switch>().single()
+        assertEquals("Show what's playing", card.title)
+        assertEquals(false, card.value())
+        var answered: String? = "not yet"
+        card.save(true) { answered = it }
+        assertEquals(null, answered)
+        assertEquals(true, card.value())
+        assertEquals(true, PanePrefs(app).sendspin.card)
     }
 }

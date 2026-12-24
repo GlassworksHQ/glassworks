@@ -34,6 +34,14 @@ data class Delivery(
         const val FOLD_LOW_S = 10
         const val FOLD_NORMAL_S = 15
 
+        /**
+         * A live activity: the priority makes no difference. It never wakes or holds the screen, and Do not disturb
+         * hides it and mutes its sound (it comes back by itself when that goes off).
+         */
+        fun live(doNotDisturb: Boolean) = Delivery(held = doNotDisturb, sound = !doNotDisturb, wake = false, overNight = false)
+
+        fun of(n: Notification, doNotDisturb: Boolean) = if (n.live != null) live(doNotDisturb) else of(n.priority, doNotDisturb)
+
         fun of(priority: Priority, doNotDisturb: Boolean): Delivery = when {
             priority == Priority.CRITICAL -> Delivery(held = false, sound = true, wake = true, overNight = true)
             doNotDisturb -> Delivery(held = true, sound = false, wake = false, overNight = false)
@@ -54,7 +62,13 @@ data class Delivery(
  * - Views ([Notification.url]) take the screen one at a time, in the order of a [ViewQueue] (#230): the
  *   open one keeps it, later ones wait, and closing the open one opens the next. A critical one is never
  *   a view: it is a card (the alert stage), whose view opens from there ([openView]).
- * - At most [max] entries; past that the oldest goes, critical ones last.
+ * - A live activity ([Live]) has no card and no page: it is a badge ([Entry.badge]), and [post] updates it in place, in
+ *   the same spot of the list. Only Home Assistant ([clear], a same-tag post) or its timeout ends it. A person only
+ *   hides it ([dismiss]), and it stays in the list, hidden through later updates, until [show] brings it back, first in the row. Do
+ *   not disturb holds it back like any other, and [releaseDoNotDisturb] gives it back; one opened from the list
+ *   meanwhile stays.
+ * - At most [max] live activities and [max] others; past that the oldest of its kind goes, critical ones last. Counted
+ *   apart, so neither pushes out the other: opening a view must not end an activity.
  *
  * Thread-safe. [now] is in milliseconds (`SystemClock.elapsedRealtime` on the panel).
  */
@@ -72,11 +86,24 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         val postedAt: Long,
         val delivery: Delivery,
         val held: Boolean = delivery.held,
+        /** A live activity a person swiped away: it stays in the list and hidden through updates, until they open it there. */
+        val hidden: Boolean = false,
+        /** A live activity opened from the list while Do not disturb is on: it stays shown across updates until that goes off. */
+        val opened: Boolean = false,
+        /** Which activity it is: its first entry's id. An update keeps it; one that starts after it ended, with the same tag, has its own. */
+        val activity: Long = id,
     ) {
+        /** The request's `timeout`; a live activity without one ends by [Live.defaultTimeoutMs]. */
         val expiresAt: Long? get() = notification.timeoutS?.let { postedAt + it * 1000L }
+            ?: notification.live?.let { postedAt + it.defaultTimeoutMs }
 
-        /** A view that takes the screen in its turn: one with a `url`, not held, and not critical. */
-        val queued: Boolean get() = notification.url != null && !held && notification.priority != Priority.CRITICAL
+        val isLive: Boolean get() = notification.live != null
+
+        /** A live activity on the screen now, as a badge. */
+        val badge: Boolean get() = isLive && !held && !hidden
+
+        /** A view that takes the screen in its turn: one with a `url`, not held, not critical, and not a live activity (its `url` opens on a tap). */
+        val queued: Boolean get() = notification.url != null && !held && !isLive && notification.priority != Priority.CRITICAL
     }
 
     /** What [post] did: the new entry, the one it replaced (same tag), and any dropped to stay under [max]. */
@@ -93,12 +120,24 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     @Synchronized
     fun post(n: Notification, doNotDisturb: Boolean, jump: Boolean = false): Posted {
         val replaced = n.tag?.let { t -> entries.firstOrNull { it.notification.tag == t } }
-        if (replaced != null) entries.remove(replaced)
         // Overdue entries are gone already: they must not take a place from the new one.
         val t = now()
-        removeWhere { e -> e.expiresAt?.let { it <= t } == true }
-        val e = Entry(nextId++, n, t, Delivery.of(n.priority, doNotDisturb))
-        entries.add(0, e)
+        removeWhere { e -> e !== replaced && e.expiresAt?.let { it <= t } == true }
+        // A live activity's update keeps its place in the list: it must not jump to the front.
+        // One whose timeout has passed was over: this is a new one, with nothing to inherit.
+        val before = replaced?.takeIf { it.isLive && n.live != null && (it.expiresAt ?: Long.MAX_VALUE) > t }
+        val place = if (before != null) entries.indexOf(before) else 0
+        if (replaced != null) entries.remove(replaced)
+        val delivery = Delivery.of(n, doNotDisturb)
+        val id = nextId++
+        val e = Entry(
+            id, n, t, delivery,
+            held = delivery.held && before?.opened != true,
+            hidden = before?.hidden == true,
+            opened = before?.opened == true,
+            activity = before?.activity ?: id,
+        )
+        entries.add(place, e)
         if (e.queued) {
             views = when {
                 jump -> views.remove(replaced?.id ?: -1).jump(e.id)
@@ -109,8 +148,11 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
             views = views.remove(replaced.id)
         }
         val dropped = ArrayList<Entry>()
-        while (entries.size > max) {
-            val victim = entries.lastOrNull { it.notification.priority != Priority.CRITICAL } ?: entries.last()
+        while (entries.count { it.isLive == e.isLive } > max) {
+            // By age, not by place: one opened from the list is first in the row, and no younger.
+            val kind = entries.filter { it.isLive == e.isLive }.sortedByDescending { it.activity }
+            val victim = kind.lastOrNull { it !== e && it.notification.priority != Priority.CRITICAL }
+                ?: kind.lastOrNull { it.notification.priority != Priority.CRITICAL } ?: kind.last()
             remove(victim)
             dropped += victim
         }
@@ -120,8 +162,15 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     @Synchronized
     fun clear(tag: String): Entry? = entries.firstOrNull { it.notification.tag == tag }?.also { remove(it) }
 
+    /** Closes entry [id]. A live activity is only hidden: Home Assistant ends it. Null when there is nothing to change. */
     @Synchronized
-    fun dismiss(id: Long): Entry? = entries.firstOrNull { it.id == id }?.also { remove(it) }
+    fun dismiss(id: Long): Entry? {
+        val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return null
+        val e = entries[i]
+        if (!e.isLive) return e.also { remove(it) }
+        if (e.hidden) return null
+        return e.copy(hidden = true).also { entries[i] = it }
+    }
 
     /**
      * The view of critical entry [id], from its alert stage (#230): the alert closes, and its `url` opens at
@@ -156,7 +205,7 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         var changed = false
         for (i in entries.indices) {
             val e = entries[i]
-            if (!e.held && Delivery.of(e.notification.priority, doNotDisturb = true).held) {
+            if (!e.held && !e.opened && Delivery.of(e.notification, doNotDisturb = true).held) {
                 entries[i] = e.copy(held = true)
                 views = views.remove(e.id)
                 changed = true
@@ -165,12 +214,38 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
         return changed
     }
 
-    /** Shows an entry tapped in the list: a held one gets its card back, and a view opens at once, in front. */
+    /**
+     * Do not disturb turned off: the live activities it hid come back, and the ones opened from the list during it are
+     * ordinary again. The others stay in the list (#118). True when something changed.
+     */
+    @Synchronized
+    fun releaseDoNotDisturb(): Boolean {
+        var changed = false
+        for (i in entries.indices) {
+            val e = entries[i]
+            if (e.isLive && (e.held || e.opened)) {
+                entries[i] = e.copy(held = false, opened = false)
+                changed = true
+            }
+        }
+        return changed
+    }
+
+    /**
+     * Shows an entry tapped in the list: a held one gets its card back, and a view opens at once, in front. A live
+     * activity comes first of all, because only the first few badges fit.
+     */
     @Synchronized
     fun show(id: Long): Entry? {
         val i = entries.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: return null
-        val e = entries[i].copy(held = false)
-        entries[i] = e
+        val old = entries[i]
+        val e = old.copy(held = false, hidden = false, opened = old.isLive && (old.held || old.opened))
+        if (e.isLive) {
+            entries.removeAt(i)
+            entries.add(0, e)
+        } else {
+            entries[i] = e
+        }
         if (e.queued) views = views.jump(e.id)
         return e
     }
@@ -180,14 +255,14 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
 
     /**
      * A tap on [actionId] of entry [id], in one step: the entry can't be replaced or cleared between
-     * finding it and reading its tag. It closes unless [Notification.sticky]. Null when there is no
-     * such entry or action.
+     * finding it and reading its tag. It closes unless [Notification.sticky]; a live activity never does (only
+     * Home Assistant ends it). Null when there is no such entry or action.
      */
     @Synchronized
     fun act(id: Long, actionId: String): Acted? {
         val e = entries.firstOrNull { it.id == id } ?: return null
         val a = e.notification.actions.firstOrNull { it.id == actionId } ?: return null
-        val closes = !e.notification.sticky
+        val closes = !e.notification.sticky && !e.isLive
         if (closes) remove(e)
         return Acted(a, e.notification.tag, closes)
     }
@@ -206,7 +281,10 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     fun nextExpiry(): Long? = entries.mapNotNull { it.expiresAt }.minOrNull()
 
     /** What the panel shows, read in one step: the cards, the open page and the whole list. */
-    data class Snapshot(val cards: List<Entry>, val page: Entry?, val list: List<Entry>)
+    data class Snapshot(val cards: List<Entry>, val page: Entry?, val list: List<Entry>) {
+        /** The live activities to draw as badges, in the list's order. */
+        val live: List<Entry> get() = list.filter { it.badge }
+    }
 
     @Synchronized
     fun snapshot(): Snapshot = Snapshot(cardsNow(), pageNow(), entries.toList())
@@ -217,9 +295,9 @@ class NotificationStore(private val now: () -> Long, val max: Int = 20) {
     /** The view that is open, if any: the first in the [ViewQueue]. */
     fun page(): Entry? = synchronized(this) { pageNow() }.also { afterRead?.invoke("page") }
 
-    /** The cards over the dashboard: entries that aren't held and aren't a view (a critical one is always a card), newest first. */
+    /** The cards over the dashboard: entries that aren't held, a view or a live activity (a critical one is always a card), newest first. */
     fun cards(): List<Entry> = synchronized(this) { cardsNow() }.also { afterRead?.invoke("cards") }
 
     private fun pageNow() = views.open?.let { id -> entries.firstOrNull { it.id == id } }
-    private fun cardsNow() = entries.filter { !it.held && !it.queued }
+    private fun cardsNow() = entries.filter { !it.held && !it.queued && !it.isLive }
 }

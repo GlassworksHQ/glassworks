@@ -1,0 +1,65 @@
+{
+ "title": "HA 2026.12: More Info of an LED strip with effects (#1908): the effect menu in the select container under the controls",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.living_room"
+ },
+ "more_info": "light.living_room",
+ "expect": {
+  "light.living_room": "on"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "light.living_room": {
+    "state": "on",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Living Room",
+     "supported_features": 36,
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 255,
+     "rgb_color": [
+      255,
+      0,
+      128
+     ],
+     "hs_color": [
+      330,
+      100
+     ],
+     "effect_list": [
+      "none",
+      "rainbow",
+      "colorloop",
+      "Fireworks"
+     ],
+     "effect": "rainbow"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room",
+    "pl": "hue",
+    "di": "dev-living-room-light",
+    "en": "Ceiling",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-light",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

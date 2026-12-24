@@ -1,0 +1,285 @@
+{
+ "case": "rtl-he-more-info-number-slider",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "46f244d7f3171617affc2ae9ef5fa3710626f2e1a97c8588cc9c12eae3d71e00",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Room Target",
+   "x": 790.06,
+   "y": 22,
+   "w": 113.94,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Room Target",
+   "x": 808.3,
+   "y": 92.41,
+   "w": 79.7,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "לפני שעתיים",
+   "x": 815.23,
+   "y": 112.2,
+   "w": 72.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "21.5 °C",
+   "x": 24,
+   "y": 103.8,
+   "w": 45.11,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "היסטוריה",
+   "x": 858.59,
+   "y": 152,
+   "w": 77.41,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "הצג עוד",
+   "x": 24,
+   "y": 155.8,
+   "w": 45.44,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "number.room_target": {
+   "s": "21.5",
+   "a": {
+    "min": 5,
+    "max": 30,
+    "step": 0.5,
+    "mode": "slider",
+    "unit_of_measurement": "°C",
+    "friendly_name": "Room Target"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "number.room_target",
+    "pl": "esphome",
+    "en": "Room Target"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "number"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "number": {
+     "_": {
+      "default": "mdi:ray-vertex"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.number.entity_component._.state_attributes.max.name": "מקסימום",
+    "component.number.entity_component._.state_attributes.min.name": "מינימום",
+    "component.number.entity_component._.state_attributes.mode.name": "מצב",
+    "component.number.entity_component._.state_attributes.mode.state.auto": "אוטומטי",
+    "component.number.entity_component._.state_attributes.mode.state.box": "שדה קלט",
+    "component.number.entity_component._.state_attributes.mode.state.slider": "מחוון",
+    "component.number.entity_component._.state_attributes.step.name": "שלב"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "number.room_target"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": null,
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "number.room_target",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-number-room_target",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Room Target",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "number.room_target",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "number.room_target"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "number.room_target": [
+       {
+        "s": "21.5",
+        "lu": 1794492480
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "number.room_target"
+    ]
+   },
+   "events": [
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

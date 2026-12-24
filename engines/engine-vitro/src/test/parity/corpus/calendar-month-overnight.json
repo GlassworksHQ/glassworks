@@ -1,0 +1,64 @@
+{
+ "title": "Calendar: the month with timed events over several days, which show their time in the bar",
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.family"
+  ],
+  "grid_options": {
+   "columns": 24,
+   "rows": 10
+  }
+ },
+ "fixture": {
+  "states": {
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Recycling pickup",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Family"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Night shift",
+     "start": "@D-1 22:00",
+     "end": "@D+0 06:15"
+    },
+    {
+     "summary": "Trade fair",
+     "start": "@D-1 09:00",
+     "end": "@D+1 17:30",
+     "status": "tentative"
+    },
+    {
+     "summary": "Ferry to the island",
+     "start": "@D+2 20:00",
+     "end": "@D+4 08:00"
+    },
+    {
+     "summary": "New Year's rehearsal",
+     "start": "@D+6 18:00",
+     "end": "@D+7 00:00",
+     "status": "tentative"
+    }
+   ]
+  }
+ },
+ "span": 2
+}

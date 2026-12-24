@@ -14,11 +14,8 @@ import {
 import { Fastboot } from '@glassworks/fastboot';
 import { FelDevice } from '@glassworks/fel';
 import { FakeBrom, FakeUboot, eq, makeSpl } from '@glassworks/fel/fakes';
+import { G, HAVE, MISSING, STALE, STOCK } from './s1-golden';
 
-const B = join(homedir(), 'src/aqara-panel-backups');
-const STOCK = join(B, 'install-4.5.80-20261109-203611');
-const G = process.env.S1_WEB_GOLDEN ?? join(B, 'web-golden');
-const HAVE = existsSync(join(STOCK, 'boot.img')) && existsSync(join(G, 'out/SHA256SUMS'));
 const rd = (p: string) => new Uint8Array(readFileSync(p));
 const SPL = join(homedir(), 'src/u-boot-s1/build-s1/u-boot-sunxi-with-spl.bin');
 const BACKUP_PARTS = s1Plus.backup.parts;
@@ -30,8 +27,8 @@ function assets(): Record<AssetName, () => Uint8Array> {
     uboot: () => new Uint8Array(200_000).fill(7),
     magisk: () => rd(join(G, 'fixtures/Magisk-v31.1.apk')),
     'otbr-agent': ov('otbr-agent'), 'ot-ctl': ov('ot-ctl'),
-    rc: ov('glassworks.rc'), 'loader-sh': ov('glassworks_loader.sh'), verify: ov('glassworks_verify'), 'bundle-pub': ov('glassworks_bundle.pub'),
-    'agent-sh': ov('glassworks_agent.sh'), 'firstboot-sh': ov('glassworks_firstboot.sh'),
+    rc: ov('glassworks.rc'), 'frame-sh': ov('glassworks_frame.sh'), 'loader-sh': ov('glassworks_loader.sh'), verify: ov('glassworks_verify'), 'bundle-pub': ov('glassworks_bundle.pub'), 'bundle-keys': ov('glassworks_bundle.keys'),
+    'agent-lib-sh': ov('glassworks_agent_lib.sh'), 'agent-sh': ov('glassworks_agent.sh'), 'firstboot-sh': ov('glassworks_firstboot.sh'),
     'netwatch-sh': ov('glassworks_netwatch.sh'), 'update-sh': ov('glassworks_update.sh'),
     bootanimation: ov('glassworks_bootanimation.zip'),
     bootlogo: () => rd(join(G, 'fixtures/bootlogo.bmp')),
@@ -73,7 +70,11 @@ function expectBarsMonotone(all: Progress['bars'][]) {
   expect(hi).toMatchObject({ backup: 1, patch: 1, flash: 1, verify: 1 });
 }
 
-describe.skipIf(!HAVE)('install flow on simulated hardware with the real 4.5.80 partitions', () => {
+it.runIf(MISSING.length > 0)('S1 goldens are for another revision: the install flow tests are skipped', () => {
+  process.stderr.write(`[flow] SKIPPED: ${STALE}\n`);
+});
+
+describe.skipIf(!HAVE || MISSING.length > 0)('install flow on simulated hardware with the real 4.5.80 partitions', () => {
   it('backs up, patches, flashes exactly what the CLI flashed, reboots, provisions', async () => {
     const a = assets();
     const layout: [string, number | Uint8Array][] = [
@@ -143,11 +144,11 @@ describe.skipIf(!HAVE)('install flow on simulated hardware with the real 4.5.80 
     for (const part of ['boot', 'vbmeta', 'bootloader']) expect(eq(u2.data(part), rd(join(STOCK, `${part}.img`)))).toBe(true);
     // and refuses a re-run backup whose boot is already patched
     const patched = new Map(back.files); patched.set('boot', uboot.data('boot'));
-    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(new FakeUboot(layout)), patched, () => {})).rejects.toThrow(/already patched/);
+    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(new FakeUboot(layout)), patched, () => {})).rejects.toThrow(/taken after an earlier install/);
     // and a backup with stock boot but our splash: boot was put back without its splash, then installed again (#106)
     const ourSplash = new Map(back.files); ourSplash.set('bootloader', uboot.data('bootloader'));
     const u3 = new FakeUboot(layout);
-    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(u3), ourSplash, () => {})).rejects.toThrow('this backup\'s splash is already ours');
+    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(u3), ourSplash, () => {})).rejects.toThrow('this backup\'s splash is already modified');
     expect(u3.flashed).toEqual([]);
   }, 120_000);
 

@@ -36,6 +36,8 @@ BASE_MISSING = {"no-base-commit": "there is no base commit", "base-build-failed"
                 "not-built": "this check builds no base"}
 # The comment's limits: a report can't make it long, whatever it holds.
 MAX_ROWS, MAX_FINDINGS, MAX_REPORTS = 40, 20, 4
+# Compact PR comments hide unchanged rows and deltas smaller than 1 kB (the job summary keeps the full table).
+MIN_CHANGE_BYTES = 1024
 
 
 def die(msg):
@@ -83,9 +85,11 @@ def parse_classes(text):
 # ---- who owns what
 
 def owner_of_class(name, parts):
-    """("engine"|"core"|"pane"|"library", id or None): the longest matching dex prefix wins."""
+    """("engine"|"core"|"pane"|"library", id or None): the longest matching dex prefix wins. GeckoView is
+    ("engine", None); another engine (parts.json `engines`, e.g. Vitro) is ("engine", its id)."""
     best, who = "", ("core", None)
     cands = [(p, ("engine", None)) for p in parts["engine"]["dex"]]
+    cands += [(p, ("engine", k)) for k, v in parts.get("engines", {}).items() if not k.startswith("_") for p in v.get("dex", [])]
     cands += [(p, ("library", k)) for k, v in parts["libraries"].items() for p in v.get("dex", [])]
     cands += [(p, ("pane", k)) for k, v in parts["panes"].items() for p in v.get("dex", [])]
     for prefix, w in cands:
@@ -104,6 +108,9 @@ def owner_of_file(path, parts, lint):
     if path.startswith("lib/"):
         if name in parts["engine"]["native"]:
             return ("engine", None), "native"
+        for k, v in parts.get("engines", {}).items():
+            if not k.startswith("_") and name in v.get("native", []):
+                return ("engine", k), "native"
         for k, v in parts["libraries"].items():
             if name in v.get("native", []):
                 return ("library", k), "native"
@@ -114,6 +121,9 @@ def owner_of_file(path, parts, lint):
     if path.startswith("assets/"):
         if path in parts["engine"]["assets"]:
             return ("engine", None), "assets"
+        for k, v in parts.get("engines", {}).items():
+            if not k.startswith("_") and path in v.get("assets", []):
+                return ("engine", k), "assets"
         m = re.match(r"assets/panes/([^/]+)/", path)
         if m:
             if m.group(1) in parts["panes"]:
@@ -128,9 +138,16 @@ def owner_of_file(path, parts, lint):
                 return ("pane", k), "assets"
         lint.append(f"{path}: an asset that is neither the engine's, the core's, nor under assets/panes/<id>/")
         return ("core", None), "assets"
+    for k, v in parts.get("engines", {}).items():
+        if not k.startswith("_") and any(path.startswith(p) for p in v.get("files", [])):
+            return ("engine", k), "other"
     for k, v in parts["libraries"].items():
         if any(path.startswith(p) for p in v.get("files", [])):
             return ("library", k), "other"
+    # A pane's Java resources: its catalog (dev/glassworks/i18n/<pane>/, docs/i18n.md).
+    for k, v in parts["panes"].items():
+        if any(path.startswith(p) for p in v.get("files", [])):
+            return ("pane", k), "other"
     return ("core", None), "other"
 
 
@@ -183,7 +200,11 @@ def rows(b, parts):
     libraries only it uses), each shared library, and the zip's own overhead."""
     o = b["owners"]
     get = lambda k: dict(o.get(k, empty()))  # noqa: E731
-    out = {"engine": get("engine"), "core": get("core")}
+    out = {"engine": get("engine")}
+    for eid in parts.get("engines", {}):
+        if not eid.startswith("_"):
+            out[f"engine:{eid}"] = get(f"engine:{eid}")
+    out["core"] = get("core")
     for pid in parts["panes"]:
         out[f"pane:{pid}"] = get(f"pane:{pid}")
     for lid, lib in parts["libraries"].items():
@@ -262,17 +283,34 @@ def checked_breakdown(path, abi, classes, parts):
     return b
 
 
-def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None):
-    """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't."""
+def ships(pane, frame):
+    """Whether [frame]'s app is meant to have [pane] (a parts.json entry): every frame's, unless it lists some."""
+    return frame in pane.get("frames", [frame])
+
+
+def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None,
+                 base_report=None):
+    """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't.
+    base_report: a validated report dict from the base commit (when parts.json is unchanged), used for any ABI
+    without a --base-apk so CI can skip rebuilding base APKs on a cache hit."""
     classes_of = classes_of or (lambda p: dex_classes(p, analyzer))
+    if base_report is not None:
+        validate(base_report)
+        if base_report.get("frame") != frame:
+            die(f"--base-json is for frame {base_report.get('frame')!r}, not {frame!r}")
     out = {"schema": SCHEMA, "frame": frame, "abis": {}}
     for abi, path in sorted(apks.items()):
         b = checked_breakdown(path, abi, classes_of(path), parts)
-        entry = {"bytes": b["bytes"], "rows": rows(b, parts), "lint": b["lint"], "panes_without_code": b["panes_without_code"]}
+        entry = {"bytes": b["bytes"], "rows": rows(b, parts), "lint": b["lint"],
+                 "panes_without_code": [p for p in b["panes_without_code"] if ships(parts["panes"][p], frame)]}
         if abi in base_apks:
             bb = checked_breakdown(base_apks[abi], abi, classes_of(base_apks[abi]), parts)
             entry["base_bytes"] = bb["bytes"]
             entry["base_rows"] = rows(bb, parts)
+        elif base_report is not None and abi in base_report.get("abis", {}):
+            ba = base_report["abis"][abi]
+            entry["base_bytes"] = ba["bytes"]
+            entry["base_rows"] = ba["rows"]
         elif (base_missing or {}).get(abi):
             entry["base_missing"] = base_missing[abi]
         out["abis"][abi] = entry
@@ -295,7 +333,7 @@ def signed(n):
 def label(key):
     kind, _, rid = key.partition(":")
     return {"engine": "Engine (GeckoView)", "core": "Core", "zip-overhead": "Zip overhead"}.get(key) or \
-        (f"Pane `{rid}`" if kind == "pane" else f"Shared library `{rid}`")
+        (f"Engine ({rid.capitalize()})" if kind == "engine" else f"Pane `{rid}`" if kind == "pane" else f"Shared library `{rid}`")
 
 
 def validate(rep):
@@ -320,7 +358,7 @@ def validate(rep):
                 raise ValueError(f"{abi}: more than {MAX_ROWS} rows")
             for key, r in rs.items():
                 kind, _, rid = key.partition(":")
-                if key not in ("engine", "core", "zip-overhead") and not (kind in ("pane", "shared") and ID_RE.match(rid)):
+                if key not in ("engine", "core", "zip-overhead") and not (kind in ("engine", "pane", "shared") and ID_RE.match(rid)):
                     raise ValueError(f"bad row {key!r}")
                 for k in KINDS + ("total",):
                     if not isinstance(r.get(k), int) or isinstance(r.get(k), bool):
@@ -350,9 +388,9 @@ def findings(items):
     return out
 
 
-def markdown(*reps):
+def markdown(*reps, compact=False):
     """The comment: the marker once, a section per report (one per frame, in the order given), the
-    footer once."""
+    footer once. With compact=True (used by size-comment.yml), unchanged and < 1 kB rows are hidden."""
     if not 0 < len(reps) <= MAX_REPORTS:
         raise ValueError(f"give 1 to {MAX_REPORTS} reports")
     for rep in reps:
@@ -362,29 +400,31 @@ def markdown(*reps):
         raise ValueError("a frame appears twice")
     out = [MARKER]
     for i, rep in enumerate(reps):
-        out += ([""] if i else []) + section(rep)
+        out += ([""] if i else []) + section(rep, compact=compact)
     out += ["", "Sizes are bytes as stored in the APK; the dex files are shared out by apkanalyzer's per-class "
                 "sizes. A pane's row has its own code and the libraries only it uses. "
                 "[How this is measured](https://github.com/GlassworksHQ/glassworks/blob/main/docs/size.md)."]
     return "\n".join(out) + "\n"
 
 
-def section(rep):
+def section(rep, compact=False):
     """One validated report's lines: its frame's heading, budget, and a table per ABI."""
     out = [f"### APK size: `{rep['frame']}`", ""]
     b = rep.get("budget") or {}
+    ok = b.get("ok", True)
     caps = b.get("apk_max_bytes") if isinstance(b.get("apk_max_bytes"), dict) else {}
     if b.get("changes"):
         # A PR that raises a budget says so first: that is the decision a reviewer is asked to make.
         out.append("**This PR raises the size budget.**" if b.get("raised") is True else "**This PR changes the size budget.**")
         out += findings(b.get("changes"))
         out.append("")
-    out.append("**Over budget or failing the assets lint:**" if not b.get("ok", True) else "Within budget.")
+    out.append("**Over budget or failing the assets lint:**" if not ok else "Within budget.")
     out += findings(b.get("fails"))
     out += findings(b.get("notes"))
     for abi, a in sorted(rep["abis"].items()):
         if a.get("base_missing"):
             out.append(f"- {abi}: no change column: {BASE_MISSING[a['base_missing']]}.")
+    use_compact = compact and ok
     for abi, a in sorted(rep["abis"].items()):
         base = a.get("base_rows")
         cap = caps.get(abi)
@@ -393,13 +433,28 @@ def section(rep):
             head += f" ({signed(a['bytes'] - a['base_bytes'])} against the base branch)"
         if isinstance(cap, int) and not isinstance(cap, bool):
             head += f", budget {mb(cap)}"
-        out += ["", head, "", "| Part | Dex | Native | Assets | Other | Total | Change |", "|---|---|---|---|---|---|---|"]
+        if use_compact and not base:
+            out += ["", head + " *(full breakdown in the job summary)*"]
+            continue
+        table_rows = []
+        hidden = 0
         for key, r in a["rows"].items():
-            ch = signed(r["total"] - base[key]["total"]) if base and key in base else ("new" if base else "")
-            out.append(f"| {label(key)} | {mb(r['dex'])} | {mb(r['native'])} | {mb(r['assets'])} | {mb(r['other'])} "
-                       f"| **{mb(r['total'])}** | {ch} |")
+            delta = (r["total"] - base[key]["total"]) if (base and key in base) else None
+            if use_compact and delta is not None and abs(delta) < MIN_CHANGE_BYTES:
+                hidden += 1
+                continue
+            ch = signed(delta) if delta is not None else ("new" if base else "")
+            table_rows.append(f"| {label(key)} | {mb(r['dex'])} | {mb(r['native'])} | {mb(r['assets'])} | {mb(r['other'])} "
+                              f"| **{mb(r['total'])}** | {ch} |")
         for key in sorted(set(base or {}) - set(a["rows"])):
-            out.append(f"| {label(key)} | | | | | gone | {signed(-base[key]['total'])} |")
+            table_rows.append(f"| {label(key)} | | | | | gone | {signed(-base[key]['total'])} |")
+        if use_compact and not table_rows:
+            out += ["", head + " — no part changed by ≥ 1 kB"]
+            continue
+        out += ["", head, "", "| Part | Dex | Native | Assets | Other | Total | Change |", "|---|---|---|---|---|---|---|"]
+        out += table_rows
+        if hidden:
+            out.append(f"\n*({hidden} unchanged or < 1 kB part(s) hidden; the job summary has the full breakdown.)*")
     return out
 
 
@@ -420,6 +475,7 @@ def main():
     r.add_argument("--frame", required=True)
     r.add_argument("--apk", action="append", required=True, help="ABI=path, one per ABI")
     r.add_argument("--base-apk", action="append", default=[], help="ABI=path of the base branch's APK")
+    r.add_argument("--base-json", default=None, help="cached size.json report of the base commit")
     r.add_argument("--parts", default=os.path.join(HERE, "parts.json"))
     r.add_argument("--budgets", default=None, help="default: frames/<frame>/budgets.json")
     r.add_argument("--base-budgets", default=None)
@@ -429,11 +485,12 @@ def main():
     r.add_argument("--json", required=True)
     r.add_argument("--md", required=True)
     v = sub.add_parser("render")
+    v.add_argument("--compact", action="store_true", help="hide unchanged and < 1 kB rows (PR comments)")
     v.add_argument("json", nargs="+", help="one report per frame; a section each, in this order")
     a = ap.parse_args()
     if a.cmd == "render":
         try:
-            sys.stdout.write(markdown(*(read_json(p) for p in a.json)))
+            sys.stdout.write(markdown(*(read_json(p) for p in a.json), compact=a.compact))
         except (ValueError, KeyError, TypeError, AttributeError) as e:
             die(f"not rendered: {e}")
         return
@@ -443,9 +500,11 @@ def main():
     if not os.path.exists(budgets_path):
         die(f"{budgets_path}: no such file")
     base_budgets = read_json(a.base_budgets) if a.base_budgets and os.path.exists(a.base_budgets) else None
+    base_report = read_json(a.base_json) if a.base_json and os.path.exists(a.base_json) else None
     rep = build_report(a.frame, parse_pairs(a.apk, "--apk"), parse_pairs(a.base_apk, "--base-apk"), read_json(a.parts),
                        read_json(budgets_path), base_budgets, analyzer=a.apkanalyzer,
-                       base_missing=parse_pairs(a.base_missing, "--base-missing", BASE_MISSING))
+                       base_missing=parse_pairs(a.base_missing, "--base-missing", BASE_MISSING),
+                       base_report=base_report)
     with open(a.json, "w") as f:
         json.dump(rep, f, indent=1)
     with open(a.md, "w") as f:

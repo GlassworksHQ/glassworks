@@ -22,6 +22,7 @@ object Inter {
     const val LIGHT = 300
     const val REGULAR = 400
     const val MEDIUM = 500
+    const val BOLD = 700
 
     /** Inter's optical size for text of [sizeSp] (1 sp = 1 CSS px at font scale 1), whole steps. */
     fun opticalSize(sizeSp: Float): Int = sizeSp.roundToInt().coerceIn(14, 32)
@@ -32,14 +33,48 @@ object Inter {
 
     /** Reads the font file; tests point it at the source tree (Robolectric runs without app resources). */
     var load: (Context) -> ByteArray = { c -> c.resources.openRawResource(R.font.inter).use { it.readBytes() } }
-        set(v) { field = v; cache.clear(); data = null; failed = false }
+        set(v) { field = v; cache.clear(); byWeightAndSize.clear(); data = null; failed = false }
 
     private val cache = HashMap<String, Typeface>()
-    private var data: ByteBuffer? = null
+
+    /** [typeface]'s answers by weight and optical size, without formatting the variation string on every call. */
+    private val byWeightAndSize = HashMap<Int, Typeface>()
+
+    /** The file, read once ([buffer]); written under the object's lock, so any thread can read it. */
+    @Volatile private var data: ByteBuffer? = null
     private var failed = false
+
+    /**
+     * The font file as one direct buffer, read once for everything that needs it: every [typeface], and [fileBytes].
+     * Any thread.
+     */
+    private fun buffer(context: Context): ByteBuffer = data ?: synchronized(this) {
+        data ?: load(context).let { bytes -> ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() } }.also { data = it }
+    }
+
+    /**
+     * The font file's bytes, from the copy [typeface] reads (the file isn't read again for them): for a page that loads
+     * Inter itself (Vitro's island pages, `@font-face`). A new array each call, which the caller keeps. Below Android 10
+     * ([Platform.hasFontBuilder] false) no typeface reads the copy, so the file is read for each call instead, and no
+     * buffer of the whole font is kept that nothing else reads. Any thread.
+     */
+    fun fileBytes(context: Context): ByteArray {
+        if (!Platform.hasFontBuilder) return load(context)
+        val src = buffer(context).duplicate()
+        src.position(0)
+        return ByteArray(src.remaining()).also { src.get(it) }
+    }
 
     /** [weight] at [sizeSp]; [opticalSize] overrides the optical size (the boot's text uses 14 at every size). */
     fun typeface(context: Context, weight: Int, sizeSp: Float, opticalSize: Int? = null): Typeface {
+        val opsz = opticalSize ?: opticalSize(sizeSp)
+        if (weight !in 0..0xFFFFFF || opsz !in 0..0xFF) return typefaceByKey(context, weight, sizeSp, opticalSize)
+        val fast = (weight shl 8) or opsz
+        byWeightAndSize[fast]?.let { return it }
+        return typefaceByKey(context, weight, sizeSp, opticalSize).also { byWeightAndSize[fast] = it }
+    }
+
+    private fun typefaceByKey(context: Context, weight: Int, sizeSp: Float, opticalSize: Int?): Typeface {
         val key = opticalSize?.let { String.format(Locale.ROOT, "'wght' %d, 'opsz' %d", weight, it) } ?: variation(weight, sizeSp)
         cache[key]?.let { return it }
         val tf = build(context, weight, key) ?: fallback(weight)
@@ -51,9 +86,7 @@ object Inter {
         if (failed || !Platform.hasFontBuilder) return null
         return try {
             // One copy of the file for every instance (Font.Builder(Resources, id) would read it each time).
-            val buf = data ?: load(context).let { bytes ->
-                ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }
-            }.also { data = it }
+            val buf = buffer(context)
             val font = Font.Builder(buf).setWeight(weight).setSlant(FontStyle.FONT_SLANT_UPRIGHT)
                 .setFontVariationSettings(settings).build()
             Typeface.CustomFallbackBuilder(FontFamily.Builder(font).build())
@@ -70,9 +103,10 @@ object Inter {
     private fun fallback(weight: Int): Typeface = Typeface.create(
         when {
             weight <= LIGHT -> "sans-serif-light"
+            weight >= BOLD -> "sans-serif"
             weight >= MEDIUM -> "sans-serif-medium"
             else -> "sans-serif"
         },
-        Typeface.NORMAL,
+        if (weight >= BOLD) Typeface.BOLD else Typeface.NORMAL,
     )
 }

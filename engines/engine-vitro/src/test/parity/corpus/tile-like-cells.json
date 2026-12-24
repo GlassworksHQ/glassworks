@@ -1,0 +1,71 @@
+{
+ "title": "Tile-like cards in cells HA sizes for them: a shortcut asking for 3 columns clamped to its 6, a vertical one clamped to 3 x 2, and a shortcut, an alert and an empty-state two rows tall, each filling its cell (tileCardStyle's height: 100%)",
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "shortcut",
+      "label": "Kitchen",
+      "icon": "mdi:silverware-fork-knife",
+      "grid_options": {
+       "columns": 3
+      }
+     },
+     {
+      "type": "shortcut",
+      "label": "Garden",
+      "icon": "mdi:flower",
+      "vertical": true,
+      "grid_options": {
+       "columns": 1,
+       "rows": 1
+      }
+     },
+     {
+      "type": "shortcut",
+      "label": "Lounge",
+      "description": "Two rows tall",
+      "icon": "mdi:sofa",
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     },
+     {
+      "type": "alert",
+      "entity": "binary_sensor.back_door",
+      "grid_options": {
+       "columns": 6,
+       "rows": 2
+      }
+     },
+     {
+      "type": "empty-state",
+      "icon": "mdi:home-assistant",
+      "title": "Nothing here",
+      "grid_options": {
+       "columns": 12,
+       "rows": 4
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Back Door"
+    }
+   }
+  }
+ }
+}

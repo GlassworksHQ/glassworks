@@ -1,0 +1,92 @@
+{
+ "title": "feature:lawn-mower-commands: lawn_mower.garden appears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "lawn_mower.garden": "mowing"
+ },
+ "transition": {
+  "states": {
+   "lawn_mower.garden": {
+    "state": "mowing",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Garden",
+     "supported_features": 15
+    }
+   }
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:196 disabled",
+   "src/panels/lovelace/card-features/hui-lawn-mower-commands-card-feature.ts:196 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "lawn_mower.garden",
+  "features": [
+   {
+    "type": "lawn-mower-commands"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "lawn_mower.meadow": {
+    "state": "docked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Meadow",
+     "supported_features": 7
+    }
+   },
+   "vacuum.robo": {
+    "state": "cleaning",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Robo",
+     "fan_speed": "medium",
+     "fan_speed_list": [
+      "min",
+      "medium",
+      "high",
+      "max"
+     ],
+     "supported_features": 16316
+    }
+   },
+   "lock.front_door": {
+    "state": "locked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lawn_mower.garden",
+    "pl": "demo",
+    "en": "Garden"
+   },
+   {
+    "ei": "lawn_mower.meadow",
+    "pl": "demo",
+    "en": "Meadow"
+   },
+   {
+    "ei": "vacuum.robo",
+    "pl": "demo",
+    "en": "Robo"
+   },
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "en": "Front Door"
+   }
+  ]
+ }
+}

@@ -2,6 +2,8 @@
 
 <!-- What changes, and the issue it fixes (Fixes #123). -->
 
+Changelog: <!-- Added, Changed or Fixed (root, generic-android or both): **bold one-line summary.** What people running a panel see. Or "none". Don't edit CHANGELOG.md. -->
+
 ## Tested on
 
 <!-- Delete what doesn't apply. -->
@@ -13,7 +15,7 @@
 ## Checklist
 
 - [ ] Fits [Glassworks Principles](https://github.com/GlassworksHQ/glassworks/blob/main/docs/principles.md): HA is the brain, ESPHome is the wire, nothing to install in HA
-- [ ] `CHANGELOG.md` has a line under **[Unreleased]**, if people running a panel will notice it
+- [ ] The `Changelog:` line above has the entry, if people running a panel will notice it
 - [ ] Docs updated (the frame README's status table, `docs/`), if behaviour or entities changed
 - [ ] Nothing logs tokens, keys, Wi-Fi passwords or Thread datasets
 - [ ] Changes to the boot patch, root helper or radio say so above; they need a real panel

@@ -1,41 +1,50 @@
 # Getting started with Glassworks
 
+> [!TIP]
+> **Looking for your device?** Browse interactive 3D hardware guides at **[glassworks.dev/frames](https://www.glassworks.dev/frames)** or open the browser installer at **[kiln.glassworks.dev](https://kiln.glassworks.dev)**.
+
 Glassworks turns a wall panel or Android tablet into a dedicated, local Home Assistant device. Once installed, your panel boots straight into your Home Assistant dashboard full screen and appears in Home Assistant as a single ESPHome device—giving you screen controls, sensors, voice control, timers, synced Music Assistant playback, notifications, and (on supported hardware) a Zigbee or Thread radio.
 
 Everything runs on your local network. There is no custom Home Assistant integration to install, no cloud service, and no Glassworks account to create.
 
 ## Supported devices
 
-Glassworks supports dedicated wall panels as well as standard Android tablets:
+Glassworks supports dedicated wall panels as well as standard Android tablets. Here's every supported device and its status:
 
-| Device | Support | How it installs |
-|---|---|---|
-| [Aqara Panel Hub S1 Plus](../frames/aqara-s1-plus/README.md) | Stable | Rooted install from your browser with Kiln over USB-C. Supports every feature, including the built-in Zigbee/Thread radio, presence sensor, and wall base relays. |
-| [Generic Android](../frames/generic-android/README.md) | Beta | Installs as a regular Android app from Kiln or APK (Android 8+, plus a legacy build for Android 6–7). No root needed. Runs every feature your device's hardware supports, including tested tablets like the [Google Pixel Tablet](../frames/google-pixel-tablet/README.md) and the [Samsung Galaxy Tab A 10.1 (2016)](../frames/samsung-galaxy-tab-a-10-1-2016/README.md). |
-| [lululemon Studio Mirror](../frames/lululemon-mirror/README.md) | Beta | Installs the legacy Android build via Kiln onto the 40-inch mirror display over fastboot. |
+<p align="center">
+  <a href="https://www.glassworks.dev/frames">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/frames/catalog-on-dark.svg">
+      <img alt="Every Glassworks frame and its status, from glassworks.dev/frames" src="https://www.glassworks.dev/frames/catalog-on-light.svg" width="760">
+    </picture>
+  </a>
+</p>
 
-You can also browse all supported and planned hardware with interactive 3D previews at [glassworks.dev/frames](https://www.glassworks.dev/frames).
+Open [glassworks.dev/frames](https://www.glassworks.dev/frames) to find your device's guide, with interactive 3D previews. The list is built from the device definitions each time the site updates, so it never falls behind.
 
 ## What you need
 
-- A **supported panel or Android device**
-- A **USB data cable** plugged directly into your computer (avoid USB hubs and charge-only cables)
-- **Google Chrome or Microsoft Edge** on Windows, macOS, or Linux (Kiln uses WebUSB, which Firefox and Safari do not support)
-- **Home Assistant** on the same local network (**2026.11 or newer** is recommended so Home Assistant sets up ESPHome encryption automatically)
-- About **10 minutes**
-
-If you are installing on an Aqara S1 Plus, you will also need a small screwdriver to open the back cover once and reach the recovery button on the circuit board.
+- **Android tablets and phones (Android 6+):** No computer or USB cable needed. Install directly on your device with **[Kiln's on-device download](https://kiln.glassworks.dev/android/tablet)** or **[Obtainium](../frames/generic-android/README.md#install-with-obtainium-android-8-no-computer)** (Android 8+). *(You can also plug into desktop Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android) if you want Kiln to grant permissions and set Glassworks as your home screen automatically over USB.)*
+- **Dedicated wall panels (Aqara S1 Plus, Shelly Wall Display XL and X1i, lululemon Studio Mirror, SONOFF NSPanel Pro 120 and Gen 2):**
+  - A **USB data cable** plugged directly into your computer (avoid USB hubs and charge-only cables)
+  - **Google Chrome or Microsoft Edge** on Windows, macOS, or Linux (Kiln uses WebUSB, which Firefox and Safari do not support)
+  - On the **Aqara S1 Plus**, a small screwdriver to open the back cover once and reach the recovery button on the circuit board
+- **For every device:**
+  - **Home Assistant** on the same local network (**2026.11 or newer** is recommended so Home Assistant sets up ESPHome encryption automatically)
+  - About **1–10 minutes** (about a minute on an Android tablet; around 10 minutes on a locked wall panel)
 
 ## 1. Install Glassworks with Kiln
 
 **[Kiln](https://kiln.glassworks.dev)** is the Glassworks web installer. It runs entirely inside your browser—nothing is uploaded to a server—and walks you through the installation step by step.
 
-1. Open [kiln.glassworks.dev](https://kiln.glassworks.dev) in Chrome or Edge and choose your device.
-2. Follow the on-screen instructions to connect your panel over USB.
-   - On the **Aqara S1 Plus**, Kiln first boots a temporary installer in RAM, backs up your panel's original partitions, patches the boot image, and verifies every write by reading it back. See the [Aqara S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md) for OS-specific USB setup and troubleshooting.
-   - On **Generic Android**, Kiln installs the app over USB debugging, grants the permissions it needs, and sets it as your home screen. See the [Generic Android guide](../frames/generic-android/README.md#install) for details.
+1. Open [kiln.glassworks.dev](https://kiln.glassworks.dev) and choose your device (use Chrome or Edge on a computer for USB wall-panel installs, or open [kiln.glassworks.dev/android/tablet](https://kiln.glassworks.dev/android/tablet) directly on an Android tablet or phone).
+2. Follow the on-screen instructions for your hardware:
+   - On **Android tablets and phones (Generic Android)**, either download and install the APK directly on your device with [Kiln's on-device download](https://kiln.glassworks.dev/android/tablet) or [Obtainium](../frames/generic-android/README.md#install-with-obtainium-android-8-no-computer) (no computer required), or connect over USB debugging at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android) so Kiln installs the app, grants permissions, and sets it as your home screen automatically. See the [Generic Android guide](../frames/generic-android/README.md#install) for details.
+   - On **dedicated wall panels** (like the **Aqara S1 Plus** or **Shelly Wall Display XL**), connect over USB in Chrome or Edge. On the Aqara S1 Plus, Kiln first boots a temporary installer in RAM, backs up your panel's original partitions, patches the boot image, and verifies every write by reading it back. See the [Aqara S1 Plus install guide](../frames/aqara-s1-plus/docs/install.md) for OS-specific USB setup and troubleshooting.
 3. Complete the setup prompts in Kiln to configure your language, time zone, Wi-Fi, Home Assistant sign-in, and (on the S1 Plus) your radio role.
 4. **Download and save your backup** on the final screen if Kiln created one. On the Aqara S1 Plus, the `.zip` archive from your first install is the only copy of your original Aqara software and lets you undo the install at any time.
+
+Enjoying Glassworks? [Star it on GitHub](https://github.com/GlassworksHQ/glassworks) to help others find it.
 
 ## 2. Finish first-boot setup
 
@@ -71,12 +80,13 @@ If your panel is on a separate VLAN where mDNS does not reach Home Assistant, cl
 
 ## 3. Pick your dashboard
 
-By default, Glassworks loads your default Home Assistant dashboard and hides the Home Assistant header and sidebar so the view fills the screen cleanly.
+By default, Glassworks loads your default Home Assistant dashboard and hides the Home Assistant header and sidebar so the view fills the screen cleanly. A subview keeps its header, with the back arrow and title, so you can always get back to your dashboard.
 
 To display a specific dashboard:
 
-- **In Home Assistant:** open the panel's ESPHome device page, expand the disabled entities, enable the **Dashboard** select entity (or **Dashboard URL**), and pick the dashboard you want.
-- **On the panel or Manage page:** open the hidden settings menu on the panel by **tapping the top-left corner five times**, or open the [Manage page](manage.md) at `http://<panel>:8099/` from your browser and go to **Home Assistant & dashboard**.
+- **During setup:** After you sign in to Home Assistant in Kiln or on the panel's `/setup` page, pick a dashboard from the **Dashboard** dropdown whenever your Home Assistant has custom dashboards.
+- **In Home Assistant:** Open the panel's ESPHome device page and use the **Dashboard** select entity (enabled by default). For an arbitrary URL, expand the disabled entities and enable **Dashboard URL**.
+- **On the panel or Manage page:** Open the hidden settings menu on the panel by **tapping the top-left corner five times**, or open the [Manage page](manage.md) at `http://<panel>:8099/` from your browser, go to **Home Assistant & dashboard**, and choose **Dashboard**.
 
 ## Where to go next
 

@@ -6,14 +6,19 @@ package dev.glassworks.diagnostics
 
 import android.app.ActivityManager
 import android.app.Application
+import android.content.Intent
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.DeadSystemException
 import android.os.Environment
+import android.os.PowerManager
 import android.os.Process
 import android.system.Os
 import android.system.OsConstants
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -49,6 +54,57 @@ class AndroidProbeTest {
         shadowOf(info).setRssi(rssi)
         shadowOf(info).setLinkSpeed(linkSpeed)
         shadowOf(app.getSystemService(WifiManager::class.java)).setConnectionInfo(info)
+    }
+
+    private fun battery(present: Boolean = true, level: Int = 80, voltage: Int = 4044, status: Int = BatteryManager.BATTERY_STATUS_CHARGING) {
+        app.sendStickyBroadcast(
+            Intent(Intent.ACTION_BATTERY_CHANGED)
+                .putExtra(BatteryManager.EXTRA_PRESENT, present).putExtra(BatteryManager.EXTRA_LEVEL, level)
+                .putExtra(BatteryManager.EXTRA_SCALE, 100).putExtra(BatteryManager.EXTRA_VOLTAGE, voltage)
+                .putExtra(BatteryManager.EXTRA_TEMPERATURE, 252).putExtra(BatteryManager.EXTRA_STATUS, status)
+                .putExtra(BatteryManager.EXTRA_PLUGGED, BatteryManager.BATTERY_PLUGGED_USB)
+                .putExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_GOOD),
+        )
+    }
+
+    private fun batteryProbe(mayHaveBattery: Boolean) =
+        AndroidProbe(app, null, { false }, mayHaveBattery, proc = tmp.newFolder(), thermal = tmp.newFolder())
+
+    @Test fun thermalStatusComesFromPowerManager() {
+        shadowOf(app.getSystemService(PowerManager::class.java)).setCurrentThermalStatus(PowerManager.THERMAL_STATUS_MODERATE)
+        val p = probe()
+        assertTrue("Android 10 says", p.hasThermalStatus)
+        assertEquals(PowerManager.THERMAL_STATUS_MODERATE, p.sample().thermalStatus)
+    }
+
+    @Test @Config(sdk = [23])
+    fun thereIsNoThermalStatusBeforeAndroid10() {
+        val p = AndroidProbe(app, null, { false }, proc = tmp.newFolder(), thermal = tmp.newFolder())
+        assertFalse(p.hasThermalStatus)
+        assertNull(p.sample().thermalStatus)
+    }
+
+    @Test fun aBatteryIsReadFromTheStickyBroadcast() {
+        battery()
+        val p = batteryProbe(mayHaveBattery = true)
+        assertTrue(p.hasBattery)
+        assertEquals(BatteryReading(80f, 25.2f, BatteryManager.BATTERY_STATUS_CHARGING, BatteryManager.BATTERY_PLUGGED_USB, BatteryManager.BATTERY_HEALTH_GOOD), p.sample().battery)
+        battery(level = 79, status = BatteryManager.BATTERY_STATUS_DISCHARGING)
+        assertEquals("each sample reads it again", 79f, p.sample().battery!!.level)
+    }
+
+    @Test fun aFrameOnMainsHasNoBatteryWhateverAndroidSays() {
+        battery()
+        val p = batteryProbe(mayHaveBattery = false)
+        assertFalse(p.hasBattery)
+        assertNull(p.sample().battery)
+    }
+
+    @Test fun aMadeUpOrMissingBatteryIsNone() {
+        battery(level = 50, voltage = 3, status = BatteryManager.BATTERY_STATUS_DISCHARGING)
+        assertFalse("the Shelly's", batteryProbe(mayHaveBattery = true).hasBattery)
+        battery(present = false)
+        assertFalse(batteryProbe(mayHaveBattery = true).hasBattery)
     }
 
     @Test fun temperatureIsInDegrees() {

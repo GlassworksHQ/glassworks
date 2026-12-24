@@ -1,5 +1,6 @@
 package dev.glassworks.sendspin
 
+import dev.glassworks.syncedaudio.StreamClock
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.sqrt
@@ -21,7 +22,7 @@ internal class TimeFilter(
     private val driftSignificanceThreshold: Double = 2.0,
     private val maxErrorScale: Double = 0.5,
 ) {
-    /** Immutable state for conversions. */
+    /** Immutable state for conversions; the player's [StreamClock] (server time to local time). */
     data class Snapshot(
         val offset: Double,
         val drift: Double,
@@ -29,8 +30,12 @@ internal class TimeFilter(
         val useDrift: Boolean,
         val count: Int,
         val offsetStdDevUs: Double,
-    ) {
+    ) : StreamClock {
         val converged: Boolean get() = count >= 1
+
+        override val ready: Boolean get() = converged
+        override fun localUs(streamUs: Double): Double = clientTimeExact(streamUs)
+        override val rate: Double get() = 1 + d
 
         private val d: Double get() = if (useDrift) drift else 0.0
 

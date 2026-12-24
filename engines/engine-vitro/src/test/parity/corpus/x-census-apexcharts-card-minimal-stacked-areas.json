@@ -1,0 +1,102 @@
+{
+ "title": "Census shape: a minimal 15-minute chart of two network speeds as stacked areas, its header floating over it (1 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "stacked": true,
+  "series": [
+   {
+    "entity": "sensor.house_download_speed",
+    "name": "Down",
+    "unit": "Mbit/s",
+    "type": "area",
+    "curve": "smooth"
+   },
+   {
+    "entity": "sensor.house_upload_speed",
+    "name": "Up",
+    "type": "area",
+    "stroke_width": 20
+   }
+  ],
+  "graph_span": "15min",
+  "cache": true,
+  "layout": "minimal",
+  "header": {
+   "floating": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_download_speed": {
+    "state": "275.5",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "Mbit/s",
+     "device_class": "data_rate",
+     "friendly_name": "House Download Speed"
+    }
+   },
+   "sensor.house_upload_speed": {
+    "state": "27.6",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "Mbit/s",
+     "device_class": "data_rate",
+     "friendly_name": "House Upload Speed"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_download_speed",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Download Speed",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_upload_speed",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Upload Speed",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.house_download_speed": {
+    "wave": {
+     "min": 40,
+     "max": 310,
+     "period": "20m",
+     "step": "30s",
+     "decimals": 1,
+     "phase": 1.7
+    }
+   },
+   "sensor.house_upload_speed": {
+    "wave": {
+     "min": 4,
+     "max": 38,
+     "period": "15m",
+     "step": "30s",
+     "decimals": 1,
+     "phase": 0.6
+    }
+   }
+  }
+ }
+}

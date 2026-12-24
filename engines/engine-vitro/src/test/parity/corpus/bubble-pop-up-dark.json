@@ -1,0 +1,55 @@
+{
+ "title": "A Bubble Card pop-up open over its view, dark (#3362)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "In the pop-up"
+     },
+     {
+      "type": "markdown",
+      "content": "Kitchen notes"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

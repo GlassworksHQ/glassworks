@@ -1,8 +1,11 @@
 package dev.glassworks.s1.base
 
+import dev.glassworks.pane.LocalRelay
+import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PanelEvent
+import dev.glassworks.pane.RelayNames
 import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EspHomeLog
@@ -29,10 +32,12 @@ class WallBasePane(
     private val cloud: AqaraCloud,
     /** Makes the base's link; null for the real one. A test passes one that records the relay writes (#269). */
     newLink: ((WallBase.Config, java.util.concurrent.ScheduledExecutorService, BaseLink.Listener) -> BaseLink)? = null,
-) : Pane {
+) : Pane, LocalRelays {
     override val id = "wall-base"
 
     private val prefs = WallBasePrefs(ctx.prefs(id))
+    /** What the person calls the base's relays, by channel. */
+    val names = RelayNames(ctx, id, key = "base_relay_name_") // the frame's own settings file
     /** What [WallBase] reports to; public so a test can play the base. */
     val baseListener: WallBase.Listener = Listener()
     private val base = WallBase(ctx.context, BaseLayout.decode(prefs.layout) ?: BaseLayout.NONE, baseListener, config, newLink)
@@ -59,6 +64,11 @@ class WallBasePane(
     /** A relay switched on the panel's settings page, as Home Assistant's switch does. */
     fun setRelay(channel: Int, on: Boolean) = base.setRelay(channel, on)
 
+    /** A switch base's channels; none on another base or without one. */
+    override val localRelays: List<LocalRelay>
+        get() = base.tracker.current()?.takeIf { it.kind == BaseKind.SWITCH }?.channels.orEmpty()
+            .map { ch -> LocalRelay(ch, on = { base.tracker.relay(ch) }, set = { setRelay(ch, it) }, name = { names[ch] }) }
+
     private val cloudEntities = listOf(
         SwitchEntity(
             "block_aqara_cloud", "Block Aqara cloud", "mdi:cloud-off-outline", EntityCategory.CONFIG,
@@ -75,7 +85,7 @@ class WallBasePane(
     @Synchronized private fun baseEntities(): List<ApiEntity> {
         val l = layout
         built?.let { (b, list) -> if (b == l) return list }
-        return BaseEntities.build(l, base.tracker, base::setRelay).also { built = l to it }
+        return BaseEntities.build(l, base.tracker, names, base::setRelay).also { built = l to it }
     }
 
     /** esphome-main. UART: ha_master stops before the link opens the port. */
@@ -137,6 +147,7 @@ class WallBasePane(
                 current.kind == BaseKind.SWITCH || current.kind == BaseKind.UNKNOWN
             }
         }
+        cloud.setNetworkBlock(prefs.blockAqaraCloud)
         val ok = cloud.setDaemon(run)
         aqaraCloudStatus = when {
             !ok -> "error (${cloud.daemonState().ifBlank { "unknown" }})"
@@ -172,6 +183,7 @@ class WallBasePane(
             val e = baseEntities().firstOrNull { it.objectId == BaseEntities.buttonId(channel) } as? EventEntity
             if (e == null) EspHomeLog.w("base button $channel ($type): no event entity in the current set")
             else ctx.sendEvent(e, type)
+            dev.glassworks.pane.PanelSignals.key(BaseEntities.buttonId(channel), type)
         }
     }
 

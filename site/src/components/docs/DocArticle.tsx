@@ -5,7 +5,7 @@ import { EditGlyph } from "../Glyphs";
 import { Toc } from "./Toc";
 import { NoteFacts } from "./NoteBits";
 import type { Note } from "@/lib/docs/research";
-import { SECTIONS, type Doc } from "@/lib/docs";
+import { SECTIONS, type Doc, type DocItem } from "@/lib/docs";
 import { frameById } from "@/lib/frames";
 import type { ApiReference } from "@/lib/apiDocs";
 import type { FrameDesign } from "@glassworks/frame-card";
@@ -69,9 +69,9 @@ export function DocArticle({
   tabs,
   crumbs,
 }: {
-  doc: Doc | Note;
-  prev?: Doc;
-  next?: Doc;
+  doc: Doc | (Doc & Note);
+  prev?: DocItem;
+  next?: DocItem;
   after?: ReactNode;
   /** a library's README: its API reference */
   api?: { name: string; reference: ApiReference };

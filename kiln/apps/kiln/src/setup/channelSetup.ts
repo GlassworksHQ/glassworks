@@ -1,8 +1,9 @@
 // The setup steps that run over the app's setup channel: Home Assistant (the address, sign-in on the
 // panel's own page) and the radio role. The same code whether the channel comes over USB (Kiln's wizard,
 // through adb) or the LAN (the panel's own page, #34): only `open` differs.
-import { kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
-import type { Setup } from '../wizard/state';
+import { type DashboardEngine, kilnSignInUrl, NOT_PAIRED, NotSent, openSignInWindow, Refused, validHaUrl, type SetupChannel, type SetupState, type WifiNetwork } from '@glassworks/setup-channel';
+import type { Setup, SetupOffers } from '../wizard/state';
+import { setupText as t } from '../i18n/setup';
 import { radioPlan, type PanelApp } from './radioPlan';
 
 export interface ChannelSetupDeps {
@@ -11,10 +12,10 @@ export interface ChannelSetupDeps {
   /** The step on screen now. */
   phase(): Setup;
   show(setup: Setup): void;
-  /** Whether the app offers setup's Panes step: said each time its setup state comes, so the rail can list it. */
-  panesOffered?(offered: boolean): void;
-  /** Whether the frame has this step (its data, standard/frame.ts): one it leaves out is passed over. Unset: every one. */
-  has?(step: 'home-assistant' | 'panes' | 'radio'): boolean;
+  /** Which choices the app offers: said each time its setup state comes, so the rail can list it. */
+  offered?(steps: SetupOffers): void;
+  /** Whether the frame has this step (its data, standard/frame.ts): one it leaves out is passed over. Only the USB wizard opts into Shards. */
+  has?(step: 'home-assistant' | 'shards' | 'panes' | 'radio'): boolean;
   /** Still on the setup screen: an answer that comes after the person moved on changes nothing. */
   here(): boolean;
   /** Setup is over (Finish, Skip, or an older app that has no channel). A promise keeps the button busy until it settles. */
@@ -36,14 +37,18 @@ export interface ChannelSetupDeps {
 export interface SetupSteps {
   /** The device has a touchscreen; without one (false), no step offers "do it on the panel". Unset: it has. */
   readonly touch?: boolean;
+  /** The device as the steps name it (its frame's `the`); unset: "the panel". */
+  readonly the?: string;
   /** Runs a button's work, one at a time. */
   click(name: string, run: () => Promise<void> | void): Promise<void>;
   /** The Home Assistant address as the person typed it, shown again if they come back to the step. */
   haAddress?: string;
   /** The Panes switches as the person set them, kept if the step's screen goes and comes back (pairing again). */
   panesDraft?: Record<string, boolean>;
+  /** Unsaved dashboard and display mode choices, kept across Back navigation until saved. */
+  dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   signIn(url: string): void;
-  saveHa(url: string): Promise<void>;
+  saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void>;
   /** Skip the sign-in (the panel asks for it on its own screen): keeps a valid address, then moves on. */
   skipHa(url: string): Promise<void>;
   /** The Panes step, when the app offers it; else on to the radio. */
@@ -60,6 +65,8 @@ export interface SetupSteps {
 export interface WifiSteps {
   /** As SetupSteps `touch`. */
   readonly touch?: boolean;
+  /** As SetupSteps `the`. */
+  readonly the?: string;
   click(name: string, run: () => Promise<void> | void): Promise<void>;
   /** The step from the start (Try again). */
   wifi(): Promise<void>;
@@ -75,21 +82,21 @@ export interface WifiSteps {
  * The panel's page once the network is sent: the join closes the panel's setup Wi-Fi, and this page's connection with
  * it, within moments, so this is the page's last word (issue 460).
  */
-export const joinNote = (ssid: string) =>
-  `The panel is switching to ${ssid} now. This page can't follow it across networks, so continue on the panel's screen and reconnect this device to your regular Wi-Fi.`;
+export const joinNote = (ssid: string) => t('wifi.lan.joinNote', { ssid });
 
 /** How long after a join the page asks whether the panel is still on its setup Wi-Fi (the join didn't happen). */
 export const JOIN_CHECK_MS = 45_000;
 
 /** The panel answered [JOIN_CHECK_MS] after a join: its setup Wi-Fi is still up, so it didn't join. */
-export const stillOnHotspot = (ssid: string) =>
-  `The panel still has its setup Wi-Fi up, so it didn't join ${ssid}. Check the network and password, and try again.`;
+export const stillOnHotspot = (ssid: string) => t('wifi.lan.stillOnHotspot', { ssid });
 
-const NOT_AN_ADDRESS = 'That doesn\'t look like a web address (http://… or https://…).';
+const notAnAddress = () => t('ha.error.notAnAddress');
+const hasDashboardChoice = (ha: SetupState['ha']) => !!ha.engine || (ha.dashboards?.length ?? 0) > 1;
 
 export class ChannelSetup {
   haAddress?: string;
   panesDraft?: Record<string, boolean>;
+  dashboardDraft?: { dashboard?: string; engine?: DashboardEngine };
   /** The panel's address on Wi-Fi, from the last state it sent. */
   ip?: string;
   private channel?: SetupChannel;
@@ -143,8 +150,9 @@ export class ChannelSetup {
     return st;
   }
 
-  /** Tells the session whether the app offers the Panes step, from a state it sent. */
-  private offers(st: SetupState): void { this.d.panesOffered?.(!!st.panes?.length); }
+  private offers(st: SetupState): void {
+    this.d.offered?.({ panes: !!st.panes?.length, shards: !!st.shards?.length, dashboard: st.ha.signedIn && !!st.ha.engine });
+  }
 
   /**
    * Opens pairing over the LAN for 30 minutes (`pairing.arm`, #34) on the channel already open, and answers with the
@@ -174,7 +182,7 @@ export class ChannelSetup {
 
   /** Home Assistant: the address (what the panel found), sign-in on the panel's own page. */
   async homeAssistant(): Promise<void> {
-    if (this.d.has?.('home-assistant') === false) return this.panes();
+    if (this.d.has?.('home-assistant') === false) return this.shards();
     const g = this.gen;
     const c = await this.connect();
     if (g !== this.gen) return;
@@ -183,9 +191,13 @@ export class ChannelSetup {
       const cur = this.d.phase();
       // a state that comes once set-up is over (Done, another screen) changes nothing
       if (cur.phase !== 'ha' || !this.d.here()) return;
-      // A sign-in this page started has finished in its own window: on to the next step, with no click.
-      if (cur.signingIn && s.ha.signedIn) { this.haState(s); void this.panes(); return; }
-      this.haState(s, { note: cur.note, signingIn: cur.signingIn });
+      // A sign-in this page started has finished in its own window: stay for a dashboard or engine choice, else move on with no click.
+      if (cur.signingIn && s.ha.signedIn) {
+        this.haState(s);
+        if (!hasDashboardChoice(s.ha)) void this.shards();
+        return;
+      }
+      this.haState(s, { note: cur.note, signingIn: cur.signingIn, busy: cur.busy, error: cur.error });
     };
     this.haState(c.state!);
     clearInterval(this.haTimer);
@@ -210,7 +222,7 @@ export class ChannelSetup {
 
   /** The networks the panel sees, from a fresh scan. */
   async scanWifi(): Promise<void> {
-    const looking = { phase: 'wifi' as const, over: 'lan' as const, status: 'Looking for networks the panel can see…' };
+    const looking = { phase: 'wifi' as const, over: 'lan' as const, status: t('wifi.looking') };
     this.d.show(looking);
     let networks: WifiNetwork[] = [];
     try { networks = await this.request((x) => x.scanWifi()); } catch (e) {
@@ -218,7 +230,7 @@ export class ChannelSetup {
       if (e.message === NOT_PAIRED) { this.d.show({ ...looking, status: e.message }); return; }
     }
     if (!this.d.here() || this.d.phase().phase !== 'wifi') return;
-    this.d.show({ ...looking, networks, status: networks.length ? `${networks.length} in range of the panel` : 'No networks found. Choose manual entry to type a network name.' });
+    this.d.show({ ...looking, networks, status: networks.length ? t('wifi.inRange', { count: networks.length }) : t('wifi.noneFound') });
   }
 
   /**
@@ -228,14 +240,14 @@ export class ChannelSetup {
   async joinWifi(ssid: string, psk: string): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'wifi') return;
-    if (!ssid) { this.d.show({ ...s, joining: { ssid, step: 'err', error: 'Choose a network or enter its name.' } }); return; }
+    if (!ssid) { this.d.show({ ...s, joining: { ssid, step: 'err', error: t('wifi.error.noNetwork') } }); return; }
     this.d.show({ ...s, joining: { ssid, step: 'sent' } });
     try {
       await this.channel!.joinWifi(ssid, psk);
     } catch (e) {
       if (e instanceof Refused) { this.d.show({ ...s, joining: { ssid, step: 'err', error: e.message } }); return; }
       // Never written: the panel has nothing, so this is an error to try again from, not a join under way.
-      if (e instanceof NotSent) { this.d.show({ ...s, joining: { ssid, step: 'err', error: 'Lost connection to the panel before sending the network. Try again.' } }); return; }
+      if (e instanceof NotSent) { this.d.show({ ...s, joining: { ssid, step: 'err', error: t('wifi.error.notSent') } }); return; }
       // Written, but no answer: the panel may have closed its hotspot as it joined
     }
     this.d.show({ ...s, joining: { ssid, step: 'join' }, joinNote: joinNote(ssid) });
@@ -268,10 +280,10 @@ export class ChannelSetup {
   signIn(url: string): void {
     const s = this.d.phase();
     if (s.phase !== 'ha') return;
-    if (!validHaUrl(url)) { this.haState({ ...this.channel!.state!, ha: s.ha }, { error: NOT_AN_ADDRESS }); return; }
+    if (!validHaUrl(url)) { this.haState({ ...this.channel!.state!, ha: s.ha }, { error: notAnAddress() }); return; }
     const here = this.d.signInHere;
     const tab = here ? null : (this.d.openTab ?? (() => openSignInWindow()))('about:blank');
-    const note = here ? 'Opening Home Assistant sign-in. You\'ll return here automatically once you\'re signed in.' : 'Sign in to Home Assistant in the window that opened. This step moves on by itself once the panel is signed in.';
+    const note = here ? t('ha.signIn.here') : t('ha.signIn.window');
     this.d.show({ ...s, error: undefined, signingIn: true, note });
     const g = this.gen;
     // The person may have moved on (or the session closed) while the address was saved: then the sign-in is dropped,
@@ -288,10 +300,10 @@ export class ChannelSetup {
         else {
           // The panel's own page (above) signs in on its own address and needs no `signinUrl`, which the panel leaves
           // out when it has no Wi-Fi IPv4 address. Kiln's window needs it: it is Kiln's only way there.
-          if (!st.ha.signinUrl) throw new Error('The panel doesn\'t have a sign-in page ready yet. Make sure it is connected to Wi-Fi and try again.');
+          if (!st.ha.signinUrl) throw new Error(t('ha.error.noSignInPage'));
           const to = kilnSignInUrl(st.ha.signinUrl);
           const w = tab ?? window.open(to, '_blank');
-          if (!w) throw new Error('The browser blocked the sign-in window. Allow pop-ups for this page, then sign in again.');
+          if (!w) throw new Error(t('ha.error.popUpBlocked'));
           if (tab) tab.location.href = to;
           this.watchWindow(w);
         }
@@ -303,15 +315,34 @@ export class ChannelSetup {
     })();
   }
 
-  async saveHa(url: string): Promise<void> {
+  async saveHa(url: string, dashboard?: string, engine?: DashboardEngine): Promise<void> {
     const s = this.d.phase();
     if (s.phase !== 'ha') return;
-    if (url && url !== this.channel?.state?.ha.url) {
-      if (!validHaUrl(url)) { this.d.show({ ...s, error: NOT_AN_ADDRESS }); return; }
+    const g = this.gen;
+    const stale = () => g !== this.gen || !this.d.here() || this.d.phase().phase !== 'ha';
+    const urlChanged = !!url && url !== this.channel?.state?.ha.url;
+    const currentDashboard = this.channel?.state?.ha.dashboard ?? 'Default';
+    const saveDashboard = !!dashboard && (!!engine || (dashboard !== currentDashboard && dashboard !== 'Custom'));
+    if (urlChanged) {
+      if (!validHaUrl(url)) { this.d.show({ ...s, error: notAnAddress() }); return; }
       this.d.show({ ...s, busy: true, error: undefined });
-      try { await this.request((x) => x.setHa(url)); } catch (e) { this.d.show({ ...s, busy: false, error: (e as Error).message }); return; }
+      try { await this.request((x) => x.setHa(url)); } catch (e) {
+        if (!stale()) this.d.show({ ...s, busy: false, error: (e as Error).message });
+        return;
+      }
+      if (stale()) return;
     }
-    await this.panes();
+    if (saveDashboard && (!urlChanged || this.channel?.state?.ha.dashboards?.includes(dashboard))) {
+      const cur = this.d.phase();
+      if (cur.phase === 'ha') this.d.show({ ...cur, busy: true, error: undefined });
+      try { await this.request((x) => x.setDashboard(dashboard, engine)); } catch (e) {
+        const now = this.d.phase();
+        if (!stale() && now.phase === 'ha') this.d.show({ ...now, busy: false, error: (e as Error).message });
+        return;
+      }
+      this.dashboardDraft = undefined;
+    }
+    if (!stale()) await this.shards();
   }
 
   /**
@@ -336,7 +367,7 @@ export class ChannelSetup {
       void this.request((x) => x.getState()).catch(() => undefined).then((st) => {
         const cur = waiting();
         if (!cur || st?.ha.signedIn) return;
-        this.d.show({ ...cur, signingIn: false, note: 'The sign-in window closed before the panel was signed in. Sign in again.' });
+        this.d.show({ ...cur, signingIn: false, note: t('ha.signIn.closed') });
       });
     }, 1000);
   }
@@ -345,14 +376,67 @@ export class ChannelSetup {
     const g = this.gen;
     const st = await this.state().catch(() => undefined);
     if (g !== this.gen) return; // closed meanwhile: this run is over
-    if (st?.ha.signedIn) await this.panes();
+    if (st?.ha.signedIn && !hasDashboardChoice(st.ha)) await this.shards();
     else await this.homeAssistant();
   }
 
   /** Moves on without signing in: a valid address is saved as Continue would; anything else is left for the panel. */
   async skipHa(url: string): Promise<void> {
-    if (!validHaUrl(url)) return this.panes();
+    if (!validHaUrl(url)) return this.shards();
     return this.saveHa(url);
+  }
+
+  async shards(): Promise<void> {
+    if (!this.d.has?.('shards')) return this.panes();
+    const g = this.gen;
+    const stale = () => g !== this.gen || !this.d.here();
+    if (!(await this.connect())) { if (!stale()) this.d.unreachable(); return; }
+    let st: SetupState;
+    try {
+      st = await this.request((x) => x.getState());
+    } catch (e) {
+      if (!stale()) this.d.unreachable(e);
+      return;
+    }
+    if (stale()) return;
+    this.ip = st.ip ?? this.ip;
+    this.offers(st);
+    if (!st.shards?.length) return this.panes();
+    this.d.show({ phase: 'shards', shards: st.shards });
+  }
+
+  async installShards(ids: readonly string[]): Promise<void> {
+    const s = this.d.phase();
+    if (s.phase !== 'shards' || s.busy) return;
+    if (!ids.length) return this.panes();
+    const g = this.gen;
+    const stale = () => g !== this.gen || !this.d.here() || this.d.phase().phase !== 'shards';
+    let shards = s.shards;
+    this.d.show({ phase: 'shards', shards, busy: true, error: undefined });
+    try {
+      // A lost reply may mean the install succeeded. Refresh on retry instead of replaying it automatically.
+      if (s.error) {
+        const st = await this.request((x) => x.getState());
+        if (stale()) return;
+        this.offers(st);
+        shards = st.shards ?? [];
+        ids = ids.filter((id) => shards.some((card) => card.id === id));
+        if (!shards.length) { await this.panes(); return; }
+        this.d.show({ phase: 'shards', shards, busy: true, error: undefined });
+      }
+      if (ids.length) {
+        const channel = this.channel ?? await this.connect();
+        if (stale()) return;
+        if (!channel) { this.d.unreachable(); return; }
+        const st = await channel.installShards(ids);
+        if (stale()) return;
+        this.offers(st);
+      }
+    } catch (e) {
+      if (!stale()) this.d.show({ phase: 'shards', shards, busy: false, error: (e as Error).message });
+      return;
+    }
+    await this.panes();
   }
 
   /**
@@ -421,7 +505,7 @@ export class ChannelSetup {
     if (!st.radio) { await this.d.done(); return; }
     this.d.show({
       phase: 'radio', radio: st.radio,
-      note: st.radio.helper ? `Current status: ${st.radio.status}` : 'Only Off is available until the panel\'s system software is updated with Kiln.',
+      note: st.radio.helper ? t('radio.status', { status: st.radio.status }) : t('radio.onlyOff'),
     });
   }
 
@@ -434,7 +518,7 @@ export class ChannelSetup {
     // keeping the mode still answers the panel's radio step (a fresh panel left on Off); an app that
     // doesn't say whether it's answered restarts the radio on a same-mode request, so it's left alone
     if (mode !== was.mode || was.answered === false) {
-      this.d.show({ ...s, busy: true, note: mode !== was.mode ? 'Switching the radio…' : s.note, error: undefined });
+      this.d.show({ ...s, busy: true, note: mode !== was.mode ? t('radio.switching') : s.note, error: undefined });
       try {
         const r = await this.request((x) => x.setRadio(mode));
         if (stale()) return;

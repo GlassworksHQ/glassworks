@@ -88,27 +88,38 @@ function load(): Source[] {
     ["manage", "The Manage page"],
     ["voice-and-timers", "Voice and Timers"],
     ["sendspin", "Music Assistant (Sendspin)"],
+    ["airplay", "AirPlay"],
     ["notifications", "Notifications"],
+    ["video", "Video"],
     ["esphome", "ESPHome & Automations"],
     ["updates", "Updates"],
     ["blueprints", "Blueprints"],
     ["clarity", "Clarity Grades"],
+    ["vitro", "Try Vitro"],
   ];
   for (const [slug, label] of dailyFeatures) {
     add({ file: `docs/${slug}.md`, url: `/docs/${slug}`, section: "user", label });
   }
 
+  for (const id of dirs("shards")) {
+    add({ file: `shards/${id}/README.md`, url: `/docs/shards/${id}`, section: "user" });
+  }
+
   /* 2. Developers & Hardware Makers: Principles, Frames, Panes, Libraries, Kiln, Security, Ops */
+  add({ file: "docs/why-glassworks.md", url: "/docs/why-glassworks", section: "developers", label: "Why Glassworks" });
   add({ file: "docs/principles.md", url: "/docs/principles", section: "developers", label: "Principles" });
   add({ file: PANE_API, url: "/docs/what-makes-a-pane", section: "developers", cut: "What makes a pane", label: "What makes a pane" });
   add({ file: "frames/README.md", url: "/docs/frames", section: "developers", label: "Writing a frame" });
   add({ file: "docs/frame-agent.md", url: "/docs/frame-agent", section: "developers", label: "The frame agent" });
+  add({ file: "docs/engine-contract.md", url: "/docs/engine-contract", section: "developers", label: "The engine contract" });
+  add({ file: "frame-agent/README.md", url: "/docs/core/frame-agent", section: "developers", label: "Frame agent core" });
   add({ file: PANE_API, url: "/docs/core/pane-api", section: "developers", label: "Pane API" });
 
   for (const id of dirs("panes")) {
     const readme = findReadme(`panes/${id}`);
     if (readme) add({ file: readme, url: `/docs/panes/${id}`, section: "developers" });
   }
+  add({ file: "docs/shards-authoring.md", url: "/docs/shards", section: "developers", label: "Writing a shard" });
   for (const [dir, list] of [["libs", dirs("libs")], ["kiln/packages", dirs("kiln/packages")], ["packages", dirs("packages")]] as const) {
     for (const name of list) add({ file: `${dir}/${name}/README.md`, url: `/docs/libraries/${name}`, section: "developers" });
   }

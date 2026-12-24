@@ -1,0 +1,44 @@
+{
+ "title": "Census shape: a navigation button-card of an icon, its card, icon and icon cell styled (values ending in `;`) (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:button-card",
+  "icon": "mdi:home-floor-1",
+  "tap_action": {
+   "action": "navigate",
+   "navigation_path": "#upstairs"
+  },
+  "styles": {
+   "icon": [
+    {
+     "width": "24px;"
+    },
+    {
+     "color": "var(--primary-text-color);"
+    }
+   ],
+   "img_cell": [
+    {
+     "width": "48px;"
+    },
+    {
+     "height": "48px;"
+    }
+   ],
+   "card": [
+    {
+     "background": "none;"
+    },
+    {
+     "padding": "0;"
+    }
+   ]
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -1,0 +1,19 @@
+{
+ "title": "Census shape: a button-card with no entity, only an icon on a card of its own color (9 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:button-card",
+  "color_type": "card",
+  "color": "rgb(12, 14, 24)",
+  "icon": "mdi:television",
+  "tap_action": {
+   "action": "none"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

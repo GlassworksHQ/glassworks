@@ -34,11 +34,23 @@ function TagIcon({ k, value }: { k: string; value: string }) {
   return k === 'reversible' ? <Undo /> : <Edit />;
 }
 
-export function StatusPill({ stage }: { stage: Stage }) {
+/** The card's own words in another language; whatever is left out is in English. The frame's text comes in `f`. */
+export interface CardWords {
+  stage?: string;
+  tested?: string;
+  credit?: string;
+  expected?: string;
+  /** the model's label, for screen readers */
+  label?: string;
+  /** a tag's text, by its rating and value (`difficulty`, `easy`) */
+  tag?: (key: 'difficulty' | 'reversible' | 'modifiesAndroid', value: string) => string;
+}
+
+export function StatusPill({ stage, label = STAGE_TEXT[stage] }: { stage: Stage; label?: string }) {
   return (
     <span className={`${s.pill} ${s[stage]}`}>
       <span className={`${s.mark} ${s[`m_${stage}`]}`} aria-hidden="true" />
-      {STAGE_TEXT[stage]}
+      {label}
     </span>
   );
 }
@@ -80,30 +92,30 @@ export function useTilt<T extends HTMLElement>() {
  * what (`tested`), under the summary; its report's link is on its page too. `pill: false` leaves out the status pill
  * (Kiln's picker shows none for a stable frame).
  */
-export function FrameCardBody({ f, idPrefix, as: Name = 'span', expected = !ships(f.status), screen, pill = true }: {
-  f: FrameDesign; idPrefix?: string; as?: 'span' | 'h2' | 'h3' | 'h4'; expected?: boolean; screen?: string; pill?: boolean;
+export function FrameCardBody({ f, idPrefix, as: Name = 'span', expected = !ships(f.status), screen, pill = true, kindLabel = KIND_TEXT[f.kind], words = {} }: {
+  f: FrameDesign; idPrefix?: string; as?: 'span' | 'h2' | 'h3' | 'h4'; expected?: boolean; screen?: string; pill?: boolean; kindLabel?: string; words?: CardWords;
 }) {
   const Box = Name === 'span' ? 'span' : 'div';
-  const credit = cardCredit(f);
+  const credit = cardCredit(f) && (words.credit ?? cardCredit(f));
   return (
     <>
       <span className={s.model}>
-        <span className={s.float}><span className={s.bob}><DeviceModel id={f.id} model={f.model} label={`${f.name} running Glassworks`} screen={screen} /></span></span>
+        <span className={s.float}><span className={s.bob}><DeviceModel id={f.id} model={f.model} label={words.label ?? `${f.name} running Glassworks`} screen={screen} /></span></span>
         <span className={s.shadow} aria-hidden="true" />
       </span>
       <Box className={s.text}>
         <Box className={s.top}>
           <Name className={s.name}>{f.name}</Name>
-          {pill && <StatusPill stage={f.status} />}
+          {pill && <StatusPill stage={f.status} label={words.stage} />}
         </Box>
-        <span className={s.aka}>{KIND_TEXT[f.kind]}{f.aka && ` · ${f.aka}`}</span>
+        <span className={s.aka}>{kindLabel}{f.aka && ` · ${f.aka}`}</span>
         <span id={idPrefix ? `${idPrefix}-summary` : undefined} className={s.summary}>{f.summary}</span>
-        {f.tested && <span id={idPrefix ? `${idPrefix}-tested` : undefined} className={s.credit}><Check />{testedText(f.tested)}</span>}
+        {f.tested && <span id={idPrefix ? `${idPrefix}-tested` : undefined} className={s.credit}><Check />{words.tested ?? testedText(f.tested)}</span>}
         {f.legacy && <span id={idPrefix ? `${idPrefix}-legacy` : undefined} className={s.credit}><Lock />{f.legacy}</span>}
         {credit && <span className={s.credit}><Stack />{credit}</span>}
         <span id={idPrefix ? `${idPrefix}-tags` : undefined} className={s.tags}>
-          {expected && <span className={s.expected}>Expected, not tested yet: </span>}
-          {cardTags(f.ratings).map((t) => (
+          {expected && <span className={s.expected}>{words.expected ?? 'Expected, not tested yet:'} </span>}
+          {cardTags(f.ratings).map((tag) => (words.tag && !(tag.key === 'reversible' && f.ratings.reversible.label) ? { ...tag, text: words.tag(tag.key, tag.value) } : tag)).map((t) => (
             <span key={t.text} className={[t.severity && s[t.severity], t.text.length > 24 && s.long].filter(Boolean).join(' ') || undefined}>
               <TagIcon k={t.key} value={t.value} />
               {t.text}

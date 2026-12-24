@@ -1,0 +1,8 @@
+{
+ "_comment": "Subscriptions Home Assistant's page makes on every connection, whatever cards it shows: its own hass.services (subscribeServices in home-assistant-js-websocket) listens for the first two events before it reads get_services, and its hass.entities (subscribeEntityRegistryDisplay) for entity_registry_updated. The capture records a case's calls from its navigation on, on a page it keeps across cases, so no reference holds them. An island's hass.services makes the same first two subscriptions and the calendar card, for its calendars' colors, the third, and ParityWs accepts exactly these, with no events, as calls HA's page made. Nothing else belongs here: a subscription only a card makes must match one in the case's reference. tools/vitro-parity/test/page-subscriptions.e2e.test.mjs checks the pinned frontend still sends each one.",
+ "subscriptions": [
+  {"type": "subscribe_events", "event_type": "service_registered"},
+  {"type": "subscribe_events", "event_type": "service_removed"},
+  {"type": "subscribe_events", "event_type": "entity_registry_updated"}
+ ]
+}

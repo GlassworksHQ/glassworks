@@ -1,13 +1,16 @@
 package dev.glassworks.auth
 
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import java.net.IDN
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.Locale
 
 /**
  * Home Assistant OAuth2 / IndieAuth client logic for the QR sign-in (pure JVM, see OAuthTest).
@@ -58,17 +61,32 @@ object OAuth {
             "&code_challenge_method=S256"
 
     /**
-     * `http://h:8123/` or `http://h:8123/lovelace/x` → `http://h:8123` (scheme://host[:port]). A user and password in the
-     * URL aren't part of its origin: they stay out of the base the panel logs, shows and signs in to (#449).
+     * `http://h:8123/` or `http://h:8123/lovelace/x` → `http://h:8123` (scheme://host[:port]), stripping default
+     * ports (`:80` for `http`, `:443` for `https`) per RFC 6454 so origins match what browsers report. A user and
+     * password in the URL aren't part of its origin: they stay out of the base the panel logs, shows and signs in to (#449).
      */
     fun origin(url: String): String? = try {
         val u = URI(url.trim())
-        val scheme = u.scheme?.lowercase()
-        if ((scheme != "http" && scheme != "https") || u.host.isNullOrEmpty()) null
-        else scheme + "://" + u.rawAuthority.substringAfterLast('@').lowercase()
+        val scheme = u.scheme?.lowercase(Locale.ROOT)
+        val host = u.host?.lowercase(Locale.ROOT)
+        if ((scheme != "http" && scheme != "https") || host.isNullOrEmpty()) null
+        else {
+            val defaultPort = if (scheme == "http") 80 else 443
+            val port = u.port
+            if (port == -1 || port == defaultPort) "$scheme://$host" else "$scheme://$host:$port"
+        }
     } catch (_: Exception) {
         null
     }
+
+    /**
+     * `scheme://authority` as Android's Uri reads it, for URLs [origin] reads no host from: java.net.URI refuses a
+     * non-ASCII host, and reads none from a name with an underscore (`home_assistant`). Percent escapes decoded, as
+     * Uri's [android.net.Uri.getAuthority] reads them (`%3A` is a `:`): for the secure-context list, not for an origin
+     * to load from (FrontendUrls.pathOn reads the encoded authority).
+     */
+    fun authority(url: String): String? =
+        android.net.Uri.parse(url.trim()).let { u -> if (u.scheme.isNullOrEmpty() || u.authority.isNullOrEmpty()) null else "${u.scheme}://${u.authority}" }
 
     fun trimBase(url: String): String = url.trim().trimEnd('/')
 
@@ -127,10 +145,15 @@ data class PendingSignIn(
     val then: Then = Then.QR,
     /** A setup sign-in's binding cookie ([StateStore.create]), or -1. */
     val slot: Int = -1,
+    /**
+     * Started while the panel was signed in, by someone allowed to replace that sign-in ([SignInServer]: a browser signed
+     * in to Manage, or while the panel's screen asked for a sign-in). Its callback may then replace it.
+     */
+    val replaces: Boolean = false,
 ) {
     override fun toString() =
         "PendingSignIn(clientId=$clientId, redirectUri=$redirectUri, haBase=$haBase, createdAt=$createdAt, " +
-            "purpose=$purpose, then=$then, slot=$slot, codeVerifier=<redacted>)"
+            "purpose=$purpose, then=$then, slot=$slot, replaces=$replaces, codeVerifier=<redacted>)"
 
     companion object {
         const val PURPOSE_SIGNIN = "signin"
@@ -154,19 +177,45 @@ enum class Then {
 data class NewSignIn(val state: String, val codeChallenge: String, val slot: Int = -1)
 
 /**
+ * Where a [StateStore] keeps its pending sign-ins, so they outlive the app's process: one text, sealed by the caller
+ * (each sign-in holds its PKCE verifier). The panel restarts its process when Home Assistant's address first goes in
+ * (KioskPrefs.engineStart), which Kiln's Home Assistant step does right before it opens the sign-in window: a sign-in
+ * kept only in memory was gone by the time Home Assistant sent the person back, and its first try always ran out.
+ */
+interface SavedSignIns {
+    fun read(): String?
+    /** [text] null: none pending. Throws when it couldn't be stored; the sign-ins then live in memory alone. */
+    fun write(text: String?)
+}
+
+/**
  * OAuth `state` values handed out by /signin. Single use, expire after [ttlMs] (HA's own codes live
- * 10 minutes), at most [max] outstanding (oldest dropped). Thread-safe.
+ * 10 minutes), at most [max] outstanding (oldest dropped). Thread-safe. With [saved], every change is written through
+ * before the caller hands the state out, and a new store (the next process) takes up what the last one left.
  */
 class StateStore(
     private val ttlMs: Long = 10 * 60_000L,
     private val max: Int = 16,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val saved: SavedSignIns? = null,
 ) {
     private val pending = LinkedHashMap<String, PendingSignIn>()
+
+    init {
+        val text = saved?.let { s -> runCatching { s.read() }.onFailure { AuthLog.w("pending sign-ins can't be read", it) }.getOrNull() }
+        if (text != null) {
+            pending.putAll(decode(text))
+            val before = pending.size
+            prune()
+            if (pending.size != before) save()
+            if (pending.isNotEmpty()) AuthLog.i("${pending.size} pending sign-in(s) carried over from before the restart")
+        }
+    }
 
     @Synchronized
     fun create(
         clientId: String, redirectUri: String, haBase: String, purpose: String = PendingSignIn.PURPOSE_SIGNIN, then: Then = Then.QR,
+        replaces: Boolean = false,
     ): NewSignIn {
         prune()
         while (pending.size >= max) pending.remove(pending.keys.first())
@@ -175,7 +224,8 @@ class StateStore(
         // A setup sign-in gets a slot no other pending one holds, so its binding cookie never replaces a live one,
         // and a browser never holds more than [max] of them. There is always one free: fewer than [max] are pending.
         val slot = if (then == Then.SETUP) (0 until max).first { n -> pending.values.none { it.then == Then.SETUP && it.slot == n } } else -1
-        pending[s] = PendingSignIn(clientId, redirectUri, haBase, clock(), purpose, verifier, then, slot)
+        pending[s] = PendingSignIn(clientId, redirectUri, haBase, clock(), purpose, verifier, then, slot, replaces)
+        save()
         return NewSignIn(s, OAuth.codeChallenge(verifier), slot)
     }
 
@@ -189,15 +239,64 @@ class StateStore(
         prune()
         val p = pending[state] ?: return null
         if (p.purpose != purpose) return null
-        return pending.remove(state)
+        return pending.remove(state).also { save() }
     }
 
     @Synchronized
     fun size(): Int { prune(); return pending.size }
 
+    /** Drops every pending sign-in (a factory reset): none of their callbacks finishes now. */
+    @Synchronized
+    fun clear() {
+        pending.clear()
+        save()
+    }
+
     private fun prune() {
         val now = clock()
         pending.entries.removeAll { now - it.value.createdAt >= ttlMs }
+    }
+
+    /**
+     * Writes what is pending now. A failure leaves the sign-ins in memory, as before there was a [saved]: they work
+     * unless the process restarts. An old copy left behind can't be used twice: its state is single use at HA too.
+     */
+    private fun save() {
+        val s = saved ?: return
+        try {
+            s.write(if (pending.isEmpty()) null else encode(pending))
+        } catch (t: Throwable) {
+            AuthLog.w("pending sign-ins not saved; they last until the app restarts", t)
+        }
+    }
+
+    private companion object {
+        fun encode(pending: Map<String, PendingSignIn>): String = JSONArray().apply {
+            for ((state, p) in pending) put(JSONObject()
+                .put("state", state).put("client_id", p.clientId).put("redirect_uri", p.redirectUri).put("ha_base", p.haBase)
+                .put("created_at", p.createdAt).put("purpose", p.purpose).put("verifier", p.codeVerifier)
+                .put("then", p.then.name).put("slot", p.slot).put("replaces", p.replaces))
+        }.toString()
+
+        /** What [encode] wrote; anything it can't read is left out (a sign-in it drops just runs out). */
+        fun decode(text: String): Map<String, PendingSignIn> {
+            val a = try { JSONArray(text) } catch (_: JSONException) { return emptyMap() }
+            val out = LinkedHashMap<String, PendingSignIn>()
+            for (i in 0 until a.length()) {
+                val o = a.optJSONObject(i) ?: continue
+                try {
+                    val then = Then.entries.firstOrNull { it.name == o.getString("then") } ?: continue
+                    out[o.getString("state")] = PendingSignIn(
+                        o.getString("client_id"), o.getString("redirect_uri"), o.getString("ha_base"), o.getLong("created_at"),
+                        o.getString("purpose"), o.getString("verifier"), then, o.getInt("slot"),
+                        // Saved before it was recorded: no replacing.
+                        o.optBoolean("replaces", false),
+                    )
+                } catch (_: JSONException) {
+                }
+            }
+            return out
+        }
     }
 }
 
@@ -245,10 +344,38 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     private var token: String? = null
     private var expiresAt = 0L
 
+    /**
+     * The sign-in the cached token is for: a new one starts with [replace], and [clear] ends one. A refresh reads it
+     * before it reads the sign-in it refreshes, and caches its answer only while it still holds ([putIf]).
+     */
+    private var generation = 0L
+
+    @Synchronized
+    fun generation(): Long = generation
+
     @Synchronized
     fun put(accessToken: String, expiresInSec: Long) {
         token = accessToken
         expiresAt = clock() + expiresInSec * 1000L
+    }
+
+    /** A new sign-in's first token: it replaces what was cached, and starts the next [generation]. */
+    @Synchronized
+    fun replace(accessToken: String, expiresInSec: Long) {
+        put(accessToken, expiresInSec)
+        generation++
+    }
+
+    /**
+     * Caches a refreshed token, unless a sign-in replaced or cleared the cache since [generation] was read: a refresh
+     * of the old sign-in that finishes late never puts its token over the new one's. Checked and written under one
+     * lock, the lock [replace] and [clear] take.
+     */
+    @Synchronized
+    fun putIf(generation: Long, accessToken: String, expiresInSec: Long): Boolean {
+        if (generation != this.generation) return false
+        put(accessToken, expiresInSec)
+        return true
     }
 
     /** The cached token if it is still valid for at least the margin. */
@@ -259,8 +386,9 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     @Synchronized
     fun secondsLeft(): Long = ((expiresAt - clock()) / 1000L).coerceAtLeast(0L)
 
+    /** Ends the sign-in's cache (signed out, or a sign-in stored another way): the next [generation] starts. */
     @Synchronized
-    fun clear() { token = null; expiresAt = 0L }
+    fun clear() { token = null; expiresAt = 0L; generation++ }
 }
 
 /** What is stored after a successful sign-in. Never log [refreshToken]. */
@@ -273,6 +401,13 @@ data class StoredAuth(val haBase: String, val clientId: String, val refreshToken
      * there (discovery trusts the LAN, and HA's mDNS uuid is public), so the token goes to neither address.
      */
     fun isFor(base: String?): Boolean = base == null || FrontendUrls.sameOrigin(base, haBase)
+
+    /**
+     * Whether this sign-in, replaced by [next], is to be revoked at Home Assistant: it is another refresh token, and
+     * still for the dashboard's Home Assistant ([base]). A sign-in for an address the panel has moved away from is
+     * never sent there ([isFor]).
+     */
+    fun revokeWhenReplacedBy(next: StoredAuth, base: String?): Boolean = next.refreshToken != refreshToken && isFor(base)
 }
 
 /**
@@ -308,6 +443,123 @@ object FrontendUrls {
         val a = OAuth.origin(url) ?: return false
         return a == OAuth.origin(base)
     }
+
+    /**
+     * [ref] as a URL an engine can load. A path on Home Assistant (`/history`, `logbook?entity_id=light.x`,
+     * `/lovelace/0#top`) goes on [base]'s origin, its query and fragment kept as they are; a URL with a scheme
+     * (`http://…`, `about:blank`) stays as it is. Null for a blank [ref], or a path with nowhere to go ([pathOn]).
+     *
+     * A bare path reaches no engine as one: GeckoView doesn't load it, and the legacy engine's lockdown refuses it as
+     * "a URL without a network origin", so Vitro's fallback showed "This address isn't the Home Assistant address…"
+     * for `--es open /history` on Android 6.
+     */
+    fun resolve(ref: String?, base: String?): String? {
+        val r = ref?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return if (SCHEME.containsMatchIn(r)) r else pathOn(base, r)
+    }
+
+    /**
+     * [path] on [base]'s origin ([OAuth.origin]: lower case, the default port dropped, as #983 writes Home Assistant's
+     * address), with a `/` before it if it has none. Home Assistant serves its frontend at the root, so a path in
+     * [base] (the dashboard's own) is no prefix. Null when [base] has no http(s) origin, for a scheme-relative `//host`
+     * (it names a host, not a path) and for a control character.
+     *
+     * The result is the origin's text, then `/`, then [path]: nothing in [path] can end the authority early or name
+     * another host, whatever a browser reads a `\`, `@` or `%2F` as. Keep it a string join: an RFC 3986 or WHATWG
+     * resolver (`URI.resolve`, `Uri.withAppendedPath`) reads `//evil.example` or `\\evil.example` as a host
+     * (FrontendUrlsResolveTest's hostile table, LockdownPolicyTest).
+     */
+    fun pathOn(base: String?, path: String): String? {
+        if (path.startsWith("//") || path.any { it.code < 0x20 || it.code == 0x7f }) return null
+        val origin = base?.let(::originOf) ?: return null
+        return origin + if (path.startsWith("/")) path else "/$path"
+    }
+
+    /**
+     * [url]'s origin as the app loads from it: [OAuth.origin], else for a host java.net.URI reads none from
+     * (`home_assistant`, an IDN) as Android's Uri reads it ([authorityOrigin]). Lower case, the default port dropped.
+     */
+    fun originOf(url: String): String? = OAuth.origin(url) ?: authorityOrigin(url)
+
+    /**
+     * True when [url] is a page of [dashboard], the one the panel is set to: the same origin ([originOf]) and, whatever
+     * the query (`external_auth=1`), the same dashboard. A dashboard set without a view (`/dashboard-wall`) is on any
+     * of its views (`/dashboard-wall/0`, as Vitro reports the one on screen), and Home Assistant's root (`/`) is on
+     * what HA's frontend shows for it: its Home panel (`/home`, 2026.11's default panel) or Overview (`/lovelace/…`).
+     */
+    fun onDashboard(url: String, dashboard: String): Boolean {
+        val a = originOf(url) ?: return false
+        if (a != originOf(dashboard)) return false
+        val u = segments(url)
+        val d = segments(dashboard)
+        return when {
+            d.isEmpty() -> u.isEmpty() || u[0] == "home" || u[0] == "lovelace"
+            d.size == 1 -> u.isNotEmpty() && u[0] == d[0] && u.size <= 2
+            else -> u == d
+        }
+    }
+
+    /** Home accepts any view of a dashboard saved without a view. Idle returns to its starting view. */
+    fun shouldReturnOnIdle(url: String?, dashboard: String, firstView: String? = null): Boolean {
+        val origin = url?.let(::originOf) ?: return false
+        if (origin != originOf(dashboard)) return false
+        val view = viewPath(url)
+        val start = viewPath(dashboard)
+        if (view.firstOrNull() == "auth" || view == start) return false
+        if (start.size < 2 && firstView != null && originOf(firstView) == origin) {
+            val first = viewPath(firstView)
+            if (first != start && (start.isEmpty() || first.firstOrNull() == start.first())) {
+                return view != first && !(first.size == 1 && view == first + "0")
+            }
+        }
+        return when (start.size) {
+            0 -> view != listOf("home") && view != listOf("lovelace") && view != listOf("lovelace", "0")
+            1 -> view != start + "0"
+            else -> true
+        }
+    }
+
+    private fun viewPath(url: String) = segments(url).map { android.net.Uri.decode(it) }
+
+    /** [url]'s path, as its segments: after the authority, before any query or fragment. */
+    private fun segments(url: String): List<String> {
+        val rest = url.trim().substringAfter("://", "")
+        val path = rest.dropWhile { it != '/' && it != '?' && it != '#' }.substringBefore('?').substringBefore('#')
+        return path.split('/').filter { it.isNotEmpty() }
+    }
+
+    /**
+     * [base]'s origin as Android's Uri reads its authority, for a host java.net.URI reads none from (`home_assistant`,
+     * an IDN), as the engines start with it ([dev.glassworks.KioskPrefs.engineStart]): http(s) only, lower case, a
+     * non-ASCII host in punycode (as Gecko and the legacy lockdown's `Origin.of` write it), the default port dropped.
+     *
+     * The authority is read encoded: [android.net.Uri.getAuthority] decodes, and `ha_x%3A99` would read as port 99, a
+     * different origin than the one the dashboard names. Null for an escape, user info, an IPv6 literal (java.net.URI
+     * reads those), a port that isn't one, a character that could end the authority or name another host (also once
+     * IDNA maps a fullwidth `／` to `/`), and an IDNA deviation character (ß, ς, ZWNJ, ZWJ: Android's IDNA 2003 and
+     * Gecko's UTS 46 write those hosts differently, as `Origin.of` refuses them).
+     */
+    private fun authorityOrigin(base: String): String? {
+        val u = android.net.Uri.parse(base.trim()) ?: return null
+        val scheme = u.scheme?.lowercase(Locale.ROOT)
+        if (scheme != "http" && scheme != "https") return null
+        val raw = u.encodedAuthority?.takeIf { it.isNotEmpty() } ?: return null
+        if (raw.any { it in "%@[]" } || DEVIATION.containsMatchIn(raw)) return null
+        val colon = raw.lastIndexOf(':')
+        val host = if (colon >= 0) raw.substring(0, colon) else raw
+        val port = if (colon >= 0) raw.substring(colon + 1) else ""
+        if (colon >= 0 && (port.isEmpty() || !port.all { it in '0'..'9' } || port.toIntOrNull()?.takeIf { it in 1..65535 } == null)) return null
+        val ascii = if (host.all { it.code < 0x80 }) host else runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
+        val h = ascii.lowercase(Locale.ROOT)
+        if (h.isEmpty() || h.any { it in "@\\/?#%:[]" || it.isWhitespace() || it.code < 0x20 || it.code >= 0x7f }) return null
+        val defaultPort = if (scheme == "http") "80" else "443"
+        return if (port.isEmpty() || port.trimStart('0') == defaultPort) "$scheme://$h" else "$scheme://$h:$port"
+    }
+
+    private val DEVIATION = Regex("[\\u00df\\u03c2\\u200c\\u200d]")
+
+    /** A URL's scheme (RFC 3986): `http:`, `about:`. `homeassistant.local:8123/x` reads as one too, and stays as it is. */
+    private val SCHEME = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
     private fun path(url: String): String = try { java.net.URI(url).rawPath ?: "/" } catch (_: Exception) { "/" }
 

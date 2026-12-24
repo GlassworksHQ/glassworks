@@ -104,6 +104,13 @@ class WifiProvisionerGoBackTest {
         assertNull(p.onNetwork())
     }
 
+    /** A list that leaves out the network the device is on isn't all of it (Android 10 filters it for some apps). */
+    @Test fun aFilteredListOfSavedNetworksIsNotANo() {
+        on("Brightside Home", 77) // an id the list doesn't have
+        assertNull(p.isSaved("Attic"))
+        assertEquals("one it does have is a yes", true, p.isSaved("Garden Shed"))
+    }
+
     @Test fun goingBackForgetsWhatTheChangeSavedAndSelectsTheOldNetwork() {
         var got: WifiProvisioner.Outcome? = null
         p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), "Garden Shed", forget = true) { got = it }

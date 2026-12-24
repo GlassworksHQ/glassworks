@@ -1,4 +1,5 @@
 // node --test tools/perf/test/  (no dependencies)
+import { runInNewContext } from "node:vm";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -100,12 +101,105 @@ test("each reference dashboard has at least everything the one below it has", ()
   }
 });
 
+// Execute the harness's view driver and positioning code with synthetic card rectangles.
+// Only the tasks themselves are stubs. The trace pins the order on main before the viewport fix.
+async function viewTrace(width, height, view, { touch = true, disappear = false } = {}) {
+  const source = readFileSync(new URL("../page/harness.js", import.meta.url), "utf8");
+  const tasks = [];
+  let y = 0;
+  const box = (top, h) => ({
+    isConnected: true,
+    getBoundingClientRect: () => ({ top: top - y, bottom: top + h - y, height: h, left: 8, right: 128, width: 120 }),
+  });
+  const narrow = width === 500;
+  const toggle = box(narrow ? 110 : 8, 56);
+  const live = Array.from({ length: 7 }, (_, i) => box(narrow ? 174 + i * 64 : 8 + (i % 3) * 64, 56));
+  live.push(box(narrow ? 622 : 160, 310));
+  const path = T.FALLBACK[view] ? "hls" : "web_rtc";
+  const count = T.CAMERAS[T.FALLBACK[view] || view].flat().length;
+  const videos = Array.from({ length: count }, (_, i) => ({
+    first: 1, el: box((narrow ? 950 : 80) + (i ? 270 : 0), i ? 80 : 260),
+  }));
+  const cams = { expected: videos.length, path, list: videos.map((r) => ({ recs: { [path]: r } })) };
+  const noop = () => {};
+  const env = {
+    C: { ...T, HEAD_ENTITIES: { sensors: [], rows: [], switches: [] } }, S, V: {}, frames: {}, cams,
+    innerWidth: width, innerHeight: height, getComputedStyle: () => ({ visibility: "visible" }),
+    scrollBy: ({ top }) => { y += top; tasks.push(`scroll ${top}`); },
+    sleep: async (ms) => {
+      if (ms !== 30000) return;
+      await new Promise((resolve) => setImmediate(resolve));
+      if (disappear) {
+        y += 2000;
+        cams.check();
+        y -= 2000;
+      }
+    },
+    performance, lastFired: [], dialogAsks: [], settleDialogs: () => ({ clean: true }),
+    startTicks: noop, unwatch: noop, log: noop, syncClock: noop, roomToFlick: noop, settleView: noop,
+    navigate: () => tasks.push("navigate"), trackCameras: () => { if (count) tasks.push("first picture"); },
+    reportUsable: () => ({ interactive_ms: 0 }), watch: () => new Map(live.map((el, i) => [i, el])),
+    toggleCard: () => toggle, stream: noop, within: noop,
+    updatesWindow: (_, group) => {
+      assert.equal(group.length, 9);
+      assert.ok(group.includes(toggle) && group.every(env.inView));
+      tasks.push("updates");
+    },
+    input: () => tasks.push("tap"), swipe: () => tasks.push("swipe"), dialogs: (entities) => { if (entities.length) tasks.push("dialogs"); },
+    camerasStart: () => { if (count) tasks.push("camera start"); }, camerasEnd: () => tasks.push("camera end"),
+  };
+  const functions = [
+    /^  (?:async )?function inView\([^]*?^  }/m,
+    /^  (?:async )?function positionGroup\([^]*?^  }/m,
+    /^  (?:async )?function positionLive\([^]*?^  }/m,
+    /^  (?:async )?function cameraWindow\([^]*?^  }/m,
+    /^  (?:async )?function openView\([^]*?^  }/m,
+  ];
+  runInNewContext(functions.map((re) => source.match(re)[0]).join("\n"), env);
+  // perfrun.open: the Mirror has no swipes and HLS copies stop after playback.
+  await env.openView({ view, taps: 10, ...(T.FALLBACK[view] ? { swipes: 0, dialogs: 0 } : touch ? {} : { swipes: 0 }) });
+  return { tasks, hidden: videos.filter((v) => v.occluded).length };
+}
+
+test("protocol 1 keeps camera playback concurrent on the published layouts", async () => {
+  for (const [frame, width, height] of [["S1", 960, 480], ["Shelly XL", 1280, 800], ["Mirror", 720, 1280], ["Pixel Tablet", 1280, 800]]) {
+    const touch = frame !== "Mirror";
+    for (const view of [...T.ORDER, ...Object.keys(T.FALLBACK)]) {
+      const { tasks, hidden } = await viewTrace(width, height, view, { touch });
+      const expected = ["navigate"];
+      const camera = !["light", "typical-nocam"].includes(view);
+      if (camera) expected.push("first picture", "camera start");
+      expected.push("updates", "tap");
+      if (camera) expected.push("camera end");
+      if (!T.FALLBACK[view]) {
+        if (touch) expected.push(...Array(6).fill("swipe"));
+        expected.push("dialogs");
+      }
+      assert.deepEqual(tasks, expected, frame + " " + view);
+      assert.equal(hidden, 0);
+    }
+  }
+});
+
+test("500 × 889 fits the live group first, then the visible camera group before swipes", async () => {
+  for (const view of ["typical", "heavy", "typical-hls", "heavy-hls"]) {
+    const { tasks, hidden } = await viewTrace(500, 889, view);
+    assert.deepEqual(tasks, ["navigate", "first picture", "scroll 43", "updates", "tap",
+      view.startsWith("heavy") ? "scroll 368" : "scroll 278", "camera start", "camera end",
+      ...(T.FALLBACK[view] ? [] : [...Array(6).fill("swipe"), "dialogs"])]);
+    assert.equal(hidden, 0);
+  }
+  assert.equal((await viewTrace(500, 889, "heavy", { disappear: true })).hidden, 4);
+  assert.equal((await viewTrace(960, 480, "typical", { disappear: true })).hidden, 1);
+});
+
 test("the pages' protocol is the one rubric.json's rules are for", () => {
   assert.equal(T.PROTOCOL, rubric.protocol_version);
   // The pages and the rules carry the same version marker.
   assert.equal(T.CLARITY, rubric.clarity);
-  // Clarity v1, the version Glassworks 1.0.0 ships with (2026-11-19): the numbers started again at 1.
-  assert.deepEqual([T.CLARITY, T.PROTOCOL, rubric.version], [1, 1, 1]);
+  // Clarity v1, the version Glassworks 1.0.0 ships with (2026-11-19): the numbers started again at 1. Rubric 2
+  // (2026-11-23): a frame without touch isn't graded on scrolling; the pages didn't change.
+  assert.deepEqual([T.CLARITY, T.PROTOCOL, rubric.version], [1, 1, 3]);
   assert.match(rubric.clarity_measured_since, /^\d{4}-\d{2}-\d{2}$/);
 });
 

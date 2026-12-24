@@ -5,6 +5,37 @@ What changed in each release of `dev.glassworks:voice` on Maven Central. Version
 cut from `libs/voice/v<version>` tags ([docs/releasing.md](../../docs/releasing.md#libraries)), which
 publish the matching section below as the release notes.
 
+## [Unreleased]
+
+### Added
+- **A custom microWakeWord word from a manifest URL.** `CustomWords.add(url)` reads an ESPHome `micro_wake_word` manifest
+  (`version: 2`), downloads the model it names in the background, checks it loads, and only then replaces the word it had;
+  `progress`, `problem` and `onChanged` report where it is and why a try failed. The model's SHA-256 is taken at the download
+  and the engine loads the file only while it matches. Pass it as `VoiceConfig.customWords`: `VoiceEngine` offers the word
+  after the official ones (`WakeWord.Custom`, `WakeWords.parse(id, custom)`).
+- **`AddressDownload`: one file from an address a person typed**, under the same rules as a custom word's (no passwords or
+  exposed tokens, redirects checked, a size limit), with the same `CustomFailure` when it fails.
+
+### Changed
+- **The licence texts moved to a folder of their own.** The AAR's Apache-2.0 and BSD-3-Clause texts and its NOTICE
+  are now in `META-INF/dev.glassworks/voice/` instead of at the top of `META-INF/`, as every Glassworks library's are,
+  so an app can use it beside another library that carries the same licence without a duplicate-file error.
+
+### Fixed
+- **Stopping the engine while the microphone opens closes it.** `stop()` on one thread while the engine's own thread
+  was opening the microphone (just after `setMuted(false)`) could miss it, and that microphone kept recording after
+  `stop()`, with nothing left that could close it. A read that outlives `stop()` no longer delivers its audio either.
+
+## [0.2.0] - 2026-11-26
+
+### Changed
+- **LiteRT 1.4.1 replaces TensorFlow Lite 2.16.1 for the wake word.** LiteRT is TensorFlow Lite under its new
+  name, with the same `org.tensorflow.lite` API, and its native library is 16 KB page aligned, so the wake word
+  loads on devices that use 16 KB memory pages (#962). LiteRT is on Google's Maven repository, not on Maven
+  Central, so add `google()` to your repositories. Both libraries ship the same `org.tensorflow.lite` classes:
+  if your app declares an `org.tensorflow:tensorflow-lite*` artifact, move it to the matching
+  `com.google.ai.edge.litert` one, or the build fails on duplicate classes.
+
 ## [0.1.0] - 2026-11-22
 
 ### Added

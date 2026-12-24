@@ -3,6 +3,7 @@ package dev.glassworks.engine.gecko
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.view.MotionEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,6 +40,7 @@ import dev.glassworks.s1.BuildConfig
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+        GeckoShadows.ShadowStorageController::class,
     ],
 )
 class GeckoBehaviourPinTest {
@@ -55,7 +57,9 @@ class GeckoBehaviourPinTest {
             listOf(
                 "runtime.create",
                 "s1.open",
+                "permissions.read", // saved grants for pages it doesn't trust go, before the first load (#847)
                 "extension resource://android/assets/extension/ helper@s1kiosk.edm.sh",
+                "s1.active false",
                 "view.setSession s1",
                 "view.cover #ff0a0b0f",
                 "s1.load $dash",
@@ -81,9 +85,14 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("GeckoView", "LoadingOverlay", "SetupOverlay", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("GeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
+        val layers = views.associateBy { it.javaClass.simpleName }
+        val shards = layers.getValue("ShardLayer")
+        for (name in listOf("SetupOverlay", "TimerOverlay", "VoiceOverlay")) {
+            assertTrue(name, shards.elevation < layers.getValue(name).elevation)
+        }
         assertEquals(-1, views[0].layoutParams.width)
         assertEquals(-1, views[0].layoutParams.height)
     }
@@ -98,7 +107,6 @@ class GeckoBehaviourPinTest {
               dom.securecontext.allowlist: "192.0.2.10"
               media.devices.insecure.enabled: true
               media.getusermedia.insecure.enabled: true
-              media.navigator.permission.disabled: true
               media.autoplay.default: 0
               media.autoplay.blocking_policy: 0
               media.autoplay.block-webaudio: false
@@ -158,6 +166,157 @@ class GeckoBehaviourPinTest {
         assertEquals(listOf("s1.load $map"), h.eventsDuring { h.newIntent(Intent().putExtra("open", map)) })
         assertEquals(dash, KioskPrefs(h.app).urlSetting)
         assertEquals(emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("open", "  ")) })
+    }
+
+    /**
+     * A path opens on Home Assistant's origin, its query and fragment kept: the engine never gets the bare path, which
+     * GeckoView can't load and the legacy engine's lockdown refuses for its missing origin (the Mirror, Vitro's fallback).
+     */
+    @Test
+    fun `open with a path loads it on the dashboard's origin`() = harness().use { h ->
+        assertEquals(listOf("s1.load $base/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
+        assertEquals(
+            listOf("s1.load $base/logbook?entity_id=light.kitchen#top"),
+            h.eventsDuring { h.newIntent(Intent().putExtra("open", "/logbook?entity_id=light.kitchen#top")) },
+        )
+        assertEquals(listOf("s1.load $base/config/dashboard"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "config/dashboard")) })
+        assertEquals("a scheme-relative URL names a host", emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("open", "//192.0.2.30/history")) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
+    @Test
+    fun `open with a path drops the default port as the panel writes Home Assistant's address`() =
+        harness(prefs = { it.urlSetting = "http://192.0.2.10:80/lovelace/0" }).use { h ->
+            assertEquals(listOf("s1.load http://192.0.2.10/history"), h.eventsDuring { h.newIntent(Intent().putExtra("open", "/history")) })
+        }
+
+    /**
+     * Home (the panel is the home app) goes back to the dashboard from any page HA's frontend shows: on the Mirror, a page
+     * HA's router had sent to its own Home panel stayed there until the app restarted. On the dashboard, nothing reloads.
+     */
+    @Test
+    fun `home goes back to the dashboard from another page, and does nothing on it`() = harness().use { h ->
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        h.newIntent(Intent().putExtra("open", "/history"))
+        h.at("$base/home?external_auth=1")
+        assertEquals(listOf("s1.load $dash"), h.eventsDuring { h.newIntent(home) })
+        h.at("$dash?external_auth=1")
+        assertEquals("already there", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+        assertEquals(dash, KioskPrefs(h.app).urlSetting)
+    }
+
+    /**
+     * On the dashboard, Home reloads nothing: a dashboard set without a view is on any of its views (FrontendUrlsResolveTest
+     * pins the hosts java.net.URI reads none from, and HA's root).
+     */
+    @Test
+    fun `home on a view of a dashboard set without one does nothing`() =
+        harness(prefs = { it.urlSetting = "$base/dashboard-wall" }).use { h ->
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            h.at("$base/dashboard-wall/kitchen")
+            assertEquals("a view of it", emptyList<String>(), h.eventsDuring { h.newIntent(home) })
+            h.at("$base/history")
+            assertEquals("not vacuous", listOf("s1.load $base/dashboard-wall"), h.eventsDuring { h.newIntent(home) })
+        }
+
+    private fun idlePanel(
+        start: String,
+        landing: String = start,
+        returnOnIdle: Boolean? = null,
+        beforeReady: GeckoPinHarness.() -> Unit = {},
+    ): GeckoPinHarness =
+        harness(prefs = {
+            it.urlSetting = start
+            it.screenMode = "presence"
+            it.idleOffSec = 5
+            if (returnOnIdle != null) it.returnToDashboardOnIdle = returnOnIdle
+        }).apply {
+            beforeReady()
+            at(landing)
+            send(connect(start), org.json.JSONObject("""{"type":"ready","why":"frontend/loaded"}"""), replies = 0)
+            advance(3_000)
+            activity.glassworks.screen.userActivity()
+        }
+
+    @Test
+    fun `idle returns from a subview to the saved dashboard even without an explicit view`() {
+        val wall = "$base/dashboard-wall"
+        idlePanel(wall).use { h ->
+            h.at("$wall/kitchen?external_auth=1")
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(4_000) })
+            assertEquals(listOf("s1.load $wall"), h.eventsDuring { h.advance(2_000) })
+            assertEquals(wall, KioskPrefs(h.app).urlSetting)
+        }
+    }
+
+    @Test
+    fun `idle leaves the starting view alone and returns to it after the next interaction`() {
+        val start = "$base/dashboard-wall/main"
+        idlePanel(start).use { h ->
+            h.at("$start/?external_auth=1")
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+            h.activity.glassworks.screen.userActivity()
+            h.at("$base/dashboard-wall/lights")
+            assertEquals(listOf("s1.load $start"), h.eventsDuring { h.advance(6_000) })
+        }
+    }
+
+    @Test
+    fun `idle keeps the named first view Home Assistant chose but leaves a later subview`() {
+        val wall = "$base/dashboard-wall"
+        idlePanel(wall, landing = "$wall/main").use { h ->
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+            h.activity.glassworks.screen.userActivity()
+            h.at("$wall/kitchen")
+            h.send(h.connect("$wall/kitchen"), org.json.JSONObject("""{"type":"ready"}"""), replies = 0)
+            assertEquals(listOf("s1.load $wall"), h.eventsDuring { h.advance(6_000) })
+            h.touchPage()
+            h.at("$wall/main")
+            h.send(h.connect(wall), org.json.JSONObject("""{"type":"ready"}"""), replies = 0)
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+        }
+    }
+
+    private fun GeckoPinHarness.touchPage() {
+        val tap = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 200f, 200f, 0)
+        activity.dispatchTouchEvent(tap)
+        tap.recycle()
+    }
+
+    @Test
+    fun `a tap on the loading screen does not lose the named first view`() {
+        val wall = "$base/dashboard-wall"
+        idlePanel(wall, landing = "$wall/main") {
+            assertTrue(loading.isShowing)
+            touchPage()
+        }.use { h ->
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+        }
+    }
+
+    @Test
+    fun `the first dashboard view can arrive after a sign-in page`() {
+        val wall = "$base/dashboard-wall"
+        idlePanel(wall, landing = "$wall/main") {
+            val login = "$base/auth/authorize"
+            at(login)
+            send(connect(login), org.json.JSONObject("""{"type":"ready"}"""), replies = 0)
+        }.use { h ->
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+            h.activity.glassworks.screen.userActivity()
+            h.at("$wall/kitchen")
+            assertEquals(listOf("s1.load $wall"), h.eventsDuring { h.advance(6_000) })
+        }
+    }
+
+    @Test
+    fun `turning off idle return preserves the last subview without changing Home`() {
+        idlePanel(dash, returnOnIdle = false).use { h ->
+            h.at("$base/lovelace/kitchen")
+            assertEquals(emptyList<String>(), h.eventsDuring { h.advance(6_000) })
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            assertEquals(listOf("s1.load $dash"), h.eventsDuring { h.newIntent(home) })
+        }
     }
 
     @Test
@@ -274,13 +433,19 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `page start shows the connecting screen with the host`() = harness().use { h ->
+        h.progress.onPageStart(h.session, dash)
+        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
         h.send(h.connect(dash), org.json.JSONObject("""{"type":"ready","why":"frontend"}"""), replies = 0)
         h.advance(1_000)
         assertFalse(h.loading.isShowing)
+        // A new session's empty page is no page change: neither the screen nor the bar.
         h.progress.onPageStart(h.session, "about:blank")
+        h.advance(1_000)
         assertFalse(h.loading.isShowing)
+        assertFalse(h.loadingBar.isShowing)
+        // A page change once a page is on screen keeps it (LoadingBarTest): the connecting screen is for the first load.
         h.progress.onPageStart(h.session, dash)
-        assertEquals(listOf("Glassworks", "Connecting to Home Assistant · 192.0.2.10"), h.loadingTexts())
+        assertFalse(h.loading.isShowing)
     }
 
     @Test
@@ -366,7 +531,7 @@ class GeckoBehaviourPinTest {
     fun `a crashed content process gets a new session that loads the dashboard`() = harness().use { h ->
         val ev = h.eventsDuring { h.content.onCrash(h.session) }
         assertEquals(
-            listOf("view.releaseSession", "s1.close", "s2.open", "view.setSession s2", "view.cover #ff0a0b0f", "s2.load $dash", "messageDelegate glassworks"),
+            listOf("view.releaseSession", "s1.close", "s2.open", "s2.active false", "view.setSession s2", "view.cover #ff0a0b0f", "s2.load $dash", "messageDelegate glassworks"),
             ev,
         )
         assertTrue(h.errors("Glassworks").contains("Content process crashed; restarting session"))
@@ -380,13 +545,184 @@ class GeckoBehaviourPinTest {
         assertTrue(h.errors("Glassworks").contains("Content process killed; restarting session"))
     }
 
-    // ---- permissions
+    @Test
+    fun `a session opened behind another app starts hidden, and only the view's surface shows it`() = harness().use { h ->
+        // Android's low-memory killer takes the content process while another app is in front: the new session
+        // must not count as shown (no surface makes GeckoView show it), or the page draws for nobody and Home
+        // Assistant never sees it hidden (the S1, 2026-11-24: the tab grew to 1.4 GB behind another app).
+        h.controller.pause().stop()
+        val ev = h.eventsDuring { h.content.onKill(h.session) }
+        assertTrue(ev.indexOf("s2.active false") in 0 until ev.indexOf("view.setSession s2"))
+        assertTrue("s2.active true" !in ev)
+    }
+
+    // ---- the activity goes: its session goes with it
 
     @Test
-    fun `every content permission is allowed`() = harness().use { h ->
-        val p = h.contentPermission(dash, PermissionDelegate.PERMISSION_PERSISTENT_STORAGE)
-        assertEquals(ContentPermission.VALUE_ALLOW, h.value(h.permission.onContentPermissionRequest(h.session, p)))
-        assertTrue(h.logs("Glassworks").contains("Granting content permission ${PermissionDelegate.PERMISSION_PERSISTENT_STORAGE} for $dash"))
+    fun `a recreated activity closes the old session before the new one opens`() = harness().use { h ->
+        // Kiln's set_locale and a font scale change recreate the activity: the old session must not stay open, holding
+        // the destroyed activity and its view.
+        val ev = h.eventsDuring { h.controller.recreate() }
+        val closed = ev.indexOf("s1.close")
+        assertTrue("$ev", ev.indexOf("view.releaseSession") in 0 until closed)
+        assertTrue("$ev", closed < ev.indexOf("s2.open"))
+        assertEquals("$ev", 1, ev.count { it == "s1.close" })
+    }
+
+    @Test
+    fun `a destroyed activity leaves no session open, and a late crash report opens none`() {
+        // Not use{}: the harness's close() destroys the activity, which this test already did.
+        val h = harness()
+        try {
+            val s1 = h.session
+            val crash = h.content
+            val ev = h.eventsDuring { h.controller.pause().stop().destroy() }
+            assertEquals(listOf("view.releaseSession", "s1.close"), ev.filter { it == "view.releaseSession" || it.startsWith("s1.") })
+            assertFalse(s1.isOpen)
+            assertEquals("no new session after close", emptyList<String>(), h.eventsDuring { crash.onCrash(s1) }.filter { ".open" in it })
+        } finally {
+            GeckoPinHarness.haAuthPrefs()?.auth = null
+        }
+    }
+
+    // ---- permissions: Home Assistant and the secure hosts get them with no prompt, any other page none (#847)
+
+    /** The top-level page is at [url], as GeckoView reports a committed load. */
+    private fun GeckoPinHarness.at(url: String) = navigation.onLocationChange(session, url, mutableListOf(), false)
+
+    private fun GeckoPinHarness.content(uri: String) =
+        value(permission.onContentPermissionRequest(session, contentPermission(uri, PermissionDelegate.PERMISSION_PERSISTENT_STORAGE)))
+
+    @Test
+    fun `every content permission Home Assistant asks for is allowed`() = harness().use { h ->
+        h.at(dash)
+        assertEquals(ContentPermission.VALUE_ALLOW, h.content(dash))
+        // The log names the origin only, never a path or a query (#847).
+        assertTrue(h.logs("Glassworks").contains("Granting content permission ${PermissionDelegate.PERMISSION_PERSISTENT_STORAGE} for $base"))
+    }
+
+    @Test
+    fun `a page off Home Assistant gets no content permission`() = harness().use { h ->
+        val away = "http://192.0.2.66/page?token=not-for-the-log"
+        h.at(away)
+        // PROMPT, not DENY: nothing is granted, and nothing is saved that would answer for the page later.
+        assertEquals(ContentPermission.VALUE_PROMPT, h.content(away))
+        assertTrue(h.logs("Glassworks").contains(
+            "Refusing content permission ${PermissionDelegate.PERMISSION_PERSISTENT_STORAGE} for http://192.0.2.66 on http://192.0.2.66: not Home Assistant or a secure host",
+        ))
+        assertFalse(h.logs("Glassworks").any { "not-for-the-log" in it })
+    }
+
+    /** Gecko sends the top-level page as uri and the frame that asks as thirdPartyOrigin (GeckoViewPermission.sys.mjs). */
+    private fun GeckoPinHarness.contentFrom(frame: String?): Int? {
+        val p = contentPermission(dash, PermissionDelegate.PERMISSION_GEOLOCATION)
+        GeckoShadows.setField(p, ContentPermission::class.java, "thirdPartyOrigin", frame)
+        return value(permission.onContentPermissionRequest(session, p))
+    }
+
+    @Test
+    fun `a frame of another site inside the dashboard gets no content permission`() = harness().use { h ->
+        h.at(dash)
+        assertEquals(ContentPermission.VALUE_PROMPT, h.contentFrom("http://192.0.2.66"))
+        assertTrue(h.logs("Glassworks").contains(
+            "Refusing content permission ${PermissionDelegate.PERMISSION_GEOLOCATION} for http://192.0.2.66 on $base: not Home Assistant or a secure host",
+        ))
+        // Home Assistant's own document asks: its origin, with or without Gecko's ^attributes, or none sent.
+        assertEquals(ContentPermission.VALUE_ALLOW, h.contentFrom(base))
+        assertEquals(ContentPermission.VALUE_ALLOW, h.contentFrom("$base^geckoViewSessionContextId=x"))
+        assertEquals(ContentPermission.VALUE_ALLOW, h.contentFrom(null))
+        assertEquals(ContentPermission.VALUE_ALLOW, h.contentFrom(""))
+        assertEquals(ContentPermission.VALUE_PROMPT, h.contentFrom("moz-nullprincipal:{00000000-0000-0000-0000-000000000000}"))
+    }
+
+    @Test
+    fun `before a page is shown nothing gets a permission`() = harness().use { h ->
+        assertEquals(ContentPermission.VALUE_PROMPT, h.content(dash))
+        // A new session after a crash starts with no page again.
+        h.at(dash)
+        h.eventsDuring { h.content.onCrash(h.session) }
+        assertEquals(ContentPermission.VALUE_PROMPT, h.content(dash))
+    }
+
+    @Test
+    fun `at startup, permissions saved for a page off Home Assistant are forgotten`() {
+        fun saved(uri: String, permission: Int, value: Int) = GeckoShadows.allocate(ContentPermission::class.java).also {
+            GeckoShadows.setField(it, ContentPermission::class.java, "uri", uri)
+            GeckoShadows.setField(it, ContentPermission::class.java, "permission", permission)
+            GeckoShadows.setField(it, ContentPermission::class.java, "value", value)
+        }
+        val away = "http://192.0.2.66/?token=not-for-the-log"
+        harness(prefs = { p ->
+            configured(p)
+            GeckoShadows.savedPermissions += listOf(
+                saved(dash, PermissionDelegate.PERMISSION_PERSISTENT_STORAGE, ContentPermission.VALUE_ALLOW), // kept
+                saved(away, PermissionDelegate.PERMISSION_GEOLOCATION, ContentPermission.VALUE_ALLOW), // an earlier build's grant
+                saved(away, PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION, ContentPermission.VALUE_DENY), // already no
+            )
+        }).use { h ->
+            assertEquals(
+                listOf("$away ${PermissionDelegate.PERMISSION_GEOLOCATION} ${ContentPermission.VALUE_PROMPT}"),
+                GeckoShadows.permissionsSet,
+            )
+            assertTrue(h.logs("Glassworks").contains(
+                "Forgetting content permission ${PermissionDelegate.PERMISSION_GEOLOCATION} for http://192.0.2.66: not Home Assistant or a secure host",
+            ))
+            assertFalse(h.logs("Glassworks").any { "not-for-the-log" in it })
+            // Once per process: a new session after a crash doesn't read them again.
+            GeckoShadows.permissionsSet.clear()
+            h.eventsDuring { h.content.onCrash(h.session) }
+            assertEquals(emptyList<String>(), GeckoShadows.permissionsSet)
+        }
+    }
+
+    @Test
+    fun `at startup, a storage grant saved on Home Assistant for a frame of another site is forgotten`() {
+        // How Gecko hands a storage-access grant back: the top-level page as uri, the frame (from the type's
+        // 3rdPartyStorage^<origin>) as thirdPartyOrigin. Gecko answers it itself, so the delegate never sees it again.
+        fun saved(frame: String) = GeckoShadows.allocate(ContentPermission::class.java).also {
+            GeckoShadows.setField(it, ContentPermission::class.java, "uri", dash)
+            GeckoShadows.setField(it, ContentPermission::class.java, "thirdPartyOrigin", frame)
+            GeckoShadows.setField(it, ContentPermission::class.java, "permission", PermissionDelegate.PERMISSION_STORAGE_ACCESS)
+            GeckoShadows.setField(it, ContentPermission::class.java, "value", ContentPermission.VALUE_ALLOW)
+        }
+        val away = "http://192.0.2.66"
+        harness(prefs = { p ->
+            configured(p)
+            GeckoShadows.savedPermissions += listOf(
+                saved("$away^firstPartyDomain=x"), // another site's frame: forgotten
+                saved(base), // Home Assistant's own frame: kept
+                saved("$base^geckoViewSessionContextId=x"), // the same, with Gecko's ^attributes: kept
+            )
+        }).use { h ->
+            assertEquals(
+                listOf("$dash ${PermissionDelegate.PERMISSION_STORAGE_ACCESS} ${ContentPermission.VALUE_PROMPT}"),
+                GeckoShadows.permissionsSet,
+            )
+            assertTrue(h.logs("Glassworks").contains(
+                "Forgetting content permission ${PermissionDelegate.PERMISSION_STORAGE_ACCESS} for $away: not Home Assistant or a secure host",
+            ))
+        }
+    }
+
+    @Test
+    fun `a failed read of the saved permissions is tried again with the next page`() {
+        val away = "http://192.0.2.66/"
+        harness(prefs = { p ->
+            configured(p)
+            GeckoShadows.permissionReadsFailing = 1
+            GeckoShadows.savedPermissions += GeckoShadows.allocate(ContentPermission::class.java).also {
+                GeckoShadows.setField(it, ContentPermission::class.java, "uri", away)
+                GeckoShadows.setField(it, ContentPermission::class.java, "permission", PermissionDelegate.PERMISSION_GEOLOCATION)
+                GeckoShadows.setField(it, ContentPermission::class.java, "value", ContentPermission.VALUE_ALLOW)
+            }
+        }).use { h ->
+            h.idle()
+            assertTrue(h.events.contains("permissions.read failed"))
+            assertEquals(emptyList<String>(), GeckoShadows.permissionsSet)
+            assertTrue(h.logs("Glassworks").contains("Couldn't read saved content permissions; trying again with the next page"))
+            h.eventsDuring { h.content.onCrash(h.session) }
+            assertEquals(listOf("$away ${PermissionDelegate.PERMISSION_GEOLOCATION} ${ContentPermission.VALUE_PROMPT}"), GeckoShadows.permissionsSet)
+        }
     }
 
     private class Media : PermissionDelegate.MediaCallback {
@@ -398,6 +734,7 @@ class GeckoBehaviourPinTest {
 
     @Test
     fun `getUserMedia gets the microphone and the camera, else the first of each`() = harness().use { h ->
+        h.at(dash)
         val screen = h.mediaSource(MediaSource.SOURCE_SCREEN, "Screen")
         val camera = h.mediaSource(MediaSource.SOURCE_CAMERA, "Back camera")
         val other = h.mediaSource(MediaSource.SOURCE_OTHER, "Line in")
@@ -410,7 +747,41 @@ class GeckoBehaviourPinTest {
             listOf("grant video=Back camera audio=Mic", "grant video=Screen audio=Line in", "grant video=null audio=null"),
             m.calls,
         )
-        assertTrue(h.logs("Glassworks").contains("Granting media for $dash: audio=Mic video=Back camera"))
+        assertTrue(h.logs("Glassworks").contains("Granting media for $base: audio=Mic video=Back camera"))
+    }
+
+    @Test
+    fun `a page off Home Assistant gets no microphone and no camera`() = harness().use { h ->
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        val camera = h.mediaSource(MediaSource.SOURCE_CAMERA, "Back camera")
+        val away = "http://192.0.2.66/listen"
+        val m = Media()
+        h.at(away) // a link tapped on the dashboard, or a dashboard URL set to another site
+        h.permission.onMediaPermissionRequest(h.session, away, arrayOf(camera), arrayOf(mic), m)
+        h.at(dash) // a frame of another site inside the dashboard
+        h.permission.onMediaPermissionRequest(h.session, away, arrayOf(camera), arrayOf(mic), m)
+        h.at(away) // a Home Assistant frame inside another site
+        h.permission.onMediaPermissionRequest(h.session, dash, arrayOf(camera), arrayOf(mic), m)
+        assertEquals(listOf("reject", "reject", "reject"), m.calls)
+        assertTrue(h.logs("Glassworks").contains("Refusing media for http://192.0.2.66 on http://192.0.2.66: not Home Assistant or a secure host"))
+        assertTrue(h.logs("Glassworks").contains("Refusing media for http://192.0.2.66 on $base: not Home Assistant or a secure host"))
+        assertFalse(h.logs("Glassworks").any { it.startsWith("Granting media") })
+    }
+
+    @Test
+    fun `the signed-in Home Assistant and the extra secure hosts get the microphone`() = harness(prefs = { p ->
+        configured(p)
+        p.extraSecureHosts = "cams.example"
+    }).use { h ->
+        val signedIn = "https://ha.example"
+        h.signIn(signedIn)
+        val mic = h.mediaSource(MediaSource.SOURCE_MICROPHONE, "Mic")
+        val m = Media()
+        h.at("$signedIn/lovelace/0")
+        h.permission.onMediaPermissionRequest(h.session, "$signedIn/lovelace/0", null, arrayOf(mic), m)
+        h.at("$dash?external_auth=1")
+        h.permission.onMediaPermissionRequest(h.session, "http://cams.example:1984/webrtc.html", null, arrayOf(mic), m)
+        assertEquals(listOf("grant video=null audio=Mic", "grant video=null audio=Mic"), m.calls)
     }
 
     private class Grant : PermissionDelegate.Callback {
@@ -439,6 +810,8 @@ class GeckoBehaviourPinTest {
         shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).requestedPermissions =
             Regex("""<uses-permission\s+android:name="([^"]+)"""").findAll(manifest).map { it.groupValues[1] }.toList().toTypedArray()
         shadowOf(app).denyPermissions(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
+        // The S1 runs Android 8.1, where notifications need no grant (#1930); this runs at 34.
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         harness().use { h ->
             val startup = shadowOf(h.activity).lastRequestedPermission
             assertEquals("the startup dialog", 1, startup.requestCode)
@@ -492,20 +865,30 @@ class GeckoBehaviourPinTest {
     // ---- page <-> app messages (content.js's native port)
 
     @Test
-    fun `a port gets the panel state as soon as it connects`() = harness().use { h ->
+    fun `a port gets the panel state and the app's settings as soon as it connects`() = harness().use { h ->
         val port = h.connect(dash)
-        val m = port.posted.single()
-        assertEquals("state", m.getString("type"))
-        val state = m.getJSONObject("state")
+        assertEquals(listOf("state", "config"), port.posted.map { it.getString("type") })
+        val state = port.posted[0].getJSONObject("state")
         assertEquals(setOf("presence", "proximityRaw", "lux", "screenOn", "voice"), state.keys().asSequence().toSet())
         assertEquals("off", state.getString("voice"))
+        assertEquals("""{"hideHeader":true,"hideSidebar":true,"pageStorage":false}""", port.posted[1].getJSONObject("config").toString())
     }
+
+    @Test
+    fun `a port that connects after a restart with Full screen off gets that setting at once (#3383)`() =
+        harness(prefs = { p -> configured(p); p.hideHeader = false; p.hideSidebar = false }).use { h ->
+            // The app sends a config otherwise only when a setting changes: nothing has since this start.
+            val port = h.connect(dash)
+            val config = port.posted.single { it.getString("type") == "config" }.getJSONObject("config")
+            assertEquals(false, config.getBoolean("hideHeader"))
+            assertEquals(false, config.getBoolean("hideSidebar"))
+        }
 
     @Test
     fun `config, state and unknown requests are answered on the port with their id`() = harness().use { h ->
         val port = h.connect(dash)
         assertEquals(
-            listOf("""{"config":{"hideHeader":true,"hideSidebar":true},"type":"reply","id":1}"""),
+            listOf("""{"config":{"hideHeader":true,"hideSidebar":true,"pageStorage":false},"type":"reply","id":1}"""),
             h.send(port, org.json.JSONObject().put("type", "config").put("id", 1)).map { it.toString() },
         )
         val state = h.send(port, org.json.JSONObject().put("type", "state").put("id", 2)).single()
@@ -576,6 +959,21 @@ class GeckoBehaviourPinTest {
     }
 
     @Test
+    fun `with Vitro off the app keeps no copy of Home Assistant's localStorage`() = harness().use { h ->
+        // GeckoView alone (Vitro off): the helper is told not to read the page's storage, and a copy sent anyway is
+        // dropped, even from the top-level Home Assistant page that Vitro would believe.
+        val top = h.connect(dash)
+        val config = h.send(top, org.json.JSONObject().put("type", "config").put("id", 7)).single().getJSONObject("config")
+        assertFalse(config.getBoolean("pageStorage"))
+        h.send(top, org.json.JSONObject().put("type", "pageStorage").put("json", """{"thc_snooze":"1"}"""), replies = 0)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        Thread.sleep(300) // a copy that is kept is written off the main thread: give it the time
+        val stored = h.activity.getSharedPreferences("ha_page_storage", android.content.Context.MODE_PRIVATE)
+        assertTrue(stored.all.isEmpty())
+        assertNull(dev.glassworks.web.HaPageStorage.of(h.activity).items(dash))
+    }
+
+    @Test
     fun `Home Assistant's dark mode is believed only from the top-level Home Assistant page`() = harness().use { h ->
         val prefs = dev.glassworks.KioskPrefs(h.activity)
         val frame = h.connect(dash, topLevel = false)
@@ -606,12 +1004,13 @@ class GeckoBehaviourPinTest {
         val a = h.connect(dash)
         val b = h.connect(dash)
         h.activity.glassworks.screen.onStateChanged!!.invoke()
-        assertEquals(listOf("state", "state"), a.posted.map { it.getString("type") })
+        // The greeting (its state and the settings), then the state that changed.
+        assertEquals(listOf("state", "config", "state"), a.posted.map { it.getString("type") })
         h.newIntent(Intent().putExtra("hide_header", false))
-        assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true}}""", b.posted.last().toString())
+        assertEquals("""{"type":"config","config":{"hideHeader":false,"hideSidebar":true,"pageStorage":false}}""", b.posted.last().toString())
         b.delegate!!.onDisconnect(b)
         h.activity.glassworks.screen.onStateChanged!!.invoke()
-        assertEquals(4, a.posted.size)
-        assertEquals(3, b.posted.size)
+        assertEquals(5, a.posted.size)
+        assertEquals(4, b.posted.size)
     }
 }

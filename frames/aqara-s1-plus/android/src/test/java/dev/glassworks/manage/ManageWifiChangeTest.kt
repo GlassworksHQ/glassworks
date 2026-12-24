@@ -54,7 +54,7 @@ class ManageWifiChangeTest {
     private val b = f.Browser().also { it.signInWithHa() }
     private val csrf = b.csrf()
 
-    private fun form(extra: Map<String, String> = emptyMap()) = mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to WifiSettings.TITLE) + extra
+    private fun form(extra: Map<String, String> = emptyMap()) = mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to KEY) + extra
     private fun wrong(code: String) = ((code.toInt() + 1) % 1_000_000).toString().padStart(6, '0')
 
     /** Change on the row: the sheet over the page, with the panel showing a code for it. */
@@ -74,8 +74,14 @@ class ManageWifiChangeTest {
         assertTrue("the sheet", t.contains(WifiSettings.HINT.replace("'", "&#39;")) || t.contains("keeps its current network saved"))
         assertTrue("networks nearby", t.contains("""<option value="Garden Shed">Garden Shed</option>"""))
         assertTrue("the code boxes", t.contains("""name="code""""))
-        assertEquals("the panel names what the code is for", ManageServer.WIFI_CODE_LABEL, f.shown.last()!!.label)
+        assertEquals("the panel names what the code is for", "Change the panel's Wi-Fi", f.shown.last()!!.label)
         assertTrue("nothing joined yet", radio.joins.isEmpty())
+    }
+
+    @Test fun theSheetSaysThePasswordIsSentUnencrypted() {
+        val t = opened().text()
+        assertTrue(t.contains("This page isn&#39;t encrypted, so someone on your network could read the password"))
+        assertTrue("and how to avoid it", t.contains("change Wi-Fi on the panel instead"))
     }
 
     @Test fun theRightCodeStartsTheChangeAndThePageSaysThePanelIsSwitching() {
@@ -88,7 +94,8 @@ class ManageWifiChangeTest {
         startDelay()
         assertEquals(listOf("Garden Shed" to "correct horse"), radio.joins)
         val page = b.get("/network?done=wifi").text()
-        assertTrue("the notice", page.contains("this page may stop responding"))
+        assertTrue("the notice", page.contains("this page may stop answering"))
+        assertTrue("and how to find the panel at a new address", page.contains("Visit on its device page in Home Assistant"))
         assertTrue("the row says where it goes and the way back", page.contains("Joining Garden Shed. If it doesn&#39;t work, the panel goes back to Brightside Home") ||
             page.contains("Joining Garden Shed. If it doesn't work, the panel goes back to Brightside Home"))
         assertFalse("no Change while it runs", page.contains(""">Change</button>"""))
@@ -162,8 +169,22 @@ class ManageWifiChangeTest {
     }
 
     @Test fun anotherPanelsPageCantChangeIt() {
-        assertTrue("not in the settings API's list", ManageApi.item(WifiSettings.TITLE, section().items.single()) == null)
+        val listed = ManageApi.settings(f.statusFn!!()).toString()
+        assertFalse("not in the settings API's list, so not in Copy settings", "Wi-Fi" in listed || "Brightside" in listed || "\"network\"" in listed)
+        val headers = mapOf("origin" to "http://192.0.2.41:8099", "authorization" to "Bearer ACCESS")
+        val r = f.Browser(remote = "192.0.2.77").post(ManageApi.SETTINGS, mapOf("section" to CoreSettings.NETWORK, "key" to KEY, "value" to "Garden Shed"), headers)
+        assertEquals("refused, whatever it sends", 422, r.status)
+        assertTrue(r.text().contains("own Manage page"))
+        assertTrue(change.state is WifiChange.State.Idle && radio.joins.isEmpty())
     }
+
+    @Test fun theDiagnosticsNeverNameANetwork() {
+        change.start("Garden Shed", "correct horse")
+        val lines = AppManage.itemLines(section().items)
+        assertEquals(listOf("Wi-Fi: changing"), lines)
+    }
+
+    private companion object { const val KEY = "Wi-Fi" }
 
     private fun mapOfNotNull(vararg p: Pair<String, String?>): Map<String, String> = p.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
 }

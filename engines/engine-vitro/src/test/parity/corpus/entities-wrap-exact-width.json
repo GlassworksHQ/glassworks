@@ -1,0 +1,54 @@
+{
+ "title": "Entities: a text that would only just fit wraps, in a plain row, beside two lines and in an event row (#4110)",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "event.bell",
+   {
+    "entity": "sensor.date",
+    "secondary_info": "entity-id"
+   },
+   "sensor.zh",
+   {
+    "entity": "sensor.zh_two",
+    "secondary_info": "entity-id"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "event.bell": {
+    "state": "@-5m",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Bell",
+     "event_type": "客廳的燈被打開了兩次",
+     "event_types": [
+      "客廳的燈被打開了兩次"
+     ]
+    }
+   },
+   "sensor.date": {
+    "state": "9 novembre 2026 alle ore 01:05",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Datetime"
+    }
+   },
+   "sensor.zh": {
+    "state": "客廳的燈被打開了兩次",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Bell"
+    }
+   },
+   "sensor.zh_two": {
+    "state": "客廳的燈被打開了兩次",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Bell"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,59 @@
+{
+ "title": "Mushroom person card: a person in a zone with an icon of its own (the zone's icon, in the zone color)",
+ "expect": {
+  "person.sam": "Work"
+ },
+ "card": {
+  "type": "custom:mushroom-person-card",
+  "entity": "person.sam"
+ },
+ "fixture": {
+  "states": {
+   "person.sam": {
+    "state": "Work",
+    "last_changed": "-3h12m",
+    "attributes": {
+     "editable": true,
+     "id": "sam",
+     "device_trackers": [
+      "device_tracker.sam_phone"
+     ],
+     "source": "device_tracker.sam_phone",
+     "user_id": "parity-user",
+     "friendly_name": "Sam"
+    }
+   },
+   "zone.work": {
+    "state": "0",
+    "last_changed": "-1d",
+    "attributes": {
+     "radius": 100,
+     "passive": false,
+     "persons": [],
+     "editable": true,
+     "icon": "mdi:briefcase",
+     "friendly_name": "Work"
+    }
+   },
+   "zone.home": {
+    "state": "0",
+    "last_changed": "-1d",
+    "attributes": {
+     "radius": 100,
+     "passive": false,
+     "persons": [],
+     "editable": true,
+     "icon": "mdi:home",
+     "friendly_name": "Home"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "person.sam",
+    "pl": "person",
+    "en": "Sam"
+   }
+  ]
+ }
+}

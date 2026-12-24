@@ -62,12 +62,13 @@ class CameraPaneTest {
         override fun setMotion(active: Boolean) { motion += active }
     }
 
-    private inner class Rig(permitted: Boolean = true, ownSensor: Boolean = false, facts: CameraFacts? = null) {
+    private inner class Rig(permitted: Boolean = true, roomSensor: Boolean = false, facts: CameraFacts? = null) {
         val prefs = CameraPrefs(file)
         val camera = Camera()
         val stream = Stream()
         val screen = mutableListOf<Pair<Boolean, Float>>()
         var allowed = permitted
+        var room = roomSensor
         var publishes = 0
         var releases = 0
         var now = 0L
@@ -80,7 +81,7 @@ class CameraPaneTest {
             ),
             prefs, camera, { byteArrayOf(1) }, stream,
             FrameEgress({ now }, { _, _ -> }) {},
-            permitted = { allowed }, ownSensor = { ownSensor }, toScreen = { n, r -> screen += n to r }, exec = exec,
+            permitted = { allowed }, roomSensor = { room }, toScreen = { n, r -> screen += n to r }, exec = exec,
             release = { releases++ },
             facts = facts,
             presenceFactory = { source, onMotion, onProblem ->
@@ -126,10 +127,24 @@ class CameraPaneTest {
     }
 
     @Test fun aDeviceWithItsOwnSensorDoesntOpenTheCameraForPresence() {
-        val r = Rig(ownSensor = true)
+        val r = Rig(roomSensor = true)
         r.pane.start()
         assertEquals(0, r.camera.opens)
         assertEquals(CameraPlan.NOTHING, r.pane.plan)
+    }
+
+    @Test fun aRoomSensorThatShowsUpTakesBackTheScreensNearWhileTheStreamKeepsWatching() {
+        // #1922: the relay ORs the pane's reading with the sensor's, so a near left behind would keep the screen on.
+        val r = Rig()
+        r.prefs.use = CameraUse.PRESENCE_AND_SNAPSHOTS; r.prefs.onvif = true; r.prefs.signIn = "viewer" to "s3cret"
+        r.pane.start()
+        r.someoneWalksIn()
+        assertEquals(true, r.screen.last().first)
+        r.room = true
+        r.pane.reconcile() // the periodic check: the sensor HAL listed it late
+        assertEquals(CameraPlan(detect = true, feedScreen = false, stream = true), r.pane.plan)
+        assertEquals(false to -1f, r.screen.last())
+        assertEquals("the camera stays open for the stream", 1, r.camera.opens)
     }
 
     @Test fun withoutAndroidsPermissionNothingOpensAndThePaneSaysWhy() {
@@ -222,7 +237,10 @@ class CameraPaneTest {
         assertEquals(listOf("camera", "camera_presence", "camera_privacy", "camera_use", "onvif_stream", "camera_sensitivity"), e.keys.toList())
         assertEquals(EntityCategory.NONE, e.getValue("camera_privacy").category)
         assertFalse(e.getValue("camera_privacy").disabledByDefault)
+        assertTrue("only an encrypted connection may turn privacy off (#847)", e.getValue("camera_privacy").authOnly)
         assertTrue(e.getValue("camera_use").disabledByDefault)
+        // Camera use turns snapshots on: like privacy and the stream, only Home Assistant with the key may change it.
+        assertTrue("only an encrypted connection may turn snapshots on", e.getValue("camera_use").authOnly)
         assertEquals(EntityCategory.CONFIG, e.getValue("onvif_stream").category)
         assertTrue(e.getValue("camera").authOnly)
     }

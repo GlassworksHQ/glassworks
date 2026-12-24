@@ -1,0 +1,95 @@
+{
+ "title": "Census shape: a bare button-card whose one custom field is HTML from a JavaScript template, laid out by its grid styles (1 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "expect": {
+  "vacuum.vacuum_docked": "docked"
+ },
+ "route": "island",
+ "card": {
+  "type": "custom:button-card",
+  "entity": "vacuum.vacuum_docked",
+  "show_icon": false,
+  "show_name": false,
+  "show_state": false,
+  "tap_action": {
+   "action": "more-info"
+  },
+  "custom_fields": {
+   "summary": "[[[ const s = entity.state; return `<div style=\"display: flex; align-items: center; gap: 8px\"><b>${entity.attributes.friendly_name}</b><span>${s}, ${entity.attributes.battery_level} %</span></div>`; ]]]"
+  },
+  "styles": {
+   "card": [
+    {
+     "background": "transparent"
+    },
+    {
+     "border": "none"
+    },
+    {
+     "box-shadow": "none"
+    },
+    {
+     "padding": "0px"
+    }
+   ],
+   "grid": [
+    {
+     "grid-template-areas": "\"summary\""
+    },
+    {
+     "grid-template-columns": "1fr"
+    },
+    {
+     "grid-template-rows": "min-content"
+    }
+   ],
+   "custom_fields": {
+    "summary": [
+     {
+      "justify-self": "center"
+     },
+     {
+      "align-self": "center"
+     }
+    ]
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "vacuum.vacuum_docked": {
+    "state": "docked",
+    "last_changed": "-3h",
+    "attributes": {
+     "fan_speed_list": [
+      "silent",
+      "standard"
+     ],
+     "fan_speed": "standard",
+     "battery_level": 100,
+     "supported_features": 14204,
+     "friendly_name": "Ground Floor Robot"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "vacuum.vacuum_docked",
+    "pl": "demo",
+    "di": "dev-ground-floor",
+    "en": "Robot",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-ground-floor",
+    "name": "Ground Floor"
+   }
+  ]
+ }
+}

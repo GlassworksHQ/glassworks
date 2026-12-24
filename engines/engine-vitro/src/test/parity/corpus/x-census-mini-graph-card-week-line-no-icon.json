@@ -1,0 +1,65 @@
+{
+ "title": "Census shape: mini-graph-card of a week of one sensor, a point a day, no icon (10 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   {
+    "entity": "sensor.sensor_power"
+   }
+  ],
+  "hours_to_show": 168,
+  "name": "Load, last week",
+  "points_per_hour": 0.04,
+  "show": {
+   "graph": "line",
+   "icon": false
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_power": {
+    "state": "2026.3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_power": {
+    "wave": {
+     "min": 400,
+     "max": 2200,
+     "period": "72h",
+     "step": "1h",
+     "decimals": 1,
+     "phase": 1.3
+    }
+   }
+  }
+ }
+}

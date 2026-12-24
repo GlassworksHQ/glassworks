@@ -41,7 +41,8 @@ import java.util.concurrent.ConcurrentHashMap
  * flags 3 + UUID128 18 + service data 10 = exactly 31 bytes. The device name goes in the scan
  * response. HA's `improv_ble` bluetooth matcher needs both the service UUID and the 0x4677 service
  * data (manifest.json), and py-improv-ble-client rejects service data that isn't exactly 6 bytes or
- * whose state isn't 1..4.
+ * whose state isn't 1..4. Below Android 8 the advertisement can't be updated in place, so a state change
+ * restarts it, but only once no client is connected (a restart dropped the connected client on Android 6).
  *
  * Characteristics (same properties as ESPHome improv_ble): state R/N, error R/N, RPC command W,
  * RPC result R/N, capabilities R. Notifications are queued one at a time (Android drops a
@@ -83,13 +84,21 @@ public class ImprovBleServer(
     private var useLegacyAdvertise = !Compat.hasAdvertisingSets
     private var advertising = false
     private var running = false
+    /** Advertising has started once in this run: a later failure is a refresh's, not the start's. */
+    private var advertisedOnce = false
+    /** A legacy refresh waits for the last client to leave ([updateAdvertisement]). */
+    private var refreshPending = false
+    /** A failed legacy refresh's tries ([REFRESH_RETRY_MS]): each runs again now, or after the last client leaves. */
+    private val refreshRetry = RefreshRetry(main, REFRESH_RETRY_MS) {
+        if (running && !advertising) { if (devices.isNotEmpty()) refreshPending = true else restartLegacyAdvertising() }
+    }
 
     private val values = ConcurrentHashMap<UUID, ByteArray>()
     private val chars = HashMap<UUID, BluetoothGattCharacteristic>()
     private val subscribed = ConcurrentHashMap<String, MutableSet<UUID>>()
     private val mtu = ConcurrentHashMap<String, Int>()
     private val devices = ConcurrentHashMap<String, BluetoothDevice>()
-    private val prepared = ConcurrentHashMap<String, java.io.ByteArrayOutputStream>()
+    private val prepared = PreparedWrites()
 
     private data class Pending(val device: BluetoothDevice, val uuid: UUID, val value: ByteArray)
     private val queue = ArrayDeque<Pending>()
@@ -212,6 +221,7 @@ public class ImprovBleServer(
         btReceiver = null
         stopAdvertising()
         main.removeCallbacks(inFlightTimeout)
+        refreshRetry.reset()
         queue.clear()
         inFlight = false
         server?.let { s ->
@@ -221,6 +231,8 @@ public class ImprovBleServer(
         }
         server = null
         running = false
+        advertisedOnce = false
+        refreshPending = false
         devices.clear(); subscribed.clear(); mtu.clear(); prepared.clear(); chars.clear()
     }
 
@@ -254,7 +266,7 @@ public class ImprovBleServer(
         val c = chars[p.uuid] ?: return
         inFlight = true
         val ok = if (Compat.hasValueNotify) {
-            s.notifyCharacteristicChanged(p.device, c, false, p.value) == BluetoothStatusCodes.SUCCESS
+            Api33.notify(s, p.device, c, p.value)
         } else {
             @Suppress("DEPRECATION")
             c.value = p.value
@@ -319,12 +331,26 @@ public class ImprovBleServer(
         val set = advSet
         if (Compat.hasAdvertisingSets && set != null) {
             set.setAdvertisingData(advData())
-        } else if (useLegacyAdvertise && advertising) {
-            // Legacy API can't update in place: restart with the new service data.
-            runCatching { advertiser?.stopAdvertising(legacyCallback) }
-            advertising = false
-            startAdvertising()
+        } else if (useLegacyAdvertise && (advertising || advertisedOnce)) {
+            // a failed refresh's retry is on its way, and starts with the data as it is then
+            if (!advertising && refreshRetry.pending) return
+            // The legacy API can't update in place, so the new service data means stop and start again. Not while a
+            // client is connected: on Android 6 stopping the advertiser dropped the connected client ~270 ms later
+            // (Mirror, 2026-11-25), so the Wi-Fi result never reached it. The client has the state from the
+            // characteristic; the advertisement catches up when the last client leaves.
+            if (devices.isNotEmpty()) {
+                refreshPending = true
+                return
+            }
+            restartLegacyAdvertising()
         }
+    }
+
+    private fun restartLegacyAdvertising() {
+        refreshPending = false
+        runCatching { advertiser?.stopAdvertising(legacyCallback) }
+        advertising = false
+        startAdvertising()
     }
 
     // Null below Android 8: creating an AdvertisingSetCallback there throws NoClassDefFoundError.
@@ -360,12 +386,27 @@ public class ImprovBleServer(
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
             main.post {
                 advertising = true
+                advertisedOnce = true
+                refreshRetry.reset()
                 listener.onAdvertising(true, "startAdvertising (legacy API)")
             }
         }
 
         override fun onStartFailure(errorCode: Int) {
-            main.post { listener.onAdvertising(false, "startAdvertising failed: ${advertiseError(errorCode)}") }
+            main.post {
+                val why = "startAdvertising failed: ${advertiseError(errorCode)}"
+                when {
+                    !advertisedOnce -> listener.onAdvertising(false, why)
+                    !running -> Unit
+                    // A refresh that fails leaves the GATT server and its clients up but nothing advertised: try again
+                    // a few times, then say so, so setup doesn't claim it can still be found (#944)
+                    else -> {
+                        val wait = refreshRetry.failed()
+                        if (wait != null) Log.w(logTag, "$why (refreshing the advertisement; try ${refreshRetry.tries} of ${refreshRetry.size} in $wait ms)")
+                        else listener.onAdvertising(false, "$why (refreshing the advertisement, after ${refreshRetry.size} tries)")
+                    }
+                }
+            }
         }
     }
 
@@ -389,11 +430,13 @@ public class ImprovBleServer(
                 devices[addr] = device
                 main.post { listener.onClientConnected(addr) }
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
-                devices.remove(addr); subscribed.remove(addr); mtu.remove(addr); prepared.remove(addr)
+                devices.remove(addr); subscribed.remove(addr); mtu.remove(addr); prepared.drop(addr)
                 main.post {
                     listener.onClientDisconnected(addr)
                     // Some stacks stop legacy advertising once a central connected; make sure it runs.
                     if (Compat.hasAdvertisingSets && running) runCatching { advSet?.enableAdvertising(true, 0, 0) }
+                    // A legacy refresh held back while clients were connected runs now, with the current state.
+                    if (running && refreshPending && devices.isEmpty()) restartLegacyAdvertising()
                 }
             }
         }
@@ -424,8 +467,14 @@ public class ImprovBleServer(
                 return
             }
             if (preparedWrite) {
-                // Long write: queue the pieces until onExecuteWrite. Response echoes the value.
-                prepared.getOrPut(device.address) { java.io.ByteArrayOutputStream() }.write(v)
+                // Long write: queue the pieces until onExecuteWrite. Response echoes the value. One longer than any
+                // Improv command is dropped whole, and the rest of it is refused until it's executed or canceled, so a
+                // client can't grow it without end or run its tail as a command.
+                if (!prepared.append(device.address, v)) {
+                    Log.w(logTag, "${device.address} long write over ${PreparedWrites.MAX_BYTES} bytes: dropped")
+                    if (responseNeeded) s.sendResponse(device, requestId, BluetoothGatt.GATT_INVALID_ATTRIBUTE_LENGTH, offset, null)
+                    return
+                }
                 if (responseNeeded) s.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, offset, v)
                 return
             }
@@ -434,12 +483,9 @@ public class ImprovBleServer(
         }
 
         override fun onExecuteWrite(device: BluetoothDevice, requestId: Int, execute: Boolean) {
-            val buf = prepared.remove(device.address)
+            val v = prepared.take(device.address)
             server?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
-            if (execute && buf != null) {
-                val v = buf.toByteArray()
-                main.post { listener.onRpcWrite(v) }
-            }
+            if (execute && v != null) main.post { listener.onRpcWrite(v) }
         }
 
         override fun onDescriptorReadRequest(device: BluetoothDevice, requestId: Int, offset: Int, d: BluetoothGattDescriptor) {
@@ -474,6 +520,8 @@ public class ImprovBleServer(
     public companion object {
         /** Logcat tag for this server; set it before starting to use your app's own. */
         @Volatile public var logTag: String = "ImprovBle"
+        /** How long a failed legacy refresh waits before each new try; after the last, the server reports the failure. */
+        internal val REFRESH_RETRY_MS: LongArray = longArrayOf(1_000L, 2_000L, 4_000L)
         internal val U_STATE: UUID = UUID.fromString(Improv.STATE_UUID)
         internal val U_ERROR: UUID = UUID.fromString(Improv.ERROR_UUID)
         internal val U_RPC: UUID = UUID.fromString(Improv.RPC_COMMAND_UUID)
@@ -491,5 +539,16 @@ public class ImprovBleServer(
             AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "FEATURE_UNSUPPORTED"
             else -> "error $code"
         }
+    }
+
+    /**
+     * Android 13's notify in a class of its own: Android 10's verifier can't find it, and a call it can't find in this
+     * class would have it verify the whole server again at run time, in every process start that uses it.
+     */
+    @RequiresApi(33)
+    private object Api33 {
+        @SuppressLint("MissingPermission")
+        fun notify(s: BluetoothGattServer, device: BluetoothDevice, c: BluetoothGattCharacteristic, value: ByteArray): Boolean =
+            s.notifyCharacteristicChanged(device, c, false, value) == BluetoothStatusCodes.SUCCESS
     }
 }

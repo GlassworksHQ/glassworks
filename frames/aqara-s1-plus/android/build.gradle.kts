@@ -4,16 +4,11 @@ plugins {
 }
 
 // Release version: -Ps1Version=1.2.3 or S1_VERSION=1.2.3 (the release workflow sets it from the tag).
-// versionCode = major*10000 + minor*100 + patch, the same rule the app uses to compare releases
+// versionCode = major*10000 + minor*100 + patch, a beta X.Y.0-beta.N just below X.Y.0 (build-logic AppVersionCode.kt), the same rule the app uses to compare releases
 // (update/AppVersion.kt). Unset: the development defaults below, so debug builds are unchanged.
 val s1Version: String? = ((findProperty("s1Version") as String?) ?: System.getenv("S1_VERSION"))
     ?.trim()?.removePrefix("v")?.takeIf { it.isNotEmpty() }
-val s1VersionCode: Int? = s1Version?.let { v ->
-    val m = Regex("""^(0|[1-9]\d{0,3})\.(0|[1-9]\d?)\.(0|[1-9]\d?)$""").matchEntire(v)
-        ?: throw GradleException("S1_VERSION '$v' must be MAJOR.MINOR.PATCH with minor and patch below 100")
-    val (major, minor, patch) = m.destructured
-    major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
-}
+val s1VersionCode: Int? = s1Version?.let { appVersionCode(it, "S1_VERSION") }
 
 // A test build's commit: -Ps1TestBuild=28c157d or S1_TEST_BUILD (.github/workflows/test-build.yml sets it).
 // Shown next to the version (AppBuild.shown); releases leave it empty. It never changes versionName or versionCode.
@@ -95,10 +90,14 @@ dependencies {
     implementation(project(":glassworks-pane-api"))
     implementation(project(":glassworks-core"))
     implementation(project(":engine-gecko"))
+    implementation(project(":engine-vitro"))
+    // Vitro's cameras over WebRTC (libs/ha-webrtc on libwebrtc), registered when Vitro is on.
+    implementation(project(":engine-vitro-webrtc"))
     implementation(project(":pane-diagnostics"))
     implementation(project(":pane-bluetooth-proxy"))
     implementation(project(":pane-camera"))
     implementation(project(":pane-notifications"))
+    implementation(project(":pane-video"))
     implementation(project(":pane-assist"))
     implementation(project(":pane-timers"))
     implementation(project(":pane-sendspin"))
@@ -113,8 +112,33 @@ dependencies {
     testImplementation("org.json:json:20250517")
     // Mock-up screenshots of the real settings/setup views (RadioMockups, only with -Ps1MockupDir=<dir>).
     testImplementation("org.robolectric:robolectric:4.17")
+    // PaneCatalogTest finds every Pane class on this classpath: another frame's own pane (the Shelly XL's relay) is
+    // here so its pane.json counts as registered. Tests only: the S1 APK never carries it.
+    testImplementation(project(":pane-xl-relay"))
+    // ManageShardsTest builds and signs the shard packages it uploads (#940). Tests only: the APK has it through core.
+    testImplementation(project(":shard-format"))
+    // PhotosMockups draws the Photos shard's settings through Core's ShardPane, with the SDK's Setting types.
+    testImplementation(project(":shard-sdk"))
     // The panes' blueprints parsed as YAML (BlueprintCatalogTest): the version GeckoView already puts in the APK.
     testImplementation("org.yaml:snakeyaml:2.2")
+    // StartPathVerifyTest reads the app's compiled classes: the ASM Robolectric already brings (BSD-3-Clause), tests only.
+    testImplementation("org.ow2.asm:asm:9.10.1")
+}
+
+// StartPathVerifyTest's API database: api-versions.xml beside the compile SDK's android.jar.
+val apiVersions = androidComponents.sdkComponents.bootClasspath.map { jars ->
+    jars.map { it.asFile }.single { it.name == "android.jar" }.resolveSibling("data/api-versions.xml")
+}
+tasks.withType<Test>().configureEach {
+    inputs.file(apiVersions).withPropertyName("apiVersions").withPathSensitivity(PathSensitivity.NONE)
+    jvmArgumentProviders.add(CommandLineArgumentProvider { listOf("-Dglassworks.apiVersions=${apiVersions.get().path}") })
+    // Native Robolectric graphics across 50+ mockup and layout suites outgrow Gradle's 512 MB default worker heap.
+    maxHeapSize = "2g"
+    // :kiosk runs in its own CI shard with 170+ test files; use up to 3 parallel forks on a 4-core / 16 GB runner.
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 3)
+    // A failure's whole message reaches CI's log, which keeps no test reports, as :engine-vitro's does: Gradle's
+    // default prints only the exception's class and line ("AssertionError at PanelManageParityTest.kt:192", #3228).
+    testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 
 // Open source licences screen (hidden settings → "Open source licences"): the repo's

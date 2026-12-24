@@ -1,5 +1,6 @@
 package dev.glassworks.sendspin
 
+import dev.glassworks.syncedaudio.PcmChunk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -27,7 +28,7 @@ class AudioPipelineTest {
         override fun start(f: SsFormat) { events += "start ${f.codec}/${f.sampleRate}/${f.channels}/${f.bitDepth}" }
         override fun push(c: PcmChunk) {
             if (pushMs > 0) Thread.sleep(pushMs)
-            events += "push ${c.serverTsUs} ${c.frames}"; chunks += c
+            events += "push ${c.streamUs} ${c.frames}"; chunks += c
         }
         override fun clear(fromUs: Long?) { events += "clear $fromUs" }
         override fun end() { events += "end" }
@@ -93,7 +94,7 @@ class AudioPipelineTest {
         // Each output went to its own frame's timestamp (the fake fills PCM with the tag).
         assertEquals(listOf(1, 2, 3), out.chunks.map { it.pcm[0].toInt() })
         // Contiguous: every chunk starts where the previous ended.
-        out.chunks.zipWithNext().forEach { (a, b) -> assertEquals(a.endTsUs, b.serverTsUs.toDouble(), 1.0) }
+        out.chunks.zipWithNext().forEach { (a, b) -> assertEquals(a.endUs, b.streamUs.toDouble(), 1.0) }
         assertEquals(header.toList(), made.single().opened!!.toList())
         assertEquals(3L, p.stats().flacFrames)
         assertTrue(failures.isEmpty())
@@ -108,7 +109,7 @@ class AudioPipelineTest {
         p.audio(chunk(1_000_000, frames[0]))
         p.audio(chunk(1_096_000, frames[1], frames[2]))
         p.idle()
-        assertEquals(listOf(1_000_000L, 1_096_000L, 1_192_000L), out.chunks.map { it.serverTsUs })
+        assertEquals(listOf(1_000_000L, 1_096_000L, 1_192_000L), out.chunks.map { it.streamUs })
     }
 
     @Test
@@ -180,7 +181,7 @@ class AudioPipelineTest {
         p.audio(chunk(96_000, frames[1]))
         p.audio(chunk(192_000, frames[2]))
         p.idle()
-        assertEquals(listOf(0L, 192_000L), out.chunks.map { it.serverTsUs })
+        assertEquals(listOf(0L, 192_000L), out.chunks.map { it.streamUs })
         assertEquals(1L, p.stats().droppedFrames)
     }
 
@@ -194,7 +195,7 @@ class AudioPipelineTest {
         p.audio(chunk(96_000, frames[1]))
         p.audio(chunk(192_000, frames[2]))
         p.idle()
-        assertEquals(listOf(96_000L, 192_000L), out.chunks.map { it.serverTsUs })
+        assertEquals(listOf(96_000L, 192_000L), out.chunks.map { it.streamUs })
         assertEquals(2, made.size)
         assertTrue(made[0].closed)
         assertTrue(failures.isEmpty())
@@ -248,7 +249,7 @@ class AudioPipelineTest {
         p.audio(chunk(96_000, frames[1].copyOf(frames[1].size - 3))) // truncated
         p.audio(chunk(192_000, frames[2]))
         p.idle()
-        assertEquals(listOf(0L, 192_000L), out.chunks.map { it.serverTsUs })
+        assertEquals(listOf(0L, 192_000L), out.chunks.map { it.streamUs })
         assertEquals(1, made.size)
         assertEquals(1L, p.stats().decodeErrors)
         assertTrue(failures.isEmpty())
@@ -265,7 +266,7 @@ class AudioPipelineTest {
         p.audio(chunk(96_000, frames[1]))
         p.idle()
         assertTrue(made[0].closed)
-        assertEquals(listOf(96_000L), out.chunks.map { it.serverTsUs })
+        assertEquals(listOf(96_000L), out.chunks.map { it.streamUs })
         assertEquals(1L, p.stats().decodeErrors)
     }
 
@@ -280,5 +281,14 @@ class AudioPipelineTest {
         p.idle()
         assertTrue(made.single().closed)
         assertEquals("end", out.events.last())
+    }
+
+    @Test
+    fun pcmBytesBecome16BitSamples() {
+        val s = AudioPipeline.decodePcm(byteArrayOf(0x34, 0x12, 0xFF.toByte(), 0xFF.toByte()), 0, 4, 16)
+        assertEquals(0x1234.toShort(), s[0])
+        assertEquals((-1).toShort(), s[1])
+        val s24 = AudioPipeline.decodePcm(byteArrayOf(0x00, 0x34, 0x12), 0, 3, 24)
+        assertEquals("24-bit keeps the top 16 bits", 0x1234.toShort(), s24[0])
     }
 }

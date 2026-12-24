@@ -1,9 +1,12 @@
 package dev.glassworks.update
 
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.net.URI
+
+private val T = Catalog("update")
 
 /**
  * One asset of a GitHub release (`assets[]` in the Releases API). [digest]: GitHub's own SHA-256 of
@@ -22,30 +25,37 @@ data class GithubRelease(
     val assets: List<ReleaseAsset>,
 )
 
-/** A published release this app can install: version, notes and the two assets. */
+/**
+ * A published release this app can install: version, notes and the two assets. A Google Play build's offer
+ * ([ReleaseLine.playId]) has neither: Play installs it, so [apk] and [sha256] are null.
+ */
 data class UpdateOffer(
     val version: AppVersion,
     val tag: String,
     val notes: String,
     val releaseUrl: String,
-    val apk: ReleaseAsset,
-    val sha256: ReleaseAsset,
-    /** A beta: a GitHub pre-release, which only [UpdateChannel.BETA] takes (#605). */
+    val apk: ReleaseAsset?,
+    val sha256: ReleaseAsset?,
+    /** A beta: a GitHub pre-release or a `-beta.N` version, which only [UpdateChannel.BETA] takes (#605). */
     val prerelease: Boolean = false,
 )
 
 /**
- * Which of this app's releases a device takes (#605). A beta is an ordinary higher version published as a GitHub
- * pre-release; promoting it to stable un-marks the pre-release on the same release, with the same APK.
+ * Which of this app's releases a device takes (#605). A beta is published as a GitHub pre-release, either as a
+ * `X.Y.0-beta.N` version (then X.Y.0 is released on its own, and is newer than every beta of it) or as an ordinary
+ * higher version, which promoting to stable un-marks on the same release, with the same APK.
  */
-enum class UpdateChannel(val id: String, val label: String) {
+enum class UpdateChannel(val id: String) {
     /** Releases only, as every app took before #605. The default. */
-    STABLE("stable", "Stable"),
+    STABLE("stable"),
     /** Releases and pre-releases of this app's line, whichever version is highest. */
-    BETA("beta", "Beta");
+    BETA("beta");
 
-    /** Whether this channel takes [r]: Stable never takes a pre-release. */
-    fun takes(r: GithubRelease): Boolean = this == BETA || !r.prerelease
+    /** Its name in the panel's language. */
+    val label: String get() = if (this == BETA) T("update.channel.beta") else T("update.channel.stable")
+
+    /** Whether this channel takes [r], version [v]: Stable never takes a GitHub pre-release or a SemVer pre-release. */
+    fun takes(r: GithubRelease, v: AppVersion): Boolean = this == BETA || (!r.prerelease && !v.isPreRelease)
 
     companion object {
         /** The channel saved as [id]; Stable for none or an unknown one. */
@@ -82,6 +92,12 @@ class ReleaseLine(
     val tagPrefix: String,
     /** Whether a tag without the prefix (`v1.2.3`) is also this app's: the S1 app's releases before the prefix. */
     val plainTags: Boolean,
+    /**
+     * Set on a build Google Play installs and updates (#1499): its id on Play. Play's policy bans an app installing
+     * updates itself, so such a build never downloads an APK. A release is offered only once it carries
+     * [playMarkerName], which the Play sync workflow adds when Play serves that version, and Install opens Play.
+     */
+    val playId: String? = null,
     private val stem: (ApkAbi) -> String,
 ) {
     /** The version in one of this app's tags; null for any other tag. */
@@ -93,6 +109,13 @@ class ReleaseLine(
 
     fun apkName(abi: ApkAbi, v: AppVersion) = "${stem(abi)}-$v.apk"
     fun shaName(abi: ApkAbi, v: AppVersion) = "${apkName(abi, v)}.sha256"
+
+    /**
+     * The asset that says Google Play serves [v] to everyone on its production track (#1499): `google-play-1.2.3.txt`,
+     * added to the release by .github/workflows/play-sync.yml. Until then, a Play build offers nothing newer: Play would
+     * have no update to show yet.
+     */
+    fun playMarkerName(v: AppVersion) = "google-play-$v.txt"
 
     companion object {
         /** The S1 app: `v1.2.3` or `aqara-s1-plus-v1.2.3`, with [ApkAbi]'s names. */
@@ -109,6 +132,14 @@ class ReleaseLine(
         val GENERIC_ANDROID_LEGACY = ReleaseLine("glassworks-generic-android-legacy", "generic-android-legacy-", plainTags = false) { abi ->
             "glassworks-generic-android-legacy-${abi.id}"
         }
+
+        /**
+         * Its Google Play build (#1499), `dev.glassworks.play`: the generic app's releases (`generic-android-v1.2.3`),
+         * but Play installs them. A release is offered once Play serves it ([playMarkerName]); its APKs are never read.
+         */
+        val GENERIC_ANDROID_PLAY = ReleaseLine(
+            "glassworks-generic-android-play", "generic-android-", plainTags = false, playId = "dev.glassworks.play",
+        ) { abi -> "glassworks-generic-android-${abi.id}" }
     }
 }
 
@@ -199,7 +230,7 @@ object Releases {
         var refused: Pair<AppVersion, String>? = null
         for (r in releases) {
             val v = line.tagVersion(r.tag) ?: continue
-            if (!channel.takes(r)) continue
+            if (!channel.takes(r, v)) continue
             try {
                 val o = offer(r, deviceAbis, line, channel)
                 if (best == null || o.version > best.version) best = o
@@ -214,22 +245,30 @@ object Releases {
 
     /**
      * The installable offer in [r], or a [ReleaseFormatException] saying why there is none: drafts,
-     * GitHub pre-releases unless [channel] takes them (Beta, #605), SemVer pre-release tags on any channel (they
-     * have no versionCode), a tag that isn't one of this app's
+     * GitHub pre-releases and `-beta.N` tags unless [channel] takes them (Beta, #605), other SemVer pre-release tags
+     * on any channel (they have no versionCode, [AppVersion.versionCode]), a tag that isn't one of this app's
      * ([tagVersion]), no APK and `.sha256` pair for any of [deviceAbis] (`Build.SUPPORTED_ABIS`,
      * preferred first; an ABI with half its pair is skipped for the next one), or
      * missing/odd assets. Download URLs must be HTTPS release downloads on github.com for this tag.
      */
     fun offer(r: GithubRelease, deviceAbis: List<String>, line: ReleaseLine, channel: UpdateChannel = UpdateChannel.STABLE): UpdateOffer {
         if (r.draft) throw ReleaseFormatException("release ${r.tag} is a draft")
-        if (!channel.takes(r)) throw ReleaseFormatException("release ${r.tag} is a pre-release")
         val v = line.tagVersion(r.tag) ?: throw ReleaseFormatException("tag '${r.tag.take(40)}' is not a version of this app")
-        if (v.isPreRelease) throw ReleaseFormatException("release ${r.tag} is a pre-release")
-        if (v.versionCode == null) throw ReleaseFormatException("version $v is out of range")
+        if (!channel.takes(r, v)) throw ReleaseFormatException("release ${r.tag} is a pre-release")
+        if (v.versionCode == null) {
+            throw ReleaseFormatException(if (v.isPreRelease) "release ${r.tag} is a pre-release other than X.Y.0-beta.N" else "version $v is out of range")
+        }
         fun asset(name: String): ReleaseAsset {
             val a = r.assets.singleOrNull { it.name == name } ?: throw ReleaseFormatException("release ${r.tag} has no $name")
             if (!isReleaseDownload(a.url, r.tag, name)) throw ReleaseFormatException("unexpected download URL for $name")
             return a
+        }
+        // A Google Play build (#1499): Play installs it, so no APK, only the word that Play serves this version.
+        if (line.playId != null) {
+            val marker = line.playMarkerName(v)
+            if (r.assets.none { it.name == marker }) throw ReleaseFormatException("release ${r.tag} is not on Google Play yet")
+            asset(marker)
+            return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk = null, sha256 = null, prerelease = r.prerelease || v.isPreRelease)
         }
         val abis = ApkAbi.among(deviceAbis)
         if (abis.isEmpty()) throw ReleaseFormatException("no APK is built for this device's ABIs (${deviceAbis.joinToString()})")
@@ -240,7 +279,7 @@ object Releases {
         val sha = asset(line.shaName(abi, v))
         if (apk.size > MAX_APK_BYTES) throw ReleaseFormatException("${apk.name} is too large (${apk.size} bytes)")
         if (apk.size == 0L) throw ReleaseFormatException("${apk.name} is empty")
-        return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk, sha, prerelease = r.prerelease)
+        return UpdateOffer(v, r.tag, r.body, r.htmlUrl.takeIf(::isHttps).orEmpty(), apk, sha, prerelease = r.prerelease || v.isPreRelease)
     }
 
     /**

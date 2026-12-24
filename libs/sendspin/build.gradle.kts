@@ -16,6 +16,7 @@ android {
 
 dependencies {
     implementation(project(":esphome-api")) // NoiseCipher and Bouncy Castle's X25519, inside the library only
+    implementation(project(":synced-audio")) // the playback scheduler and the AudioTrack output
     // @ChecksSdkIntAtLeast for lint; class-retention, nothing at runtime.
     compileOnly("androidx.annotation:annotation:1.11.0")
 

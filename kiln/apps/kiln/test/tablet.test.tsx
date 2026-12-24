@@ -2,7 +2,7 @@
 // /android/tablet (#403, part 3): Glassworks from the tablet's own browser. Which screen comes first, which build
 // and APK it offers through Kiln's release route, "not out yet" before a release, and every demo screen with at
 // most one ember button.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { identifyBrowser } from '@glassworks/generic-android-installer';
 import { BROWSERS } from '@glassworks/generic-android-installer/browsers';
 import type { ReactNode } from 'react';
@@ -12,6 +12,8 @@ vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string
 
 import { abiFor, buildFor, download, firstScreen, loadRelease, rail, SETTINGS_LINKS, type Line, type Release } from '../src/device/onDevice/model';
 import { TABLET_DEMOS, TabletPage, TabletScreens, tabletDemo, type TabletDemo } from './android-frame';
+import { KilnI18n } from '../src/i18n/KilnI18n';
+import { ApkDownload } from '../src/components/ApkDownload';
 import { lookOf } from '../src/device/onDevice/OnDevicePage';
 import { FRAMES, RENDERS } from '../src/frames/catalog';
 
@@ -78,11 +80,32 @@ describe('the build and APK', () => {
     expect(download({ ...rel('generic-android'), assets: [] }, 'arm64-v8a')).toBeUndefined();
   });
 
+  it.each(['headers', 'body'])('times out stalled release %s and clears the deadline', async (phase) => {
+    vi.useFakeTimers();
+    try {
+      const get: typeof fetch = async (_, init) => {
+        const stalled = new Promise<never>((_, reject) => {
+          init?.signal?.addEventListener('abort', () => { reject(new Error('aborted')); });
+        });
+        if (phase === 'headers') return stalled;
+        const response = new Response();
+        response.json = () => stalled;
+        return response;
+      };
+      const lookup = loadRelease('generic-android', get);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await lookup).toEqual({ state: 'error', why: 'the release server stopped responding after 30 seconds' });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads the line\'s latest from Kiln\'s route', async () => {
     const answer = (body: unknown, status = 200) => vi.fn(async () => Response.json(body, { status })) as unknown as typeof fetch;
     const out = answer({ release: { tag: 'generic-android-v1.0.0', version: '1.0.0', assets: [] } });
     expect(await loadRelease('generic-android', out)).toEqual({ state: 'out', tag: 'generic-android-v1.0.0', version: '1.0.0', assets: [] });
-    expect(out).toHaveBeenCalledWith('/api/release/generic-android/latest');
+    expect(out).toHaveBeenCalledWith('/api/release/generic-android/latest', { signal: expect.any(AbortSignal) });
     expect(await loadRelease('generic-android', answer({ release: null }))).toEqual({ state: 'none' });
     expect(await loadRelease('generic-android', answer('no', 502))).toEqual({ state: 'error', why: 'the release server answered 502' });
   });
@@ -93,6 +116,18 @@ describe('the screens', () => {
     await show('pixel');
     expect(heading()).toBe('This looks like a Pixel Tablet');
     expect(document.body.textContent).toContain('Tested device · Android 8 or newer');
+    expect(embers()).toEqual(['Download APK']);
+    expect(screen.getByText('Download APK').getAttribute('download')).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
+    fireEvent.click(screen.getByText('Installation steps'));
+    expect(heading()).toBe('Get Glassworks');
+  });
+
+  it('offers the legacy APK immediately on Android 7 and lets an unknown version choose', async () => {
+    await show('nougat');
+    expect(screen.getByText('Download APK').getAttribute('download')).toContain('generic-android-legacy-');
+    cleanup();
+    await show('old-chrome');
+    expect(screen.queryByText('Download APK')).toBeNull();
     expect(embers()).toEqual(['Continue']);
   });
 
@@ -122,9 +157,46 @@ describe('the screens', () => {
     expect(document.querySelector('.kv')?.textContent).toContain('Galaxy Tab A8 (SM-X200)');
   });
 
-  it('a computer: open it on the tablet, or install from this computer', async () => {
+  it('uses the German short name and dative on the tablet page', async () => {
+    using languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de']);
+    const demo = tabletDemo('computer')!;
+    render(<KilnI18n><TabletScreens on={demo.on} load={demo.load} /></KilnI18n>);
+    expect(screen.getByText('On the tablet, open')).toBeTruthy();
+    expect(await screen.findByText('Öffne auf dem Tablet')).toBeTruthy();
+    expect(heading()).toBe('App herunterladen');
+    // The title is set in an effect, which can run after the text is found.
+    await waitFor(() => expect(document.title).toBe('Android-Tablet · Kiln'));
+  });
+
+  it('retries a failed release lookup and an unavailable ABI without changing the chosen build', async () => {
+    const lines = { generic: 'generic-android', legacy: 'generic-android-legacy' };
+    const load = vi.fn<(line: string) => Promise<Release>>()
+      .mockResolvedValueOnce({ state: 'error', why: 'offline' })
+      .mockResolvedValueOnce({ ...rel(lines.generic), assets: [] })
+      .mockResolvedValueOnce(rel(lines.generic));
+    render(<ApkDownload lines={lines} load={load} />);
+    await screen.findByText('Couldn’t load release');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    await screen.findByText('Build unavailable');
+    fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
+    const apk = await screen.findByRole('link', { name: 'Download APK' });
+    expect(apk.getAttribute('download')).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
+  });
+
+  it('a computer: download a build directly, open it on the tablet, or install over USB', async () => {
     await show('computer');
-    expect(heading()).toBe('Open this page on the tablet');
+    expect(heading()).toBe('Download the app');
+    const apk = () => screen.getByRole('link', { name: 'Download APK' }).getAttribute('download');
+    expect(apk()).toBe('glassworks-generic-android-arm64-v8a-1.0.0.apk');
+    const builds = screen.getByRole('combobox', { name: 'Android APK build' });
+    fireEvent.change(builds, { target: { value: '1' } });
+    expect(apk()).toBe('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
+    fireEvent.change(builds, { target: { value: '3' } });
+    expect(screen.queryByRole('link', { name: 'Download APK' })).toBeNull();
+    await screen.findByRole('link', { name: 'Download APK' });
+    expect(apk()).toBe('glassworks-generic-android-legacy-armeabi-v7a-1.0.0.apk');
+    fireEvent.change(builds, { target: { value: '2' } });
+    expect(apk()).toBe('glassworks-generic-android-legacy-arm64-v8a-1.0.0.apk');
     expect(screen.getByText('Install from this computer').getAttribute('href')).toBe('/android');
     fireEvent.click(screen.getByText('I\'m already on the tablet'));
     expect(heading()).toBe('This is an Android tablet');
@@ -148,20 +220,25 @@ describe('the screens', () => {
     expect(document.body.textContent).not.toMatch(/(32|64)-bit/);
     expect(screen.getByText('let us know').tagName).toBe('BUTTON'); // the device report sheet (test/report-form.test.tsx)
     cleanup();
-    // the same tablet in Chrome, which hides it: the 64-bit build, and the 32-bit one under "App not installed"
+    // the same tablet in Chrome, which hides it: the 64-bit build, and the 32-bit one right under it (issue 3070)
     render(<TabletScreens on={on('GALAXY_TAB_A_2016')} start="get" load={async () => rel('generic-android')} />);
     expect((await screen.findByText('Download')).getAttribute('href')).toContain('arm64-v8a');
-    expect(screen.getByText('download the other build').getAttribute('href')).toContain('armeabi-v7a');
+    expect(screen.getByText('Get the 32-bit build').getAttribute('href')).toContain('armeabi-v7a');
   });
 
-  it('Get where the browser says nothing at all: the 64-bit build, and the other one only if Android refuses it', async () => {
+  it('Get where the browser says nothing at all: the 64-bit build, and the 32-bit one in plain sight for "App not installed"', async () => {
     await show('get-unsure');
     expect(screen.getByText('Download').getAttribute('href')).toContain('glassworks-generic-android-arm64-v8a-1.0.0.apk');
-    expect(embers()).toEqual(['Download']);
-    const other = screen.getByText('download the other build');
+    expect(embers()).toEqual(['Download']); // still one main button: the 32-bit build is the fallback, not a choice
+    expect(screen.getByText('Android said “App not installed”?')).toBeTruthy();
+    expect(document.body.textContent).toContain('Some tablets only run 32-bit apps');
+    const other = screen.getByRole('link', { name: 'Get the 32-bit build' });
+    expect(other.className).toBe('btn ghost');
     expect(other.getAttribute('href')).toContain('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
     expect(other.getAttribute('download')).toBe('glassworks-generic-android-armeabi-v7a-1.0.0.apk');
-    expect(document.body.textContent).not.toMatch(/(32|64)-bit/);
+    // the Install step points at it, and the report comes after it
+    expect(document.body.textContent).toContain('If Android says “App not installed”, get the 32-bit build above. If that one won\'t install either, let us know.');
+    expect(screen.getByText('let us know').tagName).toBe('BUTTON');
   });
 
   it('a release without the build Kiln picked: says so, offers nothing else', async () => {

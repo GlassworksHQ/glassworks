@@ -1,0 +1,21 @@
+{
+ "title": "card:heading: heading = null (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "heading",
+   "arm": "null"
+  }
+ ],
+ "card": {
+  "type": "heading",
+  "heading": null
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

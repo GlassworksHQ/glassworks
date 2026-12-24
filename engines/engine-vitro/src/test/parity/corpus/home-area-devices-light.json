@@ -1,0 +1,192 @@
+{
+ "title": "Home area: scenes, device battery, unassigned motion sensor and automations (HA's generated view)",
+ "dark": false,
+ "expect": {
+  "scene.movie": "unknown",
+  "switch.fan": "off",
+  "sensor.cell": "73",
+  "binary_sensor.motion": "off",
+  "automation.night": "on"
+ },
+ "view_config": {
+  "type": "sections",
+  "header": {
+   "badges_position": "bottom"
+  },
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Scenes",
+      "icon": "mdi:palette"
+     },
+     {
+      "type": "tile",
+      "entity": "scene.movie"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 3,
+    "cards": [
+     {
+      "type": "heading",
+      "heading_style": "subtitle",
+      "heading": ""
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Desk",
+      "badges": [
+       {
+        "entity": "sensor.cell",
+        "type": "entity",
+        "tap_action": {
+         "action": "more-info"
+        }
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "switch.fan",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Others",
+      "badges": []
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.motion",
+      "name": {
+       "type": "entity"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Automations",
+      "icon": "mdi:robot"
+     },
+     {
+      "type": "tile",
+      "entity": "automation.night"
+     }
+    ]
+   }
+  ],
+  "badges": []
+ },
+ "fixture": {
+  "states": {
+   "scene.movie": {
+    "state": "unknown",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Movie"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Outlet"
+    }
+   },
+   "sensor.cell": {
+    "state": "73",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Battery",
+     "device_class": "battery",
+     "unit_of_measurement": "%"
+    }
+   },
+   "binary_sensor.motion": {
+    "state": "off",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Motion",
+     "device_class": "motion"
+    }
+   },
+   "automation.night": {
+    "state": "on",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Night mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "scene.movie",
+    "pl": "demo",
+    "en": "Movie",
+    "ai": "den"
+   },
+   {
+    "ei": "switch.fan",
+    "pl": "demo",
+    "en": "Outlet",
+    "di": "desk"
+   },
+   {
+    "ei": "sensor.cell",
+    "pl": "demo",
+    "en": "Battery",
+    "di": "desk",
+    "ec": 0
+   },
+   {
+    "ei": "binary_sensor.motion",
+    "pl": "demo",
+    "en": "Motion",
+    "ai": "den"
+   },
+   {
+    "ei": "automation.night",
+    "pl": "demo",
+    "en": "Night mode",
+    "ai": "den"
+   }
+  ],
+  "devices": [
+   {
+    "id": "desk",
+    "name": "Meter",
+    "name_by_user": "Desk",
+    "area_id": "den"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den"
+   }
+  ],
+  "floors": []
+ }
+}

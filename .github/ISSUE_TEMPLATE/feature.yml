@@ -1,17 +1,19 @@
 name: Feature request
-description: Something the panel should do that it doesn't.
+description: Suggest a new feature or improvement for Glassworks or Kiln.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        Glassworks is opinionated on purpose: Home Assistant is the brain, ESPHome is the wire, and nothing gets installed in HA. Have a look at [Glassworks Principles](https://github.com/GlassworksHQ/glassworks/blob/main/docs/principles.md) first. If a HA dashboard or automation can already do it, we'll probably point you there.
+        Take a look at the [Glassworks principles](https://github.com/GlassworksHQ/glassworks/blob/main/docs/principles.md) first.
+        Home Assistant handles automations, ESPHome connects the device, and the dashboard is the UI.
+        Nothing extra gets installed in Home Assistant.
 
   - type: textarea
     id: problem
     attributes:
       label: What you want to do
-      description: The thing you're trying to do on the panel or in Home Assistant, not just the solution.
+      description: What are you trying to do, and what gets in the way? Mention the device model if it matters.
     validations:
       required: true
 
@@ -26,13 +28,19 @@ body:
     attributes:
       label: Area
       options:
-        - Installer
+        - Installation and restore
         - Dashboard and sign-in
+        - Vitro (native dashboard)
+        - Manage page and settings
         - ESPHome device in Home Assistant
         - Voice assistant
-        - Music Assistant player
+        - Music and video
+        - Notifications
+        - Camera
         - Screen, presence, brightness
+        - Bluetooth proxy
         - Radio (Zigbee or Thread)
         - Updates
-        - Wall base
+        - Wall base and accessories
+        - Website or documentation
         - Other

@@ -1,0 +1,54 @@
+{
+ "title": "Census shape: a button-card for one option of a select, lit when that option is chosen (5 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "select.select_option": "Eco"
+ },
+ "card": {
+  "type": "custom:button-card",
+  "entity": "select.select_option",
+  "icon": "mdi:leaf",
+  "name": "Eco",
+  "show_state": false,
+  "state": [
+   {
+    "value": "Eco",
+    "color": "rgb(250, 250, 60)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "select.select_option": {
+    "state": "Eco",
+    "last_changed": "-1h",
+    "attributes": {
+     "options": [
+      "Comfort",
+      "Eco",
+      "Away"
+     ],
+     "friendly_name": "Heat Pump Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "select.select_option",
+    "pl": "demo",
+    "di": "dev-heat-pump",
+    "en": "Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-heat-pump",
+    "name": "Heat Pump"
+   }
+  ]
+ }
+}

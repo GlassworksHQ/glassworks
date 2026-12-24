@@ -1,0 +1,91 @@
+{
+ "title": "Census shape: a 30-minute chart colored by thresholds, its header state colored by the same thresholds (3 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "graph_span": "30min",
+  "header": {
+   "show": true,
+   "show_states": true,
+   "colorize_states": true
+  },
+  "experimental": {
+   "color_threshold": true
+  },
+  "series": [
+   {
+    "entity": "sensor.sensor_temperature",
+    "transform": "return x - 2;",
+    "show": {
+     "header_color_threshold": true
+    },
+    "color_threshold": [
+     {
+      "value": 16,
+      "color": "rgb(40, 110, 200)",
+      "opacity": 0
+     },
+     {
+      "value": 18,
+      "color": "rgb(40, 170, 120)"
+     },
+     {
+      "value": 20,
+      "color": "rgb(230, 170, 30)"
+     },
+     {
+      "value": 22,
+      "color": "rgb(210, 60, 50)"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "22.36",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.6,
+     "max": 23.4,
+     "period": "24h",
+     "step": "1m",
+     "decimals": 2,
+     "phase": 2.6
+    }
+   }
+  }
+ }
+}

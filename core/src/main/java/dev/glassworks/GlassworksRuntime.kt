@@ -27,6 +27,7 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.DeviceHost
 import dev.glassworks.device.PanelDevice
+import dev.glassworks.setup.SetupDashboard
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
@@ -70,12 +71,21 @@ class GlassworksRuntime(
 
     override val screen = ScreenPolicy(
         presence, frame.light, app.components.admin, settings = ::KioskPrefs,
-        logTag = "Glassworks.Screen", wakeLockTag = "glassworks:wake",
-    )
+        logTag = "Glassworks.Screen", wakeLockTag = "glassworks:wake", sleepMode = frame.sleepMode,
+        screenButton = frame.screenButton,
+    ).also { screen -> presence.onArrival = screen::arrived }
 
     private var definitions: List<PaneDefinition>? = null
 
     override val orbs = OrbBakes()
+
+    private var masterVolume: dev.glassworks.audio.MasterVolume? = null
+
+    override fun volume(context: Context): dev.glassworks.audio.MasterVolume = synchronized(this) {
+        masterVolume ?: dev.glassworks.audio.MasterVolume.of(context).also { masterVolume = it }
+    }
+
+    override val extensions: PanelExtensions? = panelExtensions(this)
 
     /**
      * The app's panes in the order the settings list them, with the frame's among them, made once. A pane the
@@ -106,7 +116,7 @@ class GlassworksRuntime(
      * This device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
      * (#422): shown during setup whenever updates ask for a tap and there's a way to change that. The Silent updates
      * answer is read on every ask, at most once a second, once [UpdateManager] has read the frame's root update service;
-     * a new answer goes to Home Assistant at once (#666).
+     * a new answer goes to Home Assistant at once (#666). Not on a Google Play build (#1499), which Play updates.
      */
     override fun deviceSetupSteps(context: Context): List<SetupStep> = synchronized(this) {
         deviceSteps ?: run {
@@ -114,9 +124,11 @@ class GlassworksRuntime(
             val prefs = KioskPrefs(ctx)
             val silent = SilentUpdates.Fresh { updates?.let { u -> u.rootService?.let { SilentUpdates.read(ctx, it) }?.also(u::noticeSilent) } }
             listOfNotNull(
+                if (touch) SetupDashboard(ctx).step(this) else null,
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
                 thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
-                SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch }),
+                SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
+                    .takeIf { releases.playId == null },
             )
         }.also { deviceSteps = it }
     }
@@ -146,8 +158,8 @@ class GlassworksRuntime(
 
     /**
      * Once per install of a build with the device's own steps: a panel that was set up before never sees them, as with
-     * the radio's step. Runs with the pane definitions, which the app makes before discovery can save a Home Assistant
-     * URL in this process.
+     * the radio's step, nor the hint that teaches the settings corner. Runs with the pane definitions, which the app
+     * makes before discovery can save a Home Assistant URL in this process.
      */
     private fun migrateDeviceSteps(ctx: Context) {
         val prefs = KioskPrefs(ctx)
@@ -156,7 +168,9 @@ class GlassworksRuntime(
             if (before()) prefs.silentUpdatesAnswered = true
             prefs.deviceStepsMigrated = true
         }
+        prefs.checkCornerHint(before())
         val setup = SetupPrefs(ctx)
+        if (!setup.dashboardMigrated) setup.dashboardAnswered = before()
         if (!setup.thisDeviceMigrated) {
             if (before()) setup.thisDeviceAnswered = true
             setup.thisDeviceMigrated = true
@@ -195,6 +209,17 @@ class GlassworksRuntime(
     @Volatile override var panes: List<Pane> = emptyList()
 
     @Volatile override var discovery: HaDiscovery? = null
+
+    /** Made on first use (the activity's or the service's), which starts its timeout; on the main thread's handler. */
+    override val afterFirstFrame: AfterFirstFrame by lazy {
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        AfterFirstFrame(
+            schedule = { delayMs, task -> main.postDelayed(task, delayMs) },
+            log = { Log.i(TAG, it) },
+            warn = { msg, e -> Log.w(TAG, msg, e) },
+            now = android.os.SystemClock::uptimeMillis,
+        )
+    }
     @Volatile override var setupHotspot: dev.glassworks.setup.SetupHotspot? = null
     @Volatile override var wifiChange: dev.glassworks.net.WifiChange? = null
     @Volatile override var lanSetup: dev.glassworks.setup.LanSetup? = null
@@ -216,6 +241,11 @@ class GlassworksRuntime(
     override val dashboardAccount = dev.glassworks.auth.DashboardAccount({ dev.glassworks.auth.HaAuth.stored }, dev.glassworks.auth.HaAuth::askAccount)
 
     @Volatile override var voiceState: String = "off"
+        set(v) {
+            val changed = field != v
+            field = v
+            if (changed) extensions?.voiceChanged(v)
+        }
 
     override var onVoiceUi: (() -> Unit)? = null
 

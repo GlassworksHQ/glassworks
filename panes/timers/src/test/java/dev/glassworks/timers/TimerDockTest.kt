@@ -57,6 +57,18 @@ class TimerDockTest {
     }
 
     @Test
+    fun edgeGlowBeamRunsHorizontallyForTopAndBottomRowsAndVerticallyForSides() {
+        assertEquals(Edge.BOTTOM, Anchor.BOTTOM_LEFT.beamEdge)
+        assertEquals(Edge.BOTTOM, Anchor.BOTTOM.beamEdge)
+        assertEquals(Edge.BOTTOM, Anchor.BOTTOM_RIGHT.beamEdge)
+        assertEquals(Edge.TOP, Anchor.TOP_LEFT.beamEdge)
+        assertEquals(Edge.TOP, Anchor.TOP.beamEdge)
+        assertEquals(Edge.TOP, Anchor.TOP_RIGHT.beamEdge)
+        assertEquals(Edge.LEFT, Anchor.LEFT.beamEdge)
+        assertEquals(Edge.RIGHT, Anchor.RIGHT.beamEdge)
+    }
+
+    @Test
     fun theSoonestTimerSitsNearestTheAnchorsSide() {
         assertEquals(listOf("c", "b", "a"), DockMath.order(listOf("a", "b", "c"), Anchor.BOTTOM_RIGHT))
         assertEquals(listOf("a", "b", "c"), DockMath.order(listOf("a", "b", "c"), Anchor.TOP_LEFT))
@@ -64,10 +76,10 @@ class TimerDockTest {
     }
 
     @Test
-    fun anchorsParseWithBottomRightAsDefault() {
-        assertEquals(Anchor.TOP, Anchor.parse("TOP"))
-        assertEquals(Anchor.BOTTOM_RIGHT, Anchor.parse(null))
-        assertEquals(Anchor.BOTTOM_RIGHT, Anchor.parse("nonsense"))
+    fun anchorsParseWithTopCenterAsDefault() {
+        assertEquals(Anchor.BOTTOM_RIGHT, Anchor.parse("BOTTOM_RIGHT"))
+        assertEquals(Anchor.TOP, Anchor.parse(null))
+        assertEquals(Anchor.TOP, Anchor.parse("nonsense"))
     }
 
     // ---------------------------------------------------------------- hide / come back

@@ -43,6 +43,26 @@ class ActionsCameraWireTest {
     }
 
     @Test
+    fun descriptionsAndExamplesGoOnTheirOwnFieldNumbers() {
+        val a = ApiAction(
+            "notify",
+            args = listOf(
+                ActionArg("title", ActionArgType.STRING, description = "Banner text", example = "Doorbell"),
+                ActionArg("flag", ActionArgType.BOOL),
+            ),
+            description = "Shows a banner",
+        ) { null }
+        val msg = ProtoMessage(a.info().toByteArray())
+        assertEquals("Shows a banner", msg.string(5))
+        val (title, flag) = msg.messages(3)
+        assertEquals("Banner text", title.string(3))
+        assertEquals("Doorbell", title.string(4))
+        assertEquals("", flag.string(3))
+        assertEquals("", flag.string(4))
+        assertEquals("", ProtoMessage(ApiAction("plain") { null }.info().toByteArray()).string(5))
+    }
+
+    @Test
     fun executeServiceRequestDecodesEveryArgumentType() {
         val call = allTypes.decode(ProtoMessage(hex(
             "0d78563412120208011202285312051d0000c03f1208220668c3a96c6c6f120630013000300112073802380338d804" +

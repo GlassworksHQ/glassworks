@@ -32,8 +32,12 @@ abstract class FrameAgentContract(private val frameId: String) {
     /** The newest root side with [capability]'s own discovery gone (on the S1, for `time-zone`: a helper below version 4). */
     protected abstract fun without(capability: AgentCapability): FrameAgent
 
+    private val frameJsonObject: JSONObject by lazy {
+        JSONObject(RepoFiles.file("frames/$frameId/design/frame.json").readText())
+    }
+
     private val frameJson: Set<AgentCapability> by lazy {
-        val agent = JSONObject(RepoFiles.file("frames/$frameId/design/frame.json").readText()).optJSONObject("agent")
+        val agent = frameJsonObject.optJSONObject("agent")
             ?: throw AssertionError("frames/$frameId/design/frame.json has no agent, but $frameId has an agent contract driver")
         val words = agent.getJSONArray("capabilities").let { a -> (0 until a.length()).map(a::getString) }
         words.map { AgentCapability.of(it) ?: throw AssertionError("$frameId's frame.json: \"$it\" isn't an AgentCapability") }.toSet()
@@ -125,5 +129,15 @@ abstract class FrameAgentContract(private val frameId: String) {
                 agent.offers(AgentCapability.BLUETOOTH_ADDRESS), agent.bluetoothAddress() != null,
             )
         }
+    }
+
+    @Test fun frameBundleCapabilityMatchesSignedRelease() {
+        val hasCap = AgentCapability.FRAME_BUNDLE in frameJson
+        val hasSigned = frameJsonObject.optJSONObject("release")?.optJSONObject("frame")?.optString("bundle") == "signed"
+        assertEquals(
+            "$frameId: frame-bundle capability ($hasCap) must match release.frame.bundle == \"signed\" ($hasSigned) in frame.json",
+            hasCap,
+            hasSigned,
+        )
     }
 }

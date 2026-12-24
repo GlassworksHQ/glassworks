@@ -42,9 +42,15 @@ describe('one ember action per screen', () => {
     ['wifi', 'Continue'],
     ['wifi-new', 'Connect'],
     ['home-assistant', 'Sign in'], // not signed in yet: Sign in is the way on, not Continue
+    ['home-assistant-signed-in', 'Continue'], // signed in with custom dashboards: Continue saves the pick and moves on
     ['radio', 'Finish'],
     ['radio-next', 'Finish'],
     ['undo', 'Continue'],
+    ['undo-remove', 'Remove Glassworks'],
+    ['undo-remove-factory', 'Remove Glassworks'],
+    ['undo-still-on', 'Try again'],
+    ['undo-reset-no-usb', 'Continue to recovery mode'],
+    ['undo-apps-back', 'Connect'],
     ['undo-connect', 'Connect'],
     ['error', 'Try again'],
     ['error-written', 'Undo with your backup'],
@@ -55,8 +61,8 @@ describe('one ember action per screen', () => {
 
   it('Done with a backup: the download is the one ember action', async () => {
     await show('done');
-    expect(embers()).toEqual(['Download']);
-    expect(document.querySelector('.well')!.textContent).toMatch(/^Original software, backed up\. Keep it\.s1-backup-\d{8}-\d{6}\.zip/); // which backup: its name
+    expect(embers()).toEqual(['Download ZIP']);
+    expect(document.querySelector('[aria-labelledby="backup-h"] strong')!.textContent).toMatch(/^s1-backup-\d{8}-\d{6}\.zip/); // which backup: its name
     expect([...document.querySelectorAll('a')].find((a) => a.textContent === 'Back to Kiln')!.className).toMatch(/ghost/);
   });
 

@@ -1,0 +1,38 @@
+{
+ "title": "Add target search, two device rows and an area without a floor in light mode (#2118)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "route": "native",
+ "panel": "/history",
+ "panel_action": "add_target",
+ "fixture": {
+  "states": {},
+  "devices": [
+   {
+    "id": "porch",
+    "name": "Porch",
+    "area_id": "hall"
+   },
+   {
+    "id": "relay",
+    "name": "Relay"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   }
+  ]
+ },
+ "dark": false,
+ "regions": [
+  {
+   "name": "area-row",
+   "row": "Hall"
+  }
+ ]
+}

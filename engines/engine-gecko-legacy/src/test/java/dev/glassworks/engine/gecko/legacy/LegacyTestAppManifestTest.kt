@@ -19,7 +19,8 @@ class LegacyTestAppManifestTest {
     private val settings = RepoFiles.file("settings.gradle.kts").readText()
     private val dirs: Map<String, File> = Regex("""project\("(:[^"]+)"\)\.projectDir = file\("([^"]+)"\)""")
         .findAll(settings).associate { it.groupValues[1] to RepoFiles.file(it.groupValues[2]) }
-    private val dependency = Regex("""\bproject\("(:[^"]+)"\)""")
+    // Only APK dependencies (implementation / api), not testImplementation such as :kiosk's PaneCatalogTest classpath.
+    private val dependency = Regex("""\b(?:implementation|api)\(project\("(:[^"]+)"\)\)""")
     private val minSdkLine = Regex("""minSdk = (\d+)""")
 
     /** The minSdk of a module that doesn't set one: glassworks.android's (build-logic, #282). */

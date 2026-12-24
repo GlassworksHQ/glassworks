@@ -11,8 +11,30 @@ publish the matching section below as the release notes.
 - **A way back after a join.** `WifiProvisioner.goBack(to, leave, forget, cb)` takes the device from a network a
   `connect` joined back to the saved network it was on, forgetting the new one when the join saved it, and reports
   once it is back. `onNetwork()` reads the saved network the device is on (its name and `netId`), `isSaved(name)` says
-  whether a network is saved, and `switchBlock()` says why this app can't move the device between networks and back
+  whether a network is saved (null when it can't tell), and `switchBlock()` says why this app can't move the device between networks and back
   (`SUGGESTIONS_ONLY`, `NO_LOCATION`), or null when it can. Neither name is logged.
+- **`WifiProvisioner` names every reason it gives and every progress line it reports** (`WRONG_PASSWORD`,
+  `TIMED_OUT`, `WAITING_FOR_WIFI`, `PREVIOUS_NETWORK` and the rest), so an app can show them in its own words. The
+  words are the same as before.
+
+### Fixed
+- **Serial clears its last error when a command arrives.** After a failed join or a malformed command, the next valid Improv Serial command now sends error `0x00` first, as the spec asks, so a browser stops showing the old error. A session with no earlier error sends nothing extra.
+- **`ImprovBleServer` keeps advertising after a failed refresh on Android 6 and 7.** Below Android 8, a refresh of
+  the advertisement that failed left nothing advertised, and no later state change tried again, so a phone could no
+  longer find the device. It now tries again up to three times, a second or more apart, and then reports the failure
+  through `onAdvertising(false, …)` instead of staying quiet.
+- **`WifiProvisioner` keeps a joined network on Android 6 and 7.** There a network `addNetwork` adds is forgotten at
+  the next restart until the app calls `saveConfiguration`, so it now does, once the join succeeds. Android 8 and
+  newer save it themselves, so nothing changes there.
+
+## [0.2.1] - 2026-11-25
+
+### Fixed
+- **The client stays connected through a state change on Android 6 and 7.** Below Android 8, `ImprovBleServer`
+  refreshed the advertisement by stopping and restarting it, and on Android 6 that dropped the connected client
+  right after the PROVISIONING state, so the Wi-Fi result never reached it. While a client is connected the
+  refresh now waits until the last one leaves. A refresh that fails no longer reports `onAdvertising(false)`, which
+  told the app advertising couldn't start; only the first start does.
 
 ## [0.2.0] - 2026-11-22
 

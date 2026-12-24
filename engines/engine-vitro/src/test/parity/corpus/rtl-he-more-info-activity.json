@@ -1,0 +1,100 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): More Info of a sensor with a Latin name on its Activity: the logbook's heading, dates, entries and Show more (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "sensor.washer_cycle"
+ },
+ "more_info": "sensor.washer_cycle",
+ "expect": {
+  "sensor.washer_cycle": "idle"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "sensor.washer_cycle": {
+    "state": "idle",
+    "last_changed": -12900,
+    "attributes": {
+     "device_class": "enum",
+     "options": [
+      "idle",
+      "washing",
+      "rinsing",
+      "spinning"
+     ],
+     "friendly_name": "Washer Cycle"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.washer_cycle",
+    "pl": "mqtt",
+    "en": "Washer Cycle"
+   }
+  ],
+  "history": {
+   "sensor.washer_cycle": {
+    "steps": [
+     [
+      "-30h",
+      "idle"
+     ],
+     [
+      "-5h",
+      "washing"
+     ],
+     [
+      "-4h10m",
+      "rinsing"
+     ],
+     [
+      "-3h50m",
+      "spinning"
+     ],
+     [
+      "-3h35m",
+      "idle"
+     ]
+    ]
+   }
+  },
+  "logbook": [
+   {
+    "entity_id": "sensor.washer_cycle",
+    "state": "washing",
+    "when": "-5h",
+    "context_event_type": "automation_triggered",
+    "context_entity_id": "automation.laundry_start",
+    "context_name": "Laundry start",
+    "context_domain": "automation",
+    "context_source": "time"
+   },
+   {
+    "entity_id": "sensor.washer_cycle",
+    "state": "rinsing",
+    "when": "-4h10m"
+   },
+   {
+    "entity_id": "sensor.washer_cycle",
+    "state": "spinning",
+    "when": "-3h50m"
+   },
+   {
+    "entity_id": "sensor.washer_cycle",
+    "state": "idle",
+    "when": "-3h35m"
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

@@ -1,0 +1,142 @@
+{
+ "title": "Census shape: a pie of five rooms' energy, its states left out of the header (5 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "header": {
+   "show": true,
+   "title": "Energy by room",
+   "show_states": false
+  },
+  "chart_type": "pie",
+  "series": [
+   {
+    "entity": "sensor.house_kitchen_energy",
+    "name": "Kitchen",
+    "float_precision": 2
+   },
+   {
+    "entity": "sensor.house_laundry_energy",
+    "name": "Laundry",
+    "float_precision": 2
+   },
+   {
+    "entity": "sensor.house_office_energy",
+    "name": "Office",
+    "float_precision": 2
+   },
+   {
+    "entity": "sensor.house_heating_energy",
+    "name": "Heating",
+    "float_precision": 2
+   },
+   {
+    "entity": "sensor.house_lighting_energy",
+    "name": "Lighting",
+    "float_precision": 2
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_kitchen_energy": {
+    "state": "3.42",
+    "last_changed": "-4m",
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "House Kitchen Energy"
+    }
+   },
+   "sensor.house_laundry_energy": {
+    "state": "2.17",
+    "last_changed": "-9m",
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "House Laundry Energy"
+    }
+   },
+   "sensor.house_office_energy": {
+    "state": "1.36",
+    "last_changed": "-6m",
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "House Office Energy"
+    }
+   },
+   "sensor.house_heating_energy": {
+    "state": "6.85",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "House Heating Energy"
+    }
+   },
+   "sensor.house_lighting_energy": {
+    "state": "0.94",
+    "last_changed": "-12m",
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "House Lighting Energy"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_kitchen_energy",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Kitchen Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_laundry_energy",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Laundry Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_office_energy",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Office Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_heating_energy",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Heating Energy",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_lighting_energy",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Lighting Energy",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

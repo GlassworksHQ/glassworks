@@ -174,7 +174,7 @@ class UpdateModel(val currentVersion: String, val title: String = TITLE) {
             phase != Phase.IDLE -> status
             statusKind == StatusKind.INSTALL_ERROR || statusKind == StatusKind.CHECK_ERROR -> status
             !checked -> status.ifEmpty { "not checked yet" }
-            updateAvailable -> "${o!!.version}${if (o.prerelease) " beta" else ""} available" + if (status.isNotEmpty()) " ($status)" else ""
+            updateAvailable -> "${o!!.version}${if (o.prerelease && !o.version.isPreRelease) " beta" else ""} available" + if (status.isNotEmpty()) " ($status)" else ""
             else -> "up to date ($currentVersion)" + if (status.isNotEmpty()) "; $status" else ""
         }.take(MAX_STATUS)
     }

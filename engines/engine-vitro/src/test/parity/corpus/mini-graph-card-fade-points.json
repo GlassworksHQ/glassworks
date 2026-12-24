@@ -1,0 +1,70 @@
+{
+ "title": "mini-graph-card: a faded fill with its points shown, a line color and width, one decimal, its own unit and larger texts",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "sensor.sensor_temperature"
+  ],
+  "name": "Lounge",
+  "line_color": "#46749C",
+  "line_width": 4,
+  "decimals": 1,
+  "unit": "deg",
+  "font_size": 75,
+  "font_size_header": 18,
+  "points_per_hour": 1,
+  "show": {
+   "fill": "fade",
+   "points": true
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.40",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   },
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ],
+  "history": {
+   "sensor.sensor_temperature": {
+    "wave": {
+     "min": 19.9,
+     "max": 22.8,
+     "period": "24h",
+     "step": "10m",
+     "decimals": 2,
+     "phase": 3.1
+    }
+   }
+  }
+ }
+}

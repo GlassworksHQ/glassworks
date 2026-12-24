@@ -1,0 +1,57 @@
+{
+ "title": "Census shape: a conditional card on a toggle holding a Mushroom template card with a card_mod alert tint (5 cards in 2 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "input_boolean.house_guest_mode": "on"
+ },
+ "card": {
+  "type": "conditional",
+  "conditions": [
+   {
+    "condition": "state",
+    "entity": "input_boolean.house_guest_mode",
+    "state": "on"
+   }
+  ],
+  "card": {
+   "type": "custom:mushroom-template-card",
+   "primary": "Guests are staying",
+   "secondary": "The alarm stays off at night",
+   "icon": "mdi:shield-off",
+   "icon_color": "red",
+   "card_mod": {
+    "style": "ha-card {\n  background: rgba(219, 68, 55, 0.15);\n  border: 2px solid #db4437;\n}\n"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": "-2h",
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

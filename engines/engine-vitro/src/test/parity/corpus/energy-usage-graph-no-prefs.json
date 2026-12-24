@@ -1,0 +1,7 @@
+{
+ "title": "Energy usage without energy preferences",
+ "card": {
+  "type": "energy-usage-graph"
+ },
+ "fixture": {}
+}

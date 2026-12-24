@@ -1,0 +1,40 @@
+{
+ "title": "Light theme: More Info of a disabled automation that last ran yesterday: the toggle off, Run actions still offered",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "automation.night_mode"
+ },
+ "more_info": "automation.night_mode",
+ "expect": {
+  "automation.night_mode": "off"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "automation.night_mode": {
+    "state": "off",
+    "last_changed": -90000,
+    "attributes": {
+     "id": "1700000000002",
+     "last_triggered": "@-26h",
+     "mode": "single",
+     "current": 0,
+     "friendly_name": "Night mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.night_mode",
+    "pl": "automation",
+    "en": "Night mode"
+   }
+  ]
+ }
+}

@@ -4,6 +4,7 @@ tools/size/apksize.py on small made-up APKs and apkanalyzer listings: who owns w
 to the file, the assets lint, the budgets (and a budget raised in the same PR), and the comment
 rendered from numbers only. No Android SDK needed."""
 import copy
+import glob
 import json
 import os
 import re
@@ -93,6 +94,44 @@ class Owners(unittest.TestCase):
         self.assertEqual(A.owner_of_class("org.lib.inner.X", parts), ("library", "inner"))
         self.assertEqual(A.owner_of_class("org.lib.Y", parts), ("pane", "q"))
 
+    def test_vitro_is_its_own_engine_row(self):
+        """Vitro, the second engine: its classes and its icon table are `engine:vitro`, a row of its own (not core's),
+        and the icon table isn't an assets lint finding."""
+        self.assertEqual(A.owner_of_class("dev.glassworks.engine.vitro.VitroEngine", PARTS), ("engine", "vitro"))
+        self.assertEqual(A.owner_of_class("dev.glassworks.engine.gecko.GeckoEngine", PARTS), ("core", None))
+        lint = []
+        self.assertEqual(A.owner_of_file("assets/vitro-mdi.tsv", PARTS, lint), (("engine", "vitro"), "assets"))
+        self.assertEqual(lint, [])
+        b = {"owners": {"engine:vitro": dict(A.empty(), dex=7, assets=3)}, "bytes": 10, "stored_bytes": 10}
+        r = A.rows(b, PARTS)
+        self.assertEqual(r["engine:vitro"]["total"], 10)
+        self.assertEqual(A.label("engine:vitro"), "Engine (Vitro)")
+
+    def test_vitro_owns_its_java_resources(self):
+        """Vitro's Java resources (its locale tables, native-options.json) sit at the APK's root under its package
+        path: Vitro's row, not core's."""
+        for path in ("dev/glassworks/engine/vitro/locale/de.json", "dev/glassworks/engine/vitro/compat/native-options.json"):
+            self.assertEqual(A.owner_of_file(path, PARTS, []), (("engine", "vitro"), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/other.json", PARTS, []), (("core", None), "other"))
+
+    def test_a_panes_catalog_is_its_own(self):
+        """A pane's texts (Java resources at dev/glassworks/i18n/<pane>/, docs/i18n.md) count in its row; pane-api's
+        language table and another module's catalog are core's."""
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/timers/de.json", PARTS, []), (("pane", "timers"), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/languages.json", PARTS, []), (("core", None), "other"))
+        self.assertEqual(A.owner_of_file("dev/glassworks/i18n/core/en.json", PARTS, []), (("core", None), "other"))
+
+    def test_vitro_carries_libwebrtc(self):
+        """Vitro's WebRTC cameras (libs/ha-webrtc, engines/engine-vitro-webrtc): libwebrtc's classes, the library's and
+        its native library count in Vitro's row, not core's."""
+        lint = []
+        self.assertEqual(A.owner_of_file("lib/arm64-v8a/liblkjingle_peerconnection_so.so", PARTS, lint),
+                         (("engine", "vitro"), "native"))
+        self.assertEqual(lint, [])
+        for cls in ("livekit.org.webrtc.PeerConnection", "dev.glassworks.hawebrtc.HaWebRtcPlayer",
+                    "dev.glassworks.engine.vitro.webrtc.VitroWebRtc"):
+            self.assertEqual(A.owner_of_class(cls, PARTS), ("engine", "vitro"))
+
     def test_a_panes_classes_outside_its_package(self):
         """The verifier's note 6: classes only a pane uses, outside its package, are that pane's."""
         for name in ("dev.glassworks.VoiceOverlay", "dev.glassworks.VoiceOverlay$show$1",
@@ -132,6 +171,45 @@ class Owners(unittest.TestCase):
     def test_a_pane_with_no_code_is_noted(self):
         self.assertIn("radio", self.b["panes_without_code"])
         self.assertNotIn("assist", self.b["panes_without_code"])
+
+    def test_a_report_notes_only_the_panes_its_frame_ships(self):
+        def without(frame):
+            rep = A.build_report(frame, {"armeabi-v7a": self.apk}, {}, PARTS, {"size": {}}, None, classes_of=lambda p: A.parse_classes(CLASSES),
+                                 base_missing={"armeabi-v7a": "not-built"})
+            return rep["abis"]["armeabi-v7a"]["panes_without_code"]
+        # The made-up APK has the time zone pane and no other pane of the S1's own.
+        s1 = without("aqara-s1-plus")
+        self.assertTrue({"radio", "wall-base", "camera"} <= set(s1), s1)
+        self.assertFalse({"relay", "climate"} & set(s1), s1)
+        xl = without("shelly-wall-display-xl")
+        self.assertTrue({"relay", "climate", "notifications"} <= set(xl), xl)
+        self.assertFalse({"radio", "wall-base", "camera"} & set(xl), xl)
+        self.assertFalse({"radio", "wall-base", "relay", "climate"} & set(without("generic-android")))
+
+    def test_the_panes_frames_are_the_ones_whose_app_builds_them_in(self):
+        with open(os.path.join(ROOT, "settings.gradle.kts"), encoding="utf-8") as f:
+            modules = {path: name for name, path in re.findall(r'project\("(:[^"]+)"\)\.projectDir = file\("([^"]+)"\)', f.read())}
+        folders = {name: path for path, name in modules.items()}
+
+        def uses(folder):
+            """The modules [folder]'s build file names, and the ones theirs do (an app's panes can come through :panel-app)."""
+            build = os.path.join(ROOT, folder, "build.gradle.kts")
+            if not os.path.isfile(build):
+                return set()
+            with open(build, encoding="utf-8") as f:
+                named = set(re.findall(r'^\s*(?:implementation|api)\(project\("(:[^"]+)"\)\)', f.read(), re.M))
+            return named.union(*(uses(folders[n]) for n in named if n in folders))
+        apps = {frame: uses(f"frames/{frame}/android") for frame in sorted(os.listdir(os.path.join(ROOT, "frames")))
+                if os.path.isfile(os.path.join(ROOT, "frames", frame, "android", "build.gradle.kts"))}
+        self.assertGreaterEqual(len(apps), 6)
+        for pane, entry in PARTS["panes"].items():
+            package = entry["dex"][0].replace(".", "/")
+            homes = [m for m in modules if glob.glob(os.path.join(ROOT, m, "src/main/java", package + "*"))]
+            self.assertEqual(len(homes), 1, (pane, homes))
+            own = re.fullmatch(r"frames/([^/]+)/android", homes[0])  # in the app itself, not a module of its own
+            built = {own.group(1)} if own else {f for f, named in apps.items() if modules[homes[0]] in named}
+            # A pane without `frames` is in every app.
+            self.assertEqual(sorted(built), entry.get("frames", sorted(apps)), pane)
 
 
 class AssetsLint(unittest.TestCase):
@@ -253,10 +331,11 @@ class Budgets(unittest.TestCase):
         self.assertIn("+10.0 kB", A.markdown(rep))
 
     def test_the_s1s_budgets(self):
-        """The frame's own file has a size budget per ABI and per switchable pane."""
+        """The frame's own file has a size budget per ABI and per pane the S1 ships."""
         s1 = A.read_json(os.path.join(ROOT, "frames", "aqara-s1-plus", "budgets.json"))
         self.assertEqual(set(s1["size"]["apk_max_bytes"]), {"armeabi-v7a", "arm64-v8a"})
-        for pid in PARTS["panes"]:
+        for pid in pane_ids_in(main_sources(ROOT, frame="aqara-s1-plus")):
+            self.assertIn(pid, PARTS["panes"])
             self.assertIsInstance(s1["panes"][pid]["size_max_bytes"], int, pid)
 
     def test_the_generic_apps_budgets(self):
@@ -355,6 +434,59 @@ class Comment(unittest.TestCase):
             with self.assertRaises(ValueError):
                 A.markdown(*bad)
 
+    def test_compact_hides_small_and_unchanged_rows_unless_over_budget(self):
+        rep = self.rep()
+        base = copy.deepcopy(rep["abis"]["armeabi-v7a"]["rows"])
+        rep["abis"]["armeabi-v7a"]["base_bytes"] = rep["abis"]["armeabi-v7a"]["bytes"] - 10_000
+        rep["abis"]["armeabi-v7a"]["base_rows"] = base
+        # Tiny (< 1 kB) delta on core, big (+10 kB) delta on engine, everything else unchanged.
+        rep["abis"]["armeabi-v7a"]["rows"]["core"]["total"] += 500
+        rep["abis"]["armeabi-v7a"]["rows"]["engine"]["total"] += 10_000
+        md = A.markdown(rep, compact=True)
+        self.assertIn("| Engine (GeckoView) |", md)
+        self.assertNotIn("| Core |", md)
+        self.assertNotIn("| Pane `assist` |", md)
+        self.assertIn("unchanged or < 1 kB part(s) hidden", md)
+        # When over budget, compact still prints the full table for debugging.
+        over = copy.deepcopy(rep)
+        over["budget"]["ok"] = False
+        over_md = A.markdown(over, compact=True)
+        self.assertIn("| Core |", over_md)
+        self.assertIn("| Pane `assist` |", over_md)
+        # When nothing changed by >= 1 kB, skip the table altogether.
+        quiet = copy.deepcopy(rep)
+        quiet["abis"]["armeabi-v7a"]["rows"]["engine"]["total"] = base["engine"]["total"] + 200
+        quiet_md = A.markdown(quiet, compact=True)
+        self.assertIn("no part changed by ≥ 1 kB", quiet_md)
+        self.assertNotIn("| Part | Dex |", quiet_md)
+
+    def test_compact_keeps_new_and_gone_rows(self):
+        rep = self.rep()
+        base = copy.deepcopy(rep["abis"]["armeabi-v7a"]["rows"])
+        del base["pane:assist"]
+        base["pane:old"] = {"dex": 10, "native": 0, "assets": 0, "other": 0, "total": 10}
+        rep["abis"]["armeabi-v7a"]["base_bytes"] = rep["abis"]["armeabi-v7a"]["bytes"]
+        rep["abis"]["armeabi-v7a"]["base_rows"] = base
+        md = A.markdown(rep, compact=True)
+        self.assertIn("| Pane `assist` |", md)
+        self.assertIn("| Pane `old` |", md)
+        self.assertNotIn("| Core |", md)
+
+    def test_a_second_engines_row(self):
+        """An `engine:<id>` row, as a branch with a second engine (exp/vitro's Vitro) writes it: the comment workflow runs
+        the default branch's renderer on that branch's report, so it renders the row (and its change), and still refuses
+        an engine row whose id isn't an id."""
+        rep = self.rep()
+        a = rep["abis"]["armeabi-v7a"]
+        a["rows"] = {**a["rows"], "engine:vitro": dict(a["rows"]["core"])}  # after the spread: this branch's report already has a Vitro row
+        a["base_rows"] = {"engine:vitro": dict(a["rows"]["core"], total=a["rows"]["core"]["total"] - 1000)}
+        md = A.markdown(rep)
+        self.assertIn("| Engine (Vitro) |", md)
+        self.assertIn("| +1.0 kB |", md)
+        rep["abis"]["armeabi-v7a"]["rows"]["engine:x](http://evil)"] = a["rows"]["core"]
+        with self.assertRaises(ValueError):
+            A.markdown(rep)
+
     def test_render_from_the_command_line(self):
         d = tempfile.mkdtemp()
         p = os.path.join(d, "size.json")
@@ -434,7 +566,22 @@ class Cli(unittest.TestCase):
         self.assertIn("generic/size.json", upload)
         self.assertIn("-n apk-size-generic -D \"$RUNNER_TEMP/in/generic\"", comment)
         self.assertIn('for f in "$in/size.json" "$in/generic/size.json"', comment)
-        self.assertIn('apksize.py render "${reports[@]}"', comment)
+        self.assertIn('apksize.py render --compact "${reports[@]}"', comment)
+
+    def test_base_json_supplies_base_bytes_and_rows_without_base_apks(self):
+        with tempfile.TemporaryDirectory() as td:
+            base_apk = make_apk(os.path.join(td, "base.apk"), dex=20_000)
+            head_apk = make_apk(os.path.join(td, "head.apk"), dex=25_000)
+            budgets = {"size": {"apk_max_bytes": {"armeabi-v7a": 10_000_000}}}
+            classes = A.parse_classes(CLASSES)
+            base = A.build_report("aqara-s1-plus", {"armeabi-v7a": base_apk}, {}, PARTS, budgets, None, classes_of=lambda _: classes)
+            head = A.build_report("aqara-s1-plus", {"armeabi-v7a": head_apk}, {}, PARTS, budgets, budgets,
+                                  classes_of=lambda _: classes, base_report=base)
+            entry = head["abis"]["armeabi-v7a"]
+            self.assertEqual(entry["base_bytes"], base["abis"]["armeabi-v7a"]["bytes"])
+            self.assertEqual(entry["base_rows"], base["abis"]["armeabi-v7a"]["rows"])
+            self.assertEqual(entry["bytes"] - entry["base_bytes"], 5_000)
+            self.assertNotIn("base_missing", entry)
 
     def test_the_size_job_bundles_what_the_release_does(self):
         """tools/size/radio-bundle.sh and release.yml's "Sign the radio bundle" step bundle the same files."""

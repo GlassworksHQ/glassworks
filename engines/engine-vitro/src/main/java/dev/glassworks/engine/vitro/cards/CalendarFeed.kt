@@ -1,0 +1,189 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.HaStringCompare
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import java.util.TimeZone
+import org.json.JSONObject
+
+/** One calendar event: times in epoch ms, an all-day event from its first day's local midnight. */
+data class CalendarEvent(
+    val summary: String,
+    val startMs: Long,
+    val endMs: Long,
+    val allDay: Boolean,
+    val calendarId: String,
+    /** The calendar says it may not take place (`status: tentative`): HA draws it striped ([TentativeEvent]). */
+    val tentative: Boolean = false,
+    val location: String? = null,
+    val description: String? = null,
+    /** How it repeats (an iCalendar RRULE), for its details. */
+    val rrule: String? = null,
+)
+
+/**
+ * HA's event order (`defaultEventOrder`, "start,-duration,allDay,title"): start, longer first, a timed one before an
+ * all-day one (FullCalendar compares `allDay` as 0 and 1), then the title as [titles] has it, the language's rules. Times
+ * are the calendar's, so an all-day event is 24 hours on the day the clocks change too.
+ */
+internal fun List<CalendarEvent>.inHaOrder(tz: TimeZone = HaLocale.timeZone(), titles: Comparator<String> = HaStringCompare(numeric = false)): List<CalendarEvent> {
+    fun wall(ms: Long) = ms + tz.getOffset(ms)
+    return sortedWith(
+        compareBy<CalendarEvent> { wall(it.startMs) }.thenByDescending { wall(it.endMs) - wall(it.startMs) }.thenBy { it.allDay }.thenBy(titles) { it.summary },
+    )
+}
+
+/**
+ * The calendar card's events, as HA's `CalendarEventsController` keeps them (src/data/calendar-events-controller.ts): a
+ * `calendar/event/subscribe` per calendar over the shown range, each calendar's events replaced by its next answer, and
+ * the calendars whose answer was null or refused ([failed]). A refused one is asked for again every [RETRY_MS]: Home
+ * Assistant refuses a calendar it hasn't loaded yet, and says nothing when it has. The card shows its events once every
+ * calendar has answered ([loaded]); until then HA shows a spinner. [calendars] is the card's list as written, a calendar
+ * named twice twice. [changed] runs on the main thread after each answer.
+ */
+internal class CalendarFeed(private val ctx: VitroCardContext, private val calendars: List<String>, private val changed: () -> Unit) {
+    private val ids = calendars.distinct()
+    private val events = HashMap<String, List<CalendarEvent>>()
+    private val answered = HashSet<String>()
+    private val refused = HashSet<String>()
+
+    /** Each calendar's own color from its entity settings, as last heard: kept while they're asked for again. */
+    private var colors: Map<String, String> = emptyMap()
+
+    /** Whether Home Assistant has answered for the colors at all, if only to say no. */
+    private var colorsAnswered = false
+
+    /** The newest request for colors: only its answer counts. */
+    private var colorRequest = 0
+    private var range: Pair<Long, Long>? = null
+
+    /** What it follows now: each calendar's events by its id, the entity registry and the connection. */
+    private val handles = HashMap<String, () -> Unit>()
+
+    /** Counts what this follows: an answer or a retry from before the last [stop] lands on nothing. */
+    private var generation = 0
+
+    /** The retries posted, to take back at [stop]. */
+    private val retries = HashSet<Runnable>()
+
+    /** Whether every calendar has answered for the range, and their colors are known or refused. */
+    val loaded: Boolean get() = ids.isEmpty() || colorsAnswered && answered.containsAll(ids)
+
+    /** Whether a calendar's last answer had no events to give. */
+    val failed: Boolean get() = refused.isNotEmpty()
+
+    fun all(): List<CalendarEvent> = ids.flatMap { events[it].orEmpty() }
+
+    /**
+     * Follows the events from [start] to [end] (epoch ms). Another range starts over, as HA's does; the same one asked
+     * for again (the card is back on screen) keeps what it has until the new answers. The colors are asked for each time:
+     * one may have changed while nothing was followed.
+     */
+    fun follow(start: Long, end: Long) {
+        stop()
+        val gen = generation
+        if (range != start to end) {
+            range = start to end
+            events.clear()
+            answered.clear()
+            refused.clear()
+        }
+        if (ids.isEmpty()) return
+        askColors(gen)
+        followRegistry(gen)
+        for (id in ids) followEvents(gen, id, start, end)
+    }
+
+    fun stop() {
+        generation++
+        handles.values.forEach { runCatching { it() } }
+        handles.clear()
+        retries.forEach(ctx.main::removeCallbacks)
+        retries.clear()
+    }
+
+    private fun followEvents(gen: Int, id: String, start: Long, end: Long) {
+        fun answer(update: List<CalendarEvent>?) {
+            // Refused again: what it draws is the same.
+            if (update == null && id in refused) return
+            answered += id
+            if (update == null) refused += id else refused -= id
+            events[id] = update.orEmpty()
+            changed()
+        }
+        val msg = JSONObject().put("type", "calendar/event/subscribe").put("entity_id", id)
+            .put("start", LogbookCardView.isoMillis(start)).put("end", LogbookCardView.isoMillis(end))
+        handles[id] = ctx.subscribeWs(msg, { ev ->
+            val update = ev.optJSONArray("events")?.let { CalendarCardView.parseEvents(it, id) }
+            ctx.main.post { if (gen == generation) answer(update) }
+        }, { _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                answer(null)
+                // The refused subscription has ended for good: a new one, later.
+                retry(gen) { followEvents(gen, id, start, end) }
+            }
+        })
+    }
+
+    private fun followRegistry(gen: Int) {
+        val msg = JSONObject().put("type", "subscribe_events").put("event_type", "entity_registry_updated")
+        handles["registry"] = ctx.subscribeWs(msg, { ev ->
+            val id = (ev.optJSONObject("data") ?: ev).opt("entity_id")
+            if (id in ids) ctx.main.post { if (gen == generation) askColors(gen) }
+        }, { _ -> })
+        // The subscription comes back by itself after a reconnect, but not what happened in between.
+        handles["connection"] = ctx.watchConnection { up -> if (up) ctx.main.post { if (gen == generation) askColors(gen) } }
+    }
+
+    /** Reads `options.calendar.color` of each calendar's registry entry; a request that fails is made again later. */
+    private fun askColors(gen: Int) {
+        val request = ++colorRequest
+        val msg = JSONObject().put("type", "config/entity_registry/get_entries").put("entity_ids", org.json.JSONArray(ids))
+        ctx.callWs(msg) { ok, result, _ ->
+            ctx.main.post {
+                if (gen != generation || request != colorRequest) return@post
+                val entries = (result as? JSONObject).takeIf { ok }
+                val before = colors
+                if (entries != null) colors = ids.mapNotNull { id ->
+                    (entries.optJSONObject(id)?.optJSONObject("options")?.optJSONObject("calendar")?.opt("color") as? String)?.let { id to it }
+                }.toMap()
+                else retry(gen) { if (request == colorRequest) askColors(gen) }
+                // Nothing to draw again for the colors it already has.
+                if (colorsAnswered && colors == before) return@post
+                colorsAnswered = true
+                changed()
+            }
+        }
+    }
+
+    /** Runs [again] in [RETRY_MS] unless [stop] comes first. */
+    private fun retry(gen: Int, again: () -> Unit) {
+        val run = object : Runnable {
+            override fun run() {
+                retries -= this
+                if (gen == generation) again()
+            }
+        }
+        retries += run
+        ctx.main.postDelayed(run, RETRY_MS)
+    }
+
+    /**
+     * `getCalendarColors`: the calendar's own color when it's one (a theme color's name, a hex or a CSS color), else the
+     * graph color of its place in the card's list, the last one of a calendar named twice.
+     */
+    fun colorOf(id: String): Int = colors[id]?.let(::parse) ?: HaGraphColors.byIndex(ctx.theme, calendars.lastIndexOf(id).coerceAtLeast(0))
+
+    private fun parse(color: String): Int? = HaStateColor.cssColor(ctx, color)
+
+    private companion object {
+        /** How long after a refusal it asks again, as the to-do list card does. */
+        const val RETRY_MS = 30_000L
+    }
+}

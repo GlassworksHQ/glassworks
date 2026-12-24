@@ -1,0 +1,21 @@
+{
+ "title": "card:date: date_size = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "date_size",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "date",
+  "date_size": ""
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -225,6 +225,45 @@ class SurfaceViewLayers(unittest.TestCase):
         self.assertEqual(P.surfaceview_layers(api37, pkg), [f"f5fea55 SurfaceView[{act}](BLAST)#163", f"f5fea55 SurfaceView[{act}]#162"])
         self.assertEqual(P.layer_number(f"f5fea55 SurfaceView[{act}](BLAST)#163"), 163)
 
+    def test_vitro_window_on_android_15_and_later_is_its_vri_layer(self):
+        # Vitro draws into the app's own window. Verified 2026-11-26 on the Pixel Tablet, Android 17 (API 37): the
+        # frames are on the ViewRootImpl's BLAST layer, `VRI-<pkg>/<activity>#n` (WindowManager logs `setClientSurface
+        # Surface(name=VRI-…)`); the window's container, `<hash> <pkg>/<activity>#n`, has none. Before the fix the
+        # runner took only the container: open, live updates and restart were "not measured" on every page
+        # (frames/google-pixel-tablet/research/window-layers.md).
+        pkg = "dev.glassworks.generic_android"
+        act = f"{pkg}/dev.glassworks.generic.Launcher"
+        api37 = (
+            "RequestedLayerState{Display 0 name=\"Built-in Screen\"#41}\n"
+            f"RequestedLayerState{{ActivityRecord{{104391098 u0 {act} t10}}#6405 parentId=146}}\n"
+            f"RequestedLayerState{{ac7b2d9 {act}#6407 parentId=6405}}\n"
+            f"RequestedLayerState{{VRI-{act}#6408 parentId=6407}}\n"
+            f"RequestedLayerState{{VRI-Splash Screen {pkg}#6402 parentId=6401}}\n"
+            f"RequestedLayerState{{Background for f5fea55 SurfaceView[{act}]#6412 parentId=6410 z=-2147483648}}\n"
+            f"RequestedLayerState{{f5fea55 SurfaceView[{act}](BLAST)#6411 parentId=6410}}\n"
+            f"RequestedLayerState{{f5fea55 SurfaceView[{act}]#6410 parentId=6408 z=-2}}\n"
+            f"RequestedLayerState{{VRI-{pkg}.legacy/dev.glassworks.MainActivity#77 parentId=76}}\n"
+            "RequestedLayerState{VRI-com.android.settings/com.android.settings.SubSettings#6355 parentId=6354}\n"
+            "RequestedLayerState{VRI-NotificationShade#88 parentId=87}\n")
+        self.assertEqual(P.window_layers(api37, pkg), [f"ac7b2d9 {act}#6407", f"VRI-{act}#6408"])
+        self.assertEqual(P.app_layers(api37, pkg, "vitro"), [f"ac7b2d9 {act}#6407", f"VRI-{act}#6408"])
+        # The runner reads the newest layer first (sf_relist): the VRI layer, a child created after its container.
+        self.assertEqual(max(P.window_layers(api37, pkg), key=P.layer_number), f"VRI-{act}#6408")
+        # The web engine's frames stay GeckoView's SurfaceView on the same listing: nothing in the window.
+        self.assertEqual(P.app_layers(api37, pkg, "web"), [f"f5fea55 SurfaceView[{act}](BLAST)#6411", f"f5fea55 SurfaceView[{act}]#6410"])
+
+    def test_vitro_window_on_older_androids_is_unchanged(self):
+        # The S1 (Android 10, 2026-11-24's probe): the window's one layer, never its SurfaceView.
+        s1 = ("Display Root#0\nSurfaceView - sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity#0\n"
+              "sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity#0\nBackground for -SurfaceView - sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity#0\n")
+        self.assertEqual(P.window_layers(s1, "sh.edm.s1kiosk"), ["sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity#0"])
+        self.assertEqual(P.app_layers(s1, "sh.edm.s1kiosk", "web"), ["SurfaceView - sh.edm.s1kiosk/sh.edm.s1kiosk.MainActivity#0"])
+        # Android 12–14: the window and its BLAST child, both in the app's name.
+        a12 = "p.q/p.q.A#5\np.q/p.q.A(BLAST)#6\nSurfaceView[p.q/p.q.A]#7\n"
+        self.assertEqual(P.window_layers(a12, "p.q"), ["p.q/p.q.A#5", "p.q/p.q.A(BLAST)#6"])
+        # Android 6: the bare window name.
+        self.assertEqual(P.window_layers("DimLayer\nSurfaceView\np.q/p.q.A\nStatusBar\n", "p.q"), ["p.q/p.q.A"])
+
     def test_layer_names(self):
         self.assertEqual(P.sf_layer_name("RequestedLayerState{SurfaceView[a/b](BLAST)#169 parentId=168}"), "SurfaceView[a/b](BLAST)#169")
         self.assertEqual(P.sf_layer_name("RequestedLayerState{Task=187#582}"), "Task=187#582")
@@ -774,6 +813,22 @@ class DialogRuns(unittest.TestCase):
         self.assertGreater(run["dropped"], 0)
         self.assertEqual(G.dialog_level(run), "good")
 
+    def test_late_frames_are_what_the_headline_names_not_the_settle_time(self):
+        # The XL's Vitro run (#1611): every dialog settled in 176 ms, well within both bars, and the open animations
+        # missed refreshes, so the dialog was good, not premium. The words name the frames, not "takes 0.2 s to open".
+        # (Here they settle in 320 ms, when this fixture's sheet is shown: as far within the bars.)
+        run, _ = R.dialog_run(dialog_lines("heavy", frames=[33.333] * 9))
+        self.assertEqual((run["settled_ms"], G.dialog_level(run)), (320.0, "good"))
+        phrase = R.task_phrase("dialog", {"dialog_runs": [run, run, run]})
+        self.assertNotIn("to open", phrase)
+        self.assertTrue(phrase.startswith("a more-info dialog settles in 0.3 s, but its open animation misses refreshes ("),
+                        phrase)
+        self.assertIn(f"{run['dropped']} missed refreshes", phrase)
+        self.assertIn("frame p95 33 ms", phrase)
+        # Premium frames: nothing to name but the settle time (not in the headline then, but the words stay true).
+        fine = R.dialog_run(dialog_lines("heavy"))[0]
+        self.assertEqual(R.task_phrase("dialog", {"dialog_runs": [fine]}), "a more-info dialog takes 0.3 s to open")
+
     def test_a_tier_run_carries_it_and_a_timed_out_view_fails_it(self):
         run = R.tier_run("light", tier_entry("light", 100), load_frames())
         self.assertEqual(G.dialog_level(run["dialog_run"]), "premium")
@@ -1293,6 +1348,145 @@ class CameraFallback(unittest.TestCase):
         self.assertEqual(R.camera_run(old, "typical")["path"], "hls")
 
 
+def vitro_camera_line(tier, shown="web_rtc"):
+    """VitroClarity's camera line (ClarityCameras.window): each camera played on `shown`; on another kind than the view's
+    WebRTC, its WebRTC stream never showed a picture (a fallback)."""
+    n = {"typical": 1, "heavy": 4}[tier]
+    ok = shown == "web_rtc"
+    return {"t": "camera", "stage": tier, "path": "web_rtc", "window_ms": 30000, "fps": 15, "expected": n, "found": n,
+            "streams": [{"path": "web_rtc", "entity": f"camera.clarity_cam_{i}", "found": True, "w": None, "h": None,
+                         "first_frame_ms": 640.0 if ok else None, "shown_pct": 100.0 if ok else None,
+                         "max_gap_ms": 66.7 if ok else None, "stall_total_ms": 0.0 if ok else None,
+                         "span_ms": 30000.0 if ok else None, "freezes": 0 if ok else None,
+                         "gaps_source": "vitro-frames (freeze rule)" if ok else None, "transport": shown,
+                         "others": [] if ok else [{"path": shown, "first_frame_ms": 400.0, "connected": True}],
+                         "errors": [] if ok else ["web_rtc: ice failed"]} for i in range(n)],
+            "fetches": None}
+
+
+class VitroCameras(unittest.TestCase):
+    """docs/perf.md, "Vitro": Vitro's camera line is read as the web harness's, and says which kind each camera played."""
+
+    def test_visible_playback_and_occlusion_on_both_camera_paths(self):
+        for tier in ("typical", "heavy"):
+            for path in ("web_rtc", "hls"):
+                with self.subTest(tier=tier, path=path):
+                    line = vitro_camera_line(tier)
+                    line["path"] = path
+                    for stream in line["streams"]:
+                        stream.update(transport=path, occluded=False)
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), "good")
+                    # Even one grid child disappearing mid-window invalidates the group.
+                    stream = line["streams"][-1]
+                    stream.update(occluded=True, shown_pct=0, stall_total_ms=30000)
+                    run = R.camera_run(line, tier)
+                    self.assertIsNone(G.camera_level(run))
+                    self.assertIsNone(run["shown_pct"])
+                    self.assertIsNotNone(run["first_frame_ms"])
+                    self.assertIn("off screen", R.camera_cell({"camera_runs": [run]}, {}))
+                    self.assertTrue(S.camera_summary({"camera_runs": [run]})["runs"][0]["occluded"])
+                    stream["occluded"] = False
+                    self.assertEqual(G.camera_level(R.camera_run(line, tier)), G.BELOW)
+
+    def test_cameras_that_played_are_graded_with_nothing_left_out(self):
+        run = R.camera_run(vitro_camera_line("heavy"), "heavy")
+        self.assertEqual(run["transports"], ["web_rtc"] * 4)
+        self.assertNotIn("fell_back", run)
+        self.assertEqual(run["uncovered_ms"], 0.0)
+        self.assertEqual(G.camera_level(run), "good")
+        self.assertEqual(run["detail"][0]["transport"], "web_rtc")
+        self.assertEqual(run["detail"][0]["freezes"], 0)
+
+    def test_a_fallback_to_mjpeg_fails_the_task_and_is_said_plainly(self):
+        run = R.camera_run(vitro_camera_line("typical", shown="mjpeg"), "typical")
+        self.assertEqual(run["fell_back"], ["mjpeg"])
+        self.assertIsNone(run["first_frame_ms"])
+        self.assertEqual(G.camera_level(run), G.BELOW)
+        ref = {"tiers": {"typical": {"camera_runs": [run, R.camera_run(vitro_camera_line("typical"), "typical")]}}}
+        self.assertEqual(R.camera_transports(ref), [
+            "typical cameras on Vitro: over WebRTC, 0 of 1 and 1 of 1 camera in runs 1 to 2; **fell back to MJPEG, 1 of 1 "
+            "and 0 of 1 camera in runs 1 to 2**, graded on WebRTC as on the web engine (web_rtc: ice failed)."])
+        self.assertEqual(R.task_phrase("camera", {"camera_runs": [run]}),
+                         "a camera fell back to MJPEG on Vitro (it never played over WebRTC)")
+        import notes as N
+        self.assertEqual(N._camera_options(run), [(10.0, "has a camera that fell back to MJPEG")])
+
+    def test_a_fallback_that_stopped_before_the_windows_end_is_still_said(self):
+        line = vitro_camera_line("typical", shown="mjpeg")
+        line["streams"][0].update(transport=None, others=[{"path": "mjpeg", "first_frame_ms": 400.0, "connected": False}])
+        run = R.camera_run(line, "typical")
+        self.assertEqual(run["fell_back"], ["mjpeg"])
+        self.assertEqual(R.camera_transports({"tiers": {"typical": {"camera_runs": [run]}}}), [
+            "typical cameras on Vitro: over WebRTC, 0 of 1 camera in 1 run; **fell back to MJPEG, 1 of 1 camera in 1 run**, "
+            "graded on WebRTC as on the web engine (web_rtc: ice failed)."])
+
+    def test_the_hidden_player_webrtc_replaced_is_no_fallback(self):
+        # The graded S1 Vitro run 2: HA's side-by-side start shows HLS until WebRTC has video, so a camera that played
+        # WebRTC the whole window has an HLS player with a first frame among its others. That isn't a fallback.
+        line = vitro_camera_line("typical")
+        line["streams"][0]["others"] = [{"path": "hls", "first_frame_ms": 2900.0, "connected": False}]
+        run = R.camera_run(line, "typical")
+        self.assertNotIn("fell_back", run)
+        self.assertEqual(run["fallbacks"], [None])
+        self.assertEqual(R.camera_transports({"tiers": {"typical": {"camera_runs": [run] * 3}}}),
+                         ["typical cameras on Vitro: over WebRTC, 1 of 1 camera in each of 3 runs."])
+
+    def test_heavy_reads_camera_by_camera(self):
+        # Run 2's heavy: cam_0 to cam_2 on WebRTC (with HLS beside them while they started), cam_3 on HLS only.
+        line = vitro_camera_line("heavy")
+        for st in line["streams"][:3]:
+            st["others"] = [{"path": "hls", "first_frame_ms": 1500.0, "connected": False}]
+        line["streams"][3].update(first_frame_ms=None, shown_pct=None, max_gap_ms=None, stall_total_ms=None, transport="hls",
+                                  others=[{"path": "hls", "first_frame_ms": 8600.0, "connected": True},
+                                          {"path": "mjpeg", "first_frame_ms": None, "connected": False}],
+                                  errors=["mjpeg: the stream failed or dropped"])
+        run = R.camera_run(line, "heavy")
+        self.assertEqual(run["fallbacks"], [None, None, None, "hls"])
+        self.assertEqual(run["fell_back"], ["hls"])
+        self.assertEqual(R.camera_transports({"tiers": {"heavy": {"camera_runs": [run] * 3}}}), [
+            "heavy cameras on Vitro: over WebRTC, 3 of 4 cameras in each of 3 runs; **fell back to HLS, 1 of 4 cameras in "
+            "each of 3 runs**, graded on WebRTC as on the web engine (mjpeg: the stream failed or dropped)."])
+
+    def test_a_camera_that_played_webrtc_then_fell_back_is_graded_on_its_webrtc_frames(self):
+        # WebRTC from 100 ms, then HLS at the window's end: it fell back, but it played, so it isn't failed outright.
+        line = vitro_camera_line("typical")
+        line["streams"][0].update(first_frame_ms=100.0, shown_pct=60.0, max_gap_ms=12000.0, stall_total_ms=12000.0,
+                                  transport="hls", others=[{"path": "hls", "first_frame_ms": 18100.0, "connected": True}])
+        run = R.camera_run(line, "typical")
+        self.assertEqual(run["fallbacks"], ["hls"])
+        self.assertEqual(run["fell_back"], ["hls"])
+        self.assertEqual(run["first_frame_ms"], 100.0)
+        self.assertEqual(G.camera_level(run), G.camera_level({k: v for k, v in run.items() if k not in ("fallbacks", "fell_back")}))
+        self.assertNotIn("never played", R.task_phrase("camera", {"camera_runs": [run]}))
+        import notes as N
+        self.assertNotIn("fell back", " ".join(w for _, w in N._camera_options(run)))
+
+    def test_a_stored_run_without_fallbacks_reads_as_it_did(self):
+        # regrade.py reads a report.json written before `fallbacks`: they come from its detail by the same rule.
+        line = vitro_camera_line("heavy")
+        line["streams"][3].update(first_frame_ms=None, shown_pct=None, max_gap_ms=None, stall_total_ms=None,
+                                  transport="mjpeg", others=[{"path": "mjpeg", "first_frame_ms": 900.0, "connected": True}])
+        run = R.camera_run(line, "heavy")
+        old = {k: v for k, v in run.items() if k != "fallbacks"}
+        ref = lambda r: {"tiers": {"heavy": {"camera_runs": [r]}}}  # noqa: E731
+        self.assertEqual(R.camera_transports(ref(old)), R.camera_transports(ref(run)))
+        self.assertIn("**fell back to MJPEG, 1 of 4 cameras in 1 run**", R.camera_transports(ref(old))[0])
+
+    def test_a_camera_that_showed_nothing_is_said(self):
+        line = vitro_camera_line("typical", shown="mjpeg")
+        line["streams"][0].update(transport=None, others=[])
+        run = R.camera_run(line, "typical")
+        self.assertNotIn("fell_back", run)
+        self.assertEqual(R.camera_transports({"tiers": {"typical": {"camera_runs": [run]}}}), [
+            "typical cameras on Vitro: over WebRTC, 0 of 1 camera in 1 run; showing nothing at the window's end, 1 of 1 "
+            "camera in 1 run."])
+
+    def test_web_lines_say_nothing_about_transports(self):
+        run = R.camera_run(camera_line("typical"), "typical")
+        self.assertNotIn("transports", run)
+        self.assertEqual(R.camera_transports({"tiers": {"typical": {"camera_runs": [run]}}}), [])
+
+
 def camera_line(tier, first_ms=600.0, shown=100.0, max_gap=70.0, stall=0.0, path="web_rtc"):
     """The harness's camera line (#174) for a view with streams: each plays at once and in full, over
     WebRTC (protocol 6) unless `path` says otherwise."""
@@ -1442,7 +1636,8 @@ class Build(unittest.TestCase):
         self.assertEqual(g["grade"], "E")
         self.assertEqual(g["headline"], "test-frame: Clarity E, not a good wall panel, even for light dashboards. Held back by "
                                         "light dashboards: scrolling averages 18.5 fps (p95 67 ms); opening the "
-                                        "view wasn't measured. Provisional: not everything was measured.")
+                                        "view wasn't measured. Opening the view on light wasn't measured fully, but that can't "
+                                        "change the letter: light already falls short on scrolling.")
         self.assertNotIn("53 fps", g["headline"])
 
     def test_an_a_says_every_task_holds(self):
@@ -1462,15 +1657,19 @@ class Build(unittest.TestCase):
                                         "on large dashboards: scrolling averages 54.5 fps (p95 33 ms).")
 
     def test_the_measured_update_level_reaches_the_grade(self):
-        """Typical's changes take about 200 ms to show: over good's 150 ms, so its live updates are fluid, typical is
-        fluid and the letter drops from B to C."""
-        for k in (1, 2, 3):
-            run = refstart(k, 100)
-            run["tiers"]["typical"]["step"] = updates_step(NAV["typical"], present_after=200.0)
-            self.write(f"refstart-{k}.json", run)
-        g = R.build(self.dir)["grade"]
+        """Typical's sensor numbers take about 350 ms to show: over good's 300 ms for a number (rubric 3), so its live
+        updates are fluid, typical is fluid and the letter drops from B to C. At 200 ms, over what a switch may take, they
+        are good."""
+        def graded(present_after):
+            for k in (1, 2, 3):
+                run = refstart(k, 100)
+                run["tiers"]["typical"]["step"] = updates_step(NAV["typical"], present_after=present_after)
+                self.write(f"refstart-{k}.json", run)
+            return R.build(self.dir)["grade"]
+        g = graded(350.0)
         self.assertEqual((g["bands"]["typical"]["updates"], g["levels"]["typical"], g["grade"]), ("fluid", "fluid", "C"))
-        self.assertIn("a change takes 200 ms to show (p95)", g["headline"])
+        self.assertIn("a sensor's number takes 350 ms to show (p95)", g["headline"])
+        self.assertIn(graded(200.0)["bands"]["typical"]["updates"], ("good", "premium"))
 
     def test_each_page_is_reported_at_each_place_in_the_order(self):
         for k in (1, 2, 3):
@@ -1713,7 +1912,10 @@ class Build(unittest.TestCase):
         g = R.build(self.dir)["grade"]
         self.assertEqual(g["grade"], "A+")                     # the rule: A+ needs only heavy
         self.assertNotIn("Every task holds", g["headline"])
-        self.assertIn("Provisional", g["headline"])
+        # The missing pages can't change it: not provisional, and the headline says what is missing and why.
+        self.assertFalse(g["provisional"])
+        self.assertNotIn("Provisional", g["headline"])
+        self.assertIn("weren't measured fully, but that can't change the letter: A+ needs only heavy.", g["headline"])
 
     def build_with(self, measured_on=None, **page):
         if measured_on:
@@ -1808,9 +2010,24 @@ class Build(unittest.TestCase):
         spec.loader.exec_module(mod)
         return mod
 
+    def test_only_deferred_camera_windows_are_named_in_both_reports(self):
+        key = "narrow_camera_windows"
+        self.assertNotIn(key, self.rep["graded"]["reference"])
+        self.assertNotIn("Narrow-layout camera window", R.markdown(self.rep))
+        with open(os.path.join(self.dir, "refstart-2.json")) as f:
+            run = json.load(f)
+        for entry in [run["tiers"]["heavy"], run["fallback"]["typical-hls"]]:
+            for stream in entry["camera"]["streams"]:
+                stream["separate"] = True
+        self.write("refstart-2.json", run)
+        rep = R.build(self.dir)
+        self.assertEqual(rep["graded"]["reference"][key], [[2, "heavy"], [2, "typical-hls"]])
+        self.assertIn("Narrow-layout camera window (run 2 heavy, run 2 typical-hls)", R.markdown(rep))
+        self.assertEqual(rep["grade"], self.rep["grade"])
+
     def test_this_clarity_is_this_clarity(self):
         self.assertEqual((self.rep["clarity"], self.rep["protocol_version"]), (G.CLARITY, G.PROTOCOL_VERSION))
-        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.RUBRIC_VERSION), (1, 1, 1))   # Clarity v1, Glassworks 1.0.0
+        self.assertEqual((G.CLARITY, G.PROTOCOL_VERSION, G.RUBRIC_VERSION), (1, 1, 3))   # Clarity v1, Glassworks 1.0.0; rubric 2: no_touch
 
     def test_js_band_is_reported_but_not_graded(self):
         self.assertEqual(self.rep["detail"]["synthetic"]["js_burst_ms"]["median"], 10.0)
@@ -1884,6 +2101,33 @@ class Build(unittest.TestCase):
         r = self.rep["real_use"]
         self.assertEqual(r["launch"], ["relaunched-by-system"])
         self.assertEqual(r["stop_to_dashboard_ms"]["median"], 3900)   # stopped at 9.5 s, settled at 13.4 s
+
+    def test_a_force_stop_that_worked_says_nothing_of_the_app_restart(self):
+        md = R.markdown(self.rep)
+        self.assertNotIn("app-restart", md)
+        self.assertIn("; force-stop to a settled dashboard 3900 ms", md)
+
+    def test_the_restart_line_says_when_the_app_restarted_itself(self):
+        """A Device Owner app Android won't force-stop (perfrun.py app_restart): the same grade, and the report says how."""
+        before = self.rep["grade"]
+        for k in (1, 2, 3):
+            with open(os.path.join(self.dir, f"refstart-{k}.json")) as f:
+                c = json.load(f)
+            c.update(launch="app-restart", stop_via="app-restart", force_stop_ignored="logcat", stop_mono=19.4)
+            self.write(f"refstart-{k}.json", c)
+            with open(os.path.join(self.dir, f"coldstart-{k}.json")) as f:
+                c = json.load(f)
+            c.update(launch="app-restart", stop_via="app-restart", force_stop_ignored="logcat")
+            self.write(f"coldstart-{k}.json", c)
+        rep = R.build(self.dir)
+        self.assertEqual(rep["graded"]["reference"]["launch"], ["app-restart"])
+        self.assertEqual(rep["graded"]["reference"]["start_ms"], self.rep["graded"]["reference"]["start_ms"])
+        self.assertEqual((rep["grade"]["grade"], rep["grade"]["headline"]), (before["grade"], before["headline"]))
+        md = R.markdown(rep)
+        line = next(l for l in md.splitlines() if l.startswith("Restart, app process to"))
+        self.assertIn("app-restart; first page about:blank", line)
+        self.assertIn(R.APP_RESTART_NOTE, line)
+        self.assertIn("; stop (the force-stop, or the app restart where Android ignored it) to a settled dashboard 3900 ms", md)
 
     def test_a_failed_cold_start_is_counted_not_graded(self):
         self.write("coldstart-4.json", {"run": 4, "ttid_ms": 900, "launch": "relaunched-by-system",
@@ -2019,6 +2263,30 @@ class SentToScreen(unittest.TestCase):
         lat, _ = R.change_to_screen(self.step([shown, [3750.0, None, 0, 0, None]]), self.page)
         self.assertEqual((lat["n"], lat["p95_ms"], lat["unshown_floor_ms"]), (2, 250.1, 250.1))
         self.assertEqual(G.update_level({"latency_n": 2, "latency_p95_ms": lat["p95_ms"], "frames": None}), G.BELOW)
+
+    def test_numbers_and_switches_are_timed_apart(self):
+        """Rubric 3: [due, ran, d, kind, tick], kind 0 a sensor's number, 2 something that switched."""
+        lat, _ = R.change_to_screen(self.step([[100.0, 110.0, 0, 0, 360.0], [500.0, 510.0, 180, 2, 520.0], [900.0, 910.0, 0, 0, 920.0]]), self.page)
+        self.assertEqual((lat["n"], lat["numbers"]["n"], lat["switches"]["n"]), (3, 2, 1))
+        self.assertGreater(lat["numbers"]["p95_ms"], 260)
+        self.assertLess(lat["switches"]["p95_ms"], 60)
+        # A window without a switch has no time for one; a page that doesn't say which is which, none for either.
+        lat, _ = R.change_to_screen(self.step([[100.0, 110.0, 0, 0, 120.0]]), self.page)
+        self.assertNotIn("switches", lat)
+        lat, _ = R.change_to_screen(self.step([[100.0, 110.0, 0]]), self.page)
+        self.assertEqual((lat["n"], "numbers" in lat, "switches" in lat), (1, False, False))
+
+    def test_a_number_no_frame_showed_is_late_only_past_its_own_bar(self):
+        """It may still be waiting for others 250 ms before the window's end (Vitro's StateDraws): counted as late from fluid's
+        400 ms for a number on, and then at least 400.1, so it never passes."""
+        self.assertEqual(R.NUMBERS_NO_FRAME_MS, 400)
+        shown = [100.0, 110.0, 0, 0, 120.0]
+        for due, want in ((3700.0, (1, None)), (3600.0, (2, 400.1)), (3500.0, (2, 500.0))):
+            lat, _ = R.change_to_screen(self.step([shown, [due, None, 0, 0, None]]), self.page)
+            self.assertEqual((lat["numbers"]["n"], lat["numbers"]["p95_ms"] if want[1] else None), want, due)
+        # What switches keeps its 250 ms.
+        lat, _ = R.change_to_screen(self.step([shown, [3700.0, None, 180, 2, None]]), self.page)
+        self.assertEqual(lat["switches"], {"n": 1, "p95_ms": 300.0})
         lat, _ = R.change_to_screen(self.step([shown, [3740.0, None, 0, 0, None]]), self.page)
         self.assertEqual((lat["n"], lat["p95_ms"]), (2, 260.0))
         # A change a frame showed at exactly 250 ms still passes fluid.
@@ -2076,6 +2344,79 @@ class FakeLog(unittest.TestCase):
         # The same burst on a graded view is a reason, as before.
         log = self.log({"t": 2, "open": {"view": "heavy", "nonce": "b1"}}, {"t": 3, "stream": "S", "k": 1, "late_ms": 1952.0})
         self.assertIn("the fake Home Assistant sent a live change 1952 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
+
+    def test_a_change_goes_to_the_view_its_stream_started_in(self):
+        """The fake writes a change's line when it sends it, so one held behind a backed-up frontend can come after
+        the next view's `open`: it still belongs to its generation's view (its `live` line), not the next one."""
+        log = self.log({"t": 2, "open": {"view": "heavy", "nonce": "c1"}}, {"t": 2.1, "live": 4},
+                       {"t": 3, "stream": "S", "k": 1, "late_ms": 20.0, "gen": 4},
+                       {"t": 9, "open": {"view": "typical-hls", "nonce": "c2"}}, {"t": 9.1, "live": 5},
+                       {"t": 9.2, "stream": "S", "k": 9, "late_ms": 6100.0, "gen": 4},
+                       {"t": 9.5, "stream": "S", "k": 1, "late_ms": 30.0, "gen": 5})
+        self.assertEqual((log["stream_late_max_ms"], log["stream_late_detail_max_ms"]), (6100.0, 30.0))
+        self.assertIn("the fake Home Assistant sent a live change 6100 ms late (more than 200 ms)", R.fake_ha_reasons(log, True))
+
+    def test_an_incomplete_log_is_provisional(self):
+        """Sourcery on #1569: a log short of lines passed as a whole one. Lines are numbered (seq): a gap, an
+        unreadable line, or a flush the fake couldn't finish before the report (fakeha-flush.json) is a reason."""
+        # (Without fakeha-flush.json a numbered log is never whole: see the next test. Here: no gap is found.)
+        whole = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 4, "x": 3, "seq": 3})
+        self.assertEqual(whole["log_missing"], 0)
+        gap = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 4, "x": 3, "seq": 3})
+        self.assertIn("1 line(s) missing", " ".join(R.fake_ha_reasons(gap, True)))
+        # The fake started again (seq from 1): each run of it is checked on its own.
+        again = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}, {"t": 9, "x": 1, "seq": 1})
+        self.assertEqual(again["log_missing"], 0)
+        d = tempfile.mkdtemp()
+        write_fake_log(d, [{"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2}])
+        path = os.path.join(d, "fakeha.jsonl")
+        for flushed, why in (({"ok": True, "seq": 2, "lost": 0}, None),
+                             ({"ok": True, "seq": 5, "lost": 0}, "3 line(s) missing"),       # numbered, never written
+                             ({"ok": False, "seq": 2, "lost": 0}, "couldn't write everything"),
+                             ({"ok": False, "seq": 2, "lost": 4}, "4 lost")):
+            with open(os.path.join(d, "fakeha-flush.json"), "w") as f:
+                json.dump(flushed, f)
+            reasons = R.fake_ha_reasons(R.fake_ha_log(path), True)
+            if why is None:
+                self.assertEqual(reasons, [])
+            else:
+                self.assertIn(why, " ".join(reasons))
+        with open(path, "a") as f:
+            f.write('{"t": 4, "half')
+        self.assertIn("1 unreadable", " ".join(R.fake_ha_reasons(R.fake_ha_log(path), True)))
+
+    def test_an_empty_log_is_provisional(self):
+        """Sourcery on #1574: an empty fakeha.jsonl read like an old unnumbered one. Any fake that served a run
+        logged the frontend's commands: an empty log is a lost one."""
+        d = tempfile.mkdtemp()
+        open(os.path.join(d, "fakeha.jsonl"), "w").close()
+        self.assertIn("the fake Home Assistant's log (fakeha.jsonl) is empty",
+                      R.fake_ha_reasons(R.fake_ha_log(os.path.join(d, "fakeha.jsonl")), True))
+
+    def test_a_numbered_log_without_the_fakes_word_is_provisional(self):
+        """Greptile on #1574: lines the fake hadn't written when a run stopped leave no gap, so a numbered log is
+        whole only with fakeha-flush.json. An unnumbered (older) log reads as before."""
+        numbered = self.log({"t": 2, "x": 1, "seq": 1}, {"t": 3, "x": 2, "seq": 2})
+        self.assertIn("fakeha-flush.json is missing", " ".join(R.fake_ha_reasons(numbered, True)))
+        self.assertEqual(R.fake_ha_reasons(self.log({"t": 2, "x": 1}), True), [])
+
+    def test_changes_that_reached_no_frontend_or_came_too_late_are_provisional(self):
+        """Sourcery on #1569: a graded view's dropped changes, a stream that couldn't settle, a reset that didn't
+        reach every frontend before the next view, and a connection given up: each is a reason. An ungraded
+        view's dropped or unsettled changes aren't."""
+        graded = [{"t": 2, "open": {"view": "heavy", "nonce": "d1"}}, {"t": 2.1, "live": 7}]
+        for extra, why in (([{"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7}], "1 live change(s) of a graded view reached no frontend"),
+                           ([{"t": 3, "unsettled": 7, "unsent": 2}], "within 4 s of its end"),
+                           ([{"t": 3, "reset": 2, "reset_unsent": 1}], "reset between views"),
+                           ([{"t": 3, "ws_closed": "backlog", "pending": 4096}], "gave up 1 frontend connection")):
+            log = self.log(*graded, *extra)
+            self.assertIn(why, " ".join(R.fake_ha_reasons(log, True)))
+        ungraded = [{"t": 2, "open": {"view": "typical-hls", "nonce": "d2"}}, {"t": 2.1, "live": 8},
+                    {"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 8}, {"t": 3, "unsettled": 8, "unsent": 2}]
+        self.assertEqual(R.fake_ha_reasons(self.log(*ungraded), True), [])
+        # A dropped change isn't a sent one: it counts in no lateness.
+        log = self.log(*graded, {"t": 3, "stream": "S", "k": 4, "dropped": True, "gen": 7})
+        self.assertEqual(log["stream_sent"], 1)                 # the fixture's own on-time change only
 
     def test_protocol_4_without_the_log_is_provisional(self):
         self.assertEqual(R.fake_ha_reasons(None, True), ["the fake Home Assistant's log (fakeha.jsonl) is missing"])
@@ -2373,10 +2714,11 @@ class TestNetwork(unittest.TestCase):
     NOISY = {"sent": 40, "received": 40, "min_ms": 2.3, "median_ms": 3.7, "p95_ms": 68.6, "max_ms": 89.8}
     QUIET = {"sent": 40, "received": 40, "min_ms": 0.4, "median_ms": 0.6, "p95_ms": 1.1, "max_ms": 2.0}
 
-    def net(self, gateway, adb_over_network, transport=None, link="wifi"):
+    def net(self, gateway, adb_over_network, transport=None, link="wifi", ha_over_lan=False):
         quiet = gateway["p95_ms"] <= 20 and gateway["max_ms"] <= 20
         self.write("netcheck.json", {"gateway": gateway, "panel": dict(gateway, max_ms=97.0), "link": link,
-                                     "adb_over_network": adb_over_network, "tail_ms": 20, "quiet": quiet})
+                                     "adb_over_network": adb_over_network, "tail_ms": 20, "quiet": quiet,
+                                     **({"ha_over_lan": True} if ha_over_lan else {})})
         if transport:
             self.write("transport.json", {"transport": transport, "chosen_by": "auto", "reason": "r", "checks": {}})
         return R.build(self.dir)
@@ -2400,6 +2742,50 @@ class TestNetwork(unittest.TestCase):
         self.assertEqual(rep["test_network"]["carried"], ["camera video"])
         self.assertIn("carried the camera video", rep["grade"]["provisional_reasons"][-1])
 
+    def test_the_fake_over_the_lan_carries_the_live_updates_on_usb_adb_too(self):
+        """run.sh --ha-transport lan: adb on USB, but the fake's stream crossed this computer's network, so a noisy link
+        makes the grade provisional, and the report says how the grade was taken."""
+        self.write("ha_transport.json", {"transport": "lan", "chosen_by": "auto",
+                                         "reason": "adb reverse failed on this device (\"more than one device/emulator\")"})
+        rep = self.net(self.NOISY, False, "lan-turn", ha_over_lan=True)
+        n = rep["test_network"]
+        self.assertIs(n["ha_over_lan"], True)
+        self.assertEqual(n["carried"][0], "live updates")
+        self.assertTrue(rep["grade"]["provisional"])
+        self.assertIn("carried the live updates", rep["grade"]["provisional_reasons"][-1])
+        self.assertEqual(rep["ha_transport"]["transport"], "lan")
+        md = R.markdown(rep)
+        self.assertIn("**Home Assistant over the LAN:** the fake Home Assistant reached the panel over this computer's "
+                      "network, not through adb reverse (with --ha-transport auto: adb reverse failed", md)
+        self.assertEqual(S.measurements(rep)["ha_transport"], "lan")
+        # On a quiet link: said, not provisional.
+        before = self.rep["grade"]
+        rep = self.net(self.QUIET, False, "lan-turn", link="wired", ha_over_lan=True)
+        self.assertIsNone(rep["test_network"]["limited"])
+        self.assertEqual(rep["grade"].get("provisional_reasons"), before.get("provisional_reasons"))
+
+    def test_the_fake_over_the_lan_without_a_network_check_is_provisional(self):
+        """netcheck.py failed (the run goes on without it): over the LAN the fake's traffic crossed a network nothing
+        checked, so the grade can't stand as measured, and report.md doesn't claim a check it doesn't have."""
+        self.write("ha_transport.json", {"transport": "lan", "chosen_by": "flag", "reason": "set with --ha-transport lan"})
+        self.write("transport.json", {"transport": "lan-turn", "chosen_by": "auto", "reason": "r", "checks": {}})
+        rep = R.build(self.dir)
+        n = rep["test_network"]
+        self.assertEqual((n["measured"], n["ha_over_lan"], n["carried"][0]), (False, True, "live updates"))
+        self.assertTrue(rep["grade"]["provisional"])
+        self.assertIn("the network check didn't run", rep["grade"]["provisional_reasons"][-1])
+        md = R.markdown(rep)
+        self.assertIn("the network check didn't run, so the grade is provisional.", md)
+        self.assertNotIn("the network check below counts them", md)
+        self.assertIn("The test computer's network wasn't checked (netcheck.py failed)", md)
+        # Through adb reverse, a missing check is as before: nothing.
+        os.remove(os.path.join(self.dir, "ha_transport.json"))
+        self.assertIsNone(R.build(self.dir)["test_network"])
+
+    def test_without_the_lan_the_summary_says_nothing_of_it(self):
+        self.assertNotIn("ha_transport", self.rep)
+        self.assertNotIn("ha_transport", S.measurements(self.rep))
+
     def test_a_noisy_link_that_carried_nothing_graded(self):
         # The S1 on USB with its video through adb: the computer's Wi-Fi is on no graded path.
         before = self.rep["grade"]
@@ -2418,6 +2804,106 @@ class TestNetwork(unittest.TestCase):
     def test_runs_before_the_check(self):
         self.assertIsNone(self.rep["test_network"])
         self.assertNotIn("The test computer's network", R.markdown(self.rep))
+
+
+class NoTouch(unittest.TestCase):
+    """Rubric 2 (2026-11-23): a frame without touch (the Mirror) isn't graded on scrolling. Nobody scrolls a panel they
+    can't touch, so the runner sends no swipes there, the scroll is n/a on every page, the letter comes from the other
+    tasks, and the scroll makes nothing provisional. Every other task's missing evidence still does, and a frame with
+    touch whose scroll is missing is provisional as before."""
+
+    def build(self, touch, tweak=None):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        dev = {"frame": "test-frame", "model": "Panel", "android": "6.0.1", "api": 23, "abi": "armeabi-v7a",
+               "cpu": {"cores": 4}, "mem_total_kb": 2_000_000, "display": {"vsync_ms": 16.667, "density": "240"},
+               "app": {"package": PKG, "version_name": "0.2.0"}, "measured_on": "2026-11-23", "touch": touch}
+        for name, obj in [("device.json", dev)] + [(f"refstart-{k}.json", refstart(k, 100, heavy_missed=0)) for k in (1, 2, 3)]:
+            if name.startswith("refstart"):
+                for t in obj["tiers"].values():
+                    t["swipes"] = []                      # no swipes ran: the runner sends none without touch
+                if tweak:
+                    tweak(obj)
+            with open(os.path.join(d, name), "w") as f:
+                json.dump(obj, f)
+        write_fake_log(d)
+        return R.build(d)
+
+    def test_scroll_is_not_applicable_and_the_grade_comes_from_the_rest(self):
+        rep = self.build(False)
+        g = rep["grade"]
+        self.assertEqual((g["grade"], g["provisional"], g["missing"]), ("A+", False, []))
+        self.assertNotIn("provisional_reasons", g)
+        self.assertEqual({b["scroll"] for b in g["bands"].values()}, {G.NOT_APPLICABLE})
+        self.assertEqual(g["not_applicable"], {"scroll": "this frame has no touch"})
+        self.assertIs(rep["frame"]["device"]["touch"], False)
+        # The headline says nothing about scrolling; A+ claims 60 fps only for the tasks it was graded on.
+        self.assertNotIn("scroll", g["headline"].lower())
+        self.assertIn("Every graded task holds 60 fps", g["headline"])
+        self.assertNotIn("scroll", rep["notes"]["text"].lower())
+        md = R.markdown(rep)
+        self.assertIn("\nScrolling: not applicable, this frame has no touch.\n", md)
+        self.assertIn("| n/a (no touch) |", md)
+        self.assertNotIn("scroll not measured", md)
+        # A report graded again from report.json alone (a published folder) keeps it: the fact is in frame.device.
+        again = R.regrade_report(json.loads(json.dumps(rep)))
+        self.assertEqual(again["grade"], g)
+        # And its summary says so, complete: nothing is missing.
+        s = S.summarise(rep)
+        self.assertEqual((s["touch"], s["complete"]), (False, True))
+
+    def test_swipes_that_ran_anyway_say_nothing(self):
+        """A no-touch run with swipe records (rAF only, at an edge): not graded, so neither a reason for provisional nor a
+        line in report.md (CodeRabbit on #776)."""
+        def swiped(run):
+            for t, e in run["tiers"].items():
+                e["swipes"] = [swipe(NAV[t], i, late(60, 20), sf=False) for i in range(3)]
+        rep = self.build(False, swiped)
+        self.assertEqual((rep["grade"]["grade"], rep["grade"]["provisional"]), ("A+", False))
+        md = R.markdown(rep)
+        self.assertNotIn("rAF only", md)
+        self.assertNotIn("swipe", md.split("## ")[0].split("| Page |")[0].lower())
+        self.assertTrue(sum(self.build(True, swiped)["graded"]["reference"]["tiers"]["heavy"]["scroll_raf_only"]))
+        self.assertIn("rAF only", R.markdown(self.build(True, swiped)))      # with touch: as before
+
+    def test_other_missing_evidence_is_still_provisional(self):
+        def no_tap(run):
+            run["tiers"]["heavy"]["input"] = None         # heavy's taps lost: not measured, and they decide an A+
+        g = self.build(False, no_tap)["grade"]
+        self.assertTrue(g["provisional"])
+        self.assertEqual(g["missing"], ["heavy.tap"])
+        self.assertFalse(any("scroll" in r for r in g.get("provisional_reasons") or []), g.get("provisional_reasons"))
+
+    def test_a_frame_with_touch_whose_scroll_is_missing_is_provisional_as_before(self):
+        rep = self.build(True)
+        g = rep["grade"]
+        self.assertTrue(g["provisional"])
+        self.assertEqual([m for m in g["missing"] if m.endswith(".scroll")], [f"{t}.scroll" for t in G.TIERS])
+        self.assertNotIn("not_applicable", g)
+        self.assertNotIn("Scrolling: not applicable", R.markdown(rep))
+        self.assertIn("scroll not measured", R.markdown(rep))
+        self.assertNotIn("touch", S.summarise(rep, allow_provisional=True))
+
+    def test_a_report_from_before_the_field_has_touch(self):
+        rep = self.build(True)
+        del rep["frame"]["device"]["touch"]
+        self.assertEqual(R.regrade_report(rep)["grade"], rep["grade"])
+
+    def test_scroll_reasons_are_left_out_only_without_touch(self):
+        ref = {"graded_runs": 1, "tiers": {"heavy": {"inp_ms": {"n": 1}, "scroll_bands": [], "updates_runs": [{}],
+                                                    "load_ms": {"n": 1}, "swipes_during_updates": [False],
+                                                    "scroll_raf_only": [True]}}}
+        with_touch = R.coverage_reasons(ref, 1)
+        self.assertTrue(any("scroll" in r for r in with_touch), with_touch)
+        self.assertFalse(any("scroll" in r for r in R.coverage_reasons(ref, 1, touch=False)))
+
+    def test_the_frame_data_says_which_frames_have_touch(self):
+        """frames/<id>/design/installer.json `touch`, else the base frame's: the Mirror alone has none."""
+        frames = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "frames")
+        self.assertIs(P.frame_touch(frames, "lululemon-mirror"), False)
+        for f in ("aqara-s1-plus", "generic-android", "google-pixel-tablet", "samsung-galaxy-tab-a-10-1-2016",
+                  "test-frame", "unknown", "", "../frames"):
+            self.assertIs(P.frame_touch(frames, f), True, f)
 
 
 class Regrade(unittest.TestCase):
@@ -2488,6 +2974,31 @@ class Regrade(unittest.TestCase):
             g = G.grade_summary(json.load(f))
         self.assertEqual((g["status"], g["grade"]), ("graded", "D"))              # the S1 stays D, on blocking
 
+    def test_a_published_engine_folder_from_its_report_json(self):
+        """docs/perf.md "Published results": each engine's folder (frames/<id>/clarity/<engine>/) is regrade.py's output,
+        as the top-level one is. The S1 on Vitro (2026-12-04, compiled) is an A+; its summary says vitro."""
+        src = os.path.join(os.path.dirname(os.path.dirname(self.PERF)), "frames", "aqara-s1-plus", "clarity", "vitro")
+        d = os.path.join(tempfile.mkdtemp(), "vitro")
+        os.makedirs(d)
+        for name in ("report.json", "report.md", "clarity.json"):
+            shutil.copy(os.path.join(src, name), d)
+        p = self.regrade(d)
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        for name in ("report.json", "report.md", "clarity.json"):
+            with open(os.path.join(src, name)) as a, open(os.path.join(d, name)) as b:
+                self.assertEqual(a.read(), b.read(), name)
+        with open(os.path.join(d, "clarity.json")) as f:
+            summ = json.load(f)
+        g = G.grade_summary(summ)
+        self.assertEqual((summ["engine"], summ["complete"], g["status"], g["grade"], g["provisional"]),
+                         ("vitro", True, "graded", "A+", False))
+        # In the web engine's folder it isn't written: a published folder keeps its report and summary together.
+        w = os.path.join(os.path.dirname(d), "web")
+        shutil.copytree(d, w)
+        p = self.regrade(w)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("web/clarity.json is the web engine's", p.stdout)
+
     def test_a_refused_summary_leaves_no_stale_one(self):
         """CodeRabbit on #656: when the summary is refused now (the first v1's run is re-measure), the old summary
         beside it goes, so the folder never holds a new report with an earlier grade."""
@@ -2533,8 +3044,9 @@ class Regrade(unittest.TestCase):
         self.assertEqual(R.censoring_band(runs), 0)
 
     def test_a_published_incomplete_summary_stays_published(self):
-        """The Pixel Tablet's published result (run 4, 2026-11-19) is provisional on heavy's late getStats, so its
-        clarity.json was exported incomplete (complete: false). Graded again, it stays so: the same three files."""
+        """The Pixel Tablet's published result (run 4, 2026-11-19) misses heavy's camera stalls (getStats answered
+        late), so its clarity.json was exported incomplete (complete: false). Graded again, it stays so: the same three
+        files. Heavy already fails on blocking, so the B is final."""
         src = os.path.join(os.path.dirname(os.path.dirname(self.PERF)), "frames", "google-pixel-tablet", "clarity")
         d = tempfile.mkdtemp()
         for name in ("report.json", "report.md", "clarity.json"):
@@ -2547,7 +3059,53 @@ class Regrade(unittest.TestCase):
         with open(os.path.join(d, "clarity.json")) as f:
             summ = json.load(f)
         g = G.grade_summary(summ)
-        self.assertEqual((summ["complete"], g["status"], g["grade"], g["provisional"]), (False, "graded", "B", True))
+        # Heavy's camera is missing, but heavy already fails on blocking: a final B, and complete stays false.
+        self.assertEqual((summ["complete"], g["status"], g["grade"], g["provisional"]), (False, "graded", "B", False))
+        self.assertEqual((g["missing"], summ["gaps"]), (["heavy.camera"], []))
+        self.assertIn("getStats answered late", " ".join(summ["unmeasured"]))
+
+    def pixel_web(self):
+        """A copy of the Pixel Tablet's published web folder (final B, exported complete: false: only heavy's camera,
+        which can't change the letter, is missing), with its report moved to a day whose grade is refused now."""
+        src = os.path.join(os.path.dirname(os.path.dirname(self.PERF)), "frames", "google-pixel-tablet", "clarity", "web")
+        d = os.path.join(tempfile.mkdtemp(), "web")
+        os.makedirs(d)
+        for name in ("report.json", "report.md", "clarity.json"):
+            shutil.copy(os.path.join(src, name), d)
+        with open(os.path.join(d, "clarity.json")) as f:
+            summ = json.load(f)
+        g = G.grade_summary(summ)
+        self.assertEqual((summ["complete"], summ["gaps"], g["status"], g["provisional"]), (False, [], "graded", False))
+        with open(os.path.join(d, "report.json")) as f:
+            rep = json.load(f)
+        rep["measured_on"] = "2026-11-14"                          # the first v1's day: re-measure, refused now
+        self.write_to(d, "report.json", rep)
+        return d
+
+    def test_a_final_grade_published_incomplete_is_not_overwritten_by_a_refused_one(self):
+        """PR #799's review, finding 10: complete: false isn't provisional. A final letter missing only what can't
+        change it (the Pixel's web B) is refused like any final one when the grade now would be provisional: the
+        published folder is left whole, not replaced by a re-measure marked incomplete."""
+        d = self.pixel_web()
+        before = {n: open(os.path.join(d, n)).read() for n in ("report.json", "report.md", "clarity.json")}
+        p = self.regrade(d)
+        self.assertEqual(p.returncode, 1, p.stdout)
+        self.assertIn("nothing written: a published folder keeps its report and clarity.json together", p.stdout)
+        self.assertEqual({n: open(os.path.join(d, n)).read() for n in before}, before)
+
+    def test_a_summary_published_provisional_is_graded_again_marked(self):
+        """One that was published provisional (a gap here) stays published that way: graded again and written."""
+        d = self.pixel_web()
+        with open(os.path.join(d, "clarity.json")) as f:
+            summ = json.load(f)
+        summ["gaps"] = ["heavy: 1 of 3 runs"]
+        self.write_to(d, "clarity.json", summ)
+        self.assertTrue(G.grade_summary(summ)["provisional"])
+        p = self.regrade(d)
+        self.assertEqual(p.returncode, 0, p.stderr + p.stdout)
+        with open(os.path.join(d, "clarity.json")) as f:
+            again = json.load(f)
+        self.assertEqual((again["complete"], G.grade_summary(again)["status"]), (False, "re-measure"))
 
     def test_raw_files_that_lost_a_run_dont_overwrite_the_report(self):
         """CodeRabbit on #656: with a refstart file gone, a rebuild would drop that graded run from the report."""

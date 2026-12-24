@@ -1,0 +1,904 @@
+{
+ "title": "card:energy-sankey: group_by_floor = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "group_by_floor",
+   "arm": "false"
+  }
+ ],
+ "card": {
+  "type": "energy-sankey",
+  "group_by_floor": false
+ },
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -23880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid low tariff"
+    },
+    "last_updated": -2280
+   },
+   "sensor.grid_high": {
+    "state": "2111.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid high tariff"
+    }
+   },
+   "sensor.grid_export": {
+    "state": "312.70",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Grid export"
+    },
+    "last_updated": -2280
+   },
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Roof solar"
+    }
+   },
+   "sensor.battery_out": {
+    "state": "589.60",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery discharge"
+    }
+   },
+   "sensor.battery_in": {
+    "state": "642.40",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Battery charge"
+    },
+    "last_updated": -2280
+   },
+   "sensor.grid_cost": {
+    "state": "301.67",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total",
+     "unit_of_measurement": "USD",
+     "device_class": "monetary",
+     "friendly_name": "Grid cost"
+    }
+   },
+   "sensor.kitchen": {
+    "state": "904.32",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Kitchen circuit"
+    }
+   },
+   "sensor.fridge": {
+    "state": "377.49",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Fridge energy"
+    }
+   },
+   "sensor.heat_pump": {
+    "state": "5122.35",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Heat pump energy"
+    }
+   },
+   "sensor.car_charger": {
+    "state": "3304.10",
+    "last_changed": -5880,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Car charger energy"
+    },
+    "last_updated": -2280
+   },
+   "sensor.gas_pump": {
+    "state": "77.10",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Gas pump energy"
+    }
+   },
+   "sensor.lights": {
+    "state": "45.38",
+    "last_changed": -2280,
+    "attributes": {
+     "state_class": "total_increasing",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "friendly_name": "Lights energy"
+    }
+   }
+  },
+  "history": {
+   "sensor.grid_low": {
+    "points": [
+     [
+      "-20h",
+      "1204.00"
+     ],
+     [
+      "-578m",
+      "1204.60"
+     ],
+     [
+      "-518m",
+      "1205.15"
+     ],
+     [
+      "-458m",
+      "1205.65"
+     ],
+     [
+      "-398m",
+      "1205.95"
+     ],
+     [
+      "-338m",
+      "1205.95"
+     ],
+     [
+      "-278m",
+      "1205.95"
+     ],
+     [
+      "-218m",
+      "1205.95"
+     ],
+     [
+      "-158m",
+      "1205.95"
+     ],
+     [
+      "-98m",
+      "1205.95"
+     ],
+     [
+      "-38m",
+      "1205.95"
+     ]
+    ]
+   },
+   "sensor.grid_high": {
+    "points": [
+     [
+      "-20h",
+      "2110.00"
+     ],
+     [
+      "-578m",
+      "2110.00"
+     ],
+     [
+      "-518m",
+      "2110.00"
+     ],
+     [
+      "-458m",
+      "2110.00"
+     ],
+     [
+      "-398m",
+      "2110.30"
+     ],
+     [
+      "-338m",
+      "2110.80"
+     ],
+     [
+      "-278m",
+      "2111.00"
+     ],
+     [
+      "-218m",
+      "2111.00"
+     ],
+     [
+      "-158m",
+      "2111.00"
+     ],
+     [
+      "-98m",
+      "2111.10"
+     ],
+     [
+      "-38m",
+      "2111.50"
+     ]
+    ]
+   },
+   "sensor.grid_export": {
+    "points": [
+     [
+      "-20h",
+      "310.00"
+     ],
+     [
+      "-578m",
+      "310.00"
+     ],
+     [
+      "-518m",
+      "310.00"
+     ],
+     [
+      "-458m",
+      "310.00"
+     ],
+     [
+      "-398m",
+      "310.00"
+     ],
+     [
+      "-338m",
+      "310.00"
+     ],
+     [
+      "-278m",
+      "310.30"
+     ],
+     [
+      "-218m",
+      "311.20"
+     ],
+     [
+      "-158m",
+      "312.20"
+     ],
+     [
+      "-98m",
+      "312.70"
+     ],
+     [
+      "-38m",
+      "312.70"
+     ]
+    ]
+   },
+   "sensor.roof": {
+    "points": [
+     [
+      "-20h",
+      "2210.00"
+     ],
+     [
+      "-578m",
+      "2210.00"
+     ],
+     [
+      "-518m",
+      "2210.00"
+     ],
+     [
+      "-458m",
+      "2210.00"
+     ],
+     [
+      "-398m",
+      "2210.10"
+     ],
+     [
+      "-338m",
+      "2210.70"
+     ],
+     [
+      "-278m",
+      "2212.00"
+     ],
+     [
+      "-218m",
+      "2214.00"
+     ],
+     [
+      "-158m",
+      "2216.20"
+     ],
+     [
+      "-98m",
+      "2217.80"
+     ],
+     [
+      "-38m",
+      "2218.50"
+     ]
+    ]
+   },
+   "sensor.battery_out": {
+    "points": [
+     [
+      "-20h",
+      "588.00"
+     ],
+     [
+      "-578m",
+      "588.30"
+     ],
+     [
+      "-518m",
+      "588.50"
+     ],
+     [
+      "-458m",
+      "588.70"
+     ],
+     [
+      "-398m",
+      "588.80"
+     ],
+     [
+      "-338m",
+      "589.20"
+     ],
+     [
+      "-278m",
+      "589.20"
+     ],
+     [
+      "-218m",
+      "589.20"
+     ],
+     [
+      "-158m",
+      "589.20"
+     ],
+     [
+      "-98m",
+      "589.30"
+     ],
+     [
+      "-38m",
+      "589.60"
+     ]
+    ]
+   },
+   "sensor.battery_in": {
+    "points": [
+     [
+      "-20h",
+      "640.00"
+     ],
+     [
+      "-578m",
+      "640.00"
+     ],
+     [
+      "-518m",
+      "640.00"
+     ],
+     [
+      "-458m",
+      "640.00"
+     ],
+     [
+      "-398m",
+      "640.00"
+     ],
+     [
+      "-338m",
+      "640.20"
+     ],
+     [
+      "-278m",
+      "640.80"
+     ],
+     [
+      "-218m",
+      "641.50"
+     ],
+     [
+      "-158m",
+      "642.10"
+     ],
+     [
+      "-98m",
+      "642.40"
+     ],
+     [
+      "-38m",
+      "642.40"
+     ]
+    ]
+   },
+   "sensor.grid_cost": {
+    "points": [
+     [
+      "-20h",
+      "301.00"
+     ],
+     [
+      "-578m",
+      "301.07"
+     ],
+     [
+      "-518m",
+      "301.13"
+     ],
+     [
+      "-458m",
+      "301.19"
+     ],
+     [
+      "-398m",
+      "301.31"
+     ],
+     [
+      "-338m",
+      "301.46"
+     ],
+     [
+      "-278m",
+      "301.52"
+     ],
+     [
+      "-218m",
+      "301.52"
+     ],
+     [
+      "-158m",
+      "301.52"
+     ],
+     [
+      "-98m",
+      "301.55"
+     ],
+     [
+      "-38m",
+      "301.67"
+     ]
+    ]
+   },
+   "sensor.kitchen": {
+    "points": [
+     [
+      "-20h",
+      "901.00"
+     ],
+     [
+      "-578m",
+      "901.12"
+     ],
+     [
+      "-518m",
+      "901.22"
+     ],
+     [
+      "-458m",
+      "901.32"
+     ],
+     [
+      "-398m",
+      "901.62"
+     ],
+     [
+      "-338m",
+      "902.22"
+     ],
+     [
+      "-278m",
+      "902.62"
+     ],
+     [
+      "-218m",
+      "902.82"
+     ],
+     [
+      "-158m",
+      "903.52"
+     ],
+     [
+      "-98m",
+      "904.02"
+     ],
+     [
+      "-38m",
+      "904.32"
+     ]
+    ]
+   },
+   "sensor.fridge": {
+    "points": [
+     [
+      "-20h",
+      "377.00"
+     ],
+     [
+      "-578m",
+      "377.05"
+     ],
+     [
+      "-518m",
+      "377.09"
+     ],
+     [
+      "-458m",
+      "377.14"
+     ],
+     [
+      "-398m",
+      "377.18"
+     ],
+     [
+      "-338m",
+      "377.23"
+     ],
+     [
+      "-278m",
+      "377.29"
+     ],
+     [
+      "-218m",
+      "377.34"
+     ],
+     [
+      "-158m",
+      "377.39"
+     ],
+     [
+      "-98m",
+      "377.44"
+     ],
+     [
+      "-38m",
+      "377.49"
+     ]
+    ]
+   },
+   "sensor.heat_pump": {
+    "points": [
+     [
+      "-20h",
+      "5120.00"
+     ],
+     [
+      "-578m",
+      "5120.40"
+     ],
+     [
+      "-518m",
+      "5120.80"
+     ],
+     [
+      "-458m",
+      "5121.15"
+     ],
+     [
+      "-398m",
+      "5121.55"
+     ],
+     [
+      "-338m",
+      "5121.85"
+     ],
+     [
+      "-278m",
+      "5121.95"
+     ],
+     [
+      "-218m",
+      "5121.95"
+     ],
+     [
+      "-158m",
+      "5121.95"
+     ],
+     [
+      "-98m",
+      "5122.05"
+     ],
+     [
+      "-38m",
+      "5122.35"
+     ]
+    ]
+   },
+   "sensor.car_charger": {
+    "points": [
+     [
+      "-20h",
+      "3301.00"
+     ],
+     [
+      "-578m",
+      "3301.00"
+     ],
+     [
+      "-518m",
+      "3301.00"
+     ],
+     [
+      "-458m",
+      "3301.00"
+     ],
+     [
+      "-398m",
+      "3301.00"
+     ],
+     [
+      "-338m",
+      "3301.00"
+     ],
+     [
+      "-278m",
+      "3301.80"
+     ],
+     [
+      "-218m",
+      "3303.00"
+     ],
+     [
+      "-158m",
+      "3303.90"
+     ],
+     [
+      "-98m",
+      "3304.10"
+     ],
+     [
+      "-38m",
+      "3304.10"
+     ]
+    ]
+   },
+   "sensor.gas_pump": {
+    "points": [
+     [
+      "-20h",
+      "77.00"
+     ],
+     [
+      "-578m",
+      "77.01"
+     ],
+     [
+      "-518m",
+      "77.02"
+     ],
+     [
+      "-458m",
+      "77.03"
+     ],
+     [
+      "-398m",
+      "77.04"
+     ],
+     [
+      "-338m",
+      "77.05"
+     ],
+     [
+      "-278m",
+      "77.06"
+     ],
+     [
+      "-218m",
+      "77.07"
+     ],
+     [
+      "-158m",
+      "77.08"
+     ],
+     [
+      "-98m",
+      "77.09"
+     ],
+     [
+      "-38m",
+      "77.10"
+     ]
+    ]
+   },
+   "sensor.lights": {
+    "points": [
+     [
+      "-20h",
+      "45.00"
+     ],
+     [
+      "-578m",
+      "45.05"
+     ],
+     [
+      "-518m",
+      "45.07"
+     ],
+     [
+      "-458m",
+      "45.07"
+     ],
+     [
+      "-398m",
+      "45.07"
+     ],
+     [
+      "-338m",
+      "45.17"
+     ],
+     [
+      "-278m",
+      "45.29"
+     ],
+     [
+      "-218m",
+      "45.34"
+     ],
+     [
+      "-158m",
+      "45.34"
+     ],
+     [
+      "-98m",
+      "45.34"
+     ],
+     [
+      "-38m",
+      "45.38"
+     ]
+    ]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": "sensor.grid_cost",
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "name": "Low tariff"
+    },
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_high",
+     "stat_energy_to": null,
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null,
+     "name": "High tariff"
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.roof",
+     "config_entry_solar_forecast": null
+    },
+    {
+     "type": "battery",
+     "stat_energy_from": "sensor.battery_out",
+     "stat_energy_to": "sensor.battery_in"
+    }
+   ],
+   "device_consumption": [
+    {
+     "stat_consumption": "sensor.kitchen"
+    },
+    {
+     "stat_consumption": "sensor.fridge",
+     "included_in_stat": "sensor.kitchen",
+     "name": "Fridge"
+    },
+    {
+     "stat_consumption": "sensor.heat_pump"
+    },
+    {
+     "stat_consumption": "sensor.car_charger",
+     "name": "Car charger"
+    },
+    {
+     "stat_consumption": "sensor.gas_pump"
+    },
+    {
+     "stat_consumption": "sensor.lights",
+     "name": "Lights and everything else upstairs"
+    }
+   ],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  },
+  "floors": [
+   {
+    "floor_id": "ground",
+    "name": "Ground floor",
+    "level": 0
+   },
+   {
+    "floor_id": "first",
+    "name": "First floor",
+    "level": 1
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "garage",
+    "name": "Garage",
+    "floor_id": "ground"
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": "first"
+   }
+  ],
+  "entities": [
+   {
+    "ei": "sensor.kitchen",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.fridge",
+    "pl": "esphome",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "sensor.car_charger",
+    "pl": "esphome",
+    "ai": "garage"
+   },
+   {
+    "ei": "sensor.lights",
+    "pl": "esphome",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "sensor.heat_pump",
+    "pl": "esphome"
+   },
+   {
+    "ei": "sensor.gas_pump",
+    "pl": "esphome"
+   }
+  ]
+ }
+}

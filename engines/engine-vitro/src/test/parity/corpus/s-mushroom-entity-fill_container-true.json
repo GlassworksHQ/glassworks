@@ -1,0 +1,55 @@
+{
+ "title": "card:custom:mushroom-entity-card: fill_container = true (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "fill_container",
+   "arm": "true"
+  }
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "route": "island",
+ "islands": true,
+ "card": {
+  "type": "custom:mushroom-entity-card",
+  "entity": "light.light_on_dimmed",
+  "fill_container": true
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

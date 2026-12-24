@@ -9,6 +9,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.app.ActivityOptions
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.role.RoleManager
@@ -17,6 +18,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -24,10 +26,17 @@ import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
+import android.text.StaticLayout
+import android.view.View
+import android.view.Window
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import java.io.File
 
 /**
  * What the running Android can do. This is the only place in the app that reads
@@ -36,6 +45,10 @@ import android.system.OsConstants
  *
  * The queries live in an open class so a test can build one for any level without Robolectric:
  * [Platform] is the one for the device the app runs on.
+ *
+ * The call a query guards, when it is above Android 10, goes in a nested `private object ApiNN` (as [Api30] here),
+ * never inline in the class that asks: Android 10 would verify that whole class again at every start
+ * (docs/research/art-start-path.md, StartPathVerifyTest).
  */
 open class PlatformApi(
     /** The API level this instance answers for. Use it for logs, not for decisions. */
@@ -60,6 +73,12 @@ open class PlatformApi(
     val hasProcessStartTime: Boolean get() = apiLevel >= 24
 
     /**
+     * `logcat -v epoch` exists (Android 7). Below it, `logcat` rejects `-v epoch` and exits, so callers must fall
+     * back to `-v threadtime`.
+     */
+    val hasLogcatEpoch: Boolean get() = apiLevel >= 24
+
+    /**
      * The system CA store has ISRG Root X1, Let's Encrypt's root (Android 7.1). Below it, HTTPS to a host on it
      * (raw.githubusercontent.com, GitHub's release assets) fails unless the app adds the root ([HttpsTrust]).
      * Android 7.0's Network Security Config could add it too, but only from XML for the whole app.
@@ -80,6 +99,12 @@ open class PlatformApi(
      * way (Android 8). Below it, `startService` is the call.
      */
     val hasForegroundServiceStart: Boolean get() = apiLevel >= 26
+
+    /**
+     * Android enforces per-app "Install unknown apps" (`PackageManager.canRequestPackageInstalls`,
+     * Android 8). Below it there is no per-app check, only the device-wide unknown-sources setting.
+     */
+    val hasPerAppUnknownSources: Boolean get() = apiLevel >= 26
 
     /** `layoutInDisplayCutoutMode` exists (Android 9). */
     val hasDisplayCutoutMode: Boolean get() = apiLevel >= 28
@@ -106,11 +131,162 @@ open class PlatformApi(
     /** `Settings.Panel` (the Wi-Fi sheet over the app) exists (Android 10). */
     val hasSettingsPanel: Boolean get() = apiLevel >= 29
 
+    /** A drawable's rounded outline can be read back: `Outline.getRadius` (and `GradientDrawable`'s getters) exist (Android 7). */
+    val hasGradientDrawableGetters: Boolean get() = apiLevel >= 24
+
+    /**
+     * `SSLParameters.setEndpointIdentificationAlgorithm` exists (Android 7): a TLS socket checks the host name in its
+     * handshake. Below it, the caller checks the session with HttpsURLConnection's default HostnameVerifier.
+     */
+    val hasEndpointIdentification: Boolean get() = apiLevel >= 24
+
+    /** `android.icu.text.BreakIterator` exists (Android 7): Unicode line breaking as the platform lays text out. Below it, `java.text.BreakIterator`. */
+    val hasIcuBreakIterator: Boolean get() = apiLevel >= 24
+
+    /** `android.icu.text.RuleBasedCollator` with numeric collation (ICU's, as a browser's `Intl.Collator`). */
+    val hasIcuCollator: Boolean get() = apiLevel >= 24
+
+    /**
+     * A hardware-accelerated canvas draws `Paint.setShadowLayer` around shapes, not only text (Android 9). Below it,
+     * a shape's soft shadow has to be drawn some other way.
+     */
+    val hasHardwareShapeShadows: Boolean get() = apiLevel >= 28
+
+    /** TextView and StaticLayout can account for fallback fonts when spacing lines (Android 9). */
+    val hasFallbackLineSpacing: Boolean get() = apiLevel >= 28
+
+    /** Match TextView's fallback spacing. Earlier releases use the builder's original line metrics. */
+    fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+        if (hasFallbackLineSpacing) Api28.withFallbackSpacing(builder) else builder
+
+    /**
+     * A TextView lays out even its "boring" one-line text with fallback fonts' line heights (`BoringLayout.isBoring`
+     * and `make` with `useFallbackLineSpacing`, Android 13): text a view draws itself the same way does too.
+     */
+    val hasBoringFallbackLineSpacing: Boolean get() = apiLevel >= 33
+
     /** `Font.Builder` can load a variable font from memory (Android 10). */
     val hasFontBuilder: Boolean get() = apiLevel >= 29
 
+    /** `Paint.getUnderlinePosition` and `getUnderlineThickness` read the font's own underline (Android 10). */
+    val hasPaintUnderlineMetrics: Boolean get() = apiLevel >= 29
+
+    /** `TextView.setJustificationMode` (API 26): CSS's `text-align: justify`. */
+    val hasTextJustification: Boolean get() = apiLevel >= 26
+
+    /** `Paint.getFontVariationSettings` exists (Android 8). Below it, a paint has no variation settings. */
+    val hasPaintFontVariations: Boolean get() = apiLevel >= 26
+
+    /** `Paint.getWordSpacing` exists (Android 10). Below it, a paint's word spacing is always 0. */
+    val hasPaintWordSpacing: Boolean get() = apiLevel >= 29
+
+    /**
+     * `Canvas.drawDoubleRoundRect` exists (Android 10): a ring between two rounded rects, which Skia draws analytically.
+     * Below it, the ring is an even-odd path, which Skia rasterizes into a coverage mask on the RenderThread.
+     */
+    val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
+
+    /**
+     * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
+     * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
+     */
+    val hasFrameCommitCallbacks: Boolean get() = apiLevel >= 29
+
+    /**
+     * A view can keep Android's Back swipe off a part of itself near the screen's side (`setSystemGestureExclusionRects`,
+     * Android 10, which brought the swipe). Below it there's no such swipe.
+     */
+    val hasGestureExclusion: Boolean get() = apiLevel >= 29
+
+    /**
+     * `Typeface.Builder` can open a font file at a variation (`'wght' 500`) (Android 8). Below it, a variable font
+     * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
+     */
+    val hasTypefaceBuilder: Boolean get() = apiLevel >= 26
+
+    /**
+     * A clickable view takes keyboard focus by itself (`View.FOCUSABLE_AUTO`, Android 8), and `View.getFocusable`
+     * exists. Below it, a control must be made focusable for keys to reach it.
+     */
+    val hasFocusableAuto: Boolean get() = apiLevel >= 26
+
+    /**
+     * Hardware drawing tells each parent which view below it changed (`ViewParent.onDescendantInvalidated`,
+     * Android 8). Below it, the change climbs through `invalidateChildInParent` instead.
+     */
+    val hasDescendantInvalidated: Boolean get() = apiLevel >= 26
+
+    /**
+     * A window reports each frame's phases (`Window.addOnFrameMetricsAvailableListener`, Android 7) with the vsync it
+     * was meant for (`FrameMetrics.INTENDED_VSYNC_TIMESTAMP`, Android 8), which ties a frame to Clarity's clock. Below
+     * it, Clarity's frame split (dev.glassworks.clarity.ClarityFrames) records nothing.
+     */
+    val hasFrameMetrics: Boolean get() = apiLevel >= 26
+
+    /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
+    val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
+
+    /**
+     * `AccessibilityNodeInfo.setHintText`, which TalkBack reads after a control's name (what selecting it does), exists
+     * (Android 8). Below it a node has no hint.
+     */
+    val hasAccessibilityHintText: Boolean get() = apiLevel >= 26
+
+    /**
+     * `AccessibilityNodeInfo.setStateDescription` exists (Android 11): a slider can tell TalkBack what its value reads
+     * as (`2,700 K`). Below it, TalkBack reads a slider's value as a percentage of its range.
+     */
+    val hasStateDescription: Boolean get() = apiLevel >= 30
+
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
+
+    /** Enter immersive mode on Android 11 and up. False leaves the window to its caller's legacy flags. */
+    fun hideSystemBarsWithInsets(window: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        Api30.hideSystemBars(window)
+        return true
+    }
+
+    /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
+    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+        if (!hasWindowInsetsController) return false
+        val immersive = Api30.hideSystemBars(window, owner)
+        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
+        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
+    }
+
+    /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
+    fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
+
+    /**
+     * What a page's `env(safe-area-inset-*)` reads from these insets, in px (left, top, right, bottom): the visible
+     * system bars and the display cutout (Android 9), the larger on each side. Never the keyboard: Android 11 reports
+     * the bars alone; before it, the bars' share is the smaller of the system window insets (the keyboard taken in
+     * when the window resizes for it, 0 where the frame took or hid the bars) and the stable ones (the bars as if
+     * shown, consumed or not), and nothing for a bar the window's legacy immersive flags hide ([root]'s, the decor's:
+     * the navigation bar's sides, the status bar's top), whose stable inset still counts it.
+     */
+    fun safeAreaInsets(insets: WindowInsets, root: View? = null): IntArray {
+        val bars = if (hasWindowInsetsController) Api30.systemBars(insets) else legacySystemBars(insets, root)
+        val cut = if (apiLevel >= 28) Api28.cutout(insets) else null
+        return IntArray(4) { maxOf(bars[it], cut?.get(it) ?: 0) }
+    }
+
+    @Suppress("DEPRECATION") // The only reports before Android 11 (Api30.systemBars).
+    private fun legacySystemBars(i: WindowInsets, root: View?): IntArray {
+        val ui = root?.systemUiVisibility ?: 0
+        val navigation = ui and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+        val status = ui and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+        fun side(window: Int, stable: Int, shown: Boolean) = if (shown) minOf(window, stable) else 0
+        return intArrayOf(
+            side(i.systemWindowInsetLeft, i.stableInsetLeft, navigation), side(i.systemWindowInsetTop, i.stableInsetTop, status),
+            side(i.systemWindowInsetRight, i.stableInsetRight, navigation), side(i.systemWindowInsetBottom, i.stableInsetBottom, navigation),
+        )
+    }
+
+    /** `WindowManager.currentWindowMetrics` exists (Android 11): actual window bounds in multi-window frames. */
+    val hasWindowMetrics: Boolean get() = apiLevel >= 30
 
     /**
      * Android shows its own indicator while an app uses the camera (Android 12): the panel's own camera
@@ -156,6 +332,9 @@ open class PlatformApi(
     /** `ActivityManager.getHistoricalProcessExitReasons` exists (Android 11). Below it, the reason a process ended is not kept. */
     val hasApplicationExitInfo: Boolean get() = apiLevel >= 30
 
+    /** `Settings.Global.BOOT_COUNT` exists (Android 7): one boot told from the next. Below it, [bootCount] is null. */
+    val hasBootCount: Boolean get() = apiLevel >= 24
+
     /**
      * How an ordinary app opens a Wi-Fi hotspot for setup (#197). From Android 8, the public
      * `WifiManager.startLocalOnlyHotspot`. Below it there is none, and the hidden `setWifiApEnabled`
@@ -173,6 +352,20 @@ open class PlatformApi(
         apiLevel >= 26 -> Manifest.permission.ACCESS_FINE_LOCATION
         else -> null
     }
+
+    /**
+     * The runtime permission an app needs to post notifications, or null for none (#1930). From Android 13 (for apps
+     * targeting it), `POST_NOTIFICATIONS`: off until the app asks and the person allows it. Below it notifications are
+     * on unless the person turns them off.
+     */
+    val notificationPermission: String? get() = if (apiLevel >= 33) Manifest.permission.POST_NOTIFICATIONS else null
+
+    /**
+     * The person (or Android 13's unanswered [notificationPermission]) hasn't turned this app's notifications off
+     * (`NotificationManager.areNotificationsEnabled`, Android 7). Below it Android can't say, so true.
+     */
+    fun notificationsAllowed(context: Context): Boolean = apiLevel < 24 ||
+        runCatching { context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() != false }.getOrDefault(true)
 
     /** A local-only hotspot refuses to start while location is off (Android 8 to 12). From 13 the nearby permission replaces it. */
     val hotspotNeedsLocationOn: Boolean get() = apiLevel in 26..32
@@ -200,12 +393,7 @@ open class PlatformApi(
      * default, and AlarmManager lends none of its own. The option exists from Android 14; below it
      * the default already lends it, so null.
      */
-    @Suppress("DEPRECATION") // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: ALLOW_IF_VISIBLE needs a visible window, and a restart has none
-    fun backgroundStartOptions(): Bundle? =
-        if (apiLevel >= 34) ActivityOptions.makeBasic()
-            .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
-            .toBundle()
-        else null
+    fun backgroundStartOptions(): Bundle? = if (apiLevel >= 34) Api34.backgroundStartOptions() else null
 
     /**
      * Calls [callback] as the default network comes, goes and changes. Below Android 7 there is no
@@ -217,6 +405,17 @@ open class PlatformApi(
         else cm.registerNetworkCallback(
             NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), callback,
         )
+    }
+
+    /**
+     * Has [socket] check the host name in its TLS handshake, where Android can ([hasEndpointIdentification]); gives
+     * whether it does. Below it, nothing changes: the caller checks the session with HttpsURLConnection's default
+     * HostnameVerifier after the handshake, as it should in any case.
+     */
+    fun checkHostInHandshake(socket: javax.net.ssl.SSLSocket): Boolean {
+        if (!hasEndpointIdentification) return false
+        socket.sslParameters = socket.sslParameters.apply { endpointIdentificationAlgorithm = "HTTPS" }
+        return true
     }
 
     /**
@@ -244,10 +443,45 @@ open class PlatformApi(
      */
     fun lastExitReason(context: Context, processName: String): Int? {
         if (!hasApplicationExitInfo) return null
-        val am = context.getSystemService(ActivityManager::class.java) ?: return null
-        return am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
-            .firstOrNull { it.processName == processName }?.reason
+        return Api30.lastExitReason(context, processName)
     }
+
+    /** How one of this app's processes ended, as Android kept it ([processExit]). */
+    class ProcessExit(
+        /** An `ApplicationExitInfo.REASON_*` value. */
+        val reason: Int,
+        /** Android's own words for it (the signal, the ANR's subject), if any. */
+        val description: String?,
+        /** When it ended, ms since the epoch. */
+        val atWallMs: Long,
+    )
+
+    /**
+     * How this app's process [pid] ended: null when the platform keeps no reasons ([hasApplicationExitInfo]) or has
+     * none for that process. Never throws.
+     */
+    fun processExit(context: Context, pid: Int): ProcessExit? {
+        if (!hasApplicationExitInfo) return null
+        return runCatching { Api30.processExit(context, pid) }.getOrNull()
+    }
+
+    /** Android keeps a native crash's tombstone with its exit record (`ApplicationExitInfo.getTraceInputStream`): Android 12. */
+    val hasNativeCrashTombstones: Boolean get() = apiLevel >= 31
+
+    /**
+     * The tombstone of process [pid]'s native crash, at most [maxBytes] of it: null when the platform keeps none
+     * ([hasNativeCrashTombstones]), the process didn't end in a native crash, or it can't be read. Never throws. A
+     * shard crash is traced to the shard whose library it names (#940).
+     */
+    fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
+        if (!hasNativeCrashTombstones) return null
+        return runCatching { Api30.nativeCrashTrace(context, pid, maxBytes) }.getOrNull()
+    }
+
+    /** How many times this device has booted ([hasBootCount]); null below Android 7, or where the device doesn't say. */
+    fun bootCount(context: Context): Int? =
+        if (!hasBootCount) null
+        else runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }.getOrNull()
 
     /**
      * The Wi-Fi link's details: from the network's capabilities from Android 12, where `getConnectionInfo`
@@ -270,6 +504,15 @@ open class PlatformApi(
     ): Long? =
         if (hasProcessStartTime) Process.getStartElapsedRealtime()
         else procSelfStat()?.let(::procStatStartTicks)?.let { ticks -> ticksPerSecond().takeIf { it > 0 }?.let { ticks * 1000 / it } }
+
+    /** `PowerManager.getCurrentThermalStatus`, Android's own throttling level (Android 10). Below it there is none. */
+    val hasThermalStatus: Boolean get() = apiLevel >= 29
+
+    /** Android's thermal status now, a `PowerManager.THERMAL_STATUS_*`; null below Android 10 ([hasThermalStatus]). */
+    fun thermalStatus(context: Context): Int? {
+        if (!hasThermalStatus) return null
+        return context.getSystemService(PowerManager::class.java)?.currentThermalStatus
+    }
 
     /** The home screen is a role from Android 10 (`RoleManager.ROLE_HOME`), which an app asks for with Android's own dialog. */
     val hasHomeRole: Boolean get() = apiLevel >= 29
@@ -301,8 +544,124 @@ open class PlatformApi(
 
     /** An [Intent] extra, read with the typed getter from Android 13 and the deprecated one below. */
     fun intentExtra(intent: Intent, name: String): Intent? =
-        if (apiLevel >= 33) intent.getParcelableExtra(name, Intent::class.java)
+        if (apiLevel >= 33) Api33.intentExtra(intent, name)
         else @Suppress("DEPRECATION") intent.getParcelableExtra<Intent>(name)
+
+    /** Device-protected storage context (Android 7+), readable before user unlock during Direct Boot. */
+    fun deviceProtectedContext(context: Context): Context =
+        if (apiLevel >= 24) context.createDeviceProtectedStorageContext() else context
+
+    /**
+     * Where a line of [text] may end, as offsets, its own end the last: by Unicode's rules ([hasIcuBreakIterator]). A
+     * device's `java.text` is ICU too; only a JVM test's has rules of its own (it keeps "µS/cm" whole).
+     */
+    fun lineBreaks(text: String): List<Int> {
+        if (hasIcuBreakIterator) Api24.lineBreaks(text)?.let { return it }
+        val breaks = java.text.BreakIterator.getLineInstance()
+        breaks.setText(text)
+        breaks.first()
+        return generateSequence { breaks.next().takeIf { it != java.text.BreakIterator.DONE } }.toList()
+    }
+
+    // The calls above Android 10, each in a class of its own and reached only behind its query. Android 10's verifier
+    // can't find them, and one it can't find in PlatformApi itself would have it verify PlatformApi, Platform and
+    // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
+    // Their arguments and results are types Android 10 has.
+
+    private object Api24 {
+        fun lineBreaks(text: String): List<Int>? {
+            // The SDK check next to the calls, so the legacy NewApi lint sees it.
+            if (Build.VERSION.SDK_INT < 24) return null
+            val breaks = android.icu.text.BreakIterator.getLineInstance()
+            breaks.setText(text)
+            breaks.first()
+            return generateSequence { breaks.next().takeIf { it != android.icu.text.BreakIterator.DONE } }.toList()
+        }
+    }
+
+    private object Api28 {
+        fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
+            if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true) else builder
+
+        fun cutout(insets: WindowInsets): IntArray? {
+            if (Build.VERSION.SDK_INT < 28) return null
+            val c = insets.displayCutout ?: return null
+            return intArrayOf(c.safeInsetLeft, c.safeInsetTop, c.safeInsetRight, c.safeInsetBottom)
+        }
+    }
+
+    private object Api30 {
+        fun imeBottom(insets: WindowInsets): Int =
+            if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+
+        fun systemBars(insets: WindowInsets): IntArray {
+            if (Build.VERSION.SDK_INT < 30) return IntArray(4)
+            val b = insets.getInsets(WindowInsets.Type.systemBars())
+            return intArrayOf(b.left, b.top, b.right, b.bottom)
+        }
+
+        fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
+            // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
+            if (Build.VERSION.SDK_INT < 30) return false
+            val status = WindowInsets.Type.statusBars()
+            val navigation = WindowInsets.Type.navigationBars()
+            val both = status or navigation
+            var hidden = both
+            if (owner != null) {
+                val insets = owner.decorView.rootWindowInsets ?: return false
+                if (insets.isVisible(status)) hidden = hidden and status.inv()
+                if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
+            }
+            if (hidden == 0) return false
+            val edgeToEdge = hidden == both
+            if (edgeToEdge) window.setDecorFitsSystemWindows(false)
+            window.insetsController?.let {
+                it.hide(hidden)
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            return edgeToEdge
+        }
+
+        fun lastExitReason(context: Context, processName: String): Int? {
+            val am = context.getSystemService(ActivityManager::class.java) ?: return null
+            return am.getHistoricalProcessExitReasons(context.packageName, 0, 0)
+                .firstOrNull { it.processName == processName }?.reason
+        }
+
+        fun processExit(context: Context, pid: Int): ProcessExit? =
+            context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
+                ?.let { ProcessExit(it.reason, it.description, it.timestamp) }
+
+        // getTraceInputStream is Android 11's; a native crash's trace (the tombstone) is there from Android 12.
+        fun nativeCrashTrace(context: Context, pid: Int, maxBytes: Int): ByteArray? {
+            val exit = context.getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(context.packageName, pid, 1)?.firstOrNull { it.pid == pid }
+                ?.takeIf { it.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE } ?: return null
+            return exit.traceInputStream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                while (out.size() < maxBytes) {
+                    val n = input.read(buf, 0, minOf(buf.size, maxBytes - out.size()))
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
+        }
+    }
+
+    private object Api33 {
+        fun intentExtra(intent: Intent, name: String): Intent? = intent.getParcelableExtra(name, Intent::class.java)
+    }
+
+    private object Api34 {
+        // MODE_BACKGROUND_ACTIVITY_START_ALLOWED: ALLOW_IF_VISIBLE needs a visible window, and a restart has none
+        @Suppress("DEPRECATION")
+        fun backgroundStartOptions(): Bundle = ActivityOptions.makeBasic()
+            .setPendingIntentCreatorBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+            .toBundle()
+    }
 }
 
 /** The ways an ordinary app opens a Wi-Fi hotspot ([PlatformApi.hotspotKind]). */
@@ -316,11 +675,25 @@ enum class HotspotKind {
 
 /** The queries for the Android this app runs on. */
 object Platform : PlatformApi(Build.VERSION.SDK_INT) {
+    /** Build the requested weight when supported. Older Android keeps the file's default face. */
+    fun typefaceAtWeight(file: File, weight: Int, italic: Boolean): Typeface? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        return Typeface.Builder(file).setFontVariationSettings("'wght' $weight").setWeight(weight)
+            .setItalic(italic).build()
+    }
+
     /**
      * The ABIs this device runs, preferred first (`Build.SUPPORTED_ABIS`). The S1's 32-bit userspace
      * gives `armeabi-v7a, armeabi`; an arm64 device gives `arm64-v8a` first.
      */
     val supportedAbis: List<String> = Build.SUPPORTED_ABIS.toList()
+
+    /**
+     * The ABI this app's process runs as: native code it loads, a shard's among them (#940), must be built for it. Not
+     * always [supportedAbis]'s first: a 64-bit device runs an APK with only 32-bit libraries as a 32-bit process.
+     */
+    val processAbi: String
+        get() = (if (Process.is64Bit()) Build.SUPPORTED_64_BIT_ABIS else Build.SUPPORTED_32_BIT_ABIS).firstOrNull() ?: supportedAbis.first()
 
     /** The device's model as its maker names it (`Build.MODEL`): "Pixel Tablet". The S1 says "QUAD-CORE R818 EVB2". */
     val model: String get() = Build.MODEL.orEmpty()

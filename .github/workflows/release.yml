@@ -25,8 +25,9 @@
 #   publish       on main, not a dry run, after every build passed: one lock for every line, checks each version
 #                 again, pushes each tag over SSH with the tag deploy key (RELEASE_TAG_DEPLOY_KEY, `release-signing`;
 #                 the release-tag ruleset lets only admins and that key create tags) and creates its release
-#                 (tools/release/publish.sh). The S1 app's stable is --latest, everything else --latest=false:
-#                 panels up to 0.4.3 read only releases/latest
+#                 (tools/release/publish.sh). A stable of the line marked latest is --latest, everything else
+#                 --latest=false. No line is marked until 1.0.0: v0.4.4 stays releases/latest, the one release panels up
+#                 to 0.4.3 can read (docs/releasing.md#tags)
 # Every action is pinned by commit SHA (the tag in the comment is what it was at the time).
 name: Release
 
@@ -34,7 +35,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version, MAJOR.MINOR.PATCH (e.g. 1.0.0). Every line and frame whose changelog has a [version] section is due'
+        description: 'Version, MAJOR.MINOR.PATCH (e.g. 1.0.0), or a beta MAJOR.MINOR.0-beta.N on the beta channel. Every line and frame whose changelog has a [version] section is due'
         required: true
         type: string
       what:
@@ -56,6 +57,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 jobs:
   plan:
@@ -98,11 +102,13 @@ jobs:
       - name: The plan, from the frames' data
         id: plan
         run: |
-          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' \
-            > "$RUNNER_TEMP/released"
+          gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --exclude-drafts --json tagName,isPrerelease \
+            > "$RUNNER_TEMP/releases.json"
+          jq -r '.[].tagName' "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/released"
+          jq -r '.[] | select(.isPrerelease | not) | .tagName' "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/stable"
           dry=(); [ "$DRY_RUN" = true ] && dry=(--dry-run)
           python3 tools/release/plan.py --version "$VERSION" --what "$WHAT" --channel "$CHANNEL" "${dry[@]}" \
-            --released "$RUNNER_TEMP/released" --json "$RUNNER_TEMP/plan.json" \
+            --released "$RUNNER_TEMP/released" --stable "$RUNNER_TEMP/stable" --json "$RUNNER_TEMP/plan.json" \
             --summary "$GITHUB_STEP_SUMMARY" --github-output "$GITHUB_OUTPUT"
 
       - name: Each due item higher than its line's last release or beta, and its notes
@@ -118,6 +124,12 @@ jobs:
               >> "$GITHUB_STEP_SUMMARY"
           done
 
+      # The official shard catalog (#2483) ships in every app: each released shard's .gwp must be the bytes and the
+      # key the catalog pins, and no shard release may be the repo's latest (docs/releasing.md, "3e. Official shards").
+      # Before the builds, so an app is never built with a catalog its releases don't match.
+      - name: The official shard catalog against the shard releases
+        run: python3 tools/release/check_shard_catalog.py --release
+
   inputs:
     needs: plan
     if: needs.plan.outputs.sign == 'true'
@@ -128,8 +140,33 @@ jobs:
         with:
           persist-credentials: false
 
+      # The runtime is reproducible and checked against the committed hashes twice, here and in sign-bundle, so the one
+      # pr.yml's size job built and cached on main is the same bytes. Reusing it saves the rebuild, and a release no
+      # longer depends on snapshot.ubuntu.com (#1763). Restore only: the release writes no cache. Any older entry
+      # (restore-keys) is fine too, as long as it matches the committed hashes file for file; anything else is rebuilt.
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/sisdk-cache
+          key: sisdk-${{ hashFiles('frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh', 'frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256', 'frames/aqara-s1-plus/tools/radio/sisdk/**') }}
+          restore-keys: sisdk-
+
       - name: Silicon Labs runtime (no zigbeed), checked against frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256
-        run: frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh
+        run: |
+          out=frames/aqara-s1-plus/tools/radio/out/sisdk
+          hashes=frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256
+          # Only regular files and directories: the build makes no links, and `find -type f` alone would skip one.
+          # Modes don't count: artifacts drop them and sign-bundle sets its own.
+          if [ -d "$HOME/sisdk-cache" ] && [ -z "$(find "$HOME/sisdk-cache" ! -type f ! -type d)" ] &&
+             diff -q <(cd "$HOME/sisdk-cache" && find . -type f | LC_ALL=C sort | xargs sha256sum) "$hashes" >/dev/null; then
+            echo "The cached runtime matches $hashes file for file: reusing it"
+            mkdir -p "$out" && cp -R "$HOME/sisdk-cache/." "$out/"
+          else
+            echo "No cached runtime matches $hashes: building it"
+            frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh
+          fi
+          # The same check sign-bundle runs, so a wrong runtime fails here, before the slow builds wait on it.
+          [ -z "$(find "$out" ! -type f ! -type d)" ] || { echo "::error::$out holds something other than files"; exit 1; }
+          diff <(cd "$out" && find . -type f | LC_ALL=C sort | xargs sha256sum) "$hashes"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -141,8 +178,9 @@ jobs:
   sign-bundle:
     needs: [plan, inputs]
     if: needs.plan.outputs.sign == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # 26.04: OpenSSL 3.5, the first with SLH-DSA, for frames whose bundles are hybrid-signed (#1430)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90  # arm64 OTBR and firmware builds run under QEMU before loading keys
     environment: radio-signing
     env:
       VERSION: ${{ inputs.version }}
@@ -166,7 +204,9 @@ jobs:
         run: |
           frames="$(jq -r '.[].name' <<< "$BUNDLES")"
           for id in $frames; do
-            [[ "$id" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::'$id' is not a frame id"; exit 1; }
+            # A frame id may hold a dot (lululemon-mirror-1.1), one separator at a time, never a .lock ending (plan.py print_item).
+            [[ "$id" =~ ^[a-z0-9]+([.-][a-z0-9]+)*$ && "$id" != *..* && "$id" != *.lock ]] ||
+              { echo "::error::'$id' is not a frame id"; exit 1; }
             item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
             [ "$(jq -r .bundle <<< "$item")" = signed ] || { echo "::error::$id has no signed frame bundle"; exit 1; }
           done
@@ -188,20 +228,28 @@ jobs:
             { echo "::error::the Silicon Labs runtime does not match frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256"; exit 1; }
           find . -type f -exec chmod 0644 {} +
           chmod 0755 zigbeed.sh lib/ld-linux-armhf.so.3
-          # otbr-agent/ot-ctl: the pinned border-router build the web installer ships (kiln/assets.lock.json).
+          # otbr-agent/ot-ctl: the pinned border-router build the web installer ships (kiln/assets.lock.json). And the
+          # boot image's verifier Kiln ships, as glassworks_verify, when it is the hybrid build (#1430: it has the
+          # --hybrid mode): the bundles then carry the boot writer's files for the hybrid loader (bootwriter-files.sh).
           cd "$GITHUB_WORKSPACE"; mkdir -p "$RUNNER_TEMP/radio-in"
           python3 - "$RUNNER_TEMP/radio-in" <<'PY'
           import hashlib, json, sys, urllib.request
           out = sys.argv[1]
           for a in json.load(open('kiln/assets.lock.json'))['assets']:
-              if a['name'] not in ('otbr-agent', 'ot-ctl'):
+              if a['name'] not in ('otbr-agent', 'ot-ctl', 'verify'):
                   continue
               data = urllib.request.urlopen(a['url']).read()
               h = hashlib.sha256(data).hexdigest()
               if h != a['sha256']:
                   sys.exit(f"{a['name']}: sha256 {h}, expected {a['sha256']}")
-              open(f"{out}/{a['name']}", 'wb').write(data)
-              print(a['name'], len(data), h)
+              name = a['name']
+              if name == 'verify':
+                  if b'--hybrid' not in data:
+                      print('verify: the Ed25519-only build: no boot writer files for the hybrid loader')
+                      continue
+                  name = 'glassworks_verify'
+              open(f"{out}/{name}", 'wb').write(data)
+              print(name, len(data), h)
           PY
 
       # The S1's setup hotspot name (#197): a one-string resource overlay, built here from the committed sources
@@ -218,6 +266,19 @@ jobs:
             { echo "::error::no platform android.jar under $ANDROID_HOME"; exit 1; }
           frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh "$RUNNER_TEMP/radio-in"
 
+      # Built before any signing keys are written to disk: static musl aarch64 serial bridge for the NSPanel Pro frames.
+      # Uses Ubuntu's own qemu-user + qemu-user-binfmt (no third-party Actions in sign-bundle) with the pinned Alpine 3.20 image.
+      - name: NSPanel Pro radio hosts and application images (aarch64)
+        if: contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-120 ') || contains(format(' {0} ', env.FRAMES), ' sonoff-nspanel-pro-gen2 ')
+        run: |
+          if ! docker run --rm --platform linux/arm64/v8 arm64v8/alpine:3.20@sha256:45e09956dc667c5eff3583c9d94830261fb1ca0be10a0a7db36266edf5de9e1d uname -m >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user qemu-user-binfmt >/dev/null
+            sudo systemctl restart systemd-binfmt 2>/dev/null || true
+          fi
+          frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh --arch aarch64 --out "$RUNNER_TEMP/nspanel-bridge"
+          case " $FRAMES " in *" sonoff-nspanel-pro-120 "*) python3 frames/sonoff-nspanel-pro-120/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-radio" ;; esac
+          case " $FRAMES " in *" sonoff-nspanel-pro-gen2 "*) python3 frames/sonoff-nspanel-pro-gen2/tools/radio/pins.py --fetch "$RUNNER_TEMP/nspanel-gen2-radio" ;; esac
+
       - name: The bundle key
         env:
           S1_RADIO_BUNDLE_KEY: ${{ secrets.S1_RADIO_BUNDLE_KEY }}
@@ -226,16 +287,32 @@ jobs:
           umask 077
           printf '%s\n' "$S1_RADIO_BUNDLE_KEY" > "$RUNNER_TEMP/radio-bundle.pem"
 
+      # The SLH-DSA half of hybrid signing (#1430), for frames whose release names a keyring.
+      - name: The post-quantum bundle key
+        if: env.FRAMES != ''
+        env:
+          GLASSWORKS_BUNDLE_PQ_KEY: ${{ secrets.GLASSWORKS_BUNDLE_PQ_KEY }}
+        run: |
+          need=""
+          for id in $FRAMES; do
+            item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
+            [ -n "$(jq -r '.keyring // empty' <<< "$item")" ] && need=1
+          done
+          [ -n "$need" ] || { echo "no frame names a keyring: Ed25519 only"; exit 0; }
+          [ -n "$GLASSWORKS_BUNDLE_PQ_KEY" ] || { echo "::error::secret GLASSWORKS_BUNDLE_PQ_KEY is not set in the radio-signing environment (docs/releasing.md)"; exit 1; }
+          openssl version | grep -Eq '^OpenSSL 3\.([5-9]|[1-9][0-9])' || { echo "::error::$(openssl version) can't sign SLH-DSA (needs 3.5)"; exit 1; }
+          umask 077
+          printf '%s\n' "$GLASSWORKS_BUNDLE_PQ_KEY" > "$RUNNER_TEMP/bundle-pq.pem"
+
       - name: Sign the radio bundle
         if: env.KIOSK_DUE == 'true'
         run: |
-          # The S1 app's rule: MAJOR.MINOR.PATCH, minor and patch below 100.
-          [[ "$VERSION" =~ ^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?)$ ]] || { echo "::error::$VERSION is not an app version"; exit 1; }
-          IFS=. read -r major minor patch <<< "$VERSION"
-          code=$((major * 10000 + minor * 100 + patch))   # = the APK's versionCode: only ever goes up
+          # The apps' rule: MAJOR.MINOR.PATCH, minor and patch below 100, or a beta MAJOR.MINOR.0-beta.N just below it.
+          code="$(python3 tools/release/appversion.py code "$VERSION")"   # = the APK's versionCode: only ever goes up
           # The boot writer (#139, route 2): a 0.4.3 boot image gets the frame loader from this bundle, over the air
-          frames/aqara-s1-plus/tools/root/bootwriter-files.sh "$RUNNER_TEMP/bootwriter"
-          python3 frames/aqara-s1-plus/tools/radio/make-bundle.py --version "$code" --app-version "$VERSION" \
+          frames/aqara-s1-plus/tools/root/bootwriter-files.sh "$RUNNER_TEMP/bootwriter" \
+            $([ -e "$RUNNER_TEMP/radio-in/glassworks_verify" ] && echo "$RUNNER_TEMP/radio-in/glassworks_verify")
+          python3 frame-agent/make-bundle.py --version "$code" --app-version "$VERSION" \
             --key "$RUNNER_TEMP/radio-bundle.pem" \
             --out "$RUNNER_TEMP/signed" --pubkey frames/aqara-s1-plus/tools/root/glassworks_bundle.pub \
             --file s1kiosk_radio.sh=frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh:0700 \
@@ -251,12 +328,19 @@ jobs:
           for id in $FRAMES; do
             # Every fact from the commit: the script that builds the bundle, the public key it is checked with, its files.
             item="$(python3 tools/release/plan.py --version "$VERSION" --item "frame:$id")"
-            script="$(jq -r .script <<< "$item")" pub="$(jq -r .pubkey <<< "$item")"
+            script="$(jq -r .script <<< "$item")" pub="$(jq -r '.pubkey // empty' <<< "$item")" keyring="$(jq -r '.keyring // empty' <<< "$item")"
             out="$RUNNER_TEMP/frame-out/$id" dist="$RUNNER_TEMP/frame-bundles/$id"
             mkdir -p "$dist"
             # The manifest's "created" is the commit's time, so a rebuild gives the same bytes but for
             # hotspot-name.apk, which build.sh signs with a key made for each build.
-            SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
+            # A keyring: also sign with the SLH-DSA key, and check both signatures against it (make-bundle.py --keyring).
+            pq=()
+            [ -n "$keyring" ] && pq=(PQ_KEY="$RUNNER_TEMP/bundle-pq.pem" KEYRING="$keyring")
+            extra=()
+            [ "$id" = sonoff-nspanel-pro-120 ] && extra=(RADIO_DIR="$RUNNER_TEMP/nspanel-radio" BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
+            [ "$id" = sonoff-nspanel-pro-gen2 ] && extra=(RADIO_DIR="$RUNNER_TEMP/nspanel-gen2-radio" BRIDGE_BIN="$RUNNER_TEMP/nspanel-bridge/glassworks_serial_bridge-aarch64")
+            env SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" "${pq[@]}" "${extra[@]}" \
+              "$script" "$VERSION" "$RUNNER_TEMP/radio-bundle.pem" "$out" \
               "$RUNNER_TEMP/radio-in" "$RUNNER_TEMP/sisdk" "$pub"
             for zip in $(jq -r '.assets[] | select(endswith(".sha256") | not)' <<< "$item"); do
               cp "$out/$zip" "$dist/"
@@ -266,7 +350,7 @@ jobs:
 
       - name: Remove the key
         if: always()
-        run: rm -f "$RUNNER_TEMP/radio-bundle.pem"
+        run: rm -f "$RUNNER_TEMP/radio-bundle.pem" "$RUNNER_TEMP/bundle-pq.pem"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: env.KIOSK_DUE == 'true'
@@ -324,7 +408,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -431,11 +517,11 @@ jobs:
           item="$(python3 tools/release/plan.py --version "$VERSION" --item "line:$LINE")"
           printf '%s\n' "$item" > "$RUNNER_TEMP/item.json"
           [ "$(jq -r .build <<< "$item")" = gradle ] || { echo "::error::$LINE is not a gradle line"; exit 1; }
-          IFS=. read -r major minor patch <<< "$VERSION"
+          code="$(python3 tools/release/appversion.py code "$VERSION")"   # build-logic AppVersionCode.kt's rule
           {
             echo "TASK=$(jq -r .task <<< "$item")"; echo "OUT=$(jq -r .apk <<< "$item")"; echo "PKG=$(jq -r .package <<< "$item")"
             echo "MIN_SDK=$(jq -r .minSdk <<< "$item")"; echo "ASKS_WRITE_SETTINGS=$(jq -r 'if .writeSettings then "yes" else "no" end' <<< "$item")"
-            echo "ABIS=$(jq -r '.abis | join(" ")' <<< "$item")"; echo "VERSION_CODE=$((major * 10000 + minor * 100 + patch))"
+            echo "ABIS=$(jq -r '.abis | join(" ")' <<< "$item")"; echo "VERSION_CODE=$code"
           } | tee -a "$GITHUB_ENV"
 
       # AGP 9.3 / Gradle 9.8 / Kotlin 2.4 need JDK 17+; the app is developed on Temurin 21.
@@ -443,7 +529,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -499,7 +587,10 @@ jobs:
             [ "$native" = "'$abi'" ] || { echo "::error::$apk has native code for $native, not '$abi'"; exit 1; }
             unzip -l "$apk" | grep -q "lib/$abi/libxul.so" || { echo "::error::$apk has no $abi GeckoView"; exit 1; }
             # A privileged system app's permissions (the Mirror, #198), as generic-test-build.yml checks.
-            for perm in INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS; do
+            # The NSPanel app isn't one: its root side installs updates and restarts (frame agent), so it asks for WRITE_SECURE_SETTINGS alone.
+            perms="INSTALL_PACKAGES REBOOT WRITE_SECURE_SETTINGS"
+            case "$LINE" in sonoff-nspanel-pro-120|sonoff-nspanel-pro-gen2) perms=WRITE_SECURE_SETTINGS ;; esac
+            for perm in $perms; do
               grep -q "^uses-permission: name='android.permission.$perm'" <<< "$badging" || { echo "::error::$apk doesn't ask for $perm"; exit 1; }
             done
             # WRITE_SETTINGS: the setup hotspot's setWifiApEnabled on Android 6-7, so the legacy build alone asks for it.

@@ -5,6 +5,8 @@
 package dev.glassworks.diagnostics
 
 import android.app.ApplicationExitInfo
+import android.os.BatteryManager
+import android.os.PowerManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -112,5 +114,48 @@ class ReadingsTest {
         val stat = "4242 (sh.edm.s1kiosk (x)) S 1 1 0 0 -1 4194624 1 0 0 0 7 3 0 0 20 0 50 0 123456 1000 200 18446744073709551615"
         assertEquals(123456L, parseProcessStartTicks(stat))
         assertEquals(null, parseProcessStartTicks("4242 (short) S 1 2"))
+    }
+
+    @Test fun aBatteryUnderAVoltIsMadeUp() {
+        // The Shelly Wall Display on mains, 2026-12-01: present, 50 %, discharging, 3 mV.
+        assertEquals(false, isRealBattery(present = true, voltageMv = 3))
+        assertEquals(false, isRealBattery(present = false, voltageMv = 4044))
+        // A Pixel Tablet's, 2026-12-01.
+        assertEquals(true, isRealBattery(present = true, voltageMv = 4044))
+        assertEquals("a device that gives no voltage", true, isRealBattery(present = true, voltageMv = 0))
+    }
+
+    @Test fun batteryPercentGoesByTheScale() {
+        assertEquals(80f, batteryPercent(80, 100))
+        assertEquals(50f, batteryPercent(128, 256))
+        assertNull(batteryPercent(-1, 100))
+        assertNull(batteryPercent(50, 0))
+    }
+
+    @Test fun chargerAndHealthInWords() {
+        assertEquals("none", chargerTypeText(0))
+        assertEquals("AC", chargerTypeText(BatteryManager.BATTERY_PLUGGED_AC))
+        assertEquals("USB", chargerTypeText(BatteryManager.BATTERY_PLUGGED_USB))
+        assertEquals("wireless", chargerTypeText(BatteryManager.BATTERY_PLUGGED_WIRELESS))
+        assertEquals("dock", chargerTypeText(8))
+        assertEquals("good", batteryHealthText(BatteryManager.BATTERY_HEALTH_GOOD))
+        assertEquals("overheat", batteryHealthText(BatteryManager.BATTERY_HEALTH_OVERHEAT))
+        assertEquals("unknown", batteryHealthText(BatteryManager.BATTERY_HEALTH_UNKNOWN))
+    }
+
+    @Test fun thermalStatusInWords() {
+        assertEquals("none", thermalStatusText(PowerManager.THERMAL_STATUS_NONE))
+        assertEquals("moderate", thermalStatusText(PowerManager.THERMAL_STATUS_MODERATE))
+        assertEquals("shutdown", thermalStatusText(PowerManager.THERMAL_STATUS_SHUTDOWN))
+        assertEquals("unknown", thermalStatusText(42))
+    }
+
+    @Test fun fullOnTheChargerCountsAsCharging() {
+        fun r(status: Int) = BatteryReading(50f, 25f, status, BatteryManager.BATTERY_PLUGGED_AC, BatteryManager.BATTERY_HEALTH_GOOD)
+        assertEquals(true, r(BatteryManager.BATTERY_STATUS_CHARGING).charging)
+        assertEquals(true, r(BatteryManager.BATTERY_STATUS_FULL).charging)
+        // A Pixel Tablet held at 80 % on its dock says not charging (2026-12-01).
+        assertEquals(false, r(BatteryManager.BATTERY_STATUS_NOT_CHARGING).charging)
+        assertEquals(false, r(BatteryManager.BATTERY_STATUS_DISCHARGING).charging)
     }
 }

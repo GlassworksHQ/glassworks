@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { frames } from "./frames";
 import { absoluteUrl, type SitePath } from "./seo";
 import { panes } from "./site";
+import { shards } from "./shards";
+import { OTHER_LANGS, isTranslated, linkIn } from "@/i18n/langs";
 import { lastChanged } from "./docs";
 import { SOURCES as DOC_SOURCES } from "./docs/sources";
 import { researchUrl } from "./docs/research";
@@ -32,16 +34,28 @@ const pages: RouteSource = () => [
   { path: "/" },
   { path: "/frames" },
   { path: "/panes" },
+  { path: "/shards" },
+  { path: "/vitro" },
   { path: "/blueprints" },
   { path: "/developers" },
   { path: "/brand" },
   { path: "/trademarks" },
+  { path: "/privacy" },
   { path: "/research" },
 ];
 
 const framePages: RouteSource = () => frames.map((f) => ({ path: `/frames/${f.id}` }));
 
 const panePages: RouteSource = () => panes.map((p) => ({ path: `/panes/${p.id}` }));
+
+const shardPages: RouteSource = () => shards.map((s) => ({ path: `/shards/${s.id}` }));
+
+/** The same pages in the other languages (src/i18n): /de, /de/frames … */
+const translated: RouteSource = () =>
+  [pages, framePages, panePages, shardPages]
+    .flatMap((source) => source())
+    .filter((r) => isTranslated(r.path))
+    .flatMap((r) => OTHER_LANGS.map((lang) => ({ path: linkIn(lang, r.path) as SitePath })));
 
 /** /docs, its indexes, every published doc and /changelog (src/lib/docs/sources.ts). */
 const docs: RouteSource = () => [
@@ -59,7 +73,7 @@ const apiDocs: RouteSource = () => [...apiReferences().values()].flatMap((r) => 
 /** /blog and each post this build shows. A draft is noindex but listed, so preview builds stay checkable. */
 const blog: RouteSource = () => [{ path: "/blog" }, ...POSTS.map((p) => ({ path: p.url as SitePath, modified: p.date }))];
 
-export const SOURCES: Record<string, RouteSource> = { pages, frames: framePages, panes: panePages, docs, apiDocs, blog };
+export const SOURCES: Record<string, RouteSource> = { pages, frames: framePages, panes: panePages, shards: shardPages, translated, docs, apiDocs, blog };
 
 export function siteRoutes(): SiteRoute[] {
   const all = Object.values(SOURCES).flatMap((s) => s());

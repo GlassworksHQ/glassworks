@@ -304,13 +304,13 @@ a.tile:hover {
 
 /* Kiln's button: ember is Kiln's colour only */
 .btnKiln {
-  background: var(--ember-gradient);
+  background: var(--ember-gradient) border-box;
   color: #1a0a0a;
   border-color: transparent;
 }
 
 .btnKiln:hover {
-  background: var(--ember-gradient);
+  background: var(--ember-gradient) border-box;
   opacity: 0.9;
 }
 

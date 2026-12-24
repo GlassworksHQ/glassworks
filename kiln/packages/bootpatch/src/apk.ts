@@ -3,7 +3,17 @@
 
 import type { Compressor } from './compress';
 
-/** The three Magisk binaries that go into the boot image (armeabi-v7a: the panel is 32-bit only). */
+/**
+ * The ABIs bootpatch takes Magisk's binaries for. `armeabi-v7a` is the default, for a 32-bit userspace; a frame
+ * whose ramdisk has an AArch64 `/init` passes `arm64-v8a`. The patch refuses binaries whose ELF machine
+ * differs from the stock `/init`'s (patch.ts), so the wrong choice fails before any output.
+ */
+export type MagiskAbi = 'armeabi-v7a' | 'arm64-v8a';
+
+/** The default ABI, for every caller that names none: what bootpatch read before `abi` existed. */
+export const PAYLOAD_ABI: MagiskAbi = 'armeabi-v7a';
+
+/** The three Magisk binaries that go into the boot image, for one ABI (`lib/<abi>/` in the APK). */
 export interface MagiskBinaries {
   magiskinit: Uint8Array;
   magisk: Uint8Array;
@@ -24,8 +34,6 @@ export const PORTED_SCRIPTS = {
   'assets/boot_patch.sh': '721e879b9ebdda200796d95dbe6f8e9776cfff89b7550fdb5ca77ac87dcede17',
   'assets/util_functions.sh': '417866965cb3845c7ea085f1499393efcf65e6c7cf1321e7911a3bd7c25a6c8d',
 } as const;
-
-export const PAYLOAD_ABI = 'armeabi-v7a';
 
 // ---------------------------------------------------------------------------------------------
 // Minimal zip reader (stored + deflate, CRC-checked)
@@ -100,8 +108,11 @@ async function sha256Hex(d: Uint8Array): Promise<string> {
   return [...h].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
-/** Pull boot_patch.sh's inputs out of the Magisk APK (what patch-boot-magisk.sh unzips). */
-export async function extractMagiskPayload(apk: Uint8Array, comp: Compressor): Promise<MagiskPayload> {
+/**
+ * Pull boot_patch.sh's inputs out of the Magisk APK (what patch-boot-magisk.sh unzips): the binaries from
+ * `lib/<abi>/` (default `armeabi-v7a`) and the two scripts from `assets/`.
+ */
+export async function extractMagiskPayload(apk: Uint8Array, comp: Compressor, abi: MagiskAbi = PAYLOAD_ABI): Promise<MagiskPayload> {
   const ents = zipEntries(apk);
   const get = (name: string) => {
     const e = ents.get(name);
@@ -109,9 +120,9 @@ export async function extractMagiskPayload(apk: Uint8Array, comp: Compressor): P
     return zipRead(apk, e, comp);
   };
   const p: MagiskPayload = {
-    magiskinit: get(`lib/${PAYLOAD_ABI}/libmagiskinit.so`),
-    magisk: get(`lib/${PAYLOAD_ABI}/libmagisk.so`),
-    initLd: get(`lib/${PAYLOAD_ABI}/libinit-ld.so`),
+    magiskinit: get(`lib/${abi}/libmagiskinit.so`),
+    magisk: get(`lib/${abi}/libmagisk.so`),
+    initLd: get(`lib/${abi}/libinit-ld.so`),
     bootPatchSh: get('assets/boot_patch.sh'),
     utilFunctionsSh: get('assets/util_functions.sh'),
   };
@@ -123,11 +134,12 @@ export async function extractMagiskPayload(apk: Uint8Array, comp: Compressor): P
 }
 
 /**
- * Magisk's busybox for the panel's ABI (`lib/armeabi-v7a/libbusybox.so`), which Magisk needs in /data/adb/magisk
- * before it loads any module. The Magisk app puts it there; a frame's boot image can carry it instead (its overlay).
+ * Magisk's busybox for the frame's ABI (`lib/<abi>/libbusybox.so`, default `armeabi-v7a`), which Magisk needs in
+ * /data/adb/magisk before it loads any module. The Magisk app puts it there; a frame's boot image can carry it
+ * instead (its overlay).
  */
-export function extractMagiskBusybox(apk: Uint8Array, comp: Compressor): Uint8Array {
-  const name = `lib/${PAYLOAD_ABI}/libbusybox.so`;
+export function extractMagiskBusybox(apk: Uint8Array, comp: Compressor, abi: MagiskAbi = PAYLOAD_ABI): Uint8Array {
+  const name = `lib/${abi}/libbusybox.so`;
   const e = zipEntries(apk).get(name);
   if (!e) throw new Error(`Magisk APK has no ${name}`);
   return zipRead(apk, e, comp);

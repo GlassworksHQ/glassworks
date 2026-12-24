@@ -24,6 +24,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -43,13 +44,17 @@ import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Motion
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
 import dev.glassworks.glassworks
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.StackView
 import dev.glassworks.ui.StackView.Look
+
+private val T = Catalog("onboarding")
 
 /**
  * The first-boot setup screen (docs/onboarding.md, step 4), as drawn in #63: a native, full-screen
@@ -152,6 +157,12 @@ class SetupOverlay(
      */
     val needsHomeAssistant: Boolean get() = model?.let { SetupFlow.HA !in it.done || it.signinMoved } == true
 
+    /**
+     * Up to set the panel up, rather than over a panel that is set up and only lost its Wi-Fi: that one is on the Wi-Fi
+     * step with Home Assistant's done, and its relays stay in reach (#3524).
+     */
+    val settingUp: Boolean get() = isShowing && (needsHomeAssistant || model?.step != SetupFlow.WIFI)
+
     /** True while visible (including the Done fade-out). */
     var isShowing = false
         private set
@@ -186,7 +197,7 @@ class SetupOverlay(
     // ---- left: the brand, the steps, the stack
     private val railRows = GroupedRail(context).apply { onTap = { id -> open(id) } }
     private val railStack = StackView(context)
-    private val previewChip = g.plain("Preview · Close").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
+    private val previewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
 
     /** Pushes the rail's stack art to its foot. */
     private val railSpacer = View(context)
@@ -206,7 +217,7 @@ class SetupOverlay(
     private val rail = object : LinearLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            if (portrait) return
+            if (portrait || compact) return
             val above = (0 until childCount).map(::getChildAt).filter { it !== railSpacer && it !== railFoot }
                 .sumOf { it.measuredHeight + (it.layoutParams as LayoutParams).let { lp -> lp.topMargin + lp.bottomMargin } }
             val fits = above + px(RAIL_ART_DP) <= MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
@@ -225,9 +236,20 @@ class SetupOverlay(
             addView(StackView(context), LinearLayout.LayoutParams(px(24f), px(23f)).apply { marginEnd = px(14f) })
             addView(g.text(19f, TX, Inter.REGULAR).apply { text = "Glassworks" })
         })
-        addView(railRows, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(33f) })
+        addView(railRows, railRowsLp)
         addView(railSpacer, LinearLayout.LayoutParams(-1, 0, 1f))
         addView(railFoot, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    /** Where the rail's rows sit under the brand: 33 dp down on the S1, closer on a phone. */
+    private val railRowsLp get() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (compact) 14f else 33f) }
+
+    /** A phone held upright: the rows in a strip that scrolls sideways, under the brand ([arrange]). */
+    private val railStrip = HorizontalScrollView(context).apply {
+        isHorizontalScrollBarEnabled = false
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(px(24f))
+        overScrollMode = View.OVER_SCROLL_NEVER
     }
 
     // ---- right: the current step's card
@@ -256,7 +278,7 @@ class SetupOverlay(
     }
 
     // ---- the Wi-Fi step's other ways (#468): folded behind one link, which opens them in its place
-    private val waysLink = g.plain("Other ways to set up ›").apply { setSingleLine(); setPadding(0, px(14f), px(12f), px(14f)) }
+    private val waysLink = g.plain(T("onboarding.wifi.other_ways")).apply { setSingleLine(); setPadding(0, px(14f), px(12f), px(14f)) }
     /** Each lines up with the card's text, where the link was; the gap to the next is its own end padding. */
     private val wayButtons = List(2) { g.plain("").apply { setSingleLine(); setPadding(0, px(14f), px(24f), px(14f)) } }
     private val waysRow = object : LinearLayout(context) {
@@ -277,7 +299,44 @@ class SetupOverlay(
     /** The other ways are open: their link was tapped on this step. */
     private var waysOpen = false
 
-    private val buttons = LinearLayout(context).apply {
+    /**
+     * The card's buttons in a row: the quiet ones at the left, the primary at the right. When they don't all fit across
+     * the card (a phone), one under the other across its whole width instead: the foot's words, then the primary, then
+     * the rest. A row that fits is laid out as before, untouched.
+     */
+    private val buttons = object : LinearLayout(context) {
+        private var stacked = false
+        private val stackOrder get() = listOf(foot, primary, ghost, plain, plainLeft, quiet).filter { it.visibility != View.GONE }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            stacked = false
+            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                val need = stackOrder.sumOf { v ->
+                    v.measure(free, free)
+                    v.measuredWidth + (v.layoutParams as LayoutParams).let { it.marginStart + it.marginEnd }
+                }
+                stacked = need > MeasureSpec.getSize(widthMeasureSpec)
+            }
+            if (!stacked) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            var h = 0
+            stackOrder.forEachIndexed { i, v ->
+                v.measure(exactly(w), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                h += v.measuredHeight + if (i > 0) px(STACK_GAP_DP) else 0
+            }
+            setMeasuredDimension(w, h)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (!stacked) { super.onLayout(changed, l, t, r, b); return }
+            var y = 0
+            stackOrder.forEach { v ->
+                v.layout(0, y, r - l, y + v.measuredHeight)
+                y += v.measuredHeight + px(STACK_GAP_DP)
+            }
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(ghost, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(22f) })
@@ -340,9 +399,9 @@ class SetupOverlay(
     /** Square, [QR_DP] at most: smaller only where the room under a portrait card's text is shorter. */
     private val qrTile = object : FrameLayout(context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val side = MeasureSpec.makeMeasureSpec(
-                minOf(px(QR_DP), MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec)), MeasureSpec.EXACTLY,
-            )
+            // A side it may take any of (the card's scroll on a phone) doesn't limit it.
+            fun room(spec: Int) = if (MeasureSpec.getMode(spec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(spec)
+            val side = MeasureSpec.makeMeasureSpec(minOf(px(QR_DP), room(widthMeasureSpec), room(heightMeasureSpec)), MeasureSpec.EXACTLY)
             super.onMeasure(side, side)
         }
     }.apply {
@@ -392,8 +451,37 @@ class SetupOverlay(
         orientation = LinearLayout.VERTICAL
         background = g.surface(34f)
         setPadding(px(41f), px(36f), px(28f), px(30f))
-        addView(textAndQr, LinearLayout.LayoutParams(-1, 0, 1f))
+        // [cardScroll], holding the text, goes in above the buttons once it exists.
         addView(buttonRow, LinearLayout.LayoutParams(-1, -2))
+    }
+    /**
+     * The card's text and the step's view scroll above its buttons, so a long step never loses its end and never
+     * squeezes what it holds (#2130): a longer translation or a bigger font scrolls instead of shrinking a button. It
+     * fills the room it has, so a short step's buttons still sit at the card's foot. A step that scrolls its own view
+     * ([ownScroll]: the Panes grid, This device's rows) gets exactly the room on a panel, and scrolls inside it as before.
+     * The Panes grid fills that room ([fillsRoom]); if that leaves it less than [PANES_FLOOR_DP] (a big font, a short
+     * window), the card scrolls as any other step's does, the heading and the whole grid together, rather than a grid of
+     * no height.
+     */
+    private val cardScroll = object : ScrollView(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (!ownScroll || childCount == 0 || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                return
+            }
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val h = MeasureSpec.getSize(heightMeasureSpec)
+            getChildAt(0).measure(exactly(w - paddingLeft - paddingRight), exactly(h - paddingTop - paddingBottom))
+            if (fillsRoom && slot.measuredHeight < px(PANES_FLOOR_DP)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
+            setMeasuredDimension(w, h)
+        }
+    }.apply {
+        isFillViewport = true
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(px(24f))
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
+        card.addView(this, 0, LinearLayout.LayoutParams(-1, 0, 1f))
     }
     private val wizard = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -402,52 +490,169 @@ class SetupOverlay(
         addView(card, cardBeside)
     }
 
+    /** The step's view scrolls itself, on a panel ([setContent]): [cardScroll] gives it exactly the room. */
+    private var ownScroll = false
+
+    /** The step's view is the Panes grid, which fills that room ([setContent], [fill]). */
+    private var fillsRoom = false
+
     /** The screen stands taller than wide (the Mirror's 1080×1920): one column. */
     private var portrait = false
 
     /** In [portrait], the QR code is on and sits under the card's text, filling the room left. */
     private var qrBelow = false
 
+    /** In [portrait], the QR code stays beside the text inside the full-width card (short square screens). */
+    private var qrInline = false
+
+    /**
+     * The screen is a phone's: its short side under [COMPACT_DP] (the S1's is 480 dp, the Mirror's 720 dp). From the
+     * screen's own size, so a keyboard that takes half of it doesn't change the layout under the person typing.
+     */
+    private var compact = false
+
+    /** Config-dependent compact sub-modes that affect [arrange] paddings and QR width. */
+    private var squareCard = false
+    private var tallCompact = false
+    private var shortRail = false
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        stack(MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec))
+        val c = resources.configuration
+        // Narrow touch screens (< 600 dp wide, e.g. 500x889 dp NSPanel Pro 120 or 480x408 dp Shelly X1i where
+        // Android subtracts system bars from a 480x480 dp square display) cannot fit the two-column landscape layout,
+        // so keep the step strip across the top and stack text over the QR code.
+        val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600
+        val upright = narrowTouch || MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
+        val small = narrowTouch || minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
+        val sq = small && c.screenWidthDp >= 440 && c.screenHeightDp < 540
+        val tall = upright && c.screenWidthDp >= COMPACT_DP && c.screenHeightDp > c.screenWidthDp
+        val railShort = small && c.screenHeightDp <= c.screenWidthDp
+        if (small != compact || sq != squareCard || tall != tallCompact || railShort != shortRail) {
+            compact = small
+            squareCard = sq
+            tallCompact = tall
+            shortRail = railShort
+            arrange(upright)
+        }
+        stack(upright)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /**
-     * The same card, stacked when [on] (#412): the rail over the card, and in the card the text over the QR code. The
-     * rail's stack art stays out, so the QR code keeps its full size. Landscape keeps its own layout params, untouched.
+     * A phone's screen, [compact], or a panel's: the paddings, the rail's size, where the rail's rows sit, and whether
+     * the card's text scrolls. [stack] then places them for the screen's way up.
+     */
+    private fun arrange(upright: Boolean) {
+        val k = compact
+        // Tall portrait panels have room to keep the panel's footer clear of the navigation bar; square panels don't.
+        val tall = tallCompact
+        if (k) {
+            wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(if (tall) 40f else 16f))
+            card.setPadding(px(22f), px(20f), px(20f), px(if (tall) 30f else 16f))
+        } else {
+            wizard.setPadding(px(49f), px(44f), px(45f), px(40f))
+            card.setPadding(px(41f), px(36f), px(28f), px(30f))
+        }
+        card.background = g.surface(if (k) 26f else 34f)
+        cardTitle.maxLines = if (k) 3 else 2
+        cardTitle.textSize = titleSp(titleBig)
+        railRows.rowDp = if (k) 32f else 39f
+        railRows.childDp = if (k) 28f else 34f
+        railRows.gapDp = if (k) 2f else 4f
+        railBeside.width = px(if (k) 176f else 227f)
+        railBeside.marginEnd = px(if (k) 16f else 26f)
+        qrBeside.width = px(if (squareCard) 156f else if (k) 180f else 238f)
+        qrBeside.marginStart = px(if (squareCard) 14f else 26f)
+        // The card's text in its scroll, on a phone and on a panel alike (#2130).
+        if (textAndQr.parent !== cardScroll) {
+            (textAndQr.parent as? ViewGroup)?.removeView(textAndQr)
+            cardScroll.addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
+        }
+        if (cardScroll.parent !== card) card.addView(cardScroll, 0, LinearLayout.LayoutParams(-1, 0, 1f))
+        // The Panes list scrolls with the card on a phone, rather than inside it.
+        model?.let { setContent(slot.getChildAt(0)) }
+        railStrip(false)
+        stripped = null
+        portrait = !upright // stack() lays out again
+    }
+
+    /** The rail's rows are in [railStrip] (a phone held upright), or in the rail's column. */
+    private var stripped: Boolean? = null
+
+    /** The step [railStrip] was last auto-centered on, so periodic refreshes don't yank a user's swipe back. */
+    private var stripCenteredFor: String? = null
+
+    private fun railStrip(on: Boolean) {
+        if (stripped == on) return
+        stripped = on
+        stripCenteredFor = null
+        (railRows.parent as? ViewGroup)?.removeView(railRows)
+        rail.removeView(railStrip)
+        railRows.horizontal = on
+        if (on) {
+            railStrip.addView(railRows, FrameLayout.LayoutParams(-2, -2))
+            rail.addView(railStrip, 1, railRowsLp)
+        } else rail.addView(railRows, 1, railRowsLp)
+        model?.let(::bindRail)
+    }
+
+    /** The heading on the card is a core step's (Wi-Fi, Home Assistant, Panes), not a pane's own step's. */
+    private var titleBig = true
+
+    /** A step's heading: [big] for Wi-Fi, Home Assistant and Panes, a little smaller for a pane's own step. */
+    private fun titleSp(big: Boolean) = when {
+        compact && big -> 30f
+        compact -> 28f
+        big -> 45f
+        else -> 40f
+    }
+
+    /**
+     * The same card, stacked when [on] (#412): the rail over the card, and in the card the text over the QR code
+     * (except on a short square screen like the 480x408 dp X1i, where the QR stays beside the text inside the full-width
+     * card so the entire code stays scannable without scrolling). Landscape keeps its own layout params, untouched.
      */
     private fun stack(on: Boolean) {
-        val below = on && qrGlow.visibility == View.VISIBLE
-        if (on == portrait && below == qrBelow) return
+        val qrInCardRow = on && squareCard
+        val stackQr = on && !qrInCardRow
+        val below = stackQr && qrGlow.visibility == View.VISIBLE
+        if (on == portrait && below == qrBelow && qrInCardRow == qrInline) return
         portrait = on
         qrBelow = below
+        qrInline = qrInCardRow
+        // A phone held upright: the rows across the top, under the brand.
+        railStrip(on && compact)
         wizard.orientation = if (on) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        textAndQr.orientation = wizard.orientation
-        rail.layoutParams = if (on) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(26f) } else railBeside
+        textAndQr.orientation = if (stackQr) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        val railGap = if (shortRail) 14f else 26f
+        rail.layoutParams = if (on) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(railGap) } else railBeside
         card.layoutParams = if (on) LinearLayout.LayoutParams(-1, 0, 1f) else cardBeside
         column.layoutParams = when {
-            !on -> columnBeside
+            !stackQr -> columnBeside
             below -> LinearLayout.LayoutParams(-1, -2)
             else -> LinearLayout.LayoutParams(-1, 0, 1f)
         }
-        // A gap between the text and the code, and between the code and the buttons (#422's portrait tablet).
-        qrGlow.layoutParams = if (on) LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(TIGHT_GAP_DP); bottomMargin = px(TIGHT_GAP_DP) } else qrBeside
+        // A gap between the text and the code, and between the code and the buttons (#422's portrait tablet). On a
+        // phone the card scrolls, so the code takes its own size rather than the room left.
+        qrGlow.layoutParams = if (stackQr) LinearLayout.LayoutParams(-1, if (compact) -2 else 0, if (compact) 0f else 1f).apply { topMargin = px(TIGHT_GAP_DP); bottomMargin = px(TIGHT_GAP_DP) } else qrBeside
         // A plain View measured to wrap takes all the room it may: the spacers go, or the rail fills the screen and
         // the text the card.
         railSpacer.visibility = if (on) View.GONE else View.VISIBLE
         stretch.visibility = if (below) View.GONE else View.VISIBLE
-        railStack.visibility = if (on) View.GONE else View.VISIBLE
+        // On a phone the rail has no room for the art either way up.
+        railStack.visibility = if (on || compact) View.GONE else View.VISIBLE
     }
 
     // ---- Done: the lit stack on its own
-    private val donePreviewChip = g.plain("Preview · Close").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
+    private val doneTitle = g.heading(44f)
+    private val doneOpening = g.text(17f, MU)
+    private val donePreviewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
     private val doneView = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
         addView(StackView(context), LinearLayout.LayoutParams(px(108f), px(103f)))
-        addView(g.heading(44f).apply { text = "You're all set" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
-        addView(g.text(17f, MU).apply { text = "Opening your dashboard…" }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
+        addView(doneTitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
+        addView(doneOpening, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
         addView(donePreviewChip, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28f) })
         visibility = View.GONE
     }
@@ -458,7 +663,7 @@ class SetupOverlay(
     private val waiting = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(Pulse(), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
+        addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(waitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
     /** The same spinner while the setup hotspot starts (#460), with its own line. */
@@ -466,7 +671,7 @@ class SetupOverlay(
     private val spotWaiting = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(Pulse(), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
+        addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(spotWaitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
     private val urlField = EditText(context).apply {
@@ -592,6 +797,7 @@ class SetupOverlay(
         cancelFinish()
         panes.forgetPreview()
         viewing = null // opened again, it starts on its own step, not the one last looked at
+        stripCenteredFor = null
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         manualShown = false
         waysOpen = false // opened again, the Wi-Fi step's other ways start folded
@@ -611,6 +817,7 @@ class SetupOverlay(
 
     private fun bind(m: Model, stepChanged: Boolean) {
         if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
+        relabel()
         val done = shown() == SetupFlow.DONE
         doneView.visibility = if (done) View.VISIBLE else View.GONE
         donePreviewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
@@ -632,9 +839,18 @@ class SetupOverlay(
                     enabled = input == Input.TOUCH && (m.preview || id == m.step || id in m.done),
                 )
             },
-            GROUPS,
+            groups(),
             shown,
         )
+        // A phone's strip brings the step on screen into view when the step changes, without fighting a user's swipe.
+        if (stripped == true && stripCenteredFor != shown) {
+            stripCenteredFor = shown
+            railStrip.post {
+                val v = railRows.current ?: return@post
+                val x = v.left - (railStrip.width - v.width) / 2
+                railStrip.scrollTo(x.coerceAtLeast(0), 0)
+            }
+        }
         // The plates set one per step: none on the first, all three on the last.
         val current = flow.indexOf(m.step).coerceAtLeast(0)
         val set = if (flow.size < 2) 3 else 3 * current / (flow.size - 1)
@@ -656,7 +872,8 @@ class SetupOverlay(
     private fun drawCard(m: Model, stepChanged: Boolean) {
         qrGlow.visibility = View.GONE
         cardBody.visibility = View.VISIBLE
-        cardTitle.textSize = 45f
+        titleBig = true
+        cardTitle.textSize = titleSp(true)
         slotLp.topMargin = px(SECTION_GAP_DP)
         primary.visibility = View.GONE; ghost.visibility = View.GONE
         plain.visibility = View.GONE; plainLeft.visibility = View.GONE; foot.visibility = View.GONE
@@ -674,12 +891,12 @@ class SetupOverlay(
         if (shown == null) return
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
         val done = shown in m.done
-        cardLabel.text = SetupFlow.group(shown, ownIds)?.let { grp -> "${GROUPS.getValue(grp)} · ${title(shown)}" } ?: title(shown)
+        cardLabel.text = SetupFlow.group(shown, ownIds)?.let { grp -> T("onboarding.step.label", "group" to groups().getValue(grp), "step" to title(shown)) } ?: title(shown)
         // Moments after the app started (it restarts once it finds Home Assistant): no sign-in asked before the page
         // shows whether one is needed, so a session it has goes on to the dashboard with nothing in between.
         if (shown == SetupFlow.SIGNIN && !done && m.signinChecking) {
             cardTitle.text = SIGNIN_CHECKING
-            cardBody.text = "Checking whether the panel needs to sign in."
+            cardBody.text = T("onboarding.signin.checking_session")
             setContent(null)
             hideKeyboard()
             return
@@ -730,13 +947,21 @@ class SetupOverlay(
      * and scrolls there, a section gap above them, so Continue stays put however many panes there are.
      */
     private fun setContent(v: View?) {
-        fill(v != null && v === panes.view)
+        // On a phone the whole card scrolls ([cardScroll]): the list takes its own height in it.
+        val fills = v != null && v === panes.view && !compact
+        fill(fills)
+        val own = v != null && !compact && (v === panes.view || v is ScrollView)
+        if (fillsRoom != fills || ownScroll != own) { fillsRoom = fills; ownScroll = own; cardScroll.requestLayout() }
+        if (v != null && v === panes.view) (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            val h = if (fills) -1 else -2
+            if (lp.height != h) { lp.height = h; v.layoutParams = lp }
+        }
         if (v == null) { if (slot.childCount > 0) slot.removeAllViews(); slot.visibility = View.GONE; return }
         slot.visibility = View.VISIBLE
         if (slot.childCount == 1 && slot.getChildAt(0) === v) return
         slot.removeAllViews()
         (v.parent as? ViewGroup)?.removeView(v)
-        slot.addView(v, LinearLayout.LayoutParams(-1, if (v === panes.view) -1 else -2))
+        slot.addView(v, LinearLayout.LayoutParams(-1, if (v === panes.view && !compact) -1 else -2))
     }
 
     private fun fill(on: Boolean) {
@@ -755,13 +980,13 @@ class SetupOverlay(
         val spot = m.hotspot?.takeIf { !w.online && !done }
         if (spot?.title != null) return bindHotspotCard(spot)
         if (w.online || done) {
-            cardTitle.text = if (w.ethernet) "Connected over Ethernet" else "Connected to ${w.ssid ?: "Wi-Fi"}"
-            cardBody.text = "The panel is on the network."
+            cardTitle.text = if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid))
+            cardBody.text = T("onboarding.wifi.online")
             // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
             status.visibility = View.GONE
             // Already there: on to the next step, or change the network.
             continueButton()
-            ghost.text = "Use another network"
+            ghost.text = T("onboarding.wifi.use_another")
             ghost.visibility = View.VISIBLE
             ghost.setOnClickListener { onChooseNetwork?.invoke() }
             return null
@@ -778,16 +1003,17 @@ class SetupOverlay(
         val spotStatus = spot?.status?.takeIf { spot.action !in WifiWays.OPENS || spotButtonShown }
         when {
             spotStatus != null -> showStatus(spotStatus, tone(spot.tone))
-            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus("Couldn't join ${inst.ssid}: ${inst.detail ?: "unknown error"}", ROSE)
+            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
             else -> w.message?.let { showStatus(it, AMBER) } ?: run { status.visibility = View.GONE } // nor the hotspot card's line from a moment ago
         }
         if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
             // The computer is setting it up (Kiln, over USB): nothing to choose here.
-            cardTitle.text = "Connecting to ${inst.ssid}…"
-            cardBody.text = "Wi-Fi details sent from your computer." + (inst.detail?.let { " $it" } ?: " This can take up to a minute.")
+            cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
+            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
             return null
         }
         val joining = w.state == WifiSetupStatus.State.CONNECTING
+        val firstTime = m.done.isEmpty() && !m.signedIn && m.haUrl == null
         // Turn on Wi-Fi: quiet words at the left, so a phone keeps it on one line with the lead's button.
         turnOnWifi?.let { a ->
             plainLeft.text = a.label
@@ -796,8 +1022,11 @@ class SetupOverlay(
         }
         val content: View? = when (plan.lead) {
             WifiWays.Way.IMPROV -> {
-                cardTitle.text = if (joining) "Connecting to ${w.ssid ?: "Wi-Fi"}…" else "Connect to Wi-Fi"
-                cardBody.text = "Home Assistant sends it over Bluetooth, from its app or its settings." // one line on the S1
+                if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) {
+                    cardLabel.text = m.improv.label
+                }
+                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.improv.title")
+                cardBody.text = if (firstTime) T("onboarding.wifi.improv.welcome") else T("onboarding.wifi.improv.body")
                 improvTile.bind(m.improv)
                 // Not now and Stop end the Bluetooth window: the quietest words on the card.
                 m.improv.actions.firstOrNull { it == WifiStep.Action.NOT_NOW || it == WifiStep.Action.STOP }?.let { a ->
@@ -809,17 +1038,20 @@ class SetupOverlay(
             }
             WifiWays.Way.HOTSPOT -> {
                 val a = spot!!.action!!
-                cardTitle.text = if (joining) "Connecting to ${w.ssid ?: "Wi-Fi"}…" else "Set up from a phone"
-                cardBody.text = "Join the panel's setup Wi-Fi on your phone to send your network — nothing to type here."
+                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.hotspot.title")
+                cardBody.text = if (firstTime) T("onboarding.wifi.hotspot.welcome") else T("onboarding.wifi.hotspot.body")
+                if (m.improv.expired && status.visibility != View.VISIBLE) {
+                    showStatus(T("onboarding.wifi.improv.timed_out"), MU)
+                }
                 primary.text = if (a == dev.glassworks.setup.HotspotStep.Action.ALLOW) a.label else dev.glassworks.setup.HotspotStep.Action.OPEN.label
                 primary.visibility = View.VISIBLE
                 primary.setOnClickListener { onHotspotAction?.invoke(a) }
                 null
             }
             WifiWays.Way.MANUAL -> {
-                cardTitle.text = if (joining) "Connecting to ${w.ssid ?: "Wi-Fi"}…" else "Choose your Wi-Fi"
-                cardBody.text = "Pick your network and type its password here."
-                primary.text = "Choose a network"
+                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.manual.title")
+                cardBody.text = if (firstTime) T("onboarding.wifi.manual.welcome") else T("onboarding.wifi.manual.body")
+                primary.text = T("onboarding.wifi.choose")
                 primary.visibility = View.VISIBLE
                 primary.setOnClickListener { onChooseNetwork?.invoke() }
                 null
@@ -830,7 +1062,7 @@ class SetupOverlay(
     }
 
     /**
-     * The Wi-Fi step's other ways, in [WifiWays] order: folded behind "Other ways to set up ›", which opens them in its
+     * The Wi-Fi step's other ways, in [WifiWays] order: folded behind "Other ways to connect ›", which opens them in its
      * place, one quiet tap each. They stay open until the card shows another step.
      */
     private fun bindOtherWays(others: List<WifiWays.Way>, m: Model, spot: dev.glassworks.setup.HotspotStep.Card?) {
@@ -850,9 +1082,13 @@ class SetupOverlay(
             b.setOnClickListener(null)
             when (way) {
                 WifiWays.Way.IMPROV -> {
-                    // Off: start it. Couldn't start: start it again, and say so.
+                    // Off: start it (or restart after a timeout). Couldn't start: start it again, and say so.
                     val a = if (WifiStep.Action.RETRY in m.improv.actions) WifiStep.Action.RETRY else WifiStep.Action.START
-                    b.text = if (a == WifiStep.Action.RETRY) "Try Bluetooth again" else a.label
+                    b.text = when {
+                        a == WifiStep.Action.RETRY -> T("onboarding.wifi.improv.try_again")
+                        m.improv.expired -> T("onboarding.wifi.improv.restart")
+                        else -> a.label
+                    }
                     b.setOnClickListener { onImprovAction?.invoke(a) }
                 }
                 WifiWays.Way.HOTSPOT -> {
@@ -860,7 +1096,7 @@ class SetupOverlay(
                     b.text = dev.glassworks.setup.HotspotStep.Action.OPEN.label
                     b.setOnClickListener { onHotspotAction?.invoke(a) }
                 }
-                WifiWays.Way.MANUAL -> { b.text = "Choose a network"; b.setOnClickListener { onChooseNetwork?.invoke() } }
+                WifiWays.Way.MANUAL -> { b.text = T("onboarding.wifi.choose"); b.setOnClickListener { onChooseNetwork?.invoke() } }
                 null -> {}
             }
         }
@@ -880,7 +1116,7 @@ class SetupOverlay(
         spot.status?.let { showStatus(it, tone(spot.tone)) } ?: run { status.visibility = View.GONE }
         val content = spot.waiting?.let { spotWaitingText.text = it; spotWaiting }
         if (input == Input.NONE) return content
-        ghost.text = "Choose a network"
+        ghost.text = T("onboarding.wifi.choose")
         ghost.visibility = View.VISIBLE
         ghost.setOnClickListener { onChooseNetwork?.invoke() }
         spot.action?.let { a ->
@@ -907,34 +1143,22 @@ class SetupOverlay(
 
     private fun bindHa(m: Model, done: Boolean): View? {
         if (done) {
-            cardTitle.text = "Added to Home Assistant"
-            cardBody.text = SpannableStringBuilder().apply {
-                append("As ")
-                val start = length
-                append(haName)
-                setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                append(", under ESPHome.")
-            }
+            cardTitle.text = T("onboarding.ha.added.title")
+            cardBody.text = withName(T("onboarding.ha.added.body", "name" to haName))
             continueButton()
             // Re-adding by hand: the address and port, on request.
-            plainLeft.text = if (manualShown) "${m.panelIp ?: "<panel IP>"} · port 6053" else "Add it by hand"
+            plainLeft.text = if (manualShown) T("onboarding.ha.address", "ip" to panelIp(m)) else T("onboarding.ha.show_address")
             plainLeft.visibility = View.VISIBLE
             plainLeft.setOnClickListener { manualShown = true; bind(m, false) }
             return null
         }
-        cardTitle.text = "Add it in Home Assistant"
-        waitingText.text = if (m.haChecking) HA_CHECKING else "Waiting for Home Assistant…"
-        cardBody.text = SpannableStringBuilder().apply {
-            append("Settings → Devices & services → ")
-            val start = length
-            append(haName)
-            setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" → Add")
-        }
+        cardTitle.text = T("onboarding.ha.title")
+        waitingText.text = if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting")
+        cardBody.text = withName(T("onboarding.ha.how", "name" to haName))
         // Manual add: Add integration → ESPHome → host + port.
-        foot.text = "Adding by hand? ${m.panelIp ?: "<panel IP>"} · port 6053"
+        foot.text = T("onboarding.ha.manual", "ip" to panelIp(m))
         foot.visibility = View.VISIBLE
-        plain.text = "Skip"
+        plain.text = T("onboarding.skip")
         plain.visibility = View.VISIBLE
         plain.setOnClickListener { onSkipHa?.invoke() }
         return waiting
@@ -942,21 +1166,24 @@ class SetupOverlay(
 
     /** Home Assistant not found yet: the panel looks for it, or takes its address. */
     private fun bindFind(): View {
-        cardTitle.text = "Find Home Assistant"
-        cardBody.text = "Looking for Home Assistant on your network. If it doesn't appear, enter its address below."
-        primary.text = "Connect"
+        cardTitle.text = T("onboarding.find.title")
+        cardBody.text = T("onboarding.find.body")
+        primary.text = T("onboarding.find.connect")
         primary.visibility = View.VISIBLE
         primary.setOnClickListener { submit() }
         return urlField
     }
 
     private fun bindPanes(m: Model, stepChanged: Boolean): View {
-        cardTitle.text = "What should it do?"
+        cardTitle.text = T("onboarding.panes.title")
         cardBody.visibility = View.GONE
         if (stepChanged) { panes.load(); panes.view.scrollTo(0, 0) }
+        panes.bindTitles()
         // The tighter gap under the heading leaves the list room to show the top of a row it hides.
         slotLp.topMargin = px(TIGHT_GAP_DP)
-        primary.text = "Continue"
+        foot.text = T("onboarding.panes.foot")
+        foot.visibility = View.VISIBLE
+        primary.text = T("onboarding.continue")
         primary.visibility = View.VISIBLE
         primary.isEnabled = !panes.applying
         primary.alpha = if (panes.applying) 0.5f else 1f
@@ -964,19 +1191,20 @@ class SetupOverlay(
         // Nothing to say: no line left from an earlier draw (a refusal an answer since cleared).
         if (panes.problem == null && !panes.applying) status.visibility = View.GONE
         panes.problem?.let { showStatus(it, ROSE) }
-        if (panes.applying) showStatus("Setting up…", AMBER)
+        if (panes.applying) showStatus(T("onboarding.panes.applying"), AMBER)
         return panes.view
     }
 
     /** A pane's step: the screen sets the label, the step fills the rest ([paneCard]). */
     private fun bindPaneStep(step: SetupStep, stepChanged: Boolean) {
-        cardTitle.textSize = 40f
+        titleBig = false
+        cardTitle.textSize = titleSp(false)
         slotLp.topMargin = px(TIGHT_GAP_DP)
         screens.getValue(step.id).bind(paneCard, stepChanged)
     }
 
     private fun continueButton() {
-        primary.text = "Continue"
+        primary.text = T("onboarding.continue")
         primary.visibility = View.VISIBLE
         primary.setOnClickListener { advance() }
     }
@@ -989,8 +1217,8 @@ class SetupOverlay(
 
     private fun bindSignin(m: Model, done: Boolean) {
         if (done) {
-            cardTitle.text = "Signed in"
-            cardBody.text = "The panel can show your Home Assistant dashboard."
+            cardTitle.text = T("onboarding.signin.done.title")
+            cardBody.text = T("onboarding.signin.done.body")
             continueButton()
             return
         }
@@ -1001,10 +1229,9 @@ class SetupOverlay(
             qrFor = url
         }
         qrGlow.visibility = View.VISIBLE
-        cardTitle.text = "Scan to sign in"
-        cardBody.text = if (m.signinMoved) "Home Assistant moved to a new address. Scan to sign in again."
-            else "Scan with your phone to sign in to Home Assistant — nothing to type here."
-        plainLeft.text = "Sign in on this panel instead"
+        cardTitle.text = T("onboarding.signin.title")
+        cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
+        plainLeft.text = T("onboarding.signin.on_panel")
         plainLeft.visibility = View.VISIBLE
         plainLeft.setOnClickListener { onUsePanel?.invoke() }
     }
@@ -1026,8 +1253,8 @@ class SetupOverlay(
         }
         val ip = m.panelIp
         if (ip == null) {
-            cardTitle.text = "Waiting for Wi-Fi"
-            cardBody.text = "Connect this panel to Wi-Fi using Kiln on a computer over USB. Once online, this screen will show where to finish setup."
+            cardTitle.text = T("onboarding.computer.no_wifi.title")
+            cardBody.text = T("onboarding.computer.no_wifi.body")
             // Why the panel's own Wi-Fi isn't up (Wi-Fi off, Android closed it): nothing to press here, but said (A-N3).
             m.hotspot?.status?.let { showStatus(it, tone(m.hotspot.tone)) }
             return null
@@ -1040,26 +1267,43 @@ class SetupOverlay(
             qrFor = url
         }
         qrGlow.visibility = View.VISIBLE
-        cardTitle.text = "Scan to set it up"
-        cardBody.text = "Or open $url on a computer on this network. When it asks for a code, it will appear here."
+        cardTitle.text = T("onboarding.computer.title")
+        cardBody.text = T("onboarding.computer.body", "url" to url)
         return null
     }
 
     /** Without touch, signed in: waiting for Home Assistant to add the panel, and where to do that. */
     private fun bindAddWait(url: String, checking: Boolean): View {
-        cardTitle.text = "Add it in Home Assistant"
-        cardBody.text = SpannableStringBuilder().apply {
-            append("Settings → Devices & services, where ")
-            val start = length
-            append(haName)
-            setSpan(ForegroundColorSpan(TX), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append(" shows up as discovered. If Home Assistant knew this panel before a reinstall, its entry asks to re-authenticate.")
-        }
-        waitingText.text = if (checking) HA_CHECKING else "Waiting for Home Assistant to add it…"
-        foot.text = "Another computer? $url"
+        cardTitle.text = T("onboarding.ha.title")
+        cardBody.text = withName(T("onboarding.ha.how_reinstall", "name" to haName))
+        waitingText.text = if (checking) HA_CHECKING else T("onboarding.ha.waiting")
+        foot.text = T("onboarding.computer.browser", "url" to url)
         foot.visibility = View.VISIBLE
         return waiting
     }
+
+    /**
+     * The words made with the screen, set again at each draw: the HA profile's language can arrive after the screen
+     * showed in Android's (docs/i18n.md), and the screen draws again at its next tick.
+     */
+    private fun relabel() {
+        previewChip.text = T("onboarding.preview.close")
+        donePreviewChip.text = T("onboarding.preview.close")
+        waysLink.text = T("onboarding.wifi.other_ways")
+        doneTitle.text = T("onboarding.done.title")
+        doneOpening.text = T("onboarding.done.opening")
+    }
+
+    /** [text] with the panel's name in it drawn in the text's own white ([haName]), as a word to look for. */
+    private fun withName(text: String) = SpannableStringBuilder(text).apply {
+        val at = text.indexOf(haName)
+        if (at >= 0) setSpan(ForegroundColorSpan(TX), at, at + haName.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    }
+
+    /** The network's name, or "Wi-Fi" when Android won't say it. */
+    private fun network(ssid: String?) = ssid ?: T("onboarding.wifi.network")
+
+    private fun panelIp(m: Model) = m.panelIp ?: T("onboarding.ha.no_ip")
 
     private fun showStatus(text: String, color: Int) {
         status.text = text
@@ -1085,7 +1329,7 @@ class SetupOverlay(
         if (v.isEmpty()) return
         primary.isEnabled = false
         primary.alpha = 0.5f
-        showStatus("Checking…", AMBER)
+        showStatus(T("onboarding.find.checking"), AMBER)
         hideKeyboard()
         onManualUrl?.invoke(v)
     }
@@ -1098,7 +1342,8 @@ class SetupOverlay(
     // ------------------------------------------------------------------ pieces
 
     /** "Waiting for Home Assistant": a ring with a sky-to-violet dot that breathes. */
-    private inner class Pulse : View(context) {
+    internal class Pulse(context: Context) : View(context) {
+        private val dp = resources.displayMetrics.density
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var t = 0f
         private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -1106,8 +1351,13 @@ class SetupOverlay(
             addUpdateListener { t = it.animatedValue as Float; invalidate() }
         }
 
-        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached.
-        private fun follow() { if (isShown && isAttachedToWindow) { if (!anim.isStarted) anim.start() } else anim.cancel() }
+        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached. With
+        // animations off it holds still (Motion.animatorsOn).
+        private fun follow() {
+            if (isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!anim.isStarted) anim.start() } else anim.cancel()
+        }
+        /** Whether the breathing loop runs (MotionTest). */
+        internal val looping: Boolean get() = anim.isStarted
         override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }
         override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
         override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }
@@ -1117,9 +1367,9 @@ class SetupOverlay(
             paint.shader = null
             paint.style = Paint.Style.FILL; paint.color = Glass.S1
             c.drawCircle(r, r, r, paint)
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * g.dp; paint.color = Color.WHITE
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * dp; paint.color = Color.WHITE
             paint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), Color.argb(90, 56, 189, 248), Color.argb(90, 167, 139, 250), Shader.TileMode.CLAMP)
-            c.drawCircle(r, r, r - g.dp, paint)
+            c.drawCircle(r, r, r - dp, paint)
             paint.shader = null
             paint.color = Color.argb((140 + 80 * kotlin.math.sin(t * Math.PI * 2).toFloat()).toInt().coerceIn(0, 255), 56, 189, 248)
             c.drawCircle(r, r, r * 0.6f, paint)
@@ -1134,7 +1384,7 @@ class SetupOverlay(
         private val dot = View(context)
         private val halo = FrameLayout(context).apply { addView(dot, LayoutParams(px(9f), px(9f), Gravity.CENTER)) }
         private val title = g.text(16.5f, TX, Inter.MEDIUM).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        private val detail = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f); maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+        private val detail = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
         private val action = g.primary("").apply { setPadding(px(26f), px(12f), px(26f), px(12f)) }
         private val words = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1176,7 +1426,7 @@ class SetupOverlay(
                 action.visibility = View.GONE
                 action.setOnClickListener(null)
             } else {
-                action.text = a.label
+                action.text = if (a == WifiStep.Action.START && line.expired) T("onboarding.wifi.improv.restart") else a.label
                 action.visibility = View.VISIBLE
                 action.setOnClickListener { onImprovAction?.invoke(a) }
             }
@@ -1196,6 +1446,7 @@ class SetupOverlay(
          * it marked the live Panes step chosen). Cleared when the screen hides.
          */
         private var previewApplied: BooleanArray? = null
+        private val titles = choices.map { g.text(16.5f, TX, Inter.MEDIUM) }
         private val toggles = ArrayList<Glass.Toggle>()
         var applying = false
             private set
@@ -1217,21 +1468,7 @@ class SetupOverlay(
             // The bar in a gutter of its own, beside the cards rather than over them.
             scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
             setPadding(0, 0, px(10f), 0)
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                choices.chunked(2).forEachIndexed { r, pair ->
-                    addView(LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        isBaselineAligned = false
-                        pair.forEachIndexed { k, c ->
-                            addView(card(r * 2 + k, c), LinearLayout.LayoutParams(0, -1, 1f).apply { if (k > 0) marginStart = px(CARD_GAP_DP) })
-                        }
-                        // Match-parent like the cards: a row's height comes only from children that aren't,
-                        // so a 1 px spacer squashed a last row's lone card to 1 px.
-                        if (pair.size == 1) addView(View(context), LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = px(CARD_GAP_DP) })
-                    }, LinearLayout.LayoutParams(-1, -2).apply { if (r > 0) topMargin = px(CARD_GAP_DP) })
-                }
-            }, FrameLayout.LayoutParams(-1, -2))
+            addView(CardGrid().apply { choices.forEachIndexed { i, c -> addView(card(i, c)) } }, FrameLayout.LayoutParams(-1, -2))
         }
 
         /** Card [i] is on: as Continue applied it, else as the pane runs. A preview reads its own answer. */
@@ -1251,13 +1488,20 @@ class SetupOverlay(
                 // Names and lines wrap rather than end in "…": a card grows, and its row with it.
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(g.text(16.5f, TX, Inter.MEDIUM).apply { text = c.title })
+                    addView(titles[i])
                     addView(g.text(15f, MU).apply { text = c.detail },
                         LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(5f) })
                 }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(10f) })
                 addView(t)
                 isClickable = true
                 setOnClickListener { t.performClick() }
+            }
+        }
+
+        fun bindTitles() {
+            titles.forEachIndexed { i, view ->
+                val title = choices[i].title
+                if (view.text != title) view.text = title
             }
         }
 
@@ -1291,6 +1535,52 @@ class SetupOverlay(
         }
 
         private fun redraw() { sync(); model?.let { bindCard(it, stepChanged = false) } }
+    }
+
+    /**
+     * The pane cards two to a row, each row as tall as its tallest card; one to a row where two would each get less
+     * than [PANE_CARD_MIN_DP] (a phone held upright).
+     */
+    private inner class CardGrid : ViewGroup(context) {
+        private var columns = 2
+        private val rowHeights = ArrayList<Int>()
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val w = MeasureSpec.getSize(widthMeasureSpec)
+            val gap = px(CARD_GAP_DP)
+            // On tall screens prefer another row to splitting “Notifications” beside its toggle.
+            columns = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || w >= 2 * px(if (portrait) 216f else PANE_CARD_MIN_DP) + gap) 2 else 1
+            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            rowHeights.clear()
+            for (row in (0 until childCount).chunked(columns)) {
+                // Measured to wrap at its column's width, then all at the row's height.
+                val tallest = row.maxOf { i -> getChildAt(i).let { it.measure(exactly(colWidth(w, i % columns)), free); it.measuredHeight } }
+                row.forEach { i -> getChildAt(i).measure(exactly(colWidth(w, i % columns)), exactly(tallest)) }
+                rowHeights += tallest
+            }
+            setMeasuredDimension(w, rowHeights.sum() + gap * (rowHeights.size - 1).coerceAtLeast(0))
+        }
+
+        /** Column [c]'s width: the room less the gap, shared out as a row of weighted views shares it. */
+        private fun colWidth(w: Int, c: Int): Int {
+            if (columns == 1) return w
+            val room = w - px(CARD_GAP_DP)
+            return if (c == 0) room / 2 else room - room / 2
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            val w = r - l
+            var y = 0
+            for ((n, row) in (0 until childCount).chunked(columns).withIndex()) {
+                var x = 0
+                row.forEach { i ->
+                    val v = getChildAt(i)
+                    v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+                    x += v.measuredWidth + px(CARD_GAP_DP)
+                }
+                y += rowHeights[n] + px(CARD_GAP_DP)
+            }
+        }
     }
 
     /** The step being drawn set its own view ([SetupCard.content]) during this draw. */
@@ -1350,22 +1640,23 @@ class SetupOverlay(
 
     /** A step's name on the rail and its card's label. */
     private fun title(id: String): String = when (id) {
-        SetupFlow.WIFI -> "Wi-Fi"
-        SetupFlow.HA -> "Add it"
-        SetupFlow.SIGNIN -> "Sign in"
-        SetupFlow.PANES -> "Choose"
-        SetupFlow.DONE -> "Done"
+        SetupFlow.WIFI -> T("onboarding.step.wifi")
+        SetupFlow.HA -> T("onboarding.step.ha")
+        SetupFlow.SIGNIN -> T("onboarding.step.signin")
+        SetupFlow.PANES -> T("onboarding.step.panes")
+        SetupFlow.DONE -> T("onboarding.step.done")
         else -> stepsById[id]?.second?.title ?: id
     }
 
     companion object {
-        private val GROUPS = mapOf(SetupFlow.HA to "Home Assistant", SetupFlow.PANES to "Panes")
+        /** The rail's groups of steps, by their first step: a group's name goes before a step's on the card's label. */
+        private fun groups() = mapOf(SetupFlow.HA to T("onboarding.group.ha"), SetupFlow.PANES to T("onboarding.group.panes"))
 
         /** Sign in's title while the page hasn't shown yet whether one is needed ([Model.signinChecking]). */
-        const val SIGNIN_CHECKING = "Connecting to Home Assistant…"
+        val SIGNIN_CHECKING: String get() = T("onboarding.signin.checking")
 
-        /** Add it's waiting line while Home Assistant may still connect on its own ([Model.haChecking]). */
-        const val HA_CHECKING = "Checking whether Home Assistant knows this panel…"
+        /** Add panel's waiting line while Home Assistant may still connect on its own ([Model.haChecking]). */
+        val HA_CHECKING: String get() = T("onboarding.ha.checking")
 
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
         private val NO_TOUCH_IMPROV = setOf(WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
@@ -1378,9 +1669,23 @@ class SetupOverlay(
         /** The gap under the heading when the step's view needs the room (the Panes list). */
         const val TIGHT_GAP_DP = 18f
         const val CARD_GAP_DP = 11f
+        /** The narrowest a pane card gets two to a row, in dp: narrower, one to a row. */
+        const val PANE_CARD_MIN_DP = 160f
+
+        /**
+         * The least room the Panes grid gets inside a card that fills ([cardScroll]): one whole row of its cards (68 dp). The
+         * S1 shows about a row and a half, so a two-row floor would take its grid's own scroll away.
+         */
+        const val PANES_FLOOR_DP = 68f
 
         /** The QR code's white tile, its quiet zone included. */
         const val QR_DP = 226f
+
+        /** A screen whose short side is under this, in dp, is a phone's ([compact]): the S1's is 480 dp. */
+        const val COMPACT_DP = 460
+
+        /** The gap between buttons stacked on a phone. */
+        const val STACK_GAP_DP = 6f
 
         /** The rail's stack art with the gap under it. */
         const val RAIL_ART_DP = 88f

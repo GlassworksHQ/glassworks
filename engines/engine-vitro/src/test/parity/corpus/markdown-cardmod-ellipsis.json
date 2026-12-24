@@ -1,0 +1,20 @@
+{
+ "title": "Markdown: one line per paragraph, cut with an ellipsis (card-mod nowrap + text-overflow, each <br> line on its own)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "text_only": true,
+  "content": "Shopping: Milk · Eggs · Bread · Butter · Cheese · Apples · Pears · Coffee · Rice · Pasta · Tomatoes · Basil · Olive oil · Lemons\n\nNow playing: Short<br>Up next: A very long song title from an even longer album name, live",
+  "card_mod": {
+   "style": {
+    "ha-markdown$": "ha-markdown-element p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 0 4px; }"
+   }
+  }
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

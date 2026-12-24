@@ -7,6 +7,7 @@ package dev.glassworks.diagnostics
 import android.os.SystemClock
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.esphome.BinarySensorEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.esphome.SensorEntity
@@ -17,9 +18,9 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 
 /**
- * The panel's health in Home Assistant: CPU, temperature, memory, storage, Wi-Fi, uptime and why
- * the app last restarted. Every entity is a diagnostic one, and most are off until someone turns
- * them on.
+ * The panel's health in Home Assistant: CPU, temperature, Android's thermal status, memory, storage, Wi-Fi,
+ * uptime, the battery (on a device with one) and why the app last restarted. Every entity is a diagnostic one, and most are
+ * off until someone turns them on.
  *
  * It samples once every [PERIOD_S] seconds on the [device] thread. A value goes to Home Assistant
  * only when it moved past its metric's band since the last one sent. The entities' getters only read
@@ -33,9 +34,13 @@ class DiagnosticsPane(
     private val device: ScheduledExecutorService,
     private val probe: Probe,
 ) : Pane {
-    /** [cpuThermalZone] is the frame's ([dev.glassworks.frame.Frame.cpuThermalZone]); null means no temperature entity. */
-    constructor(ctx: PaneContext, cpuThermalZone: String?, isContentProcess: (String) -> Boolean, device: ScheduledExecutorService) :
-        this(ctx, cpuThermalZone != null, device, AndroidProbe(ctx.context, cpuThermalZone, isContentProcess))
+    /**
+     * [cpuThermalZone] is the frame's ([dev.glassworks.frame.Frame.cpuThermalZone]); null means no temperature entity.
+     * [mayHaveBattery] is the frame's too ([dev.glassworks.frame.Frame.mayHaveBattery]); false means no battery entities.
+     */
+    constructor(
+        ctx: PaneContext, cpuThermalZone: String?, mayHaveBattery: Boolean, isContentProcess: (String) -> Boolean, device: ScheduledExecutorService,
+    ) : this(ctx, cpuThermalZone != null, device, AndroidProbe(ctx.context, cpuThermalZone, isContentProcess, mayHaveBattery))
 
     override val id = "diagnostics"
 
@@ -71,12 +76,26 @@ class DiagnosticsPane(
             c.appStartElapsedMs?.let { ((c.wallMs - (c.elapsedMs - it)) / 1000).toFloat() }
         },
         Metric("web_content_processes", "Web content processes", "mdi:tab", band = 1f) { _, c -> c.contentProcesses?.toFloat() },
-    )
+    ) + if (probe.hasBattery) listOf(
+        // A tablet on a smart plug: Home Assistant turns the plug on below one level and off above another (#1331).
+        Metric("battery_level", "Battery level", unit = "%", deviceClass = "battery", enabled = true, band = 1f) { _, c -> c.battery?.level },
+        Metric("battery_temperature", "Battery temperature", unit = "°C", accuracy = 1, deviceClass = "temperature", band = 0.5f) { _, c ->
+            c.battery?.temperatureC
+        },
+    ) else emptyList()
 
     /** What Home Assistant has, by object id. Absent: unknown. */
     private val values = ConcurrentHashMap<String, Float>()
 
     @Volatile private var restartReason: String? = null
+
+    /** The battery's last reading's states, for Home Assistant: any change goes at once, with no band. Null: unknown. */
+    @Volatile private var charging: Boolean? = null
+    @Volatile private var chargerType: String? = null
+    @Volatile private var batteryHealth: String? = null
+
+    /** Android's thermal status in words ([thermalStatusText]), sent on any change. Null: unknown. */
+    @Volatile private var thermalStatus: String? = null
 
     /**
      * Each metric's readings with their sample's `elapsedMs`, oldest first: the settings page's last hour
@@ -109,7 +128,16 @@ class DiagnosticsPane(
     } + TextSensorEntity(
         "last_restart_reason", "Last restart reason", "mdi:restart-alert", EntityCategory.DIAGNOSTIC,
         disabledByDefault = true, get = { restartReason },
-    )
+    ) + listOfNotNull(
+        // Android 10+: how hard Android throttles the device, also on one whose frame names no CPU thermal zone.
+        if (probe.hasThermalStatus) {
+            TextSensorEntity("thermal_status", "Thermal status", "mdi:thermometer-alert", EntityCategory.DIAGNOSTIC, disabledByDefault = true, get = { thermalStatus })
+        } else null,
+    ) + if (probe.hasBattery) listOf(
+        BinarySensorEntity("charging", "Charging", deviceClass = "battery_charging", category = EntityCategory.DIAGNOSTIC, get = { charging }),
+        TextSensorEntity("charger_type", "Charger type", "mdi:power-plug", EntityCategory.DIAGNOSTIC, disabledByDefault = true, get = { chargerType }),
+        TextSensorEntity("battery_health", "Battery health", "mdi:battery-heart-variant", EntityCategory.DIAGNOSTIC, disabledByDefault = true, get = { batteryHealth }),
+    ) else emptyList()
 
     override fun entities() = entities
 
@@ -138,6 +166,10 @@ class DiagnosticsPane(
         }
         values.clear()
         restartReason = null
+        charging = null
+        chargerType = null
+        batteryHealth = null
+        thermalStatus = null
         lastExitReason = null
         lastSample = null
         now.clear()
@@ -163,6 +195,19 @@ class DiagnosticsPane(
             if (new == old) continue
             if (new == null) values.remove(m.objectId) else values[m.objectId] = new
             changed = true
+        }
+        val thermal = cur.thermalStatus?.let(::thermalStatusText)
+        if (probe.hasThermalStatus && thermal != thermalStatus) {
+            thermalStatus = thermal
+            changed = true
+        }
+        if (probe.hasBattery) {
+            val b = cur.battery
+            val states = Triple(b?.charging, b?.let { chargerTypeText(it.plugged) }, b?.let { batteryHealthText(it.health) })
+            if (states != Triple(charging, chargerType, batteryHealth)) {
+                charging = states.first; chargerType = states.second; batteryHealth = states.third
+                changed = true
+            }
         }
         prev = cur
         lastSample = cur

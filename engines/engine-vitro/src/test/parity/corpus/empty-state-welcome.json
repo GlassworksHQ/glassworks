@@ -1,0 +1,28 @@
+{
+ "title": "HA's Home welcome for a home with nothing set up yet (empty-state, content only, a plain button)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "empty-state",
+  "icon": "mdi:home-assistant",
+  "content_only": true,
+  "title": "Welcome home",
+  "content": "Add your devices and areas to see them here.",
+  "buttons": [
+   {
+    "text": "Edit areas",
+    "appearance": "plain",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/areas/dashboard"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

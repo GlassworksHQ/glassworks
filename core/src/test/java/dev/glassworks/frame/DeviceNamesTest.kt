@@ -28,7 +28,7 @@ class DeviceNamesTest {
      * The list is today's devices, spelled out: **a new frame's name has to be added here** (a Sonoff panel, a Galaxy
      * Tab, …), or this scan reads past it and the shared app may name it (#502). `DeviceFrame`'s devices are here too.
      */
-    private val name = Regex("""\b(Aqara|S1|lululemon|Mirror|Pixel|[Tt]ablets?|A133|Allwinner|NSPanel|Echo Show)\b""")
+    private val name = Regex("""\b(Aqara|S1|lululemon|Mirror|Pixel|[Tt]ablets?|A133|Allwinner|NSPanel|Echo Show|Shelly|Wall Display|RK3566|Rockchip)\b""")
 
     /** Not a device: Material Design icon ids (`mdi:tablet-dashboard`). */
     private val notADevice = listOf(Regex("""mdi:[a-z0-9-]+"""))
@@ -69,19 +69,45 @@ class DeviceNamesTest {
     private val MIRROR_SHOT = Regex("""(^|-)(?i:mirror)(-|$)""")
 
     /**
-     * Panes only one frame can run, by the capability only that frame provides (frame.json's `provides`). They may name
-     * that frame's device: the radio pane shows the S1's stock Aqara firmware.
+     * Panes only one frame can run, by the capability only that frame provides (frame.json's `provides`). None today:
+     * `panes/zigbee-thread` runs on both the Aqara S1 Plus and the SONOFF NSPanel Pro 120.
      */
-    private val FRAME_ONLY_PANES = mapOf("panes/zigbee-thread" to "silabs-radio")
+    private val FRAME_ONLY_PANES = emptyMap<String, String>()
 
     /**
-     * Literals that name a device on purpose, by package path: the device frames the generic app recognises, and the
-     * `Build.MODEL` of a device whose frame says how it stands. These are frame data that live in the core.
+     * Literals that name a device on purpose, by package path: the device frames the generic app recognises, the
+     * `Build.MODEL` of a device whose frame says how it stands, and the S1-only stack/firmware/router labels in
+     * `panes/zigbee-thread` (gated behind `RADIO_FIRMWARE` / `ZIGBEE_ROUTER`, never shown on other frames).
      */
     private val ALLOWED = mapOf(
-        "dev/glassworks/frame/DeviceFrame.kt" to setOf("lululemon-mirror", "lululemon", "Studio Mirror"),
+        "dev/glassworks/frame/DeviceFrame.kt" to setOf(
+            "lululemon-mirror", "lululemon-mirror-1.1", "lululemon",
+            "Studio Mirror", "Studio Mirror 1.1", "Mirror/mirror_v1_1/",
+        ),
         "dev/glassworks/frame/GenericAndroid.kt" to setOf("Pixel Tablet"),
+        // Vitro's bundled Material Design icons, keyed by id without the `mdi:` prefix.
+        "dev/glassworks/engine/vitro/ui/MdiIcons.kt" to setOf("tablet", "tablet-dashboard"),
+        // S1-only radio labels (stock Aqara zigbeed/firmware and Zigbee router model), never shown on frames without them.
+        "dev/glassworks/radio/RadioMode.kt" to setOf("Aqara 7.3.3 (EZSP 12, ZHA)"),
+        "dev/glassworks/radio/RadioFirmware.kt" to setOf(
+            "Aqara's stock firmware (never flashed by Glassworks)",
+            "Aqara stock",
+            "Aqara stock image",
+        ),
+        "dev/glassworks/radio/RadioController.kt" to setOf(
+            "Off: Aqara's radio services stopped, radio idle. Other modes need the root helper ",
+            " (Zigbee stack: Silicon Labs needs the root helper v ; running Aqara's)",
+        ),
+        "dev/glassworks/radio/ui/RadioFollowUp.kt" to setOf("Aqara (for ZHA)"),
+        "dev/glassworks/radio/ZigbeeRouterHost.kt" to setOf("S1 Panel Zigbee router"),
     )
+
+    /**
+     * RadioFollowUp's S1-only "Aqara (for ZHA)" label lives in the radio pane's catalog since #1350: its line, in every
+     * language, is allowed like the literal above (`radio.aqara`, gated behind `RADIO_FIRMWARE` too).
+     */
+    private fun allowedCatalogLine(path: String?, text: String) =
+        path != null && path.startsWith("resources/dev/glassworks/i18n/radio/") && text.trimStart().startsWith("\"radio.aqara\":")
 
     private val shared: List<File> get() = RepoFiles.modules.filter { m ->
         val rel = RepoFiles.rel(m)
@@ -173,8 +199,9 @@ class DeviceNamesTest {
     fun `the shared app names no device`() {
         val files = scanned()
         val found = files.flatMap { f ->
-            val allowed = runCatching { ALLOWED[RepoFiles.packagePath(f)] }.getOrNull().orEmpty()
-            texts(f).filter { (_, text) -> text !in allowed && names(text).isNotEmpty() }
+            val path = runCatching { RepoFiles.packagePath(f) }.getOrNull()
+            val allowed = ALLOWED[path].orEmpty()
+            texts(f).filter { (_, text) -> text !in allowed && !allowedCatalogLine(path, text) && names(text).isNotEmpty() }
                 .map { (line, text) -> "${RepoFiles.rel(f)}:$line: ${names(text).distinct()} in \"${text.take(160)}\"" }
         }
         assertTrue(

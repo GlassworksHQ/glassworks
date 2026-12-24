@@ -1,4 +1,4 @@
-// The Mirror's images, made in the person's browser (#40, option A). `system` is the Glass Panes
+// The Mirror's images, made in the person's browser (#40, option A). `system` is the Lemon Glass Panes
 // community image the person downloaded themselves. Kiln checks its SHA-256 and adds the legacy build of
 // Glassworks as a privileged system app and the Glassworks boot animation (the screen's rotation is
 // set on the first boot: flash.ts setPortrait), and leaves out the image's own kiosk app (Glassworks is
@@ -9,29 +9,31 @@
 // file goes in, and the patched copy stays in their browser until fastboot writes it.
 // The findings behind each step: frames/lululemon-mirror/research/image-patch.md.
 import { ManifestError, apkHome, apkInfo, apkPermissions, zipEntry, zipNames, type ApkInfo } from '@glassworks/app-adb';
-import { APP_DIRS, GLASSWORKS, PRIVILEGED, type MirrorApp } from './app';
+import { APP_DIRS, GLASSWORKS, MIRROR_PROBE, PRIVILEGED, type MirrorApp } from './app';
 import { mkfs, type Attrs, type Disk, type Ext4 } from '@glassworks/ext4';
 import { SERVICES_JAR, adbKeyLines, trustAdbKey } from './services';
 import { UNUSED_APPS } from './unused';
 
-/** The Glass Panes release the person downloads `system.img` from, and what Kiln expects of it. */
+/** The Lemon Glass Panes release the person downloads `system.img` from, and what Kiln expects of it. */
 export const GLASS_PANES = {
   /** The project and its developer: credited where the image is downloaded and on Done. */
-  project: { name: 'Glass Panes', href: 'https://github.com/git-nimrod/glass-panes', developer: 'git-nimrod', developerHref: 'https://github.com/git-nimrod' },
-  release: 'https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3',
+  project: { name: 'Lemon Glass Panes', href: 'https://github.com/git-nimrod/glass-panes', developer: 'git-nimrod', developerHref: 'https://github.com/git-nimrod' },
+  /** The pinned release's tag (published 2026-12-02): Kiln shows it on both Mirror options, so it's plain which image goes on. */
+  tag: 'lemonglass-panes-2ao-v1.0.1226',
+  release: 'https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226',
   system: {
     name: 'system.img',
-    url: 'https://github.com/git-nimrod/glass-panes/releases/download/mirror-android-3/system.img',
-    size: 1_074_051_108,
-    sha256: 'bd7f2e33599a2ceaac5e442fabcadf9a0aa5b31f3be4db2d2e1303711f4bec19',
+    url: 'https://github.com/git-nimrod/glass-panes/releases/download/lemonglass-panes-2ao-v1.0.1226/system.img',
+    size: 1_087_125_540,
+    sha256: '7f5fcb462c90a0aba0a94756996e739e8774ae9dce1572aa9acae2ee16aabd65',
   },
-  /** Its build.prop's fingerprint: read from the image on 2026-11-22 (image 2's was …/11120023:…, image 1's …/11041605:…). */
-  fingerprint: 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/11212248:userdebug/test-keys',
+  /** Its build.prop's fingerprint: read from the image on 2026-12-03 (image 3's was …/11212248:…, image 2's …/11120023:…, image 1's …/11041605:…). */
+  fingerprint: 'Android/msm8916_64/msm8916_64:6.0.1/MMB29M/12010416:userdebug/test-keys',
 } as const;
 
 /**
  * The image's own kiosk app, which image 3 builds in as a persistent privileged app and home screen
- * (Glass Panes' Mirror Kiosk, com.nimrod.mirrorkiosk; read 2026-11-22). Glassworks is the Mirror's app,
+ * (Lemon Glass Panes' Mirror Kiosk, com.nimrod.mirrorkiosk; read 2026-11-22). Glassworks is the Mirror's app,
  * so patchSystem leaves it out: kept, it would run beside Glassworks, as a second home screen, with
  * the camera and microphone the image grants it on first boot. The way back is the plain image.
  */
@@ -40,10 +42,11 @@ export const IMAGE_KIOSK = { package: 'com.nimrod.mirrorkiosk', dir: '/priv-app/
 /**
  * The Mirror frame's version (#139): Kiln writes it into build.prop with the frame's id, and the app shows it and
  * compares it with the newest `frames/lululemon-mirror/v<version>` release (docs/releasing.md, "Frame releases").
- * Bump it with every change to what lands on a Mirror, and release that version. 1.0.0 comes out with Glassworks
- * 1.0.0; until then Kiln writes a pre-release of it, which counts as older than 1.0.0.
+ * Bump it with every change to what lands on a Mirror, and release that version: tools/release/plan.py fails a Mirror
+ * frame release at any other version (`versionFile` in frames/lululemon-mirror/design/frame.json), so keep this
+ * declaration's shape. 1.0.0 came out with Glassworks 1.0.0.
  */
-export const MIRROR_FRAME = { id: 'lululemon-mirror', version: '1.0.0-dev' } as const;
+export const MIRROR_FRAME = { id: 'lululemon-mirror', version: '1.1.0' } as const;
 
 export const LABELS = {
   system: 'u:object_r:system_file:s0',
@@ -54,7 +57,7 @@ export const LABELS = {
 } as const;
 
 /** Android's ids (system/core/include/private/android_filesystem_config.h). */
-const AID = { root: 0, system: 1000, wifi: 1010, shell: 2000, misc: 9998 } as const;
+export const AID = { root: 0, system: 1000, wifi: 1010, shell: 2000, misc: 9998 } as const;
 
 /** The Mirror's Android: 6.0.1. */
 const MIRROR_API = 23;
@@ -96,6 +99,12 @@ export interface SystemPatch {
    * first boot is the image's own.
    */
   settingsOverlay?: Uint8Array;
+  /**
+   * GlassworksFramework.apk (frames/lululemon-mirror/overlay/framework): the framework's
+   * config_screenBrightnessSettingMinimum 0, so the app's backlight-off sleep turns the backlight off, not to 10/255.
+   * Without it, the image's own floor stays.
+   */
+  frameworkOverlay?: Uint8Array;
   /** The device's MAC, written as DEVICE_MAC_PROP (from checkFastboot's `deviceMac`); none: the app picks its own. */
   deviceMac?: string;
   /**
@@ -116,6 +125,21 @@ export const SETTINGS_OVERLAY = {
   path: '/vendor/overlay/GlassworksSettings.apk',
   sha256: '4a8796d33b41da6a7ad44c065d57a5bfcad860794006d52b9977ff19f5f1c342',
 } as const;
+
+/**
+ * The Mirror's framework overlay (frames/lululemon-mirror/overlay/build.sh, framework/): the image's
+ * framework-res has config_screenBrightnessSettingMinimum 10, and Android 6's PowerManagerService clamps every
+ * brightness to it, a window's BRIGHTNESS_OVERRIDE_OFF too, so the backlight-off sleep left the backlight at 10/255.
+ * The overlay makes it 0, as stock 1.24.0 has it. The system slider can then reach 0 too; the app lifts the awake
+ * window to its visible floor when the system value is below it (ScreenPolicy.awakeBrightness).
+ * Trusted by where it is, as SETTINGS_OVERLAY.
+ */
+export const FRAMEWORK_OVERLAY = {
+  path: '/vendor/overlay/GlassworksFramework.apk',
+  sha256: 'ea1c0b32fff5841adccaedffa6d9165d56edd0b37ebd4c169402318bfcf6f04f',
+} as const;
+
+const sha256Hex = async (b: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 /**
  * The build.prop key the app takes its Home Assistant identity from when its data is new (PanelDevice.IMAGE_MAC_PROP).
@@ -192,16 +216,20 @@ async function checkApk(apk: Uint8Array, app: MirrorApp): Promise<ApkInfo> {
 }
 
 /**
- * Changes the Glass Panes system image on `fs` (already checked by SHA-256). Running it twice gives
+ * Changes the Lemon Glass Panes system image on `fs` (already checked by SHA-256). Running it twice gives
  * the same result. Throws, with nothing written, unless it is the expected image and APK.
  */
 export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) => void = () => {}): Promise<void> {
   const time = o.time ?? Math.floor(Date.now() / 1000);
   const prop = new TextDecoder().decode(await fs.readFile('/build.prop'));
-  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
+  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Lemon Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
   if (o.settingsOverlay) {
-    const got = [...new Uint8Array(await crypto.subtle.digest('SHA-256', o.settingsOverlay as Uint8Array<ArrayBuffer>))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const got = await sha256Hex(o.settingsOverlay);
     if (got !== SETTINGS_OVERLAY.sha256) throw new Error(`the settings overlay isn't the one Kiln builds (SHA-256 ${got}). Nothing was changed.`);
+  }
+  if (o.frameworkOverlay) {
+    const got = await sha256Hex(o.frameworkOverlay);
+    if (got !== FRAMEWORK_OVERLAY.sha256) throw new Error(`the framework overlay isn't the one Kiln builds (SHA-256 ${got}). Nothing was changed.`);
   }
   if (o.deviceMac !== undefined && !MAC.test(o.deviceMac)) throw new Error('the device id isn\'t a MAC (AA:BB:CC:DD:EE:FF). Nothing was changed.');
   const app = o.app ?? GLASSWORKS;
@@ -221,7 +249,24 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
     payloads.push([dest, data]);
   }
   if (!(await fs.exists(SERVICES_JAR))) throw new Error(`this image has no /system${SERVICES_JAR}. Nothing was changed.`);
-  const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKeyLines(o.adbKey)[0]!);
+  // Retarget both UsbDebuggingManager's owner ADB key and DefaultPermissionGrantPolicy's pre-granted kiosk package
+  // (com.nimrod.mirrorkiosk → our app), so Android 6 grants camera, microphone and location on first boot even before
+  // Kiln's adb first-start runs (or if the person finishes setup from a phone after fastboot).
+  const adbKey = adbKeyLines(o.adbKey)[0];
+  if (!adbKey) throw new Error('no adb key given. Nothing was changed.');
+  const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKey, {
+    defaultGrant: { from: [IMAGE_KIOSK.package, GLASSWORKS.package, MIRROR_PROBE.package].filter((p) => p !== app.package), to: app.package },
+  });
+
+  // What Kiln leaves out goes before the app goes in: image 3's own kiosk alone takes about 246 MB, and with it still
+  // there the app's libraries don't fit (no room for libxul.so, Mirror run 2026-11-23).
+  // the image's own kiosk: Glassworks is the Mirror's app. A second run finds it gone.
+  if (await fs.exists(IMAGE_KIOSK.dir)) { await fs.remove(IMAGE_KIOSK.dir, { recursive: true, time }); log(`left out the image's own kiosk app: ${IMAGE_KIOSK.package}`); }
+
+  // apps a Mirror never uses: they restart after every lowmemorykiller kill. A second run finds them gone.
+  const left: string[] = [];
+  for (const u of UNUSED_APPS) if (await fs.exists(u.dir)) { await fs.remove(u.dir, { recursive: true, time }); left.push(u.package); }
+  if (left.length) log(`left out ${left.length} unused apps: ${left.join(', ')}`);
 
   // one app of ours per image: any earlier one (Glassworks or the probe) goes first
   for (const dir of APP_DIRS) if (await fs.exists(dir)) { await fs.remove(dir, { recursive: true, time }); log(`replaced ${dir}`); }
@@ -235,14 +280,6 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
     log(`${native.names.length} native librar${native.names.length === 1 ? 'y' : 'ies'} for ${native.abi} in ${app.dir}/lib/${native.dir}`);
   }
 
-  // the image's own kiosk: Glassworks is the Mirror's app. A second run finds it gone.
-  if (await fs.exists(IMAGE_KIOSK.dir)) { await fs.remove(IMAGE_KIOSK.dir, { recursive: true, time }); log(`left out the image's own kiosk app: ${IMAGE_KIOSK.package}`); }
-
-  // apps a Mirror never uses: they restart after every lowmemorykiller kill. A second run finds them gone.
-  const left: string[] = [];
-  for (const u of UNUSED_APPS) if (await fs.exists(u.dir)) { await fs.remove(u.dir, { recursive: true, time }); left.push(u.package); }
-  if (left.length) log(`left out ${left.length} unused apps: ${left.join(', ')}`);
-
   if (o.bootAnimation) {
     if (await fs.exists('/media/bootanimation.zip')) await fs.remove('/media/bootanimation.zip', { time });
     await fs.writeFile('/media/bootanimation.zip', o.bootAnimation, fileAttrs(time));
@@ -254,6 +291,13 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
     if (await fs.exists(SETTINGS_OVERLAY.path)) await fs.remove(SETTINGS_OVERLAY.path, { time });
     await fs.writeFile(SETTINGS_OVERLAY.path, o.settingsOverlay, fileAttrs(time));
     log(SETTINGS_OVERLAY.path);
+  }
+
+  if (o.frameworkOverlay) {
+    await fs.mkdirs('/vendor/overlay', dirAttrs(time));
+    if (await fs.exists(FRAMEWORK_OVERLAY.path)) await fs.remove(FRAMEWORK_OVERLAY.path, { time });
+    await fs.writeFile(FRAMEWORK_OVERLAY.path, o.frameworkOverlay, fileAttrs(time));
+    log(FRAMEWORK_OVERLAY.path);
   }
 
   let next = setProp(setProp(prop, 'ro.glassworks.frame.id', MIRROR_FRAME.id), 'ro.glassworks.frame.version', MIRROR_FRAME.version);
@@ -272,14 +316,14 @@ export async function patchSystem(fs: Ext4, o: SystemPatch, log: (line: string) 
   // image's services and SettingsProvider dex have the string, read 2026-11-16).
   if (o.settingsOverlay) { next = setProp(next, 'ro.lockscreen.disable.default', 'true'); set.push('ro.lockscreen.disable.default=true'); }
   if (next !== prop) { await fs.replaceFile('/build.prop', new TextEncoder().encode(next), time); log(`build.prop: ${set.join(', ')}`); }
-  if (services) { await fs.replaceFile(SERVICES_JAR, services, time); log(`${SERVICES_JAR}: lets in this adb key without asking, not the image's own`); }
+  if (services) { await fs.replaceFile(SERVICES_JAR, services, time); log(`${SERVICES_JAR}: lets in this adb key without asking, not the image's own, and grants default camera, microphone and location permissions to ${app.package}`); }
   await fs.flush();
 }
 
 /**
  * A new, empty userdata with /data/misc/adb/adb_keys, owned and labelled as Android 6's init and
  * file_contexts make them. Init creates everything else on first boot. `adbKey`: the line(s) adb_keys
- * takes, e.g. Kiln's AdbKey.publicKey; every line goes in. adbd on the Glass Panes image ignores this file (verified
+ * takes, e.g. Kiln's AdbKey.publicKey; every line goes in. adbd on the Lemon Glass Panes image ignores this file (verified
  * 2026-11-16), but since image 3 its framework lets in a key listed here (services.ts), as it does the one
  * services.jar names (patchSystem).
  */
@@ -310,7 +354,7 @@ export async function buildUserdata(disk: Disk, o: { adbKey: string; time?: numb
  */
 export async function setImageKey(fs: Ext4, adbKey: string, time = Math.floor(Date.now() / 1000)): Promise<void> {
   const prop = new TextDecoder().decode(await fs.readFile('/build.prop'));
-  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
+  if (!prop.includes(`ro.build.fingerprint=${GLASS_PANES.fingerprint}\n`)) throw new Error('this isn\'t the Lemon Glass Panes Mirror image Kiln knows (its build fingerprint differs). Nothing was changed.');
   if (!(await fs.exists(SERVICES_JAR))) throw new Error(`this image has no /system${SERVICES_JAR}. Nothing was changed.`);
   const services = await trustAdbKey(await fs.readFile(SERVICES_JAR), adbKeyLines(adbKey)[0]!);
   if (services) await fs.replaceFile(SERVICES_JAR, services, time);

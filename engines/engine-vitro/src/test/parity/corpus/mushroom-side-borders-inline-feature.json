@@ -1,0 +1,60 @@
+{
+ "title": "Mushroom template cards with a feature beside the info and a card_mod border on one side (#4013): the feature takes half of what's inside the border",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.desk",
+    "primary": "Desk lamp",
+    "secondary": "On",
+    "icon": "mdi:desk-lamp",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { border-left: 10px solid #e91e63; }"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "entity": "light.desk",
+    "primary": "Desk lamp",
+    "secondary": "On",
+    "icon": "mdi:desk-lamp",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { border-right: 10px solid #FF9800; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}

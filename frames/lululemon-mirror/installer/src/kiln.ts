@@ -12,6 +12,7 @@ import { MIRROR_IMAGES } from './choices';
 import { IMAGE_PROXY } from './download';
 import { GLASS_PANES_USERDATA, MIRROR_FASTBOOT, USERDATA_BYTES, checkFastboot, firstBoot, makeOnlyHome } from './flash';
 import { checkMirrorApk } from './image';
+import { mirrorInPlace } from './inplace';
 import { workerImages } from './kiln/images';
 import { checkMirror, installMirror, undoMirror } from './recipe';
 import { describeMirrorUpdates, readMirrorUpdates } from './updates';
@@ -28,6 +29,7 @@ export const kilnFrame: DeviceFrame = {
   app: GLASSWORKS,
   connect: { ...d.connect, pick: d.listed.as },
   listed: d.listed.as,
+  drivers: { win: d.drivers.win, linux: d.drivers.linux, guide: d.drivers.guide },
   // the image's copy in /system/priv-app holds INSTALL_PACKAGES, or Android asks before each update (updates.ts)
   updates: async (p, signal) => { const u = await readMirrorUpdates(p, GLASSWORKS, signal); return { state: u.state, log: describeMirrorUpdates(u) }; },
   board: d.board,
@@ -54,8 +56,10 @@ export const kilnFrame: DeviceFrame = {
     wifiOn: (p, sleep) => wifiOn(p, sleep),
     images: workerImages,
     proxy: IMAGE_PROXY.base,
-    assets: { bootAnimation: d.assets.bootAnimation, settings: d.assets.settings },
-    storage: { flashedFlag: d.storage.flashedFlag },
+    assets: { bootAnimation: d.assets.bootAnimation, settings: d.assets.settings, framework: d.assets.framework },
+    // Stock-in-place (choices.ts GLASSWORKS_IN_PLACE): the stage, the bundle's check, the build, the app's install
+    inPlace: mirrorInPlace(d.words),
+    storage: { flashedFlag: d.storage.flashedFlag, inPlaceDb: d.storage.inPlaceDb },
   },
   timings: { authMs: d.timings.authMs, firstStartAuthMs: d.timings.firstStartAuthMs, readMs: d.timings.readMs },
 };

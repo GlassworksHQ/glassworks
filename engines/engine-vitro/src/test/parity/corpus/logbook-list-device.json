@@ -1,0 +1,76 @@
+{
+ "title": "Logbook: two entities of one device, HA's list rows with no context",
+ "expect": {
+  "lock.door_lock": "unlocked",
+  "binary_sensor.door_contact": "on"
+ },
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "lock.door_lock",
+    "binary_sensor.door_contact"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "lock.door_lock": {
+    "state": "unlocked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Door Lock"
+    }
+   },
+   "binary_sensor.door_contact": {
+    "state": "on",
+    "last_changed": "-11m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Door Contact"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.door_lock",
+    "en": "Lock",
+    "di": "dev-door",
+    "np": "device"
+   },
+   {
+    "ei": "binary_sensor.door_contact",
+    "en": "Contact",
+    "di": "dev-door",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-door",
+    "name": "Door",
+    "area_id": "hall"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "state": "on",
+    "entity_id": "binary_sensor.door_contact",
+    "when": "-11m"
+   },
+   {
+    "state": "unlocked",
+    "entity_id": "lock.door_lock",
+    "when": "-10m"
+   }
+  ]
+ }
+}

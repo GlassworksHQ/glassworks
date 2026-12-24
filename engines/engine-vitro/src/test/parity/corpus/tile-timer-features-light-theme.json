@@ -1,0 +1,140 @@
+{
+ "title": "Tile: a timer's actions and presets in the light theme",
+ "frames": [
+  "s1"
+ ],
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "timer.laundry",
+    "hide_state": true,
+    "features": [
+     {
+      "type": "timer-actions"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features": [
+     {
+      "type": "timer-actions",
+      "actions": [
+       "finish",
+       "cancel",
+       "pause",
+       "start"
+      ]
+     },
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.oven",
+    "features": [
+     {
+      "type": "timer-actions"
+     },
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features": [
+     {
+      "type": "timer-presets",
+      "style": "dropdown"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "timer.laundry": {
+    "state": "active",
+    "last_changed": "-10m",
+    "attributes": {
+     "duration": "0:30:00",
+     "remaining": "0:30:00",
+     "finishes_at": "@+12m34s",
+     "editable": true,
+     "friendly_name": "Laundry",
+     "icon": "mdi:washing-machine"
+    }
+   },
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-10m",
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:03:00",
+     "remaining": "0:02:30",
+     "friendly_name": "Tea"
+    }
+   },
+   "timer.oven": {
+    "state": "idle",
+    "last_changed": "-10m",
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "1:00:00",
+     "friendly_name": "Oven"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.laundry",
+    "pl": "timer",
+    "en": "Laundry"
+   },
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300
+      ]
+     }
+    }
+   },
+   {
+    "ei": "timer.oven",
+    "pl": "timer",
+    "en": "Oven",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       600,
+       900,
+       1800,
+       3600,
+       5400,
+       7200
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

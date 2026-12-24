@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "shards": [
+    {
+      "id": "photos",
+      "name": "Photos",
+      "description": "A full-screen clock over photos from Home Assistant's My media or an Immich album, as the panel's screensaver.",
+      "version": "1.1.0",
+      "publisher": "Glassworks",
+      "apiVersion": 1,
+      "minApp": "1.2.0",
+      "minSdk": 26,
+      "abis": [],
+      "uses": ["network"],
+      "requires": [],
+      "key": "2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/photos",
+      "gwp": {
+        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/photos/v1.1.0/photos-1.1.0.gwp",
+        "sha256": "a0a5dde120ad174fb03e38259f2db58e87788b16f411c6e4937ce5548ab47395",
+        "size": 54067
+      }
+    },
+    {
+      "id": "intercom",
+      "name": "Intercom",
+      "description": "Turns the panel into an intercom: panels call each other with no server to set up, and a SIP door station can ring it too.",
+      "version": "1.0.0",
+      "publisher": "Glassworks",
+      "apiVersion": 1,
+      "minApp": "1.2.0",
+      "minSdk": 26,
+      "abis": ["arm64-v8a", "armeabi-v7a"],
+      "uses": ["network", "microphone", "speaker"],
+      "requires": ["microphone", "speaker"],
+      "key": "2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/intercom",
+      "gwp": {
+        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/intercom/v1.0.0/intercom-1.0.0.gwp",
+        "sha256": "e64beeee3e7e31b3cbdbd3593d0b905762e22291b6e29251625bd0a48d6f8eb5",
+        "size": 6296220
+      }
+    }
+  ]
+}

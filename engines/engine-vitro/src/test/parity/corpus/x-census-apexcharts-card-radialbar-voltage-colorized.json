@@ -1,0 +1,102 @@
+{
+ "title": "Census shape: a radial bar of three phase voltages between set bounds, their states colored in the header (3 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "islands": true,
+ "route": "island",
+ "card": {
+  "type": "custom:apexcharts-card",
+  "chart_type": "radialBar",
+  "header": {
+   "colorize_states": true,
+   "show": true,
+   "show_states": true,
+   "title": "Mains voltage"
+  },
+  "series": [
+   {
+    "entity": "sensor.house_phase_1_voltage",
+    "max": 245,
+    "min": 215,
+    "name": "Phase 1"
+   },
+   {
+    "entity": "sensor.house_phase_2_voltage",
+    "max": 245,
+    "min": 215,
+    "name": "Phase 2"
+   },
+   {
+    "entity": "sensor.house_phase_3_voltage",
+    "max": 245,
+    "min": 215,
+    "name": "Phase 3"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.house_phase_1_voltage": {
+    "state": "231.4",
+    "last_changed": "-1m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "V",
+     "device_class": "voltage",
+     "friendly_name": "House Phase 1 Voltage"
+    }
+   },
+   "sensor.house_phase_2_voltage": {
+    "state": "229.8",
+    "last_changed": "-1m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "V",
+     "device_class": "voltage",
+     "friendly_name": "House Phase 2 Voltage"
+    }
+   },
+   "sensor.house_phase_3_voltage": {
+    "state": "233.1",
+    "last_changed": "-1m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "V",
+     "device_class": "voltage",
+     "friendly_name": "House Phase 3 Voltage"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.house_phase_1_voltage",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Phase 1 Voltage",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_phase_2_voltage",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Phase 2 Voltage",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.house_phase_3_voltage",
+    "pl": "demo",
+    "di": "dev-house",
+    "en": "Phase 3 Voltage",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

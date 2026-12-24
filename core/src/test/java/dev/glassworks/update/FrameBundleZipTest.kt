@@ -23,7 +23,7 @@ import org.junit.Test
 
 /**
  * #139: a frame release's bundle zip lands in the loader's staging dir only as the bundle's own files: the manifest, its
- * signature and what the manifest lists, at the listed sizes and hashes. Path traversal, links, directory entries,
+ * signature (and the hybrid signature's SLH-DSA half, #1430) and what the manifest lists, at the listed sizes and hashes. Path traversal, links, directory entries,
  * names twice and anything unlisted are refused, and a refused zip leaves the staging dir empty.
  */
 class FrameBundleZipTest {
@@ -57,6 +57,30 @@ class FrameBundleZipTest {
         assertEquals(FILES.keys + setOf("manifest", "manifest.sig"), staged)
         for ((p, b) in FILES) assertArrayEquals(p, b, File(dest, p).readBytes())
         assertEquals(manifest(), File(dest, "manifest").readText())
+    }
+
+    @Test fun aHybridSignedBundleLandsWithBothSignatures() {
+        val pqSig = "cd".repeat(7856) + "\n"
+        unpack(zip(linkedMapOf("manifest" to manifest().toByteArray(), "manifest.sig" to "ab".repeat(64).toByteArray(), "manifest.pqsig" to pqSig.toByteArray()) + FILES))
+        val staged = dest.walkTopDown().filter { it.isFile }.map { it.relativeTo(dest).path }.toSet()
+        assertEquals(FILES.keys + setOf("manifest", "manifest.sig", "manifest.pqsig"), staged)
+        assertEquals(pqSig, File(dest, "manifest.pqsig").readText())
+    }
+
+    @Test fun aHybridSignedBundleAtTheFileLimitLands() {
+        val files = linkedMapOf<String, ByteArray>().apply { for (i in 0 until FrameBundleZip.MAX_FILES) put("a/f$i", byteArrayOf(i.toByte())) }
+        unpack(zip(linkedMapOf("manifest" to manifest(files = files).toByteArray(), "manifest.sig" to "ab".repeat(64).toByteArray(),
+            "manifest.pqsig" to "cd".repeat(7856).toByteArray()) + files))
+        assertTrue(File(dest, "manifest.pqsig").isFile)
+        assertEquals(FrameBundleZip.MAX_FILES, File(dest, "a").list()!!.size)
+    }
+
+    @Test fun aSpoiltPqSignatureOrAPqSignatureListedAsAFileIsRefused() {
+        val base = linkedMapOf("manifest" to manifest().toByteArray(), "manifest.sig" to "ab".repeat(64).toByteArray())
+        refused(zip(base + ("manifest.pqsig" to ByteArray(0)) + FILES), "manifest.pqsig is empty")
+        refused(zip(base + ("manifest.pqsig" to ByteArray(FrameBundleZip.MAX_PQSIG + 1)) + FILES), "manifest.pqsig is too large")
+        val listed = manifest(files = emptyMap(), extra = listOf("file 0644 1 ${sha("x".toByteArray())} manifest.pqsig"))
+        refused(zip(linkedMapOf("manifest" to listed.toByteArray(), "manifest.sig" to "x".toByteArray(), "manifest.pqsig" to "x".toByteArray())), "manifest:")
     }
 
     @Test fun aSecondBundleReplacesTheFirst() {

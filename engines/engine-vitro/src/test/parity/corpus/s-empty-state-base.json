@@ -1,0 +1,44 @@
+{
+ "title": "card:empty-state: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "buttons",
+   "arm": "unset"
+  },
+  {
+   "field": "content",
+   "arm": "add-your-devices-and-areas-to-see-them-h"
+  },
+  {
+   "field": "content_only",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_color",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "empty-state",
+  "content": "Add your devices and areas to see them here."
+ },
+ "fixture": {
+  "states": {}
+ }
+}

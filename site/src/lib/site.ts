@@ -38,8 +38,11 @@ export const panes: Pane[] = PANES.map((p) => ({
   icon: p.icon,
 }));
 
-export const generalPanes = panes.filter((p) => !p.frame);
-export const framePanes = panes.filter((p) => p.frame);
+// The unfiltered guide shows shared panes. A comparison also includes
+// hardware-specific features belonging to either selected device.
+export function panesForDevice<P extends Pick<Pane, "frame"> = Pane>(id?: string, otherId?: string, list: readonly P[] = panes as unknown as P[]) {
+  return list.filter(p => !p.frame || p.frame === id || p.frame === otherId);
+}
 
 const STAGES: Stage[] = ["stable", "beta", "alpha", "development", "planned"];
 
@@ -50,6 +53,3 @@ export function stageCounts(items: { status: Stage }[]) {
     .map(([st, n]) => `${n} ${STAGE_TEXT[st].toLowerCase()}`)
     .join(", ");
 }
-
-/** A pane's line in a list: what it does, then what it needs. */
-export const paneLine = (p: Pane) => `${p.does} Needs ${p.needs}.`;

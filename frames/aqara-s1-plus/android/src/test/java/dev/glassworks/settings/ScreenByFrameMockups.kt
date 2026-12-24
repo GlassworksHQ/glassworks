@@ -82,7 +82,7 @@ class ScreenByFrameMockups {
 
     /** The app's real blueprint list, for an administrator whose Home Assistant has none of them yet. */
     private fun card(id: String): SettingsItem.Blueprints? {
-        val list = Blueprint.parse(File(RepoFiles.s1App, "src/main/assets/${Blueprint.ASSET}").readText()).filter { it.pane == id }
+        val list = Blueprint.parse(File(RepoFiles.root, "core/src/main/assets/${Blueprint.ASSET}").readText()).filter { it.pane == id }
         if (list.isEmpty()) return null
         val ha = "http://homeassistant.local:8123"
         return SettingsItem.Blueprints(list, { s -> blueprintCard(list, s, BlueprintAccess.Admin(emptyList()), ha, "v0.5.0") }, {})
@@ -123,6 +123,15 @@ class ScreenByFrameMockups {
         sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
         shoot("s1", AqaraS1Plus(), Mockup.W, Mockup.H)
+    }
+
+    @Test fun s1ManualBrightness() {
+        assumeTrue(Mockup.dir != null)
+        sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
+        sensor(Sensor.TYPE_LIGHT, "mk6212 Ambient Light Sensor")
+        features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_BLUETOOTH_LE)
+        KioskPrefs(app).apply { autoBrightness = false; manualBrightness = 0.65f }
+        shoot("s1-manual-brightness", AqaraS1Plus(), Mockup.W, Mockup.H)
     }
 
     @Test fun pixelTablet() {

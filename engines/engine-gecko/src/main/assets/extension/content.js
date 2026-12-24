@@ -1,7 +1,8 @@
+/* global browser, cloneInto, exportFunction */
 /* Glassworks helper content script (MIT).
  *
  * - Kiosk mode for Home Assistant: hides the dashboard header (toolbar) and the sidebar.
- *   Disable per page with ?kiosk=0 (or ?edit=1), or globally in the app settings.
+ *   Disable per page with ?kiosk=0, while editing (?edit=1 or edit mode), or globally in the app settings.
  * - Exposes panel state to the page as `window.glassworks` and a `glassworks-state` DOM event.
  *   `window.s1kiosk` and `s1kiosk-state` stay, the same object and event, for dashboards written before (#22).
  * - External auth bridge (only on pages the app loaded with ?external_auth=1, i.e. once the panel
@@ -15,10 +16,61 @@
 (() => {
   "use strict";
   const APP = "glassworks";
-  const params = new URLSearchParams(location.search);
-  const disabledByUrl = params.get("kiosk") === "0" || params.has("edit");
+  const maxRecorderValueBytes = 64 * 1024;
+  const recorderKeys = ["historySourceFilters", "logbookSourceFilters", "historyPickedValue", "logbookPickedValue"];
 
-  let cfg = { hideHeader: true, hideSidebar: true };
+  // Only native messages reach this handler. Validate the entire change before touching storage.
+  function recorderPatch(m) {
+    const patch = m.patch;
+    if (!Number.isInteger(m.seq) || !patch || typeof patch !== "object") return null;
+    const keys = Object.keys(patch);
+    if (!keys.length || !keys.every(k => recorderKeys.includes(k))) return null;
+    if (keys.some(k => k.startsWith("history") !== keys[0].startsWith("history"))) return null;
+    for (const k of keys) {
+      const raw = patch[k];
+      if (typeof raw !== "string" || raw.length > maxRecorderValueBytes) return null;
+      if (new TextEncoder().encode(raw).length > maxRecorderValueBytes) return null;
+      const value = JSON.parse(raw);
+      if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    }
+    return keys;
+  }
+
+  function handleRecorder(reader, m) {
+    if (window !== window.top || m?.origin !== location.origin) return;
+    const writing = m.type === "writeRecorder";
+    if (!writing && m.type !== "readRecorder") return;
+    const reply = { type: "recorder" };
+    if (Number.isInteger(m.seq)) reply.seq = m.seq;
+    try {
+      const keys = writing ? recorderPatch(m) : [];
+      if (!keys) return;
+      for (const k of keys) localStorage.setItem(k, m.patch[k]);
+      const values = {};
+      for (const k of recorderKeys) {
+        const value = localStorage.getItem(k);
+        if (value !== null) values[k] = value;
+      }
+      if (writing) reply.written = keys.every(k => values[k] === m.patch[k]);
+      reply.json = JSON.stringify(values);
+    } catch (_) { /* No json means storage was unavailable. */ }
+    reader.postMessage(reply);
+  }
+
+  // A warm session uses this exact document. Stop before the kiosk code touches sidebar preferences.
+  if (location.pathname === "/static/icons/favicon-16x16.png" && location.search === "?glassworks_recorder=1") {
+    if (window !== window.top) return;
+    try {
+      const reader = browser.runtime.connectNative(APP);
+      reader.onMessage.addListener((m) => handleRecorder(reader, m));
+    } catch (_) { /* A missing port times out to the frontend. */ }
+    return;
+  }
+  const params = new URLSearchParams(location.search);
+  const kioskDisabled = params.get("kiosk") === "0";
+  const disabledByUrl = kioskDisabled || params.get("edit") === "1";
+
+  let cfg = { hideHeader: true, hideSidebar: true, pageStorage: false };
 
   // ---- Home Assistant's launch screen, at night (#63 round 5) ----------------------------------------
   // HA's index.html starts with its own launch screen on #fafafa: the logo (.ha-lockup), an info box
@@ -53,10 +105,21 @@
   // With the header hidden, its height is 0 for everything under hui-root too: cards that size
   // themselves as `calc(100vh - var(--header-height))` otherwise end 56 CSS px short and leave a
   // blank strip at the bottom of the screen (issue #7).
+  //
+  // A subview keeps HA's toolbar, its back arrow and title, so a panel that opens one can always
+  // leave it (#1001). hui-root (frontend 20261125.1) marks a subview only by what it draws: a
+  // `ha-icon-button-arrow-prev` in its `.header` where a view has the menu button. So every rule
+  // that hides the header is scoped to hui-root's top `div` not holding that arrow (:has, Gecko 121+;
+  // the legacy engine's GeckoView 144 has it too), and HA's own header height and view padding stay
+  // on a subview. Its search, Assist and menu buttons stay hidden: the kiosk keeps HA's menus away.
+  // The same string is in tools/vitro-parity/capture.mjs, the parity extension
+  // (engines/engine-vitro/src/androidTest/assets/parity-extension/content.js) and
+  // tools/showcase/render.mjs; Vitro draws the subview's toolbar to match (subviewBackRow).
   const HUI_CSS = `
-    :host { --header-height: 0px !important; }
-    .header { display: none !important; }
-    #view { padding-top: 0 !important; min-height: 100vh !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) { --header-height: 0px !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) .header { display: none !important; }
+    :host > div:not(:has(.header ha-icon-button-arrow-prev)) #view { padding-top: 0 !important; min-height: 100vh !important; }
+    .header .action-items { display: none !important; }
   `;
 
   function sr(el) { return el && el.shadowRoot; }
@@ -74,6 +137,33 @@
     if (s) s.remove();
   }
 
+  function dockSidebar(main, dock) {
+    const clone = globalThis.cloneInto;
+    const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+    detail.dock = dock;
+    main.dispatchEvent(new CustomEvent("hass-dock-sidebar", { detail, bubbles: true, composed: true }));
+  }
+
+  function isEditing(panel, huiRoot) {
+    return new URLSearchParams(location.search).get("edit") === "1" ||
+      Boolean(panel?.wrappedJSObject?.lovelace?.editMode) ||
+      Boolean(sr(panel)?.querySelector("hui-editor")) ||
+      Boolean(huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode"));
+  }
+
+  function currentEditing() {
+    const ha = document.querySelector("home-assistant");
+    const main = sr(ha) && sr(ha).querySelector("home-assistant-main");
+    const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
+    const huiRoot = sr(sr(panel) && sr(panel).querySelector("hui-root"));
+    return isEditing(panel, huiRoot);
+  }
+
+  // The dock HA's running page is still to be told: "always_hidden" while the kiosk hides the sidebar, or the
+  // dock it hid once Hide sidebar is off again (#2890).
+  let dockWhenReady = null;
+  let configApplied = false;
+  let lastEditing = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
     if (!ha) return;
@@ -81,19 +171,60 @@
     const panel = sr(main) && sr(main).querySelector("ha-panel-lovelace");
     const hui = sr(panel) && sr(panel).querySelector("hui-root");
     const huiRoot = sr(hui);
-    // Don't hide the toolbar while the dashboard is being edited.
-    const editing = huiRoot && huiRoot.querySelector(".edit-mode, hui-editor, .header.edit-mode");
-    if (cfg.hideHeader && !disabledByUrl && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
+    // Don't hide the toolbar or sidebar while the dashboard is being edited, and re-apply kiosk hiding once
+    // editing ends (or when ?edit=1 couldn't enter edit mode).
+    const editing = isEditing(panel, huiRoot);
+    if (configApplied && editing !== lastEditing) hideSidebar(editing);
+    // HA can read its stored preference before the app replies. Its sidebar
+    // mixin listens on the running page, including on non-Lovelace panels.
+    if (dockWhenReady && main) {
+      dockSidebar(main, dockWhenReady);
+      dockWhenReady = null;
+    }
+    if (cfg.hideHeader && !kioskDisabled && !editing) addStyle(huiRoot, "glassworks-hui", HUI_CSS);
     else removeStyle(huiRoot, "glassworks-hui");
   }
 
-  function hideSidebar() {
-    if (!cfg.hideSidebar || disabledByUrl) return;
+  // What HA held before the kiosk hid the sidebar ("none": no key), so turning Hide sidebar off can put it back. Only
+  // the kiosk's own always_hidden is undone: a user who chose "Always hide the sidebar" in HA keeps it (#2890).
+  const KIOSK_DOCK = "glassworksDockedSidebar";
+  const HIDDEN = '"always_hidden"';
+  const DOCKS = ['"docked"', '"auto"'];
+  // Set by the first run of this code on the page's origin, whatever it found.
+  const MIGRATED = "glassworksDockMigrated";
+
+  function hideSidebar(editing = currentEditing()) {
+    lastEditing = editing;
+    if (window !== window.top) return;
     try {
       // HA stores UI prefs as JSON strings in localStorage; it reads this at startup.
-      if (localStorage.getItem("dockedSidebar") !== '"always_hidden"') {
-        localStorage.setItem("dockedSidebar", '"always_hidden"');
+      const now = localStorage.getItem("dockedSidebar");
+      // Before the marker, the kiosk rewrote always_hidden on every load while Hide sidebar was on, so the first run
+      // finding it unmarked with the setting on takes it as the kiosk's. With the setting off, whose it is can't be
+      // told: it stays, and HA's menu button still opens the sidebar. After that, an unmarked always_hidden is the user's.
+      if (localStorage.getItem(MIGRATED) === null) {
+        if (cfg.hideSidebar && now === HIDDEN) localStorage.setItem(KIOSK_DOCK, "none");
+        localStorage.setItem(MIGRATED, "1");
       }
+      // A page opened with ?kiosk=0 runs without the kiosk, and ?edit=1 / edit mode suspends it while editing:
+      // what it hid comes back then, and hides again once editing ends (or on the next kiosk page).
+      if (cfg.hideSidebar && !kioskDisabled && !editing) {
+        dockWhenReady = "always_hidden";
+        if (now === HIDDEN) return;
+        localStorage.setItem(KIOSK_DOCK, now === null ? "none" : now);
+        localStorage.setItem("dockedSidebar", HIDDEN);
+        return;
+      }
+      // Off: a hide the page hasn't been told yet is no longer wanted.
+      if (dockWhenReady === "always_hidden") dockWhenReady = null;
+      const before = localStorage.getItem(KIOSK_DOCK);
+      if (before === null) return;
+      localStorage.removeItem(KIOSK_DOCK);
+      // Changed since the kiosk hid it (by the user, or by HA): theirs now.
+      if (now !== HIDDEN) return;
+      if (DOCKS.includes(before)) localStorage.setItem("dockedSidebar", before);
+      else localStorage.removeItem("dockedSidebar");
+      dockWhenReady = DOCKS.includes(before) ? JSON.parse(before) : "docked";
     } catch (e) { /* storage unavailable */ }
   }
 
@@ -116,6 +247,11 @@
   let nextId = 1;
   const pending = new Map();
   const portListeners = [];
+  portListeners.push((m) => {
+    // Live requests share a port and can overlap, so each needs a sequence number.
+    // Only a single read on the dedicated favicon port can omit the sequence number.
+    if (port && Number.isInteger(m?.seq)) handleRecorder(port, m);
+  });
   try {
     port = browser.runtime.connectNative(APP);
     port.onMessage.addListener((m) => {
@@ -133,6 +269,285 @@
       pending.clear();
     });
   } catch (e) { port = null; }
+
+  // HA restores the view URL before firing dialog-closed (ha-more-info-dialog.ts).
+  // Plain GeckoView never requests this listener, even on a More Info deep link.
+  if (port && window === window.top && params.has("more-info-entity-id")) {
+    let watching = false;
+    portListeners.push((m) => {
+      if (watching || m?.type !== "watchMoreInfo") return;
+      watching = true;
+      window.addEventListener("dialog-closed", (event) => {
+        if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
+        // ha-more-info-dialog.ts fires from the dialog itself. A card can send the same detail.
+        if (event.composedPath()[0]?.localName !== "ha-more-info-dialog") return;
+        watching = false;
+        port?.postMessage({ type: "moreInfoClosed" });
+      }, true);
+    });
+  }
+
+  // Someone edited the dashboard on this page, and Vitro can draw it now: the app asks when HA's page can go. The address
+  // doesn't say by itself that something is open. Take control (hui-dialog-save-config.ts) saves first and opens the editor after that, and a
+  // strategy dashboard's YAML editor (ha-panel-lovelace.ts) is never in it. So look at the page, and answer once, when
+  // nothing of the user's is open. What can't be told counts as open: an edit lost is worse than a page that stays. So it
+  // can say "open" too long (a dialog whose code never loads, a field the user left the focus in, a custom card's field that
+  // keeps its text once it's sent), until that view is gone or the page moves on.
+  if (port && window === window.top) {
+    const IDLE_CHECK_MS = 500;
+    // HA's dashboards, all the ones Vitro draws. Only the first two have a hui-root, the others a view alone.
+    const PANELS = ["lovelace", "home", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
+    const dialogs = new Set();
+    const seen = new Set();
+    const typed = new Set();
+    let asked = false;
+    const opened = (tag) => {
+      // make-dialog-manager.ts's one dialog that isn't: it never says it closed.
+      if (!tag || tag === "notification-manager") return;
+      seen.delete(tag); // the last one's
+      dialogs.add(tag);
+    };
+    window.addEventListener("show-dialog", (e) => opened(e.wrappedJSObject?.detail?.dialogTag), true);
+    // The older way (dialog-manager-mixin.ts), which Take control still uses: a dialog registered with the event that shows it.
+    window.addEventListener("register-dialog", (e) => {
+      const { dialogShowEvent, dialogTag } = e.wrappedJSObject?.detail ?? {};
+      if (typeof dialogShowEvent === "string") window.addEventListener(dialogShowEvent, () => opened(dialogTag), true);
+    }, true);
+    window.addEventListener("dialog-closed", (e) => {
+      const path = e.composedPath();
+      const tag = e.wrappedJSObject?.detail?.dialog ?? path[0]?.localName;
+      // From the dialog itself: a card can send the same detail.
+      if (path.some((el) => el?.localName === tag)) dialogs.delete(tag);
+    }, true);
+    const textField = (el) => el.localName === "input" ? !["checkbox", "radio", "range", "button"].includes(el.type)
+      : el.localName === "textarea" || !!el.isContentEditable;
+    /** Text typed and not sent, wherever the focus is now: a to-do list's next item keeps it when the user taps elsewhere. */
+    const unsent = () => {
+      for (const el of typed) if (!(el.value ?? el.textContent) || !(el.isConnected || keptAside(el))) typed.delete(el);
+      return typed.size > 0;
+    };
+    /** On a view hui-root took off the page but keeps (_viewCache), to put back as it was when its tab is chosen. */
+    const keptAside = (el) => {
+      let view = el;
+      while (view && view.localName !== "hui-view") view = view.parentNode ?? view.host;
+      const root = sr(panelShown())?.querySelector("hui-root");
+      return !!view && Object.values(root?.wrappedJSObject?._viewCache ?? {}).includes(view.wrappedJSObject);
+    };
+    window.addEventListener("input", (e) => {
+      const path = e.composedPath();
+      unsent();
+      // An entity's row sends its text as the field is left, and shows it from then on.
+      if (path[0] && textField(path[0]) && !path.some((el) => el?.localName?.endsWith("-entity-row"))) typed.add(path[0]);
+    }, true);
+    const typing = () => {
+      let el = document.activeElement;
+      while (sr(el)?.activeElement) el = sr(el).activeElement;
+      return !!el && (textField(el) || ["select", "iframe"].includes(el.localName));
+    };
+    const panelShown = () => sr(sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main"))?.querySelector(PANELS);
+    const dialogOpen = (ha) => {
+      // One taken off the page without closing says it closed once it's off, where nothing here hears it.
+      for (const tag of dialogs) {
+        if (ha.querySelector(tag)) seen.add(tag);
+        else if (seen.delete(tag)) dialogs.delete(tag);
+      }
+      return dialogs.size > 0 || !!window.wrappedJSObject.history?.state?.dialog;
+    };
+    const somethingOpen = () => {
+      const ha = sr(document.querySelector("home-assistant"));
+      if (!ha || dialogOpen(ha) || new URLSearchParams(location.search).has("edit")) return true;
+      const panel = panelShown();
+      const shown = sr(panel);
+      if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
+      const root = sr(shown.querySelector("hui-root"));
+      if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      return typing() || unsent();
+    };
+    const answer = () => {
+      if (!port) return;
+      let open = true;
+      try { open = somethingOpen(); } catch (e) { /* HA's page changed under it: look again */ }
+      if (open) { setTimeout(answer, IDLE_CHECK_MS); return; }
+      asked = false;
+      port.postMessage({ type: "frontendIdle" });
+    };
+    portListeners.push((m) => {
+      if (asked || m?.type !== "whenIdle") return;
+      asked = true;
+      answer();
+    });
+  }
+
+  // Native hui-root toolbar. Only a command from the app's port can request an action, never a
+  // link. Use the rendered controls: HA decides which ones exist for this user and dashboard.
+  if (port && window === window.top) {
+    let requested = false;
+    const mainElement = () => sr(document.querySelector("home-assistant"))?.querySelector("home-assistant-main");
+    portListeners.push((m) => {
+      if (m?.type === "sidebarDock" && (m.dock === "auto" || m.dock === "docked")) {
+        // Before HA starts, its preference reader picks this up. On an already mounted
+        // document sidebar-mixin listens for hass-dock-sidebar and persists the change.
+        localStorage.setItem("dockedSidebar", JSON.stringify(m.dock));
+        const main = mainElement();
+        if (main) dockSidebar(main, m.dock);
+        return;
+      }
+      if (requested || m?.type !== "headerAction" || typeof m.key !== "string") return;
+      requested = true;
+      const dialogs = new Set();
+      let finished = false;
+      let editing = false;
+      let attempts = 0;
+      const root = () => {
+        const ha = document.querySelector("home-assistant");
+        const main = sr(ha)?.querySelector("home-assistant-main");
+        const panel = sr(main)?.querySelector("ha-panel-lovelace") || sr(main)?.querySelector("ha-panel-home");
+        return sr(panel)?.querySelector("hui-root");
+      };
+      const close = () => {
+        if (finished || dialogs.size || sr(root())?.querySelector(".edit-mode")) return;
+        finished = true;
+        port?.postMessage({ type: "headerClosed" });
+      };
+      // A nested dialog may replace the one that just closed (e.g. Add -> Create area).
+      const afterClose = () => requestAnimationFrame(() => requestAnimationFrame(close));
+      window.addEventListener("show-dialog", (e) => {
+        const tag = e.wrappedJSObject?.detail?.dialogTag;
+        if (tag) dialogs.add(tag);
+      }, true);
+      window.addEventListener("dialog-closed", (e) => {
+        if (dialogs.delete(e.wrappedJSObject?.detail?.dialog)) afterClose();
+      }, true);
+      if (m.key === "ui.sidebar.sidebar_toggle") window.addEventListener("hass-drawer-closed", afterClose, true);
+
+      function invoke() {
+        if (m.key === "ui.notification_drawer.title") {
+          const main = mainElement();
+          if (!main) return false;
+          main.dispatchEvent(new CustomEvent("hass-show-notifications"));
+          return true;
+        }
+        if (m.key === "ui.sidebar.edit_sidebar") {
+          // ha-sidebar.ts: a hold on .menu opens showEditSidebarDialog, for any user. Send it the action its own
+          // action handler sends, on whatever panel this is (the sidebar is mounted even while the drawer is shut).
+          const menu = sr(sr(mainElement())?.querySelector("ha-sidebar"))?.querySelector(".menu");
+          if (!menu) return false;
+          const clone = globalThis.cloneInto;
+          const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+          detail.action = "hold";
+          menu.dispatchEvent(new CustomEvent("action", { detail }));
+          return true;
+        }
+        const hui = root();
+        const bar = sr(hui);
+        if (!bar) return false;
+        if (m.key === "ui.sidebar.sidebar_toggle") {
+          const menu = sr(bar.querySelector("ha-menu-button"))?.querySelector("ha-icon-button");
+          // On wide screens HA already shows the sidebar and renders no button. Keep that
+          // page available for a panel selection or Back instead of timing out the handoff.
+          if (!menu) {
+            const dashboard = hui.wrappedJSObject;
+            return dashboard?.narrow === false && ["auto", "docked"].includes(dashboard.hass?.dockedSidebar);
+          }
+          menu.click();
+          return true;
+        }
+        // hui-root.ts:393-464,1445-1475. A wide Add item carries action, an overflow
+        // item carries overflowAction. Narrow Add itself opens HA's list-items sheet.
+        for (const el of bar.querySelectorAll(".action-items ha-dropdown-item")) {
+          const item = el.wrappedJSObject;
+          if (item?.value !== m.key || !item.data) continue;
+          if (item.data.subItems) {
+            const dropdown = el.closest("ha-dropdown");
+            // HA reads the item from the page realm, even without Gecko's cloning helper.
+            const clone = globalThis.cloneInto;
+            const detail = typeof clone === "function" ? clone({}, window) : globalThis.createObjectIn(window);
+            detail.item = item;
+            dropdown.dispatchEvent(new CustomEvent("wa-select", { detail }));
+          } else if (item.data.action) item.data.action();
+          else if (item.data.overflowAction) item.data.overflowAction();
+          else return false;
+          return true;
+        }
+        const label = document.querySelector("home-assistant")?.wrappedJSObject?.hass?.localize(m.key);
+        if (!label) return false;
+        for (const button of bar.querySelectorAll(".action-items ha-icon-button")) {
+          const text = button.wrappedJSObject?.label?.trim();
+          if (text !== label && !text?.startsWith(label + " (")) continue;
+          button.click();
+          return true;
+        }
+        return false;
+      }
+
+      // The page's ready message can precede hui-root's first render.
+      function run() {
+        if (!invoke()) {
+          if (++attempts < 100) setTimeout(run, 50);
+          else close();
+          return;
+        }
+        if (m.key === "ui.panel.lovelace.menu.configure_ui") {
+          const bar = sr(root());
+          const observer = new MutationObserver(() => {
+            if (bar.querySelector(".edit-mode")) editing = true;
+            else if (editing) { observer.disconnect(); afterClose(); }
+          });
+          observer.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+        }
+      }
+      run();
+    });
+  }
+
+  // Only Vitro's temporary page waits for options. hui-root clears ?conversation before it fires
+  // show-dialog, so identify the document at document_start, before either side can win the race.
+  if (port && window === window.top && params.get("glassworks_assist") === "1" && params.get("conversation") === "1") {
+    const dialog = "ha-voice-command-dialog";
+    const held = [];
+    let timer;
+    let options; // undefined while waiting, null to keep HA's defaults after the deadline.
+    let opened = false;
+    const prepareDialog = (detail) => {
+      if (opened) {
+        // Another buffered request keeps its pipeline, but must not start a second microphone.
+        detail.dialogParams.start_listening = false;
+      } else if (options) {
+        detail.dialogParams.pipeline_id = options.pipeline_id;
+        detail.dialogParams.start_listening = options.start_listening === true;
+      }
+      opened = true;
+    };
+    const release = (message) => {
+      if (options !== undefined) return;
+      options = message;
+      clearTimeout(timer);
+      for (const { target, event, detail } of held) {
+        prepareDialog(detail);
+        target.dispatchEvent(event);
+      }
+      held.length = 0;
+    };
+    window.addEventListener("show-dialog", (event) => {
+      const detail = event.wrappedJSObject?.detail;
+      if (opened || detail?.dialogTag !== dialog) return;
+      if (options === undefined) {
+        event.stopImmediatePropagation();
+        // A lost port must not strand the tap. Later requests share the first deadline.
+        if (!held.length) timer = setTimeout(() => release(null), 3000);
+        // Preserve HA's original target inside its shadow roots and its dialogImport function.
+        held.push({ target: event.composedPath()[0], event, detail });
+        return;
+      }
+      prepareDialog(detail);
+    }, true);
+    window.addEventListener("dialog-closed", (event) => {
+      if (opened && event.wrappedJSObject?.detail?.dialog === dialog) port?.postMessage({ type: "assistClosed" });
+    }, true);
+    portListeners.push((m) => {
+      if (m?.type === "assist") release(m);
+    });
+  }
 
   /** Sends {type, ...extra} to the app; resolves with the reply object, or null on failure/timeout. */
   function request(type, extra, timeoutMs) {
@@ -175,7 +590,7 @@
       if (!p || !AUTH_CALLBACKS.includes(p.callback)) return;
       request("getExternalAuth", { force: !!p.force }).then((r) => {
         if (r && r.success) callPage(p.callback, true, { access_token: r.access_token, expires_in: r.expires_in });
-        else callPage(p.callback, false);
+        else { dropLaunchStyle(); callPage(p.callback, false); }
       });
     }, ext, { defineAs: "getExternalAuth" });
 
@@ -219,21 +634,23 @@
     try { installExternalApp(); } catch (e) { console.warn("glassworks: external auth bridge failed", e); }
   }
 
-  hideSidebar();
-
-  // Ask the app for settings (falls back to defaults if the app hasn't wired up messaging yet).
-  request("config", null, 5000).then((r) => {
-    if (r && r.config && typeof r.config === "object") {
-      cfg = Object.assign(cfg, r.config);
-      hideSidebar();
-      apply();
-    }
-  });
+  // Wait for the app's settings before writing HA's sidebar preference. The startup
+  // default would overwrite a user's saved dock even when the kiosk is disabled.
+  function applyConfig(config) {
+    if (!config || typeof config !== "object") return;
+    cfg = Object.assign(cfg, config);
+    configApplied = true;
+    hideSidebar(currentEditing());
+    apply();
+    watchStorageIfWanted();
+  }
+  request("config", null, 5000).then((r) => applyConfig(r?.config));
 
   // Live pushes from the app (presence, lux, screen state; config changes) on the same port.
   portListeners.push((m) => {
     if (m && m.type === "state") publishState(m.state);
-    if (m && m.type === "config") { cfg = Object.assign(cfg, m.config); apply(); }
+    if (m && m.type === "config") applyConfig(m.config);
+    if (m && m.type === "revealLaunch") dropLaunchStyle();
   });
 
   // ---- Notifications (#118): open a Home Assistant view in place ---------------------------------
@@ -255,6 +672,21 @@
     } else {
       location.assign(path);
     }
+  });
+
+  // ---- Notifications: More Info of an entity (a live activity's badge or card) ---------------------
+  // Home Assistant's own `hass-more-info` event, which its more-info mixin listens for on <home-assistant>: the dialog
+  // opens over whatever shows. An address with ?more-info-entity-id= opens it too, but needs the page's path and
+  // leaves one more step in the history for Back (measured on the 2026.11 and 2026.12 frontends).
+  // Only on the panel's own Home Assistant (`base`): another site may have a <home-assistant> of its own.
+  portListeners.push((m) => {
+    if (!m || m.type !== "moreInfo" || window !== window.top || typeof m.entityId !== "string" || !m.entityId) return;
+    try { if (new URL(m.base).origin !== location.origin) return; } catch (e) { return; }
+    const ha = document.querySelector("home-assistant");
+    if (!ha) return;
+    try {
+      ha.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: cloneInto({ entityId: m.entityId }, window) }));
+    } catch (e) { /* not fatal */ }
   });
 
   // ---- Lovelace dashboards for the panel's ESPHome "Dashboard" select ------------------------------
@@ -348,6 +780,56 @@
   }
   setTimeout(reportTheme, THEME_CHECK_MS);
 
+  // ---- Home Assistant's localStorage, for cards drawn outside it (#881) ----------------------------
+  // Cards keep UI state in localStorage (a snoozed row, a collapsed section, the selected tab). Vitro's web
+  // islands run a card on the app's own loopback origin, so the app keeps a copy of this origin's storage and
+  // starts the islands from it. Read every 5 s and when the page goes away, sent only when it changed. Keys
+  // that may hold a credential (HA's own `hassTokens` among them) never leave the page; the app checks the
+  // sender as with the theme, and leaves out the same keys again. Only while the app asks for it (its config's
+  // `pageStorage`, which it sets only when Vitro draws the dashboard): with Vitro off, nothing is read or sent.
+  const STORAGE_CHECK_MS = 5000;
+  const STORAGE_SECRET = /token|passw|secret|auth|credential|session|cookie/i;
+  let sentStorage = "";
+
+  function storageCopy() {
+    const items = {};
+    const keys = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (typeof k === "string" && !STORAGE_SECRET.test(k)) keys.push(k);
+    }
+    keys.sort();
+    for (const k of keys) {
+      const v = localStorage.getItem(k);
+      if (typeof v === "string") items[k] = v;
+    }
+    return JSON.stringify(items);
+  }
+
+  function reportStorage() {
+    if (!port || !cfg.pageStorage || window !== window.top || !document.querySelector("home-assistant")) return;
+    let json;
+    try { json = storageCopy(); } catch (e) { return; /* storage unavailable */ }
+    if (json === sentStorage) return;
+    try { port.postMessage({ type: "pageStorage", json }); sentStorage = json; } catch (e) { /* port gone */ }
+  }
+
+  function watchStorage() {
+    reportStorage();
+    // Not a Home Assistant page (its index.html has <home-assistant> from the start): stop.
+    if (!document.querySelector("home-assistant") && document.readyState === "complete") return;
+    setTimeout(watchStorage, STORAGE_CHECK_MS);
+  }
+  let storageWatched = false;
+  /** Starts the copy once the app's config asks for it (Vitro on); called on every config the app sends. */
+  function watchStorageIfWanted() {
+    if (storageWatched || !cfg.pageStorage || window !== window.top) return;
+    storageWatched = true;
+    setTimeout(watchStorage, STORAGE_CHECK_MS);
+    window.addEventListener("pagehide", reportStorage);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) reportStorage(); });
+  }
+
   // ---- ready: the page is drawn (#63 round 2) ----------------------------------------------------
   // Home Assistant's index.html starts with its own launch screen (#ha-launch-screen: the logo, an info
   // box and the attribution) and the frontend removes it once it has drawn. The app keeps its connecting
@@ -355,21 +837,96 @@
   // without that launch screen (the sign-in page, any other page) is ready once its document is.
   // The app fades its screen out over what Gecko last painted, and on the S1 the paint without the
   // launch screen can come well after the DOM change (round 4 panel run: the white splash showed
-  // through the fade). So "ready" waits for two frames to be drawn, and a little more.
+  // through the fade). So "ready" waits until a frame with the panel's cards in it is painted, and asks
+  // the app for a little more (settleMs) while that frame reaches the glass.
+  //
+  // No timer here: Home Assistant keeps this thread full long after its cards are on screen, and Gecko
+  // runs a loading page's timers last. A 150 ms one cost 3.5 s on the S1 and 8 s on the Shelly XL.
   const PAINT_MARGIN_MS = 150;
+  // The launch screen goes 5 s into a slow panel's start whether it has drawn or not
+  // (partial-panel-resolver.ts): what it left is an empty page. This long at most for the cards.
+  const BLANK_MAX_MS = 5000;
   let readySent = false;
   let readyPending = false; // one chain of frames at a time
   function sendReady(why) {
     if (readySent || !port) return;
     readySent = true;
-    try { port.postMessage({ type: "ready", why }); } catch (e) { /* port gone */ }
+    try { port.postMessage({ type: "ready", why, settleMs: PAINT_MARGIN_MS }); } catch (e) { /* port gone */ }
   }
   function readyAfterPaint(why) {
     if (readySent || readyPending) return;
     readyPending = true;
+    const since = performance.now();
+    const frame = () => {
+      if (stillBlank() && performance.now() - since < BLANK_MAX_MS) { requestAnimationFrame(frame); return; }
+      // Gecko paints this frame right after these callbacks: the next task, or the next frame, comes once it has.
+      requestAnimationFrame(() => sendReady(why));
+      const painted = new MessageChannel();
+      painted.port1.onmessage = () => { painted.port1.close(); sendReady(why); };
+      painted.port2.postMessage(0);
+    };
+    try { requestAnimationFrame(frame); } catch (e) { sendReady(why); }
+  }
+  // A panel says when its first render is done (panel-ready.ts; not every older frontend does).
+  let panelSaidReady = false;
+  document.addEventListener("hass-panel-ready", () => { panelSaidReady = true; }, true);
+  /** Whether Home Assistant's page has nothing to show yet: no panel, its spinner, or a dashboard without its cards. */
+  function stillBlank() {
     try {
-      requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => sendReady(why), PAINT_MARGIN_MS)));
-    } catch (e) { sendReady(why); }
+      const ha = document.querySelector("home-assistant");
+      if (!ha) return false; // the sign-in page, or another site
+      const panel = sr(sr(ha)?.querySelector("home-assistant-main"))?.querySelector("partial-panel-resolver")?.lastElementChild;
+      if (!panel || panel.localName === "hass-loading-screen") return true;
+      const inside = sr(panel);
+      if (!inside) return false; // an add-on's or a custom panel, which draws itself its own way
+      if (inside.querySelector("hass-loading-screen")) return true;
+      const hui = inside.querySelector("hui-root");
+      if (!hui) return !panelSaidReady && !Array.from(inside.children).some((el) => el.localName !== "style");
+      const view = sr(hui)?.querySelector("hui-view");
+      // HA adds a card before its code is here (create-element-base.ts), with a height too where the grid gives it one:
+      // it's drawn once it's defined. One its conditions hide isn't waited for.
+      const cards = view ? cardsIn(view, []).filter((card) => card.getClientRects().length) : [];
+      if (!cards.length) return !panelSaidReady; // a view may have none
+      const visible = cards.filter(drawn).length;
+      if (!visible) return true;
+      // Once the panel is ready, a card without a height has none to show (one that only styles the view, say): only
+      // code still to come is waited for. HA's error card takes a custom card's place, unseen for its first 2 s.
+      return panelSaidReady ? cards.filter(codeToCome).length * 2 > cards.length : visible * 2 < cards.length;
+    } catch (e) { return false; }
+  }
+  function drawn(card) {
+    const own = card.firstElementChild;
+    return !!own && own.matches(":defined") && own.offsetHeight > 0;
+  }
+  function codeToCome(card) {
+    const own = card.firstElementChild;
+    return !own || !own.matches(":defined") || (own.localName === "hui-error-card" && !own.offsetHeight);
+  }
+  /** The dashboard's cards under [node], through the shadow roots of its view and sections. */
+  function cardsIn(node, found) {
+    for (const el of node.children) {
+      if (el.localName === "hui-card") { found.push(el); continue; }
+      if (sr(el)) cardsIn(sr(el), found);
+      cardsIn(el, found);
+    }
+    return found;
+  }
+  // A start HA can't finish by itself says why on its launch screen, and waits there: no connection (with its retry), a
+  // database upgrade, or an old browser it asks about. Whatever covers the page has to go then. Only that it happened is
+  // said, never the text.
+  const START_CHECK_MS = 500;
+  function startStuck(ls) {
+    try {
+      const info = ls.querySelector("ha-init-page");
+      const page = info && (info.wrappedJSObject || info);
+      return !!(page && (page.error || page.migration)) || !!ls.querySelector(".ha-launch-screen-actions");
+    } catch (e) { return false; }
+  }
+  function watchStart() {
+    const ls = document.getElementById("ha-launch-screen");
+    if (!ls || readySent) return;
+    if (!startStuck(ls)) { setTimeout(watchStart, START_CHECK_MS); return; }
+    try { if (port) port.postMessage({ type: "startFailed" }); } catch (e) { /* port gone */ }
   }
   function watchLaunchScreen() {
     const ls = document.getElementById("ha-launch-screen");
@@ -377,6 +934,7 @@
     // Home Assistant's frontend is loading: the app waits longer for it before giving up (a cold load
     // on the S1 can take well over 15 s).
     try { if (port) port.postMessage({ type: "launch" }); } catch (e) { /* port gone */ }
+    setTimeout(watchStart, START_CHECK_MS);
     const obs = new MutationObserver(() => {
       if (!document.getElementById("ha-launch-screen")) { obs.disconnect(); dropLaunchStyle(); readyAfterPaint("removed"); }
     });

@@ -4,8 +4,11 @@ import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.ui.Glass
+
+private val T = Catalog("wallbase")
 
 /**
  * The wall base's relays and buttons on its settings page (#212): a card per channel, three to a row,
@@ -16,6 +19,7 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
     private val g = Glass(context)
     private val toggles = HashMap<Int, Glass.Toggle>()
     private val presses = HashMap<Int, TextView>()
+    private val titles = HashMap<Int, TextView>()
 
     override val view: View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -35,12 +39,12 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         orientation = LinearLayout.VERTICAL
         background = g.surface(20f)
         setPadding(g.px(16f), g.px(12f), g.px(14f), g.px(12f))
-        val toggle = g.toggle(pane.tracker.relay(ch) == true) { on -> pane.setRelay(ch, on) }.apply { contentDescription = "Relay $ch on" }
+        val toggle = g.toggle(pane.tracker.relay(ch) == true) { on -> pane.setRelay(ch, on) }.apply { contentDescription = T("wallbase.relay.on", "ch" to ch.toString()) }
         toggles[ch] = toggle
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(g.text(16.5f, Glass.TX).apply { text = WallBasePage.relayTitle(ch) }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(g.text(16.5f, Glass.TX).apply { text = title(ch); setSingleLine(); ellipsize = android.text.TextUtils.TruncateAt.END }.also { titles[ch] = it }, LinearLayout.LayoutParams(0, -2, 1f))
             addView(toggle)
         })
         addView(View(context).apply { setBackgroundColor(Glass.BD) }, LinearLayout.LayoutParams(-1, g.px(1f).coerceAtLeast(1)).apply { topMargin = g.px(12f); bottomMargin = g.px(10f) })
@@ -48,10 +52,13 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         addView(g.text(15f, Glass.MU).apply { setSingleLine() }.also { presses[ch] = it }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = g.px(3f) })
     }
 
+    private fun title(ch: Int) = pane.names[ch] ?: WallBasePage.relayTitle(ch)
+
     override fun refresh() {
         val now = System.currentTimeMillis()
         for (ch in channels) {
             pane.tracker.relay(ch)?.let { on -> toggles[ch]?.let { if (it.checked != on) it.checked = on } }
+            titles[ch]?.let { if (it.text.toString() != title(ch)) it.text = title(ch) }
             presses[ch]?.text = WallBasePage.press(pane.lastPress(ch), now)
         }
     }

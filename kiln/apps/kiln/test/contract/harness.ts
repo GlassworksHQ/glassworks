@@ -4,6 +4,7 @@
 // failures into every flow and check what the S1 guarantees.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { toHex } from '@glassworks/kiln-core';
 
 export const REPO = join(__dirname, '../../../../..');
 
@@ -22,6 +23,7 @@ export interface StepData {
 export interface InstallerData {
   route: string;
   touch: boolean;
+  apk?: { line: string; asset: string };
   flows: Record<string, { steps: StepData[] }>;
 }
 
@@ -42,6 +44,20 @@ export function flowData(frame: string, flow: string): InstallerData['flows'][st
   return { ...f, touch: d.touch };
 }
 
+/**
+ * Builds a contract driver's fake `/assets/manifest.json` entries and refuses to stage a frame's release-backed APK
+ * (`installer.json` `apk.asset`), so contract tests exercise the same release + Refract path as production (#1560).
+ */
+export function stagedManifest(frame: string, blobs: Partial<Record<string, Uint8Array>>) {
+  const dynamicApk = installers().get(frame)?.apk?.asset;
+  if (dynamicApk && blobs[dynamicApk]) {
+    throw new Error(`${frame} contract driver staged ${dynamicApk} in manifest.json; serve it from /api/release + Refract instead`);
+  }
+  return Promise.all(Object.entries(blobs).flatMap(([name, b]) => (b ? [crypto.subtle.digest('SHA-256', b as Uint8Array<ArrayBuffer>).then((h) => ({
+    name, path: `${name}.bin`, size: b.length, license: 'MIT', source: 'contract', sha256: toHex(h),
+  }))] : [])));
+}
+
 /** What a case does to the device and the page. */
 export interface Knobs {
   /** At the flow's first adb connection after a restart (or its first, if none restarts), adb refuses this many times. */
@@ -54,6 +70,11 @@ export interface Knobs {
   stall?: boolean;
   /** Nobody touches the device's screen beyond the taps its flow declares. */
   noTouch?: boolean;
+  /**
+   * An agent's transfer over the local network drops halfway (a flow with a `transport: agent` step): Kiln carries on
+   * over Bluetooth by itself.
+   */
+  channelDrop?: boolean;
 }
 
 /** A write that reached the device, and the step it belongs to. */
@@ -88,7 +109,7 @@ export interface World {
   /** Set by the fake when the flow reached the reload point (the device call there never answers). */
   reloadNow: boolean;
   /** Which injections fired, for the harness checks. */
-  fired: { refused: number; dropped: boolean; stalled: boolean; reloaded: boolean };
+  fired: { refused: number; dropped: boolean; stalled: boolean; reloaded: boolean; channelDropped?: boolean; releaseApk?: boolean };
 }
 
 export interface Driver {

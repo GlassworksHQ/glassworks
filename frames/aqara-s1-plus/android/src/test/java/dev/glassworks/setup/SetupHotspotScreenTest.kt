@@ -61,7 +61,7 @@ class SetupHotspotScreenTest {
         s.onHotspotAction = { asked += it }
         assertTrue(qrShown(s))
         assertTrue(texts(s).toString(), "Join the panel's Wi-Fi" in texts(s))
-        button(s, "Close it").performClick()
+        button(s, "Close setup Wi-Fi").performClick()
         assertEquals(listOf(HotspotStep.Action.STOP), asked)
     }
 
@@ -71,22 +71,22 @@ class SetupHotspotScreenTest {
         val s = screen(starting)
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
-        assertTrue(texts(s).toString(), "Starting the setup Wi-Fi…" in texts(s))
+        assertTrue(texts(s).toString(), "Starting setup Wi-Fi…" in texts(s))
         assertTrue("the spinner's line", starting.waiting!! in texts(s))
         assertTrue("no Set up from a phone, no Bluetooth tile", texts(s).none { it == "Set up from a phone" || it == "Allow" })
         assertTrue("no QR code yet", !qrShown(s))
-        button(s, "Close it").performClick()
+        button(s, "Close setup Wi-Fi").performClick()
         assertEquals(listOf(HotspotStep.Action.STOP), asked)
         s.render(s.model!!.copy(hotspot = on))
         Mockup.idle()
         Mockup.layout(s)
         assertTrue(qrShown(s))
-        assertTrue(texts(s).toString(), starting.waiting!! !in texts(s) && "Starting the setup Wi-Fi…" !in texts(s))
+        assertTrue(texts(s).toString(), starting.waiting!! !in texts(s) && "Starting setup Wi-Fi…" !in texts(s))
     }
 
     @Test fun withoutTouchStartingShowsTheSpinnerToo() {
         val s = screen(starting, mirror())
-        assertTrue(texts(s).toString(), "Starting the setup Wi-Fi…" in texts(s) && starting.waiting!! in texts(s))
+        assertTrue(texts(s).toString(), "Starting setup Wi-Fi…" in texts(s) && starting.waiting!! in texts(s))
     }
 
     @Test fun aFailedAskSaysWhyInTheSameCardAndTryAgainAsksAgain() {
@@ -155,7 +155,7 @@ class SetupHotspotScreenTest {
         val s = screen(on, mirror())
         assertTrue(qrShown(s))
         assertTrue("Join the panel's Wi-Fi" in texts(s))
-        assertTrue("nothing takes a tap", views(s).none { it.isShown && it.hasOnClickListeners() && it is TextView && it.text.toString() == "Close it" })
+        assertTrue("nothing takes a tap", views(s).none { it.isShown && it.hasOnClickListeners() && it is TextView && it.text.toString() == "Close setup Wi-Fi" })
     }
 
     @Test fun withoutAHotspotTheWifiStepIsAsBefore() {

@@ -1,0 +1,50 @@
+package dev.glassworks.ui
+
+import android.app.Application
+import org.robolectric.RuntimeEnvironment
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * [Inter.fileBytes] keeps its one direct buffer of the font only where a typeface reads it too (Android 10 up, the font
+ * builder). Below it, nothing else reads that copy: the file is read for each call and no buffer is held.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
+class InterFileBytesTest {
+    private val font = byteArrayOf(1, 2, 3, 4, 5)
+    private var reads = 0
+
+    @After fun restore() {
+        Inter.load = { c -> c.resources.openRawResource(dev.glassworks.core.R.font.inter).use { it.readBytes() } }
+    }
+
+    private fun held(): Any? = Inter::class.java.getDeclaredField("data").apply { isAccessible = true }.get(Inter)
+
+    private fun twice(): List<ByteArray> {
+        Inter.load = { reads++; font.copyOf() }
+        val context = RuntimeEnvironment.getApplication()
+        return listOf(Inter.fileBytes(context), Inter.fileBytes(context))
+    }
+
+    @Test @Config(sdk = [26])
+    fun belowTheFontBuilderTheFileIsReadEachTimeAndNoBufferIsKept() {
+        twice().forEach { assertArrayEquals(font, it) }
+        assertEquals(2, reads)
+        assertEquals(null, held())
+    }
+
+    @Test @Config(sdk = [29])
+    fun withTheFontBuilderTheFileIsReadOnceIntoTheSharedBuffer() {
+        val (a, b) = twice()
+        assertArrayEquals(font, a)
+        assertArrayEquals(font, b)
+        assertEquals(1, reads)
+        assertEquals(true, held() != null)
+    }
+}

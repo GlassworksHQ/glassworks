@@ -23,6 +23,8 @@ import dev.glassworks.Glassworks
 import dev.glassworks.KioskPrefs
 import dev.glassworks.Licences
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.manage.AppManage
 import dev.glassworks.setup.SetupPrefs
 
@@ -50,36 +52,71 @@ object S1Settings {
     ): KioskSettingsOverlay.Model {
         val frame = runtime.frame
         val hardware = ScreenHardware.of(frame, panes, context)
+        // The frame's own page; a frame whose page fails keeps the rest.
+        val device = runCatching { frame.deviceSection(context, runtime::runningPane) }.onFailure { Log.w(TAG, "the device page failed", it) }.getOrNull()
+            ?.let { DockRow.withRow(it, runtime::docked) }
         val core = CoreSettings(
             prefs, version,
-            status = { runtime.screen.status(hardware) + " · Voice: " + runtime.voiceState },
+            status = { runtime.screen.status(hardware) },
             deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.DEVICE_SETTINGS_DETAIL) { c ->
-                if (!frame.openSystemSettings(c)) Toast.makeText(c, "No settings app on this panel", Toast.LENGTH_LONG).show()
+                if (!frame.openSystemSettings(c)) Toast.makeText(c, settingsText("settings.device.unavailable"), Toast.LENGTH_LONG).show()
             },
-            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, CoreSettings.LICENCES_DETAIL) { c -> (c as? Activity)?.let(Licences::show) },
+            licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") { c -> (c as? Activity)?.let(Licences::show) },
             live = CoreSettings.Live(
                 fullScreen = fullScreen,
+                dashboard = { url ->
+                    val i = Intent().putExtra("url", url)
+                    if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
+                    else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
+                },
                 presenceRange = { runtime.screen.applyPresenceRange() },
-                brightness = { runtime.screen.refreshBrightness() },
+                brightness = {
+                    val apply = { runtime.screen.refreshBrightness() }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
+                manualBrightness = { level ->
+                    val apply = { runtime.screen.setManualBrightness(level) }
+                    if (Looper.myLooper() == Looper.getMainLooper()) apply() else Handler(Looper.getMainLooper()).post(apply)
+                },
+                rotation = {
+                    val i = Intent().putExtra("screen_rotation", prefs.screenRotation.id)
+                    if (Looper.myLooper() == Looper.getMainLooper()) runtime.commandSink?.invoke(i)
+                    else Handler(Looper.getMainLooper()).post { runtime.commandSink?.invoke(i) }
+                },
+                screenAwake = {
+                    val wake = { if (!runtime.screen.screenOn) runtime.screen.wake("settings") }
+                    if (Looper.myLooper() == Looper.getMainLooper()) wake() else Handler(Looper.getMainLooper()).post(wake)
+                },
                 closeSetup = { runtime.lanSetup?.close() },
                 factoryReset = { done -> factoryReset(runtime, prefs, context).run(done) },
             ),
             hardware = hardware,
+            screensavers = runtime.extensions?.let { it::screensavers },
             screenBlueprints = blueprints(CoreSettings.SCREEN),
             account = runtime.dashboardAccount::shown,
             product = runtime.build.product,
             screenLock = { dev.glassworks.platform.ScreenLock.secure(context) },
+            wakeBlocked = { frame.wakeNeedsNotifications && !dev.glassworks.platform.Platform.notificationsAllowed(context) },
+            panelIp = { dev.glassworks.platform.PanelAddress.now(context) },
+            volume = runtime.volume(context),
+            dashboards = { Dashboards.latest ?: DashboardOptions.parse(prefs.dashboardsJson).orEmpty() },
+            drawing = { runtime.engine.drawing() },
+            device = device,
+            deviceTitle = frameName(runtime),
+            brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
             wifi = WifiSettings.item(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->
             runCatching { paneSections(listOf(d), blueprints, runtime::runningPane) }.onFailure { Log.w(TAG, "${d.id}'s settings failed", it) }.getOrDefault(emptyList())
         }
-        // The frame's own page; a frame whose page fails keeps the rest.
-        val device = runCatching { frame.deviceSection(context, runtime::runningPane) }.onFailure { Log.w(TAG, "the device page failed", it) }.getOrNull()
-            ?.let { DockRow.withRow(it, runtime::docked) }
-        val own = core.sections() + listOfNotNull(device?.let { SettingsPlace.DEVICE to it })
-        val ha = withHaLink(settingsOrder(own, sections)) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
+        // The installed shards (#940): read when the page is, never at start.
+        val shards = runCatching { runtime.extensions?.page(context) { restartLater(runtime, context) } ?: shardsNotice() }
+            .onFailure { Log.w(TAG, "the Shards page failed", it) }.getOrNull()
+        // Include running shards before settingsOrder prunes links to missing sections.
+        val shardSections = runtime.extensions?.settings().orEmpty()
+        val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
+        val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))
     }
 
@@ -89,19 +126,35 @@ object S1Settings {
         val main = Handler(Looper.getMainLooper())
         return FactoryReset(
             signOut = { done -> HaAuth.init(app); HaAuth.signOut("factory reset", done) },
-            clearSettings = { prefs.resetSettings() && SetupPrefs(app).reset() },
+            // A sign-in started before the reset doesn't finish after it, nor after the restart (they are saved, StateStore).
+            // Shards too, with their files and settings (#940): a reset panel runs only what it shipped with.
+            clearSettings = { clearSettings(prefs, app) && runtime.extensions?.clear(app) != false },
             signOutBrowsers = { HaAuth.manage?.signOutAll() },
-            // As the Overview's Restart app: after the answer has gone out (AppManage.ACTION_DELAY_MS).
-            restart = {
-                val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restart", true)
-                main.postDelayed({
-                    val sink = runtime.commandSink
-                    if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't restart after the reset", it) }
-                }, AppManage.ACTION_DELAY_MS)
-            },
+            restart = { restartLater(runtime, app) },
             onMain = { main.post(it) },
             log = { Log.i(TAG, it) },
+            inBackground = { Thread(it, "factory-reset").start() },
         )
+    }
+
+    /** As the Overview's Restart app: the app restarts after the answer has gone out (AppManage.ACTION_DELAY_MS). */
+    internal fun restartLater(runtime: Glassworks, context: Context) {
+        val app = context.applicationContext
+        val i = Intent(app, runtime.components.mainActivity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("restart", true)
+        Handler(Looper.getMainLooper()).postDelayed({
+            val sink = runtime.commandSink
+            if (sink != null) sink(i) else runCatching { app.startActivity(i) }.onFailure { Log.w(TAG, "can't restart the app", it) }
+        }, AppManage.ACTION_DELAY_MS)
+    }
+
+    /**
+     * The factory reset's settings step: `kiosk.xml` but what it keeps, setup's answers, sign-ins started before the
+     * reset, and what the app keeps from Home Assistant's pages for Vitro ([HaPageData]), on or off now.
+     */
+    fun clearSettings(prefs: KioskPrefs, context: Context): Boolean {
+        val app = context.applicationContext
+        return prefs.resetSettings() && SetupPrefs(app).reset() && HaAuth.forgetPendingSignIns(app) &&
+            dev.glassworks.web.HaPageData.forget(app)
     }
 
     /** The frame's name in words: "S1 Plus", or the device's ("Google Pixel Tablet"). */

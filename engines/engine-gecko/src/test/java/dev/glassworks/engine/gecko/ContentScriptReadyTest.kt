@@ -30,7 +30,7 @@ class ContentScriptReadyTest {
     fun theLaunchScreenStaysDarkAndReadyWaitsForAPaintedFrame() {
         val node = node()
         if (node == null) {
-            if (System.getenv("CI") != null) fail("node isn't installed: pr.yml's app job sets it up (actions/setup-node)")
+            if (System.getenv("CI") != null) fail("node isn't installed: pr.yml's app-tests job sets it up (actions/setup-node)")
             assumeTrue("node isn't installed", false)
         }
         val script = File(module, harness)

@@ -1,0 +1,66 @@
+{
+ "title": "An untitled entities card with a picture footer (hui-picture-header-footer): the image across the card's bottom, over #states' bottom padding",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   "light.reading_lamp",
+   "sensor.living_temperature"
+  ],
+  "footer": {
+   "type": "picture",
+   "image": "/local/vitro-harness-fixtures/images/banner.png",
+   "tap_action": {
+    "action": "more-info",
+    "entity": "light.reading_lamp"
+   },
+   "hold_action": {
+    "action": "navigate",
+    "navigation_path": "/lovelace/lights"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Reading Lamp"
+    }
+   },
+   "switch.patio_heater": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   },
+   "scene.movie_night": {
+    "state": "2026-12-08T19:00:00+00:00",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Movie Night"
+    }
+   },
+   "sensor.living_temperature": {
+    "state": "21.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "friendly_name": "Living Temperature"
+    }
+   }
+  }
+ }
+}

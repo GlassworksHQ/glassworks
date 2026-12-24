@@ -1,0 +1,29 @@
+{
+ "title": "row:perform-action: icon = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "icon",
+   "arm": "empty"
+  }
+ ],
+ "route": "frontend",
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "perform-action",
+    "name": "Wake",
+    "action": "homeassistant.update_entity",
+    "icon": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

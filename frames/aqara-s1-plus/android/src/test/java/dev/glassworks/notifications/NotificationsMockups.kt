@@ -1,5 +1,9 @@
 package dev.glassworks.notifications
 
+import dev.glassworks.TimerBoard
+import dev.glassworks.TimerOverlay
+import dev.glassworks.theme.Themes
+import dev.glassworks.timers.Anchor
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.content.Context
@@ -13,8 +17,11 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.provider.Settings
+import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ScrollView
 import dev.glassworks.frame.Input
 import dev.glassworks.notifications.Delivery
 import dev.glassworks.notifications.ImageFetch
@@ -27,12 +34,14 @@ import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.Priority
 import dev.glassworks.notifications.ViewSize
 import dev.glassworks.pane.PaneChoice
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -127,6 +136,80 @@ class NotificationsMockups {
         image = "http://homeassistant.local:8123/api/camera_proxy/camera.porch", actions = listOf("Open the gate", "Snooze 10 min"),
     )
 
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun portraitFit() = notificationActionsFit()
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun landscapeFit() = notificationActionsFit()
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun actionOrderFollowsLayoutDirection() {
+        val app = RuntimeEnvironment.getApplication().applicationInfo
+        val flags = app.flags
+        try {
+            app.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), images, now = { now }))
+            val e = entry("Doorbell", "Someone at the door", actions = listOf("Open", "Later"))
+            o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e)))
+            val first = Mockup.label(o, "Open")
+            val second = Mockup.label(o, "Later")
+            val row = first.parent as View
+            row.layoutDirection = View.LAYOUT_DIRECTION_LTR
+            Mockup.layout(o, 750, 1334)
+            check(first.right <= second.left)
+            row.layoutDirection = View.LAYOUT_DIRECTION_RTL
+            Mockup.layout(o, 750, 1334)
+            check(second.right <= first.left)
+        } finally {
+            app.flags = flags
+        }
+    }
+
+    @Test @Config(qualifiers = Mockup.LANDSCAPE)
+    fun pictureActionsOnS1() = pictureActionsFit()
+
+    @Test @Config(qualifiers = Mockup.PORTRAIT)
+    fun pictureActionsInPortrait() = pictureActionsFit()
+
+    private fun pictureActionsFit() {
+        val title = "Delivery at the front door\nThe doorbell rang"
+        val message = "A parcel is on the porch.\nThe camera saw a visitor.\nThe gate is still closed."
+        val actions = listOf("View the front door camera", "Snooze notifications for an hour", "Open the garage door")
+        val e = entry(title, message, Priority.HIGH, image = "$HA/local/porch.jpg", actions = actions, timeout = 90)
+        // The placeholder has the same fixed height as the decoded picture.
+        val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), null, now = { now }))
+        o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e, washer)))
+        Mockup.assertFits("notification-picture-actions", o)
+        val body = Mockup.label(o, title).parent.parent as ScrollView
+        check(body.height > 0 && body.canScrollVertically(1) == (o.height == Mockup.H))
+        for (caption in actions) {
+            val button = Mockup.label(o, caption)
+            val rect = android.graphics.Rect()
+            button.getDrawingRect(rect)
+            o.offsetDescendantRectToMyCoords(button, rect)
+            check(button.isClickable && button.isShown && rect.height() > 0 && rect.top >= 0 && rect.bottom <= o.height)
+        }
+    }
+
+    private fun notificationActionsFit() {
+        val e = entry("Delivery at the front door", "Someone rang the doorbell.", Priority.HIGH,
+            actions = listOf("View the camera", "Snooze notifications", "Open the garage"))
+        val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), images, now = { now }))
+        o.update(NotificationsHub.State(cards = listOf(e), list = listOf(e, washer)))
+        Mockup.idle() // Let single-line labels settle their horizontal scroll before taking the picture.
+        Mockup.assertFits("notification-actions", o)
+        check(Mockup.label(o, "Snooze notifications").isShown)
+        o.openList()
+        Mockup.assertFits("notification-list", o)
+        o.closeList()
+        for (half in listOf(false, true)) {
+            val page = view("Someone rang the doorbell at the side entrance to the garage", "/garage/0", timeout = 90, half = half)
+            o.update(NotificationsHub.State(page = page, list = listOf(page)))
+            Mockup.assertFits(if (half) "notification-half" else "notification-full", o)
+            check(Mockup.label(o, if (half) "Close" else "Back now").isShown)
+        }
+    }
+
     @Test
     fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
@@ -172,6 +255,132 @@ class NotificationsMockups {
         settings("notify-11-settings", on = true, listOf(washer, heldWasher, bin))
         settings("notify-12-settings-off", on = false, emptyList())
         setupPanes()
+    }
+
+    private fun live(
+        title: String, message: String = "", progress: Float? = null, leftS: Int? = null, text: String? = null,
+        actions: List<String> = emptyList(), image: String? = null,
+    ) = Entry(
+        nextId++,
+        Notification(title, message, tag = title, image = image, live = Live(progress, leftS?.let { LiveClock(it * 1000L) }, text),
+            actions = actions.map { NotificationAction(it, it) }),
+        now - 40_000, Delivery.live(doNotDisturb = false),
+    )
+
+    /** Live activities (#3551) over [behind], with [cards] at the right, the [folded] ones' pill, or with the one titled [expand] expanded by a tap. */
+    private fun liveShot(
+        name: String, live: List<Entry>, cards: List<Entry> = emptyList(), folded: List<Entry> = emptyList(), expand: String? = null,
+        w: Int = Mockup.W, h: Int = Mockup.H, theme: String = "glassworks/dark", timers: Anchor? = null, hideTimers: Boolean = false,
+        behind: (Context) -> View = { Dashboard(it, false) },
+    ) {
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        root.addView(behind(root.context), FrameLayout.LayoutParams(-1, -1))
+        val hub = NotificationsHub()
+        val timer = timers?.let { at ->
+            root.context.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().putString("anchor", at.name).commit()
+            TimerBoard.update(listOf(TimerBoard.Entry("p", "Pasta", 600, 492, true)))
+            TimerOverlay(root.context).also { it.theme = { Themes.pick(theme) }; root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+        }
+        val o = NotificationOverlay(root.context, hub, images, now = { now }).also { hub.addListener(it::update); it.theme = { Themes.pick(theme) } }
+        root.addView(o, FrameLayout.LayoutParams(-1, -1))
+        timer?.onDockBounds = { o.keepClear = it }
+        Mockup.layout(root, w, h)
+        timer?.let { it.refresh(); Mockup.idle(); Mockup.layout(root, w, h); Mockup.idle() }
+        hub.publish(NotificationsHub.State(cards = cards, list = cards + folded + live))
+        Mockup.layout(root, w, h)
+        if (expand != null) {
+            val found = ArrayList<View>()
+            o.findViewsWithText(found, expand, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            found.single().performClick()
+            o.findViewsWithText(found.apply { clear() }, "Collapse", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+            assertTrue("$name: the card is open", found.isNotEmpty())
+        }
+        // A picture comes from a worker thread. Each idle is 2 s of the looper's time, and the card collapses after 15.
+        repeat(5) { Thread.sleep(50); Mockup.idle() }
+        if (hideTimers) {
+            val dock = timer!!.getChildAt(1)
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                MotionEvent.obtain(0, 0, action, dock.width / 2f, dock.height / 2f, 0).also { dock.dispatchTouchEvent(it); it.recycle() }
+                Mockup.layout(root, w, h)
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300)) // it goes after 4 s
+        }
+        Mockup.save(name, root, w, h)
+        TimerBoard.reset()
+    }
+
+    private val cycle = live("Washing machine", "Cottons 40°, rinsing.", progress = 0.62f, leftS = 1_965, actions = listOf("Pause", "Add 10 min"))
+    private val car = live("Car", "11 kW from the solar panels.", progress = 0.8f, text = "80%")
+    private val delivery = live("Groceries", "Your driver is two stops away.", leftS = 4_365)
+
+    @Test
+    fun liveActivities() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        liveShot("notify-30-live-badge", listOf(cycle))
+        liveShot("notify-31-live-three-and-more", listOf(cycle, car, delivery, live("Dishwasher"), live("Oven")))
+        liveShot("notify-32-live-expanded", listOf(cycle, car), expand = "Washing machine")
+        val camera = live("Groceries", "Your driver is two stops away. They have the code for the side gate and will leave the bags in the cool box by the door.",
+            progress = 0.7f, leftS = 540, actions = listOf("Open the gate", "Call"), image = parcel.notification.image)
+        liveShot("notify-33-live-expanded-picture", listOf(camera), expand = "Groceries")
+        liveShot("notify-34-live-beside-a-card", listOf(cycle, car, delivery), cards = listOf(parcel))
+        liveShot("notify-35-live-over-screensaver", listOf(cycle, car), behind = ::Photo)
+    }
+
+    /** Beside a voice timer, which has the same pill (#3551), in a dark and a light theme, and over the screensaver. */
+    @Test
+    fun liveActivitiesBesideATimer() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        for (theme in listOf("glassworks/dark", "glassworks/light", "dune/light")) {
+            val tag = theme.replace('/', '-')
+            liveShot("notify-39-timer-beside-$tag", listOf(cycle, car), theme = theme, timers = Anchor.TOP_LEFT)
+            liveShot("notify-40-timer-above-$tag", listOf(cycle, car, delivery, live("Dishwasher")), theme = theme, timers = Anchor.TOP)
+            liveShot("notify-41-expanded-$tag", listOf(cycle, car), theme = theme, expand = "Washing machine")
+        }
+        liveShot("notify-47-hide-timers", listOf(cycle, car), timers = Anchor.TOP, hideTimers = true)
+        liveShot("notify-42-timer-over-screensaver", listOf(cycle, car), timers = Anchor.TOP, behind = ::Photo)
+        liveShot("notify-43-timer-over-screensaver-light", listOf(cycle, car), theme = "glassworks/light", timers = Anchor.TOP, behind = ::Photo)
+    }
+
+    /** Ordinary notifications in the light themes. */
+    @Test
+    fun lightThemes() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val leak = entry("Water under the kitchen sink", "The leak sensor turned on at 14:32. The main valve is still open.", Priority.CRITICAL, actions = listOf("Close the valve"), tag = "water_leak")
+        for (theme in listOf("glassworks/light", "dune/light")) {
+            val tag = theme.replace('/', '-')
+            val light: (NotificationOverlay) -> Unit = { it.theme = { Themes.pick(theme) }; it.applyTheme() }
+            shot("notify-44-card-$tag", NotificationsHub.State(cards = listOf(parcel, washer), list = listOf(parcel, washer)), then = light)
+            shot("notify-46-critical-$tag", NotificationsHub.State(cards = listOf(leak), list = listOf(leak)), then = light)
+            shot("notify-45-list-$tag", NotificationsHub.State(list = listOf(parcel, washer, cycle), doNotDisturb = true)) { light(it); it.openList() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h800dp-port-hdpi")
+    fun liveActivitiesInPortrait() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val all = listOf(cycle, car, delivery)
+        liveShot("notify-36-live-portrait", all, w = 720, h = 1200) { Ha(it, Ha.HOME) }
+        liveShot("notify-37-live-portrait-expanded", all, expand = "Washing machine", w = 720, h = 1200) { Ha(it, Ha.HOME) }
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h800dp-port-hdpi")
+    fun liveActivitiesUnderThePillInPortrait() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        liveShot("notify-38-live-portrait-pill", listOf(cycle, car), folded = listOf(washer, parcel), w = 720, h = 1200) { Ha(it, Ha.HOME) }
+    }
+
+    /** A stand-in for the Photos screensaver: a picture, and its clock at the bottom. */
+    private class Photo(context: Context) : View(context) {
+        override fun onDraw(c: Canvas) {
+            val d = resources.displayMetrics.density
+            Porch.draw(c, RectF(0f, 0f, width.toFloat(), height.toFloat()), d)
+            val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 64 * d; typeface = Typeface.create("sans-serif-light", Typeface.NORMAL) }
+            c.drawText("14:32", 32 * d, height - 60 * d, t)
+            t.textSize = 18 * d
+            c.drawText("Wednesday, December 23", 34 * d, height - 30 * d, t)
+        }
     }
 
     /** A portrait tablet (#230): the half view is the bottom half. */

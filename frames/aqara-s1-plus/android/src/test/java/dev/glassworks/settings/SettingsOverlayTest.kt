@@ -79,10 +79,31 @@ class SettingsOverlayTest {
         Mockup.idle()
         assertTrue("the duration's row follows", shown(o, "After 5 minutes"))
         assertFalse(shown(o, "After 2 minutes"))
-        val toggle = generateSequence(listOf<View>(row(o, "Brightness"))) { level ->
+        val toggle = generateSequence(listOf<View>(row(o, CoreSettings.AUTO_BRIGHTNESS_TITLE))) { level ->
             level.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null }
         }.flatten().filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single()
         assertFalse("the switch follows", toggle.checked)
+        assertTrue("manual brightness slider appears when auto brightness is off", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+    }
+
+    @Test
+    fun togglingAutoBrightnessOffRevealsManualBrightnessSliderImmediately() {
+        prefs.autoBrightness = true
+        val o = open()
+        o.reload = { MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true))) }
+        o.previewSection("screen")
+        Mockup.idle()
+        assertFalse("hidden while auto brightness is on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        row(o, CoreSettings.AUTO_BRIGHTNESS_TITLE).performClick()
+        Mockup.idle()
+        assertFalse(prefs.autoBrightness)
+        assertTrue("slider appears as soon as auto brightness turns off", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        row(o, CoreSettings.AUTO_BRIGHTNESS_TITLE).performClick()
+        Mockup.idle()
+        assertTrue(prefs.autoBrightness)
+        assertFalse("slider hides again when auto brightness turns back on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
     }
 
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */
@@ -119,6 +140,24 @@ class SettingsOverlayTest {
         assertTrue(shown(o, "Not set"))
     }
 
+    /** A secret alone (a shard's API key): the sheet asks for it with no user name field, and saves "" for the user. */
+    @Test
+    fun aPasswordAloneAsksForNoUserName() {
+        var stored: Pair<String, String?>? = null
+        val o = one(listOf(SettingsItem.SignIn("API key", { stored != null }, askUser = false) { v, d -> stored = v; d(null) }))
+        fun views() = generateSequence(listOf<View>(o)) { level ->
+            level.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null }
+        }.flatten().toList()
+        row(o, "API key").performClick()
+        Mockup.idle()
+        val fields = views().filterIsInstance<EditText>().filter { it.isShown }
+        assertEquals("the password field only", 1, fields.size)
+        fields[0].setText("made-up-key-9")
+        Mockup.label(o, "Save").performClick()
+        settle()
+        assertEquals("" to "made-up-key-9", stored)
+    }
+
     /** A row whose value and hint are empty still follows: its value view is there, gone until it has words. */
     @Test
     fun anEmptyRowFollowsAValueSetElsewhere() {
@@ -142,6 +181,19 @@ class SettingsOverlayTest {
         assertFalse(prefs.hideHeader)
         assertFalse(prefs.hideSidebar)
         assertFalse(shown(o, KioskSettingsOverlay.RESTART_TEXT)) // the page follows it live
+        assertEquals(0, restarts)
+    }
+
+    @Test
+    fun enablingVitroFromDashboardOffersARestartBeforeShowingDetails() {
+        val o = open()
+        o.previewSection("dashboard")
+        Mockup.idle()
+        row(o, "Vitro (Beta)").performClick()
+        Mockup.idle()
+        assertTrue(prefs.vitroEnabled)
+        assertTrue(shown(o, KioskSettingsOverlay.RESTART_TEXT))
+        assertFalse(shown(o, "Vitro details"))
         assertEquals(0, restarts)
     }
 
@@ -359,8 +411,8 @@ class SettingsOverlayTest {
         val o = open()
         o.previewSection("dashboard")
         Mockup.idle()
-        for (t in listOf("Panel", "Panes", "System", "Voice", "Music", "Log", "About")) assertTrue(t, shown(o, t))
-        assertFalse("no Overview without its source", shown(o, "Overview"))
+        for (t in listOf("Panel", "Panes", "System", "Voice", "Music", "About")) assertTrue(t, shown(o, t))
+        for (t in listOf("Overview", "Log")) assertFalse("no $t without its source", shown(o, t))
     }
 
     /** The menu with the Manage page's Overview, as MainActivity opens it. */
@@ -448,7 +500,7 @@ class SettingsOverlayTest {
         val o = open(radioRunning = false)
         o.previewSection("radio")
         Mockup.idle()
-        Mockup.label(o, "IP addresses or ranges, or any").let { (it.parent.parent as View).performClick() }
+        Mockup.label(o, "Allowed addresses").let { (it.parent.parent as View).performClick() }
         Mockup.idle()
         assertEquals(null, editor(o))
     }

@@ -1,0 +1,45 @@
+{
+ "title": "HA 2026.12: More Info of a garage door that only opens and closes: the door drawn closed from its state, a swipe handle, Open and Close (no Stop), no favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.garage_door"
+ },
+ "more_info": "cover.garage_door",
+ "expect": {
+  "cover.garage_door": "closed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.garage_door": {
+    "state": "closed",
+    "last_changed": -10800,
+    "attributes": {
+     "device_class": "garage",
+     "supported_features": 3,
+     "friendly_name": "Garage Door"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.garage_door",
+    "pl": "zha",
+    "di": "dev-garage",
+    "en": "Door",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-garage",
+    "name": "Garage"
+   }
+  ]
+ }
+}

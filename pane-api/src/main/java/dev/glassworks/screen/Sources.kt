@@ -6,6 +6,12 @@ package dev.glassworks.screen
 
 import android.content.Context
 
+/** A dedicated hardware screen key. Report one short press on the main thread, even while asleep. */
+interface ScreenButtonSource {
+    fun start(onPress: () -> Unit)
+    fun stop()
+}
+
 /** Tells [ScreenPolicy] whether someone is near the panel. A frame supplies one when it has a sensor for it. */
 interface PresenceSource {
     /** Starts reporting. [onReading] runs on the main thread for every reading, changed or not. [raw] is the sensor's own value. */
@@ -31,6 +37,13 @@ interface PresenceSource {
      * device, whose sensor HAL can list it late after boot or a restart. A source for many devices asks ([available]).
      */
     val builtIn: Boolean get() = false
+
+    /**
+     * It sees a person coming up to the panel (the S1's VI5300, the Shelly's radar), not only a hand held over it.
+     * A phone's or tablet's proximity sensor sees a few centimetres, so the camera pane watches for people beside it
+     * (#1922).
+     */
+    val seesRoom: Boolean get() = true
 }
 
 /** Ambient light for [ScreenPolicy]'s brightness curve. */
@@ -67,4 +80,12 @@ interface ScreenSettings {
      * on approach, so a screen Home Assistant turned off stays off (#601). The settings' wake switch shows this too.
      */
     val approachWakes: Boolean get() = screenMode == "presence" && wakeOnApproach
+
+    /**
+     * Whether the screen is off because someone turned it off (Home Assistant, an intent, the screen key), kept across
+     * the app's restarts: a shard's wake stays refused until something else wakes it (#2489). None kept by default.
+     */
+    var screenOffByRequest: Boolean
+        get() = false
+        set(@Suppress("UNUSED_PARAMETER") v) {}
 }

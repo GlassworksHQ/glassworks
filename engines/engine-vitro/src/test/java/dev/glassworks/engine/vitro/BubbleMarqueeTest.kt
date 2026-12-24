@@ -1,0 +1,226 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.BubbleCardView
+import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactTextClip
+import dev.glassworks.engine.vitro.ui.HoldsStill
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+/**
+ * Bubble Card's name marquee where GeckoView puts it, at the device parity run's density (1.5x). Bubble's
+ * `.scrolling-container` (`width: 100%; border-inline: 1px solid transparent; margin-inline: -1px`) has its border drawn
+ * at one whole device px, so its content box, which clips the name and where the text starts, sits half a device px
+ * left of the name's box. Measured on the emulator (2026-12-02, m-bubble-state-light-off at w150): the name's box is 60 to
+ * 134 CSS px of the card, the scroll port 59.67 to 133.67, and the "d" of "Kitchen Pendant" has its middle 74.016 CSS px
+ * from the text's start (133.683), just out. Android places the glyphs (#3079): its "d" sits 0.06 device px left of
+ * Gecko's, which a flip at 1x doesn't show.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [29], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class BubbleMarqueeTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    private fun context(store: EntityStore) = VitroCardContext(
+        context = activity,
+        haBase = FakeHaServer.BASE,
+        store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { _, _, _, _ -> },
+        navigate = {},
+        openMoreInfo = {},
+        fetchHistory = { _, _, _ -> },
+        subscribeTemplate = { _, _ -> {} },
+    )
+
+    /** m-bubble-state-light-off's card at [cssWidth] CSS px, laid out, and its name line: large, as Bubble lays it out in a sections view. */
+    private fun nameAt(cssWidth: Int, name: String = "Kitchen Pendant"): Pair<BubbleCardView, BubbleTextLine> {
+        val store = EntityStore().apply { putLocal(EntityState("light.k", "off", mapOf("friendly_name" to name))) }
+        val json = """{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "light.k", "card_layout": "large"}"""
+        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject(json)))
+        ShadowLooper.idleMainLooper()
+        val dp = activity.resources.displayMetrics.density
+        card.measure(View.MeasureSpec.makeMeasureSpec((cssWidth * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((56 * dp).toInt(), View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        fun walk(v: View): BubbleTextLine? {
+            if (v is BubbleTextLine && v.wholeText.toString() == name) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        return card to walk(card)!!
+    }
+
+    private fun View.leftIn(root: View): Int {
+        var x = 0
+        var v: View = this
+        while (v !== root) { x += v.left; v = v.parent as View }
+        return x
+    }
+
+    @Test
+    fun geckoDrawsAOnePxBorderAtWholeDevicePxRoundedDown() {
+        // NS_ROUND_BORDER_TO_PIXELS: floor to whole device px, at least one. The margin stays 1 CSS px.
+        assertEquals(0f, ExactTextClip.hairlineShift(1f), 0f)
+        assertEquals(0.5f, ExactTextClip.hairlineShift(1.5f), 0f)
+        assertEquals(0f, ExactTextClip.hairlineShift(2f), 0f)
+        assertEquals(0.625f, ExactTextClip.hairlineShift(2.625f), 1e-6f)
+        assertEquals(0f, ExactTextClip.hairlineShift(3f), 0f)
+        // Under 1x the border is still a whole device px, wider than the CSS px the margin takes back.
+        assertEquals(-0.25f, ExactTextClip.hairlineShift(0.75f), 0f)
+    }
+
+    @Test
+    fun aScrollingNameStartsAndEndsWhereGeckosScrollPortDoes() {
+        val (card, line) = nameAt(150)
+        // The name's box, as HA's: 60 to 134 CSS px of the card (90 to 201 device px).
+        assertEquals(90, line.leftIn(card))
+        assertEquals(111, line.width)
+        // Its text from half a device px further left, cut half a device px short of the box's right edge.
+        assertEquals(-0.5f, line.textShiftPx, 0f)
+        assertEquals(110.5f, line.clipRightPx!!, 0f)
+        // Each char where the marquee draws it: Android's own layout, from the port's start.
+        val l = line.layout
+        assertEquals(-0.5f, line.drawnX(0)!!, 0f)
+        for (i in 0..11) assertEquals("char $i", l.getPrimaryHorizontal(i) - 0.5f, line.drawnX(i)!!, 0.01f)
+    }
+
+    @Test
+    fun aRightToLeftNameReadsFromTheRight() {
+        val name = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF \u05D1\u05DE\u05D8\u05D1\u05D7"
+        val (_, line) = nameAt(150, name)
+        val n = name.length
+        // Drawn from -0.5: its last char at the port's start, each char left of the one before it, edge to edge.
+        assertEquals(-0.5f, line.drawnSpan(n - 1)!!.first, 0.01f)
+        assertEquals(-0.5f, line.drawnX(n)!!, 0.01f)
+        for (i in 0 until n - 1) assertEquals("char $i", line.drawnSpan(i + 1)!!.second, line.drawnSpan(i)!!.first, 0.01f)
+        assertEquals("starts at its right edge", line.drawnSpan(0)!!.second, line.drawnX(0)!!, 0f)
+    }
+
+    @Test
+    fun aMixedNameKeepsEachRunsOrder() {
+        val latin = "Kitchen "
+        val hebrew = "\u05DE\u05E0\u05D5\u05E8\u05D4 \u05DE\u05E2\u05DC \u05D4\u05E9\u05D5\u05DC\u05D7\u05DF"
+        val name = latin + hebrew
+        val (_, line) = nameAt(150, name)
+        fun span(i: Int) = line.drawnSpan(i)!!
+        // A Latin first char sets the line left to right: the Latin run from the port's start, edge to edge.
+        assertEquals(-0.5f, span(0).first, 0.01f)
+        for (i in 0 until latin.length - 1) assertEquals("latin $i", span(i).second, span(i + 1).first, 0.01f)
+        // The Hebrew run right after it, read right to left: its last char next to the space, its first at the end.
+        val last = name.length - 1
+        assertEquals(span(latin.length - 1).second, span(last).first, 0.01f)
+        for (i in latin.length until last) assertEquals("hebrew $i", span(i + 1).second, span(i).first, 0.01f)
+        assertEquals(line.drawnX(name.length)!!, span(latin.length).second, 0.01f)
+    }
+
+    /**
+     * bubble-card-climate-heating at 150 px: 74.12 CSS px of text in a box of 74, within the half px Bubble allows (`SCROLL_TOLERANCE`).
+     * Android measures it a px wider, which had it scroll.
+     */
+    @Test
+    fun aLineWithinHalfAPxOfItsBoxStandsStill() {
+        val store = EntityStore().apply { putLocal(EntityState("climate.hall", "heat", mapOf("friendly_name" to "Hall", "current_temperature" to 19.5, "hvac_action" to "heating"))) }
+        val card = BubbleCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "climate.hall", "card_layout": "large"}""")))
+        ShadowLooper.idleMainLooper()
+        val line = dev.glassworks.engine.vitro.parity.ParityViews.all(card).filterIsInstance<BubbleTextLine>().first { "19.5" in it.wholeText }
+        line.setLine("Heat • 19.5 °C")
+        // The narrowest box that holds it by Bubble's rule, and the widest that doesn't.
+        val exact = line.naturalWidth()
+        val fits = kotlin.math.ceil(exact - 0.75f).toInt()
+        assertTrue("Android's own width is past it: ${line.paint.measureText(line.text.toString())}, $exact in $fits", line.paint.measureText(line.text.toString()) > fits + 0.75f)
+        fun scrolls(width: Int): Boolean {
+            line.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(27, View.MeasureSpec.EXACTLY))
+            line.layout(0, 0, width, 27)
+            return line.clipRightPx != null
+        }
+        assertFalse(scrolls(fits))
+        assertTrue(scrolls(fits - 1))
+    }
+
+    @Test
+    fun aNameThatFitsIsDrawnAsItsBoxSays() {
+        val (_, line) = nameAt(498)
+        assertEquals(0f, line.textShiftPx, 0f)
+        assertNull(line.clipRightPx)
+        assertNull(line.drawnX(0))
+    }
+
+    @Test
+    fun theMarqueeHeldStillDrawsTheSameFrameAsTimePasses() {
+        val (_, line) = nameAt(150)
+        fun frame(): Bitmap = Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888).also { line.draw(Canvas(it)) }
+        (line as HoldsStill).holdStill()
+        val a = frame()
+        ShadowLooper.idleMainLooper(3, TimeUnit.SECONDS)
+        android.os.SystemClock.sleep(50)
+        val b = frame()
+        assertTrue("held, the marquee doesn't move", a.sameAs(b))
+        // And it isn't blank: the text is drawn from the port's start.
+        assertFalse("the name is drawn", a.sameAs(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888)))
+    }
+
+    /** A canvas that records each text it is asked to draw, and each run drawn on its own. */
+    private class RecordingCanvas(bitmap: Bitmap) : Canvas(bitmap) {
+        val texts = mutableListOf<String>()
+        var runs = 0
+        override fun drawTextRun(text: CharSequence, start: Int, end: Int, contextStart: Int, contextEnd: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) {
+            runs++
+            super.drawTextRun(text, start, end, contextStart, contextEnd, x, y, isRtl, paint)
+        }
+
+        override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+            texts += text
+            super.drawText(text, x, y, paint)
+        }
+    }
+
+    @Test
+    fun theMarqueeDrawsEachCopyOfTheNameWhole() {
+        val names = listOf(
+            "Kitchen Pendant",
+            "Kitchen \uD83C\uDF73 Pendant lamp over the island",
+            "Cafe\u0301 Pende\u0301nt lamp over the island",
+            "\u0645\u0635\u0628\u0627\u062D \u0627\u0644\u0645\u0637\u0628\u062E \u0627\u0644\u0631\u0626\u064A\u0633\u064A",
+            "\u041A\u0443\u0445\u043D\u044F \u043B\u0430\u043C\u043F\u0430 \u0432\u0435\u0440\u0445\u043D\u044F\u044F",
+        )
+        for (name in names) {
+            val (_, line) = nameAt(150, name)
+            (line as HoldsStill).holdStill()
+            val canvas = RecordingCanvas(Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888))
+            line.draw(canvas)
+            assertEquals(name, 0, canvas.runs)
+            assertEquals(name, 2, canvas.texts.count { it == name })
+        }
+    }
+}

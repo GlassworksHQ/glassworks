@@ -14,7 +14,6 @@ import dev.glassworks.manage.PanelStatus
 import dev.glassworks.manage.Tile
 import dev.glassworks.manage.panesSummary
 import dev.glassworks.pane.PaneState
-import dev.glassworks.pane.chipWord
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.StackView
@@ -23,12 +22,25 @@ import dev.glassworks.ui.Wrap
 /**
  * The settings menu's first page, the Manage page's Overview on the panel: what it runs and since when,
  * with Reload dashboard, Restart app and Check for updates; Home Assistant, Wi-Fi, the engine and memory
- * as tiles ([columns] to a row); then every pane with its state, each opening its page ([onPane]). All
+ * as tiles ([columns] to a row, which the menu sets from the page's width); then every pane with its state, each opening its page ([onPane]). All
  * from the Manage page's own [PanelStatus] and [PanelActions]. Main thread.
  */
-class OverviewPage(context: Context, private val columns: Int) : LinearLayout(context) {
+class OverviewPage(context: Context, columns: Int) : LinearLayout(context) {
+
+    /** Tiles to a row. A change draws the page again, from what it was last drawn from. */
+    var columns = columns
+        set(v) {
+            if (field == v) return
+            field = v
+            drawn = null
+            val s = last ?: return
+            bind(s, actions ?: return)
+        }
 
     var onPane: ((String) -> Unit)? = null
+
+    /** What the page ends with: what only the Manage page can do ([ManageOnlyCard]). */
+    var foot: View? = null
 
     private val g = Glass(context)
     private var actions: PanelActions? = null
@@ -48,7 +60,7 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
         last = s
         // Drawn anew only when what it's made of changes: a rebuild would cancel a tap in progress. The
         // uptime and the tiles' readings change in place.
-        val shape = listOf(s.tiles.map { it.label to (it.tone != null) }, s.panes.map { listOf(it.id, it.title, it.state) }, answer)
+        val shape = listOf(settingsText.language(), s.tiles.map { it.label to (it.tone != null) }, s.panes.map { listOf(it.id, it.title, it.state) }, answer)
         if (shape == drawn) { meta?.text = meta(s); s.tiles.forEachIndexed { n, t -> tileViews.getOrNull(n)?.invoke(t) }; return }
         drawn = shape
         tileViews.clear()
@@ -56,6 +68,7 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
         addView(hero(s, a), LayoutParams(-1, -2))
         addView(tiles(s.tiles), LayoutParams(-1, -2).apply { topMargin = g.px(GAP) })
         if (s.panes.isNotEmpty()) addView(panes(s), LayoutParams(-1, -2).apply { topMargin = g.px(GAP) })
+        foot?.let { addView(it, LayoutParams(-1, -2).apply { topMargin = g.px(GAP) }) }
     }
 
     private fun card() = LinearLayout(context).apply {
@@ -65,7 +78,16 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
         setPadding(p, p, p, p)
     }
 
-    private fun hero(s: PanelStatus, a: PanelActions) = LinearLayout(context).apply {
+    /** The status and its actions, after the stack art; a hero narrower than [HERO_ART_DP] (a phone) leaves the art out. */
+    private fun hero(s: PanelStatus, a: PanelActions) = object : LinearLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val art = getChildAt(0)
+            val want = if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+                MeasureSpec.getSize(widthMeasureSpec) < g.px(HERO_ART_DP)) View.GONE else View.VISIBLE
+            if (art.visibility != want) art.visibility = want
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }.apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = g.surface(Tokens.R_TILE.toFloat())
@@ -78,7 +100,7 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 addView(g.dot(Glass.GREEN), LayoutParams(g.px(10f), g.px(10f)).apply { marginEnd = g.px(12f) })
-                addView(g.heading(26f).apply { text = "Running" })
+                addView(g.heading(26f).apply { text = settingsText("settings.overview.running") })
             })
             addView(g.text(15f, Glass.MU).apply { text = meta(s) }.also { meta = it }, LayoutParams(-1, -2).apply { topMargin = g.px(6f) })
             addView(Wrap(context, g.px(10f), g.px(10f)).apply {
@@ -100,7 +122,7 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
     /** Runs [act] and says what came of it, in the Manage page's words. */
     private fun run(act: OverviewAction) {
         val a = actions ?: return
-        val why = runCatching { act.run(a) }.getOrElse { it.message ?: "That didn't work." }
+        val why = runCatching { act.run(a) }.getOrElse { it.message ?: settingsText("settings.overview.failed") }
         answer = if (why == null) act.started to true else why to false
         last?.let { bind(it, a) }
     }
@@ -148,13 +170,13 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
         tileViews += bind
     }
 
-    private fun meta(s: PanelStatus) = "Glassworks ${s.version} · up ${ManagePages.duration(s.uptimeMs)}"
+    private fun meta(s: PanelStatus) = settingsText("settings.overview.uptime", "version" to s.version, "duration" to ManagePages.duration(s.uptimeMs))
 
     private fun panes(s: PanelStatus) = card().apply {
         addView(LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(g.text(16.5f, Glass.TX, Inter.MEDIUM).apply { text = "Panes" }, LayoutParams(0, -2, 1f))
+            addView(g.text(16.5f, Glass.TX, Inter.MEDIUM).apply { text = settingsText("settings.nav.panes") }, LayoutParams(0, -2, 1f))
             addView(g.text(14f, Glass.MU).apply { text = panesSummary(s.panes) })
         }, LayoutParams(-1, -2).apply { bottomMargin = g.px(6f) })
         s.panes.forEach { p ->
@@ -168,10 +190,10 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
                 addView(LinearLayout(context).apply {
                     orientation = VERTICAL
                     addView(g.text(16.5f, if (off) Glass.MU else Glass.TX).apply { text = p.title; setSingleLine(); ellipsize = TextUtils.TruncateAt.END })
-                    if (p.state.detail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = p.state.detail; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
+                    if (p.state.statusDetail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = p.state.statusDetail; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
                         LayoutParams(-1, -2).apply { topMargin = g.px(4f) })
                 }, LayoutParams(0, -2, 1f).apply { marginEnd = g.px(14f) })
-                p.state.chipWord?.let { addView(g.statusChip(it, SettingsSidebar.dotColor(p.state))) }
+                p.state.statusWord?.let { addView(g.statusChip(it, SettingsSidebar.dotColor(p.state))) }
                 addView(g.text(24f, Glass.FA, Inter.LIGHT).apply { text = "›" }, LayoutParams(-2, -2).apply { marginStart = g.px(14f) })
                 contentDescription = p.title
                 val id = p.sectionId
@@ -193,5 +215,7 @@ class OverviewPage(context: Context, private val columns: Int) : LinearLayout(co
         const val GAP = 12f
         /** A row's least height, in dp: a finger's width on the S1. */
         const val ROW_MIN = 52f
+        /** A hero narrower than this, in dp, leaves its stack art out. */
+        const val HERO_ART_DP = 460f
     }
 }

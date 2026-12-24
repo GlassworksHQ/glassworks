@@ -29,13 +29,14 @@ async function adbReverse(target) {
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { createServer as tcpServer, connect as tcpConnect } from "node:net";
 import { createServer as httpServer } from "node:http";
 import { tmpdir, platform } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { guard, sweepStale } from "./browserguard.mjs";
+import { readFakeLog } from "./fakelog.mjs";
 
 // A browser or fake left by an earlier test that was killed (its directory is gone): not ours to keep.
 sweepStale(["gw-gecko-", "gw-e2e-"]);
@@ -213,7 +214,8 @@ test(`Gecko plays the fake's WebRTC stream over ${transport}`, { timeout: 300000
     const played = await until("frames over UDP", () => page.find((p) => p.ice === "connected" && p.decoded >= 30 || p.answer), 60000);
     assert.equal(played.answer, undefined, JSON.stringify(played.answer));
     t.diagnostic(`over lan-udp: ICE ${played.ice}, ${played.decoded} frames decoded`);
-    const log = readFileSync(join(dir, "fakeha.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    // The fake writes its log a few ms after the fact (fakeha.py LogWriter): wait for the line checked.
+    const log = await readFakeLog(join(dir, "fakeha.jsonl"), (l) => l.some((e) => e.webrtc_ice === "completed"));
     assert.deepEqual(log.filter((e) => e.turn_connected), [], "the relay was used");
     assert.ok(log.some((e) => e.webrtc_ice === "completed"));
     return;
@@ -224,7 +226,7 @@ test(`Gecko plays the fake's WebRTC stream over ${transport}`, { timeout: 300000
   assert.ok(!/^127\.|^::1$/.test(addr), "the relay candidate is on loopback");
   // This computer's address stays out of CI's logs.
   t.diagnostic(`Gecko's relay candidate: ${relay.cand.replace(addr, "<media address>")}; offers H.264: ${h264.h264}`);
-  const seen = readFileSync(join(dir, "fakeha.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const seen = await readFakeLog(join(dir, "fakeha.jsonl"), (l) => l.some((e) => e.turn_allocated));
   const alloc = seen.find((e) => e.turn_allocated);
   assert.equal(alloc.client[0], "127.0.0.1", "the relay should see the browser as loopback, as through adb reverse");
   assert.ok(!alloc.mapped[0].startsWith("127."), "a loopback mapped address makes Gecko drop the relay candidate");
@@ -238,7 +240,7 @@ test(`Gecko plays the fake's WebRTC stream over ${transport}`, { timeout: 300000
   assert.equal(played.answer, undefined, JSON.stringify(played.answer));
   t.diagnostic(`ICE ${played.ice}, ${played.decoded} frames decoded`);
 
-  const log = readFileSync(join(dir, "fakeha.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  const log = await readFakeLog(join(dir, "fakeha.jsonl"), (l) => l.some((e) => e.turn_allocated) && l.some((e) => e.webrtc_ice === "completed"));
   assert.ok(log.some((e) => e.turn_allocated), "the relay allocated nothing");
   assert.ok(log.some((e) => e.webrtc_ice === "completed"));
   assert.deepEqual(log.filter((e) => e.webrtc_error || e.turn_refused), []);
@@ -340,7 +342,8 @@ test("in Gecko, the harness grades a WebRTC camera's frames shown from the recei
   await until("typical done", () => page.lines.find((l) => l.nonce === nonce && (l.t === "done" || l.t === "error")), 180000);
   const cam = page.lines.find((l) => l.nonce === nonce && l.t === "camera");
   assert.ok(cam, "typical logged no camera line");
-  const log = readFileSync(join(dir, "fakeha.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+  // The view is done, so its offer (if any) was logged long ago; a short wait covers the writer's few ms.
+  const log = await readFakeLog(join(dir, "fakeha.jsonl"), (l) => l.some((e) => e.type === "camera/webrtc/offer"), 2000);
   const offer = log.find((e) => e.type === "camera/webrtc/offer");
   if (offer && !/H264/.test(offer.msg.offer)) {
     if (MUST && platform() === "darwin") assert.fail("Firefox on a Mac offers H.264; this one didn't");

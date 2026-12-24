@@ -1,5 +1,6 @@
 package dev.glassworks.radio.ui
 
+import dev.glassworks.radio.radioText
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -30,10 +31,16 @@ class RadioSetupScreen(
     private val main = Handler(Looper.getMainLooper())
     private var phase = Phase.CHOOSE
     private var problem: String? = null
+    private var language = radioText.language()
 
-    private val picker = RadioTechPicker(context).apply { onPick = { host.redraw() } }
+    // Setup has no status beside the icon. Put the name there to make room for two rows of roles.
+    private val picker = RadioTechPicker(context, def.supportedModes, compactHeader = true).apply { onPick = { host.redraw() } }
+    private val choices = android.widget.ScrollView(context).apply {
+        setPadding(0, 0, 0, SetupStyle(context).px(16f))
+        addView(picker, android.widget.FrameLayout.LayoutParams(-1, -2))
+    }
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
-    val section = RadioSectionView(context).apply {
+    val section = RadioSectionView(context, def.supportedModes).apply {
         onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, "setup screen", done) { host.redraw() } }
         onDataset = { hex -> if (host.preview) PREVIEW_INERT else def.setDataset(hex) }
         // No onAsk: setup has no dialog layer, so the controls that ask first (the Zigbee stack, Leave)
@@ -49,6 +56,11 @@ class RadioSetupScreen(
     }
 
     override fun bind(card: SetupCard, entered: Boolean) {
+        picker.updateModes(def.supportedModes)
+        if (language != radioText.language()) {
+            language = radioText.language()
+            picker.rebind()
+        }
         if (entered) {
             // Back on the step: the mode in effect, or the coordinator offered first on a fresh panel.
             phase = if (def.followUpOpen) Phase.FOLLOW_UP else Phase.CHOOSE
@@ -57,26 +69,28 @@ class RadioSetupScreen(
         }
         when (phase) {
             Phase.CHOOSE, Phase.APPLYING -> {
-                card.title("What should the radio do?")
+                card.title(radioText("radio.choose"))
                 card.body(null)
-                card.content(picker)
+                card.content(choices)
+                card.tightButtons()
                 picker.isEnabled = phase == Phase.CHOOSE
                 when {
-                    phase == Phase.APPLYING -> card.status("Starting the radio…", SetupCard.Tone.AMBER)
+                    phase == Phase.APPLYING -> card.status(radioText("radio.startRadio"), SetupCard.Tone.AMBER)
                     problem != null -> card.status(problem, SetupCard.Tone.ROSE)
                     else -> card.status(null)
                 }
-                card.primary("Continue", enabled = phase == Phase.CHOOSE) { apply() }
+                card.primary(radioText("radio.continue"), enabled = phase == Phase.CHOOSE) { apply() }
             }
             Phase.FOLLOW_UP -> {
                 val mode = def.readout.mode()
-                card.title("${if (mode == RadioMode.OFF) "The radio" else RadioStep.shortName(mode)} is on")
+                card.title(if (mode == RadioMode.OFF) radioText("radio.onTitle")
+                    else radioText("radio.active", "mode" to RadioStep.shortName(mode)))
                 card.body(null)
                 def.readout.facts()?.let(section::bind)
                 card.content(followUp)
                 card.tightButtons()
-                card.primary("Continue") { finish() }
-                card.secondary("Change the mode") {
+                card.primary(radioText("radio.continue")) { finish() }
+                card.secondary(radioText("radio.change")) {
                     phase = Phase.CHOOSE
                     // Live only: the step stays until a mode is applied and its card closed. A preview's
                     // tap must not end the live step (verifier 6d0f2cd7).
@@ -88,6 +102,12 @@ class RadioSetupScreen(
     }
 
     override fun tick(current: Boolean) {
+        if (current && language != radioText.language()) {
+            language = radioText.language()
+            picker.rebind()
+            host.redraw()
+        }
+        if (current && phase == Phase.CHOOSE) picker.updateModes(def.supportedModes)
         if (current && phase == Phase.FOLLOW_UP) {
             if (!host.preview) def.readout.controller()?.refreshSoon() // a preview doesn't poll the helper
             host.redraw()
@@ -132,7 +152,7 @@ class RadioSetupScreen(
     companion object {
         /** RadioDefinition.setMode waits up to 25 s for the controller; past this, setup says so. */
         const val BUDGET_MS = 30_000L
-        const val DIDNT_ANSWER = "The radio didn't answer. Try again, or turn it off on Panes."
-        const val PREVIEW_INERT = "Nothing changes in a preview."
+        val DIDNT_ANSWER: String get() = radioText("radio.timeout")
+        val PREVIEW_INERT: String get() = radioText("radio.preview")
     }
 }

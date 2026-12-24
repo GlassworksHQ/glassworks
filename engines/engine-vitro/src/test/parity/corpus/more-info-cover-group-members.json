@@ -1,0 +1,95 @@
+{
+ "title": "HA 2026.12: More Info of a cover group (#1894): HA 2026.12's cover dialog, then its members as tiles with the position slider inline (cover-position); one device each in one area, so the device names them and no area shows; a member without a state gets none",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.living_room_blinds"
+ },
+ "more_info": "cover.living_room_blinds",
+ "expect": {
+  "cover.living_room_blinds": "open",
+  "cover.left_blind": "open",
+  "cover.right_blind": "closed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.living_room_blinds": {
+    "state": "open",
+    "last_changed": -2400,
+    "attributes": {
+     "entity_id": [
+      "cover.left_blind",
+      "cover.right_blind",
+      "cover.door_blind"
+     ],
+     "device_class": "blind",
+     "current_position": 40,
+     "supported_features": 15,
+     "friendly_name": "Living Room Blinds"
+    }
+   },
+   "cover.left_blind": {
+    "state": "open",
+    "last_changed": -2400,
+    "attributes": {
+     "device_class": "blind",
+     "current_position": 80,
+     "supported_features": 15,
+     "friendly_name": "Left Blind"
+    }
+   },
+   "cover.right_blind": {
+    "state": "closed",
+    "last_changed": -7200,
+    "attributes": {
+     "device_class": "blind",
+     "current_position": 0,
+     "supported_features": 15,
+     "friendly_name": "Right Blind"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.living_room_blinds",
+    "pl": "group",
+    "en": "Living Room Blinds"
+   },
+   {
+    "ei": "cover.left_blind",
+    "pl": "zha",
+    "di": "dev-left",
+    "en": "Blind"
+   },
+   {
+    "ei": "cover.right_blind",
+    "pl": "zha",
+    "di": "dev-right",
+    "en": "Blind"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-left",
+    "name": "Left Window",
+    "area_id": "living_room"
+   },
+   {
+    "id": "dev-right",
+    "name": "Right Window",
+    "area_id": "living_room"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "living_room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

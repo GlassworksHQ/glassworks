@@ -60,4 +60,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250517")
+    testImplementation("org.robolectric:robolectric:4.17") // android.net.Uri, for the resolved hosts (LockdownResolvedHostsTest)
 }

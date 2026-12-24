@@ -4,53 +4,106 @@
 // (undo, re-run) is still authorized.
 import { adbGeneratePublicKey, type AdbCredentialStore, type AdbPrivateKey } from '@yume-chan/adb';
 
-export const KEY_NAME = 's1-unleashed-web@browser';
+/**
+ * The name this browser's key gives itself (the `user@host` after the key), which a device shows next to it, e.g. on
+ * Manage → Security. Display only: devices match the key itself, so a key saved under an older name still gets in.
+ */
+export const KEY_NAME = 'kiln@glassworks';
 
 /** Where the PKCS#8 private key lives. IndexedDB in the browser, memory in the tests. */
 export interface KeyStorage {
   load(): Promise<Uint8Array | undefined>;
-  save(pkcs8: Uint8Array): Promise<void>;
+  /** Atomically select the existing key or commit this candidate. Return the persisted winner. */
+  saveIfAbsent(candidate: Uint8Array): Promise<Uint8Array>;
 }
 
-export class IndexedDbKeyStorage implements KeyStorage {
-  constructor(private readonly db = 's1-unleashed', private readonly store = 'adb-key') {}
+/** The IndexedDB database this browser's key lives in. */
+export const KEY_DB = 'glassworks-kiln';
+/**
+ * Where Kiln kept the key before it moved to KEY_DB (the project was S1 Unleashed). Read only, to bring a browser's
+ * key across once (MovedKeyStorage): a new key would lose every device that lets the old one in.
+ */
+export const OLD_KEY_DB = 's1-unleashed';
 
-  private open(): Promise<IDBDatabase> {
+export class IndexedDbKeyStorage implements KeyStorage {
+  /** `create: false`: a database that doesn't exist yet reads as empty and isn't made (for OLD_KEY_DB). */
+  constructor(private readonly db = KEY_DB, private readonly store = 'adb-key', private readonly o: { create?: boolean } = {}) {}
+
+  private open(): Promise<IDBDatabase | undefined> {
+    const create = this.o.create ?? true;
     return new Promise((resolve, reject) => {
       const r = indexedDB.open(this.db, 1);
-      r.onupgradeneeded = () => r.result.createObjectStore(this.store);
+      let missing = false;
+      r.onupgradeneeded = (e) => {
+        if (create || e.oldVersion > 0) { r.result.createObjectStore(this.store); return; }
+        missing = true;
+        r.transaction?.abort(); // no such database: leave none behind
+      };
       r.onsuccess = () => resolve(r.result);
-      r.onerror = () => reject(r.error ?? new Error('IndexedDB open failed'));
+      r.onerror = (e) => {
+        if (missing) { e.preventDefault(); resolve(undefined); return; }
+        reject(r.error ?? new Error('IndexedDB open failed'));
+      };
     });
   }
 
-  private async tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  private async readOrInsert(candidate?: Uint8Array): Promise<Uint8Array | undefined> {
     const db = await this.open();
+    if (!db) return undefined;
     try {
-      return await new Promise<T>((resolve, reject) => {
-        const req = f(db.transaction(this.store, mode).objectStore(this.store));
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+      // A readwrite transaction serializes competing tabs, including migration from the old database.
+      return await new Promise<Uint8Array | undefined>((resolve, reject) => {
+        const tx = db.transaction(this.store, candidate ? 'readwrite' : 'readonly');
+        const store = tx.objectStore(this.store);
+        const request = store.get('pkcs8');
+        let selected: Uint8Array | undefined;
+        request.onsuccess = () => {
+          const stored: unknown = request.result;
+          if (stored instanceof Uint8Array) selected = stored;
+          else if (stored instanceof ArrayBuffer) selected = new Uint8Array(stored);
+          else if (stored !== undefined) tx.abort();
+          else if (candidate) {
+            store.add(candidate, 'pkcs8');
+            selected = candidate;
+          }
+        };
+        tx.oncomplete = () => { resolve(selected); };
+        tx.onabort = () => { reject(tx.error ?? new Error('Could not access the saved ADB key.')); };
       });
     } finally {
       db.close();
     }
   }
 
-  async load(): Promise<Uint8Array | undefined> {
-    const v = await this.tx<unknown>('readonly', (s) => s.get('pkcs8'));
-    return v instanceof Uint8Array ? v : v instanceof ArrayBuffer ? new Uint8Array(v) : undefined;
-  }
+  load() { return this.readOrInsert(); }
 
-  async save(pkcs8: Uint8Array): Promise<void> {
-    await this.tx('readwrite', (s) => s.put(pkcs8, 'pkcs8'));
+  async saveIfAbsent(candidate: Uint8Array): Promise<Uint8Array> {
+    const selected = await this.readOrInsert(candidate);
+    if (!selected) throw new Error('Could not save the ADB key.');
+    return selected;
   }
+}
+
+/**
+ * The key from `now`, or, the first time, the one an older Kiln saved in `before`, copied into `now`. `before` keeps
+ * its copy, so a Kiln rolled back to before the move still finds the same key. A `before` that can't be read is an
+ * error, never "no key": a new key would lose every device that lets the old one in.
+ */
+export class MovedKeyStorage implements KeyStorage {
+  constructor(private readonly now: KeyStorage, private readonly before: KeyStorage) {}
+  async load(): Promise<Uint8Array | undefined> {
+    const v = await this.now.load();
+    if (v) return v;
+    const old = await this.before.load();
+    return old ? this.now.saveIfAbsent(old) : undefined;
+  }
+  saveIfAbsent(candidate: Uint8Array) { return this.now.saveIfAbsent(candidate); }
 }
 
 export class MemoryKeyStorage implements KeyStorage {
   private v: Uint8Array | undefined;
   async load() { return this.v; }
-  async save(p: Uint8Array) { this.v = p; }
+  async saveIfAbsent(candidate: Uint8Array) { this.v ??= candidate; return this.v; }
 }
 
 async function generatePkcs8(): Promise<Uint8Array> {
@@ -73,14 +126,35 @@ export interface AdbKey {
   store: AdbCredentialStore;
 }
 
+export interface ExportedAdbKey {
+  /** One adb_keys line: base64 Android RSA public key, a space, the name (`~/.android/adbkey.pub`). */
+  publicKey: string;
+  /** Standard PKCS#8 PEM private key (`~/.android/adbkey`, usable with `ADB_VENDOR_KEYS`). */
+  privateKeyPem: string;
+}
+
+/** The browser's default key store, migrating once from OLD_KEY_DB if present. */
+export function defaultKeyStorage(): KeyStorage {
+  return new MovedKeyStorage(new IndexedDbKeyStorage(), new IndexedDbKeyStorage(OLD_KEY_DB, 'adb-key', { create: false }));
+}
+
 /** Loads this browser's adb key, creating it the first time. */
-export async function loadOrCreateAdbKey(storage: KeyStorage = new IndexedDbKeyStorage()): Promise<AdbKey> {
+export async function loadOrCreateAdbKey(storage: KeyStorage = defaultKeyStorage()): Promise<AdbKey> {
   let pkcs8 = await storage.load();
   if (!pkcs8) {
-    pkcs8 = await generatePkcs8();
-    await storage.save(pkcs8);
+    pkcs8 = await storage.saveIfAbsent(await generatePkcs8());
   }
   return adbKeyFromPkcs8(pkcs8);
+}
+
+/** Reads this browser's existing adb key for export (`adbkey.pub` and PEM `adbkey`), without creating one if absent. */
+export async function exportAdbKey(storage: KeyStorage = defaultKeyStorage(), name: string = KEY_NAME): Promise<ExportedAdbKey | undefined> {
+  const pkcs8 = await storage.load();
+  if (!pkcs8) return undefined;
+  return {
+    publicKey: adbKeyFromPkcs8(pkcs8, name).publicKey,
+    privateKeyPem: pkcs8ToPem(pkcs8),
+  };
 }
 
 /**
@@ -97,6 +171,13 @@ export function adbKeyFromPkcs8(pkcs8: Uint8Array, name: string = KEY_NAME): Adb
       iterateKeys: () => [key],
     },
   };
+}
+
+/** Formats PKCS#8 DER bytes as adb's own PEM `PRIVATE KEY` file (`~/.android/adbkey`), wrapped at 64 columns. */
+export function pkcs8ToPem(pkcs8: Uint8Array): string {
+  const wrapped = base64(pkcs8).replace(/.{1,64}/g, '$&\n');
+  const label = 'PRIVATE KEY';
+  return `-----BEGIN ${label}-----\n${wrapped}-----END ${label}-----\n`;
 }
 
 /** adb's own key file (`adbkey`: a PEM `PRIVATE KEY`, PKCS#8) as its DER bytes. Anything else is refused. */

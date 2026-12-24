@@ -1,0 +1,21 @@
+{
+ "title": "card:clock: clock_size = \"small\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "clock_size",
+   "arm": "small"
+  }
+ ],
+ "card": {
+  "type": "clock",
+  "clock_size": "small"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

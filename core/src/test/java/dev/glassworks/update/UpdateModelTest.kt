@@ -197,6 +197,21 @@ class UpdateModelTest {
         assertTrue(m.view().releaseSummary.startsWith(UpdateModel.BETA_NOTE + "\n" + UpdateManager.CONFIRM_NOTE + "\n\n"))
     }
 
+    @Test fun aSemverBetaThenItsRelease() {
+        val m = UpdateModel("1.3.0")
+        m.onChecked(offer("1.4.0-beta.1").copy(prerelease = true))
+        assertEquals("1.4.0-beta.1", m.view().latestVersion)
+        assertEquals("the version says beta already", "1.4.0-beta.1 available", m.statusText())
+        // Installed 1.4.0-beta.1: 1.4.0 is newer, on Beta and on Stable.
+        val onBeta = UpdateModel("1.4.0-beta.1").apply { onChecked(offer("1.4.0")) }
+        assertTrue(onBeta.updateAvailable)
+        assertEquals("1.4.0", onBeta.view().latestVersion)
+        // Back on Stable before 1.4.0 is out: 1.3.0 is lower than the beta, so nothing is offered.
+        val back = UpdateModel("1.4.0-beta.1").apply { onChecked(offer("1.3.0")) }
+        assertFalse(back.updateAvailable)
+        assertEquals("1.4.0-beta.1", back.view().latestVersion)
+    }
+
     @Test fun aStableOfferHasNoBetaNote() {
         val m = UpdateModel("1.3.0").apply { onChecked(offer("1.4.0")) }
         assertFalse(m.view().releaseSummary.contains("Beta"))

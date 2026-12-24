@@ -1,0 +1,53 @@
+{
+ "title": "row:(entity:sensor): sensor.sensor_temperature disappears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "transition": {
+  "states": {
+   "sensor.sensor_temperature": null
+  },
+  "source": [
+   "src/panels/lovelace/entity-rows/hui-sensor-entity-row.ts:57 UNAVAILABLE"
+  ]
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "entity": "sensor.sensor_temperature"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

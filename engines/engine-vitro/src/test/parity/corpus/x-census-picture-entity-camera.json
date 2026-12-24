@@ -1,0 +1,25 @@
+{
+ "title": "Census shape: a camera's picture-entity with nothing else set (9 cards in 3 dashboards of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-entity",
+  "entity": "camera.porch"
+ },
+ "fixture": {
+  "states": {
+   "camera.porch": {
+    "state": "idle",
+    "last_changed": "-6h",
+    "attributes": {
+     "friendly_name": "Porch Camera",
+     "supported_features": 0,
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": []
+ }
+}

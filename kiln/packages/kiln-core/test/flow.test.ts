@@ -25,11 +25,11 @@ function recipe(over: Partial<Recipe<'blob', undefined, undefined>> = {}): Recip
   };
 }
 
-function run(r: Recipe<'blob', undefined, undefined>, uboot = new FakeUboot()) {
+function run(r: Recipe<'blob', undefined, undefined>, uboot = new FakeUboot(), fetchAhead?: () => Promise<unknown>, progress: FlowUi['progress'] = () => {}) {
   const saved: BackupMeta[] = [];
-  const ui: FlowUi = { log: () => {}, progress: () => {}, partition: () => {}, ask: (_, action) => action() };
+  const ui: FlowUi = { log: () => {}, progress, partition: () => {}, ask: (_, action) => action() };
   const flow = new InstallFlow(r, {
-    asset: async () => new Uint8Array(0), hasAsset: async () => false,
+    asset: async () => new Uint8Array(0), hasAsset: async () => false, ...(fetchAhead ? { fetchAhead } : {}),
     backups: { save: async (m) => { saved.push(m); }, original: async () => undefined },
     key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
     devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
@@ -45,6 +45,33 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     expect(t.uboot.flashed).toEqual(['vbmeta', 'boot']);
     expect(t.uboot.data('boot')[0]).toBe(MARK);
     expect(t.uboot.rebooted).toBe(true);
+  });
+
+  it('a download for after the writes (the app): started with the install, finished before the first write', async () => {
+    const uboot = new FakeUboot();
+    let done!: () => void;
+    const started: number[] = [];
+    // the flow says it waits for the download only once the backup is saved
+    let waiting!: () => void;
+    const waits = new Promise<void>((r) => { waiting = r; });
+    const t = run(recipe(), uboot, () => { started.push(uboot.commands.length); return new Promise<void>((r) => { done = r; }); },
+      (p) => { if (p.sub === 'Downloading the app') waiting(); });
+    const install = t.install();
+    await waits;
+    // started before the device was asked anything; the backup ran meanwhile, and nothing is written yet
+    expect(started).toEqual([0]);
+    expect(t.saved).toHaveLength(1);
+    expect(uboot.flashed).toEqual([]);
+    done();
+    await install;
+    expect(uboot.flashed).toEqual(['boot']);
+  });
+
+  it('a download for after the writes that fails stops the install with nothing written', async () => {
+    const t = run(recipe(), new FakeUboot(), async () => { throw new Error('There\'s no Glassworks release to install yet'); });
+    await expect(t.install()).rejects.toThrow('There\'s no Glassworks release to install yet');
+    expect(t.uboot.flashed).toEqual([]);
+    expect(t.uboot.rebooted).toBe(false);
   });
 
   it('refuses a recipe that writes boot before the last step, and writes nothing', async () => {
@@ -97,7 +124,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
   it('undo refuses a backup that lacks a restore part, and writes nothing', async () => {
     const u = new FakeUboot();
     await expect(restoreFromBackup(plan, new Fastboot(u), new Map([['boot', new Uint8Array(4096)]]), () => {}))
-      .rejects.toThrow('this backup has no vbmeta');
+      .rejects.toThrow('this backup is missing vbmeta');
     expect(u.flashed).toEqual([]);
   });
 
@@ -107,7 +134,7 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     const patched = new Uint8Array(4096); patched[0] = MARK;
     const u = new FakeUboot();
     await expect(restoreFromBackup(plan, new Fastboot(u), new Map([['boot', patched], ['vbmeta', new Uint8Array(4096)]]), () => {}))
-      .rejects.toThrow('this backup\'s boot is already patched (a re-run backup): use the one from your first install');
+      .rejects.toThrow('this backup was taken after an earlier install, so please choose the backup from your first install');
     expect(u.flashed).toEqual([]);
   });
 
@@ -119,14 +146,14 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
     it('undo refuses a backup whose part is ours, and writes nothing', async () => {
       const u = new FakeUboot();
       await expect(restoreFromBackup(withOurs, new Fastboot(u), new Map([['boot', new Uint8Array(4096)], ['vbmeta', ours]]), () => {}))
-        .rejects.toThrow('this backup\'s verified-boot data is already ours, not the original: use the one from your first install');
+        .rejects.toThrow('this backup\'s verified-boot data is already modified, so please choose the backup from your first install');
       expect(u.flashed).toEqual([]);
       expect(u.rebooted).toBe(false);
     });
 
     it('a patched boot is still the refusal undo gives first', async () => {
       await expect(restoreFromBackup(withOurs, new Fastboot(new FakeUboot()), new Map([['boot', ours], ['vbmeta', ours]]), () => {}))
-        .rejects.toThrow('this backup\'s boot is already patched');
+        .rejects.toThrow('this backup was taken after an earlier install');
     });
 
     it('undo restores the backup when the part is not ours', async () => {
@@ -134,5 +161,55 @@ describe('InstallFlow keeps its rules whatever the recipe does', () => {
       await restoreFromBackup(withOurs, new Fastboot(u), new Map([['boot', new Uint8Array(4096)], ['vbmeta', new Uint8Array(4096)]]), () => {});
       expect(u.flashed).toEqual(['boot', 'vbmeta']);
     });
+  });
+  it('calls onUnparsedBackup and does not save for Undo if isPatched throws on a read backup', async () => {
+    const raw: { id: string; parts: string[] }[] = [];
+    const saved: BackupMeta[] = [];
+    const uboot = new FakeUboot();
+    const flow = new InstallFlow(recipe({
+      backup: { ...plan, isPatched: async () => { throw new Error('unrecognized boot layout'); } },
+    }), {
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: { save: async (m) => { saved.push(m); }, original: async () => undefined },
+      onUnparsedBackup: (id, files) => raw.push({ id, parts: files.map((f) => f.part) }),
+      key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+      devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); }, knownAdb: async () => undefined, requestAdb: async () => { throw new Error('x'); } },
+    }, { log: () => {}, progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+    await expect(flow.install(new Fastboot(uboot))).rejects.toThrow('unrecognized boot layout');
+    expect(saved).toHaveLength(0);
+    expect(uboot.flashed).toEqual([]);
+    expect(raw).toHaveLength(1);
+    expect(raw[0]!.id).toMatch(/^test-backup-diagnostic-\d{8}-\d{6}$/);
+    expect(raw[0]!.parts).toEqual(['boot', 'vbmeta']);
+  });
+});
+
+describe('InstallFlow.connectAdb', () => {
+  it('connects again when adbd restarts under it while Android starts (seen on a panel, 2026-12-12)', async () => {
+    // the first connection goes dead: its shell never answers until the check's deadline aborts it
+    const dead = {
+      run: (_cmd: string, signal?: AbortSignal) => new Promise<never>((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))),
+      push: async () => {}, close: async () => { closed++; },
+    };
+    const live = { run: async () => ({ out: '1\n', code: 0 }), push: async () => {} };
+    let closed = 0;
+    const found = [dead, live];
+    const logs: string[] = [];
+    const flow = new InstallFlow(recipe(), {
+      asset: async () => new Uint8Array(0), hasAsset: async () => false,
+      backups: { save: async () => {}, original: async () => undefined },
+      key: { publicKey: 'QAAAA test' } as AdbKey, sleep: async () => {},
+      devices: { knownFastboot: async () => undefined, requestFastboot: async () => { throw new Error('x'); },
+        knownAdb: async () => found.shift(), requestAdb: async () => { throw new Error('x'); } },
+    }, { log: (l) => logs.push(l), progress: () => {}, partition: () => {}, ask: (_, action) => action() });
+    const timeout = AbortSignal.timeout;
+    AbortSignal.timeout = () => timeout.call(AbortSignal, 5); // the deadline, short for the test
+    try {
+      expect(await flow.connectAdb()).toBe(live);
+    } finally {
+      AbortSignal.timeout = timeout;
+    }
+    expect(closed).toBe(1);
+    expect(logs.some((l) => /stopped answering.*connecting again/.test(l))).toBe(true);
   });
 });

@@ -26,8 +26,9 @@ import java.util.concurrent.TimeUnit
  * pass converges on the plan, so a pass that changes nothing does nothing.
  *
  * [hardware] is the camera ([CameraHub] on a device), [stream] the ports ([CameraStream]). [permitted]
- * says whether Android allows the camera, [ownSensor] whether the frame's presence sensor is on this
- * device, and [toScreen] gives the screen policy a reading (main thread).
+ * says whether Android allows the camera, [roomSensor] whether the frame's presence sensor is on this
+ * device and sees a person coming (not a phone's proximity sensor, #1922), and [toScreen] gives the
+ * screen policy a reading (main thread).
  */
 class CameraPane(
     private val ctx: PaneContext,
@@ -37,7 +38,7 @@ class CameraPane(
     private val stream: StreamOutput,
     val egress: FrameEgress,
     private val permitted: () -> Boolean,
-    private val ownSensor: () -> Boolean,
+    private val roomSensor: () -> Boolean,
     private val toScreen: (near: Boolean, raw: Float) -> Unit,
     private val exec: ScheduledExecutorService,
     /** Called when nothing may use the camera any more (privacy, no permission, the pane stopping): [CameraHub.idle]. */
@@ -59,7 +60,7 @@ class CameraPane(
     @Volatile private var nearSince: Long? = null
     @Volatile private var streaming = false
 
-    private var presence: CameraPresence? = null
+    @Volatile private var presence: CameraPresence? = null
     private var check: ScheduledFuture<*>? = null
     /** Between [start] and [stop]: a periodic check that was already waiting when [stop] ran does nothing. */
     @Volatile private var running = false
@@ -79,7 +80,7 @@ class CameraPane(
         val open = streaming
         return CameraReading(
             use = p.use, privacy = p.privacy, onvif = p.onvif && p.stillsMayLeave, signedIn = prefs.signIn != null,
-            running = running, problem = problem, detecting = plan.detect, near = near, nearSince = nearSince,
+            running = running, problem = problem?.let { presence?.detail(it) ?: it }, detecting = plan.detect, near = near, nearSince = nearSince,
             leaving = egress.leaving, lastStill = egress.lastStillAt, streaming = open,
             watchers = if (open) stream.watchers() else emptyList(),
             // 0 only without facts; null from the camera means its own rate (streaming with no 15 fps range).
@@ -93,14 +94,17 @@ class CameraPane(
     override fun entities(): List<ApiEntity> = listOf(
         snapshotCamera(stills, ::stillPolicy, egress),
         BinarySensorEntity("camera_presence", "Camera presence", "mdi:motion-sensor", deviceClass = "occupancy") { near },
-        SwitchEntity("camera_privacy", "Camera privacy", "mdi:camera-off", get = { prefs.privacy }, set = { prefs.privacy = it }),
+        // authOnly (#847): a LAN client on a panel with no ESPHome key yet mustn't turn the camera's privacy off.
+        SwitchEntity("camera_privacy", "Camera privacy", "mdi:camera-off", get = { prefs.privacy }, set = { prefs.privacy = it })
+            .apply { authOnly = true },
+        // authOnly, as privacy and the stream: a LAN client on a panel with no ESPHome key yet mustn't turn snapshots on.
         SelectEntity(
             "camera_use", "Camera use", "mdi:cctv", disabledByDefault = true,
             options = listOf(CameraPrefs.USE_PRESENCE, CameraPrefs.USE_CAMERA),
             get = { if (prefs.use == CameraUse.PRESENCE) CameraPrefs.USE_PRESENCE else CameraPrefs.USE_CAMERA },
             // Home Assistant reads these options at every connect (an update reconnects), so it never sends the old name.
             set = { prefs.use = if (it == CameraPrefs.USE_CAMERA) CameraUse.PRESENCE_AND_SNAPSHOTS else CameraUse.PRESENCE },
-        ),
+        ).apply { authOnly = true },
         SwitchEntity(
             "onvif_stream", "ONVIF stream", "mdi:video-wireless", EntityCategory.CONFIG, disabledByDefault = true,
             // Refused in Presence only (the approved design), and on a camera that can't stream: the switch springs back.
@@ -136,7 +140,7 @@ class CameraPane(
         val allowed = permitted()
         // The stream never runs without a sign-in: turned on without one, it waits until the person sets one.
         val signIn = prefs.signIn
-        val next = CameraPlan.of(policy, allowed, ownSensor(), signIn != null, stream.fit() is StreamFit.Size)
+        val next = CameraPlan.of(policy, allowed, roomSensor(), signIn != null, stream.fit() is StreamFit.Size)
         if (!allowed && !policy.privacy) problem = NOT_ALLOWED
         else if (problem == NOT_ALLOWED) problem = null
         apply(next, signIn)
@@ -154,6 +158,10 @@ class CameraPane(
             near = null
             nearSince = null
             if (plan.feedScreen) toScreen(false, -1f)
+        } else if (plan.feedScreen && !next.feedScreen) {
+            // Still watching (for the stream's events), but no longer for the screen: a room sensor showed up. Take
+            // back the last near, or the screen keeps it (#1922: the relay ORs the pane's reading with the sensor's).
+            toScreen(false, -1f)
         }
         if (next.stream && signIn != null) {
             streaming = stream.start(signIn)

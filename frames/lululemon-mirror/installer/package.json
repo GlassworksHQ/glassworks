@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./kiln": "./src/kiln.ts",
     "./sim": "./src/sim.ts",
-    "./fakes": "./test/fakes.ts"
+    "./fakes": "./test/fakes.ts",
+    "./stage": "./src/stage.ts"
   },
   "scripts": {
     "test": "vitest run",
@@ -18,6 +19,7 @@
   "dependencies": {
     "@glassworks/adb": "0.0.0",
     "@glassworks/app-adb": "0.0.0",
+    "@glassworks/bootpatch": "0.0.0",
     "@glassworks/ext4": "0.1.1",
     "@glassworks/fastboot": "0.1.1",
     "@glassworks/kiln-core": "0.0.0"

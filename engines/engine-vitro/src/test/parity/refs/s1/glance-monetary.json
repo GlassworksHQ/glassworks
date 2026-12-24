@@ -1,0 +1,267 @@
+{
+ "case": "glance-monetary",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "58af2a493f0fdd3f3c0cd8004f27b8981a77968c06287ef6684eb4bdc891878b",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 151
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 134.78,
+   "type": "hui-glance-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Balance",
+   "x": 50.33,
+   "y": 20,
+   "w": 49.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "-$1,234.50",
+   "x": 42.58,
+   "y": 98.39,
+   "w": 65.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Cost",
+   "x": 177.3,
+   "y": 20,
+   "w": 28.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "€12.50",
+   "x": 170.25,
+   "y": 98.39,
+   "w": 43,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Price",
+   "x": 292.39,
+   "y": 20,
+   "w": 31.72,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "CHF 1.79",
+   "x": 279.45,
+   "y": 98.39,
+   "w": 57.58,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Tariff",
+   "x": 408.22,
+   "y": 20,
+   "w": 33.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0.31 EUR/kWh",
+   "x": 380.05,
+   "y": 98.39,
+   "w": 89.39,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.account_balance": {
+   "s": "-1234.5",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "USD",
+    "device_class": "monetary",
+    "friendly_name": "Account balance"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.electricity_cost": {
+   "s": "12.5",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "EUR",
+    "device_class": "monetary",
+    "friendly_name": "Electricity cost"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.fuel_price": {
+   "s": "1.789",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "CHF",
+    "device_class": "monetary",
+    "friendly_name": "Fuel price"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "sensor.tariff": {
+   "s": "0.31",
+   "a": {
+    "state_class": "total",
+    "unit_of_measurement": "EUR/kWh",
+    "device_class": "monetary",
+    "friendly_name": "Tariff"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "sensor.account_balance",
+    "pl": "template",
+    "en": "Account balance"
+   },
+   {
+    "ei": "sensor.electricity_cost",
+    "pl": "template",
+    "en": "Electricity cost"
+   },
+   {
+    "ei": "sensor.fuel_price",
+    "pl": "template",
+    "en": "Fuel price"
+   },
+   {
+    "ei": "sensor.tariff",
+    "pl": "template",
+    "en": "Tariff"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "monetary": {
+      "default": "mdi:cash"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.monetary.name": "Monetary balance"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

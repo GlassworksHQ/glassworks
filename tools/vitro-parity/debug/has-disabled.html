@@ -1,0 +1,61 @@
+<!doctype html>
+<!-- Gecko's :has() invalidation inside a shadow root, the way Web Awesome's checkbox styles its disabled look
+     (`:host [part~=base]:has(input:disabled){opacity:.5}`, the input's `disabled` set by Lit's `?disabled`). Each line
+     reads the label's computed opacity, then toggles the input and reads it again. Touches nothing: open it in a
+     browser, or `firefox --headless --screenshot out.png file://…/has-disabled.html`.
+     docs/research/vitro-device-parity.md, "The shopping list's checkboxes". -->
+<meta charset="utf-8">
+<title>has-disabled</title>
+<body style="background:#fff;font:16px sans-serif">
+<pre id="out"></pre>
+<script>
+// Web Awesome's checkbox: `:host [part~=base]:has(input:disabled){opacity:.5}`, the input's `disabled` set by Lit's
+// `?disabled` binding (toggleAttribute). Does the :has() ancestor restyle when the attribute changes after first style?
+const lines = [];
+function run(name, make) {
+  const { host, probe, set, start = 'enabled' } = make();
+  document.body.append(host);
+  const o = () => getComputedStyle(probe).opacity;
+  const a = o(); set(true); const b = o(); set(false); const c = o(); set(true); const d = o();
+  const other = start === 'enabled' ? 'disabled' : 'enabled';
+  const want = start === 'enabled' ? '1 0.5 1 0.5' : '0.5 1 0.5 1';
+  lines.push(`${name}: ${start} ${a} -> ${other} ${b} -> ${start} ${c} -> ${other} ${d}  (want ${want})`);
+}
+run('light DOM, attribute', () => {
+  const host = document.createElement('div');
+  host.innerHTML = '<style>.b:has(input:disabled){opacity:.5}</style><label class="b"><input type="checkbox"></label>';
+  const i = host.querySelector('input');
+  return { host, probe: host.querySelector('.b'), set: (v) => i.toggleAttribute('disabled', v) };
+});
+run('shadow DOM, :host [part~=base]:has(input:disabled), attribute', () => {
+  const host = document.createElement('div');
+  const r = host.attachShadow({ mode: 'open' });
+  r.innerHTML = '<style>:host [part~=base]:has(input:disabled){opacity:.5}</style><label part="base"><input type="checkbox"></label>';
+  const i = r.querySelector('input');
+  return { host, probe: r.querySelector('label'), set: (v) => i.toggleAttribute('disabled', v) };
+});
+run('shadow DOM, same selector, .disabled property', () => {
+  const host = document.createElement('div');
+  const r = host.attachShadow({ mode: 'open' });
+  r.innerHTML = '<style>:host [part~=base]:has(input:disabled){opacity:.5}</style><label part="base"><input type="checkbox"></label>';
+  const i = r.querySelector('input');
+  return { host, probe: r.querySelector('label'), set: (v) => { i.disabled = v; } };
+});
+run('shadow DOM, [part~=base]:has(input:disabled) without :host', () => {
+  const host = document.createElement('div');
+  const r = host.attachShadow({ mode: 'open' });
+  r.innerHTML = '<style>[part~=base]:has(input:disabled){opacity:.5}</style><label part="base"><input type="checkbox"></label>';
+  const i = r.querySelector('input');
+  return { host, probe: r.querySelector('label'), set: (v) => i.toggleAttribute('disabled', v) };
+});
+run('shadow DOM, :host selector, input disabled before first style', () => {
+  const host = document.createElement('div');
+  const r = host.attachShadow({ mode: 'open' });
+  r.innerHTML = '<style>:host [part~=base]:has(input:disabled){opacity:.5}</style><label part="base"><input type="checkbox" disabled></label>';
+  const i = r.querySelector('input');
+  // Starts disabled: the first value is the fresh render's.
+  return { host, probe: r.querySelector('label'), set: (v) => i.toggleAttribute('disabled', !v), start: 'disabled' };
+});
+document.getElementById('out').textContent = lines.join('\n');
+document.title = lines.join(' | ');
+</script>

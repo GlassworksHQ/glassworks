@@ -3,6 +3,7 @@ package dev.glassworks.settings
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
@@ -28,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowSensor
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.KioskPrefs
@@ -72,7 +74,10 @@ class ScreenByFrameTest {
     private fun hardware(frame: Frame) = ScreenHardware.of(frame, definitions(frame), app)
 
     /** The Screen page's rows on the panel, and the same page's HTML on the Manage page. */
-    private fun screen(frame: Frame): Pair<List<SettingsItem>, String> {
+    private fun screen(frame: Frame): Pair<List<SettingsItem>, String> = page(frame, "screen")
+
+    /** A settings section's rows on the panel, and the same page's HTML on the Manage page. */
+    private fun page(frame: Frame, id: String): Pair<List<SettingsItem>, String> {
         settingsApp(frame)
         val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
         val model = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = true, fullScreen = {}, context = app)
@@ -82,7 +87,7 @@ class ScreenByFrameTest {
         })
         val m = S1Manage(app, runtime, SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs)
         val browser = ManageFixture().apply { statusFn = { m.status() } }.Browser().also { it.signInWithHa() }
-        return model.sections.single { it.id == "screen" }.items to String(browser.get("/screen").body)
+        return model.sections.single { it.id == id }.items to String(browser.get("/$id").body)
     }
 
     private fun List<SettingsItem>.titles() = map(SettingsChange::titleOf)
@@ -90,32 +95,94 @@ class ScreenByFrameTest {
 
     @Test fun theS1HasItsSensorsAndTouch() {
         // No VI5300 listed, as while the sensor HAL starts late after boot or a restart: the frame declares its radar.
-        assertEquals(ScreenHardware(Presence.Sensor(ranged = true), light = true, touch = true), hardware(AqaraS1Plus()))
+        assertEquals(ScreenHardware(Presence.Sensor(ranged = true), light = true, touch = true, autoRotate = false), hardware(AqaraS1Plus()))
         val (rows, html) = screen(AqaraS1Plus())
         assertEquals(
-            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", "Brightness", AqaraS1Plus.SETTINGS_TITLE),
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
             rows.titles(),
         )
-        assertEquals("Uses the presence sensor", rows.wake().detail)
-        for (s in listOf("Uses the presence sensor", "Sensor's current setting", "Follows the room's light", AqaraS1Plus.SETTINGS_TITLE)) assertTrue(s, s in html)
+        assertEquals("", rows.wake().detail)
+        assertTrue("its readings, on the Manage page too", "Right now" in html && "Someone near: no" in html)
+        assertTrue("Sensor's current setting" in html)
+        val (deviceRows, deviceHtml) = page(AqaraS1Plus(), "device")
+        assertTrue(AqaraS1Plus.SETTINGS_TITLE in deviceRows.titles())
+        assertTrue(AqaraS1Plus.SETTINGS_TITLE in deviceHtml)
+
+        // Turning Auto brightness off reveals the manual Brightness slider on both panel and Manage.
+        prefs.autoBrightness = false
+        val (manualRows, manualHtml) = screen(AqaraS1Plus())
+        assertEquals(
+            listOf(CoreSettings.WAKE_TITLE, "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"),
+            manualRows.titles(),
+        )
+        assertTrue(CoreSettings.BRIGHTNESS_TITLE in manualHtml)
     }
 
     @Test fun aTabletWithNothingShowsNoPresenceLightOrRange() {
         val (rows, html) = screen(generic())
-        assertEquals(ScreenHardware(Presence.None, light = false, touch = true), hardware(generic()))
-        assertEquals(listOf("Turn off when idle", SettingsMenu.ANDROID_TITLE), rows.titles())
-        for (s in listOf("someone's near", "Presence range", "presence sensor", "Brightness", "room's light")) assertFalse(s, s in html)
+        assertEquals(ScreenHardware(Presence.None, light = false, touch = true, autoRotate = false), hardware(generic()))
+        assertEquals(listOf("Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
+        val detail = "Open the starting view only if an idle timeout is set"
+        assertEquals(detail, rows.filterIsInstance<SettingsItem.Switch>().single().detail)
+        assertTrue(detail in html)
+        for (s in listOf("someone's near", "Presence range", "presence sensor", CoreSettings.AUTO_BRIGHTNESS_TITLE, "room's light")) assertFalse(s, s in html)
+        val (deviceRows, deviceHtml) = page(generic(), "device")
+        assertTrue(SettingsMenu.ANDROID_TITLE in deviceRows.titles())
+        assertTrue(SettingsMenu.ANDROID_TITLE in deviceHtml)
     }
 
     @Test fun aProximitySensorWakesButHasNoRange() {
         sensor(Sensor.TYPE_PROXIMITY, "Proximity")
         sensor(Sensor.TYPE_LIGHT, "Ambient Light")
-        assertEquals(ScreenHardware(Presence.Sensor(ranged = false), light = true, touch = true), hardware(generic()))
+        assertEquals(ScreenHardware(Presence.Sensor(ranged = false), light = true, touch = true, autoRotate = false), hardware(generic()))
         val (rows, html) = screen(generic())
-        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", "Brightness", SettingsMenu.ANDROID_TITLE), rows.titles())
+        assertEquals(listOf(CoreSettings.WAKE_TITLE, "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
         assertEquals("Uses the proximity sensor", rows.wake().detail)
         assertTrue("Uses the proximity sensor" in html)
         assertFalse("Presence range" in html)
+    }
+
+    @Test fun aPhonesProximitySensorKeepsTheCameraPaneBesideIt() {
+        // #1922: a phone's proximity sensor sees a hand, so the Camera pane watches for people beside it.
+        camera()
+        sensor(Sensor.TYPE_PROXIMITY, "Proximity")
+        val off = Presence.Pane("camera", "Camera", on = false)
+        assertEquals(Presence.Sensor(ranged = false, pane = off), hardware(generic()).presence)
+        assertEquals("Uses the proximity sensor", screen(generic()).first.wake().detail)
+        definitions(generic()).single { it.id == "camera" }.switch!!.on = true
+        assertEquals(Presence.Sensor(ranged = false, pane = off.copy(on = true)), hardware(generic()).presence)
+        val (rows, html) = screen(generic())
+        assertEquals("Uses the Camera pane and the proximity sensor", rows.wake().detail)
+        assertTrue("Uses the Camera pane and the proximity sensor" in html)
+        assertTrue(rows.none { it is SettingsItem.Slider && it.title == "Presence range" })
+    }
+
+    @Test fun autoRotationOnlyShowsWithAFunctioningAccelerometerOnFramesThatAllowIt() {
+        fun rotationOptions(frame: Frame) = screen(frame).first
+            .filterIsInstance<SettingsItem.Choice>().single { it.title == CoreSettings.ROTATION_TITLE }
+            .options().map { it.first }
+
+        // No accelerometer -> no Auto.
+        assertFalse(hardware(generic()).autoRotate)
+        assertFalse("auto" in rotationOptions(generic()))
+
+        // Stub accelerometer (maxRange 0) -> no Auto.
+        sensor(Sensor.TYPE_ACCELEROMETER, "Stub Accel", maxRange = 0f)
+        assertFalse(hardware(generic()).autoRotate)
+        assertFalse("auto" in rotationOptions(generic()))
+
+        // Real accelerometer -> Auto on generic tablets, still hidden on fixed wall frames (S1, Mirror).
+        shadowOf(app.getSystemService(SensorManager::class.java)).apply {
+            getSensorList(Sensor.TYPE_ALL).forEach { removeSensor(it) }
+        }
+        sensor(Sensor.TYPE_ACCELEROMETER, "Accelerometer", maxRange = 19.6f)
+        assertTrue(hardware(generic()).autoRotate)
+        assertTrue("auto" in rotationOptions(generic()))
+        assertFalse("S1 never offers Auto", hardware(AqaraS1Plus()).autoRotate)
+        assertFalse("auto" in rotationOptions(AqaraS1Plus()))
+        val mirror = TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test"))
+        assertFalse("Mirror never offers Auto", hardware(mirror).autoRotate)
+        assertFalse("auto" in rotationOptions(mirror))
     }
 
     @Test fun aStubProximitySensorIsNoPresence() {
@@ -146,18 +213,34 @@ class ScreenByFrameTest {
         val (rows, html) = screen(generic())
         assertEquals("Uses the Camera pane", rows.wake().detail)
         assertTrue("Uses the Camera pane" in html)
-        assertFalse(rows.any { it is SettingsItem.Slider })
+        assertTrue(rows.none { it is SettingsItem.Slider && it.title == "Presence range" })
     }
 
     @Test fun theMirrorHasNoLinkToAndroidsSettings() {
         camera()
-        assertTrue("a tablet has it, on both", SettingsMenu.ANDROID_TITLE in screen(generic()).second)
+        assertTrue("a tablet has it, on Device", SettingsMenu.ANDROID_TITLE in page(generic(), "device").second)
         val mirror = TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test"))
         assertFalse(hardware(mirror).touch)
         val (rows, html) = screen(mirror)
-        assertFalse(rows.titles().toString(), SettingsMenu.ANDROID_TITLE in rows.titles())
+        val (deviceRows, deviceHtml) = page(mirror, "device")
+        assertFalse(deviceRows.titles().toString(), SettingsMenu.ANDROID_TITLE in deviceRows.titles())
+        assertFalse(SettingsMenu.ANDROID_TITLE in deviceHtml)
         assertFalse(SettingsMenu.ANDROID_TITLE in html)
         assertEquals("presence from its camera, as on a tablet", "camera", (rows.first() as SettingsItem.Link).section)
+    }
+
+    @Test fun returnToDashboardIsOnByDefaultAndCanBeTurnedOffWithoutChangingTheTimeout() {
+        prefs.screenMode = "presence"
+        prefs.idleOffSec = 60
+        val (rows, html) = screen(generic())
+        val title = "Return to dashboard when idle"
+        val toggle = rows.filterIsInstance<SettingsItem.Switch>().single { it.title == title }
+        assertTrue(title in html)
+        assertTrue(toggle.value())
+        toggle.save(false) {}
+        assertFalse(screen(generic()).first.filterIsInstance<SettingsItem.Switch>().single { it.title == title }.value())
+        assertEquals("presence", prefs.screenMode)
+        assertEquals(60, prefs.idleOffSec)
     }
 
     @Test fun withoutPresenceTurnOffWhenIdleIsTheScreensOnlyOnOff() {
@@ -200,8 +283,8 @@ class ScreenByFrameTest {
     @Test fun aScreenLockIsAnAmberNoteOnThePanelAndOnManage() {
         lock(true)
         val (rows, html) = screen(generic())
-        assertEquals(listOf("Turn off when idle", CoreSettings.LOCK_TITLE, SettingsMenu.ANDROID_TITLE), rows.titles())
-        val note = rows.filterIsInstance<SettingsItem.Info>().single()
+        assertEquals(listOf("Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.LOCK_TITLE, CoreSettings.BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE, "Right now"), rows.titles())
+        val note = rows.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.LOCK_TITLE }
         assertTrue("amber, as the Device page's Silent updates", note.fixable())
         assertEquals("a fresh panel stays on (#522): only the lock is left to fix", CoreSettings.LOCK_ALWAYS_ON, note.detail())
         assertTrue(html, """<span class="fix">${CoreSettings.LOCK_ALWAYS_ON}</span>""" in html)
@@ -216,6 +299,37 @@ class ScreenByFrameTest {
         sensor(Sensor.TYPE_PROXIMITY, "vi5300 Proximity Sensor")
         prefs.screenMode = "presence"; prefs.idleOffSec = 300
         val rows = screen(AqaraS1Plus()).first
-        assertEquals(CoreSettings.LOCK_TURNS_OFF, rows.filterIsInstance<SettingsItem.Info>().single().detail())
+        assertEquals(CoreSettings.LOCK_TURNS_OFF, rows.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.LOCK_TITLE }.detail())
+    }
+
+    private fun notifications(on: Boolean) = shadowOf(app.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(on)
+
+    /** #1930: on a Samsung, notifications off mean nothing can wake the screen: first on the page, amber, on both surfaces. */
+    @Test fun aSamsungWithNotificationsOffSaysTheScreenCantWakeOnThePanelAndOnManage() {
+        ShadowBuild.setManufacturer("samsung")
+        notifications(false)
+        val (rows, html) = screen(generic())
+        assertEquals(CoreSettings.WAKE_BLOCKED_TITLE, rows.titles().first())
+        val note = rows.filterIsInstance<SettingsItem.Info>().single { it.title() == CoreSettings.WAKE_BLOCKED_TITLE }
+        assertTrue("amber: the person can fix it", note.fixable())
+        assertEquals(CoreSettings.wakeBlockedDetail(AppBuild.PRODUCT), note.detail())
+        assertTrue("Apps → ${AppBuild.PRODUCT} → Notifications" in note.detail())
+        assertTrue(html, """<span class="fix">${note.detail()}</span>""" in html)
+    }
+
+    @Test fun aSamsungWithNotificationsOnHasNoNote() {
+        ShadowBuild.setManufacturer("samsung")
+        notifications(true)
+        val (rows, html) = screen(generic())
+        assertFalse(rows.titles().toString(), CoreSettings.WAKE_BLOCKED_TITLE in rows.titles())
+        assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in html)
+    }
+
+    /** Elsewhere notifications off hide the app's notification, but the screen still wakes: nothing to say. */
+    @Test fun anotherMakersDeviceWithNotificationsOffHasNoNote() {
+        ShadowBuild.setManufacturer("Google")
+        notifications(false)
+        assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in screen(generic()).first.titles())
+        assertFalse(CoreSettings.WAKE_BLOCKED_TITLE in screen(AqaraS1Plus()).first.titles())
     }
 }

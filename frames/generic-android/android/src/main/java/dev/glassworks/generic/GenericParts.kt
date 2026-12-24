@@ -51,9 +51,14 @@ import dev.glassworks.notifications.NotificationSounds
 import dev.glassworks.notifications.NotificationsDefinition
 import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.NotificationsPane
+import dev.glassworks.video.VideoHub
+import dev.glassworks.video.VideoWiring
 import dev.glassworks.notifications.NotificationsPrefs
 import dev.glassworks.speaker.SendspinDefinition
 import dev.glassworks.speaker.SendspinPane
+import dev.glassworks.speaker.MusicHub
+import dev.glassworks.speaker.MusicWiring
+import dev.glassworks.edge.EdgeLights
 import dev.glassworks.timers.TimersPane
 import dev.glassworks.assist.AssistDefinition
 import dev.glassworks.assist.AssistPane
@@ -64,7 +69,6 @@ import dev.glassworks.assist.VoiceLevels
 import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.assist.VoiceShowing
 import dev.glassworks.assist.VoiceUi
-import dev.glassworks.assist.chime
 import dev.glassworks.assist.wakeChime
 
 /**
@@ -78,6 +82,12 @@ class GenericParts : AppParts {
 
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
+
+    /** The video pane's state, for the player over the dashboard and the settings page. */
+    val video = VideoHub()
+
+    /** What the music pane plays, for its audio halo over the dashboard. */
+    val music = MusicHub()
 
     /** What the voice overlay shows. Main thread. */
     var voiceUi = VoiceUi()
@@ -101,7 +111,7 @@ class GenericParts : AppParts {
             paneFile(context, "bluetooth-proxy"), AndroidProxyRadio(context),
             readAdapterMac = runtime.frame.agent::bluetoothAddress, page = ::BluetoothProxyPage,
         )
-        return listOf(AssistDefinition(paneFile(context, "assist")), SendspinDefinition(paneFile(context, "sendspin"), settingsWorker::execute), notify, bluetoothProxy) +
+        return listOf(AssistDefinition(paneFile(context, "assist")), SendspinDefinition(paneFile(context, "sendspin"), settingsWorker::execute), notify, VideoWiring.definition(paneFile(context, "video"), video) { runtime.device?.nodeName }, bluetoothProxy) +
             frameDefinitions + CameraWiring.definition(context, runtime, paneFile(context, "camera")) +
             DiagnosticsDefinition(paneFile(context, "diagnostics"))
     }
@@ -112,10 +122,17 @@ class GenericParts : AppParts {
      */
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
-        val timers = TimerOverlay(activity, runtime.orbs).apply { touch = { runtime.frame.input == Input.TOUCH } }
+        val timers = TimerOverlay(activity, runtime.orbs).apply {
+            touch = { runtime.frame.input == Input.TOUCH }
+            onDoneShown = host::hideMenu
+        }
+        // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
+        val lights = EdgeLights(activity)
+        timers.edgeLights = lights
         // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
-        val showing = VoiceShowing { showing ->
+        val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->
             timers.voiceShowing(showing)
+            lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
             runtime.screen.voiceShowing(showing) // the screen stays on while a run shows, either look
         }
         val voice = VoiceOverlay(activity).apply {
@@ -128,8 +145,12 @@ class GenericParts : AppParts {
             onPage = host::openInPage
             onPageArea = host::placePage
             capturePage = host::capturePage
+            onMoreInfo = host::openMoreInfo
+            onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
         }
+        // The live badges sit below the timers' dock when they would overlap it.
+        timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
         notifications.onOpenList = { host.post { host.hideMenu(); notes.openList() } }
@@ -143,10 +164,19 @@ class GenericParts : AppParts {
         runtime.onVoiceUi = {
             val enabled = VoicePrefs(paneFile(activity, "assist")).overlay
             val edge = kiosk.assistLook == KioskPrefs.ASSIST_GLOW
-            voice.update(voiceUi, enabled && !edge)
-            glow.update(voiceUi, enabled && edge)
+            showing.update(voice, glow, voiceUi, enabled, edge)
         }
+        // The music pane's audio halo, hidden while the video player shows anything.
+        val musicCard = MusicWiring.overlay(runtime, host, music, paneFile(activity, "sendspin"), lights) { KioskPrefs(activity).overlayPick }
         return listOf(
+            musicCard,
+            // The player over it: the timers, a notification and the voice orb show over both.
+            VideoWiring.overlay(runtime, host, video, paneFile(activity, "video"), lights = lights, onShown = musicCard::covered),
+            // The shared edge light, over the player and under the halo's tab (its layer rises to 11.5 dp) and the timers.
+            object : PaneOverlay {
+                override val view = lights
+                override val layoutParams = FrameLayout.LayoutParams(-1, -1)
+            },
             object : PaneOverlay {
                 override val view = timers
                 override val layoutParams = timers.layoutParams()
@@ -216,7 +246,7 @@ class GenericParts : AppParts {
     }
 
     override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage =
-        AppManage(context, runtime, signIn, tokens, prefs)
+        AppManage(context, runtime, signIn, tokens, prefs, own = FrameAgentFactory.manageOwn(runtime.frame.agent))
 
     /** A voice event (main thread): the overlay, the voice state and the screen follow it. */
     private fun onVoiceEvent(runtime: GlassworksRuntime, e: VoiceEvent) {
@@ -250,18 +280,19 @@ class GenericParts : AppParts {
                 override fun resume() = host.mediaPlayer.resume()
             },
             resolveUrl = host::resolveUrl,
-            wakeChime = { host.chimes().wakeChime() },
+            wakeChime = { sound -> host.chimes().wakeChime(sound) },
             onVoiceEvent = { e -> main.post { onVoiceEvent(runtime, e) } },
             createInput = { cfg, model, onModelChanged -> VoiceEngine(ctx, cfg, model, onModelChanged) },
         )
+        host.onStop { assist.closeSounds() }
         val panes = listOf(
-            SendspinPane(paneContext, haBase = { prefs.haBase }),
+            SendspinPane(paneContext, haBase = { prefs.haBase }, hub = music),
             assist,
             TimersPane(
                 paneContext,
                 screen,
                 schedule = { ms, action -> exec.schedule({ action() }, ms, TimeUnit.MILLISECONDS) },
-                play = { host.chimes().chime() },
+                play = { assist.timerChime(host.chimes()) },
                 silence = host::silenceChimes,
             ),
             NotificationsPane(
@@ -281,13 +312,16 @@ class GenericParts : AppParts {
                 now = SystemClock::elapsedRealtime,
                 // A screen without touch (the Mirror) can't close a card: what would stay up closes by itself (#118).
                 touch = { runtime.frame.input == Input.TOUCH },
+                // A critical alert plays at full volume, even muted, and the volume comes back after each sound.
+                fullVolume = runtime.volume(ctx)::full,
             ),
+            VideoWiring.pane(runtime, host, video, haBase = { prefs.haBase }),
         ) + runtime.frame.panes(paneContext, exec) +
             // Without Bluetooth LE the definition is CantRun, so there is no BluetoothProxyDefinition and no pane.
             runtime.paneDefinitions(ctx).filterIsInstance<BluetoothProxyDefinition>().map { it.pane(paneContext, exec) } +
             listOfNotNull(CameraWiring.pane(runtime, host)) +
             // A frame with no CPU thermal zone (any device here) has no temperature entity.
-            DiagnosticsPane(paneContext, runtime.frame.cpuThermalZone, runtime.engine::isContentProcess, exec)
+            DiagnosticsPane(paneContext, runtime.frame.cpuThermalZone, runtime.frame.mayHaveBattery, runtime.engine::isContentProcess, exec)
         // Timers ride with Assist (their pane.json requires the same).
         if (assist.id in host.cantRun) return panes.filter { it !is TimersPane }
         host.cancelVoice = assist::cancel
@@ -299,6 +333,6 @@ class GenericParts : AppParts {
         const val LAUNCHER = "dev.glassworks.generic.Launcher"
 
         /** The panes this app has settings for. */
-        val PANES = setOf("assist", "sendspin", "timers", "notifications", "bluetooth-proxy", "camera", "diagnostics")
+        val PANES = setOf("assist", "sendspin", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics")
     }
 }

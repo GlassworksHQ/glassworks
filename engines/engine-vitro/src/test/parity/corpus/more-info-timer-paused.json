@@ -1,0 +1,39 @@
+{
+ "title": "More Info of a paused timer: the time left with its state (2:30 (Paused)), and Set, Start, Cancel and Finish",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "timer.pasta"
+ },
+ "more_info": "timer.pasta",
+ "expect": {
+  "timer.pasta": "paused"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "timer.pasta": {
+    "state": "paused",
+    "last_changed": -450,
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:10:00",
+     "remaining": "0:02:30",
+     "friendly_name": "Pasta"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.pasta",
+    "pl": "timer",
+    "en": "Pasta"
+   }
+  ]
+ }
+}

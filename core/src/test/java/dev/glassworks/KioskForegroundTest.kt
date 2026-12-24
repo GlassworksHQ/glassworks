@@ -11,6 +11,31 @@ import org.junit.Test
 import java.io.File
 
 class KioskForegroundTest {
+    @Test fun slowActivityStartupOnOreoAndPieDoesNotArmTheForegroundTimeout() {
+        for (api in 26..28) {
+            val calls = mutableListOf<String>()
+            KioskForeground.startService(PlatformApi(api), { calls += "ordinary" }, { calls += "timed" })
+            assertEquals("API $api", listOf("ordinary"), calls)
+        }
+    }
+
+    @Test fun backgroundStartFallsBackOnlyWhenAndroidRejectsTheOrdinaryStart() {
+        val calls = mutableListOf<String>()
+        KioskForeground.startService(PlatformApi(27), {
+            calls += "ordinary"
+            throw IllegalStateException("background")
+        }, { calls += "timed" })
+        assertEquals(listOf("ordinary", "timed"), calls)
+    }
+
+    @Test fun olderAndNewerPlatformsKeepTheirStartPaths() {
+        for (api in listOf(23, 25, 29, 34)) {
+            val calls = mutableListOf<String>()
+            KioskForeground.startService(PlatformApi(api), { calls += "ordinary" }, { calls += "timed" })
+            assertEquals(listOf(if (api < 26) "ordinary" else "timed"), calls)
+        }
+    }
+
     private val mic = ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
     private val location = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
     private val device = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE

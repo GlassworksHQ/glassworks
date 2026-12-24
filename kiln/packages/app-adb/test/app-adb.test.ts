@@ -1,6 +1,9 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
 import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
@@ -25,11 +28,13 @@ describe('Glassworks over adb', () => {
     expect(q(`a'b`)).toBe(`'a'\\''b'`);
   });
 
-  it('grants what it can and carries on past a refusal', async () => {
+  it('grants what it can, logs a refused pm grant, and carries on past a refusal', async () => {
     const s = new Shell((c) => (c.includes('CAMERA') ? { out: 'Security exception', code: 255 } : { out: '', code: 0 }));
-    await grantPermissions(new Steps(s), S1);
+    const details: string[] = [];
+    await grantPermissions(new Steps(s, (_step, detail) => { if (detail) details.push(detail); }), S1);
     expect(s.cmds.at(-1)).toBe('dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver');
     expect(s.cmds).toHaveLength(6);
+    expect(details).toEqual(['CAMERA: not granted (Security exception)']);
   });
 
   it('a run that fails throws with the command; an install pushes, installs and cleans up', async () => {
@@ -418,6 +423,35 @@ describe('applySettings', () => {
     ]);
   });
 
+  it('sets the clock from this computer\'s only when the device\'s is more than a minute off', async () => {
+    const at = (secs: string) => {
+      const cmds: string[] = [];
+      return { cmds, p: { run: async (cmd: string) => { cmds.push(cmd); return { out: cmd === 'date +%s' ? secs : '', code: 0 }; }, push: async () => {} } as PanelShell };
+    };
+    const now = 1_795_000_000_000;
+    const off = at('8000\n'); // 1970: never reached a time server
+    await applySettings(new Steps(off.p), { now }, APP);
+    expect(off.cmds.slice(0, 3)).toEqual(['date +%s', `service call alarm 2 i64 ${now}`, 'date']);
+    const near = at(`${now / 1000 + 20}\n`);
+    await applySettings(new Steps(near.p), { now }, APP);
+    expect(near.cmds).toEqual(['date +%s', 'am start -n dev.example.app/.Main']);
+    await expect(applySettings(new Steps(at('').p), { now: 1.5 }, APP)).rejects.toThrow(/bad time/);
+  });
+
+  it.each(['refused', 'rejected'])('reports a %s time zone request and applies the remaining preferences', async mode => {
+    const panel = new Shell(cmd => {
+      if (!cmd.startsWith('setprop ')) return { code: 0, out: '' };
+      if (mode === 'rejected') throw new Error('command rejected');
+      return { code: 1, out: 'permission denied' };
+    });
+    const details: string[] = [];
+    const steps = new Steps(panel, (_, detail) => { if (detail) details.push(detail); });
+    await applySettings(steps, { timezone: 'Europe/London', useTimeZoneAgent: true, clock24: false, locale: 'en-GB' }, APP);
+    expect(details.some(d => d.includes('Could not save the time zone'))).toBe(true);
+    expect(panel.cmds).toContain('settings put system time_12_24 12');
+    expect(panel.cmds.at(-1)).toBe("am start -n dev.example.app/.Main --es set_locale 'en-GB'");
+  });
+
   it('leaves what wasn\'t picked as it is, and refuses a value that isn\'t a time zone or a language before running anything', async () => {
     const { cmds, p } = device();
     await applySettings(new Steps(p), { clock24: false }, APP);
@@ -425,7 +459,43 @@ describe('applySettings', () => {
     const bad = device();
     await expect(applySettings(new Steps(bad.p), { timezone: 'x; reboot', clock24: true }, APP)).rejects.toThrow(/bad time zone/);
     await expect(applySettings(new Steps(bad.p), { locale: 'en_GB; reboot', clock24: true }, APP)).rejects.toThrow(/bad locale/);
+    const prop = device();
+    await applySettings(new Steps(prop.p), { timezone: 'America/Los_Angeles', useTimeZoneAgent: true }, APP);
+    expect(prop.cmds).toContain("setprop persist.glassworks.timezone 'America/Los_Angeles'");
     expect(bad.cmds).toEqual([]);
+  });
+});
+
+describe('otherLaunchers', () => {
+  // as Android 11 prints them (read on a Wall Display XL): details lines around `pkg/.Cls`
+  const item = (c: string, i: number) => `  Activity #${i}:\n    priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n    ${c}`;
+  const list = (...c: string[]) => `${c.length} activities found:\n${c.map(item).join('\n')}\n`;
+  const device = (over: Record<string, string> = {}) => new Shell((c) => {
+    const key = c.startsWith('pm list') ? 'own' : c.includes('query-activities') ? 'homes' : c.includes('query-receivers') ? 'boots' : 'overlays';
+    return { code: 0, out: { own: 'package:sh.edm.s1kiosk\n', homes: list('sh.edm.s1kiosk/.Launcher', 'com.android.settings/.FallbackHome'), boots: list('sh.edm.s1kiosk/.BootReceiver'), overlays: 'sh.edm.s1kiosk\n', ...over }[key]! };
+  });
+
+  it('finds none on a panel with only our app and the system\'s', async () => {
+    const s = device();
+    expect(await otherLaunchers(new Steps(s), S1)).toEqual([]);
+    expect(s.cmds.every((c) => /^(pm list packages|cmd package query-|cmd appops query-op) ?/.test(c))).toBe(true);
+  });
+
+  it('names an installed home screen, and an app that starts at boot and draws over others, and changes neither', async () => {
+    const s = device({
+      own: ['sh.edm.s1kiosk', 'com.example.home', 'com.example.kiosk', 'com.example.alarm', 'com.example.bubble', 'com.vendor.launcher'].map((p) => `package:${p}`).join('\r\n'),
+      homes: list('com.example.home/.Home', 'com.vendor.launcher/com.vendor.launcher.Main$Home', 'com.android.settings/.FallbackHome'),
+      boots: list('com.example.kiosk/.Boot', 'com.example.alarm/.Boot', 'android/com.android.server.BootReceiver'),
+      overlays: 'com.example.kiosk\r\ncom.example.bubble\r\n',
+    });
+    const details: string[] = [];
+    expect(await otherLaunchers(new Steps(s, (_, d) => { if (d) details.push(d); }), S1, ['com.vendor.launcher'])).toEqual(['com.example.home', 'com.example.kiosk']);
+    expect(details).toEqual(['home screen: com.example.home (left as it is)', 'starts at boot: com.example.kiosk (left as it is)']);
+    expect(s.cmds.some((c) => /disable|uninstall|force-stop/.test(c))).toBe(false);
+  });
+
+  it('says nothing when Android doesn\'t know a command', async () => {
+    expect(await otherLaunchers(new Steps(new Shell(() => ({ out: 'Unknown command: query-op', code: 255 }))), S1)).toEqual([]);
   });
 });
 
@@ -439,5 +509,49 @@ describe('wifiSsid', () => {
     // as printed: spaces at its ends, and a comma in an unquoted name
     expect(await wifiSsid(on('mWifiInfo SSID: " Home Net ", BSSID: 02:00:00:00:00:01'))).toEqual({ ssid: ' Home Net ' });
     expect(await wifiSsid(on('mWifiInfo SSID: Home, Net, BSSID: 02:00:00:00:00:01, Supplicant state: COMPLETED'))).toEqual({ ssid: 'Home, Net' });
+  });
+});
+
+describe('compileInBackground', () => {
+  const on = (sdk: string, code = 0) => new Shell((c) => (c.startsWith('getprop') ? { out: `${sdk}\n`, code: 0 } : { out: '', code }));
+
+  it('starts one detached job that writes the baseline profile, then compiles from it', async () => {
+    const s = on('29');
+    await compileInBackground(new Steps(s), S1);
+    expect(s.cmds).toHaveLength(2);
+    const job = s.cmds[1]!;
+    expect(job).toMatch(/^nohup sh -c '.*' <\/dev\/null >\/dev\/null 2>&1 &$/); // the shell returns at once, and nothing holds adb's stream
+    const at = (x: string) => { expect(job).toContain(x); return job.indexOf(x); };
+    expect(at('INSTALL_PROFILE -n sh.edm.s1kiosk/')).toBeLessThan(at('cmd package compile -m speed-profile -f sh.edm.s1kiosk'));
+    expect(at('MemAvailable')).toBeLessThan(at('INSTALL_PROFILE'));
+  });
+
+  it('leaves Android 6, which compiles at install, and a device that names no version alone', async () => {
+    for (const sdk of ['23', '']) {
+      const s = on(sdk);
+      await compileInBackground(new Steps(s), S1);
+      expect(s.cmds).toEqual(['getprop ro.build.version.sdk']);
+    }
+  });
+
+  it('never fails an install', async () => {
+    const details: string[] = [];
+    await compileInBackground(new Steps(on('30', 127), (_s, d) => { if (d) details.push(d); }), S1);
+    expect(details).toEqual(['not started (exit 127)']);
+  });
+});
+
+/** Every frame whose install puts the app on an Android that compiles nothing at install. */
+describe('a new install', () => {
+  const frames = fileURLToPath(new URL('../../../../frames/', import.meta.url));
+  const ATONCE = ['lululemon-mirror']; // Android 6
+  const installers = readdirSync(frames).flatMap((id) => ['provision.ts', 'recipe.ts']
+    .map((f) => join(frames, id, 'installer/src', f)).filter((f) => existsSync(f))
+    .map((f) => ({ id, src: readFileSync(f, 'utf8') })))
+    .filter(({ src }) => /\.(tryInstall|install)\('glassworks|\.(tryInstall|install)\('mirror-app/.test(src));
+
+  it('compiles the app in the background on every frame but Android 6\'s', () => {
+    expect(installers.length).toBeGreaterThanOrEqual(8);
+    expect(installers.filter(({ src }) => !src.includes('await compileInBackground(')).map((i) => i.id)).toEqual(ATONCE);
   });
 });

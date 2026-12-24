@@ -35,6 +35,7 @@ Worker's bandwidth.
 | `GET /<id>` with a malformed or multi-part `Range` | 416, and GitHub isn't asked. `Content-Range: bytes */<size>` where the allowlist pins the size |
 | `GET /<id>` with a range past the end | 416, `Content-Range: bytes */<size>`, as plain text |
 | Too many downloads from one address | 429 with `Retry-After: 60` and a one-line reason |
+| GitHub rate-limiting a download (`429`) or answering `503` with `Retry-After` | 503 with `Retry-After` (GitHub's, or 15 s if absent), so Kiln waits and tries again |
 | `OPTIONS /<id>` | The CORS preflight: `GET, HEAD`, the `Range` and `If-Range` headers |
 | Any other path | 404, and GitHub is never asked |
 | Another method | 405 |
@@ -45,16 +46,19 @@ The ids today:
 |---|---|---|
 | `glass-panes/mirror-android-2/system.img` | [git-nimrod/glass-panes `mirror-android-2`](https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-2) | 850,905,808 bytes |
 | `glass-panes/mirror-android-2/userdata.sparse` | the same release | 154,944,572 bytes |
-| `glass-panes/project-key/adbkey` | [the Glass Panes repository](https://github.com/git-nimrod/glass-panes/tree/8ea31141cecc9d3e42ceb72ec08f92bd8ed38801/mirror-app/android/project-key) at commit `8ea31141`: the project adb key its images trust, published on purpose | 1,704 bytes |
+| `glass-panes/project-key/adbkey` | [the Lemon Glass Panes repository](https://github.com/git-nimrod/glass-panes/tree/8ea31141cecc9d3e42ceb72ec08f92bd8ed38801/mirror-app/android/project-key) at commit `8ea31141`: the project adb key its images trust, published on purpose | 1,704 bytes |
 | `glass-panes/mirror-android-2/SHA256SUMS` | the same release | 159 bytes |
 | `glass-panes/mirror-android-3/system.img` | [git-nimrod/glass-panes `mirror-android-3`](https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3) | 1,074,051,108 bytes |
 | `glass-panes/mirror-android-3/userdata.sparse` | the same release | 154,952,764 bytes |
 | `glass-panes/mirror-android-3/SHA256SUMS` | the same release | 159 bytes |
+| `glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img` | [git-nimrod/glass-panes `lemonglass-panes-2ao-v1.0.1226`](https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226) | 1,087,125,540 bytes |
+| `glass-panes/lemonglass-panes-2ao-v1.0.1226/userdata.sparse` | the same release (the same file as image 3's) | 154,952,764 bytes |
+| `glass-panes/lemonglass-panes-2ao-v1.0.1226/SHA256SUMS` | the same release | 159 bytes |
 
 So Kiln downloads the Mirror's image from
-`https://refract.glassworks.dev/glass-panes/mirror-android-3/system.img` (image 1's ids left the
-allowlist on 2026-11-16, when Kiln moved to image 2). Image 2's ids and the project key stay until the
-Kiln that still asks for them is replaced; then they go, as image 1's did. Kiln's Glass Panes install
+`https://refract.glassworks.dev/glass-panes/lemonglass-panes-2ao-v1.0.1226/system.img` (image 1's ids left the
+allowlist on 2026-11-16, when Kiln moved to image 2). Image 2's and image 3's ids and the project key stay until the
+Kiln that still asks for them is replaced; then they go, as image 1's did. Kiln's Lemon Glass Panes install
 (#579) downloads `userdata.sparse` too, the way back from Glassworks. Kiln writes neither as published:
 the system image with this browser's adb key in place of the one its `services.jar` hardcodes, and the
 userdata with this browser's key in place of the project key (one file each). What Refract serves still
@@ -117,7 +121,7 @@ What differs from an allowlisted file:
 
 ## Files from a repository
 
-A few small files aren't release assets but live in a project's repository: Glass Panes' published
+A few small files aren't release assets but live in a project's repository: Lemon Glass Panes' published
 adb key, which Kiln uses for one `svc wifi enable` after its first start (#579 follow-up,
 maintainer 2026-11-19). An allowlist entry for one has `commit` (all 40 hex digits, never a branch)
 and `path` instead of `tag` and `name`:
@@ -153,10 +157,20 @@ the file is sent whole. It counts on `SMALL_FILES` for the rate limit, as a rele
 - **Not the hash.** Refract streams; it never reads the whole file. Kiln checks the SHA-256 itself:
   against the allowlist's for another project's file, against the release's `.sha256` for an APK.
 
-When GitHub answers anything but 200, 206 or 416, or can't be reached, Refract answers 502 with a
-one-line reason. Kiln shows that as its own bug, with *Try again* and *Report this* (a prefilled
-issue). There is no download-and-select: the person never fetches a file by hand (maintainer,
-2026-11-19, #579).
+When `github.com` answers `429` (shared Cloudflare egress addresses can hit GitHub's web rate
+limit), Refract falls back to GitHub's REST API (`api.github.com`) to resolve the signed file-host
+redirect, sending the optional `GITHUB_TOKEN` Worker secret only to `api.github.com` if set and
+retrying without it if GitHub refuses the token. Refract also remembers a signed file-host redirect
+URL in the Worker isolate's memory (up to 5 minutes, well before its `se` or JWT `exp` expiry,
+storing no file bytes) so resumes and back-to-back downloads skip `github.com`, dropping it
+immediately if the file host rejects it.
+
+If GitHub still answers `429` (or `503` with a valid `Retry-After`), Refract answers `503` with
+`Retry-After` (forwarding GitHub's, or `15` when absent) so Kiln waits and tries again—resuming
+mid-file if bytes already arrived—instead of failing the install. When GitHub answers anything else
+besides 200, 206 or 416, or can't be reached, Refract answers 502 with a one-line reason. Kiln shows
+that as its own bug, with *Try again* and *Report this* (a prefilled issue). There is no
+download-and-select: the person never fetches a file by hand (maintainer, 2026-11-19, #579).
 
 ## Rate limits
 
@@ -192,7 +206,9 @@ behind one address (a carrier-grade NAT, a shared office) share the limits, so *
 - Every answer says `Cache-Control: no-store`, so browsers and other caches don't keep it.
 - Bytes go from GitHub to the person as they arrive. Refract never holds a whole release file. A
   repository file (at most 64 KiB) or a `.sha256` (at most 1 KiB) is held in memory while it's
-  checked, then sent and dropped.
+  checked, then sent and dropped. Only short-lived signed redirect URLs (and numeric release asset
+  IDs after an API fallback) stay in the isolate's memory for a few minutes to avoid repeating the
+  `github.com` redirect lookup on resumes.
 - It logs nothing itself. Cloudflare still counts requests in its analytics, as for any Worker. The
   rate limiters keep a per-address counter for a minute.
 
@@ -216,7 +232,7 @@ ETag, Link, Retry-After`.
    "glass-panes/mirror-android-2/system.img": {
      "owner": "git-nimrod", "repo": "glass-panes", "tag": "mirror-android-2", "name": "system.img",
      "size": 850905808, "sha256": "bdb6b844…e35c1",
-     "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Glass Panes" }
+     "credit": { "name": "git-nimrod", "url": "https://github.com/git-nimrod/glass-panes", "project": "Lemon Glass Panes" }
    }
    ```
    `credit.name` is who made it, as they publish; `credit.url` is the project's page; `credit.project`
@@ -247,7 +263,14 @@ that workerd's date (2026-07-30), so the tests run the runtime production runs.
 
 ## Deploying
 
-The root thread deploys, never a PR. From the repo root:
+[`web-deploy.yml`](../../../.github/workflows/web-deploy.yml) deploys it from `main`, before Kiln, whenever
+something it's built from changed: its code, `allowlist.json` or `releases.json`. Its tests and notes don't count. The
+job runs `deploy.sh` with the repo secret `CLOUDFLARE_REFRACT_TOKEN` (the permissions below) and the variable
+`CLOUDFLARE_ACCOUNT_ID`, then reads the live listing until it has every id in the allowlist. Kiln's job waits for it,
+and Kiln doesn't deploy a commit with Refract files newer than Refract's last successful deploy. To deploy it again by hand from GitHub, run the workflow from the Actions tab
+with `refract`.
+
+From a computer, from the repo root:
 
 ```sh
 npm ci --prefix kiln/workers/refract
@@ -266,6 +289,17 @@ one. It turns off wrangler's telemetry. The first deploy:
 
 `workers_dev` and preview URLs are off, so the Worker answers only at `refract.glassworks.dev`.
 
+To give the `api.github.com` 429 fallback its own 5,000 calls/hour quota instead of sharing
+Cloudflare's egress IP quota (60 calls/hour), set a read-only public-repo GitHub token as a Worker
+secret (not in `wrangler.json`):
+
+```sh
+kiln/workers/refract/node_modules/.bin/wrangler secret put GITHUB_TOKEN
+```
+
+Refract sends that token only to `api.github.com`, never to `github.com` or the file hosts, and
+automatically falls back to unauthenticated `api.github.com` if GitHub rejects it.
+
 With an API token instead of `wrangler login`, put `CLOUDFLARE_API_TOKEN` and
 `CLOUDFLARE_ACCOUNT_ID` in the environment, never in a file. The token needs:
 
@@ -275,8 +309,7 @@ With an API token instead of `wrangler login`, put `CLOUDFLARE_API_TOKEN` and
 | Zone `glassworks.dev` | Workers Routes: Edit |
 | Zone `glassworks.dev` | DNS: Edit (the custom domain adds a DNS record) |
 
-These come from Cloudflare's permission list and its custom domain docs (read 2026-11-15). They
-have not been tried yet.
+These come from Cloudflare's permission list and its custom domain docs (read 2026-11-15).
 
 ## Cost
 
@@ -292,7 +325,7 @@ in about 15 s with the right SHA-256, `Cache-Control: no-store` and no `cf-cache
 The maintainer decided on 2026-11-15 that Kiln downloads the Mirror's community image through
 Refract, knowingly accepting that our Worker transmits the files. The image's release grants no
 licence for its Qualcomm and Quectel vendor binaries. Refract streams them and stores nothing,
-credits Glass Panes on every answer and at `/`. Kiln kept download-and-select as a fallback until
+credits Lemon Glass Panes on every answer and at `/`. Kiln kept download-and-select as a fallback until
 2026-11-19, when the maintainer dropped it (#579): a download Refract can't serve is Kiln's bug.
 The reasoning and the earlier decision are in
 `frames/lululemon-mirror/research/community-image-terms.md`.

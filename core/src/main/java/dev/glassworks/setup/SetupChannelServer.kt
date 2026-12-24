@@ -3,11 +3,13 @@ package dev.glassworks.setup
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.improv.AdbSocketServer
 import dev.glassworks.Glassworks
 import dev.glassworks.InstallerGlue
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.settings.S1Settings
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovDone
 import dev.glassworks.improv.ScannedNetwork
@@ -16,6 +18,8 @@ import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+
+private val T = Catalog("onboarding")
 
 /**
  * The setup channel on `@s1kiosk_setup` (adb `localabstract:`), started by KioskService. Thin glue:
@@ -29,12 +33,18 @@ object SetupChannelServer {
     /** Improv's scan waits up to 15 s (it may turn Wi-Fi on first); a second more for the answer. */
     private const val SCAN_WAIT_MS = 16_000L
 
+    // Leave ten seconds for Kiln to get a reply before its 180-second timeout.
+    private const val INSTALL_WAIT_SECONDS = 170L
+
     private var server: AdbSocketServer? = null
 
     fun start(context: Context, runtime: Glassworks) {
         if (server != null) return
-        val channel = channels(context, runtime, AndroidBackend(context.applicationContext, runtime, ImprovDone.Via.COMPUTER))
-        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output -> channel { true }.serve(input, output) }.also { it.start() }
+        val app = context.applicationContext
+        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output ->
+            val backend = AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true }
+            channels(app, runtime, backend)({ true }).serve(input, output)
+        }.also { it.start() }
     }
 
     /**
@@ -53,8 +63,11 @@ object SetupChannelServer {
      */
     fun lan(context: Context, runtime: Glassworks): (InputStream, OutputStream, () -> Boolean) -> Unit {
         // Wi-Fi on this page is the hotspot's case: a panel on a network skips the step.
-        val channel = channels(context, runtime, AndroidBackend(context.applicationContext, runtime, ImprovDone.Via.SETUP_PAGE))
-        return { input, output, mayChange -> channel(mayChange).serve(input, output) }
+        val app = context.applicationContext
+        return { input, output, mayChange ->
+            val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
+            channels(app, runtime, backend)(mayChange).serve(input, output)
+        }
     }
 
     fun stop() {
@@ -63,14 +76,23 @@ object SetupChannelServer {
     }
 
     /** [via]: where this channel's Wi-Fi comes from, for the panel's done card. */
-    private class AndroidBackend(private val ctx: Context, private val runtime: Glassworks, private val via: ImprovDone.Via) : SetupChannel.Backend {
+    private class AndroidBackend(
+        private val ctx: Context,
+        private val runtime: Glassworks,
+        private val via: ImprovDone.Via,
+        private val paired: () -> Boolean,
+    ) : SetupChannel.Backend {
+        private val dashboard = SetupDashboard(ctx)
+        private val extensions = runtime.extensions.takeIf { via == ImprovDone.Via.COMPUTER }
+        private val restart = SetupRestart { S1Settings.restartLater(runtime, ctx) }
         private val prefs = KioskPrefs(ctx)
 
         init { HaAuth.init(ctx) }
 
         override fun state(): ChannelState {
-            val ip = InstallerGlue.wlanIpv4()
+            val ip = dev.glassworks.platform.PanelAddress.now(ctx)
             val haUrl = prefs.haBase.orEmpty()
+            val choices = dashboard.choices(check = paired())
             return ChannelState(
                 ip = ip,
                 online = dev.glassworks.platform.NetworkUp.now(ctx),
@@ -80,7 +102,12 @@ object SetupChannelServer {
                     url = haUrl,
                     signedIn = HaAuth.signedIn,
                     signinUrl = ChannelState.signinUrl(ip, haUrl),
+                    dashboards = choices?.dashboards,
+                    dashboard = choices?.dashboard,
+                    engine = choices?.engine,
+                    compatibility = choices?.compatibility.orEmpty(),
                 ),
+                shards = extensions?.offers(ctx).orEmpty(),
             )
         }
 
@@ -126,7 +153,7 @@ object SetupChannelServer {
                 val before = prefs.engineStart()
                 prefs.urlSetting = url
                 prefs.engineStart() != before
-            } ?: return SetupChannel.Change(error = "The panel didn't save the address; try again.")
+            } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))
             Log.i(TAG, "Home Assistant address set from the installer: $url${if (restart) " (restarting: the engine starts with it)" else ""}")
             return SetupChannel.Change(afterReply = {
                 InstallerGlue.post(if (restart) 300L else 0L) {
@@ -136,5 +163,51 @@ object SetupChannelServer {
                 }
             })
         }
+
+        override fun setDashboard(dashboard: String, engine: DisplayEngine?): SetupChannel.Change {
+            val result = InstallerGlue.onMain { this.dashboard.save(dashboard, engine) }
+                ?: return SetupChannel.Change(error = T("onboarding.dashboard.save_failed"))
+            if (result.restart) restart.request()
+            return SetupChannel.Change(result.error) { if (!restart.requested) result.reload(runtime) }
+        }
+
+        override fun installShards(ids: List<String>): String? {
+            val host = extensions ?: return super.installShards(ids)
+            if (!host.offers(ctx).map { it.id }.containsAll(ids)) return T("onboarding.shards.choose")
+            val done = CountDownLatch(1)
+            val result = AtomicReference<String?>()
+            restart.installing()
+            host.installAndEnable(ctx, ids) { error ->
+                result.set(error)
+                val changed = error == null || !host.offers(ctx).map { it.id }.containsAll(ids)
+                restart.installed(changed)
+                done.countDown()
+            }
+            if (!done.await(INSTALL_WAIT_SECONDS, TimeUnit.SECONDS)) return T("onboarding.shards.pending")
+            return result.get()
+        }
+
+        override fun disconnected() = restart.close()
+    }
+}
+
+/** A download can finish after its USB client times out. Never restart halfway through the install. */
+internal class SetupRestart(private val restart: () -> Unit) {
+    private var pending = 0
+    private var closed = false
+    var requested = false
+        private set
+
+    @Synchronized fun request() { requested = true }
+    @Synchronized fun installing() { pending++ }
+    @Synchronized fun installed(changed: Boolean) {
+        pending--
+        requested = requested || changed
+        if (closed && pending == 0 && requested) restart()
+    }
+
+    @Synchronized fun close() {
+        closed = true
+        if (pending == 0 && requested) restart()
     }
 }

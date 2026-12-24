@@ -1,0 +1,47 @@
+{
+ "title": "Tile: fan-speed style slider on a 4-speed fan",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.ceiling_fan": "on"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "fan.ceiling_fan",
+  "features": [
+   {
+    "type": "fan-speed",
+    "style": "slider"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.ceiling_fan": {
+    "state": "on",
+    "last_changed": "-45m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "supported_features": 57,
+     "friendly_name": "Ceiling Fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.ceiling_fan",
+    "pl": "zha",
+    "di": "dev-ceiling-fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-ceiling-fan",
+    "name": "Ceiling Fan"
+   }
+  ]
+ }
+}

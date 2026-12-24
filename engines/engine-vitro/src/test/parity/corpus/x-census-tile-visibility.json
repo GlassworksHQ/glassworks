@@ -1,0 +1,78 @@
+{
+ "title": "Census shape: a light tile with two visibility conditions that both hold (8 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on",
+  "input_boolean.house_guest_mode": "on"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "light.light_on_dimmed",
+  "visibility": [
+   {
+    "condition": "state",
+    "entity": "input_boolean.house_guest_mode",
+    "state": "on"
+   },
+   {
+    "condition": "state",
+    "entity": "light.light_on_dimmed",
+    "state_not": "unavailable"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "input_boolean.house_guest_mode": {
+    "state": "on",
+    "last_changed": "-2h",
+    "attributes": {
+     "icon": "mdi:account-multiple",
+     "friendly_name": "House Guest Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.house_guest_mode",
+    "pl": "input_boolean",
+    "di": "dev-house",
+    "en": "Guest Mode",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "id": "dev-house",
+    "name": "House"
+   }
+  ]
+ }
+}

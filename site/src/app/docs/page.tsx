@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Row, manage as m } from "@/components/Manage";
 import { DocsLandingTabs } from "@/components/docs/DocsLandingTabs";
 import { SearchButton } from "@/components/search/SearchButton";
-import { getDocs, type Doc } from "@/lib/docs";
+import { getDocs, type DocItem } from "@/lib/docs";
 import { researchUrl } from "@/lib/docs/research";
 import { frames } from "@/lib/frames";
 import { pageMetadata } from "@/lib/seo";
@@ -40,12 +40,12 @@ function Card({ id, icon, title, lede, children, wide = false }: { id: string; i
   );
 }
 
-const rows = (docs: Doc[]) => docs.map((doc) => <Row key={doc.url} href={doc.url} title={doc.label ?? doc.title} />);
+const rows = (docs: DocItem[]) => docs.map((doc) => <Row key={doc.url} href={doc.url} title={doc.label ?? doc.title} />);
 
 export default async function DocsHome() {
   const docs = await getDocs();
   const of = (section: string) => docs.filter((x) => x.section === section);
-  const byUrls = (urls: string[]) => urls.map((u) => docs.find((x) => x.url === u)).filter((x): x is Doc => Boolean(x));
+  const byUrls = (urls: string[]) => urls.map((u) => docs.find((x) => x.url === u)).filter((x): x is DocItem => Boolean(x));
 
   const dailyFeatures = of("user").filter((x) => !x.frame && x.url !== "/docs/getting-started");
   const architectureDocs = byUrls(["/docs/principles", "/docs/what-makes-a-pane", "/docs/frames", "/docs/frame-agent", "/docs/core/pane-api"]);

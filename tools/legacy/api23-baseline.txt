@@ -5,10 +5,45 @@
 # The key is per file and call, not per line, on purpose: lines move with every edit, and a listed call
 # that a file makes again is already known there. A new call, or a known one in a new file, fails.
 # AppManage.kt: DevicePolicyManager.reboot behind Platform.hasDeviceOwnerReboot (#198 Phase B).
+# MarkdownRenderer.kt: TextView.setFallbackLineSpacing behind Platform.hasFallbackLineSpacing (Vitro, #797).
+# EntityRowView.kt: BoringLayout's isBoring and make behind Platform.hasBoringFallbackLineSpacing (the entities
+#   row that draws its own text lays it out as a TextView does on each Android).
+# MoreInfoSheet.kt: View.setAccessibilityPaneTitle behind Platform.hasAccessibilityPaneTitle (Vitro a11y, #814), and
+#   WindowManager.getCurrentWindowMetrics / WindowMetrics.getBounds behind Platform.hasWindowMetrics in Api30 (#2122).
+# VitroAccess.kt: View.getFocusable behind Platform.hasFocusableAuto (Vitro a11y, #814).
+# VitroAccess.kt: AccessibilityNodeInfo.setStateDescription behind Platform.hasStateDescription, and
+#   ACTION_SET_PROGRESS behind Platform.hasSetProgressAction (Vitro sliders, AdjustableAccess).
+# OutlineClip.kt: Outline.getRadius behind Platform.hasGradientDrawableGetters (Vitro's card clip, #980): below
+#   Android 7 every rounded card keeps its clip, as before.
+# CardSurface.kt: GradientDrawable.getColors and getColor behind Platform.hasGradientDrawableGetters (surfaceFill, the
+#   card's one fill an island paints under its own card; below Android 7 it reads none).
+# JsSort.kt: android.icu.text.RuleBasedCollator (ICU's numeric collation, as HA's Intl.Collator) behind
+#   Platform.hasIcuCollator; below it, HaStringCompare's approximation.
+# GeckoUnderline.kt: Paint.getUnderlinePosition and getUnderlineThickness behind Platform.hasPaintUnderlineMetrics (a
+#   link's underline at the font's own offset); below Android 10, Roboto's.
+# ClarityFrames.kt: Window's FrameMetrics listener behind Platform.hasFrameMetrics (Clarity's frame split, only while
+#   Clarity measures); below Android 8 it records nothing.
 dev/glassworks/camera/onvif/OnvifServer.kt|java.util.Collection#removeIf
 dev/glassworks/camera/onvif/OnvifServer.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
 dev/glassworks/camera/onvif/RtspServer.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
+dev/glassworks/clarity/ClarityFrames.kt|android.view.FrameMetrics#getMetric
+dev/glassworks/clarity/ClarityFrames.kt|android.view.Window#addOnFrameMetricsAvailableListener
+dev/glassworks/clarity/ClarityFrames.kt|android.view.Window#removeOnFrameMetricsAvailableListener
 dev/glassworks/diagnostics/AndroidProbe.kt|android.os.Process#getStartElapsedRealtime
+dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#isBoring
+dev/glassworks/engine/vitro/cards/EntityRowView.kt|android.text.BoringLayout#make
+dev/glassworks/engine/vitro/cards/MarkdownRenderer.kt|android.widget.TextView#setFallbackLineSpacing
+dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.View#setAccessibilityPaneTitle
+dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.WindowManager#getCurrentWindowMetrics
+dev/glassworks/engine/vitro/cards/MoreInfoSheet.kt|android.view.WindowMetrics#getBounds
+dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColor
+dev/glassworks/engine/vitro/ui/CardSurface.kt|android.graphics.drawable.GradientDrawable#getColors
+dev/glassworks/engine/vitro/ui/GeckoUnderline.kt|android.graphics.Paint#getUnderlinePosition
+dev/glassworks/engine/vitro/ui/GeckoUnderline.kt|android.graphics.Paint#getUnderlineThickness
+dev/glassworks/engine/vitro/ui/OutlineClip.kt|android.graphics.Outline#getRadius
+dev/glassworks/engine/vitro/ui/VitroAccess.kt|android.view.accessibility.AccessibilityNodeInfo#setStateDescription
+dev/glassworks/engine/vitro/ui/VitroAccess.kt|android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS
+dev/glassworks/engine/vitro/ui/VitroAccess.kt|android.view.View#getFocusable
 dev/glassworks/manage/HaSignIn.kt|java.util.Base64#getUrlEncoder
 dev/glassworks/manage/HaSignIn.kt|java.util.Base64.Encoder#encodeToString
 dev/glassworks/manage/HaSignIn.kt|java.util.Base64.Encoder#withoutPadding
@@ -31,18 +66,26 @@ dev/glassworks/platform/LocalOnlyHotspot.kt|android.net.wifi.WifiManager.LocalOn
 dev/glassworks/platform/Platform.kt|TransportInfo
 dev/glassworks/platform/Platform.kt|android.app.ActivityManager#getHistoricalProcessExitReasons
 dev/glassworks/platform/Platform.kt|android.app.ActivityOptions#setPendingIntentCreatorBackgroundActivityStartMode
+dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getDescription
+dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getPid
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getProcessName
 dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getReason
+dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTimestamp
+dev/glassworks/platform/Platform.kt|android.app.ApplicationExitInfo#getTraceInputStream
+dev/glassworks/platform/Platform.kt|android.app.NotificationManager#areNotificationsEnabled
 dev/glassworks/platform/Platform.kt|android.app.Service#startForeground
+dev/glassworks/platform/Platform.kt|android.content.Context#createDeviceProtectedStorageContext
 dev/glassworks/platform/Platform.kt|android.content.Context#registerReceiver
 dev/glassworks/platform/Platform.kt|android.content.Intent#getParcelableExtra
 dev/glassworks/platform/Platform.kt|android.net.ConnectivityManager#registerDefaultNetworkCallback
 dev/glassworks/platform/Platform.kt|android.net.NetworkCapabilities#getTransportInfo
 dev/glassworks/platform/Platform.kt|android.os.Process#getStartElapsedRealtime
+dev/glassworks/platform/Platform.kt|android.os.PowerManager#getCurrentThermalStatus
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleHeld
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#isRoleAvailable
 dev/glassworks/platform/Platform.kt|android.app.role.RoleManager#createRequestRoleIntent
+dev/glassworks/platform/Platform.kt|javax.net.ssl.SSLParameters#setEndpointIdentificationAlgorithm
 dev/glassworks/secrets/SecretPrefs.kt|java.util.concurrent.ConcurrentHashMap#newKeySet
 dev/glassworks/secrets/SecretStore.kt|java.util.Base64#getDecoder
 dev/glassworks/secrets/SecretStore.kt|java.util.Base64#getEncoder
@@ -55,12 +98,6 @@ dev/glassworks/KioskService.kt|android.app.NotificationChannel#setShowBadge
 dev/glassworks/KioskService.kt|android.app.NotificationChannel()
 dev/glassworks/KioskService.kt|android.app.NotificationManager#createNotificationChannel
 dev/glassworks/KioskService.kt|android.content.Context#startForegroundService
-dev/glassworks/MainActivity.kt|android.view.Window#getInsetsController
-dev/glassworks/MainActivity.kt|android.view.Window#setDecorFitsSystemWindows
-dev/glassworks/MainActivity.kt|android.view.WindowInsets.Type#navigationBars
-dev/glassworks/MainActivity.kt|android.view.WindowInsets.Type#statusBars
-dev/glassworks/MainActivity.kt|android.view.WindowInsetsController#hide
-dev/glassworks/MainActivity.kt|android.view.WindowInsetsController#setSystemBarsBehavior
 dev/glassworks/MainActivity.kt|android.view.WindowManager.LayoutParams#layoutInDisplayCutoutMode
 dev/glassworks/SystemLocale.kt|android.content.res.Configuration#getLocales
 dev/glassworks/SystemLocale.kt|android.content.res.Configuration#setLocales
@@ -82,6 +119,7 @@ dev/glassworks/speaker/PrefsSsStore.kt|java.util.Base64.Decoder#decode
 dev/glassworks/speaker/PrefsSsStore.kt|java.util.Base64.Encoder#encodeToString
 dev/glassworks/speaker/PrefsSsStore.kt|java.util.Base64.Encoder#withoutPadding
 dev/glassworks/ui/GlassSlider.kt|android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS
+dev/glassworks/ui/halo/AudioHalo.kt|android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction#ACTION_SET_PROGRESS
 dev/glassworks/ui/Inter.kt|android.graphics.Typeface.CustomFallbackBuilder#build
 dev/glassworks/ui/Inter.kt|android.graphics.Typeface.CustomFallbackBuilder#setStyle
 dev/glassworks/ui/Inter.kt|android.graphics.Typeface.CustomFallbackBuilder#setSystemFallback
@@ -98,3 +136,10 @@ dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInfo#getLongVer
 dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInfo#signingInfo
 dev/glassworks/update/UpdateManager.kt|android.content.pm.PackageInstaller.SessionParams#setRequireUserAction
 dev/glassworks/update/UpdateManager.kt|android.content.pm.SigningInfo#getApkContentsSigners
+dev/glassworks/engine/vitro/cards/HaSwitchView.kt|android.graphics.Canvas#drawDoubleRoundRect
+dev/glassworks/engine/vitro/ui/HaCardDrawable.kt|android.graphics.Canvas#drawDoubleRoundRect
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.Collator#getInstance
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setNumericCollation
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.text.RuleBasedCollator#setStrength
+dev/glassworks/engine/vitro/model/JsSort.kt|android.icu.util.ULocale#forLocale

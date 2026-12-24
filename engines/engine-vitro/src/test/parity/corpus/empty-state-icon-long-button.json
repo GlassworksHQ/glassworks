@@ -1,0 +1,39 @@
+{
+ "title": "An empty-state button with an icon, longer than its row: the icon stays at the pill's start, centered on it, the text wrapping beside it",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "empty-state",
+  "icon": "mdi:home-assistant",
+  "content_only": true,
+  "title": "No devices here yet",
+  "content": "Add lights, switches, sensors, or other smart home devices to get started.",
+  "buttons": [
+   {
+    "icon": "mdi:plus",
+    "text": "Add a device from the integrations page so that it shows up here on this dashboard for everyone in the home",
+    "appearance": "filled",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/integrations/dashboard"
+    }
+   },
+   {
+    "icon": "mdi:home-edit",
+    "text": "Edit areas",
+    "appearance": "plain",
+    "variant": "brand",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/config/areas/dashboard"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

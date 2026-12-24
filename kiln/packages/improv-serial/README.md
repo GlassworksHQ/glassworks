@@ -22,8 +22,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -88,8 +88,8 @@ name, which Tango leaves out on newer protocol versions. Without the NUL, adbd c
 
 Exports: `ImprovSerialClient` (`requestState`, `info`, `scan`, `provision`, `close`, `onState`),
 the packet helpers `frame`, `rpc`, `strings`, `wifiSettings`, `parseResult` and `PacketReader`,
-the constants `PacketType`, `Rpc` and `State`, and `errorMessage`. From `@glassworks/improv-serial/adb`:
-`openAdbStream` and `localAbstract`.
+the constants `PacketType`, `Rpc` and `State`, and the message helpers `errorMessage` and
+`stateMessage`. From `@glassworks/improv-serial/adb`: `openAdbStream` and `localAbstract`.
 
 ## Compared with the Improv spec
 

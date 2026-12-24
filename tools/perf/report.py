@@ -25,6 +25,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import grade as G  # noqa: E402
 import notes as N  # noqa: E402
+import opensplit as S  # noqa: E402
 import perflib as P  # noqa: E402
 
 SCHEMA = "glassworks.perf/4"
@@ -243,6 +244,8 @@ def change_frames(step, period=None):
 # cutoff stays fluid's 250 ms as it was, so the same changes count as before and a stored report's ranks hold.
 NO_FRAME_MS = max(lv["latency_p95_max_ms"] for lv in G.UPDATE_LEVELS)
 UNSHOWN_FLOOR_MS = NO_FRAME_MS + 0.1
+# A sensor's number has its own bars (rubric 3), and its own time after which having no frame says it was late.
+NUMBERS_NO_FRAME_MS = max(lv["numbers_p95_max_ms"] for lv in G.UPDATE_LEVELS)
 # SurfaceFlinger's present times and the page's frame times are on clocks tied by the page's log
 # line; allow this much for that and for vsync jitter when finding the first frame that can show it.
 PRESENT_SLACK_MS = 3
@@ -258,6 +261,8 @@ def change_to_screen(step, page, period=None):
     frames already on their way. A change with no frame by the window's end, at least NO_FRAME_MS
     after it, counts as the time to the window's end (conservative).
     A change SurfaceFlinger's history doesn't reach back to isn't counted.
+    Sensors' numbers and what switches are timed apart too (rubric 3): `numbers` and `switches`, each {n, p95_ms},
+    absent when the window had none that count.
     Returns ({n, median_ms, p95_ms, max_ms, skipped}, None) or (None, why)."""
     sf = step.get("sf") or {}
     pres = sorted(sf.get("presents_ms") or [])
@@ -270,6 +275,7 @@ def change_to_screen(step, page, period=None):
     end = (sf.get("window_ms") or [None, None])[1]
     raf = sorted(step.get("raf_times") or [])
     out, skipped = [], 0
+    apart = {"numbers": [], "switches": []}
     sent_mode = step.get("from") == "sent"
     for c in step["changes"]:
         start, ran = (c[0] if sent_mode else c[1]), c[1]
@@ -289,6 +295,13 @@ def change_to_screen(step, page, period=None):
             m_ran = P.page_to_mono_ms(page, step["t0"] + ran)
             nxt = None if tick is None else next(
                 (t for t in pres if t >= max(P.page_to_mono_ms(page, step["t0"] + tick) + period - PRESENT_SLACK_MS, m_ran)), None)
+        # [due, ran, d, kind, tick]: kind 0 a sensor's number, 2 something switched.
+        kind = {0: "numbers", 2: "switches"}.get(c[3] if len(c) > 3 else None)
+        late = NUMBERS_NO_FRAME_MS if kind == "numbers" else NO_FRAME_MS
+        if kind and nxt is not None:
+            apart[kind].append(round(nxt - m_start, 1))
+        elif kind and end is not None and end - m_start >= late:
+            apart[kind].append(max(round(end - m_start, 1), late + 0.1))
         if nxt is not None:
             out.append(round(nxt - m_start, 1))
         elif end is not None and end - m_start >= NO_FRAME_MS:
@@ -302,6 +315,7 @@ def change_to_screen(step, page, period=None):
     xs = sorted(out)
     return {"n": len(xs), "median_ms": P.nearest_rank(xs, 0.5), "p95_ms": P.nearest_rank(xs, 0.95),
             "max_ms": xs[-1], "skipped": skipped,
+            **{k: {"n": len(v), "p95_ms": P.nearest_rank(sorted(v), 0.95)} for k, v in apart.items() if v},
             # The rule its unshown changes were counted by (Clarity v1): regrade_report trusts a stored p95 with it.
             "unshown_floor_ms": UNSHOWN_FLOOR_MS}, None
 
@@ -330,6 +344,7 @@ def camera_run(line, tier):
     if tier not in G.CAMERA_PAGES or not line:
         return None
     streams = line.get("streams") or []
+    occluded = any(s.get("occluded") for s in streams)
     played = [s for s in streams if s.get("first_frame_ms") is not None and s.get("shown_pct") is not None]
     # Streams that showed a frame but whose stalls or gaps couldn't be measured: their receiver
     # reported no freeze counts (stall_total_ms null), or there was no span to measure gaps over (one
@@ -345,28 +360,56 @@ def camera_run(line, tier):
     # graders hold the fluid total bar against stalls + that (grade.camera_level).
     left_out = [max(0.0, window - s["span_ms"]) for s in played if s.get("span_ms") is not None and window]
     whole = len(played) == len(streams) and len(streams) >= (line.get("expected") or 0)
+    path = line.get("path") or "hls"
+    # Vitro (VitroClarity): the kind each camera showed at the window's end (web_rtc, hls or mjpeg; null: nothing). The
+    # web harness's lines don't say: its streams are the view's path's by definition. A camera fell back when another
+    # kind was what it showed while the view's path wasn't: the kind showing at the window's end, or, for a camera that
+    # never played on its path, any other kind that showed a picture (an MJPEG fallback that stopped before the end).
+    # Not the hidden player HA's side-by-side start runs beside it (HLS until WebRTC has video): once the path played,
+    # that one was replaced, not fallen back to. One entry per camera (`fallbacks`, beside `transports`).
+    shown_on = [s.get("transport") for s in streams] if any("transport" in s for s in streams) else None
+    fallbacks = [camera_fallback(s, path) for s in streams] if shown_on is not None else None
+    fell_back = sorted({k for k in fallbacks or [] if k})
     return {
         # The path the frontend played the graded streams on: web_rtc since protocol 6, hls before
         # (protocol 5's lines don't say; HLS was the only path then).
-        "path": line.get("path") or "hls",
+        "path": path,
+        **({"transports": shown_on, "fallbacks": fallbacks} if shown_on is not None else {}),
+        **({"fell_back": fell_back} if fell_back else {}),
         "first_frame_ms": max(s["first_frame_ms"] for s in played) if whole and played else None,
-        "shown_pct": min(s["shown_pct"] for s in played) if whole and played else None,
+        **({"occluded": True} if occluded else {}),
+        **({"separate": True} if any(s.get("separate") for s in streams) else {}),
+        "shown_pct": min(s["shown_pct"] for s in played) if whole and played and not occluded else None,
         # A stream whose stalls or gaps are n/a (above) makes the run's n/a too, not 0, and its camera
         # level not measured (grade.camera_level).
-        "max_gap_ms": max(s["max_gap_ms"] for s in played) if whole and played and not unreported else None,
-        "stall_total_ms": max(s["stall_total_ms"] for s in played) if whole and played and not unreported else None,
+        "max_gap_ms": max(s["max_gap_ms"] for s in played) if whole and played and not occluded and not unreported else None,
+        "stall_total_ms": max(s["stall_total_ms"] for s in played) if whole and played and not occluded and not unreported else None,
         **({"stalls_reported": False} if whole and played and unreported else {}),
         # The most of the window a stream's receiver counts left out (0 when they cover it; none over HLS).
         **({"uncovered_ms": round(max(left_out), 1)} if whole and left_out else {}),
         "streams": len(streams), "expected": line.get("expected"), "window_ms": line.get("window_ms"),
         "detail": [{k: s.get(k) for k in ("w", "h", "first_frame_ms", "shown_pct", "max_gap_ms", "stall_total_ms", "stall_presented",
                                             "frames", "decoded", "dropped", "waiting", "source", "webrtc", "others",
-                                            "gaps_source", "callback_gaps", "span_ms", "stalls_at")}
+                                            "gaps_source", "callback_gaps", "span_ms", "stalls_at",
+                                            "transport", "errors", "freezes")}
                    for s in streams],
         # Detail, not graded: the streams' HLS fetches in the window (stats.js hlsFetches), and the
         # decoders the view got (reference_run adds `media`, from logcat).
         "fetches": line.get("fetches"),
     }
+
+
+def camera_fallback(stream, path):
+    """The kind a Vitro camera fell back to (camera_run's `fallbacks`), or None: the kind it showed at the window's end
+    when that isn't its view's path; else, when it never played on its path, the other kind that showed a picture."""
+    showing = stream.get("transport")
+    if showing and showing != path:
+        return showing
+    if stream.get("first_frame_ms") is None:
+        other = sorted(o["path"] for o in stream.get("others") or []
+                       if o.get("path") and o["path"] != path and o.get("first_frame_ms") is not None)
+        return " and ".join(other) or None
+    return None
 
 
 def camera_fallback_runs(c):
@@ -548,6 +591,8 @@ def tier_run(tier, entry, presents_ms):
     proto, clarity = page_version(page)
     out = {"tier": tier, "css": page and page.get("css"), "dpr": page and page.get("dpr"),
            "protocol": proto, "clarity": clarity}
+    if entry.get("content_gone"):
+        return lost(tier, out, entry["content_gone"])
     if entry.get("timed_out_s") and not entry.get("error"):
         return dict(timed_out(tier, tier_run(tier, dict(entry, timed_out_s=None), presents_ms) if page else out,
                               entry["timed_out_s"]), timed_out_after=entry.get("timed_out_after"))
@@ -613,6 +658,7 @@ def tier_run(tier, entry, presents_ms):
     out["arrivals"] = arrivals(step)
     out["updates_run"] = None if lat is None else {
         "latency_n": lat["n"], "latency_median_ms": lat["median_ms"], "latency_p95_ms": lat["p95_ms"],
+        **{f"{k}_{f}": lat[k][f] for k in ("numbers", "switches") if k in lat for f in ("n", "p95_ms")},
         "frames": frame_facts(pacing) if pacing else None,
         **({"sent": out["arrivals"]["sent"], "arrived": out["arrivals"]["arrived"]} if out["arrivals"] else {})}
     if why:
@@ -682,29 +728,40 @@ def timed_out(tier, out, deadline_s):
     keeps its open, from its `drawn` line); scroll, live updates and the cameras a `timed_out` record,
     which the graders read as below fluid."""
     out = {k: v for k, v in out.items() if k != "error"}
-    for k in ("inp_ms", "input_method", "fcp_ms", "nodes", "cards", "load_ms", "updates", "latency", "arrivals",
-              "camera_run", "updates_run", "scroll", "blocking_ms", "dialog_run"):
+    for k in TASK_KEYS:
         out.setdefault(k, None)                  # a view that timed out before it was usable reported none
-    ms = round(deadline_s * 1000)
     out["timed_out_s"] = deadline_s
     out["timed_out_tasks"] = []
+    return fail_unmeasured(tier, out, round(deadline_s * 1000), "timed_out", "timed out")
+
+
+# What a view's run record holds for its tasks (tier_run), each None when it wasn't measured.
+TASK_KEYS = ("inp_ms", "input_method", "fcp_ms", "nodes", "cards", "load_ms", "updates", "latency", "arrivals",
+             "camera_run", "updates_run", "scroll", "blocking_ms", "dialog_run")
+
+
+def fail_unmeasured(tier, out, ms, flag, source):
+    """Each task `out` has no measurement for, as failing in this run (timed_out, lost): tap, and blocking and open
+    when they are missing too, take `ms`; scroll, live updates, the cameras and the dialogs a `{flag: true}` record,
+    which every grader reads as below fluid. Each one goes in out[flag + "_tasks"]."""
+    tasks = out[flag + "_tasks"]
     if out.get("load_ms") is None:
         out.update(load_ms=ms, load_error=None)
-        out["timed_out_tasks"].append("open")
+        tasks.append("open")
     if out.get("inp_ms") is None:
         out["inp_ms"] = ms
-        out["timed_out_tasks"].append("tap")
+        tasks.append("tap")
     if out.get("blocking_ms") is None:
         # Never free within the deadline: blocked for the whole of it (rubric 2).
         out["blocking_ms"] = ms
-        out["timed_out_tasks"].append("blocking")
+        tasks.append("blocking")
     if not out.get("scroll"):
-        out.update(scroll={"timed_out": True, "p95_ms": None, "jank_pct": None, "frozen_pct": None, "fps": None, "n": 0},
-                   scroll_error=None, scroll_source="timed out")
-        out["timed_out_tasks"].append("scroll")
+        out.update(scroll={flag: True, "p95_ms": None, "jank_pct": None, "frozen_pct": None, "fps": None, "n": 0},
+                   scroll_error=None, scroll_source=source)
+        tasks.append("scroll")
     if not out.get("updates_run"):
-        out.update(updates_run={"timed_out": True}, updates_error=None)
-        out["timed_out_tasks"].append("updates")
+        out.update(updates_run={flag: True}, updates_error=None)
+        tasks.append("updates")
     # The more-info dialogs are part of v1 (#211): a view of another version (the earlier v2, the first v1's
     # pages, which read as v1 but are re-measure by date anyway) or a pre-release one that timed out didn't miss
     # them. By the marker, not the number: pre-release protocols reuse the numbers.
@@ -713,13 +770,36 @@ def timed_out(tier, out, deadline_s):
     if not out.get("dialog_run") and not known_older:
         # Protocol 3: the view never got to its dialogs (they come last). A view that said nothing
         # (never usable) is taken to be this version's, as its other tasks are.
-        out.update(dialog_run={"timed_out": True}, dialog_error=None)
-        out["timed_out_tasks"].append("dialog")
+        out.update(dialog_run={flag: True}, dialog_error=None)
+        tasks.append("dialog")
     if tier in G.CAMERA_PAGES and not out.get("camera_run"):
-        out["camera_run"] = {"timed_out": True, "first_frame_ms": None, "shown_pct": None, "max_gap_ms": None,
+        out["camera_run"] = {flag: True, "first_frame_ms": None, "shown_pct": None, "max_gap_ms": None,
                              "stall_total_ms": None, "streams": 0, "detail": []}
-        out["timed_out_tasks"].append("camera")
+        tasks.append("camera")
     return out
+
+
+def lost(tier, out, gone):
+    """A view whose browser page was closed in this run (perfrun.py content_gone: the app said its page's process was
+    killed or crashed, and loaded the kiosk's page again): lost whole. Nothing it measured before stands, and every
+    task fails in this run, measured, not missing: the panel couldn't hold the page, and that is the result. Tap, open
+    and blocking take the runner's view deadline (VIEW_DEADLINE_S), as a view that never answered within it; scroll,
+    live updates, the cameras and the dialogs a `{"lost": true}` record, which every grader reads as below fluid. The
+    page can't reach a level in this run, and the grade isn't provisional for it. `lost` says why, in words."""
+    out = dict(out)
+    for k in TASK_KEYS:
+        out[k] = None
+    out["lost"] = P.content_gone_why(gone)
+    out["lost_tasks"] = []
+    return fail_unmeasured(tier, out, round(VIEW_DEADLINE_S * 1000), "lost", "page lost")
+
+
+# A graded run's launch "app-restart" (perfrun.py app_restart): Android ignored the force-stop (a Device Owner app is
+# protected from Android 11 on), so the runner had the app restart itself. A new process all the same, and the restart is
+# timed from its start as every other one is, so it is graded alike; only how the old process went differs.
+APP_RESTART_NOTE = ("app-restart: Android ignored the force-stop (the app is protected as the Device Owner), so the "
+                    "app was restarted with its own restart, which ends its process and starts a new one; the restart "
+                    "is timed from that new process's start, as with a force-stop.")
 
 
 def reference_run(c):
@@ -766,6 +846,10 @@ def reference_run(c):
     # Views that timed out (#202): what they measured stands, the rest fails (timed_out above); the
     # runner restarted the kiosk and opened the run's other views.
     base["timed_out"] = list(c.get("timed_out") or [])
+    if c.get("content_gone"):
+        # Each time the app said its browser page's process was gone (perfrun.py content_gone): the view it took is
+        # lost (lost above); one between views took none. Only when there was one, so other records stay as they were.
+        base["content_gone"] = [dict(x, why=P.content_gone_why(x)) for x in c["content_gone"]]
     # The CPU clock while each view was open (detail, #244), in kHz per core per sample.
     base["cpu_khz"] = [[v, t, by_cpu(ks)] for v, t, ks in c.get("cpu_khz") or []]
     base["cpu_max_khz"] = by_cpu(c.get("cpu_max_khz"))
@@ -785,7 +869,7 @@ median_band = G.median_band
 def frame_facts(st):
     """The frame stats a band reads (and their count); a timed-out view's run says so (#202)."""
     return dict({k: st.get(k) for k in ("p95_ms", "jank_pct", "frozen_pct", "fps", "n")},
-                **({"timed_out": True} if st.get("timed_out") else {}))
+                **({"timed_out": True} if st.get("timed_out") else {}), **({"lost": True} if st.get("lost") else {}))
 
 
 def by_position(rs):
@@ -861,6 +945,8 @@ def reference_summary(all_runs):
             # The grade's updates: change to screen, each run's level, then the median level.
             "latency_p95_ms": P.spread([(x.get("latency") or {}).get("p95_ms") for x in rs]),
             "latency_median_ms": P.spread([(x.get("latency") or {}).get("median_ms") for x in rs]),
+            **{f"{k}_p95_ms": v for k in ("numbers", "switches")
+               for v in [P.spread([((x.get("latency") or {}).get(k) or {}).get("p95_ms") for x in rs])] if v},
             "camera_runs": [x["camera_run"] for x in rs if x.get("camera_run")],
             "camera_levels": [G.camera_level(x["camera_run"]) for x in rs if x.get("camera_run")],
             "camera_level": G.median_level(G.camera_level(x["camera_run"]) for x in rs if x.get("camera_run")),
@@ -896,7 +982,26 @@ def reference_summary(all_runs):
             "cards": sorted({x["cards"] for x in rs if x.get("cards")}),
             "viewport": sorted({(tuple(x["css"]) if x.get("css") else None, x.get("dpr")) for x in rs}, key=str),
         }
+        k = sum(1 for x in rs if x.get("lost"))
+        if k:
+            # Runs in which this view's browser page was closed (lost): every task failed in them, measured, not
+            # missing. Only when there was one, so other reports stay as they were, byte for byte.
+            tiers[t].update(lost_runs=k, lost_why=sorted({x["lost"] for x in rs if x.get("lost")}))
+    lost_views = [[i + 1, t, x["lost"]] for i, r in enumerate(all_runs) if not r.get("error")
+                  for t, x in (r.get("tiers") or {}).items() if x.get("lost") and t in G.TIERS]
+    narrow = []
+    for i, run in enumerate(all_runs, 1):
+        for tier, entry in (run.get("tiers") or {}).items():
+            if (entry.get("camera_run") or {}).get("separate"):
+                narrow.append([i, tier])
+        for camera in (run.get("camera_fallback") or {}).values():
+            if camera.get("separate"):
+                narrow.append([i, camera["view"]])
     return {
+        **({"narrow_camera_windows": narrow} if narrow else {}),
+        # Graded views whose browser page was closed, as [run, view, why] (lost). Not a reason for "provisional": the
+        # panel couldn't hold the page, and every task of it failed in that run. Only when there was one.
+        **({"lost": lost_views} if lost_views else {}),
         "runs": len(all_runs),
         "graded_runs": len(runs),
         "start_ms": P.spread([r["start_ms"] for r in runs]),
@@ -920,16 +1025,20 @@ def reference_summary(all_runs):
         # reason for "provisional": not finishing is the measurement, and its tasks fail.
         "timed_out": [[i + 1, t] for i, r in enumerate(all_runs) for t in r.get("timed_out") or [] if t in G.TIERS],
         # The protocol of every page that reported; a page that was lost says nothing about it.
-        "protocols": sorted({x.get("protocol") for r in runs for x in r["tiers"].values()
-                             if not x.get("error") and not (x.get("timed_out_s") and x.get("protocol") is None)}, key=str),
+        "protocols": sorted({x.get("protocol") for r in runs for x in r["tiers"].values() if said_version(x)}, key=str),
         # And their Clarity version: [1] for v1; None for a page from before v1 (pre-release).
-        "clarity": sorted({x.get("clarity") for r in runs for x in r["tiers"].values()
-                           if not x.get("error") and not (x.get("timed_out_s") and x.get("protocol") is None)}, key=str),
+        "clarity": sorted({x.get("clarity") for r in runs for x in r["tiers"].values() if said_version(x)}, key=str),
         "warmups": [r.get("warmup") for r in runs],
         "tiers": tiers,
         "errors": [r["error"] for r in all_runs if r.get("error")],
         "per_run": all_runs,
     }
+
+
+def said_version(x):
+    """A view's run record that says which protocol its page ran: not one that failed, nor one that timed out or was
+    lost before its page said anything."""
+    return not x.get("error") and not ((x.get("timed_out_s") or x.get("lost")) and x.get("protocol") is None)
 
 
 def grade_inputs(graded):
@@ -979,20 +1088,27 @@ def task_phrase(task, s_):
     if task == "updates":
         if med("latency_p95_ms") is None:
             return "live updates weren't measured"
-        return f"a change takes {med('latency_p95_ms'):.0f} ms to show (p95)"
+        apart = [f"{what} takes {med(k):.0f} ms" for k, what in (("switches_p95_ms", "a switch"), ("numbers_p95_ms", "a sensor's number"))
+                 if (s_ or {}).get(k) and med(k) is not None]
+        return f"{' and '.join(apart)} to show (p95)" if apart else f"a change takes {med('latency_p95_ms'):.0f} ms to show (p95)"
     if task == "camera":
         # Each run's worst stream (camera_run); the median of the runs, as the level is.
-        runs = (s_ or {}).get("camera_runs") or []
+        runs = [r for r in (s_ or {}).get("camera_runs") or [] if not r.get("occluded")]
         if not runs:
             return "the cameras weren't measured"
+        gone = sum(1 for r in runs if r.get("lost"))
         ff = [r["first_frame_ms"] for r in runs if r.get("first_frame_ms") is not None]
         if not ff:
-            return "a camera never showed a frame"
+            if gone == len(runs):
+                return f"the page was lost in {gone} of {len(runs)} run(s)"
+            fb = fell_back_words(runs)
+            return f"a camera fell back to {fb} on Vitro (it never played over {path_word(runs)})" if fb else "a camera never showed a frame"
         shown = statistics.median(r["shown_pct"] for r in runs if r.get("shown_pct") is not None)
-        failed = len(runs) - len(ff)
+        failed = len(runs) - len(ff) - gone
         na = sum(1 for r in runs if r.get("stalls_reported") is False)
         return (f"a camera takes {statistics.median(ff) / 1000:.1f} s to show its first frame and shows {shown:.0f}% of its frames"
                 + (f" ({failed} of {len(runs)} run(s) had a stream that showed no frame)" if failed else "")
+                + (f" (the page was lost in {gone} of {len(runs)} run(s))" if gone else "")
                 + (f"; its stalls weren't measured in {na} of {len(runs)} run(s)" if na else ""))
     if task == "blocking":
         # Rubric 2: the wait after the draw, its own task; never the open's words (s1rtc10's headline
@@ -1009,10 +1125,29 @@ def task_phrase(task, s_):
         late = sum(1 for r in runs if r.get("timed_out"))
         if late == len(runs):
             return f"the view didn't get to its more-info dialogs in {late} of {len(runs)} run(s)"
+        gone = sum(1 for r in runs if r.get("lost"))
         failed = sum(1 for r in runs if r.get("failed") or r.get("timed_out"))
-        if failed:
-            return f"a more-info dialog didn't open fully in {failed} of {len(runs)} run(s)"
-        return f"a more-info dialog takes {statistics.median(r['settled_ms'] for r in runs) / 1000:.1f} s to open"
+        if failed or gone:
+            return ", and ".join(x for x in (
+                failed and f"a more-info dialog didn't open fully in {failed} of {len(runs)} run(s)",
+                gone and f"the page was lost in {gone} of {len(runs)} run(s)") if x)
+        settled = statistics.median(r["settled_ms"] for r in runs)
+        # Every run settled within premium's bar, so what keeps the dialog from premium is its open animation's frames
+        # (grade.dialog_level): say that, with the frames' own figures, never the settle time (#1611's CodeRabbit: the
+        # XL's Vitro report read "takes 0.2 s to open" for dialogs that settled in 176 ms and missed refreshes).
+        top = next((lv for lv in G.DIALOG_LEVELS if "frames_band" in lv), None)
+        if top and all(r["settled_ms"] <= top["settled_max_ms"] for r in runs) and \
+                any(G.frame_band(r.get("frames")) not in top["frames_band"] for r in runs):
+            missed = [r["dropped"] for r in runs if r.get("dropped") is not None]
+            longest = [r["longest_frame_ms"] for r in runs if r.get("longest_frame_ms") is not None]
+            p95 = [r["frames"]["p95_ms"] for r in runs if (r.get("frames") or {}).get("p95_ms") is not None]
+            figures = ", ".join(x for x in (
+                missed and f"{statistics.median(missed):.0f} missed refreshes",
+                longest and f"its longest frame {statistics.median(longest):.0f} ms",
+                p95 and f"frame p95 {statistics.median(p95):.0f} ms") if x)
+            return (f"a more-info dialog settles in {settled / 1000:.1f} s, but its open animation misses refreshes"
+                    + (f" ({figures})" if figures else ""))
+        return f"a more-info dialog takes {settled / 1000:.1f} s to open"
     if task != "load":
         raise ValueError(f"no words for task {task!r}")
     if med("load_ms") is not None:
@@ -1020,10 +1155,18 @@ def task_phrase(task, s_):
     return "opening the view wasn't measured"
 
 
+def lost_phrase(s_):
+    """'the page was lost in 3 of 3 run(s) because the panel ran out of memory ...'."""
+    return (f"the page was lost in {s_['lost_runs']} of {len(s_.get('positions') or [])} run(s) because "
+            + " or ".join(s_.get("lost_why") or ["the panel closed it"]))
+
+
 def held_back(g, ref):
-    """What keeps the frame from the next letter up, in words: [(tier, [task phrases])]."""
+    """What keeps the frame from the next letter up, in words: [(tier, [task phrases])]. A page whose lost runs decide
+    it (notes.lost_decides) gets one phrase for them."""
     tiers = (ref or {}).get("tiers") or {}
-    return [(x["page"], [task_phrase(task, tiers.get(x["page"])) for task in x["tasks"]]) for x in G.next_limits(g)]
+    return [(x["page"], [lost_phrase(tiers[x["page"]])] if N.lost_decides(tiers.get(x["page"])) and x["tasks"] else
+             [task_phrase(task, tiers.get(x["page"])) for task in x["tasks"]]) for x in G.next_limits(g)]
 
 
 def headline(name, g, ref):
@@ -1035,8 +1178,9 @@ def headline(name, g, ref):
     hb = held_back(g, ref)
     out = f"{name}: {G.NAME} {g['grade']}, {g['meaning']}."
     if g["grade"] == G.LETTER_ORDER[0] and not g["missing"]:
-        # Only when everything was measured: A+ needs only heavy, and it isn't absolute without the rest.
-        out += " Every task holds 60 fps on large dashboards."
+        # Only when everything was measured: A+ needs only heavy, and it isn't absolute without the rest. On a frame
+        # without touch, only of the tasks it was graded on: it says nothing about scrolling.
+        out += f" Every {'graded ' if g.get('not_applicable') else ''}task holds 60 fps on large dashboards."
     lead = "Short of A+ on" if g["grade"] == G.LETTER_ORDER[1] else "Held back by"
     for t, phrases in hb:
         if phrases:
@@ -1047,10 +1191,44 @@ def headline(name, g, ref):
             out += f" {lead} {label}: " + "; ".join(phrases) + "."
     if g["capped_by_start"]:
         out += f" A slow restart ({g['start']['value'] / 1000:.1f} s) caps it at {G.START_CAP}."
+    settled = "missing_settled_by" in g
     if g["provisional"]:
-        why = list(g.get("provisional_reasons") or []) + (["not everything was measured"] if g["missing"] else [])
+        why = list(g.get("provisional_reasons") or []) + (["not everything was measured"] if g["missing"] and not settled else [])
         out += " Provisional: " + "; ".join(why) + "."
+    if settled:
+        out += f" {settled_note(g)}."
     return out
+
+
+# What a missing measurement is, in settled_note's words, and whether the words are plural (the site's are the same).
+MISSING_WORDS = {"tap": ("taps", True), "scroll": ("scrolling", False), "updates": ("live updates", True),
+                 "load": ("opening the view", False), "camera": ("cameras", True), "blocking": ("blocking", False),
+                 "dialog": ("more-info dialogs", True)}
+
+
+def _and(words):
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
+
+
+def settled_note(g):
+    """"Cameras on heavy weren't measured fully, but that can't change the letter: heavy already falls short on
+    blocking": what is missing, said plainly when it can't change the letter (grade.py missing_settled_by), and why."""
+    def word(task):
+        return MISSING_WORDS.get(task, (task, False))
+    named = [("the restart", False) if m == "start" else (f"{word(m.split('.')[1])[0]} on {m.split('.')[0]}",
+                                                          word(m.split(".")[1])[1]) for m in g["missing"]]
+    plural = len(named) > 1 or named[0][1]
+    by = g["missing_settled_by"]
+    if by["capped_by_start"]:
+        why = f"a slow restart already caps it at {G.START_CAP}"
+    elif by["limits"]:
+        why = "; ".join(f"{x['page']} already falls short on {_and([word(k)[0] for k in x['tasks']])}" for x in by["limits"])
+    else:
+        # Nothing above the letter: the best one, which needs only its pages.
+        needs = next((n for l, _, n in G.LETTERS if l == g["grade"]), None)
+        why = f"{g['grade']} needs only {_and(list(needs))}" if needs else "the letter doesn't rest on it"
+    what = _and([n for n, _ in named])
+    return f"{what[0].upper()}{what[1:]} {'weren' if plural else 'wasn'}'t measured fully, but that can't change the letter: {why}"
 
 
 # ---- real use (not graded)
@@ -1386,7 +1564,7 @@ def fake_ha_log(path):
     sent, any it didn't know or that failed (the frontend then got an error HA wouldn't send), and how
     late the fake itself sent the stream's changes. None without the file (runs before 2026-11-13).
 
-    Each change belongs to the view open when it was sent (the last `open` before it in the log): a
+    Each change belongs to the view open when its stream started (see gen_view below): a
     graded view's lateness is `stream_late_max_ms`, which the validity check reads; an ungraded
     view's (the HLS copies, a warm-up) is `stream_late_detail_max_ms`, detail (#205, s1rtc8: one 2 s
     burst on typical-hls made the graded result provisional)."""
@@ -1394,12 +1572,28 @@ def fake_ha_log(path):
         return None
     commands, unknown, failed, late, detail = 0, {}, {}, [], []
     view = None
+    # Each stream generation's view: the one open when it started (its `live` line, 2026-12-05 on). A change goes to
+    # its generation's view, not to whichever opened before its line was written: the fake writes a change's line when
+    # it sends it, so one held behind a backed-up frontend can come after the next view's `open`. Older logs have no
+    # `live` lines: a change goes to the view open before its line, as before.
+    gen_view = {}
+    dropped, unsettled, reset_unsent, gave_up = [], [], 0, 0
+    # The lines' numbers (`seq`, 2026-12-05 on), per run of the fake (each starts at 1): a gap is a lost line.
+    runs, broken, entries = [], 0, 0
     with open(path) as f:
         for line in f:
+            if not line.strip():
+                continue
             try:
                 e = json.loads(line)
             except ValueError:
+                broken += 1
                 continue
+            entries += 1
+            if isinstance(e.get("seq"), int):
+                if e["seq"] == 1 or not runs:
+                    runs.append(set())
+                runs[-1].add(e["seq"])
             if "type" in e and "msg" in e:
                 commands += 1
             if "unknown" in e:
@@ -1409,16 +1603,51 @@ def fake_ha_log(path):
             if "open" in e:
                 cmd = e["open"] or {}
                 view = "warmup" if str(cmd.get("warmup", "0")) not in ("0", "") else cmd.get("view")
-            if "stream" in e:
-                # Before any view opened (nothing should stream then), it counts as graded.
-                (late if view is None or view in G.TIERS else detail).append(e.get("late_ms") or 0)
+            if "live" in e:
+                gen_view[e["live"]] = view
+            own = gen_view.get(e["gen"], view) if "gen" in e else view
+            # Before any view opened (nothing should stream then), it counts as graded.
+            graded = own is None or own in G.TIERS
+            if e.get("stream") in ("S", "F"):       # (an MJPEG stream's lines have a number there)
+                if e.get("dropped"):
+                    if graded:
+                        dropped.append(e)
+                else:
+                    (late if graded else detail).append(e.get("late_ms") or 0)
+            if "unsettled" in e and (gen_view.get(e["unsettled"], view) is None or gen_view.get(e["unsettled"], view) in G.TIERS):
+                unsettled.append(e)
+            reset_unsent += e.get("reset_unsent") or 0
+            gave_up += e.get("ws_closed") == "backlog"
+    missing = sum(max(r) - len(r) for r in runs)
+    # What the fake said when the runner asked it to write everything before the report (run.sh, /clarity/flush).
+    flushed = None
+    fp = os.path.join(os.path.dirname(path), "fakeha-flush.json")
+    if os.path.exists(fp):
+        try:
+            with open(fp) as f:
+                flushed = json.load(f)
+        except ValueError:
+            flushed = {"ok": False, "error": "unreadable"}
+    if flushed is not None:
+        last = max(runs[-1]) if runs else 0
+        if isinstance(flushed.get("seq"), int) and flushed["seq"] > last:
+            missing += flushed["seq"] - last             # lines it had numbered that never reached the file
     return {"commands": commands, "unknown": unknown, "failed": failed, "stream_sent": len(late) + len(detail),
             "stream_late_max_ms": max(late) if late else None,
-            "stream_late_detail_max_ms": max(detail) if detail else None}
+            "stream_late_detail_max_ms": max(detail) if detail else None,
+            "stream_dropped": len(dropped), "stream_unsettled": len(unsettled), "reset_unsent": reset_unsent,
+            "gave_up": gave_up, "log_missing": missing, "log_broken": broken,
+            # A numbered log (2026-12-05 on) is whole only with the fake's word for it (fakeha-flush.json): lines it
+            # hadn't written when the run stopped leave no gap. Older, unnumbered logs read as before.
+            "log_flush": flushed, "log_unconfirmed": bool(runs) and flushed is None,
+            # Any fake that served a run logged the frontend's commands: an empty log is a lost one, whatever its age.
+            "log_empty": entries == 0}
 
 
 def fake_ha_reasons(log, protocol4):
-    """Provisional reasons from the fake's log. Protocol 4 needs it: without it nobody can tell."""
+    """Provisional reasons from the fake's log. Protocol 4 needs it: without it nobody can tell. A log that is
+    short of lines, or a fake that couldn't get a graded view's changes (or a reset) to a frontend in time, makes
+    the result provisional too: the grade would rest on changes nobody can account for."""
     if log is None:
         return ["the fake Home Assistant's log (fakeha.jsonl) is missing"] if protocol4 else []
     out = []
@@ -1429,13 +1658,36 @@ def fake_ha_reasons(log, protocol4):
         out.append("command(s) failed in the fake Home Assistant: " + ", ".join(f"{k} ({n})" for k, n in sorted(log["failed"].items())))
     if (log["stream_late_max_ms"] or 0) > STREAM_LATE_MS:
         out.append(f"the fake Home Assistant sent a live change {log['stream_late_max_ms']:.0f} ms late (more than {STREAM_LATE_MS} ms)")
+    if log.get("stream_dropped"):
+        out.append(f"{log['stream_dropped']} live change(s) of a graded view reached no frontend (the fake Home Assistant gave up a connection that far behind)")
+    if log.get("stream_unsettled"):
+        out.append("the fake Home Assistant couldn't send a graded view's last live changes within 4 s of its end")
+    if log.get("reset_unsent"):
+        out.append("the fake Home Assistant's reset between views didn't reach every frontend before the next view")
+    if log.get("gave_up"):
+        out.append(f"the fake Home Assistant gave up {log['gave_up']} frontend connection(s) too far behind")
+    flushed = log.get("log_flush")
+    if log.get("log_empty"):
+        out.append("the fake Home Assistant's log (fakeha.jsonl) is empty")
+    elif log.get("log_missing") or log.get("log_broken") or (flushed is not None and (not flushed.get("ok") or flushed.get("lost"))):
+        out.append("the fake Home Assistant's log (fakeha.jsonl) is incomplete: "
+                   + ", ".join(x for x in (f"{log['log_missing']} line(s) missing" if log.get("log_missing") else "",
+                                           f"{log['log_broken']} unreadable" if log.get("log_broken") else "",
+                                           "it couldn't write everything before the report" if flushed is not None and not flushed.get("ok") else "",
+                                           f"{flushed.get('lost')} lost" if flushed is not None and flushed.get("lost") else "") if x))
+    elif log.get("log_unconfirmed"):
+        out.append("the fake Home Assistant's log (fakeha.jsonl) may be incomplete: nothing says the fake wrote it in full "
+                   "(fakeha-flush.json is missing)")
     return out
 
 
-def coverage_reasons(ref, attempted):
+def coverage_reasons(ref, attempted, touch=True, settled=(), unmeasured=None):
     """Why the grade is short of data: each band is over the runs attempted, not only those that
     finished. A run that failed, a page that didn't finish, a task not measured, or a scroll that rests
-    on rAF only, each make the grade provisional."""
+    on rAF only, each make the grade provisional. On a frame without touch (touch False) the scroll isn't
+    graded (rubric.json no_touch), so nothing about it is a reason; every other task's still is.
+    settled: the missing measurements that can't change the letter (grade.py missing_settled_by). Why a page's
+    camera is one of them (its runs left open) isn't a reason: it goes to the list `unmeasured`, when given."""
     if not ref:
         return []
     out = []
@@ -1447,7 +1699,7 @@ def coverage_reasons(ref, attempted):
     for t in G.TIERS:
         s_ = ref["tiers"].get(t)
         got = {"tap": s_ and (s_["inp_ms"] or {}).get("n", 0) or 0,
-               "scroll": s_ and len(s_["scroll_bands"]) or 0,
+               **({"scroll": s_ and len(s_["scroll_bands"]) or 0} if touch else {}),
                "updates": s_ and len(s_["updates_runs"]) or 0,
                "load": s_ and (s_["load_ms"] or {}).get("n", 0) or 0,
                "blocking": s_ and (s_.get("blocking_ms") or {}).get("n", 0) or 0}
@@ -1462,29 +1714,35 @@ def coverage_reasons(ref, attempted):
         # stalls n/a; good's gap, which with what the counts left out could pass 500 ms; or fluid's
         # total, which could reach 1 s. A first frame or frames shown that already fail every level
         # decide it, and those aren't open.
-        whys = [G.camera_level_why(c)[1] for c in (s_ or {}).get("camera_runs") or [] if not c.get("timed_out")]
-        open_ = [c for c in (s_ or {}).get("camera_runs") or [] if not c.get("timed_out") and G.camera_level_why(c)[1] == G.OPEN_STALLS_NA]
+        whys = [G.camera_level_why(c)[1] for c in (s_ or {}).get("camera_runs") or [] if not c.get("timed_out") and not c.get("lost")]
+        open_ = [c for c in (s_ or {}).get("camera_runs") or []
+                 if not c.get("timed_out") and not c.get("lost") and G.camera_level_why(c)[1] == G.OPEN_STALLS_NA]
         short = [c for c in open_ if (c.get("uncovered_ms") or 0) > CAMERA_UNCOVERED_MAX_MS]
         na = len(open_) - len(short)
         gap, total = whys.count(G.OPEN_GOOD_GAP), whys.count(G.OPEN_FLUID_TOTAL)
+        # Every run open (the page's camera missing) and the letter settled without it: said, not a reason.
+        cam = unmeasured if unmeasured is not None and f"{t}.camera" in settled else out
+        hidden = sum(bool(c.get("occluded")) for c in (s_ or {}).get("camera_runs") or [])
+        if hidden:
+            cam.append(f"{t}: cameras not measured in {hidden} run(s) (a video was off screen during playback)")
         if gap:
-            out.append(f"{t}: {gap} camera run(s) whose longest gap, with the part of the window their receiver counts "
+            cam.append(f"{t}: {gap} camera run(s) whose longest gap, with the part of the window their receiver counts "
                        f"left out, could pass good's {CAMERA_UNCOVERED_MAX_MS} ms: good couldn't be confirmed, not measured")
         if total:
-            out.append(f"{t}: {total} camera run(s) whose stalls, with the part of the window their receiver counts left "
+            cam.append(f"{t}: {total} camera run(s) whose stalls, with the part of the window their receiver counts left "
                        f"out, could reach fluid's {FLUID_STALL_TOTAL_MS} ms in all: fluid couldn't be confirmed, not measured")
         if short:
             worst = max(c["uncovered_ms"] for c in short)
-            out.append(f"{t}: {len(short)} camera run(s) whose receiver counts left up to {worst / 1000:.1f} s of the "
+            cam.append(f"{t}: {len(short)} camera run(s) whose receiver counts left up to {worst / 1000:.1f} s of the "
                        "window out (getStats answered late): stalls n/a, not measured")
         if na:
-            out.append(f"{t}: {na} camera run(s) whose stalls couldn't be measured (no freeze counts from the receiver, "
+            cam.append(f"{t}: {na} camera run(s) whose stalls couldn't be measured (no freeze counts from the receiver, "
                        "or no frames to measure gaps over): n/a, not measured")
         rtts = (s_ or {}).get("clock_rtt_ms") or []
         if any(r is None or r > CLOCK_RTT_MS for r in rtts):
             out.append(f"{t}: the live changes' send times rest on a clock tie looser than ±{CLOCK_RTT_MS // 2} ms in some run")
         during = [d for d in (s_ or {}).get("swipes_during_updates") or [] if d is not None]
-        if during and not any(during):
+        if touch and during and not any(during):
             out.append(f"{t}: no swipe ran while the live updates did, so scroll wasn't measured during updates")
         # Protocol 3: HA's sheet and graph don't animate under prefers-reduced-motion, so its dialogs
         # aren't timed as a panel at its defaults is (the S1's is off).
@@ -1493,7 +1751,7 @@ def coverage_reasons(ref, attempted):
             out.append(f"{t}: the more-info dialogs ran with prefers-reduced-motion in {k} run(s): no open animation, "
                        "so they aren't timed as at the panel's defaults")
         k = sum((s_ or {}).get("scroll_raf_only") or [])
-        if k:
+        if touch and k:
             out.append(f"{t}: scrolling rests on rAF only in {k} run(s); SurfaceFlinger's history didn't cover its swipes")
     return out
 
@@ -1505,9 +1763,12 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
     regrade_report() share it, so a report graded again from report.json is the one its raw files would give.
     -> (graded, grade, transport, net)."""
     measured_on = device.get("measured_on")
+    # A frame without touch (device.json `touch`, from its frame data; rubric 2): its scroll isn't graded. A run from
+    # before the field had touch.
+    touch = device.get("touch") is not False
     graded = {"reference": reference_summary(refs) if refs else None}
     tiers, start = grade_inputs(graded)
-    grade = G.grade(tiers, start)
+    grade = G.grade(tiers, start, touch=touch)
     ref = graded["reference"]
     reasons = []
     if ref and "never-finished" in ref["own_page_states"]:
@@ -1516,12 +1777,28 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
         # measurement would let Home Assistant move it) and flagged. A page that finished but kept
         # painting (a clock card) is normal and changes nothing.
         reasons.append("the kiosk's own page never finished loading in a graded run (Home Assistant down?)")
-    reasons += coverage_reasons(ref, attempted)
+    unmeasured = []
+    settled = grade["missing"] if "missing_settled_by" in grade else ()
+    reasons += coverage_reasons(ref, attempted, touch, settled, unmeasured)
+    if device.get("engine") == "vitro" and ref:
+        # A Vitro build whose cameras don't report to Clarity (before ClarityCameras) logs no camera line: it played a
+        # camera over MJPEG only, and the reference views' cameras are WebRTC, so the task is missing, under the rules for
+        # any missing measurement (docs/perf.md, "Vitro"). Said here, as a reason when it could change the letter, and as
+        # unmeasured when it can't. A build whose cameras report is measured as the web engine is: nothing to say here.
+        cams = [t for t in G.CAMERA_PAGES if f"{t}.camera" in grade["missing"]
+                and not any("path" in r for r in (ref["tiers"].get(t) or {}).get("camera_runs") or [])]
+        if cams:
+            why = (f"{', '.join(cams)}: cameras not measured on Vitro (this build's cameras don't report to Clarity: it "
+                   "plays them over MJPEG, and the reference views' cameras are WebRTC)")
+            (unmeasured if all(f"{t}.camera" in settled for t in cams) else reasons).append(why)
+    if unmeasured:
+        # Why a measurement is missing that can't change the letter: kept, and said, but not a reason for provisional.
+        grade["unmeasured"] = unmeasured
     # The fake's log exists since pre-release protocol 4, and in v1.
     reasons += fake_ha_reasons(fake_log, is_current(ref, measured_on) or any(isinstance(p, int) and p >= 4 for p in (ref or {}).get("protocols") or []))
     if ref and ref.get("bad_page_lines"):
         reasons.append(f"{ref['bad_page_lines']} page line(s) didn't parse or never arrived whole (cut off in logcat?)")
-    if ref and ref.get("lost_scroll_steps"):
+    if touch and ref and ref.get("lost_scroll_steps"):
         # A swipe whose step never came isn't in the pool, so the scroll level rests on fewer swipes.
         reasons.append(f"{ref['lost_scroll_steps']} swipe(s) answered with no scroll step back")
     # Only the graded runs' pages count; a run that failed has none (smoke7 printed "protocol " with
@@ -1544,6 +1821,14 @@ def grade_part(device, refs, attempted, fake_log, transport_of, net_of):
     if net and net["limited"]:
         # The test rig's network, not the frame's (#649): a real Home Assistant sits on a wired or quiet link.
         reasons.append(net["limited"])
+    comp = device.get("compile") or {}
+    if comp.get("compiled") is False:
+        # Clarity grades the app as users' updates leave it, compiled (run.sh compiles it first). One that wasn't (the
+        # compile failed, the app ran from its APK, or --no-compile on a test install) is measured slower than it is.
+        # Android that doesn't say (Android 6), and a run from before the state was recorded, change nothing.
+        d = comp["dexopt"][0] if comp.get("dexopt") else {}
+        reasons.append(f"the app wasn't compiled when graded ({d.get('isa')}: status {d.get('status')}, reason "
+                       f"{d.get('reason')})" + (": Clarity's compile didn't take" if comp.get("clarity_compiled") else ""))
     vp_state, vp_reason = viewport_check(ref, device) if ref else ("unknown", None)
     grade["viewport"] = {"state": vp_state, "reason": vp_reason}
     if vp_state == "refused":
@@ -1596,6 +1881,10 @@ def build(run_dir, apks=(), budgets=None):
     s = synthetic_summary(syn) if syn else None
     med = lambda x: x and x["median"]  # noqa: E731
     detail = {"synthetic": s and dict(s, js_band=G.band(med(s["js_burst_ms"]), G.JS_BURST), per_run=syn)}
+    # Where each view's open went (the kiosk's frame split, Vitro's build split): diagnostics, never graded.
+    split = S.open_split(raw_refs)
+    if split:
+        detail["open_split"] = split
 
     r = real_use_summary(cold, idles, package) if (cold or idles) else None
     real_use = None
@@ -1622,6 +1911,7 @@ def build(run_dir, apks=(), budgets=None):
         "ram": reference_ram(ref_idles, raw_refs, package, budgets, device.get("mem_total_kb")),
         "fake_ha": fake_log,
         "webrtc_transport": transport,
+        **({"ha_transport": ha} if (ha := ha_transport(run_dir)) else {}),
         "test_network": net,
         "grade": grade,
         "graded": graded,
@@ -1701,17 +1991,31 @@ def webrtc_transport(run_dir, ref):
 def test_network(run_dir, ref, transport):
     """The test computer's own network (#649), from netcheck.py's netcheck.json: its pings to its gateway and to
     the panel, its link, and which graded traffic crossed it: the live updates when adb reaches the panel over the
-    network (the fake's stream goes through `adb reverse`), the cameras when their video went over the LAN.
+    network (the fake's stream goes through `adb reverse`) or the fake itself went over the LAN (ha_over_lan, run.sh
+    --ha-transport lan), the cameras when their video went over the LAN.
     `limited` (a reason for "provisional") when its own link wasn't quiet and carried some. None without the file
-    (runs before #649) or without the reference part."""
+    (runs before #649) or without the reference part; but with the fake over the LAN (ha_transport.json) and no file
+    (netcheck.py failed), `measured` false and `limited`: the fake's traffic crossed a network nothing checked."""
     path = os.path.join(run_dir, "netcheck.json")
-    if not ref or not os.path.exists(path):
+    if not ref:
         return None
+    if not os.path.exists(path):
+        if (ha_transport(run_dir) or {}).get("transport") != "lan":
+            return None
+        cams = any((t or {}).get("camera_runs") for t in (ref.get("tiers") or {}).values())
+        carried = ["live updates"] + (["camera video"] if cams and (transport or {}).get("transport") in ("lan-udp", "lan-turn") else [])
+        return {"gateway": None, "panel": None, "link": None, "adb_over_network": None, "quiet": None, "tail_ms": None,
+                "ha_over_lan": True, "measured": False, "carried": carried,
+                "limited": f"the test computer's network: the network check didn't run (netcheck.py failed), and it "
+                           f"carried the {' and the '.join(carried)} (the fake Home Assistant over the LAN); measure again "
+                           "with the check"}
     with open(path) as f:
         n = json.load(f)
     out = {k: n.get(k) for k in ("gateway", "panel", "link", "adb_over_network", "quiet", "tail_ms")}
+    if n.get("ha_over_lan"):
+        out["ha_over_lan"] = True          # run.sh --ha-transport lan: the fake's traffic went over the network
     cams = any((t or {}).get("camera_runs") for t in (ref.get("tiers") or {}).values())
-    out["carried"] = (["live updates"] if n.get("adb_over_network") else []) + (
+    out["carried"] = (["live updates"] if n.get("adb_over_network") or n.get("ha_over_lan") else []) + (
         ["camera video"] if cams and (transport or {}).get("transport") in ("lan-udp", "lan-turn") else [])
     g = n.get("gateway") or {}
     out["limited"] = (f"the test computer's network: its own link to its gateway reached p95 {g.get('p95_ms')} ms, "
@@ -1721,11 +2025,39 @@ def test_network(run_dir, ref, transport):
     return out
 
 
+def ha_transport(run_dir):
+    """How the panel reached the fake Home Assistant: run.sh's ha_transport.json (transport: adb or lan; chosen_by: flag
+    or auto; reason), written with --ha-transport lan or auto. None without it: through adb reverse, as before."""
+    path = os.path.join(run_dir, "ha_transport.json")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        t = json.load(f)
+    return {k: t.get(k) for k in ("transport", "chosen_by", "reason")}
+
+
+def ha_transport_line(rep):
+    """report.md, beside the camera video's path: the fake Home Assistant over the LAN, said where it was."""
+    t = rep.get("ha_transport")
+    if not t or t.get("transport") != "lan":
+        return []
+    how = "with --ha-transport auto" if t.get("chosen_by") == "auto" else "with --ha-transport lan"
+    n = rep.get("test_network")
+    check = ("the network check below counts them." if n and n.get("measured", True)
+             else "the network check didn't run, so the grade is provisional.")
+    return [f"**Home Assistant over the LAN:** the fake Home Assistant reached the panel over this computer's network, "
+            f"not through adb reverse ({how}: {t.get('reason')}). Its pages and live updates crossed that network, as a "
+            f"real Home Assistant's do; {check}"]
+
+
 def network_line(rep):
     """report.md, beside the camera video's path: the test computer's own network (#649)."""
     n = rep.get("test_network")
     if not n:
         return []
+    if n.get("measured") is False:
+        return [f"The test computer's network wasn't checked (netcheck.py failed), though it carried the "
+                f"{' and the '.join(n['carried'])}. **Limited by the test:** {n['limited']}."]
     fmt = lambda s: f"p95 {s['p95_ms']} ms, max {s['max_ms']} ms" if s else "no answer"  # noqa: E731
     line = (f"The test computer's network ({n['link'] or 'link unknown'}): to its gateway {fmt(n['gateway'])}; "
             f"to the panel {fmt(n['panel'])}. It carried "
@@ -1793,8 +2125,74 @@ def device_line(dev, app):
     parts = [" ".join(x for x in (dev.get("manufacturer"), dev.get("model")) if x),
              dev.get("android") and f"Android {dev['android']} (API {dev.get('api')})", dev.get("abi"),
              cpu.get("cores") and f"{cpu['cores']} cores", dev.get("mem_total_kb") and f"{round(dev['mem_total_kb'] / 1024)} MB RAM",
-             app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}"]
+             app.get("version_name") and f"app {app['version_name']}", app.get("geckoview") and f"GeckoView {app['geckoview']}",
+             dev.get("engine") == "vitro" and "measured on Vitro (Settings → Home Assistant & dashboard)"]
     return ", ".join(p for p in parts if p) + "."
+
+
+# The camera kinds in report.md's words (the page lines' path names, and Vitro's MJPEG).
+KIND_WORDS = {"web_rtc": "WebRTC", "hls": "HLS", "mjpeg": "MJPEG"}
+
+
+def fell_back_words(runs):
+    """What the cameras of these runs fell back to on Vitro (camera_run `fell_back`), in words ("MJPEG"), or ""."""
+    return " and ".join(KIND_WORDS.get(k, k) for k in sorted({k for r in runs for k in r.get("fell_back") or []}))
+
+
+def path_word(runs):
+    """The path the runs' cameras are graded on, in words."""
+    paths = sorted({r.get("path") for r in runs if r.get("path")})
+    return " and ".join(KIND_WORDS.get(p, p) for p in paths) or "its path"
+
+
+def stored_fallbacks(r):
+    """A Vitro camera run's `fallbacks`, one per camera. A run stored before the field (a report.json regrade.py reads
+    again) gets them from its `detail` by the same rule (camera_fallback reads `transport`, `first_frame_ms` and `others`,
+    which detail keeps), so it reads as it did."""
+    if r.get("fallbacks") is not None:
+        return r["fallbacks"]
+    detail = r.get("detail") or []
+    return [camera_fallback(detail[i], r.get("path")) if i < len(detail) else None for i in range(len(r["transports"]))]
+
+
+def per_camera(counts, totals):
+    """How many cameras of each run, in words: "3 of 4 cameras in each of 3 runs", or run by run when they differ
+    ("3 of 4, 4 of 4 and 3 of 4 cameras in runs 1 to 3")."""
+    n = len(counts)
+    noun = "camera" if max(totals) == 1 else "cameras"
+    if len(set(zip(counts, totals))) == 1:
+        return f"{counts[0]} of {totals[0]} {noun} in {'each of ' if n > 1 else ''}{n} run{'s' if n > 1 else ''}"
+    parts = [f"{c} of {t}" for c, t in zip(counts, totals)]
+    return f"{', '.join(parts[:-1])} and {parts[-1]} {noun} in runs 1 to {n}"
+
+
+def camera_transports(ref):
+    """report.md (Vitro): what each camera page's cameras played over, camera by camera, and plainly when they fell back
+    to another kind (an MJPEG fallback): a camera graded on WebRTC that showed something else instead fails the task, as
+    on the web engine a camera that doesn't play over WebRTC does. Web runs don't say (their streams are the path's):
+    nothing."""
+    out = []
+    for t, s_ in ref["tiers"].items():
+        runs = [r for r in s_.get("camera_runs") or [] if r.get("transports") is not None]
+        if not runs:
+            continue
+        path = path_word(runs)
+        totals = [len(r["transports"]) for r in runs]
+        fbs = [stored_fallbacks(r) for r in runs]
+        on = [sum(1 for x in r["transports"] if x == r.get("path")) for r in runs]
+        fell = [sum(1 for k in f if k) for f in fbs]
+        blank = [sum(1 for x, k in zip(r["transports"], f) if x is None and not k) for r, f in zip(runs, fbs)]
+        errors = sorted({e for r, f in zip(runs, fbs) for s, k in zip(r.get("detail") or [], f) if k
+                         for e in s.get("errors") or []})
+        line = f"{t} cameras on Vitro: over {path}, {per_camera(on, totals)}"
+        if any(fell):
+            kinds = " and ".join(KIND_WORDS.get(k, k) for k in sorted({k for f in fbs for k in f if k}))
+            line += (f"; **fell back to {kinds}, {per_camera(fell, totals)}**, graded on {path} as on the web engine"
+                     + (f" ({'; '.join(errors[:3])})" if errors else ""))
+        if any(blank):
+            line += f"; showing nothing at the window's end, {per_camera(blank, totals)}"
+        out.append(line + ".")
+    return out
 
 
 def camera_detail(ref):
@@ -1831,7 +2229,9 @@ def camera_detail(ref):
         if fb:
             cells = []
             for k, (r, lv) in enumerate(zip(fb["runs"], fb["levels"]), 1):
-                if r.get("first_frame_ms") is None:
+                if r.get("occluded"):
+                    cells.append(f"run {k}: not measured (a video was off screen during playback)")
+                elif r.get("first_frame_ms") is None:
                     cells.append(f"run {k}: no frame{' (' + r['error'] + ')' if r.get('error') else ''}")
                 else:
                     cells.append(f"run {k}: first frame {fmt_n(r['first_frame_ms'], ' ms')}, {fmt_n(r['shown_pct'], ' %')} shown, "
@@ -1912,19 +2312,23 @@ def camera_cell(s_, b):
     if not runs:
         return "not measured"
     med = lambda k: P.spread([r.get(k) for r in runs])  # noqa: E731
+    if all(r.get("occluded") for r in runs):
+        return "not measured (a video was off screen during playback)"
     ff = med("first_frame_ms")
     late = sum(1 for r in runs if r.get("timed_out"))
-    late_note = f"the view didn't finish in {late} of {len(runs)} run(s)" if late else ""
+    gone = sum(1 for r in runs if r.get("lost"))
+    late_note = ", ".join(x for x in (late and f"the view didn't finish in {late} of {len(runs)} run(s)",
+                                      gone and f"the page was lost in {gone} of {len(runs)} run(s)") if x)
     if ff is None:
         return f"{late_note or 'a stream showed no frame'}, {b.get('camera') or 'n/a'}"
     # The numbers are the runs whose streams all played; say how many didn't (they make the level).
-    failed = sum(1 for r in runs if r.get("first_frame_ms") is None and not r.get("timed_out"))
+    failed = sum(1 for r in runs if r.get("first_frame_ms") is None and not r.get("timed_out") and not r.get("lost"))
     # The stalls median is over the runs that measured them: say how many didn't, and how many runs'
     # levels are left open (#265: s1rtc9's typical read "stalls 0 ms, n=2" with run 3 n/a).
     na = sum(1 for r in runs if r.get("stalls_reported") is False)
-    open_ = sum(1 for r in runs if not r.get("timed_out") and G.camera_level(r) is None)
+    open_ = sum(1 for r in runs if not r.get("timed_out") and not r.get("lost") and G.camera_level(r) is None)
     note = (f", {failed} of {len(runs)} run(s) had a stream that showed no frame" if failed else "") \
-        + (f", {late_note}" if late else "") \
+        + (f", {late_note}" if late_note else "") \
         + (f", stalls n/a in {na} of {len(runs)} run(s)" if 0 < na < len(runs) else "") \
         + (f", the level not measured in {open_} of {len(runs)} run(s)" if 0 < open_ < len(runs) else "")
     return (f"first frame {fmt(ff, ' ms')}, {fmt(med('shown_pct'), ' %')} shown, stalls {fmt(med('stall_total_ms'), ' ms')}, "
@@ -1941,12 +2345,15 @@ def dialog_cell(s_, b):
         return "not measured"
     failed = sum(1 for r in runs if r.get("failed"))
     late = sum(1 for r in runs if r.get("timed_out"))
+    gone = sum(1 for r in runs if r.get("lost"))
     st = s_.get("dialog_settled_ms")
     head = (f"settled in {fmt(st, ' ms')}" if st and st.get("median") is not None
-            else "the view didn't get to them" if late == len(runs) else "never settled")
+            else "the view didn't get to them" if late == len(runs)
+            else "the page was lost" if gone == len(runs) else "never settled")
     return (f"{head}, {b.get('dialog') or 'n/a'}"
             + (f", {failed} of {len(runs)} run(s) had one that didn't open fully" if failed else "")
-            + (f", the view didn't finish in {late} of {len(runs)} run(s)" if late and late < len(runs) else ""))
+            + (f", the view didn't finish in {late} of {len(runs)} run(s)" if late and late < len(runs) else "")
+            + (f", the page was lost in {gone} of {len(runs)} run(s)" if gone and gone < len(runs) else ""))
 
 
 def dialog_detail(ref):
@@ -1954,7 +2361,7 @@ def dialog_detail(ref):
     them, and why any didn't open fully."""
     out = []
     for t, s_ in ref["tiers"].items():
-        runs = [r for r in s_.get("dialog_runs") or [] if not r.get("timed_out")]
+        runs = [r for r in s_.get("dialog_runs") or [] if not r.get("timed_out") and not r.get("lost")]
         if not runs:
             continue
         modes = sorted({m for r in runs for m in r.get("modes") or []})
@@ -1980,6 +2387,22 @@ def dialog_detail(ref):
     return out
 
 
+def lost_words(ref):
+    """'typical in 3 of 3 runs (runs 1, 2 and 3): the panel ran out of memory ...': each lost page, in how many of its
+    runs, and why, lightest page first."""
+    out = []
+    for t in G.TIERS:
+        ks = [k for k, v, _ in ref.get("lost") or [] if v == t]
+        if not ks:
+            continue
+        s_ = (ref.get("tiers") or {}).get(t) or {}
+        n = len(s_.get("positions") or []) or len(ks)
+        whys = sorted({w for _, v, w in ref["lost"] if v == t})
+        out.append(f"{t} in {len(ks)} of {n} run(s) (run{'s' if len(ks) > 1 else ''} {_and([str(k) for k in ks])}): "
+                   + "; ".join(whys))
+    return "; ".join(out)
+
+
 def band_cell(b):
     return b or "n/a"
 
@@ -1991,14 +2414,30 @@ def notes_md(n):
 
 # The live-update bars, by level (rubric.json update_levels): what report.md says a page is held to.
 UPDATE_MS = {lv["level"]: lv["latency_p95_max_ms"] for lv in G.UPDATE_LEVELS}
+NUMBERS_MS = {lv["level"]: lv["numbers_p95_max_ms"] for lv in G.UPDATE_LEVELS}
+
+
+# The tasks a frame can be exempt from (rubric.json no_touch), as report.md names them.
+NA_WORDS = {"scroll": "Scrolling"}
 
 
 def markdown(rep):
     g = rep["grade"]
     dev = rep["frame"]["device"]
     app = rep["frame"]["app"]
+    na = g.get("not_applicable") or {}
+    warning = (dev.get("compile") or {}).get("warning")
+    compiled = S.compile_line(dev.get("compile"))
     out = [f"# {G.NAME} report: {rep['frame']['name']}", "", device_line(dev, app), "",
+           # Which compile state was graded, and an app ART didn't compile (measured slower than it is) said loudly.
+           *([compiled, ""] if compiled else []),
+           *([f"**Warning: {warning}.**", ""] if warning else []),
            f"**{g['headline']}**", "", notes_md(rep.get("notes") or N.notes(rep)), "",
+           # Rubric 2: a frame without touch isn't graded on scrolling, and says so plainly.
+           *[x for task, why in na.items() for x in (f"{NA_WORDS.get(task, task)}: not applicable, {why}.", "")],
+           # A measurement missing that can't change the letter: why it is missing (the headline says it can't).
+           *(["Not measured, and it can't change the letter (not a reason for provisional):", "",
+              *[f"- {x}" for x in g["unmeasured"]], ""] if g.get("unmeasured") else []),
            "The grade comes only from the reference dashboards this test ships (light, typical without and with a "
            "camera, heavy), "
            "so it doesn't depend on your Home Assistant. Background load (panes, the radio, heat) still reaches it.", ""]
@@ -2006,10 +2445,10 @@ def markdown(rep):
     if ref:
         out += ["Each page's tasks (median of runs; scroll and live-update levels are the median of each run's level). "
                 "A page is good when scrolling averages at least 50 fps (p95 at most 50 ms), 95% of live changes "
-                f"show within {UPDATE_MS['good']:.0f} ms, taps within 200 ms, the view is drawn within 4 s and its main thread blocks for at "
+                f"show within {UPDATE_MS['good']:.0f} ms (a sensor's number within {NUMBERS_MS['good']:.0f} ms), taps within 200 ms, the view is drawn within 4 s and its main thread blocks for at "
                 "most 600 ms after that, and HA's more-info dialogs (a light's, a thermostat's and a sensor's with its history "
                 "graph) settle within 1 s (the slowest of them, from the tile's event); fluid at 30 fps (scroll p95 at "
-                f"most 67 ms), changes within {UPDATE_MS['fluid']:.0f} ms and dialogs within 2 s; premium when scrolling, the live changes "
+                f"most 67 ms), changes within {UPDATE_MS['fluid']:.0f} ms (numbers {NUMBERS_MS['fluid']:.0f} ms) and dialogs within 2 s; premium when scrolling, the live changes "
                 "and the dialogs' open animation also hold 60 fps (A+ on heavy). Live-update pacing is detail, not graded.", "",
                 "| Page | Level | Tap (INP) | Scroll | Live updates | Open the view (drawn) | Blocking after it | Cameras | More-info dialog | Holds it back |",
                 "|---|---|---|---|---|---|---|---|---|---|"]
@@ -2022,13 +2461,20 @@ def markdown(rep):
             up = {None: "fluid", "fluid": "good", "good": "premium"}
             target = up.get(lvl)
             held = ", ".join(G.limits(b, target)) if target else ""
+            # Lost in most runs (notes.lost_decides): its medians are the deadline that stands for those runs, not the
+            # panel's numbers, so the cells say the page was lost instead.
+            lost_cell = (f"page lost in {s_['lost_runs']} of {len(s_.get('positions') or [])} run(s)"
+                         if N.lost_decides(s_) else None)
+            val = lambda sp: lost_cell or fmt(sp, " ms")  # noqa: E731
+            cards = f" ({', '.join(map(str, s_['cards']))} cards)" if s_["cards"] else ""
+            scroll = (f"{G.NOT_APPLICABLE} (no touch)" if "scroll" in na else f"{lost_cell}, {b['scroll'] or 'n/a'}" if lost_cell
+                      else f"{fmt(s_['scroll']['fps'], ' fps')}, p95 {fmt(s_['scroll']['p95_ms'], ' ms')}, {b['scroll'] or 'n/a'}")
+            updates = (f"{lost_cell}, {b['updates'] or 'n/a'}" if lost_cell else
+                       f"{fmt(s_['latency_p95_ms'], ' ms')} to show (p95), {b['updates'] or 'n/a'}; pacing p95 {fmt(s_['updates']['p95_ms'], ' ms')}")
+            usable = "" if lost_cell else f" (usable at {fmt(s_.get('usable_ms'), ' ms')})"
             out.append(
-                f"| {t} ({', '.join(map(str, s_['cards']))} cards) | {lvl or 'neither'} "
-                f"| {fmt(s_['inp_ms'], ' ms')}, {band_cell(b['tap'])} "
-                f"| {fmt(s_['scroll']['fps'], ' fps')}, p95 {fmt(s_['scroll']['p95_ms'], ' ms')}, {b['scroll'] or 'n/a'} "
-                f"| {fmt(s_['latency_p95_ms'], ' ms')} to show (p95), {b['updates'] or 'n/a'}; pacing p95 {fmt(s_['updates']['p95_ms'], ' ms')} "
-                f"| {fmt(s_['load_ms'], ' ms')}, {band_cell(b['load'])} "
-                f"| {fmt(s_.get('blocking_ms'), ' ms')}, {band_cell(b.get('blocking'))} (usable at {fmt(s_.get('usable_ms'), ' ms')}) "
+                f"| {t}{cards} | {lvl or 'neither'} | {val(s_['inp_ms'])}, {band_cell(b['tap'])} | {scroll} | {updates} "
+                f"| {val(s_['load_ms'])}, {band_cell(b['load'])} | {val(s_.get('blocking_ms'))}, {band_cell(b.get('blocking'))}{usable} "
                 f"| {camera_cell(s_, b)} | {dialog_cell(s_, b)} | {held} |")
         vp = g.get("viewport") or {}
         seen = sorted({str(v) for s_ in ref["tiers"].values() for v in s_["viewport"]})
@@ -2036,7 +2482,8 @@ def markdown(rep):
         out += ["", f"Restart, app process to {to}: {fmt(ref['start_ms'], ' ms')} ({band_cell(g['start']['band'])}; "
                     f"{', '.join(ref['launch']) or 'n/a'}; first page {', '.join(ref['engine_uris']) or 'n/a'}). "
                     + (f"Engine ready {fmt(ref.get('engine_ready_ms'), ' ms')}, not graded. " if to != "engine ready" else "")
-                    + f"Android's TTID {fmt(ref['android_ttid_ms'], ' ms')}: the first frame of the kiosk's loading screen; not graded.",
+                    + f"Android's TTID {fmt(ref['android_ttid_ms'], ' ms')}: the first frame of the kiosk's loading screen; not graded."
+                    + (f" {APP_RESTART_NOTE}" if "app-restart" in ref["launch"] else ""),
                 f"Viewport (CSS px, device pixel ratio): {', '.join(seen) or 'n/a'}; zoom check: {vp.get('state', 'n/a')}"
                 + (f" ({vp['reason']})" if vp.get("reason") else "") + "."]
         if ref["start_errors"]:
@@ -2059,17 +2506,26 @@ def markdown(rep):
                        f"for {int(STAGE_IDLE_S)} s), measured as failing what they didn't get to (not \"not measured\"): "
                        + "; ".join(f"{t} in run {k} ({', '.join((ref['tiers'].get(t) or {}).get('timed_out_tasks') or []) or 'nothing left'})"
                                    for k, t in ref["timed_out"]) + ".")
+        if ref.get("lost"):
+            out.append("Pages lost when the panel closed its browser page, measured as failing every task in that run "
+                       "(not \"not measured\"; the run's other pages count as usual): " + lost_words(ref) + ".")
         detail_late = (rep.get("fake_ha") or {}).get("stream_late_detail_max_ms")
         if (detail_late or 0) > STREAM_LATE_MS:
             # Not a reason for "provisional": no graded view's stream was late (#205).
             out.append(f"The fake Home Assistant sent a live change {detail_late:.0f} ms late during a view that isn't "
                        "graded (an HLS copy or a warm-up; detail: this computer was busy then).")
+        out += ha_transport_line(rep)
         out += transport_line(rep)
+        out += camera_transports(ref)
         out += network_line(rep)
+        if ref.get("narrow_camera_windows"):
+            views = ", ".join(f"run {i} {view}" for i, view in ref["narrow_camera_windows"])
+            out.append(f"Narrow-layout camera window ({views}). A video was off screen during interactions. "
+                       "Playback was timed separately after taps with live updates running.")
         out += camera_detail(ref)
         out += dialog_detail(ref)
         for t, s_ in ref["tiers"].items():
-            for what in ("scroll", "updates", "load"):
+            for what in [w for w in ("scroll", "updates", "load") if w not in na]:
                 errs = s_[f"{what}_errors"]
                 if errs:
                     out.append(f"{t}: {what} not measured in {len(errs)} run(s) ({'; '.join(sorted(set(errs)))}).")
@@ -2078,6 +2534,8 @@ def markdown(rep):
         if "never-finished" in ref["own_page_states"]:
             out.append("Some runs opened the reference dashboards before the kiosk's own page finished loading.")
         for t, s_ in ref["tiers"].items():
+            if "scroll" in na:
+                break                        # rubric 2: no scroll graded, so no word on its swipes (CodeRabbit on #776)
             k = sum(s_["scroll_raf_only"])
             if k:
                 out.append(f"{t}: scrolling from rAF only in {k} run(s): SurfaceFlinger's history didn't cover any of "
@@ -2100,10 +2558,12 @@ def markdown(rep):
                 cells = []
                 for pos in map(str, range(1, npos + 1)):
                     cells.append("; ".join(
-                        f"scroll {fmt_n(x['scroll_fps'], ' fps')} ({x['scroll_level'] or 'n/a'}), updates p95 "
+                        ("scroll n/a, " if "scroll" in na else f"scroll {fmt_n(x['scroll_fps'], ' fps')} ({x['scroll_level'] or 'n/a'}), ")
+                        + "updates p95 "
                         f"{fmt_n(x['latency_p95_ms'], ' ms')} ({x['updates_level'] or 'n/a'}), opens in {fmt_n(x['load_ms'], ' ms')}"
                         for x in bp.get(pos, [])) or "")
                 out.append(f"| {t} | " + " | ".join(cells) + " |")
+    out += S.split_markdown(rep["detail"].get("open_split"))
     out += ram_markdown(rep.get("ram"))
     s = rep["detail"]["synthetic"]
     if s:
@@ -2127,7 +2587,9 @@ def markdown(rep):
                 "Your own dashboard and panes. These numbers change with your Home Assistant, so they are not in the grade.", "",
                 f"App process start to dashboard load {fmt(r['app_start_to_dashboard_ms'], ' ms')} ({', '.join(r['launch']) or 'n/a'}). "
                 f"Dashboard load {fmt(r['dashboard_load_ms'], ' ms')} ({', '.join(r['settle_how']) or 'n/a'}); "
-                f"its load event {fmt(r['dashboard_page_stop_ms'], ' ms')}; force-stop to a settled dashboard "
+                f"its load event {fmt(r['dashboard_page_stop_ms'], ' ms')}; "
+                f"{'stop (the force-stop, or the app restart where Android ignored it)' if 'app-restart' in r['launch'] else 'force-stop'} "
+                f"to a settled dashboard "
                 f"{fmt(r['stop_to_dashboard_ms'], ' ms')}." + (f" Failed cold starts: {len(r['errors'])}." if r["errors"] else "")
                 + (f" The screen went off in {', '.join(r['screen_off_samples'])}; left out." if r.get("screen_off_samples") else ""),
                 f"Idle: app PSS {fmt(i['app_pss_kb'], ' MB', 1024)}, device RAM in use {fmt(i['device_used_pct'], ' %')}, "
@@ -2259,6 +2721,9 @@ def main():
     with open(os.path.join(out, "report.md"), "w") as f:
         f.write(md)
     print(md)
+    warning = (rep["frame"]["device"].get("compile") or {}).get("warning")
+    if warning:
+        print(f"WARNING: {warning}", file=sys.stderr)
 
 
 def label_app_version(rep, label):

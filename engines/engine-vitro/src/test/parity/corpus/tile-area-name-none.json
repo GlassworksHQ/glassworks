@@ -1,0 +1,72 @@
+{
+ "title": "Tile: no area, so the state alone",
+ "card": {
+  "type": "tile",
+  "entity": "light.loose",
+  "state_content": [
+   "state",
+   "area_name"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.loose": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Loose",
+     "supported_features": 40
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.loose",
+    "di": "dev-loose"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-lamp",
+    "name": "Pendant",
+    "area_id": "kitchen"
+   },
+   {
+    "id": "dev-hub",
+    "name": "Hub",
+    "area_id": "hall"
+   },
+   {
+    "id": "dev-strip",
+    "name": "Strip",
+    "area_id": null,
+    "via_device_id": "dev-hub",
+    "parent_device_id": "dev-hub"
+   },
+   {
+    "id": "dev-loose",
+    "name": "Loose",
+    "area_id": null
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   },
+   {
+    "area_id": "nook",
+    "name": "The Upstairs Guest Bedroom Reading Nook by the Window"
+   }
+  ]
+ }
+}

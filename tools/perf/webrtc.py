@@ -25,6 +25,7 @@ peer, and reads nothing from the device.
 import asyncio
 import fractions
 import hashlib
+import math
 import os
 import re
 import socket
@@ -126,11 +127,14 @@ def _install_pion_liveness():
 TRANSPORTS = ("adb", "lan-turn", "lan-udp")
 
 
-def client_config(turn_port, transport="adb", addr=None):
+def client_config(turn_port, transport="adb", addr=None, channel=None):
     """camera/webrtc/get_client_config's result. HA sends only iceServers (webrtc-models'
     RTCConfiguration); the relay-only policy is the fake's one addition, so a browser on the same
     network as this computer can't pair its own address and skip the relay. `lan-udp` gives no
-    servers, as HA would on a LAN (it adds public STUN servers, which a LAN doesn't need)."""
+    servers, as HA would on a LAN (it adds public STUN servers, which a LAN doesn't need). `channel`:
+    the data channel HA names for some cameras (Nest's)."""
+    if channel:
+        return dict(client_config(turn_port, transport, addr), dataChannel=channel)
     if transport == "lan-udp":
         return {"configuration": {"iceServers": []}}
     host = addr if transport == "lan-turn" else "localhost"
@@ -166,6 +170,44 @@ def _track_class():
             self.n += 1
             return p
     return Camera
+
+
+def check_nest_offer(sdp):
+    """What Google's Nest cameras ask of an offer, and their words when it isn't so (#3910)."""
+    if re.findall(r"^m=(\w+)", sdp, re.M) != ["audio", "video", "application"]:
+        raise RuntimeError("Invalid offer SDP: Offer must contain each of audio, video and application m lines in that order.")
+
+
+def _tone_class():
+    from aiortc import MediaStreamTrack
+
+    class Tone(MediaStreamTrack):
+        """A doorbell's sound: a steady 440 Hz tone, 20 ms at a time."""
+        kind = "audio"
+        RATE, SAMPLES = 48000, 960
+
+        def __init__(self, on_sound=None):
+            super().__init__()
+            self.n, self.t0, self.on_sound = 0, None, on_sound
+            # 440 Hz fits a whole number of times in 100 ms: five frames that repeat.
+            wave = struct.pack("<4800h", *(round(12000 * math.sin(2 * math.pi * 440 * i / self.RATE)) for i in range(4800)))
+            self.parts = [wave[i:i + 2 * self.SAMPLES] for i in range(0, len(wave), 2 * self.SAMPLES)]
+
+        async def recv(self):
+            import av
+            if self.t0 is None:
+                self.t0 = time.monotonic()
+            wait = self.t0 + self.n * self.SAMPLES / self.RATE - time.monotonic()
+            if wait > 0:
+                await asyncio.sleep(wait)
+            f = av.AudioFrame(format="s16", layout="mono", samples=self.SAMPLES)
+            f.planes[0].update(self.parts[self.n % len(self.parts)])
+            f.sample_rate, f.pts, f.time_base = self.RATE, self.n * self.SAMPLES, fractions.Fraction(1, self.RATE)
+            self.n += 1
+            if self.on_sound:
+                self.on_sound(self.n)
+            return f
+    return Tone
 
 
 # ---- TURN (RFC 5766) over TCP: what a browser needs for one relayed UDP allocation per connection
@@ -359,13 +401,18 @@ class _Relay(asyncio.DatagramProtocol):
 # ---- the service: an asyncio loop in its own thread, called from the fake's request threads
 
 class WebRTC:
-    def __init__(self, turn_port, streams, fps, record=lambda e: None, transport="adb"):
-        """streams(profile): the path of its Annex B stream (camera.annexb); record: the fake's log."""
+    def __init__(self, turn_port, streams, fps, record=lambda e: None, transport="adb", preload=()):
+        """streams(profile): the path of its Annex B stream (camera.annexb); record: the fake's log;
+        preload: the profiles whose streams are read, and one throwaway offer answered, as the
+        service starts (warm()), so the first offers are answered as promptly as later ones."""
         self.turn_port, self.streams, self.fps, self.record = turn_port, streams, fps, record
         if transport not in TRANSPORTS:
             raise ValueError(f"transport {transport!r} isn't one of {', '.join(TRANSPORTS)}")
         self.transport = transport
         self.sessions, self.aus = {}, {}
+        # Cameras that take an offer as a Nest doorbell does (check_nest_offer) and send a sound.
+        self.doorbells = set()
+        self.with_sound = set()         # cameras that send their sound to whoever asks for it
         # The peer's only candidate is the media address: aioice's own list would add every
         # interface (and leaves loopback out).
         self.addr = media_address()
@@ -384,6 +431,63 @@ class WebRTC:
         self.conns = set()
         threading.Thread(target=self.loop.run_forever, daemon=True).start()
         self.call(self._listen())
+        if preload:
+            self.warm(preload)
+
+    def warm(self, profiles):
+        """Gets the first answers ready in the background (the service is up meanwhile): each
+        profile's access units read, and one offer answered and closed. A cold fake answered a
+        view's first offers in 6.6 to 7.2 s on a Windows host (METIS, 2026-11-28, run 21: the
+        360p cameras, whose stream no offer had read yet), so the panel gave up on WebRTC and the
+        grade measured the fake. The panel's own offers still go through a whole exchange."""
+        self.warmed = asyncio.run_coroutine_threadsafe(self._warm(list(profiles)), self.loop)
+        return self.warmed
+
+    async def _warm(self, profiles):
+        t0 = time.monotonic()
+        for p in profiles:
+            t = time.monotonic()
+            try:
+                n = len(await self._access_units(p))
+                self.record({"t": time.time(), "webrtc_warm": p, "access_units": n, "ms": round((time.monotonic() - t) * 1000)})
+            except Exception as e:      # an offer for it tries again, and says why it failed
+                self.record({"t": time.time(), "webrtc_warm_error": p, "error": repr(e)})
+        t = time.monotonic()
+        try:
+            await self._warm_peer()
+            self.record({"t": time.time(), "webrtc_warm": "peer", "ms": round((time.monotonic() - t) * 1000)})
+        except Exception as e:
+            self.record({"t": time.time(), "webrtc_warm_error": "peer", "error": repr(e)})
+        return round((time.monotonic() - t0) * 1000)
+
+    async def _warm_peer(self):
+        """One offer, made here as a browser makes it (recvonly H.264), answered as _offer answers
+        one, then both closed: the first session's one-time costs (aiortc's modules, the DTLS
+        certificate, the codecs, gathering) are paid before a panel's offer comes."""
+        from aiortc import RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
+        browser = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        peer = RTCPeerConnection(RTCConfiguration(iceServers=[]))
+        try:
+            browser.addTransceiver("video", direction="recvonly")
+            await browser.setLocalDescription(await browser.createOffer())
+            peer.addTransceiver("video", direction="sendonly")
+            peer.getTransceivers()[0].setCodecPreferences(
+                [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"])
+            await peer.setRemoteDescription(RTCSessionDescription(sdp=browser.localDescription.sdp, type="offer"))
+            await peer.setLocalDescription(await peer.createAnswer())
+        finally:
+            await peer.close()
+            await browser.close()
+
+    def _access_units(self, profile):
+        """The profile's access units, read once (on the loop's thread): offers that come at once
+        (a view's cameras) wait for the same read. A read that failed is tried again. Each waiter
+        gets it shielded: one that is cancelled (an offer whose task goes) leaves the read running
+        for the others."""
+        fut = self.aus.get(profile)
+        if fut is None or (fut.done() and (fut.cancelled() or fut.exception() is not None)):
+            fut = self.aus[profile] = self.loop.run_in_executor(None, lambda: camera.access_units(self.streams(profile)))
+        return asyncio.shield(fut)
 
     def call(self, coro, timeout=30):
         return asyncio.run_coroutine_threadsafe(coro, self.loop).result(timeout)
@@ -427,13 +531,16 @@ class WebRTC:
         from aiortc import RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
         s = self.sessions[sid] = {"ready": asyncio.Event(), "pc": None, "entity_id": entity_id}
         try:
-            if profile not in self.aus:
-                self.aus[profile] = await self.loop.run_in_executor(None, lambda: camera.access_units(self.streams(profile)))
+            aus = await self._access_units(profile)
+            doorbell = entity_id in self.doorbells
+            if doorbell:
+                check_nest_offer(sdp)
             if not any("H264" in line for line in sdp.splitlines() if line.startswith("a=rtpmap")):
                 raise RuntimeError("the offer has no H.264 video")
             first = {}
 
             def on_frame(n):
+                s["sent"] = n + 1                    # what the fake reports at /clarity/cameras
                 if not first:
                     first["t"] = time.time()
                     self.record({"t": first["t"], "webrtc_sending": entity_id, "session": sid})
@@ -442,9 +549,11 @@ class WebRTC:
             pc = s["pc"] = RTCPeerConnection(RTCConfiguration(iceServers=[]))
             # Before the offer is read, so the video m-line takes this transceiver and its codecs:
             # aiortc settles the common codecs when it reads the offer.
-            pc.addTransceiver(_track_class()(self.aus[profile], self.fps, on_frame), direction="sendonly")
+            pc.addTransceiver(_track_class()(aus, self.fps, on_frame), direction="sendonly")
             pc.getTransceivers()[0].setCodecPreferences(
                 [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"])
+            if doorbell or (entity_id in self.with_sound and re.search(r"^m=audio", sdp, re.M)):
+                pc.addTransceiver(_tone_class()(lambda n: s.update(sound=n)), direction="sendonly")
             await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="offer"))
 
             @pc.on("iceconnectionstatechange")

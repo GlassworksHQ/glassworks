@@ -1,0 +1,65 @@
+{
+ "title": "mini-graph-card: the line alone, unsmoothed and unfilled, no name, icon or state, a short graph",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mini-graph-card",
+  "entities": [
+   "sensor.sensor_power"
+  ],
+  "hours_to_show": 48,
+  "points_per_hour": 0.5,
+  "smoothing": false,
+  "height": 60,
+  "line_width": 3,
+  "show": {
+   "name": false,
+   "icon": false,
+   "state": false,
+   "fill": false
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_power": {
+    "state": "2026.3",
+    "last_changed": -480,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_power",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 0
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ],
+  "history": {
+   "sensor.sensor_power": {
+    "wave": {
+     "min": 400,
+     "max": 2200,
+     "period": "72h",
+     "step": "1h",
+     "decimals": 1,
+     "phase": 1.3
+    }
+   }
+  }
+ }
+}

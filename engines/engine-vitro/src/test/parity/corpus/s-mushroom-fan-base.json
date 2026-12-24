@@ -1,0 +1,101 @@
+{
+ "title": "card:custom:mushroom-fan-card: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "collapsible_controls",
+   "arm": "unset"
+  },
+  {
+   "field": "entity",
+   "arm": "fan-fan-on-speed"
+  },
+  {
+   "field": "fill_container",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_animation",
+   "arm": "unset"
+  },
+  {
+   "field": "icon_type",
+   "arm": "unset"
+  },
+  {
+   "field": "layout",
+   "arm": "unset"
+  },
+  {
+   "field": "name",
+   "arm": "unset"
+  },
+  {
+   "field": "primary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "secondary_info",
+   "arm": "unset"
+  },
+  {
+   "field": "show_direction_control",
+   "arm": "unset"
+  },
+  {
+   "field": "show_oscillate_control",
+   "arm": "unset"
+  },
+  {
+   "field": "show_percentage_control",
+   "arm": "unset"
+  }
+ ],
+ "expect": {
+  "fan.fan_on_speed": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-fan-card",
+  "entity": "fan.fan_on_speed"
+ },
+ "fixture": {
+  "states": {
+   "fan.fan_on_speed": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "supported_features": 49,
+     "friendly_name": "Bedroom Ceiling Fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.fan_on_speed",
+    "pl": "demo",
+    "di": "dev-bedroom",
+    "en": "Ceiling Fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-bedroom",
+    "name": "Bedroom"
+   }
+  ]
+ }
+}

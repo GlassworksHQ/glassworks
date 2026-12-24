@@ -1,0 +1,315 @@
+{
+ "case": "energy-distribution-no-statistics",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "6d85669c30d2dfe633e84f21fbbf6b58219f9fb16bf6aadc836e5ea6f602fc65",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 390
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 374,
+   "type": "hui-energy-distribution-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Solar",
+   "x": 236.27,
+   "y": 19,
+   "w": 27.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 Wh",
+   "x": 236.52,
+   "y": 83,
+   "w": 26.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 Wh",
+   "x": 49.52,
+   "y": 185.17,
+   "w": 26.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(162, 128, 219)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 Wh",
+   "x": 49.52,
+   "y": 199.17,
+   "w": 26.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(72, 143, 194)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Grid",
+   "x": 46.03,
+   "y": 229,
+   "w": 21.92,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 Wh",
+   "x": 429.52,
+   "y": 193,
+   "w": 26.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Home",
+   "x": 426.86,
+   "y": 229,
+   "w": 32.28,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 Wh",
+   "x": 242.52,
+   "y": 295.17,
+   "w": 26.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(240, 98, 146)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "0 Wh",
+   "x": 242.52,
+   "y": 309.17,
+   "w": 26.97,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(77, 182, 172)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Battery",
+   "x": 230.97,
+   "y": 339,
+   "w": 38.05,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.grid_import": {
+   "s": "unavailable",
+   "a": {
+    "friendly_name": "Grid import"
+   },
+   "lc": 1794499680,
+   "lu": 1794499680
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/get_prefs"
+   },
+   "events": [],
+   "result": {
+    "energy_sources": [
+     {
+      "type": "grid",
+      "stat_energy_from": "sensor.grid_import",
+      "stat_energy_to": "sensor.grid_export",
+      "stat_cost": null,
+      "entity_energy_price": null,
+      "number_energy_price": null,
+      "stat_compensation": null,
+      "entity_energy_price_export": null,
+      "number_energy_price_export": null
+     },
+     {
+      "type": "solar",
+      "stat_energy_from": "sensor.solar",
+      "config_entry_solar_forecast": null
+     },
+     {
+      "type": "battery",
+      "stat_energy_from": "sensor.battery_discharge",
+      "stat_energy_to": "sensor.battery_charge",
+      "stat_soc": "sensor.battery_level"
+     }
+    ],
+    "device_consumption": [],
+    "device_consumption_water": [],
+    "device_consumption_gas": []
+   }
+  },
+  {
+   "request": {
+    "type": "energy/info"
+   },
+   "events": [],
+   "result": {
+    "cost_sensors": {},
+    "solar_forecast_domains": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid_import",
+     "sensor.grid_export",
+     "sensor.solar",
+     "sensor.battery_discharge",
+     "sensor.battery_charge"
+    ]
+   },
+   "events": [],
+   "result": []
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-12T06:00:00.000Z",
+    "end_time": "2026-11-13T05:59:59.999Z",
+    "statistic_ids": [
+     "sensor.grid_import",
+     "sensor.grid_export",
+     "sensor.solar",
+     "sensor.battery_discharge",
+     "sensor.battery_charge"
+    ],
+    "period": "hour",
+    "units": {
+     "energy": "kWh",
+     "volume": "m³"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {}
+  }
+ ]
+}

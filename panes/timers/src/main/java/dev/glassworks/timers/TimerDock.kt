@@ -12,15 +12,25 @@ enum class Anchor(val h: Int, val v: Int) {
     LEFT(-1, 0), RIGHT(1, 0),
     BOTTOM_LEFT(-1, 1), BOTTOM(0, 1), BOTTOM_RIGHT(1, 1);
 
-    /** The edge a hidden group tucks into: the side it's on, else the top or bottom. */
+    /** The edge a hidden group tucks into in Orb mode: the side it's on, else the top or bottom. */
     val edge: Edge get() = when (h) {
         -1 -> Edge.LEFT
         1 -> Edge.RIGHT
         else -> if (v < 0) Edge.TOP else Edge.BOTTOM
     }
 
+    /**
+     * The edge the Edge Glow timer's beam (and collapsed edge chip) lives on: bottom-row spots run horizontally
+     * along the bottom edge, top-row spots along the top edge, and mid-side spots along their side edge.
+     */
+    val beamEdge: Edge get() = when (v) {
+        -1 -> Edge.TOP
+        1 -> Edge.BOTTOM
+        else -> if (h < 0) Edge.LEFT else Edge.RIGHT
+    }
+
     companion object {
-        val DEFAULT = BOTTOM_RIGHT
+        val DEFAULT = TOP
         fun parse(s: String?): Anchor = entries.firstOrNull { it.name == s } ?: DEFAULT
     }
 }

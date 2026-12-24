@@ -1,0 +1,68 @@
+{
+ "title": "Energy: the low-carbon gauge with no statistics for its meters",
+ "card": {
+  "type": "energy-carbon-consumed-gauge"
+ },
+ "fixture": {
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_import",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    },
+    {
+     "type": "solar",
+     "stat_energy_from": "sensor.solar",
+     "config_entry_solar_forecast": null
+    }
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  },
+  "states": {
+   "sensor.fossil_share": {
+    "state": "38.5",
+    "last_changed": -7200,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "country_code": "US-CAL-CISO",
+     "friendly_name": "Grid fossil fuel percentage"
+    }
+   }
+  },
+  "history": {
+   "sensor.fossil_share": {
+    "points": [
+     [
+      "-20h",
+      "52"
+     ],
+     [
+      "-300m",
+      "41"
+     ],
+     [
+      "-120m",
+      "38.5"
+     ]
+    ]
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.fossil_share",
+    "pl": "co2signal",
+    "en": "Grid fossil fuel percentage"
+   }
+  ]
+ }
+}

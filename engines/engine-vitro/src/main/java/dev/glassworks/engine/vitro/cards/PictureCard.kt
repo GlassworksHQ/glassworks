@@ -1,0 +1,785 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import org.json.JSONObject
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.model.defaultOn
+import dev.glassworks.engine.vitro.model.stateImages
+import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.haWarningColor
+import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MediaSourceResolver
+import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.bindHaActions
+import dev.glassworks.engine.vitro.ui.bindHoldAction
+import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
+import dev.glassworks.engine.vitro.ui.hasConfiguredAction
+import dev.glassworks.ui.Inter
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import java.util.Locale
+import kotlin.math.abs
+import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.HaGridSize
+import org.json.JSONArray
+
+/**
+ * Native HA `picture`, `picture-entity`, and `picture-glance` card.
+ * With `camera_view: live` it plays the camera as HA's `ha-camera-stream` does while it's on screen (WebRTC, HLS or
+ * MJPEG, [LiveCameraFeed]) over a still, falling back to a snapshot every [LiveCameraFeed.POLL_MS] when no stream
+ * plays (no badge: HA draws none). A `camera.*` source without it (`auto`, HA's default) shows a snapshot refreshed
+ * every [LiveCameraFeed.SNAPSHOT_MS], as HA's `hui-image` does.
+ * A `picture-glance` with `entities` gets HA's row of tappable entity icons on the right of its caption bar.
+ */
+class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutInDefiniteHeight {
+    private val fitMode: String? =
+        if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
+    private val img = ImageView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
+    /**
+     * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
+     * picture-glance's title shows its first letters clipped where no letter fits before the "…"
+     * (x-census-picture-glance-camera-ids-titled at 150 px: "F", not a lone "…").
+     */
+    private val caption = GeckoCutText(ctx.context).apply {
+        val scaled = ctx.scaledSp(13f)
+        textSize = scaled
+        setTextColor(Color.WHITE)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
+        includeFontPadding = false
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+    }
+    /** The footer's state, at the end when the name shows too. */
+    private val stateCaption = textView(ctx, 16f, Color.WHITE, Inter.REGULAR).apply {
+        maxLines = 1
+        gravity = Gravity.CENTER_VERTICAL or Gravity.END
+    }
+    /**
+     * The camera the card hands to hui-image, which shows it before any image: a picture-entity's own camera, whatever
+     * its `camera_image`, else `camera_image`. A picture-glance's `entity` is never its picture's camera (#3636).
+     */
+    private val cameraImage: String? = when (config.type) {
+        "picture-entity" -> config.entity?.takeIf { it.startsWith("camera.") } ?: config.raw.text("camera_image")
+        "picture-glance" -> config.raw.text("camera_image")
+        else -> null
+    }
+    /** A picture for each state of the card's `entity`, in place of `image`; a camera shows before it (#3932). */
+    private val stateImages: JSONObject? = config.raw.optJSONObject("state_image").takeIf { config.type != "picture" }
+    /** The card's `image.*` entity: hui-image draws its own picture in place of the card's `image` (#3637). */
+    private val ownImageEntity: String? = config.entity?.takeIf { config.type != "picture" && cameraImage == null && stateImages == null && it.startsWith("image.") }
+    private val stream = !ctx.scope.lookOnly && cameraImage != null && config.raw.optString("camera_view") == "live"
+    private val isLive = cameraImage != null
+    private var latestPicture: String? = null
+    private val filtered = CssFilteredImage(img)
+    /** The live players' views, over [img] and under the caption bar. */
+    private val streamHost = FrameLayout(ctx.context)
+    private val feed: LiveCameraFeed? = cameraImage?.let { id ->
+        LiveCameraFeed(
+            ctx, id, { latestPicture },
+            stream = stream,
+            host = streamHost,
+            fitMode = fitMode,
+            onVideoSize = { w, h -> takeAspect(w, h) },
+            cardType = config.type,
+            still = img,
+        ) { bmp -> showBitmap(bmp) }
+    }
+
+    /** Its camera's feed, or null. Tests. */
+    internal val feedForTests: LiveCameraFeed? get() = feed
+
+    /** The camera whose picture shows, or null. Tests. */
+    internal val cameraForTests: String? get() = cameraImage
+
+    /** The picture last asked for from an entity. Tests. */
+    internal val pictureForTests: String? get() = latestPicture
+
+    /** Whether HA's camera placeholder shows in place of the picture. Tests. */
+    internal val placeholderShownForTests: Boolean get() = placeholder?.visibility == VISIBLE
+
+    /**
+     * hui-image's `ha-camera-placeholder` (20261125.5, HA #56271): while the card's camera is unavailable, a 40 px
+     * video-off icon in the secondary text color on `--ha-color-fill-neutral-normal-resting` takes the picture's box (its
+     * ratio, else the last picture's height, else 16:9), and no picture is asked for until the camera is back.
+     */
+    private val placeholder = cameraImage?.let { cameraPlaceholder(ctx) }
+    private var cameraUnavailable = false
+
+    private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {
+        if (unavailable == cameraUnavailable) return
+        cameraUnavailable = unavailable
+        placeholder?.visibility = if (unavailable) VISIBLE else GONE
+        img.visibility = if (unavailable) INVISIBLE else VISIBLE
+        streamHost.visibility = if (unavailable) INVISIBLE else VISIBLE
+        // Back: the feed's first snapshot reads the picture it came back with (the picture's own observer runs after this one).
+        if (!unavailable) latestPicture = picture
+        if (unavailable) feed?.stop() else followShown()
+    }
+
+    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. */
+    private val configuredAspect: Float? = PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
+    /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
+    private val aspect: Float = configuredAspect ?: PictureAspect.DEFAULT
+    /** `state_filter`: a CSS filter per state. */
+    private val stateFilters: JSONObject? = config.raw.optJSONObject("state_filter")
+    /**
+     * Without a valid `aspect_ratio`, hui-image is the image at full width and its own shape once it has loaded:
+     * picture, picture-entity and picture-glance alike.
+     */
+    private val naturalAspect = configuredAspect == null
+    private var imageAspect: Float? = null
+
+    /**
+     * In a section's slot of a fixed number of rows (`layout === "grid"`, and the rows hui-card reads: `grid_options.rows`
+     * a number, else, without `grid_options`, `layout_options.grid_rows`): the slot sizes the card, not its picture.
+     */
+    private val fixedRowsSlot: Boolean = ctx.cardLayout == "grid" && run {
+        val grid = config.raw.optJSONObject("grid_options")
+        if (grid != null) grid.opt("rows") is Number else config.raw.optJSONObject("layout_options")?.opt("grid_rows") is Number
+    }
+
+    /**
+     * hui-image's `.ratio` box in a card taller or shorter than it: the card's `aspect_ratio` (when HA's
+     * `parseAspectRatio` accepts it), unless `grid_options.rows` is a number (`ignoreAspectRatio`). A legacy
+     * `layout_options.grid_rows` sizes only the slot (hui-card migrates it for the grid, not the card's config), so
+     * there hui-image keeps its box, from the top, clipped by the card.
+     */
+    private val slotAspect: Float? = configuredAspect?.takeUnless {
+        fixedRowsSlot && config.raw.optJSONObject("grid_options")?.opt("rows") is Number
+    }
+
+    /** `ha-card { min-height }`: 75 px on a picture-entity, 48 on a picture-glance, none on a picture. */
+    private val minHeightCss: Float = when (config.type) {
+        "picture-entity" -> 75f
+        "picture-glance" -> 48f
+        else -> 0f
+    }
+
+    /**
+     * hui-image's filter: the card's `state_filter` for the state of its `entity` ("unavailable" without one), else
+     * `grayscale(100%)` while that entity is missing or closed / locked / off, unless `state_image` has a say.
+     */
+    private fun applyStateFilter(s: EntityState?) {
+        val state = s?.state ?: "unavailable"
+        val css = stateFilters?.text(state)
+            ?: if (config.entity != null && (s == null || state in STATES_OFF) && (stateImages == null || !isLive && !stateImage(stateImages, s, null).listed)) "grayscale(100%)" else null
+        filtered.steps = CssFilter.steps(css)
+        // hui-image filters its whole container, the live video included: its players draw in the window (a
+        // TextureView, or MJPEG's image), so the stream host's layer carries the filter to them.
+        if (isLive) {
+            val filter = CssFilter.matrix(css)?.let { android.graphics.ColorMatrixColorFilter(it) }
+            if (filter != null) {
+                streamHost.setLayerType(LAYER_TYPE_HARDWARE, android.graphics.Paint().apply { colorFilter = filter })
+            } else if (streamHost.layerType != LAYER_TYPE_NONE) {
+                streamHost.setLayerType(LAYER_TYPE_NONE, null)
+            }
+        }
+    }
+
+    private fun showBitmap(bmp: android.graphics.Bitmap) {
+        if (!cameraUnavailable) placeholder?.visibility = GONE
+        filtered.show(bmp)
+        takeAspect(bmp.width, bmp.height)
+    }
+
+    /** Without `aspect_ratio` the card takes the picture's shape: the still's, then the live video's. */
+    private fun takeAspect(width: Int, height: Int) {
+        if (!naturalAspect || width <= 0 || height <= 0) return
+        val a = width.toFloat() / height
+        if (imageAspect == null || kotlin.math.abs(imageAspect!! - a) > 0.01f) {
+            imageAspect = a
+            requestLayout()
+        }
+    }
+
+    init {
+        addView(img, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (isLive) addView(streamHost, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        placeholder?.let { error ->
+            addView(error, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            // A timed-out still shows the camera error without stopping the next refresh.
+            if (!stream) feed?.onSnapshotError = { error.visibility = VISIBLE }
+        }
+        // Before the picture's own observers, so they see whether the camera is there.
+        // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
+        if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
+        val showName = config.raw.defaultOn("show_name")
+        val showState = config.raw.defaultOn("show_state")
+        val glanceEntities = if (config.type == "picture-glance") config.entities().filter { it.isEntity } else emptyList()
+        if (config.type == "picture-entity" && (showName || showState)) {
+            // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
+            // spread apart, or one of them centered (`.single`).
+            caption.textSize = ctx.scaledSp(16f)
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
+            val bar = if (showName && showState) {
+                // `.footer.both`: the footer's ellipsis is on a flex container, which never draws one; its name and
+                // state keep their whole width and, past the footer, are clipped at its padding box (PictureFooterBoth).
+                caption.ellipsize = null
+                PictureFooterBoth(ctx.context).apply {
+                    addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                    addView(stateCaption, ViewGroup.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                }
+            } else {
+                FrameLayout(ctx.context).apply { addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f))) }
+            }
+            bar.setBackgroundColor(0x4D000000)
+            bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+            addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
+        } else if (config.type == "picture-glance") {
+            // hui-picture-glance-card's .box: rgba(0,0,0,.3), 4 px 8 px padding, as tall as what's in it (48 px with icons,
+            // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
+            // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
+            // `justify-content: space-between` does.
+            caption.textSize = ctx.scaledSp(16f)
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
+            val forceDialog = config.raw.optBoolean("force_dialog", false)
+            val cardShowState = config.raw.opt("show_state") == true
+            val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
+            val bar = GlanceBar(ctx.context).apply {
+                // `.box` lies beside the image that has the card's actions: a press on it isn't one on the picture.
+                isClickable = true
+                VitroAccess.notAControl(this)
+                setBackgroundColor(0x4D000000)
+                setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
+                if (!config.title.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
+                addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            }
+            addView(bar, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        }
+
+        val staticImage = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
+        // hui-picture-card's `image_entity` (frontend 20261125.1): the picture comes from the entity instead.
+        val imageEntity = if (config.type == "picture") config.raw.text("image_entity") else null
+        if (staticImage != null && imageEntity == null && cameraImage == null && ownImageEntity == null && stateImages == null) {
+            val mediaImageEntity = MediaSourceResolver.imageEntityId(staticImage)
+            if (mediaImageEntity != null) {
+                var mediaGen = 0
+                var shownMediaUrl: String? = null
+                var loadingMediaUrl: String? = null
+                observe(mediaImageEntity) { s ->
+                    val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
+                        ?: if (s == null && !ctx.store.isMissing(mediaImageEntity)) {
+                            if (shownMediaUrl == null && loadingMediaUrl == null) staticImage else return@observe
+                        } else {
+                            ++mediaGen
+                            loadingMediaUrl = null
+                            shownMediaUrl = null
+                            filtered.show(null)
+                            return@observe
+                        }
+                    if (target == loadingMediaUrl) return@observe
+                    val gen = ++mediaGen
+                    if (target == shownMediaUrl) {
+                        loadingMediaUrl = null
+                        return@observe
+                    }
+                    loadingMediaUrl = target
+                    ctx.loadImage(target, this, dropped = { if (loadingMediaUrl == target) loadingMediaUrl = null }) { bmp ->
+                        if (gen != mediaGen) return@loadImage
+                        loadingMediaUrl = null
+                        if (bmp != null) {
+                            shownMediaUrl = target
+                            showBitmap(bmp)
+                        }
+                    }
+                }
+            } else {
+                ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
+            }
+        }
+        // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
+        // the actions); the other picture cards use `name`.
+        val glance = config.type == "picture-glance"
+        fun label(s: EntityState?): String? = if (glance) config.title else config.name(s)
+        label(null)?.let { caption.text = it }
+        val eid = config.entity ?: cameraImage
+        // Bumped by every picture change: only the newest request lands, even when the URL came back to an older one.
+        var pictureGeneration = 0
+        /** Shows [pic] (the source's `entity_picture`): only the newest request may land, and none clears the image. */
+        fun showPicture(pic: String?) {
+            val generation = ++pictureGeneration
+            latestPicture = pic
+            // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
+            if (isLive || cameraUnavailable) return
+            if (pic == null) {
+                filtered.show(null)
+                return
+            }
+            ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
+        }
+        if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
+        if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
+        if (config.entity == null) applyStateFilter(null)
+        if (eid != null) {
+            isClickable = true
+            bindHaActions(ctx, config.raw, config.entity, defaultTap = "more-info", defaultHold = "none", moreInfoId = eid)
+            // hui-picture-entity-card labels nothing itself: what a screen reader reads is its footer, and without one
+            // (`show_name` and `show_state` both off) hui-image's picture, whose `alt` is the card's
+            // `entity` id. The warning that replaces the picture names itself.
+            val bareEntityPicture = config.type == "picture-entity" && !showName && !showState
+            observe(eid) { s ->
+                // hui-picture-entity-card: hui-warning instead of the picture while the entity doesn't exist.
+                val notFound = config.type == "picture-entity" && showEntityNotFound(eid, s)
+                if (bareEntityPicture) contentDescription = if (notFound) null else config.entity
+                if (notFound) return@observe
+                if (config.entity != null) applyStateFilter(s)
+                // hui-picture-entity-card: HA's formatEntityState, without the tile's extras ("On", not "65%").
+                if (glance) {
+                    // Named for TalkBack after its title (the bar that shows it isn't part of the card's own press),
+                    // or without one after the entity it opens.
+                    contentDescription = config.title ?: s?.displayName ?: eid
+                } else if (config.type == "picture-entity" && showName && showState) {
+                    caption.text = label(s) ?: s?.displayName ?: eid
+                    stateCaption.text = s?.plainState().orEmpty()
+                } else {
+                    val parts = buildList {
+                        if (showName) add(label(s) ?: s?.displayName ?: eid)
+                        if (showState && s != null && glanceEntities.isEmpty()) add(s.plainState())
+                    }
+                    caption.text = parts.joinToString(" · ")
+                }
+                when {
+                    cameraImage != null -> if (cameraImage == eid) showPicture(s?.entityPicture)
+                    byState != null -> if (s != null || ctx.store.isMissing(eid)) byState.update(s)
+                    // hui-image: the entity's picture while HA has the entity, else the card's `image`.
+                    ownImageEntity != null -> showPicture(
+                        if (s == null && ctx.store.isMissing(ownImageEntity)) staticImage else imageEntityProxyUrl(ownImageEntity, s),
+                    )
+                    staticImage == null -> showPicture(s?.entityPicture)
+                }
+            }
+        } else if (glance) {
+            // hui-picture-glance-card: an image-only card (no entity or camera_image) still binds configured
+            // tap/hold/double-tap actions on the card surface.
+            val hasTap = hasConfiguredAction(config.raw, "tap_action")
+            val hasHold = hasConfiguredAction(config.raw, "hold_action")
+            val hasDouble = hasConfiguredAction(config.raw, "double_tap_action")
+            if (hasTap || hasHold || hasDouble) {
+                bindHaActions(ctx, config.raw, entityId = null, defaultTap = "none", defaultHold = "none")
+                isClickable = true
+                isFocusable = hasTap
+                applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+                if (hasTap) VitroAccess.role(this, A11yRole.BUTTON)
+                contentDescription = config.title ?: pictureFileName(staticImage)
+            }
+        }
+    }
+
+    /**
+     * hui-picture-card's `image_entity`, `alt_text` and actions (frontend 20261125.6, hui-picture-card.ts): an image
+     * entity's picture (`computeImageUrl`, none without its `access_token`), a person's `entity_picture` (else the
+     * card's `image`), any other entity's the card's `image`; HA's warning while the entity doesn't exist; tap, hold
+     * and double-tap actions (`tap_action` defaults to `more-info` when `image_entity` is set, else `none`; #3354).
+     * The picture's `alt` is `alt_text`, else the entity's name.
+     */
+    private fun bindImageEntity(imageEntity: String?, staticImage: String?, showPicture: (String?) -> Unit) {
+        val alt = config.raw.text("alt_text")
+        val defaultTap = if (imageEntity != null) "more-info" else "none"
+        val interactive = (imageEntity != null && config.raw.actionOf("tap_action") == null) ||
+            hasConfiguredAction(config.raw, "tap_action") ||
+            hasConfiguredAction(config.raw, "hold_action") ||
+            hasConfiguredAction(config.raw, "double_tap_action")
+        if (interactive) {
+            bindHaActions(ctx, config.raw, config.entity, defaultTap = defaultTap, defaultHold = "none", moreInfoId = config.entity ?: imageEntity)
+            isClickable = true
+            isFocusable = true
+            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            VitroAccess.role(this, A11yRole.BUTTON)
+        } else {
+            VitroAccess.role(this, A11yRole.IMAGE)
+            isFocusable = false
+        }
+        if (imageEntity == null) {
+            contentDescription = when {
+                alt != null -> alt
+                interactive -> pictureFileName(staticImage)
+                else -> null
+            }
+            return
+        }
+        observe(imageEntity) { s ->
+            // The picture's `alt`: `alt_text`, else the entity's name (formatEntityName); while HA has no such entity,
+            // its id, as picture-entity names a bare picture. HA's warning then takes the card's place.
+            contentDescription = alt ?: s?.displayName ?: imageEntity
+            if (showEntityNotFound(imageEntity, s)) return@observe
+            val pic = when (imageEntity.substringBefore('.')) {
+                "image" -> imageEntityProxyUrl(imageEntity, s)
+                "person" -> s?.entityPicture ?: staticImage
+                else -> staticImage
+            }
+            showPicture(pic)
+        }
+    }
+
+    /** The last path segment of [url] ("kitchen.jpg"), decoded; null for a `data:` image, which has no file. */
+    private fun pictureFileName(url: String?): String? {
+        if (url == null || url.trimStart().startsWith("data:")) return null
+        val name = url.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
+        return runCatching { java.net.URLDecoder.decode(name, "UTF-8") }.getOrDefault(name).ifBlank { null }
+    }
+
+    /**
+     * One of HA picture-glance's two icon rows: 24 dp icons in 40 dp touch targets, each with its own actions and
+     * optional 12 px state line beneath it (`this._config.show_state === true || entityConf.show_state === true`,
+     * hui-picture-glance-card.ts:290-303). A [dialog] row's icons open More Info by default, the other row's toggle.
+     */
+    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean, cardShowState: Boolean): LinearLayout = LinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.TOP or Gravity.END
+        entries.forEach { entry ->
+            val icon = MdiIconView(ctx.context)
+            // hui-warning-element, which `_renderEntity` draws for an entity HA doesn't have, has no action handler:
+            // nothing taps, holds or double taps while it shows, and the entity's actions act again once it is back.
+            fun missing() = ctx.store[entry.entity] == null && ctx.store.isMissing(entry.entity)
+            val target = FrameLayout(ctx.context).apply {
+                isClickable = true
+                isFocusable = true
+                applyHaRipple(this, 999f, true)
+                addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+                setGuardedClickListener { if (!missing()) ctx.performAction(glanceTapAction(entry, dialog), entry.entity) }
+                bindHoldAction(ctx, entry.holdAction ?: ActionConfig("more-info"), entry.entity) { !missing() }
+                bindDoubleTapAction(ctx, entry.doubleTapAction, entry.entity) { !missing() }
+            }
+            val showsEntityState = cardShowState || entry.showsState
+            val stateText = if (showsEntityState) {
+                GeckoCutText(ctx.context).apply {
+                    val scaled = ctx.scaledSp(12f)
+                    textSize = scaled
+                    setTextColor(Color.WHITE)
+                    cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
+                    includeFontPadding = false
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                    gravity = Gravity.CENTER
+                    visibility = GONE
+                }
+            } else null
+            if (stateText != null) {
+                val wrapper = LinearLayout(ctx.context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
+                    addView(stateText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+                addView(wrapper, LinearLayout.LayoutParams(ctx.px(40f), WRAP_CONTENT))
+            } else {
+                addView(target, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
+            }
+            observe(entry.entity) { s ->
+                if (s == null && ctx.store.isMissing(entry.entity)) {
+                    // `mdi:alert-outline` in `--warning-color`: the element is the icon's 24 px box with 8 px either
+                    // side (`padding: 0 8px`), laid out at the row's top, not centered in a 40 px button like the
+                    // wrapper beside it (parity case t-picture-glance-added-to-removed).
+                    icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+                    target.isClickable = false
+                    target.isFocusable = false
+                    target.contentDescription = HaText.ui("ui.card.common.entity_not_found")
+                    icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
+                    stateText?.visibility = GONE
+                    return@observe
+                }
+                icon.layoutParams = (icon.layoutParams as LayoutParams).apply { gravity = Gravity.CENTER }
+                target.isClickable = true
+                target.isFocusable = true
+                val name = s?.friendlyName ?: entry.entity
+                target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
+                // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white (`state-on`) where HA's
+                // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
+                val tint = if (s != null && HaStateActive.of(s)) GLANCE_ACTIVE else GLANCE_INACTIVE
+                icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)
+                if (stateText != null) {
+                    val label = if (s != null) glanceEntityStateText(entry, s) else ""
+                    if (label.isNotEmpty()) {
+                        stateText.text = label
+                        lineBox(ctx, stateText, 12f / ctx.theme.fontScale, 1f, gecko = true)
+                        stateText.visibility = VISIBLE
+                    } else {
+                        stateText.text = ""
+                        stateText.visibility = GONE
+                    }
+                }
+            }
+        }
+    }
+
+    /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN in a slot, or with no exact width. */
+    override val exactHeightPx: Float
+        get() {
+            val width = ExactOrigin.exactWidthOf(this)
+            if (fixedRowsSlot || width == null) return Float.NaN
+            val picture = (width - paddingLeft - paddingRight) / (imageAspect ?: aspect)
+            return maxOf(picture + paddingTop + paddingBottom, minHeightCss * ctx.dp)
+        }
+
+    /**
+     * The card's `min-height` is taller than its picture, which then covers it only at a definite height ([measureCard]).
+     * Of the card and its picture alone, not of its last measure: Android may replay an earlier one before a layout.
+     */
+    override var changesInDefiniteHeight = false
+        private set
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mode = MeasureSpec.getMode(widthMeasureSpec)
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        if (mode == MeasureSpec.UNSPECIFIED || width <= 0) {
+            super.measureCard(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
+        val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+        val content = Math.round(inner / (imageAspect ?: aspect)).coerceAtLeast(1)
+        val naturalHeight = content + paddingTop + paddingBottom
+        // `ha-card { height: 100% }`: a card its container stretches (a grid's row, a horizontal stack, a section's slot)
+        // is as tall as that, whatever its picture (#3724), and at least its `min-height`.
+        val given = MeasureSpec.getSize(heightMeasureSpec).takeIf { MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY }
+        val height = (given ?: naturalHeight).coerceAtLeast(ctx.px(minHeightCss)).coerceAtLeast(1)
+        // In a card of another height than its picture's:
+        // - hui-picture-card's `img` has no height of its own: it keeps its shape, from the top.
+        // - hui-image's `.ratio` box does too, the card's background below it.
+        // - A loaded natural-aspect image has no `.ratio` box: its `height: 100%` resolves against the card where the
+        //   card's height is definite (stretched, or a section's grid item), and it covers the card. In a masonry column
+        //   (or any card of auto height) the percentage is auto and the picture keeps its natural height at the top
+        //   (#1740, picture-entity-wide-masonry / -wide-sections).
+        //   Until its first picture loads, hui-image keeps a 16:9 `.ratio` box (`_lastImageHeight === undefined`).
+        val loaded = imageAspect != null
+        val covers = config.type != "picture" && slotAspect == null &&
+            (loaded && ctx.cardLayout == "grid" || given != null && (loaded || fixedRowsSlot))
+        val box = when {
+            covers || height == naturalHeight -> MATCH_PARENT
+            else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
+        }
+        changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
+        for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
+        super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        captionsOnTheirLine(ctx.dp, caption, stateCaption)
+        for (v in arrayOf(img, streamHost, placeholder)) {
+            if (v == null || v.parent !== this) continue
+            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight) else pictureEnd?.let(v::endAt)
+        }
+    }
+
+    /** Where a picture that ends above its card's bottom does, px in the card, from its exact shape and place (#4104); null with no exact width. */
+    private val pictureEnd: Int?
+        get() = ExactOrigin.exactWidthOf(this)?.let {
+            // At least a px each way, as [measureCard] has it: a padding wider than the card leaves the picture no width.
+            val inner = (it - paddingLeft - paddingRight).coerceAtLeast(1f).toDouble()
+            ExactOrigin.snap(ExactOrigin.ofY(this), paddingTop + (inner / (slotAspect ?: imageAspect ?: aspect)).coerceAtLeast(1.0))
+        }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        // Android calls onWindowVisibilityChanged on attach only when the window isn't GONE: read it here, so a card
+        // attached to a hidden window starts nothing, and one attached to a visible window starts now.
+        windowVisible = windowVisibility == VISIBLE
+        followShown()
+        if (feed != null) {
+            viewTreeObserver.addOnScrollChangedListener(onScrolled)
+            viewTreeObserver.addOnGlobalLayoutListener(onLaidOut)
+            followOnScreen()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        if (feed != null) {
+            viewTreeObserver.removeOnScrollChangedListener(onScrolled)
+            viewTreeObserver.removeOnGlobalLayoutListener(onLaidOut)
+        }
+        // The card went: its players close (it starts afresh if it comes back).
+        feed?.stop()
+        super.onDetachedFromWindow()
+    }
+
+    private val visibleRect = android.graphics.Rect()
+    private val onScrolled = android.view.ViewTreeObserver.OnScrollChangedListener { followOnScreen() }
+    private val onLaidOut = android.view.ViewTreeObserver.OnGlobalLayoutListener { followOnScreen() }
+
+    /**
+     * Whether any of the card is inside the window (a scrolled view clips the rest): a camera scrolled out of sight
+     * stops drawing, and its slot goes to one on screen ([LiveCameraFeed.setOnScreen]). A hidden card counts as on
+     * screen here: [followShown] pauses it.
+     */
+    private fun followOnScreen() {
+        val f = feed ?: return
+        if (!isAttachedToWindow) return
+        val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
+        guarded("camera") { f.setOnScreen(on) }
+    }
+
+    /**
+     * A cached view that is hidden (another view shown, HA's own page in front) stays attached: its players pause
+     * until it shows again, and a card that was never on screen opens none.
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) followShown()
+    }
+
+    /** Whether the window shows: false while it's gone (the panel's screen off, the app in the background). */
+    private var windowVisible = false
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        windowVisible = visibility == VISIBLE
+        if (isAttachedToWindow) followShown()
+    }
+
+    /** Plays (starting if it hasn't) while the card and its window show, and pauses otherwise. */
+    private fun followShown() {
+        val f = feed ?: return
+        if (cameraUnavailable) return
+        guarded("camera") {
+            if (isShown && windowVisible) {
+                f.start()
+                f.setActive(true)
+            } else {
+                f.setActive(false)
+            }
+        }
+    }
+
+    /**
+     * Starts a live camera as its view builds, before the view is attached ([VitroView] calls it for a card its build
+     * shows), when the connection knows the camera's capabilities: its players open and connect while the rest of the
+     * view builds, rather than once it's on screen. Attached, it plays or pauses as usual ([followShown]); one the
+     * build never attached (a card replaced or dropped) closes what it opened on the next turn of the main loop.
+     */
+    internal fun startEarly() {
+        val f = feed ?: return
+        if (isAttachedToWindow || !f.capabilitiesKnown || cameraUnavailable) return
+        guarded("camera") { f.start() }
+        ctx.main.post { if (!isAttachedToWindow) guarded("camera") { f.stop() } }
+    }
+
+    override fun onCardFailed() {
+        feed?.stop()
+    }
+
+    internal companion object {
+        private const val GLANCE_INACTIVE = 0xFFA9A9A9.toInt()
+        private const val GLANCE_ACTIVE = Color.WHITE
+
+        /** hui-image's `fit_mode` (`hui-image.ts:294-339`, `485-516`): `cover` (default), `contain`, or `fill`. */
+        internal fun scaleTypeFor(fitMode: String?): ImageView.ScaleType = when (fitMode) {
+            "contain" -> ImageView.ScaleType.FIT_CENTER
+            "fill" -> ImageView.ScaleType.FIT_XY
+            else -> ImageView.ScaleType.CENTER_CROP
+        }
+
+        /**
+         * picture-glance's per-icon `tap_action`: the configured one, else what its row does, `more-info` in the
+         * [dialog] row (every domain outside HA's DOMAINS_TOGGLE, or all of them with `force_dialog`), `toggle` in the other.
+         */
+        fun glanceTapAction(entry: EntityRowConfig, dialog: Boolean): ActionConfig =
+            entry.tapAction ?: ActionConfig(if (dialog) "more-info" else "toggle")
+
+        /**
+         * hui-image's STATES_OFF (`src/common/const.ts`, HA 2026.11 and 2026.12): the states its default grey filter
+         * applies to. A person who is away (`not_home`) isn't one: their picture keeps its colors.
+         */
+        internal val STATES_OFF = setOf("closed", "locked", "off")
+
+        /** HA's `computeImageUrl` (`src/data/image.ts`): `/api/image_proxy/<id>?token=<tok>&state=<state>`, or null without token. */
+        internal fun imageEntityProxyUrl(entityId: String, s: EntityState?): String? {
+            val st = s ?: return null
+            val tok = (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
+            return "/api/image_proxy/$entityId?token=$tok&state=${st.state}"
+        }
+
+        /**
+         * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
+         * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
+         */
+        internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
+            val attr = entry.attribute
+            if (attr != null) {
+                val raw = s.attributes[attr]
+                val value = when {
+                    raw == null || raw === JSONObject.NULL -> ""
+                    raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e15 -> raw.toLong().toString()
+                    raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e7 -> raw.toLong().toString()
+                    else -> raw.toString()
+                }
+                return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
+            }
+            return s.plainState()
+        }
+    }
+}
+
+internal object PictureCardSpec : CardSpec(
+    type = "picture",
+    build = { PictureCardView(ctx, card) },
+    masonry = MasonrySize.Static { 5 },
+    // Measured in HA: the picture cards span the section's full width at their image's height.
+    gridDefaults = { HaGridSize(12, null) },
+    fullHeight = true,
+    configError = { if (!truthy("image") && !truthy("image_entity")) "Image required" else null },
+)
+
+internal object PictureEntityCardSpec : CardSpec(
+    type = "picture-entity",
+    build = { PictureCardView(ctx, card) },
+    masonry = MasonrySize.Static { 3 },
+    // Measured in HA: the picture cards span the section's full width at their image's height.
+    gridDefaults = { HaGridSize(12, null) },
+    fullHeight = true,
+    configError = {
+        when {
+            !truthy("entity") -> "Entity must be specified"
+            domainOf("entity") !in setOf("camera", "image", "person") && !truthy("image") && !truthy("state_image") &&
+                !truthy("camera_image") && !truthy("show_entity_picture") -> "No image source configured"
+            else -> null
+        }
+    },
+)
+
+internal object PictureGlanceCardSpec : CardSpec(
+    type = "picture-glance",
+    build = { PictureCardView(ctx, card) },
+    masonry = MasonrySize.Static { 3 },
+    // Measured in HA: the picture cards span the section's full width at their image's height.
+    gridDefaults = { HaGridSize(12, null) },
+    fullHeight = true,
+    configError = {
+        val e = raw.opt("entities")
+        if (e !is JSONArray || !hasImage(raw, ::truthy)) "Invalid configuration" else processConfigEntities(e)
+    },
+)

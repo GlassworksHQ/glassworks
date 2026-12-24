@@ -1,0 +1,111 @@
+{
+ "title": "Calendar: the list in a vertical stack, 400 px of calendar under its header",
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "calendar",
+    "entities": [
+     "calendar.family",
+     "calendar.work"
+    ],
+    "initial_view": "listWeek"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Recycling pickup",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Family"
+    }
+   },
+   "calendar.work": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Planning",
+     "all_day": false,
+     "start_time": "2026-11-12 08:30:00",
+     "end_time": "2026-11-12 09:15:00",
+     "location": "",
+     "description": "",
+     "friendly_name": "Work"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   },
+   {
+    "ei": "calendar.work",
+    "pl": "local_calendar",
+    "en": "Work"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Autumn break",
+     "start": "@D-1",
+     "end": "@D+3"
+    },
+    {
+     "summary": "Recycling pickup",
+     "start": "@D+0",
+     "end": "@D+1"
+    },
+    {
+     "summary": "Bring the signed permission slip and a packed lunch for the museum trip",
+     "start": "@D+0 10:00",
+     "end": "@D+0 14:30"
+    },
+    {
+     "summary": "Night train to the coast",
+     "start": "@D+0 21:30",
+     "end": "@D+2 07:15"
+    },
+    {
+     "summary": "Dentist",
+     "start": "@D+0 16:00",
+     "end": "@D+0 16:45",
+     "status": "tentative"
+    }
+   ],
+   "calendar.work": [
+    {
+     "summary": "Planning",
+     "start": "@D+0 08:30",
+     "end": "@D+0 09:15"
+    },
+    {
+     "summary": "Release window",
+     "start": "@D+0",
+     "end": "@D+1",
+     "status": "tentative"
+    },
+    {
+     "summary": "Review with the regional planning office",
+     "start": "@D+3 13:00",
+     "end": "@D+3 14:30"
+    },
+    {
+     "summary": "Out of office",
+     "start": "@D+4",
+     "end": "@D+6"
+    }
+   ]
+  }
+ }
+}

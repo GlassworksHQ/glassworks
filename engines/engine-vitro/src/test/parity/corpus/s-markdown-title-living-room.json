@@ -1,0 +1,22 @@
+{
+ "title": "card:markdown: title = \"Living Room\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "title",
+   "arm": "living-room"
+  }
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Hello **there**",
+  "title": "Living Room"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

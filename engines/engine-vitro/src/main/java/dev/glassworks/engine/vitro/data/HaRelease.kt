@@ -1,0 +1,167 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.data
+
+import org.json.JSONObject
+
+/**
+ * Which Home Assistant release the panel talks to, so Vitro draws what that release's frontend draws: HA's frontend
+ * ships with core, so a user on 2026.11 sees 2026.11's cards. Vitro follows the newest frontend (the parity harness's
+ * pin), and keeps an older release's look where a change is cheap to keep (see the engine README's "HA 2026.12" notes).
+ *
+ * The version is `get_config`'s `version` ("2026.12.0", "2026.12.0b2", "2026.12.0.dev…"). A config that doesn't say
+ * (not connected yet, a test without one) counts as the newest release.
+ *
+ * A gate asks for a row of [HaChange] ([has]), never for a year and month of its own: HaReleaseTableTest fails on a
+ * version check anywhere else in the engine.
+ */
+object HaRelease {
+    /** True when [version] is [year].[month] or later, or unknown. A beta of a release counts as that release. */
+    fun atLeast(version: String?, year: Int, month: Int): Boolean {
+        val parts = version.orEmpty().split('.')
+        val y = parts.getOrNull(0)?.toIntOrNull() ?: return true
+        val m = parts.getOrNull(1)?.toIntOrNull() ?: return true
+        return y > year || (y == year && m >= month)
+    }
+
+    /** [atLeast] for HA's config (`get_config`). */
+    fun atLeast(haConfig: JSONObject?, year: Int, month: Int): Boolean =
+        atLeast(haConfig?.optString("version", ""), year, month)
+
+    /** HA 2026.12's frontend (20261125.x) or later: see the engine README's "HA 2026.12" section for what changed. */
+    fun is202612(haConfig: JSONObject?): Boolean = atLeast(haConfig, 2026, 12)
+
+    /**
+     * True when the HA is newer than the releases Vitro's lists of HA's card types were made from (2026.12 the newest):
+     * a type missing from them may be a card that release added. Never for a config that doesn't say.
+     */
+    fun isPastLists(haConfig: JSONObject?): Boolean =
+        haConfig?.optString("version", "").orEmpty().let { v -> v.split('.').firstOrNull()?.toIntOrNull() != null && atLeast(v, 2027, 1) }
+
+    /** Does the HA at [version] (or an unknown one: the newest) draw [change]? */
+    fun has(change: HaChange, version: String?): Boolean = atLeast(version, change.year, change.month)
+
+    /** [has] for HA's config (`get_config`). */
+    fun has(change: HaChange, haConfig: JSONObject?): Boolean = atLeast(haConfig, change.year, change.month)
+}
+
+/**
+ * Every difference between Home Assistant releases that Vitro draws, one row each, with the release that brought it:
+ * the release a row names and later draw the new way, an older one the old way. A new gate gets a row here; the engine
+ * README's "Home Assistant releases" table lists each row, what it changes and where it is handled.
+ */
+enum class HaChange(val year: Int, val month: Int) {
+    /** A vertical tile container drops its 10 px side padding to 0 (2026.6–2026.7; 2026.8 restores 8 px with [TILE_FIXED_INFO_HEIGHT]). */
+    TILE_VERTICAL_ZERO_SIDE_PADDING(2026, 6),
+
+    /** A vertical tile (and a Mushroom 5 card) straight in a sections grid reserves its info block (`fixedInfoHeight`), and vertical tiles use 8 px side padding. */
+    TILE_FIXED_INFO_HEIGHT(2026, 8),
+
+    /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
+    LIGHT_GROUP_MEMBER_COLOR(2026, 11),
+
+    /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
+    STATE_BADGE_PICTURE_CORNERS(2026, 11),
+
+    /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
+    HISTORY_ZOOM_BAR(2026, 11),
+
+    /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
+    TIMELINE_TAP_LINE(2026, 11),
+
+    /**
+     * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
+     * name alone where the entity has an area of its own. Before, the friendly name.
+     */
+    DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
+    /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
+    CONDITION_LIST_LEFTOVERS(2026, 11),
+
+    /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
+    SECTION_SIDEBAR_BACKGROUND(2026, 11),
+
+    /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
+    GRAPH_DOWN_SAMPLING(2026, 12),
+
+    /** A timeline's run of short states never disappears into the neighbour it touches. */
+    TIMELINE_DOWN_SAMPLING(2026, 12),
+
+    /** A timeline state without a state color takes the theme's `--state-<domain>[-<device class>]-<state>-color`. */
+    TIMELINE_THEME_COLORS(2026, 12),
+
+    /**
+     * Covers without a position keep their open button. Doors and gates get distinct icons, awnings open down,
+     * and cover row buttons honor the entity's custom tilt endpoints.
+     */
+    COVER_BUTTONS(2026, 12),
+
+    /** The `cover-tilt-position` tile slider's slat gradient follows `coverTiltOpenness` and flips in RTL; before, a fixed ramp. */
+    COVER_TILT_GRADIENT(2026, 12),
+
+    /** `--state-cover-active-color` is blue; before, purple. */
+    COVER_ACTIVE_COLOR(2026, 12),
+
+    /** A cover's More Info is HA's redesigned dialog: the sheet draws it ([MoreInfoCoverView]), and the older one before. */
+    COVER_MORE_INFO(2026, 12),
+
+    /** A custom theme that sets `primary-color` and no palette gets its own primary palette. */
+    THEME_PRIMARY_PALETTE(2026, 12),
+
+    /** A group's attribute value takes a member's translation and icon. */
+    GROUP_ATTRIBUTE_VALUES(2026, 12),
+
+    /** The media control card shows Stop for a paused player that can't play. */
+    MEDIA_CARD_PAUSED_STOP(2026, 12),
+
+    /** A narrow media control card gives Pause and Stop the play button's 50 px (2026.11's selector missed both). */
+    MEDIA_CARD_NARROW_PAUSE_STOP(2026, 12),
+
+    /** A media player's More Info has a row of secondary controls with Stop. */
+    MEDIA_MORE_INFO_STOP(2026, 12),
+
+    /** A timer's `finishes_at` in `state_content` is a date and time. */
+    TIMER_FINISHES_AT(2026, 12),
+
+    /** The to-do list's rows are `ha-list-item-option`s: 12 px above and below, a 1.6 line height. */
+    TODO_LIST_ROWS(2026, 12),
+
+    /** A fan's speed buttons give way to the slider when they don't fit at 24 px each. */
+    FAN_SPEED_FIT(2026, 12),
+
+    /** A gauge's single level starts at `min`; before, at 0. */
+    GAUGE_LEVEL_FROM_MIN(2026, 12),
+
+    /** A gauge segment's color goes through HA's `computeCssColor` (theme color names); before, raw CSS. */
+    GAUGE_SEGMENT_THEME_COLOR(2026, 12),
+
+    /** `update/release_notes` takes the user's `language` (an older HA refuses the key). */
+    RELEASE_NOTES_LANGUAGE(2026, 12),
+
+    /**
+     * A camera's badge says whether its stream is live (Live, Connecting, Unavailable, Disconnected) instead of naming
+     * the protocol and the one it upgrades to, and the stream info dialog says why an unavailable or disconnected camera
+     * doesn't stream.
+     */
+    CAMERA_STREAM_STATE(2026, 12),
+
+    /** The History panel's zoom bar is seen only while the charts are zoomed or it's held; before, always. */
+    HISTORY_ZOOM_BAR_HIDES(2026, 12),
+
+    /** An unavailable camera's picture is HA's camera placeholder, and no picture is asked for until it's back. */
+    CAMERA_PLACEHOLDER(2026, 12),
+
+    /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
+    CAMERA_MORE_INFO_FILL(2026, 12),
+
+    /** A visibility condition core answers with an error leaves the card to an `or`'s other branch; before, it hid the card. */
+    CONDITION_ERROR_SIBLINGS(2026, 12),
+
+    /** The clock and date cards accept `date_format` presets (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`. */
+    CLOCK_DATE_PRESETS(2026, 12),
+
+    /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
+    LINK_USER_ICON(2026, 12),
+}

@@ -69,6 +69,7 @@ class PaneOverlaysTest {
 
     @Suppress("DEPRECATION")
     @Test fun backClosesAnOpenNotificationViewBeforeThePageGoesBack() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        h.navigation.onLocationChange(h.session, dash, mutableListOf(), false)
         val (hub, c) = center(h)
         try {
             c.handle("Someone is at the door", "Doorbell", """{"url":"/dashboard-door/0"}""")
@@ -80,6 +81,41 @@ class PaneOverlaysTest {
         } finally {
             hub.detach(c)
         }
+    }
+
+    /** A view opened before the new activity's first page is up (#3551): closing it must not leave the panel on that view. */
+    @Suppress("DEPRECATION")
+    @Test fun backFromAViewOpenedBeforeAnyPageLoadedGoesToTheDashboard() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        val (hub, c) = center(h)
+        try {
+            c.handle("Someone is at the door", "Doorbell", """{"url":"/dashboard-door/0"}""")
+            h.idle()
+            assertNotNull("the view is open", hub.state.page)
+            h.navigation.onCanGoBack(h.session, true)
+            assertEquals("the dashboard loads", listOf("s1.load $dash"), h.eventsDuring { h.activity.onBackPressed() })
+            assertNull("the view closed", hub.state.page)
+        } finally {
+            hub.detach(c)
+        }
+    }
+
+    /** The page checks that it is that Home Assistant before it opens More Info (content.js). */
+    @Test fun moreInfoNamesThePanelsHomeAssistant() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        val port = h.connect(dash)
+        h.rootChildren().filterIsInstance<NotificationOverlay>().single().onMoreInfo!!("sensor.washer")
+        h.idle()
+        val asked = port.posted.single { it.optString("type") == "moreInfo" }
+        assertEquals("sensor.washer", asked.getString("entityId"))
+        assertEquals("http://homeassistant.local:8123", asked.getString("base"))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun backWithNothingToGoBackToKeepsTheKioskOpen() = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
+        // The kiosk never leaves on Back (#1001): with no history, layer or menu to close, Back does nothing at all.
+        h.navigation.onCanGoBack(h.session, false)
+        h.activity.onBackPressed()
+        h.idle()
+        assertFalse("the kiosk is still open", h.activity.isFinishing)
     }
 
     @Suppress("DEPRECATION")

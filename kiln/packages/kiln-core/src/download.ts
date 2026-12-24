@@ -82,13 +82,14 @@ export function resumableBody<S extends number | undefined>(url: string, size: S
           if (e instanceof ProxyError) throw e;
           throw new ProxyError(`the download proxy can't be reached (${(e as Error).message})`);
         }
-        if (r.status === 429 || (r.status === 503 && r.headers.has('retry-after'))) {
-          const ms = retryAfterMs(r.headers.get('retry-after'));
-          if (ms !== undefined && ms > MAX_RETRY_AFTER_MS) throw new Refused(`the download proxy is busy for ${Math.ceil(ms / 1000)} s (${r.status})`);
-          throw new Busy(`the download proxy is busy (${r.status})`, ms ?? 0);
-        }
         // an error answer's body is read under the same watchdog: one that stalls is a silent attempt, let go and retried
         const why = () => unlessSilent(reason(r), () => attempt.abort());
+        if (r.status === 429 || (r.status === 503 && r.headers.has('retry-after'))) {
+          const ms = retryAfterMs(r.headers.get('retry-after'));
+          const detail = await why();
+          if (ms !== undefined && ms > MAX_RETRY_AFTER_MS) throw new Refused(`the download proxy is busy for ${Math.ceil(ms / 1000)} s (${r.status})${detail}`);
+          throw new Busy(`the download proxy is busy (${r.status})${detail}`, ms ?? 0);
+        }
         if (r.status >= 500) throw new Refused(`the download proxy answered ${r.status}${await why()}`);
         if (got === 0) {
           if (r.status !== 200) throw new Refused(`the download proxy answered ${r.status}${await why()}`);

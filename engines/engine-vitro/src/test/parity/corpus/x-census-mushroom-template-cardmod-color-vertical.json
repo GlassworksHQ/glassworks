@@ -1,0 +1,49 @@
+{
+ "title": "Census shape: a vertical Mushroom template card whose color and card_mod sheet are templates, features at the bottom (6 cards in 1 dashboard of the community sample)",
+ "generated": "tools/vitro-parity/combos.py",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:mushroom-template-card",
+  "primary": "Lounge",
+  "vertical": true,
+  "icon": "mdi:thermometer",
+  "secondary": "{{ states('sensor.sensor_temperature') }} °C",
+  "features_position": "bottom",
+  "color": "{% set t = states('sensor.sensor_temperature') | float(0) %}{% if t < 18 %}blue{% elif t > 24 %}orange{% else %}green{% endif %}",
+  "card_mod": {
+   "style": "ha-card {\n  {% set t = states('sensor.sensor_temperature') | float(0) %}\n  {% if t < 18 %}background: rgba(33, 150, 243, 0.15);{% elif t > 24 %}background: rgba(255, 152, 0, 0.15);{% endif %}\n}\n"
+  }
+ },
+ "fixture": {
+  "states": {
+   "sensor.sensor_temperature": {
+    "state": "21.42",
+    "last_changed": "-2m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.sensor_temperature",
+    "pl": "esphome",
+    "di": "dev-living-room",
+    "en": "Temperature",
+    "np": "device",
+    "dp": 1
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room",
+    "name": "Living Room"
+   }
+  ]
+ }
+}

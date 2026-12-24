@@ -1,0 +1,48 @@
+{
+ "title": "Activity with numbered Latin and Hebrew source names on a Hebrew page (#3027)",
+ "frames": [
+  "s1",
+  "mirror"
+ ],
+ "route": "native",
+ "panel": "/logbook?back=1&entity_id=binary_sensor.front_door%2Clight.kitchen&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z",
+ "text_rows": true,
+ "fixture": {
+  "states": {
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "2. Front Door"
+    }
+   },
+   "light.kitchen": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "מטבח"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.front_door",
+    "pl": "group",
+    "en": "2. Front Door"
+   },
+   {
+    "ei": "light.kitchen",
+    "pl": "group",
+    "en": "מטבח"
+   }
+  ],
+  "logbook": [],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

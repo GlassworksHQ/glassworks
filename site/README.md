@@ -48,7 +48,7 @@ for unknown hosts, so the page renders but nothing interactive works. List the h
 `.env.local` and restart the dev server:
 
 ```sh
-DEV_ORIGINS=my-mac.tailnet.example,192.168.1.20
+DEV_ORIGINS=my-mac.tailnet.example,192.0.2.20
 ```
 
 Next.js 16 (App Router) with plain CSS: design tokens in `src/app/globals.css`, CSS modules per
@@ -76,11 +76,14 @@ src/lib/frames.ts      the frame catalog: every ../frames/<id>/design/frame.json
 src/lib/frameText.ts   the site's words for that data: install ratings, pane support
 src/lib/clarity.ts     each frame's Clarity grade, worked out from its clarity.json at build time
 src/lib/release.ts     the latest app release, from ../CHANGELOG.md, at its tag on GitHub
+src/i18n/              the site in other languages (docs/i18n.md, "The website's text"); src/app/[lang]/ has their routes
+src/lib/shards.ts      the official shards, from ../shards/catalog.json
 src/lib/docs/          the docs: sources.ts (repo file → URL and nav group), render.ts (Markdown → HTML, GitHub's rules), index.ts (renders all, checks every link)
                        research.ts: the research notes by frame and topic (front matter words in notes.ts, summaries from docs/research/README.md)
 src/app/docs/          /docs, each doc page, the panes and libraries indexes; the docs' own sidebar
 src/components/search/ the ⌘K search over the Pagefind index that `npm run build` writes
 blog/<YYYY-MM-DD>-<slug>/index.md  a post (front matter: title, date, author, summary, draft); src/lib/blog/posts.ts reads them
+blog/<YYYY-MM-DD>-<slug>/cover.webp  optional hero (set cover_alt). Dev and build generate card.png beside it for social previews. Restart dev after changing a cover.
 src/components/clarity/  the Clarity seal, the frame page's panel, the catalog line
 scripts/brand/banner.mjs  the part banner every banner shares, the mark, each part's light
 scripts/brand/frame.mjs   a frame's README banner, banner-frame-<id>, drawn from its frame.json
@@ -113,6 +116,12 @@ has the snippet to copy.
 
 To see the graded states before a frame has a summary: `CLARITY_FIXTURES=tests/clarity/sample npm run dev`
 (see [tests/clarity/README.md](tests/clarity/README.md)). The samples are ignored on Vercel.
+
+A frame whose `frame.json` publishes Vitro (`engines`, [frames/README.md](../frames/README.md#engines)) shows both
+engines: the two seals side by side on its page, with tabs for what Vitro changes and each engine's details, a Vitro chip
+on its card, a row on the home page's chart and a badge with both seals at the same URL. Vitro's summary is
+`frames/<id>/clarity/vitro/clarity.json`. While `published` is `false`, nothing about Vitro shows. To see it anyway:
+`CLARITY_ENGINES=all npm run dev`, which shows every frame's Vitro grade, published or not (ignored on Vercel).
 
 ## Design system
 

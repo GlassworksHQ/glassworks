@@ -42,6 +42,7 @@ import dev.glassworks.device.PanelDevice
 import dev.glassworks.manage.AppManage
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.update.ReleaseLine
+import dev.glassworks.update.SilentUpdatesStep
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.AssistDefinition
 
@@ -157,6 +158,34 @@ class GenericAppTest {
         }
     }
 
+    /**
+     * #1499: the Google Play build leaves installing to Play, whose policy bans an app updating itself. Its card in
+     * Home Assistant says Install opens Play, setup has no Silent updates step, and Install opens Play's page.
+     */
+    @Test fun thePlayBuildLeavesUpdatesToPlay() {
+        val runtime = GenericApp.runtime(GenericApp.frame(app), build, applicationId = GenericApp.PLAY_APPLICATION_ID)
+        assertSame(ReleaseLine.GENERIC_ANDROID_PLAY, runtime.releases)
+        assertTrue(runtime.deviceSetupSteps(app).none { it is SilentUpdatesStep })
+        assertTrue("the GitHub build still asks", runtime().deviceSetupSteps(app).any { it is SilentUpdatesStep })
+        val updates = UpdateManager(app, runtime) {}
+        try {
+            assertEquals(UpdateManager.PLAY_NOTE, updates.model.installNote)
+            val open = UpdateManager::class.java.getDeclaredMethod("open", String::class.java).apply { isAccessible = true }
+            val c = open.invoke(updates, "https://192.0.2.10/") as java.net.HttpURLConnection
+            assertEquals("glassworks-generic-android-play/1.0.0 (+https://github.com/GlassworksHQ/glassworks)", c.getRequestProperty("User-Agent"))
+        } finally {
+            updates.stop()
+        }
+        val intents = UpdateManager.playIntents(GenericApp.PLAY_APPLICATION_ID)
+        assertEquals(
+            listOf("market://details?id=dev.glassworks.play", "https://play.google.com/store/apps/details?id=dev.glassworks.play"),
+            intents.map { it.dataString },
+        )
+        assertEquals("the Play Store app first", "com.android.vending", intents[0].`package`)
+        assertNull("then any browser", intents[1].`package`)
+        assertTrue("from the update thread: a task of its own", intents.all { it.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0 })
+    }
+
     /** #198: the legacy build (its own id) updates from its own line, and this build never from that one. */
     @Test fun theLegacyBuildUpdatesFromItsOwnLine() {
         assertSame(ReleaseLine.GENERIC_ANDROID_LEGACY, GenericApp.releaseLine("dev.glassworks.generic_android.legacy"))
@@ -164,6 +193,9 @@ class GenericAppTest {
         assertSame("its debug build too", ReleaseLine.GENERIC_ANDROID_LEGACY, GenericApp.releaseLine("dev.glassworks.generic_android.legacy.debug"))
         assertSame(ReleaseLine.GENERIC_ANDROID, GenericApp.releaseLine("dev.glassworks.generic_android.debug"))
         assertSame("only that id", ReleaseLine.GENERIC_ANDROID, GenericApp.releaseLine("dev.glassworks.generic_android.legacy.other"))
+        // The Google Play build (#1499): the generic app's releases, installed by Play.
+        assertSame(ReleaseLine.GENERIC_ANDROID_PLAY, GenericApp.releaseLine("dev.glassworks.play"))
+        assertSame("only that id", ReleaseLine.GENERIC_ANDROID, GenericApp.releaseLine("dev.glassworks.play.debug"))
     }
 
     /** #198: the legacy engine stays on the dashboard's origin, which it takes once, at the first open. */
@@ -241,7 +273,8 @@ class GenericAppTest {
         val items = S1Settings.model(runtime, KioskPrefs(app), runtime.paneDefinitions(app), deviceSettings = false, fullScreen = {}, context = app)
             .sections.single { it.id == "screen" }.items
         val screen = items.map(dev.glassworks.pane.SettingsChange::titleOf)
-        for (row in listOf("Presence range", "Brightness")) assertFalse(screen.toString(), row in screen)
+        for (row in listOf("Presence range", dev.glassworks.settings.CoreSettings.AUTO_BRIGHTNESS_TITLE)) assertFalse(screen.toString(), row in screen)
+        assertTrue(screen.toString(), dev.glassworks.settings.CoreSettings.BRIGHTNESS_TITLE in screen)
         assertTrue(screen.toString(), "Turn off when idle" in screen)
         // Its camera could tell the screen someone's near (#463): the row says so and opens the Camera page.
         val wake = items.first() as dev.glassworks.pane.SettingsItem.Link
@@ -252,13 +285,13 @@ class GenericAppTest {
     @Test fun aTabletRunsTheBaseSetAndAnnouncesItselfAsGlassworks() {
         val runtime = runtime()
         val definitions = runtime.paneDefinitions(app)
-        assertEquals(listOf("assist", "sendspin", "notifications", "bluetooth-proxy", "camera", "diagnostics"), definitions.map { it.id })
+        assertEquals(listOf("assist", "sendspin", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics"), definitions.map { it.id })
         assertTrue(definitions.none { it is CantRun })
 
         val (id, device) = run(runtime)
         assertEquals("Pixel Tablet (Glassworks)", id.model)
         assertEquals("Glassworks 1.0.0", id.compilationTime)
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "bluetooth-proxy", "camera", "diagnostics"), device.paneList().map { it.id })
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics"), device.paneList().map { it.id })
         assertTrue("its camera's entities", device.entityList().map { it.objectId }.containsAll(listOf("camera", "camera_presence", "camera_privacy", "camera_pane")))
         assertFalse("nothing of the S1", device.entityList().any { it.objectId.startsWith("radio_") || it.objectId.startsWith("base_") })
     }
@@ -296,7 +329,7 @@ class GenericAppTest {
 
         val (id, device) = run(runtime)
         assertEquals("no voice features in Home Assistant", 0, id.voiceFeatures)
-        assertEquals("timers ride with Assist", listOf("sendspin", "notifications", "camera", "diagnostics"), device.paneList().map { it.id })
+        assertEquals("timers ride with Assist", listOf("sendspin", "notifications", "video", "camera", "diagnostics"), device.paneList().map { it.id })
         assertFalse(device.entityList().any { it.objectId == "mute_microphone" })
     }
 
@@ -310,7 +343,7 @@ class GenericAppTest {
         assertFalse("no step in setup", runtime.setupSteps(app).any { it.id == "camera" })
 
         val (_, device) = run(runtime)
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "bluetooth-proxy", "diagnostics"), device.paneList().map { it.id })
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "bluetooth-proxy", "diagnostics"), device.paneList().map { it.id })
         val ids = device.entityList().map { it.objectId }
         assertEquals("no camera entity in Home Assistant", emptyList<String>(), ids.filter { it.startsWith("camera") || it == "onvif_stream" })
         assertTrue("the core's entities are there", "app_version" in ids)
@@ -319,7 +352,7 @@ class GenericAppTest {
     @Test fun aDeviceWithNoneOfThatHardwareRunsOnlyThePanesThatNeedNothingAndTheCore() {
         features()
         val runtime = runtime()
-        assertEquals(listOf("assist", "sendspin", "bluetooth-proxy", "camera"), runtime.paneDefinitions(app).filterIsInstance<CantRun>().map { it.id })
+        assertEquals(listOf("assist", "sendspin", "video", "bluetooth-proxy", "camera"), runtime.paneDefinitions(app).filterIsInstance<CantRun>().map { it.id })
         val (_, device) = run(runtime)
         assertEquals(listOf("notifications", "diagnostics"), device.paneList().map { it.id })
         assertTrue("the core's entities are there", device.entityList().any { it.objectId == "app_version" })
@@ -367,7 +400,7 @@ class GenericAppTest {
         assertFalse("no card in setup", runtime.setupPanes(app).any { it.choice.title == "Bluetooth proxy" })
 
         val (_, device) = run(runtime)
-        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "camera", "diagnostics"), device.paneList().map { it.id })
+        assertEquals(listOf("sendspin", "assist", "timers", "notifications", "video", "camera", "diagnostics"), device.paneList().map { it.id })
         assertFalse("no proxy entity in Home Assistant", device.entityList().any { it.objectId.startsWith("bluetooth") })
     }
 

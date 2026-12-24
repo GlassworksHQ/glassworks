@@ -1,0 +1,44 @@
+{
+ "title": "HA 2026.12: More Info of a jammed lock (#1908): its state icon in the state-colored circle, Unlock and Lock under the controls",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "lock.front_door"
+ },
+ "more_info": "lock.front_door",
+ "expect": {
+  "lock.front_door": "jammed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "lock.front_door": {
+    "state": "jammed",
+    "last_changed": -1500,
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.front_door",
+    "pl": "demo",
+    "di": "dev-front-door",
+    "en": "Lock",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-door",
+    "name": "Front Door"
+   }
+  ]
+ }
+}

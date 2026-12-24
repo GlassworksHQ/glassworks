@@ -1,0 +1,41 @@
+{
+ "title": "feature:cover-tilt-position: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  }
+ ],
+ "expect": {
+  "cover.venetian_blinds": "open"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "cover.venetian_blinds",
+  "features": [
+   {
+    "type": "cover-tilt-position"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "cover.venetian_blinds": {
+    "state": "open",
+    "last_changed": "-45m",
+    "attributes": {
+     "is_closed": false,
+     "current_position": 100,
+     "current_tilt_position": 60,
+     "device_class": "blind",
+     "friendly_name": "Venetian Blinds",
+     "supported_features": 255
+    }
+   }
+  }
+ }
+}

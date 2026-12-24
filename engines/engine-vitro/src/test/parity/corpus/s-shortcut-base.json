@@ -1,0 +1,39 @@
+{
+ "title": "card:shortcut: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "color",
+   "arm": "unset"
+  },
+  {
+   "field": "description",
+   "arm": "unset"
+  },
+  {
+   "field": "icon",
+   "arm": "unset"
+  },
+  {
+   "field": "label",
+   "arm": "unset"
+  },
+  {
+   "field": "vertical",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "shortcut"
+ },
+ "fixture": {
+  "states": {}
+ }
+}

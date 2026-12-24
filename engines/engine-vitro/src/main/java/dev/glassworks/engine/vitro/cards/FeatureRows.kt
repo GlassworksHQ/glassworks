@@ -1,0 +1,199 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.View.GONE
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.widget.FrameLayout
+import android.widget.FrameLayout.LayoutParams
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+
+/** A card nested in a stack loses its grid layout but inherits the section's --column-gap. */
+internal val VitroCardContext.featureColumnGapCss: Float
+    get() = if (cardLayout == "grid" || viewType == "sections") 8f else 0f
+
+/**
+ * `ha-tile-container`'s `.container`: the card's info [row], and its features under it or beside it. It lets no click out but
+ * over the info (`.content { pointer-events: none }`), so a button that's off, the gap between two and the edge around them do
+ * nothing. The card's own action is on the `.background` behind it all.
+ *
+ * It takes the touches its features leave, and isn't clickable: TalkBack and a keyboard find nothing new, and a page that
+ * scrolls still takes a touch over as it moves.
+ */
+internal class FeatureColumn(context: Context, private val row: View) : LinearLayout(context) {
+    /** The place of the feature beside the info (`features_position: inline`). */
+    var inlineSlot: View? = null
+
+    /** The rows of two under an inline feature. */
+    internal var pairs: List<InlineFeaturePair> = emptyList()
+    private var taken = false
+
+    init { orientation = VERTICAL }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) taken = isOutsideInfo(event.x, event.y)
+        return taken || super.onTouchEvent(event)
+    }
+
+    /**
+     * `hui-card-features` is a grid with a 12 px gap, and a feature that draws nothing ([View.GONE]) is still in it, 0 px
+     * tall: its gap stays. Each row that shows takes the gaps of the hidden ones above it, and the column those of the
+     * last ones. In a row of two the one that shows keeps its half, and the divider stays. Call it once the features know
+     * what they draw: it moves what's there, and asks for a layout only if something changed.
+     */
+    fun syncRows() {
+        for (p in pairs) p.line.visibility = if (p.left.visibility == GONE && p.right.visibility == GONE) GONE else VISIBLE
+        var gaps = 0
+        for (i in 1 until childCount) {
+            val row = getChildAt(i)
+            val lp = row.layoutParams as LinearLayout.LayoutParams
+            if (row.visibility == GONE) {
+                gaps += lp.bottomMargin
+                continue
+            }
+            if (lp.topMargin != gaps) {
+                lp.topMargin = gaps
+                row.requestLayout()
+            }
+            gaps = 0
+        }
+        // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]).
+        if (paddingBottom != gaps) setPadding(paddingLeft, paddingTop, paddingRight, gaps)
+    }
+
+    private fun isOutsideInfo(x: Float, y: Float): Boolean {
+        if (childCount < 2 && inlineSlot == null) return false
+        if (row.visibility == GONE || y >= row.bottom) return true
+        // The info fills its row up to the feature beside it, which stands at the row's end.
+        val slot = inlineSlot?.takeIf { it.visibility != GONE } ?: return false
+        return if (pageRtl(this)) x < row.left + slot.right else x >= row.left + slot.left
+    }
+}
+
+/** ha-tile-container and hui-card-features share these slots across tile and area cards. */
+internal fun addFeatureRows(
+    ctx: VitroCardContext,
+    rootCol: FeatureColumn,
+    row: LinearLayout,
+    built: List<View>,
+    inline: Boolean,
+    fixedHeight: Boolean,
+    onInline: (View) -> Unit,
+): List<InlineFeaturePair> {
+    fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS)).apply {
+        leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
+        rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
+        bottomMargin = ctx.px(FEATURE_GAP_CSS)
+    }
+
+    // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
+    // below in a fixed-height grid), and the rest below it in up to two columns separated by a 1 px divider
+    // (`ha-tile-container.ts` `.has-features-below` & `hui-card-features.ts` `.divided`: grid column gap
+    // `calc(var(--column-gap, 0px) + 24px)`, divider inset `calc(12px + var(--column-gap, 0px) / 2)` via negative
+    // `margin-inline-start` + equal `padding-inline-start` + `border-inline-start: 1px solid` in `border-box`),
+    // a lone last feature spanning full width (`.wide { grid-column: 1 / -1 }`).
+    val inlinePairs = ArrayList<InlineFeaturePair>()
+    if (inline && built.isNotEmpty()) {
+        val first = built.first()
+        // ha-tile-container.ts sets --feature-columns: 2 on the inline slot too.
+        if (first is TileLightColor) first.featureColumns = 2
+        val rest = built.drop(1)
+        val inlineHeight = ctx.px(if (rest.isNotEmpty() && fixedHeight) 42f else 36f)
+        if (rest.size == 1) {
+            rootCol.addView(rest[0], featureLp())
+        } else if (rest.size >= 2) {
+            val colGap = ctx.featureColumnGapCss
+            val gapCss = colGap + 24f
+            val gutterW = ctx.px(gapCss)
+            val inset = ctx.px(12f + colGap / 2f)
+            val gapBefore = (gutterW - inset).coerceAtLeast(0)
+            val dividerColor = borderNeutralQuiet(ctx)
+            val dividerW = CardSurface.borderPx(1f, ctx.dp)
+            for (pair in rest.chunked(2)) {
+                if (pair.size == 1) {
+                    // `.wide { grid-column: 1 / -1 }`: a lone last feature spans the full width.
+                    rootCol.addView(pair[0], featureLp())
+                } else {
+                    pair.filterIsInstance<TileLightColor>().forEach { it.featureColumns = 2 }
+                    val gutter = MirrorFrameLayout(ctx.context).apply {
+                        addView(
+                            View(ctx.context).apply { setBackgroundColor(dividerColor) },
+                            LayoutParams(dividerW, MATCH_PARENT, Gravity.START).apply { marginStart = gapBefore },
+                        )
+                    }
+                    // `.divided` uses `box-sizing: border-box`, so `border-inline-start: 1px solid` shrinks column 2's
+                    // content box by `dividerW` and leaves `calc(12px + var(--column-gap, 0px) / 2)` empty on both
+                    // sides of the divider (16 px in grid, 12 px in masonry).
+                    val rightWrap = MirrorFrameLayout(ctx.context).apply {
+                        setPaddingRelative(dividerW, 0, 0, 0)
+                        addView(pair[1], LayoutParams(MATCH_PARENT, MATCH_PARENT))
+                    }
+                    val leftWrap = MirrorFrameLayout(ctx.context).apply { addView(pair[0], LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+                    val line = MirrorLinearLayout(ctx.context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        addView(leftWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                        addView(gutter, LinearLayout.LayoutParams(gutterW, MATCH_PARENT))
+                        addView(rightWrap, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
+                    }
+                    inlinePairs += InlineFeaturePair(line, leftWrap, pair[0], rightWrap, pair[1], dividerW, gapCss * ctx.dp)
+                    rootCol.addView(line, featureLp())
+                }
+            }
+        }
+        val slot = MirrorFrameLayout(ctx.context).apply {
+            setPaddingRelative(0, 0, ctx.px(12f), 0)
+            addView(first, LayoutParams(MATCH_PARENT, inlineHeight, Gravity.CENTER_VERTICAL))
+        }
+        rootCol.inlineSlot = slot
+        rootCol.pairs = inlinePairs
+        onInline(slot)
+        row.addView(slot, LinearLayout.LayoutParams(0, inlineHeight))
+    } else {
+        for (v in built) rootCol.addView(v, featureLp())
+    }
+    return inlinePairs
+}
+
+/**
+ * Keeps the inline [slot] [start] px from its row's start, as wide as it is (`flex: none`): on a tile too narrow for the
+ * icon and its gaps beside it, the info (`min-width: 0`) runs under the feature, and the feature isn't pushed out of the
+ * card. [MirrorLinearLayout] mirrors where it ends up.
+ */
+internal fun keepAtRowEnd(slot: View, start: Int) {
+    val row = slot.parent as? LinearLayout ?: return
+    val before = (0 until row.indexOfChild(slot)).map(row::getChildAt).filter { it.visibility != View.GONE }.sumOf {
+        val lp = it.layoutParams as LinearLayout.LayoutParams
+        maxOf(lp.width, 0) + lp.marginStart + lp.marginEnd
+    }
+    (slot.layoutParams as LinearLayout.LayoutParams).leftMargin = (start - row.paddingLeft - before).coerceAtMost(0)
+}
+
+/** A row of two under an inline feature, each in its half ([FeatureColumn.syncRows]). */
+internal class InlineFeaturePair(
+    val line: LinearLayout,
+    val leftWrap: FrameLayout,
+    val left: View,
+    val rightWrap: FrameLayout,
+    val right: View,
+    val dividerW: Int,
+    val gapPx: Float,
+)
+
+/** What [buildFeatures] made: the card's column and any inline 2-column feature rows. */
+internal class TileFeatureViews(
+    val rootCol: FeatureColumn,
+    val inlinePairs: List<InlineFeaturePair>,
+)

@@ -10,12 +10,13 @@ const nextConfig: NextConfig = {
   // repo, as for Kiln (kiln/apps/kiln/next.config.ts).
   turbopack: { root: repo },
   outputFileTracingRoot: repo,
-  // The frame card ships TypeScript and CSS modules, not built JavaScript (packages/frame-card).
+  // The frame card and the message formatter ship TypeScript, not built JavaScript (packages/frame-card,
+  // kiln/packages/i18n).
   // shiki (the docs' code highlighting) is on Next's list of packages it leaves external, and the
   // trace missed the @shikijs/* packages it imports, so on Vercel every page rendered on demand failed
   // with a 500. Bundled, nothing of it has to be found at run time. `npm run check:trace` loads every
   // remaining external module from each route's bundle alone.
-  transpilePackages: ["@glassworks/frame-card", "shiki"],
+  transpilePackages: ["@glassworks/frame-card", "@glassworks/i18n", "shiki"],
   // The site reads frames/*/design, frames/*/clarity/clarity.json and the Markdown the docs and blog
   // publish (src/lib/docs/sources.ts, src/lib/blog/posts.ts), with the images beside it. A function
   // may render a doc again on revalidation, so those go into the server bundles; nothing else from the
@@ -30,6 +31,8 @@ const nextConfig: NextConfig = {
       "../{libs,kiln/packages,packages}/*/README.md",
       "../kiln/apps/kiln/README.md",
       "../{panes,pane-api}/**/README.md",
+      "../frame-agent/README.md",
+      "../shards/*/{README.md,src/main/shard/icon.svg}",
       "../branding/glass-tile/preview.webp",
       "./blog/**",
       // which libraries have an API reference (scripts/api-docs.mjs, src/lib/apiDocs.ts)
@@ -42,6 +45,9 @@ const nextConfig: NextConfig = {
       "../kiln/{src,apps,packages}/**/!(README.md)",
       "../frames/*/{installer,android,panes}/**",
       "../frames/*/clarity/report.*",
+      "../frames/*/clarity/*/report.*",
+      // a post's diagram sources (site/blog/<post>/src): the build serves only the rendered images
+      "./blog/*/src/**",
     ],
   },
   // Hosts allowed to load dev-server resources (HMR, dev chunks) when you open

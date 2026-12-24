@@ -1,0 +1,98 @@
+/* The home page's Clarity chart: each frame on the scale, the web engine's grade hollow and Vitro's lit */
+.chart {
+  padding: 20px 22px 14px;
+  margin: 0;
+  min-width: 0;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.legend {
+  display: flex;
+  gap: 14px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.legend i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.keyWeb {
+  border: 2px solid color-mix(in srgb, var(--fg) 40%, transparent);
+}
+
+.keyVitro {
+  background: linear-gradient(135deg, var(--sky), var(--violet));
+}
+
+.grid line {
+  stroke: var(--edge);
+}
+
+.grid text {
+  fill: var(--faint);
+  font: 500 12px var(--f-mono);
+}
+
+.row {
+  cursor: pointer;
+}
+
+.row:focus-visible {
+  outline: none;
+}
+
+.bg {
+  fill: transparent;
+}
+
+.row:hover .bg,
+.row:focus-visible .bg {
+  fill: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+
+.name {
+  fill: var(--fg);
+  font: 500 13px var(--f-sans);
+}
+
+.span {
+  stroke: var(--violet);
+  stroke-width: 2;
+  opacity: 0.45;
+}
+
+.web {
+  fill: var(--bg);
+  stroke: color-mix(in srgb, var(--fg) 40%, transparent);
+  stroke-width: 2.5;
+}
+
+.vitro {
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+
+.labWeb,
+.labVitro {
+  font: 600 12px var(--f-sans);
+}
+
+.labWeb {
+  fill: var(--muted);
+}
+
+.labVitro {
+  fill: var(--fg);
+}

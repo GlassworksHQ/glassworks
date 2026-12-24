@@ -1,0 +1,29 @@
+{
+ "title": "card:area: exclude_entities = [] (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "exclude_entities",
+   "arm": "empty-list"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": "kitchen",
+  "exclude_entities": []
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

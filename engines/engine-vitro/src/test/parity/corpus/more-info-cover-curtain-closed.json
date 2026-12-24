@@ -1,0 +1,31 @@
+{
+ "title": "HA 2026.12: More Info of a closed curtain at 0%: the drawn curtain with its knob on the frame's edge, drawn whole past the drawing (svg overflow: visible), and Close disabled; no registry entry, so no favorites",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "cover.study_curtain"
+ },
+ "more_info": "cover.study_curtain",
+ "expect": {
+  "cover.study_curtain": "closed"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "cover.study_curtain": {
+    "state": "closed",
+    "last_changed": -600,
+    "attributes": {
+     "device_class": "curtain",
+     "current_position": 0,
+     "supported_features": 15,
+     "friendly_name": "Study Curtain"
+    }
+   }
+  }
+ }
+}

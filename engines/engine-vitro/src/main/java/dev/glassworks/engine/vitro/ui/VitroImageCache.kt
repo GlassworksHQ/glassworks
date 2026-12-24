@@ -1,0 +1,230 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.app.Application
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.util.LruCache
+import dev.glassworks.engine.vitro.cards.MdSvg
+import kotlin.math.max
+
+/**
+ * Process-wide decoded bitmap and parsed SVG caches for [VitroCardContext], bounded and trimmed under Android memory
+ * pressure ([trim], [registerTrim], #1549). Lock order matches [VitroCardContext]: `IMAGES_IN_FLIGHT` / `SVG_IN_FLIGHT`
+ * -> [bitmaps] -> [svgs].
+ */
+internal object VitroImageCache {
+    private const val IMAGE_CACHE_KB = 12 * 1024
+    private const val MAX_SVGS = 32
+    private const val MAX_SIZES = 64
+    /**
+     * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
+     * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
+     * and scales down automatically to 1-2 entries on larger displays.
+     */
+    internal const val MAX_BACKDROPS = 3
+    internal const val MAX_BACKDROP_BYTES = 12 * 1024 * 1024
+
+    /** Cache key for decoded view backgrounds: always raw config/media-source id, never a signed URL. */
+    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int)
+
+    private class CachedBackdrop(
+        val decoded: MediaSourceResolver.DecodedBitmap,
+        val entityStamp: Int?,
+        val bytes: Int,
+    )
+
+    private val bitmaps = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
+        override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
+    }
+
+    /** Intrinsic CSS/file pixel dimensions (packed `w << 32 | h`) per decoded bitmap, freed when the bitmap is GC'd. */
+    private val naturalSizes = java.util.WeakHashMap<Bitmap, Long>()
+
+    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        synchronized(naturalSizes) {
+            naturalSizes[bitmap] = (width.toLong() shl 32) or (height.toLong() and 0xFFFFFFFFL)
+        }
+    }
+
+    fun naturalSize(bitmap: Bitmap): Pair<Int, Int>? = synchronized(naturalSizes) {
+        val packed = naturalSizes[bitmap] ?: return@synchronized null
+        (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
+    }
+
+    /** The pictures' own longest sides, px, by address, of the last [MAX_SIZES] loaded for a size of their own. */
+    private val longest = object : LinkedHashMap<String, Int>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > MAX_SIZES
+    }
+
+    /**
+     * What a cache key says of the size [url]'s picture is asked for at, nothing for the usual [VitroCardContext.MAX_IMAGE_DIM].
+     * A picture is decoded at a half, a quarter, … of its size, so once its size is known (from [loaded] or a load before) the
+     * key names that part: cards of many sizes share the few copies there can be, and the usual one where it's the same.
+     */
+    fun sizeKey(url: String, maxDim: Int, loaded: Bitmap? = null): String {
+        val usual = VitroCardContext.MAX_IMAGE_DIM
+        if (maxDim == usual) return ""
+        val side = synchronized(longest) {
+            loaded?.let { b -> naturalSize(b)?.let { (w, h) -> max(w, h).takeIf { kotlin.math.abs(it / ImageBody.sampleOf(it, maxDim) - max(b.width, b.height)) <= 1 }?.let { longest[url] = it } } }
+            longest[url]
+        } ?: return "#$maxDim"
+        val part = ImageBody.sampleOf(side, maxDim)
+        return if (part == ImageBody.sampleOf(side, usual)) "" else "#1/$part"
+    }
+
+    private val svgs = object : LinkedHashMap<String, MdSvg>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MdSvg>?) = size > MAX_SVGS
+    }
+
+    private val backdrops = LinkedHashMap<BackdropKey, CachedBackdrop>(4, 0.75f, true)
+    private var backdropBytes = 0
+
+    /** Bumped by [clear] (sign-in or server change) so loads still in flight under the old session don't land here. */
+    @Volatile var generation: Int = 0
+        private set
+
+    /** Bumped by critical [trim] and [clear] so pre-trim loads still deliver to cards without repopulating the cache. */
+    @Volatile var trimEpoch: Int = 0
+        private set
+
+    /** Who the cached images were fetched as: the sign-in of the last token used ([noteToken]). */
+    private var signIn: String? = null
+
+    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { bitmaps.get(key)?.takeIf { !it.isRecycled } }
+
+    fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {
+        if (gen == generation && trim == trimEpoch) bitmaps.put(key, bitmap)
+    }
+
+    fun getSvg(url: String): MdSvg? = synchronized(svgs) { svgs[url] }
+
+    fun putSvg(url: String, svg: MdSvg, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {
+        if (gen == generation && trim == trimEpoch) synchronized(svgs) { svgs[url] = svg }
+    }
+
+    /** Returns a cached decoded view background for [key] when its [entityStamp] still matches, else null. */
+    fun getBackdrop(key: BackdropKey, entityStamp: Int? = null): MediaSourceResolver.DecodedBitmap? = synchronized(bitmaps) {
+        val entry = backdrops[key] ?: return@synchronized null
+        if (entry.entityStamp != entityStamp || entry.decoded.bitmap.isRecycled) {
+            backdrops.remove(key)
+            backdropBytes = (backdropBytes - entry.bytes).coerceAtLeast(0)
+            return@synchronized null
+        }
+        entry.decoded
+    }
+
+    /** Stores a decoded view background in the bounded LRU (at most [MAX_BACKDROPS] / [MAX_BACKDROP_BYTES]). */
+    fun putBackdrop(
+        key: BackdropKey,
+        decoded: MediaSourceResolver.DecodedBitmap,
+        entityStamp: Int? = null,
+        gen: Int = generation,
+        trim: Int = trimEpoch,
+    ) = synchronized(bitmaps) {
+        if (gen != generation || trim != trimEpoch || decoded.bitmap.isRecycled) return@synchronized
+        backdrops.remove(key)?.let { backdropBytes = (backdropBytes - it.bytes).coerceAtLeast(0) }
+        val bytes = max(1, decoded.bitmap.allocationByteCount)
+        if (bytes > MAX_BACKDROP_BYTES) return@synchronized
+        backdrops[key] = CachedBackdrop(decoded, entityStamp, bytes)
+        backdropBytes += bytes
+        val it = backdrops.entries.iterator()
+        while (it.hasNext() && (backdrops.size > MAX_BACKDROPS || backdropBytes > MAX_BACKDROP_BYTES)) {
+            val eldest = it.next()
+            it.remove()
+            backdropBytes = (backdropBytes - eldest.value.bytes).coerceAtLeast(0)
+        }
+    }
+
+    fun removeBackdrop(key: BackdropKey) = synchronized(bitmaps) {
+        backdrops.remove(key)?.let { backdropBytes = (backdropBytes - it.bytes).coerceAtLeast(0) }
+    }
+
+    fun clearBackdrops() = synchronized(bitmaps) {
+        backdrops.clear()
+        backdropBytes = 0
+    }
+
+    fun clear() {
+        synchronized(longest) { longest.clear() }
+        synchronized(bitmaps) {
+            generation++
+            trimEpoch++
+            bitmaps.evictAll()
+            synchronized(svgs) { svgs.clear() }
+            backdrops.clear()
+            backdropBytes = 0
+        }
+        for (l in clearListeners) l()
+    }
+
+    /** Told after each [clear], on the thread that cleared: a card's planned retry of a picture that failed comes at once. */
+    private val clearListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    /** [listener] after each [clear], until the returned handle is called. */
+    fun onClear(listener: () -> Unit): () -> Unit {
+        clearListeners += listener
+        return { clearListeners.remove(listener) }
+    }
+
+    /** Tests: drops what earlier tests' cards, still attached in their activities, left listening. */
+    internal fun forgetClearListenersForTests() = clearListeners.clear()
+
+    fun noteToken(who: String?) = synchronized(bitmaps) {
+        if (who == null) return@synchronized
+        if (signIn != null && signIn != who) clear()
+        signIn = who
+    }
+
+    /**
+     * Releases cached images when Android signals memory pressure: ignores `UI_HIDDEN` (screen off / Settings visit),
+     * trims the bitmap cache to half on `RUNNING_LOW`, and evicts both bitmap and SVG caches from `RUNNING_CRITICAL`
+     * onward (including background levels and `onLowMemory`). Bumps [trimEpoch] on critical eviction without bumping
+     * [generation], so in-flight loads still deliver to cards without repopulating the cache.
+     */
+    @Suppress("DEPRECATION")
+    fun trim(level: Int) = synchronized(bitmaps) {
+        if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                trimEpoch++
+                bitmaps.evictAll()
+                synchronized(svgs) { svgs.clear() }
+                backdrops.clear()
+                backdropBytes = 0
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                bitmaps.trimToSize(bitmaps.maxSize() / 2)
+                backdrops.clear()
+                backdropBytes = 0
+            }
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
+                backdrops.clear()
+                backdropBytes = 0
+            }
+        }
+    }
+
+    /** Registers a [ComponentCallbacks2] on [app] that calls [trim], then [also]; returns the unregistration handle. */
+    @Suppress("DEPRECATION")
+    fun registerTrim(app: Application, also: (level: Int) -> Unit = {}): () -> Unit {
+        val cb = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) { trim(level); also(level) }
+            override fun onConfigurationChanged(newConfig: Configuration) {}
+            @Deprecated("Deprecated in Android")
+            override fun onLowMemory() = onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+        }
+        app.registerComponentCallbacks(cb)
+        return { app.unregisterComponentCallbacks(cb) }
+    }
+
+    internal fun bitmapSizeKb(): Int = bitmaps.size()
+    internal fun bitmapMaxKb(): Int = bitmaps.maxSize()
+    internal fun backdropCountForTests(): Int = synchronized(bitmaps) { backdrops.size }
+    internal fun backdropBytesForTests(): Int = synchronized(bitmaps) { backdropBytes }
+}

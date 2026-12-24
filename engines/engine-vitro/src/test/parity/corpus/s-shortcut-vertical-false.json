@@ -1,0 +1,20 @@
+{
+ "title": "card:shortcut: vertical = false (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "vertical",
+   "arm": "false"
+  }
+ ],
+ "card": {
+  "type": "shortcut",
+  "vertical": false
+ },
+ "fixture": {
+  "states": {}
+ }
+}

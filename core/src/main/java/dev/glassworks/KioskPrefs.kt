@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Base64
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.screen.ScreenSettings
 import dev.glassworks.esphome.ReadableNoiseKeyStore
 import dev.glassworks.esphome.StoredKey
@@ -16,6 +17,8 @@ import dev.glassworks.web.LocalRoute
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
 
+private val T = Catalog("auth")
+
 /**
  * The panel's core settings (SharedPreferences, private to the app). The app decides where each pane's
  * settings live (PanePrefs in the S1 app). Secrets (the ESPHome API encryption key in `kiosk.xml`,
@@ -27,8 +30,12 @@ class KioskPrefs(
     secrets: SecretStore = SecretStore.keystore(),
     private val platform: PlatformApi = Platform,
 ) : ScreenSettings {
+    private val appContext = context.applicationContext ?: context
     private val sp = SecretFiles.open(context, "kiosk", secrets)
     private val authSp = SecretFiles.open(context, "auth", secrets)
+
+    /** The underlying Android SharedPreferences for `kiosk.xml`, for listener deduplication in [dev.glassworks.device.PanelDevice]. */
+    internal val rawFile: SharedPreferences get() = sp.raw
 
     fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
         sp.registerOnSharedPreferenceChangeListener(l)
@@ -57,7 +64,10 @@ class KioskPrefs(
         set(v) { urlSetting = v }
 
     /** How [url] reaches a set dashboard URL: as set, or through [haUrl] in place of its `.local` name. */
-    val dashboardRoute: LocalRoute get() = LocalName.route(urlSetting, haUrl, platform.resolvesLocalNames)
+    val dashboardRoute: LocalRoute get() = route(urlSetting)
+
+    /** How the panel reaches [url] now: as set, or through [haUrl] in place of a `.local` name Android can't resolve (#449). */
+    fun route(url: String): LocalRoute = LocalName.route(url, haUrl, platform.resolvesLocalNames)
 
     /**
      * The host the connecting screen names for a page at [url]: the `.local` name the person entered where the panel
@@ -132,6 +142,126 @@ class KioskPrefs(
     val lanSetupArmed: Boolean
         get() = haSeen && System.currentTimeMillis() < lanSetupUntil
 
+    /**
+     * Native Lovelace rendering engine (Vitro Beta): off by default, read once at process start. Written with
+     * commit(): the app restarts for it, and an async write could be lost with the process. Turning it on clears
+     * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
+     */
+    var vitroEnabled: Boolean
+        get() = sp.getBoolean(KEY_VITRO_ENABLED, false)
+        set(v) {
+            // Unchanged, nothing changes: MainActivity sets it on every intent that carries `vitro`, the activity's
+            // recreate included, and clearing the marker and the strikes there would keep the crash guard from counting.
+            if (v == vitroEnabled) return
+            val e = sp.edit().putBoolean(KEY_VITRO_ENABLED, v)
+            if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT)
+                .remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
+            // On or off, the last start's marker goes: it belonged to the setting before this one.
+            e.remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+            e.commit()
+        }
+
+    /** Seeds Vitro on once for a fresh install on a low-RAM frame, without overriding an explicit choice or sentinel disable. */
+    fun defaultVitroEnabled() {
+        if (!sp.contains(KEY_VITRO_ENABLED)) sp.edit().putBoolean(KEY_VITRO_ENABLED, true).commit()
+    }
+
+    /** Crashes in a row soon after a start with Vitro on ([VitroSentinel]); 0 once a start stays up. */
+    var vitroCrashStrikes: Int
+        get() = sp.getInt(KEY_VITRO_STRIKES, 0)
+        set(v) {
+            if (v == 0) sp.edit().remove(KEY_VITRO_STRIKES).commit() else sp.edit().putInt(KEY_VITRO_STRIKES, v).commit()
+        }
+
+    /**
+     * Crashes in Vitro's own code in a row, each after the start window but within [VitroSentinel.LATE_WINDOW_MS] of its
+     * start (a card's minute tick that throws); 0 once a start stays up through that, or crashes outside Vitro.
+     */
+    var vitroLateStrikes: Int
+        get() = sp.getInt(KEY_VITRO_LATE_STRIKES, 0)
+        set(v) {
+            if (v == 0) sp.edit().remove(KEY_VITRO_LATE_STRIKES).commit() else sp.edit().putInt(KEY_VITRO_LATE_STRIKES, v).commit()
+        }
+
+    /**
+     * One start with Vitro on, as [VitroSentinel] marks it before Vitro draws: start [n] of this setting, on boot [boot]
+     * (null where Android can't tell one boot from the next), in process [pid], at [atMs] on the elapsed clock and
+     * [atWallMs] on the wall clock. [drawn] once the first page was drawn.
+     */
+    class VitroStart(val n: Int, val boot: String?, val pid: Int, val atMs: Long, val atWallMs: Long, val drawn: Boolean = false) {
+        internal fun encode(): String = listOf("1", n, if (drawn) 1 else 0, pid, atMs, atWallMs, boot.orEmpty()).joinToString("|")
+
+        internal companion object {
+            fun decode(s: String?): VitroStart? = runCatching {
+                val f = s?.split('|', limit = 7)?.takeIf { it.size == 7 && it[0] == "1" } ?: return@runCatching null
+                VitroStart(f[1].toInt(), f[6].ifEmpty { null }, f[3].toInt(), f[4].toLong(), f[5].toLong(), f[2] == "1")
+            }.getOrNull()
+        }
+    }
+
+    /** The last start's marker ([VitroStart]), while it is still open: begun, and not yet settled. */
+    val vitroStart: VitroStart?
+        get() = VitroStart.decode(sp.getString(KEY_VITRO_START, null))
+
+    /** The number the next start with Vitro on gets (1, 2, …), counted from when the setting last changed. */
+    val nextVitroStart: Int
+        get() = sp.getInt(KEY_VITRO_STARTS, 0) + 1
+
+    /** Marks [start] as begun, before Vitro draws anything. commit(): a native crash a moment later must find it. */
+    fun beginVitroStart(start: VitroStart): Boolean =
+        sp.edit().putString(KEY_VITRO_START, start.encode()).putInt(KEY_VITRO_STARTS, start.n).commit()
+
+    /** The open start drew its first page: from here only a crash Android names ([VitroSentinel]) counts. */
+    fun markVitroStartDrawn(): Boolean {
+        val s = vitroStart ?: return false
+        if (s.drawn) return true
+        return sp.edit().putString(KEY_VITRO_START, VitroStart(s.n, s.boot, s.pid, s.atMs, s.atWallMs, drawn = true).encode()).commit()
+    }
+
+    /** The open start is accounted for (it stayed up, the app restarted itself, its end was counted): no marker left. */
+    fun settleVitroStart(): Boolean = !sp.contains(KEY_VITRO_START) || sp.edit().remove(KEY_VITRO_START).commit()
+
+    /** [strikes] crashes in a row ([vitroCrashStrikes]) and the open start settled, in one commit: never counted twice. */
+    fun recordVitroStrikes(strikes: Int): Boolean {
+        val e = sp.edit().remove(KEY_VITRO_START)
+        if (strikes == 0) e.remove(KEY_VITRO_STRIKES) else e.putInt(KEY_VITRO_STRIKES, strikes)
+        return e.commit()
+    }
+
+    /**
+     * [VitroSentinel] turned Vitro off: why (the exception and where it came from, or how the start ended), when (ms
+     * since the epoch), and which count did it: [late] for crashes in Vitro within [VitroSentinel.LATE_WINDOW_MS] of
+     * their starts ([turnVitroOffAfterLateCrashes]), else failed starts in a row ([turnVitroOffAfterCrashes]).
+     */
+    class VitroTurnedOff(val reason: String, val atMs: Long, val late: Boolean = false)
+
+    /** What [turnVitroOffAfterCrashes] or [turnVitroOffAfterLateCrashes] recorded, while Vitro stays off; null once it's turned on again. */
+    val vitroTurnedOff: VitroTurnedOff?
+        get() = sp.getString(KEY_VITRO_OFF_REASON, null)?.takeUnless { vitroEnabled }
+            ?.let { VitroTurnedOff(it, sp.getLong(KEY_VITRO_OFF_AT, 0L), sp.getBoolean(KEY_VITRO_OFF_LATE, false)) }
+
+    /**
+     * Turns Vitro off after it crashed the app at start again and again ([VitroSentinel]), and keeps why for the
+     * Labs page and a notice at the next start. One commit(), from the crashing thread: the process ends right after.
+     */
+    fun turnVitroOffAfterCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = false)
+
+    /** [turnVitroOffAfterCrashes] for crashes in Vitro a while after each start ([VitroSentinel.LATE_STRIKES]). */
+    fun turnVitroOffAfterLateCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = true)
+
+    private fun turnVitroOff(reason: String, atMs: Long, late: Boolean): Boolean =
+        sp.edit().putBoolean(KEY_VITRO_ENABLED, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+            .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_LATE, late)
+            .putBoolean(KEY_VITRO_OFF_NOTICE, true)
+            .commit()
+
+    /** Whether the panel still has to say that Vitro was turned off ([turnVitroOffAfterCrashes]), cleared as it's read. */
+    fun takeVitroOffNotice(): Boolean {
+        val pending = sp.getBoolean(KEY_VITRO_OFF_NOTICE, false)
+        if (pending) sp.edit().remove(KEY_VITRO_OFF_NOTICE).commit()
+        return pending
+    }
+
     /** The panel has been online over Wi-Fi at least once (the boot screen's "Connecting to Wi-Fi…" hint). */
     var wifiSeen: Boolean
         get() = sp.getBoolean(KEY_WIFI_SEEN, false)
@@ -141,6 +271,35 @@ class KioskPrefs(
     var dockSeen: Boolean
         get() = sp.getBoolean("dock_seen", false)
         set(v) = sp.edit().putBoolean("dock_seen", v).apply()
+
+    /**
+     * The corner hint (settings/CornerHint) waits to show: setup finished on a screen that takes a tap, and the hint
+     * hasn't been dismissed. [armCornerHint] sets it, [cornerHintDone] clears it for good.
+     */
+    val cornerHintArmed: Boolean
+        get() = sp.getBoolean(KEY_CORNER_HINT, false)
+
+    /** Setup finished: the corner hint shows, unless it is done ([cornerHintDone], [checkCornerHint]). */
+    fun armCornerHint() {
+        if (!sp.getBoolean(KEY_CORNER_HINT_DONE, false)) sp.edit().putBoolean(KEY_CORNER_HINT, true).apply()
+    }
+
+    /**
+     * Once per install of a build with the hint, before discovery can save a Home Assistant URL (GlassworksRuntime): a
+     * panel set up before ([setUpBefore]) knows its way already, so a setup it shows again later (Wi-Fi lost for a
+     * while) doesn't arm the hint. A fresh install passes the check unmarked.
+     */
+    fun checkCornerHint(setUpBefore: Boolean) {
+        if (sp.getBoolean(KEY_CORNER_HINT_CHECKED, false)) return
+        val e = sp.edit().putBoolean(KEY_CORNER_HINT_CHECKED, true)
+        if (setUpBefore) e.remove(KEY_CORNER_HINT).putBoolean(KEY_CORNER_HINT_DONE, true)
+        e.apply()
+    }
+
+    /** Got it, or the corner gesture opened the settings menu: the hint goes and never shows again on this install. */
+    fun cornerHintDone() {
+        sp.edit().remove(KEY_CORNER_HINT).putBoolean(KEY_CORNER_HINT_DONE, true).apply()
+    }
 
     /** "Skip" on the setup screen's Add-to-Home-Assistant step. */
     var haSetupSkipped: Boolean
@@ -204,10 +363,23 @@ class KioskPrefs(
             val e = authSp.edit()
             if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
             else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
-            if (!e.commit()) throw SignInNotStored(if (v == null) "The sign-in can't be removed right now" else "The panel can't store the sign-in right now")
+            if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
 
     val hasAuth: Boolean get() = authSp.contains("refresh_token")
+
+    /**
+     * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),
+     * so one survives the app restarting meanwhile. Sealed: each holds its PKCE verifier. Null for none. Throws
+     * [SignInNotStored] when it couldn't be written (a key store outage).
+     */
+    var pendingSignIns: String?
+        get() = authSp.getString("pending_signins", null)
+        set(v) {
+            val e = authSp.edit()
+            if (v == null) e.remove("pending_signins") else e.putString("pending_signins", v)
+            if (!e.commit()) throw SignInNotStored(T("auth.store.cant_store_pending"))
+        }
 
     /** The refresh token as it reads now, for the installer's hand-over ([dev.glassworks.device.SecretHandover], #584). */
     fun refreshTokenSecret(): SecretPrefs.Secret = authSp.secret("refresh_token")
@@ -270,8 +442,8 @@ class KioskPrefs(
      * glass orb over a dimmed dashboard. Anything else, or nothing saved, reads as the edge glow.
      */
     var assistLook: String
-        get() = sp.getString("assist_look", null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
-        set(v) = sp.edit().putString("assist_look", if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
+        get() = sp.getString(KEY_ASSIST_LOOK, null).takeIf { it == ASSIST_ORB } ?: ASSIST_GLOW
+        set(v) = sp.edit().putString(KEY_ASSIST_LOOK, if (v == ASSIST_ORB) ASSIST_ORB else ASSIST_GLOW).apply()
 
     /**
      * What the overlays draw with now: the saved pick, the custom theme's palettes for `custom/…`. While
@@ -327,9 +499,53 @@ class KioskPrefs(
         get() = sp.getString("screen_mode", "always") ?: "always"
         set(v) = sp.edit().putString("screen_mode", v).apply()
 
+    var screensaver: String
+        get() = sp.getString(SCREENSAVER, "").orEmpty()
+        set(v) = sp.edit().putString(SCREENSAVER, v).apply()
+
+    /** Shorter than [idleOffSec]'s default, or the screen would turn off before the screensaver starts (#2929). */
+    var screensaverSec: Int
+        get() = sp.getInt(SCREENSAVER_SEC, 60)
+        set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
+
+    /** The dashboard whose view shows over the screensaver ([dev.glassworks.screen.SaverView]): its `url_path`, or empty for none. */
+    var saverDashboard: String
+        get() = sp.getString("screensaver_dashboard", "").orEmpty()
+        set(v) = sp.edit().putString("screensaver_dashboard", v).apply()
+
+    /** That dashboard's view: its path or number, or empty for the first. */
+    var saverView: String
+        get() = sp.getString("screensaver_view", "").orEmpty()
+        set(v) = sp.edit().putString("screensaver_view", v).apply()
+
+    var saverViewAt: dev.glassworks.screen.SaverView.At
+        get() = dev.glassworks.screen.SaverView.At.of(sp.getString("screensaver_view_at", null))
+        set(v) = sp.edit().putString("screensaver_view_at", v.id).apply()
+
+    var saverViewWidth: dev.glassworks.screen.SaverView.Width
+        get() = dev.glassworks.screen.SaverView.Width.of(sp.getString("screensaver_view_width", null))
+        set(v) = sp.edit().putString("screensaver_view_width", v.id).apply()
+
+    /** No card backgrounds over the photo. */
+    var saverViewClear: Boolean
+        get() = sp.getBoolean("screensaver_view_clear", true)
+        set(v) = sp.edit().putBoolean("screensaver_view_clear", v).apply()
+
     override var idleOffSec: Int
         get() = sp.getInt("idle_off_sec", 120)
         set(v) = sp.edit().putInt("idle_off_sec", v).apply()
+
+    // Kept only while it's true: a panel whose screen nobody turned off has no key for it.
+    override var screenOffByRequest: Boolean
+        get() = sp.getBoolean("screen_off_by_request", false)
+        set(v) {
+            if (v == screenOffByRequest) return
+            if (v) sp.edit().putBoolean("screen_off_by_request", true).apply() else sp.edit().remove("screen_off_by_request").apply()
+        }
+
+    var returnToDashboardOnIdle: Boolean
+        get() = sp.getBoolean("return_to_dashboard_on_idle", true)
+        set(v) = sp.edit().putBoolean("return_to_dashboard_on_idle", v).apply()
 
     override var wakeOnApproach: Boolean
         get() = sp.getBoolean("wake_on_approach", true)
@@ -356,6 +572,17 @@ class KioskPrefs(
     override var manualBrightness: Float
         get() = sp.getFloat("manual_brightness", -1f)
         set(v) = sp.edit().putFloat("manual_brightness", v).apply()
+
+    /**
+     * Screen orientation override: [dev.glassworks.screen.ScreenRotation.DEFAULT] follows the frame's own
+     * ([dev.glassworks.frame.Frame.orientation]); any other value locks the activity to that orientation.
+     */
+    var screenRotation: dev.glassworks.screen.ScreenRotation
+        get() = dev.glassworks.screen.ScreenRotation.of(sp.getString(KEY_SCREEN_ROTATION, null))
+        set(v) {
+            sp.edit().putString(KEY_SCREEN_ROTATION, v.id).apply()
+            dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, v)
+        }
 
     // ---- ESPHome native API (see docs/esphome.md)
 
@@ -408,13 +635,31 @@ class KioskPrefs(
         get() = sp.getString("device_mac", "") ?: ""
         set(v) = sp.edit().putString("device_mac", v).apply()
 
-    var speakerVolume: Float
-        get() = sp.getFloat("speaker_volume", 1.0f)
-        set(v) = sp.edit().putFloat("speaker_volume", v).apply()
+    /** The master volume, 0 to 1 ([dev.glassworks.audio.MasterVolume]); -1 until it first reads Android's media volume. */
+    var masterLevel: Float
+        get() = sp.getFloat("master_level", -1f)
+        set(v) = sp.edit().putFloat("master_level", v).apply()
 
+    /** The master volume is muted: Home Assistant's *Speaker* mute and the Sound page's switch. */
     var speakerMuted: Boolean
         get() = sp.getBoolean("speaker_muted", false)
         set(v) = sp.edit().putBoolean("speaker_muted", v).apply()
+
+    /** A critical alert has the media volume at full. Written at once, so a start after a crash mid-alert puts the level back. */
+    var volumeRaised: Boolean
+        get() = sp.getBoolean("volume_raised", false)
+        set(v) { sp.edit().putBoolean("volume_raised", v).commit() }
+
+    /**
+     * The speaker volume builds before the master volume kept for voice and announcements alone (0 to 1), or null
+     * when there is none; reading it removes it ([dev.glassworks.audio.MasterVolume.start]).
+     */
+    fun takeOldSpeakerVolume(): Float? {
+        if (!sp.contains("speaker_volume")) return null
+        val v = sp.getFloat("speaker_volume", 1.0f)
+        sp.edit().remove("speaker_volume").apply()
+        return v
+    }
 
     // ---- Improv Wi-Fi via BLE (see improv/ImprovController)
 
@@ -459,10 +704,14 @@ class KioskPrefs(
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
         for (k in keys) if (!keptByReset(k)) e.remove(k)
-        return e.commit()
+        return e.commit().also { ok ->
+            if (ok) dev.glassworks.screen.ScreenRotation.writeForBoot(appContext, dev.glassworks.screen.ScreenRotation.DEFAULT)
+        }
     }
 
     companion object {
+        internal const val SCREENSAVER = "screensaver"
+        internal const val SCREENSAVER_SEC = "screensaver_sec"
         private const val SETUP_UP_AT_RESTART = "setup_up_at_restart"
         const val AUTO = "auto"
 
@@ -473,6 +722,7 @@ class KioskPrefs(
          * step, on the Radio page); and the once-per-install checks, so setup asks every step again as on a new install.
          */
         /** The Assist looks ([assistLook]). */
+        const val KEY_ASSIST_LOOK = "assist_look"
         const val ASSIST_ORB = "orb"
         const val ASSIST_GLOW = "glow"
 
@@ -491,11 +741,7 @@ class KioskPrefs(
 
         /** [engineStart] for [secureHosts] and a dashboard [url]: also what an engine [started][dev.glassworks.engine.Engine.started] with. */
         fun engineStart(secureHosts: List<String>, url: String?): List<String> =
-            secureHosts + listOfNotNull(url?.let { OAuth.origin(it) ?: authority(it) })
-
-        /** `scheme://authority` as Android's Uri reads it, for URLs java.net.URI refuses (a non-ASCII host). */
-        private fun authority(url: String): String? =
-            Uri.parse(url.trim()).let { u -> if (u.scheme.isNullOrEmpty() || u.authority.isNullOrEmpty()) null else "${u.scheme}://${u.authority}" }
+            secureHosts + listOfNotNull(url?.let { OAuth.origin(it) ?: OAuth.authority(it) })
 
         /** Decodes a base64 API key; null unless it is exactly 32 bytes. */
         fun decodeApiKey(b64: String): ByteArray? = try {
@@ -505,9 +751,22 @@ class KioskPrefs(
         }
 
         const val KEY_URL = "url"
+        const val KEY_VITRO_ENABLED = "vitro_enabled"
+        private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"
+        private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"
+        private const val KEY_VITRO_OFF_REASON = "vitro_off_reason"
+        private const val KEY_VITRO_OFF_AT = "vitro_off_at"
+        private const val KEY_VITRO_OFF_LATE = "vitro_off_late"
+        private const val KEY_VITRO_OFF_NOTICE = "vitro_off_notice"
+        private const val KEY_VITRO_START = "vitro_start"
+        private const val KEY_VITRO_STARTS = "vitro_starts"
         const val KEY_UPDATE_CHANNEL = "update_channel"
+        const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
+        private const val KEY_CORNER_HINT = "corner_hint_armed"
+        private const val KEY_CORNER_HINT_DONE = "corner_hint_done"
+        private const val KEY_CORNER_HINT_CHECKED = "corner_hint_checked"
         private const val KEY_ZOOM = "zoom"
         private const val KEY_SECURE_HOSTS = "secure_hosts"
         private const val KEY_REMOTE_DEBUG = "remote_debug"

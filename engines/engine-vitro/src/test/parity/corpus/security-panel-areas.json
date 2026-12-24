@@ -1,0 +1,207 @@
+{
+ "title": "Security panel: no floors, no favorites, a leak sensor's alert that isn't active, and the activity (HA's generated view, security-panel/parity-areas.json)",
+ "expect": {
+  "lock.office": "locked",
+  "cover.garage_door": "closed",
+  "binary_sensor.leak": "off"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Areas"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Office",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-office"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "lock.office"
+     },
+     {
+      "heading_style": "subtitle",
+      "type": "heading",
+      "heading": "Garage",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/areas-garage"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "cover.garage_door"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "column_span": 2,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Other devices"
+     },
+     {
+      "type": "tile",
+      "entity": "binary_sensor.leak"
+     }
+    ]
+   }
+  ],
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "visibility": [
+      {
+       "condition": "or",
+       "conditions": [
+        {
+         "condition": "and",
+         "conditions": [
+          {
+           "condition": "state",
+           "entity": "binary_sensor.leak",
+           "state": "on"
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Active alerts",
+       "heading_style": "title"
+      },
+      {
+       "type": "alert",
+       "entity": "binary_sensor.leak",
+       "alert_color": "red",
+       "visibility": [
+        {
+         "condition": "state",
+         "entity": "binary_sensor.leak",
+         "state": "on"
+        }
+       ],
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    },
+    {
+     "type": "grid",
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Activity",
+       "heading_style": "title"
+      },
+      {
+       "type": "logbook",
+       "target": {
+        "entity_id": [
+         "lock.office",
+         "cover.garage_door",
+         "binary_sensor.leak"
+        ]
+       },
+       "hours_to_show": 24,
+       "grid_options": {
+        "columns": 12
+       }
+      }
+     ]
+    }
+   ],
+   "content_label": "Devices",
+   "sidebar_label": "Activity"
+  }
+ },
+ "fixture": {
+  "states": {
+   "lock.office": {
+    "state": "locked",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Office door",
+     "supported_features": 0
+    }
+   },
+   "cover.garage_door": {
+    "state": "closed",
+    "last_changed": "-6h",
+    "attributes": {
+     "device_class": "garage",
+     "friendly_name": "Garage door",
+     "supported_features": 3
+    }
+   },
+   "binary_sensor.leak": {
+    "state": "off",
+    "last_changed": "-1d",
+    "attributes": {
+     "device_class": "moisture",
+     "friendly_name": "Leak sensor"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "lock.office",
+    "en": "Office door",
+    "ai": "office"
+   },
+   {
+    "ei": "cover.garage_door",
+    "en": "Garage door",
+    "ai": "garage"
+   },
+   {
+    "ei": "binary_sensor.leak",
+    "en": "Leak sensor"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office",
+    "floor_id": null
+   },
+   {
+    "area_id": "garage",
+    "name": "Garage",
+    "floor_id": null
+   }
+  ],
+  "floors": [],
+  "logbook": [
+   {
+    "state": "locked",
+    "entity_id": "lock.office",
+    "when": "-1h"
+   },
+   {
+    "state": "closed",
+    "entity_id": "cover.garage_door",
+    "when": "-6h"
+   }
+  ]
+ }
+}

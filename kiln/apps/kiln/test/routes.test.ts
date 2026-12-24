@@ -19,6 +19,7 @@ const S = {
   done: run(initial(), { type: 'done', done: { title: '', body: '' } }),
   failedWriting: run(initial(), { type: 'start', flow: 'install', now: 0 }, fail(2)),
   undo: initial('undo'),
+  undoRemove: run(initial('undo'), { type: 'go', screen: 'undo-remove', flow: 'undo' }),
   undoConnect: run(initial('undo'), { type: 'go', screen: 'connect', flow: 'undo' }),
   restoring: run(initial('undo'), { type: 'start', flow: 'undo', now: 0 }),
   undoDone: run(initial('undo'), { type: 'start', flow: 'undo', now: 0 }, { type: 'done', done: { title: '', body: '' } }),
@@ -33,14 +34,14 @@ describe('routes', () => {
 
   it.each([
     ['connect', 'start'], ['firing', 'install'], ['asking', 'install'], ['waiting', 'set-up'], ['settings', 'set-up'], ['wifi', 'wifi'],
-    ['done', 'done'], ['failedWriting', 'install'], ['undo', 'undo'], ['undoConnect', 'undo-connect'], ['restoring', 'undo-restore'], ['undoDone', 'undo-done'],
+    ['done', 'done'], ['failedWriting', 'install'], ['undo', 'undo'], ['undoRemove', 'undo-remove'], ['undoConnect', 'undo-connect'], ['restoring', 'undo-restore'], ['undoDone', 'undo-done'],
   ] as [keyof typeof S, Step][])('%s is on %s', (state, step) => {
     expect(canonical(S[state])).toBe(step);
   });
 
   it('knows what is running', () => {
     expect([S.firing, S.asking, S.waiting, S.installingApp].map(status)).toEqual(['running', 'running', 'running', 'running']);
-    expect([S.connect, S.settings, S.wifi, S.undo, S.undoConnect].map(status)).toEqual(['idle', 'idle', 'idle', 'idle', 'idle']);
+    expect([S.connect, S.settings, S.wifi, S.undo, S.undoRemove, S.undoConnect].map(status)).toEqual(['idle', 'idle', 'idle', 'idle', 'idle', 'idle']);
     expect([S.done, S.failedWriting, S.undoDone].map(status)).toEqual(['finished', 'finished', 'finished']);
   });
 

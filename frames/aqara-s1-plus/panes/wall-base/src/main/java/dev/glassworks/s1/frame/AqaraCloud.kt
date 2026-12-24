@@ -19,17 +19,28 @@ import java.util.concurrent.TimeUnit
  * Stopping it does not trip com.lumi.systemmanager's cloud watchdog (Wi-Fi reassociate): that only
  * fires on a cloud-state *change* event, which the dead daemon never sends.
  *
+ * The daemon isn't Aqara's only way out: LumiSettings queues analytics for Aqara, and other daemons and apps know
+ * Aqara's hosts. So "Block Aqara cloud" also asks the frame agent ([setNetworkBlock], `persist.glassworks.aqara_block`)
+ * to refuse Aqara's domains and addresses to everyone and keep Aqara's processes to the local network
+ * (frames/aqara-s1-plus/research/aqara-egress.md). The agent reports in [BLOCK_STATUS].
+ *
  * The S1 frame holds the one instance and hands it to the wall base pane it builds ([AqaraS1Plus.panes]).
  */
 class AqaraCloud(
     /** Runs `getprop`/`setprop` and returns the output. A test plays init with it. */
     private val run: (List<String>) -> String = ::shell,
 ) {
-    private companion object {
-        const val TAG = "Glassworks.AqaraCloud"
-        const val SERVICE = "ha_master"
+    companion object {
+        private const val TAG = "Glassworks.AqaraCloud"
+        private const val SERVICE = "ha_master"
 
-        fun shell(cmd: List<String>): String = try {
+        /** App -> frame agent: "off" lets Aqara's software reach the internet again; anything else blocks it. */
+        const val BLOCK_PROP = "persist.glassworks.aqara_block"
+
+        /** The frame agent's word on the block: "on: …", "off" or "error: …"; empty without that agent. */
+        const val BLOCK_STATUS = "sys.glassworks.aqara.block"
+
+        private fun shell(cmd: List<String>): String = try {
             val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
             val out = p.inputStream.bufferedReader().readText().trim()
             p.waitFor(3, TimeUnit.SECONDS)
@@ -53,6 +64,17 @@ class AqaraCloud(
             else -> null
         }
     }
+
+    /** Asks the frame agent to block Aqara's internet access ([on]) or not, if it isn't asked that already. */
+    fun setNetworkBlock(on: Boolean) {
+        val want = if (on) "on" else "off"
+        if (run(listOf("getprop", BLOCK_PROP)) == want) return
+        run(listOf("setprop", BLOCK_PROP, want))
+        Log.i(TAG, "$BLOCK_PROP -> $want")
+    }
+
+    /** The frame agent's word on the block ([BLOCK_STATUS]). */
+    fun networkBlock(): String = run(listOf("getprop", BLOCK_STATUS))
 
     /** Starts or stops the daemon; returns true if init reports the wanted state afterwards. */
     fun setDaemon(running: Boolean): Boolean {

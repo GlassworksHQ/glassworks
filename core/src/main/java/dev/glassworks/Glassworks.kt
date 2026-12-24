@@ -48,6 +48,12 @@ interface Glassworks {
     /** The glass orb's shared layers: the timer-done stage and the critical alert bake them once. Main thread. */
     val orbs: OrbBakes
 
+    /** The panel's master volume ([dev.glassworks.audio.MasterVolume]): one for the process, made on first use. */
+    fun volume(context: Context): dev.glassworks.audio.MasterVolume
+
+    /** Present only in distributions that can load additional panes. */
+    val extensions: PanelExtensions?
+
     /**
      * Every pane's definition, made once: their on/off, setup steps, settings sections and adb extras.
      * MainActivity and KioskService ask for them first thing, before discovery can save an HA URL in
@@ -109,6 +115,12 @@ interface Glassworks {
 
     /** Set while KioskService runs; the sign-in screen uses it for manual HA URL entry. */
     var discovery: HaDiscovery?
+
+    /**
+     * The start-up work that waits for the first dashboard frame ([AfterFirstFrame]): the ESPHome device and its panes
+     * (voice, Sendspin, the wall base), and Home Assistant's discovery. The activity says when the frame is there.
+     */
+    val afterFirstFrame: AfterFirstFrame
 
     /**
      * The setup hotspot (#197), set while KioskService runs (it needs the service's foreground). The setup screen

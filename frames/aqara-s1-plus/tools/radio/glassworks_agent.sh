@@ -72,6 +72,8 @@
 # sys.glassworks.timezone.status = "<ok|error|none> [<id>][: detail]". The loop runs whatever the radio
 # mode does (also after "giving up"), and is restarted with the agent.
 #
+# Computers over USB adb: Manage answers "Allow USB debugging?" (see "computers allowed over USB adb" below).
+#
 # Bluetooth address (#246): Android 10 hides the Bluetooth adapter's address from apps, and the app's
 # Bluetooth proxy sends it to Home Assistant (bluetooth_mac_address), as an ESPHome proxy does. Once
 # Android knows a real one (settings secure bluetooth_address, after Bluetooth was first on), it is
@@ -97,18 +99,50 @@
 
 DIR=${GWA_DIR:-/data/s1kiosk/radio}     # radio.conf, thread-dataset, zigbee-nvm/, fw/, sisdk/
 CONTRACT=5
-BOOT=${0%/*}                             # where this script lives (boot image: ${MAGISKTMP})
-
-setp() { # name value: setprop refuses values over 91 bytes (PROP_VALUE_MAX) and keeps the old one
-  v_=$2; [ ${#v_} -gt 91 ] && v_="$(printf '%.88s' "$v_")..."
-  setprop "$1" "$v_"
-}
-
-
-BUNDLE=${GW_BOOT:-$BOOT}                 # the boot image's files (verifier, key, otbr-agent, ot-ctl)
+BOOT=${GW_BOOT:-${0%/*}}                 # where the boot image's files live (${MAGISKTMP})
+BUNDLE=$BOOT                             # alias for S1's radio helpers (verifier, key, otbr-agent, ot-ctl)
 RBUNDLE=${GW_BUNDLE:-}                   # the frame bundle glassworks_loader.sh checked, or empty
 SOURCE=${GW_SOURCE:-boot}
 DEV=${GW_DEV:-}
+APP_DATA=/data/data/sh.edm.s1kiosk
+APP_FILE_REQUIRE_VERIFY=1
+TZ_ADOPT=1
+TZ_ADOPT_SKIP="Antarctica/Casey"
+TZ_OFF_AS_NONE=0
+TZ_NONE_MSG="none: no time zone chosen (Time zone in Home Assistant, or the installer)"
+# The module id and the overlay's package keep their s1kiosk names (#528): a 0.4.3 helper made this module, and a
+# second id would leave two modules, one the undo can't see.
+OV_MOD_ID=s1kiosk_hotspot_name
+OV_MOD_NAME="Glassworks setup hotspot name"
+OV_MOD_DESC="Names the S1's setup hotspot Glassworks_NNNN (installed by the frame agent)"
+OV_PART_DIR=system/product/overlay
+OV_ENTRIES="hotspot-name.apk:S1HotspotName"
+OV_ALLOW_BOOT=0
+OV_STAGE=$DIR/hotspot-name-module.new
+OV_NEWAPK=$DIR/hotspot-name.apk.new
+HN_PKG=sh.edm.s1kiosk.overlay.hotspotname
+HN_OVERLAY_NAME=S1HotspotName
+
+if [ -n "${GW_AGENT_LIB:-}" ] && [ -f "$GW_AGENT_LIB" ]; then
+  # shellcheck disable=SC1090
+  . "$GW_AGENT_LIB"
+elif [ -n "$DEV" ] && [ -f "${0%/*}/glassworks_agent_lib.sh" ]; then
+  # shellcheck disable=SC1090
+  . "${0%/*}/glassworks_agent_lib.sh"
+elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/services/agent_lib.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$RBUNDLE/services/agent_lib.sh"
+elif [ -f "$BOOT/glassworks_agent_lib.sh" ]; then
+  # shellcheck disable=SC1090
+  . "$BOOT/glassworks_agent_lib.sh"
+elif [ -f "${0%/*}/glassworks_agent_lib.sh" ]; then
+  # shellcheck disable=SC1090
+  . "${0%/*}/glassworks_agent_lib.sh"
+else
+  log -t glassworks_agent "missing glassworks_agent_lib.sh" 2>/dev/null
+  exit 1
+fi
+
 ZIGBEE_PORT=6638
 # Who may connect to the coordinator bridge (socat range=). Empty = anyone (default: Home Assistant
 # is often on another subnet/VLAN than the panel). "lan" = the panel's current wlan0 subnet, followed
@@ -127,7 +161,6 @@ ZIGBEED_ARGS=""
 PROP_ALLOW=persist.glassworks.radio_allow # app -> agent: allowed addresses ("" | any | "<ip|cidr> ...")
 PROP_ALLOWED=sys.glassworks.radio.allowed   # agent -> app: "<app|conf> <any|none|<ip|cidr> ...>", "" in off
 FW_CHAIN=GWRADIO
-APP_DATA=/data/data/sh.edm.s1kiosk
 APP_DATASET=$APP_DATA/files/radio/thread-dataset  # app -> agent hand-off (thread_router)
 EZSP_PTY=/dev/ttyZigbeeNCP               # host side of Aqara's socat pty pair (zigbeed is on /tmp/ttyZigbeeNCP)
 ZIGBEED_PTY=/tmp/ttyZigbeeNCP
@@ -181,7 +214,6 @@ bin() {
 MODE=${GWA_MODE:-$(getprop persist.glassworks.radio_mode)}  # GWA_MODE: manual test without touching the persist prop
 [ -n "$MODE" ] || MODE=off
 
-say() { log -t glassworks_agent "$*" 2>/dev/null; }
 SHOWN=""
 status() { # state [detail]; only writes when it changed
   if [ -n "$2" ]; then st_="$1 $MODE: $2"; else st_="$1 $MODE"; fi
@@ -192,8 +224,7 @@ status() { # state [detail]; only writes when it changed
   setprop sys.glassworks.radio.status "$st_"
   say "$st_"
 }
-setprop sys.glassworks.agent.version $CONTRACT   # v5 = v4 (v3 + bundles, Zigbee stack, radio firmware) with Glassworks names
-setp sys.glassworks.agent.source "$SOURCE"
+gw_announce_agent   # v5 = v4 (v3 + bundles, Zigbee stack, radio firmware) with Glassworks names
 
 # What the installed otbr-agent can do (app: which Thread modes are real): br | agent | none
 otbr_kind() {
@@ -206,81 +237,8 @@ OTBR_KIND=$(otbr_kind)
 setprop sys.glassworks.radio.otbr "$OTBR_KIND"
 [ "$OTBR_KIND" = br ] && [ -z "$BACKBONE" ] && BACKBONE=wlan0
 
-# --- time zone ------------------------------------------------------------------------------------
-TZ_PROP=persist.glassworks.timezone          # wanted: an Olson id ("" = not managed)
-TZ_STATUS=sys.glassworks.timezone.status
-# What Aqara's sync picks for its default "GMT+08:00" (never adopted as the owner's choice).
-TZ_AQARA_DEFAULT="Antarctica/Casey"
-TZ_PID=""; TZ_BAD=""; TZ_SHOWN=""
-tz_valid() { # an Olson id: letters/digits/_+- in up to 3 /-separated parts, or UTC/GMT forms
-  case "$1" in ""|/*|*/|*//*|*[!A-Za-z0-9_+/-]*) return 1 ;; esac
-  [ ${#1} -le 64 ] && [ "$(echo "$1" | tr -cd / | wc -c)" -le 2 ]
-}
-tz_say() { [ "$1" = "$TZ_SHOWN" ] && return 0; TZ_SHOWN=$1; setp $TZ_STATUS "$1"; say "time zone: $1"; }
-tz_check() {
-  want_=$(getprop $TZ_PROP); have_=$(getprop persist.sys.timezone)
-  if [ -z "$want_" ]; then
-    # Panels set up before this existed: the zone the installer set is still in persist.sys.timezone
-    # at boot, until Aqara's sync overwrites it. Adopt it once if it is a real choice.
-    if tz_valid "$have_" && [ "$have_" != "$TZ_AQARA_DEFAULT" ] && [ "$have_" != GMT ] && [ "$have_" != UTC ]; then
-      setprop $TZ_PROP "$have_"; say "time zone: adopted $have_ as the zone to keep"; want_=$have_
-    else
-      tz_say "none: no time zone chosen (Time zone in Home Assistant, or the installer)"; return 0
-    fi
-  fi
-  if ! tz_valid "$want_"; then tz_say "error: '$(printf '%.24s' "$want_")' is not a time zone id"; return 0; fi
-  if [ "$want_" = "$have_" ]; then TZ_BAD=""; tz_say "ok $want_"; return 0; fi
-  [ "$want_" = "$TZ_BAD" ] && return 0     # Android refused it before: don't loop on it
-  [ "$(settings get global auto_time_zone 2>/dev/null)" = 0 ] || settings put global auto_time_zone 0 2>/dev/null
-  service call alarm 3 s16 "$want_" >/dev/null 2>&1
-  i_=0; while [ "$(getprop persist.sys.timezone)" != "$want_" ] && [ $i_ -lt 20 ]; do sleep 0.1; i_=$((i_ + 1)); done
-  now_=$(getprop persist.sys.timezone)
-  if [ "$now_" = "$want_" ]; then
-    say "time zone: ${have_:-unset} -> $want_ (re-applied)"; tz_say "ok $want_"
-  else
-    TZ_BAD=$want_; tz_say "error $want_: Android did not accept it (now ${now_:-unset})"
-  fi
-}
-tz_start() { # one check now (so the first pass is done before the radio work), then the loop
-  tz_check
-  parent_=$$   # the agent; the loop ends with it (also if it exits without tz_stop)
-  ( t0_=$(date +%s)
-    while :; do
-      if [ $(( $(date +%s) - t0_ )) -lt 600 ]; then sleep 5; else sleep 15; fi
-      kill -0 "$parent_" 2>/dev/null || exit 0
-      tz_check
-    done ) &
-  TZ_PID=$!
-}
-tz_stop() { alive "$TZ_PID" && kill "$TZ_PID"; TZ_PID=""; }
+# Start time-zone loop now so the first pass runs before the radio work (shared in glassworks_agent_lib.sh).
 tz_start
-
-alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
-sha256() { set -- $(sha256sum "$1" 2>/dev/null); echo "$1"; }
-
-# --- files the app hands over --------------------------------------------------------------------
-# take_app_file <path relative to the app's files/> <N|max:N> <dest> [move]: copies a file the kiosk
-# wrote into a root-only place, with `glassworks_verify --copy` (or --move, which also removes the app's
-# copy): an openat(O_NOFOLLOW) walk where every component must be the kiosk's, the file opened
-# O_NONBLOCK and checked on the fd (regular, one link, size), exactly that many bytes copied. So a path
-# swapped for a symlink, a FIFO or /dev/zero can't make root read something else or hang. Returns 1
-# quietly when it isn't there, 2 with WHY when it is unacceptable; TAKE_MTIME = the file's mtime.
-APP_UID=""; TAKE_MTIME=0
-take_app_file() {
-  [ -n "$APP_UID" ] || APP_UID=$(stat -c %u "$APP_DATA" 2>/dev/null)
-  case "$APP_UID" in ''|*[!0-9]*) WHY="kiosk not installed"; return 2 ;; esac
-  [ "$APP_UID" -ge 10000 ] || { WHY="kiosk data dir has a system owner"; return 2; }
-  [ -x "$BUNDLE/glassworks_verify" ] || { WHY="no glassworks_verify in the boot image"; return 2; }
-  rm -f "$3"
-  o_=$("$BUNDLE/glassworks_verify" "--${4:-copy}" "$APP_DATA" "files/$1" "$APP_UID" "$2" "$3" 2>&1); r_=$?
-  case $r_ in
-    0) set -- $o_; TAKE_MTIME=${2:-0}; return 0 ;;
-    3) return 1 ;;
-    4) o_=${o_#*_verify: }; WHY="${1##*/} refused: ${o_%%: *}" ;;
-    *) WHY="cannot copy ${1##*/}" ;;
-  esac
-  rm -f "$3"; return 2
-}
 
 # --- Zigbee stack (zigbee_tcp only) ---------------------------------------------------------------
 ZWANT=${GWA_ZIGBEE:-${ZIGBEE_STACK:-$(getprop persist.glassworks.radio_zigbee)}}
@@ -441,7 +399,6 @@ FW_EFF=""          # addresses actually allowed (normalized list, "any", or "" =
 FW_SRC=app         # where the list came from: app (persist prop) | conf (RADIO_ALLOW)
 FW_BAD=""          # tokens that were ignored (not an address) or rejected by iptables
 
-ipt() { f_=$1; shift; if [ "$f_" = 6 ]; then ip6tables -w 5 "$@"; else iptables -w 5 "$@"; fi; }
 ipt_save() { if [ "$1" = 6 ]; then ip6tables-save -t filter; else iptables-save -t filter; fi; }
 ipt_restore() { if [ "$1" = 6 ]; then ip6tables-restore -w 5 --noflush; else iptables-restore -w 5 --noflush; fi; }
 
@@ -563,27 +520,178 @@ fw_off() {
   setprop $PROP_ALLOWED ""; FW_ALLOWED_SHOWN=""
 }
 
+# --- nothing reaches Aqara ------------------------------------------------------------------------
+# Aqara's software sends data out by itself: LumiSettings (uid system) queues SensorsData analytics with the device
+# id for datasink.aqara.cn, ha_master (root) keeps a CoAP link to Aqara's cloud, and the other gateway daemons and
+# apps know Aqara's hosts (frames/aqara-s1-plus/research/aqara-egress.md). With $AQ_PROP not "off" (the app's "Block
+# Aqara cloud", on by default), an OUTPUT chain in both families ($AQ_CHAIN) stops all of it:
+# - Names, for every process: a DNS query (udp/tcp 53) for any name under $AQ_DOMAINS is refused, whoever asks, so
+#   new subdomains are covered too. DNS over TLS (tcp 853) is refused, so Android's automatic private DNS falls back
+#   to plain DNS that this can read; a panel set to a private DNS hostname keeps 853, and its status says names aren't
+#   checked.
+# - Addresses, for every process: $AQ_ADDRS, Aqara's addresses seen without a DNS lookup.
+# - Aqara's processes: root (uid 0, Aqara's daemons), system (uid 1000, where LumiSettings, SystemManager, OTA and
+#   the other Lumi apps run) and every Aqara app's own uid reach only the local network, DNS and NTP. Replies to
+#   connections opened to the panel pass (conntrack REPLY), so Home Assistant still reaches the radio.
+# - Android's network check runs in system_server here (InProcessNetworkStack, uid 1000), so with the block on
+#   captive_portal_mode is 0 (Android skips the check and treats the network as working) and the old value is kept
+#   in $AQ_WAS; off puts it back.
+# The rules are checked every loop and replaced atomically, like the radio firewall. Status in $AQ_STATUS.
+AQ_PROP=persist.glassworks.aqara_block      # app -> agent: off turns the block off; anything else (unset) is on
+AQ_STATUS=sys.glassworks.aqara.block
+AQ_CHAIN=GWAQARA; AQ_NAMES=GWAQARA_NAMES; AQ_DST=GWAQARA_DST
+AQ_DOMAINS=${GWA_AQ_DOMAINS:-"aqara.com aqara.cn lumiunited.com"}
+AQ_ADDRS=${GWA_AQ_ADDRS:-"43.131.7.8"}      # ha_master's CoAP server (debloat.md, 2026-11-09)
+AQ_PKGS=${GWA_PACKAGES_LIST:-/data/system/packages.list}
+AQ_WAS=$DIR/aqara-captive-portal-mode       # captive_portal_mode before the block ("-" = unset)
+AQ_STATE=""; AQ_SAID=""; AQ_N=0; AQ_UIDS=""; AQ_LAN4=""; AQ_LAN6=""; AQ_DOT=refuse; AQ_FORM=""; AQ_GEN4=""; AQ_GEN6=""
+
+aq_say() { [ "$1" = "$AQ_SAID" ] || { setprop $AQ_STATUS "$1"; AQ_SAID=$1; }; }
+
+aq_uids() { # 0, 1000, then the own uid of every Aqara app, one per line, sorted
+  { echo 0; echo 1000
+    [ -r "$AQ_PKGS" ] && while read -r ap_ au_ ar_; do
+      case "$ap_" in com.aqara.*|com.lumi.*|com.goodix.*|com.baidu.input_auto|com.android.gallery3d)
+        case "$au_" in ''|*[!0-9]*) ;; *) echo "$au_" ;; esac ;;
+      esac
+    done < "$AQ_PKGS"
+  } | sort -un | tr '\n' ' '
+}
+
+aq_lan() { # 4|6: the local network, and the panel's own subnets (a LAN on public addresses)
+  if [ "$1" = 4 ]; then
+    echo "10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 100.64.0.0/10 127.0.0.0/8 224.0.0.0/4 255.255.255.255/32"
+    ip -4 -o addr show 2>/dev/null | while read -r a1_ a2_ a3_ a4_ ar_; do
+      case "$a4_" in */*) echo "$(ip4_net "${a4_%/*}" "${a4_#*/}")/${a4_#*/}" ;; esac
+    done
+  else
+    echo "::1/128 fe80::/10 fc00::/7 ff00::/8"
+    ip -6 -o addr show scope global 2>/dev/null | while read -r a1_ a2_ a3_ a4_ ar_; do
+      case "$a4_" in */*) echo "$a4_" ;; esac
+    done
+  fi | tr ' ' '\n' | grep . | sort -u | tr '\n' ' '
+}
+
+aq_hex() { # a.b.c -> |01|a|01|b|01|c|00| (the name as a DNS query carries it)
+  hx_=""
+  for hl_ in $(echo "$1" | tr '.' ' '); do hx_="$hx_|$(printf '%02x' ${#hl_})|$hl_"; done
+  echo "$hx_|00|"
+}
+
+aq_rules() { # family: the restore input for $AQ_FORM ("<reply> <names>": ctdir|state, string|nostring)
+  rp_=${AQ_FORM% *}; nm_=${AQ_FORM#* }
+  echo "*filter"
+  echo ":$AQ_CHAIN - [0:0]"; echo ":$AQ_NAMES - [0:0]"; echo ":$AQ_DST - [0:0]"
+  echo "-A $AQ_CHAIN -o lo -j RETURN"
+  if [ "$nm_" = string ]; then
+    echo "-A $AQ_CHAIN -p udp -m udp --dport 53 -j $AQ_NAMES"
+    echo "-A $AQ_CHAIN -p tcp -m tcp --dport 53 -j $AQ_NAMES"
+    for ad_ in $AQ_DOMAINS; do echo "-A $AQ_NAMES -m string --hex-string \"$(aq_hex "$ad_")\" --algo bm --icase -j REJECT"; done
+  fi
+  [ "$AQ_DOT" = refuse ] && echo "-A $AQ_CHAIN -p tcp -m tcp --dport 853 -j REJECT"
+  [ "$1" = 4 ] && for aa_ in $AQ_ADDRS; do echo "-A $AQ_CHAIN -d $aa_ -j REJECT"; done
+  if [ "$rp_" = ctdir ]; then echo "-A $AQ_CHAIN -m conntrack --ctdir REPLY -j RETURN"
+  else echo "-A $AQ_CHAIN -m state --state RELATED,ESTABLISHED -j RETURN"; fi
+  for au_ in $AQ_UIDS; do echo "-A $AQ_CHAIN -m owner --uid-owner $au_ -j $AQ_DST"; done
+  echo "-A $AQ_DST -p udp -m udp --dport 53 -j RETURN"; echo "-A $AQ_DST -p tcp -m tcp --dport 53 -j RETURN"
+  echo "-A $AQ_DST -p tcp -m tcp --dport 853 -j RETURN"; echo "-A $AQ_DST -p udp -m udp --dport 123 -j RETURN"
+  if [ "$1" = 4 ]; then al_=$AQ_LAN4; else al_=$AQ_LAN6; fi
+  for an_ in $al_; do echo "-A $AQ_DST -d $an_ -j RETURN"; done
+  echo "-A $AQ_DST -j REJECT"
+  echo "COMMIT"
+}
+
+aq_count() { # chain, rules text -> how many rules of the chain it has
+  printf '%s\n' "$2" | grep -c "^-A $1 "
+}
+
+aq_ok() { # family: the chains hold what was put there, and OUTPUT jumps to ours exactly once
+  [ -n "$AQ_FORM" ] || return 1
+  sv_=$(ipt_save $1) || return 1
+  if [ "$1" = 4 ]; then gn_=$AQ_GEN4; else gn_=$AQ_GEN6; fi
+  for ac_ in $AQ_CHAIN $AQ_NAMES $AQ_DST; do
+    [ "$(aq_count $ac_ "$sv_")" = "$(aq_count $ac_ "$gn_")" ] || return 1
+  done
+  [ "$(printf '%s\n' "$sv_" | grep -c "^-A OUTPUT -j $AQ_CHAIN\$")" = 1 ]
+}
+
+aq_del_jumps() { # family: every OUTPUT jump to our chain
+  ipt_save $1 | grep -c "^-A OUTPUT -j $AQ_CHAIN\$" | { read -r nj_; while [ "${nj_:-0}" -gt 0 ]; do ipt $1 -D OUTPUT -j $AQ_CHAIN; nj_=$((nj_ - 1)); done; }
+}
+
+aq_set() { # family: the chains (one restore), then one jump at the top of OUTPUT
+  ru_=$(aq_rules $1)
+  printf '%s\n' "$ru_" | ipt_restore $1 || return 1
+  if [ "$1" = 4 ]; then AQ_GEN4=$ru_; else AQ_GEN6=$ru_; fi
+  [ "$(ipt_save $1 | grep -c "^-A OUTPUT -j $AQ_CHAIN\$")" = 1 ] || { aq_del_jumps $1; ipt $1 -I OUTPUT 1 -j $AQ_CHAIN || return 1; }
+}
+
+aq_clear() {
+  for af_ in 4 6; do
+    aq_del_jumps $af_
+    for ac_ in $AQ_CHAIN $AQ_NAMES $AQ_DST; do ipt $af_ -F $ac_ 2>/dev/null; done
+    for ac_ in $AQ_CHAIN $AQ_NAMES $AQ_DST; do ipt $af_ -X $ac_ 2>/dev/null; done
+  done
+  AQ_GEN4=""; AQ_GEN6=""; AQ_FORM=""
+}
+
+aq_captive() { # on|off: captive_portal_mode 0 while the block is on; the old value back after
+  if [ "$1" = on ]; then
+    [ -s "$AQ_WAS" ] && return 0
+    cv_=$(timeout 10 settings get global captive_portal_mode 2>/dev/null | tr -d '\r') || return 1
+    case "$cv_" in ''|null) cv_=- ;; esac
+    ( umask 077; echo "$cv_" > "$AQ_WAS.tmp" ) && mv -f "$AQ_WAS.tmp" "$AQ_WAS" || return 1
+    timeout 10 settings put global captive_portal_mode 0 >/dev/null 2>&1 || return 1
+    say "aqara block: Android's network check off (captive_portal_mode was $cv_)"
+  else
+    [ -s "$AQ_WAS" ] || return 0
+    read -r cv_ < "$AQ_WAS"
+    if [ "$cv_" = - ]; then timeout 10 settings delete global captive_portal_mode >/dev/null 2>&1
+    else timeout 10 settings put global captive_portal_mode "$cv_" >/dev/null 2>&1; fi && rm -f "$AQ_WAS"
+  fi
+}
+
+# Every loop. What it blocks (uids, the panel's subnets, private DNS) is read again every 10th loop and at a change
+# of the switch; the rules themselves are checked every loop.
+aq_apply() {
+  if [ "$(getprop $AQ_PROP)" = off ]; then
+    if [ "$AQ_STATE" != off ]; then aq_clear; aq_captive off; AQ_STATE=off; say "aqara block: off"; fi
+    aq_say off; return 0
+  fi
+  if [ "$AQ_STATE" = off ] || [ $AQ_N -le 0 ]; then
+    AQ_N=10
+    AQ_UIDS=$(aq_uids); AQ_LAN4=$(aq_lan 4); AQ_LAN6=$(aq_lan 6)
+    case "$(timeout 10 settings get global private_dns_mode 2>/dev/null | tr -d '\r')" in hostname) AQ_DOT=keep ;; *) AQ_DOT=refuse ;; esac
+    aq_captive on || say "aqara block: couldn't turn Android's network check off"
+  fi
+  AQ_N=$((AQ_N - 1))
+  sg_="$AQ_UIDS|$AQ_LAN4|$AQ_LAN6|$AQ_DOT"
+  [ "$AQ_STATE" = "$sg_" ] && aq_ok 4 && aq_ok 6 && return 0
+  # The kernel may lack the string match (names) or conntrack's direction: the strongest form it takes.
+  for AQ_FORM in "${AQ_FORM:-ctdir string}" "ctdir string" "state string" "ctdir nostring" "state nostring"; do
+    aq_set 4 && aq_set 6 && aq_ok 4 && aq_ok 6 && break
+    AQ_FORM=""
+  done
+  if [ -z "$AQ_FORM" ]; then
+    AQ_STATE=""; aq_say "error: iptables refused the rules"; say "aqara block: iptables refused the rules"; return 1
+  fi
+  nu_=$(echo $AQ_UIDS | wc -w | tr -d ' ')
+  # Under 92 bytes (PROP_VALUE_MAX): the domains are in the log line below, not here.
+  st_="on: $nu_ uids local only"
+  case "$AQ_FORM" in *nostring) st_="$st_, names not checked (no string match)" ;; *)
+    if [ "$AQ_DOT" = keep ]; then st_="$st_, names not checked (private DNS hostname)"; else st_="$st_, names blocked"; fi ;; esac
+  [ "$AQ_STATE" = "$sg_" ] || say "aqara block: $st_ ($AQ_FORM; uids $AQ_UIDS; names $AQ_DOMAINS)"
+  AQ_STATE=$sg_; aq_say "$st_"
+}
+
 # --- who is connected now (#217) ---------------------------------------------------------------
 # $PROP_PEER: the EZSP bridge's client in the coordinator modes, from the kernel's socket tables (Android
 # 10 doesn't let the app read them): "none" | "<address> <epoch seconds first seen>"; "" in every other
 # mode. One peer at most (the bridge serves one client); the one shown stays while it is connected. The
 # address is for the app and Home Assistant only, never for the log.
 PROP_PEER=sys.glassworks.radio.peer
-PROC_NET=${GWA_PROC_NET:-/proc/net}
 PEER_KEY=""; PEER_VALUE=""; PEER_SHOWN=unset
 
-hex_ip4() { # 8 hex digits as /proc/net/tcp prints them (little-endian, as this panel is) -> dotted
-  h4_=$((0x$1)); echo "$((h4_ & 255)).$(((h4_ >> 8) & 255)).$(((h4_ >> 16) & 255)).$(((h4_ >> 24) & 255))"
-}
-hex_ip6() { # 32 hex digits, four little-endian words -> 8 groups without leading zeros; IPv4-mapped -> dotted
-  case "$1" in 0000000000000000[Ff][Ff][Ff][Ff]0000*) hex_ip4 "${1#????????????????????????}"; return ;; esac
-  o6_=""; r6_=$1
-  while [ -n "$r6_" ]; do
-    w6_=${r6_%"${r6_#????????}"}; r6_=${r6_#????????}; w6_=$((0x$w6_))
-    o6_="$o6_:$(printf '%x:%x' $(( ((w6_ & 255) << 8) | ((w6_ >> 8) & 255) )) $(( (((w6_ >> 16) & 255) << 8) | ((w6_ >> 24) & 255) )))"
-  done
-  echo "${o6_#:}"
-}
 peer_find() { # port -> the remote "<hex address>:<hex port>" of each ESTABLISHED (01) socket on that local port
   pp_=$(printf '%04X' "$1")
   for f_ in "$PROC_NET/tcp" "$PROC_NET/tcp6"; do
@@ -615,317 +723,121 @@ peer_report() { # every loop
   peer_show "$PEER_VALUE"
 }
 
-# --- the setup hotspot's captive portal (#197) -------------------------------------------------
-# A phone that joins the panel's setup hotspot should open the setup page by itself, as on hotel Wi-Fi.
-# Phones show that page when their connectivity check (iOS: http://captive.apple.com/hotspot-detect.html,
-# Android: http://connectivitycheck.gstatic.com/generate_204) gets a redirect. Android 10's local-only
-# hotspot hands out the AP's address as DNS (DHCP, and RDNSS in the RA), served by netd's dnsmasq with no
-# upstream: nothing resolves, so no phone ever sees a portal (docs/research/setup-hotspot-portal-and-name.md).
-# The app answers instead, but it can't bind ports below 1024. While the hotspot is up it runs a DNS
-# responder on udp:$PORTAL_DNS (every name -> the AP) and a redirect to its setup page on tcp:$PORTAL_HTTP,
-# bound to the AP's own addresses only. This loop sends the hotspot's udp:53 and tcp:80 to them (nat
-# PREROUTING, chain $PORTAL_CHAIN).
-# The rules exist only while all of these hold, checked every $PORTAL_EVERY s, and go within that time
-# once one stops: hostapd runs (Android 10 runs it only for an AP), the kiosk's uid owns a udp socket on
-# :$PORTAL_DNS and a listening tcp socket on :$PORTAL_HTTP bound to one IPv4 address, and that address is on a
-# Wi-Fi interface. They match only packets that come in on that interface, from its subnet, addressed
-# to the panel's own address there, so nothing on any other network can match them. No input but the
-# kernel's socket tables; another app can at most point the hotspot's DNS at the kiosk's own sockets.
-# IPv6: when the kiosk also has a udp socket on :$PORTAL_DNS at one IPv6 address, udp:53 to that address
-# goes there too (the RA's RDNSS). Status: sys.glassworks.portal.status = "off" | "on <iface>" | "error: ...".
-# The loop runs in every radio mode (also after "giving up") and starts with the agent, which first
-# removes whatever an earlier run left.
-PORTAL_DNS=8053
-PORTAL_HTTP=8098
-PORTAL_CHAIN=GWPORTAL
-PORTAL_PROP=sys.glassworks.portal.status
-PORTAL_EVERY=${GWA_PORTAL_SLEEP:-2}
-PORTAL_STATE=""; PORTAL_SHOWN=""; PORTAL_PID=""
-
-# The kiosk's sockets on one address: family proto port [state] -> each address (4: dotted, 6: hex).
-# Android's Java sockets are dual-stack, so a bind to an IPv4 address shows in udp6/tcp6 as IPv4-mapped.
-portal_addrs() {
-  pp_=$(printf '%04X' "$3")
-  for f_ in "$PROC_NET/$2" "$PROC_NET/${2}6"; do
-    [ -r "$f_" ] || continue
-    while read -r sl_ loc_ rem_ st_ q_ t_ r_ uid_ rest_; do
-      [ "$uid_" = "$APP_UID" ] && [ "${loc_##*:}" = "$pp_" ] || continue
-      [ -z "$4" ] || [ "$st_" = "$4" ] || continue
-      a_=${loc_%:*}
-      # 4: a wildcard bind comes out as 0.0.0.0, which no interface has, so portal_wanted drops it
-      case "$1:${#a_}:$a_" in
-        4:8:*) hex_ip4 "$a_" ;;
-        4:32:0000000000000000[Ff][Ff][Ff][Ff]0000*) hex_ip4 "${a_#????????????????????????}" ;;
-        6:32:0000000000000000[Ff][Ff][Ff][Ff]0000*|6:32:[Ff][Ee]80*) ;;
-        6:32:*[!0]*) echo "$a_" ;;
-      esac
-    done < "$f_"
-  done
+# --- adbd checks keys (#981) -----------------------------------------------------------------------
+# Aqara's adbd lets every computer in. adbd_main reads ro.adb.secure into auth_required (0x20c2: strb r0,[r4]), then
+# stores false over it (0x20ce: movs r0,#0; 0x20d0: strb r0,[r4]); handle_packet in libadbd.so only reads the flag (read
+# from 4.5.80's /system/bin/adbd, 2026-11-28: frames/aqara-s1-plus/research/adb-keys.md). A Magisk module mounts a copy
+# where that second store is a nop (file offset 0x20d0: 20 70 -> 00 bf), so auth_required is ro.adb.secure again (1) and
+# adbd checks adb_keys. The copy is made here from the panel's own adbd and checked by hash before and after: no Aqara
+# bytes ship in a bundle. An adbd of another firmware (another hash) is left alone.
+# The module carries libadbd.so too, with one more nop: Android 10's adbd_auth_confirm_key gives Android's answer to
+# the first connection that claimed adb_transport, and any listed computer that gets in claims it first
+# (adbd_notify_framework_connected_key), so "Allow" reached that one and the computer waiting got in only when it
+# connected again (run 20f). Without the bne at 0x29cde (05 d1 -> 00 bf) the computer asking now takes it, the one
+# Android answers (it answers the newest question only). Only adbd loads libadbd.so.
+#   $AA_MOD/module.prop
+#   $AA_MOD/$AA_PATH     the patched adbd (0755 root:shell, adbd_exec)
+#   $AA_MOD/$AA_LPATH    the patched libadbd.so (0644 root:root, system_lib_file)
+# Once per agent start, taking effect at the next restart, when Magisk mounts it. persist.glassworks.adb_auth=off (the
+# undo; any app may set it, which can only turn the check off) removes the module. Safety: with the module mounted and
+# adb on, if adbd isn't running steadily ($AA_STEADY checks in a row) within $AA_WAIT s the module goes and $AA_FAILED (root 0600) keeps it from coming back,
+# and Aqara's adbd comes back at once: adbd stopped, Magisk's mounts over it and libadbd.so taken away, adbd started again. Status: sys.glassworks.adb.auth = on | off | "on after a restart" |
+# "off after a restart" | "off: ..." (why it can't be on) | "error: ..."
+AA_MOD=$OV_MODS/glassworks_adbd_auth
+AA_PATH=system/bin/adbd
+AA_LIVE=${GWA_AA_LIVE:-/system/bin/adbd}
+AA_STOCK=${GWA_AA_STOCK:-f122608055852e0b5a809703b7cafb4d04e4aab225680b414d502486766fe2ee}   # 4.5.80
+AA_FIXED=${GWA_AA_FIXED:-a5648f6c772ca074d84b8b1fab332f58faf652dab30bcd47fc120fbb8657d16d}   # the same, 0x20d0 nop
+AA_AT=8400                           # 0x20d0: the second strb, after "movs r0,#0" at 0x20ce
+AA_LPATH=system/lib/libadbd.so
+AA_LLIVE=${GWA_AA_LLIVE:-/system/lib/libadbd.so}
+AA_LSTOCK=${GWA_AA_LSTOCK:-ae8f0bc19dd7123e7ec9f9d26e3673c4a3c81cbb38e0c5dd84b252792eafc8e6}  # 4.5.80
+AA_LFIXED=${GWA_AA_LFIXED:-df98428d6f6298a45efa2b27406b2e975ff3eac029da5aff3b5fa1cd20e850a0}  # the same, 0x29cde nop
+AA_LAT=171230                        # 0x29cde: confirm_key's bne past its claim, after "str r2,[sp,#0x14]"
+AA_STAGE=$DIR/adbd-auth-module.new
+AA_FAILED=$DIR/adbd-auth-failed
+AA_PROP=persist.glassworks.adb_auth
+AA_STATUS=sys.glassworks.adb.auth
+AA_WAIT=${GWA_AA_WAIT:-120}; AA_STEADY=${GWA_AA_STEADY:-4}
+aa_say() { [ "$1" = "$(getprop $AA_STATUS)" ] || { setp $AA_STATUS "$1"; say "adbd key check: $1"; }; }
+aa_bytes() { dd if="$1" bs=1 skip=$(($2 - 2)) count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }   # the 4 bytes from $2 - 2
+aa_make() { # live stock fixed at bytes dest: dest is the live file patched (stock: the nop at $4, where $5 was; fixed: as is)
+  h_=$(sha256 "$1")
+  mkdir -p "${6%/*}" && cp "$1" "$6" || return 1
+  if [ "$h_" = "$2" ]; then
+    [ "$(aa_bytes "$6" "$4")" = "$5" ] && printf '\000\277' | dd of="$6" bs=1 seek="$4" conv=notrunc 2>/dev/null || return 1
+  elif [ "$h_" != "$3" ]; then return 1; fi
+  [ "$(sha256 "$6")" = "$3" ]
 }
-
-# What the rules should be now: "<iface> <v4 address> <v4 prefix> [<v6 address>]", or nothing.
-portal_wanted() {
-  [ -n "$(pidof hostapd 2>/dev/null)" ] || return 0
-  [ -n "$APP_UID" ] || APP_UID=$(stat -c %u "$APP_DATA" 2>/dev/null)
-  case "$APP_UID" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$APP_UID" -ge 10000 ] || return 0
-  set -- $(portal_addrs 4 udp $PORTAL_DNS); [ $# = 1 ] || return 0; a4_=$1
-  set -- $(portal_addrs 4 tcp $PORTAL_HTTP 0A); [ "$*" = "$a4_" ] || return 0
-  # "23: wlan0    inet 192.168.43.1/24 brd ... scope global wlan0"
-  set -- $(ip -4 -o addr show 2>/dev/null | while read -r n_ i_ f_ c_ rest_; do
-    [ "$f_" = inet ] && [ "${c_%/*}" = "$a4_" ] && echo "$i_ ${c_#*/}"
-  done)
-  case "$1" in wlan[0-9]*|ap[0-9]*|swlan[0-9]*|softap[0-9]*) ;; *) return 0 ;; esac   # also: no interface has it
-  case "$2" in ''|*[!0-9]*) return 0 ;; esac
-  [ "$2" -ge 16 ] && [ "$2" -le 30 ] || return 0
-  w_="$1 $a4_ $2"
-  set -- $(portal_addrs 6 udp $PORTAL_DNS)
-  [ $# = 1 ] && w_="$w_ $(hex_ip6 "$1")"
-  echo "$w_"
+aa_have() { [ -f "$AA_MOD/$AA_PATH" ] && [ "$(sha256 "$AA_MOD/$AA_PATH")" = "$AA_FIXED" ] &&
+  [ -f "$AA_MOD/$AA_LPATH" ] && [ "$(sha256 "$AA_MOD/$AA_LPATH")" = "$AA_LFIXED" ]; }
+aa_remove() { # the module goes; 0 when it's gone
+  [ -e "$AA_MOD" ] || return 0
+  rm -rf "$AA_MOD" && [ ! -e "$AA_MOD" ]
 }
-
-# the rules' lines in iptables-save's order: family iface v4 prefix [v6]
-ip6_canon() { # an IPv6 address, short (2001:db8::1) or full -> 8 groups, lower case, no leading zeros (as hex_ip6)
-  c_=$(printf '%s' "${1%%/*}" | tr 'A-F' 'a-f')
-  case "$c_" in *::*) l6_=${c_%%::*}; r6_=${c_#*::} ;; *) l6_=$c_; r6_=- ;; esac
-  o6_=""; n6_=0; ro6_=""
-  for g_ in $(printf '%s' "$l6_" | tr ':' ' '); do o6_="$o6_:$(printf '%x' $((16#$g_)))"; n6_=$((n6_ + 1)); done
-  if [ "$r6_" != - ]; then
-    for g_ in $(printf '%s' "$r6_" | tr ':' ' '); do ro6_="$ro6_:$(printf '%x' $((16#$g_)))"; n6_=$((n6_ + 1)); done
-    while [ "$n6_" -lt 8 ]; do o6_="$o6_:0"; n6_=$((n6_ + 1)); done
-  fi
-  echo "${o6_#:}$ro6_"
-}
-portal_rules() {
-  if [ "$1" = 4 ]; then
-    echo "-A $PORTAL_CHAIN -s $3/$4 -d $3/32 -i $2 -p udp -m udp --dport 53 -j DNAT --to-destination $3:$PORTAL_DNS"
-    echo "-A $PORTAL_CHAIN -s $3/$4 -d $3/32 -i $2 -p tcp -m tcp --dport 80 -j DNAT --to-destination $3:$PORTAL_HTTP"
-  elif [ -n "$5" ]; then
-    echo "-A $PORTAL_CHAIN -d $5/128 -i $2 -p udp -m udp --dport 53 -j DNAT --to-destination [$5]:$PORTAL_DNS"
-  fi
-}
-ip4_net() { # a.b.c.d prefix -> the network address (192.168.43.1 24 -> 192.168.43.0), as iptables-save prints -s
-  in_=$2; ir_=""
-  for io_ in $(printf '%s' "$1" | tr '.' ' '); do
-    if [ "$in_" -ge 8 ]; then im_=255; in_=$((in_ - 8)); elif [ "$in_" -gt 0 ]; then im_=$(( (255 << (8 - in_)) & 255 )); in_=0; else im_=0; fi
-    ir_="$ir_.$((io_ & im_))"
-  done
-  echo "${ir_#.}"
-}
-portal_save() { if [ "$1" = 6 ]; then ip6tables-save -t nat; else iptables-save -t nat; fi; }
-
-# The rules for family $1 are in place for "$2": as many DNAT rules as wanted, each to the right address
-# and port on the right interface, and exactly one jump.
-portal_ok() {
-  s_=$(portal_save $1) || return 1
-  set -- $1 $2
-  n_=$(portal_rules "$@" | grep -c .)
-  [ "$(printf '%s\n' "$s_" | grep -c "^-A $PORTAL_CHAIN ")" = "$n_" ] || return 1
-  if [ "$1" = 4 ]; then
-    # the source match too: the hotspot's subnet now, as written ($3/$4) or as iptables-save prints it (the
-    # network, 192.168.43.0/24), so a rule for another subnet or prefix is rebuilt
-    net_=$(ip4_net "$3" "$4")
-    for p_ in $PORTAL_DNS $PORTAL_HTTP; do
-      printf '%s\n' "$s_" | grep -qE "^-A $PORTAL_CHAIN -s ($3|$net_)/$4 -d $3/32 -i $2 .*--to-destination $3:$p_\$" || return 1
-    done
-  elif [ -n "$5" ]; then
-    # ip6tables-save shortens the address (2001:db8::20): the -d match and the target are compared with the
-    # kiosk's socket address in one form, so a rule for an address the hotspot no longer has is rebuilt
-    l_=$(printf '%s\n' "$s_" | grep "^-A $PORTAL_CHAIN .*-i $2 .*--to-destination \[[0-9a-fA-F:]*\]:$PORTAL_DNS\$") || return 1
-    d_=$(printf '%s\n' "$l_" | sed -n 's/.* -d \([0-9a-fA-F:]*\)\/128 .*/\1/p')
-    t_=$(printf '%s\n' "$l_" | sed -n 's/.*--to-destination \[\([0-9a-fA-F:]*\)\]:.*/\1/p')
-    w6_=$(ip6_canon "$5")
-    [ -n "$d_" ] && [ "$(ip6_canon "$d_")" = "$w6_" ] && [ "$(ip6_canon "$t_")" = "$w6_" ] || return 1
-  fi
-  [ "$(printf '%s\n' "$s_" | grep -c "^-A PREROUTING .*-j $PORTAL_CHAIN\$")" = 1 ]
-}
-
-portal_clear() { # removes everything of ours, both families (one read each when there is nothing). 1 when a
-  # table couldn't be read, or our chain is still there afterwards: the caller tries again on its next check
-  r_=0
-  for f_ in 4 6; do
-    s_=$(portal_save $f_ 2>/dev/null) || { r_=1; continue; }
-    case "$s_" in *"$PORTAL_CHAIN"*) ;; *) continue ;; esac
-    printf '%s\n' "$s_" | grep "^-A PREROUTING .*-j $PORTAL_CHAIN\$" | while read -r l_; do
-      # shellcheck disable=SC2086
-      ipt $f_ -t nat -D ${l_#-A } 2>/dev/null
-    done
-    ipt $f_ -t nat -F $PORTAL_CHAIN 2>/dev/null; ipt $f_ -t nat -X $PORTAL_CHAIN 2>/dev/null
-    s_=$(portal_save $f_ 2>/dev/null) || { r_=1; continue; }
-    case "$s_" in *"$PORTAL_CHAIN"*) r_=1 ;; esac
-  done
-  return $r_
-}
-
-portal_set() { # family "<iface> <v4> <prefix> [<v6>]": the chain's contents (atomic), then one jump
-  f_=$1; set -- $1 $2
-  {
-    echo "*nat"
-    echo ":$PORTAL_CHAIN - [0:0]"
-    portal_rules "$@"
-    echo "COMMIT"
-  } | if [ "$f_" = 6 ]; then ip6tables-restore -w 5 --noflush; else iptables-restore -w 5 --noflush; fi || return 1
-  [ "$(portal_save $f_ | grep -c "^-A PREROUTING .*-j $PORTAL_CHAIN\$")" = 1 ] && return 0
-  portal_save $f_ | grep "^-A PREROUTING .*-j $PORTAL_CHAIN\$" | while read -r l_; do
-    # shellcheck disable=SC2086
-    ipt $f_ -t nat -D ${l_#-A }
-  done
-  ipt $f_ -t nat -I PREROUTING 1 -j $PORTAL_CHAIN
-}
-
-portal_say() { [ "$1" = "$PORTAL_SHOWN" ] && return 0; PORTAL_SHOWN=$1; setp $PORTAL_PROP "$1"; say "setup hotspot portal: $1"; }
-portal_check() {
-  w_=$(portal_wanted)
-  if [ -z "$w_" ]; then
-    [ "$PORTAL_STATE" = off ] && return 0
-    # "off" only once both tables are seen clear; until then every check tries again
-    if portal_clear; then PORTAL_STATE=off; portal_say off; else portal_say "error: the rules could not be removed yet"; fi
+aa_apply() {
+  rm -rf "$AA_STAGE"
+  live_=$(sha256 "$AA_LIVE")
+  if [ "$(getprop $AA_PROP)" = off ] || [ -e "$AA_FAILED" ]; then
+    aa_remove || { aa_say "error: could not remove the module"; return 0; }
+    why_=off; [ -e "$AA_FAILED" ] && [ "$(getprop $AA_PROP)" != off ] && why_="off: the patched adbd didn't run, so it was taken out"
+    if [ "$live_" = "$AA_FIXED" ]; then aa_say "off after a restart"; else aa_say "$why_"; fi
     return 0
   fi
-  if portal_ok 4 "$w_" && portal_ok 6 "$w_"; then
-    # in place (also a new agent finding its predecessor's): kept as they are, no gap for the phones
-    PORTAL_STATE=$w_; portal_say "on ${w_%% *}"
-  else
-    portal_clear
-    if portal_set 4 "$w_" && portal_set 6 "$w_" && portal_ok 4 "$w_" && portal_ok 6 "$w_"; then
-      PORTAL_STATE=$w_; portal_say "on ${w_%% *}"
+  if ! aa_have; then
+    # Made from the panel's own files: Aqara's (patched here) or, while the module's are mounted, those (as they are)
+    case "$live_" in "$AA_STOCK"|"$AA_FIXED") ;; *)
+      aa_remove; aa_say "off: not the adbd this patch knows ($(printf '%.12s' "$live_"))"; return 0 ;; esac
+    llive_=$(sha256 "$AA_LLIVE")
+    case "$llive_" in "$AA_LSTOCK"|"$AA_LFIXED") ;; *)
+      aa_remove; aa_say "off: not the libadbd this patch knows ($(printf '%.12s' "$llive_"))"; return 0 ;; esac
+    [ -d "$OV_MODS" ] || { aa_say "error: no Magisk modules dir"; return 0; }
+    t_=$AA_STAGE
+    # Patched in the stage, checked twice: the 4 bytes are what 4.5.80 has there, and each result has its known hash.
+    if aa_make "$AA_LIVE" "$AA_STOCK" "$AA_FIXED" "$AA_AT" 00202070 "$t_/$AA_PATH" &&
+       aa_make "$AA_LLIVE" "$AA_LSTOCK" "$AA_LFIXED" "$AA_LAT" 059205d1 "$t_/$AA_LPATH" &&
+       printf '%s\n' "id=glassworks_adbd_auth" "name=Glassworks adb key check" "version=2" "versionCode=2" \
+         "author=Glassworks" "description=Makes adbd check adb keys again (installed by the frame agent)" > "$t_/module.prop" &&
+       { [ ! -e "$AA_MOD/disable" ] || : > "$t_/disable"; } &&   # the operator's off switch in Magisk stays
+       chown -R root:root "$t_" && chmod 755 "$t_" "$t_/system" "$t_/${AA_PATH%/*}" "$t_/${AA_LPATH%/*}" &&
+       chmod 644 "$t_/module.prop" "$t_/$AA_LPATH" && chown root:2000 "$t_/$AA_PATH" && chmod 755 "$t_/$AA_PATH"; then
+      chcon u:object_r:adbd_exec:s0 "$t_/$AA_PATH" 2>/dev/null
+      chcon u:object_r:system_lib_file:s0 "$t_/$AA_LPATH" 2>/dev/null
+      if ! aa_remove || ! mv "$t_" "$AA_MOD"; then rm -rf "$t_"; aa_say "error: could not put the module in place"; return 0; fi
+      say "adbd key check: module in place (from the next restart)"
     else
-      # "off" only once the clear went through: else the next check, wanted or not, clears again
-      if portal_clear; then PORTAL_STATE=off; else PORTAL_STATE=""; fi
-      portal_say "error: iptables refused the rules"
+      rm -rf "$t_"; aa_say "error: could not make the patched adbd"; return 0
     fi
   fi
+  if [ "$live_" = "$AA_FIXED" ]; then aa_say on; aa_watch
+  elif [ -e "$AA_MOD/disable" ]; then aa_say "off: the module is disabled in Magisk"
+  elif [ ! -f "$OV_MAGISK_BB" ]; then aa_say "off: Magisk loads no modules here (no $OV_MAGISK_BB)"
+  else aa_say "on after a restart"; fi
 }
-portal_start() { # one check now (it also removes an earlier run's rules), then the loop
-  portal_check
-  parent_=$$
-  ( while :; do
-      sleep "$PORTAL_EVERY"
-      if ! kill -0 "$parent_" 2>/dev/null; then
-        # The agent is gone (init restarts it, and its first check clears too). Take the rules away now, and
-        # if a table can't be read, try again for a minute: cleanup only, never portal_check, which could put
-        # rules back. Bounded, so a loop that outlived its agent doesn't stay.
-        i_=0; until portal_clear || [ $i_ -ge 30 ]; do sleep "$PORTAL_EVERY"; i_=$((i_ + 1)); done
-        exit 0
-      fi
-      portal_check
-    done ) &
-  PORTAL_PID=$!
+aa_watch() { # the patched adbd is mounted: if adb is on and adbd doesn't run, take the module out and Aqara's adbd back
+  ( i_=0; up_=0
+    while [ $i_ -lt "$AA_WAIT" ]; do
+      # adb on: over USB (sys.usb.config lists adb) or TCP (a port set). Off, adbd isn't meant to run.
+      case ",$(getprop sys.usb.config)," in *,adb,*) ;; *) case "$(getprop service.adb.tcp.port)" in [1-9]*) ;; *) exit 0 ;; esac ;; esac
+      # Running at several checks in a row, so an adbd that crashes and init restarts doesn't pass on one look.
+      if [ "$(getprop init.svc.adbd)" = running ]; then up_=$((up_ + 1)); [ $up_ -ge "$AA_STEADY" ] && exit 0; else up_=0; fi
+      sleep ${GWA_AA_EVERY:-5}; i_=$((i_ + ${GWA_AA_EVERY:-5}))
+    done
+    ( umask 077; : > "$AA_FAILED" ); aa_remove
+    # Aqara's adbd back now, not only at the next restart: adbd stopped first (a running adbd's file can't be
+    # unmounted, run 20d), then Magisk's mount over it taken away, then adbd started from the panel's own file.
+    setprop ctl.stop adbd; sleep ${GWA_AA_SETTLE:-2}
+    umount "$AA_LIVE" 2>/dev/null || { sleep ${GWA_AA_SETTLE:-2}; umount "$AA_LIVE" 2>/dev/null; }
+    umount "$AA_LLIVE" 2>/dev/null || { sleep ${GWA_AA_SETTLE:-2}; umount "$AA_LLIVE" 2>/dev/null; }
+    setprop ctl.start adbd
+    if [ "$(sha256 "$AA_LIVE")" = "$AA_STOCK" ] && [ "$(sha256 "$AA_LLIVE")" = "$AA_LSTOCK" ]; then
+      aa_say "error: the patched adbd didn't run; Aqara's adbd is back"
+    else
+      aa_say "error: the patched adbd didn't run; Aqara's adbd is back from the next restart"
+    fi
+  ) &
 }
-portal_stop() { alive "$PORTAL_PID" && kill "$PORTAL_PID"; PORTAL_PID=""; }
 
-# --- the setup hotspot's name (#197) ------------------------------------------------------------
-# Android 10 names its local-only hotspot "<framework string>_<1000..9999>", the string being "AndroidShare"
-# (WifiApConfigStore.generateLocalOnlyHotspotConfig), and gives apps no way to change it. A resource overlay of that
-# string makes it "Glassworks_NNNN". Android 10 applies an overlay of framework-res only when it is preinstalled
-# (framework-res declares no overlayable, and the S1's is signed with Aqara's key: docs/research/
-# setup-hotspot-portal-and-name.md), so it goes on /product through a Magisk module, which Magisk mounts at boot:
-#   $HN_MOD/module.prop
-#   $HN_MOD/$HN_PATH      the overlay, hotspot-name.apk from the signed frame bundle (tools/radio/hotspot-name/),
-#                         or with dev-override a root-made $DIR/hotspot-name.apk
-# Once per agent start: with the overlay in the running bundle, the module is put in place (or replaced when the
-# bundle's overlay differs); without it, or with persist.glassworks.hotspot_name=android (the undo; any app may set it,
-# which can only give Android's name back), the module is removed. Either takes effect at the next restart.
-# Nothing else is touched: no file of Android's, no setting. Status: sys.glassworks.hotspot_name.status =
-#   glassworks | android | "glassworks after a restart" | "android after a restart"
-#   | "android: the module is disabled in Magisk" | "android: Magisk loads no modules here (no .../busybox)"
-#   | "error: ..."
-HN_APK=hotspot-name.apk
-HN_PKG=sh.edm.s1kiosk.overlay.hotspotname
-HN_MODS=${GWA_MODULES:-/data/adb/modules}
-# Magisk mounts modules only once its own setup is in /data/adb/magisk: without busybox there, post-fs-data stops
-# with "Magisk environment incomplete, abort" before any module (Magisk v31.1 native/src/core/bootstages.rs:76-79,
-# :132-134). The Magisk app puts it there; our boot image does since #615 (glassworks.rc in the loader image). A panel installed
-# before that still lacks it until its next install with Kiln.
-HN_MAGISK_BB=${GWA_MAGISK_BB:-/data/adb/magisk/busybox}
-# Staged in the agent's own root-only dir, never in $HN_MODS: Magisk loads every directory there at boot, dot-names
-# included, so a stage a stopped agent left would load. Same /data filesystem, so the final mv is a rename.
-HN_STAGE=$DIR/hotspot-name-module.new
-HN_NEWAPK=$DIR/hotspot-name.apk.new   # a new overlay for an installed module, renamed into it when complete
-# The module id and the overlay's package keep their s1kiosk names (#528): a 0.4.3 helper made this module, and a
-# second id would leave two modules, one the undo can't see.
-HN_MOD=$HN_MODS/s1kiosk_hotspot_name
-HN_PATH=system/product/overlay/S1HotspotName/S1HotspotName.apk
-HN_PROP=persist.glassworks.hotspot_name
-HN_STATUS=sys.glassworks.hotspot_name.status
-# Where Magisk mounts the overlay while it is on: AssetManager loads framework overlays from the APKs it finds there
-HN_LIVE=${GWA_HN_LIVE:-/product/${HN_PATH#system/product/}}
-
-hn_say() { setp $HN_STATUS "$1"; say "hotspot name: $1"; }
-hn_apply() {
-  # where binaries come from (bin): a developer's copy with dev-override, else the signed frame bundle
-  # what an interrupted run left (a stage, a new overlay not yet renamed in): gone before anything is staged again,
-  # so nothing of an abandoned run (a disable mark in a stage) can end up in the module
-  rm -rf "$HN_STAGE" "$HN_NEWAPK"
-  if [ -e "$HN_STAGE" ] || [ -e "$HN_NEWAPK" ]; then hn_say "error: could not clear an earlier run's stage"; return 0; fi
-  src_=""
-  if [ -n "$DEV" ] && [ -f "$DIR/$HN_APK" ]; then src_=$DIR/$HN_APK
-  elif [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/$HN_APK" ]; then src_=$RBUNDLE/$HN_APK; fi
-  if [ "$(getprop $HN_PROP)" = android ] || [ -z "$src_" ]; then
-    want_=android
-    if [ -e "$HN_MOD" ]; then
-      # a /data that refuses (read-only, full) is said as it is: no "after a restart" for a module still there
-      if ! rm -rf "$HN_MOD" || [ -e "$HN_MOD" ]; then hn_say "error: could not remove the module"; return 0; fi
-      say "hotspot name: module removed (Android's name from the next restart)"
-    fi
-  else
-    want_=glassworks
-    if ! cmp -s "$src_" "$HN_MOD/$HN_PATH"; then
-      [ -d "$HN_MODS" ] || { hn_say "error: no Magisk modules dir"; return 0; }
-      # Every step checked: a file with the wrong owner or modes never goes in (later starts compare only the bytes,
-      # so they wouldn't fix it).
-      if [ -d "$HN_MOD/${HN_PATH%/*}" ]; then
-        # An installed module: only its APK changes, by a rename (same /data). Its dir, module.prop and the operator's
-        # disable switch in Magisk stay where they are, and Magisk finds the old APK or the new one, whole.
-        a_=$HN_NEWAPK
-        if ! { cp "$src_" "$a_" && chown root:root "$a_" && chmod 644 "$a_"; }; then
-          rm -f "$a_"; hn_say "error: could not write the module"; return 0
-        fi
-        chcon u:object_r:system_file:s0 "$a_" 2>/dev/null
-        if ! mv "$a_" "$HN_MOD/$HN_PATH"; then rm -f "$a_"; hn_say "error: could not put the module in place"; return 0; fi
-        say "hotspot name: new overlay in the module (from the next restart)"
-      else
-        # A first install, or a module without its APK's dir: the whole module, staged under $DIR and renamed in.
-        t_=$HN_STAGE
-        if mkdir -p "$t_/${HN_PATH%/*}" && cp "$src_" "$t_/$HN_PATH" &&
-           printf '%s\n' "id=s1kiosk_hotspot_name" "name=Glassworks setup hotspot name" "version=1" "versionCode=1" \
-             "author=Glassworks" "description=Names the S1's setup hotspot Glassworks_NNNN (installed by the frame agent)" \
-             > "$t_/module.prop" &&
-           { [ ! -e "$HN_MOD/disable" ] || : > "$t_/disable"; } &&   # the operator's off switch in Magisk stays
-           chown -R root:root "$t_" && find "$t_" -type d -exec chmod 755 {} + && find "$t_" -type f -exec chmod 644 {} +; then
-          chcon -R u:object_r:system_file:s0 "$t_" 2>/dev/null
-          # a module without its APK has nothing to keep: it goes, so the stage doesn't land inside it
-          if { [ -e "$HN_MOD" ] && ! rm -rf "$HN_MOD"; } || [ -e "$HN_MOD" ] || ! mv "$t_" "$HN_MOD"; then
-            rm -rf "$t_"; hn_say "error: could not put the module in place"; return 0
-          fi
-          say "hotspot name: module in place (Glassworks from the next restart)"
-        else
-          rm -rf "$t_"; hn_say "error: could not write the module"; return 0
-        fi
-      fi
-    fi
-  fi
-  # Switched off in Magisk (its "disable" file): Magisk won't mount it at the next boot, so Android's name from then
-  # on; a module still mounted this boot keeps Glassworks until that restart
-  off_=""; if [ "$want_" = glassworks ] && [ -e "$HN_MOD/disable" ]; then want_=android; off_=1; fi
-  # Magisk without its setup mounts no module at all: the module waits in place, and the status says why
-  noenv_=""; if [ "$want_" = glassworks ] && [ ! -f "$HN_MAGISK_BB" ]; then want_=android; noenv_=1; fi
-  # Bounded, and a query that fails is said as such: a framework that doesn't answer isn't "android", and mustn't
-  # hold up the radio work after this
-  if ! o_=$(timeout ${GWA_HN_TIMEOUT:-20} cmd overlay list $HN_PKG 2>/dev/null); then
-    hn_say "error: Android didn't say whether the overlay is on"; return 0
-  fi
-  # Android 10 never forgets a static overlay of framework-res whose APK went away: its boot-time cleanup skips
-  # those (OverlayManagerSettings.getOverlaysForUser), so after the undo `cmd overlay list` keeps saying [x] for good.
-  # The framework loads them from the APKs present at boot, so it's live only with the APK mounted too
-  # (verified on Android 10, 2026-11-19: docs/research/setup-hotspot-portal-and-name.md).
-  case "$o_" in *"[x] $HN_PKG"*) if [ -f "$HN_LIVE" ]; then live_=glassworks; else live_=android; fi ;; *) live_=android ;; esac
-  if [ "$want_" != "$live_" ]; then hn_say "$want_ after a restart"
-  elif [ -n "$off_" ]; then hn_say "android: the module is disabled in Magisk"
-  elif [ -n "$noenv_" ]; then hn_say "android: Magisk loads no modules here (no $HN_MAGISK_BB)"
-  else hn_say "$want_"; fi
-}
-loops_stop() { tz_stop; portal_stop; }
 
 # --- our processes ---------------------------------------------------------------------------
 BRIDGE_PID=""; BRIDGE_RANGE=""; OTBR_PID=""; JOINED=""; FAILS=0
@@ -1574,25 +1486,29 @@ PUB_DIR=${GWA_PUB:-/data/glassworks-pub} # as glassworks_loader.sh: root 0755, a
 # with the loader, so this agent checks what the writer promised: the loader ran (ro.glassworks.frame.id), the
 # slots are up (glassworks_agent, glassworks_netwatch), boot still holds the image written, and the radio mode
 # carried over to persist.glassworks.radio_mode. The result goes to $PUB_DIR/boot-writer, as the writer's own
-# lines did, for Manage's Device page: "ok|error <epoch> <detail>". Once: the state becomes "checked".
+# lines did: the original English line, then a GW_BW_ code and arguments for newer apps. Once: the state becomes "checked".
+# The keys mode (#1430: the hybrid verifier and keyring into a loader image, started by bu_start below) keeps its
+# state in $BU_DIR and is checked the same way, plus the keyring now in the boot image.
 BW_DIR=$DIR/boot-writer
+BU_DIR=$DIR/boot-upgrade
 bw_pub() {
   { [ -d "$PUB_DIR" ] || { mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR"; }; } || return 0
-  printf '%s %s %s\n' "$1" "$(date +%s)" "$2" > "$PUB_DIR/boot-writer.tmp" && chmod 644 "$PUB_DIR/boot-writer.tmp" &&
+  printf '%s %s %s\n%s\n' "$1" "$(date +%s)" "$2" "$3" > "$PUB_DIR/boot-writer.tmp" && chmod 644 "$PUB_DIR/boot-writer.tmp" &&
     mv -f "$PUB_DIR/boot-writer.tmp" "$PUB_DIR/boot-writer"
   say "boot writer: $1: $2"
 }
-bw_check() {
-  set -- $(cat "$BW_DIR/state" 2>/dev/null)
+bw_check() { # state dir
+  bwd_=$1
+  set -- $(cat "$bwd_/state" 2>/dev/null)
   case "${1:-}" in written|restarting) ;; *) return 0 ;; esac
   want_sha=$3; want_mode=$5; [ "$want_mode" = - ] && want_mode=""
   ( i_=0
     while :; do
       why_=""
-      if [ "$(getprop ro.glassworks.frame.id)" != aqara-s1-plus ]; then why_="the loader didn't run"
+      if [ "$(getprop ro.glassworks.frame.id)" != aqara-s1-plus ]; then why_="the loader didn't run"; code_="GW_BW_NOT_RUNNING"
       else
         for s_ in glassworks_agent glassworks_netwatch; do
-          [ "$(getprop init.svc.$s_)" = running ] || { why_="$s_ isn't running"; break; }
+          [ "$(getprop init.svc.$s_)" = running ] || { why_="$s_ isn't running"; code_="GW_BW_SERVICE $s_"; break; }
         done
       fi
       [ -z "$why_" ] && break
@@ -1601,45 +1517,36 @@ bw_check() {
     done
     if [ -z "$why_" ]; then
       m_=$(getprop persist.glassworks.radio_mode)
-      [ "$m_" = "$want_mode" ] || why_="the radio mode is '${m_:-off}', was '${want_mode:-off}' before the write"
+      [ "$m_" = "$want_mode" ] || { why_="the radio mode is '${m_:-off}', was '${want_mode:-off}' before the write"; code_="GW_BW_RADIO ${m_:-off} ${want_mode:-off}"; }
     fi
     if [ -z "$why_" ]; then
       dev_=${GWA_BOOTDEV:-/dev/block/by-name/boot}
       set -- $(dd if="$dev_" bs=1048576 2>/dev/null | sha256sum)
-      [ "$1" = "$want_sha" ] || why_="boot no longer holds the image written"
+      [ "$1" = "$want_sha" ] || { why_="boot no longer holds the image written"; code_="GW_BW_IMAGE_CHANGED"; }
+    fi
+    if [ -z "$why_" ] && [ "$bwd_" = "$BU_DIR" ]; then
+      [ -s "$BOOT/glassworks_bundle.keys" ] || { why_="the boot image has no keyring"; code_="GW_BW_NO_KEYRING"; }
     fi
     if [ -z "$why_" ]; then
-      bw_pub ok "the frame loader is in boot: it ran, the services are up, radio mode ${want_mode:-off} kept"
+      if [ "$bwd_" = "$BU_DIR" ]; then
+        bw_pub ok "boot checks both signatures now: the keyring is in, the loader ran, radio mode ${want_mode:-off} kept" "GW_BW_KEYS_OK ${want_mode:-off}"
+      else bw_pub ok "the frame loader is in boot: it ran, the services are up, radio mode ${want_mode:-off} kept" "GW_BW_LOADER_OK ${want_mode:-off}"; fi
       r_=ok
-    else bw_pub error "after the restart: $why_"; r_=error; fi
-    echo "checked $r_" > "$BW_DIR/state.tmp" && chmod 600 "$BW_DIR/state.tmp" && mv -f "$BW_DIR/state.tmp" "$BW_DIR/state"
+    else bw_pub error "after the restart: $why_" "$code_"; r_=error; fi
+    echo "checked $r_" > "$bwd_/state.tmp" && chmod 600 "$bwd_/state.tmp" && mv -f "$bwd_/state.tmp" "$bwd_/state"
   ) &
 }
-BT_DONE=""; BT_NEXT=0
-bt_valid() { # AA:BB:CC:DD:EE:FF, and not a placeholder Android hands out
-  h_='[0-9A-Fa-f][0-9A-Fa-f]'
-  case "$1" in $h_:$h_:$h_:$h_:$h_:$h_) ;; *) return 1 ;; esac
-  case "$(echo "$1" | tr a-f A-F)" in 00:00:00:00:00:00|02:00:00:00:00:00|FF:FF:FF:FF:FF:FF) return 1 ;; esac
-  return 0
-}
-bt_publish() {
-  [ -n "$BT_DONE" ] && return 0
-  now_=$(date +%s); [ "$now_" -lt "$BT_NEXT" ] && return 0
-  BT_NEXT=$((now_ + ${GWA_BT_EVERY:-60}))
-  # Bounded: this runs before enforce, so a `settings` that never returns must not stall supervision.
-  # Its own exit status decides: what a failed or timed-out lookup printed is dropped.
-  a_=$(timeout ${GWA_BT_TIMEOUT:-10} settings get secure bluetooth_address 2>/dev/null) || a_=""
-  a_=$(printf '%s' "$a_" | tr -d '\r')
-  bt_valid "$a_" || return 0
-  a_=$(echo "$a_" | tr a-f A-F)
-  if [ -L "$PUB_DIR" ] || { [ -e "$PUB_DIR" ] && [ ! -d "$PUB_DIR" ]; }; then rm -rf "$PUB_DIR"; fi
-  mkdir -p "$PUB_DIR" && chown root:root "$PUB_DIR" && chmod 755 "$PUB_DIR" || return 0
-  if [ -L "$PUB_DIR/bluetooth-address" ] || [ "$(cat "$PUB_DIR/bluetooth-address" 2>/dev/null)" != "$a_" ]; then
-    rm -f "$PUB_DIR/.bluetooth-address.tmp" "$PUB_DIR/bluetooth-address"
-    { echo "$a_" > "$PUB_DIR/.bluetooth-address.tmp" && chmod 644 "$PUB_DIR/.bluetooth-address.tmp" &&
-      mv -f "$PUB_DIR/.bluetooth-address.tmp" "$PUB_DIR/bluetooth-address"; } || return 0
-  fi
-  BT_DONE=1; say "bluetooth address published for the app"
+
+# The keys mode of the boot writer (#1430): a frame bundle that carries bootwriter/ moves this loader image to the
+# hybrid verifier and keyring, once. Only from a loaded bundle (never the boot copy or a developer override), and only
+# while the image has no keyring. In the background; the writer keeps its own state and lock.
+bu_start() {
+  case "$SOURCE" in bundle\ *) ;; *) return 0 ;; esac
+  { [ -n "$RBUNDLE" ] && [ -f "$RBUNDLE/bootwriter/glassworks_bootwriter.sh" ]; } || return 0
+  [ -e "$BOOT/glassworks_bundle.keys" ] && return 0
+  v_=$(sed -n 's/^version \([0-9][0-9]*\)$/\1/p' "$RBUNDLE/manifest" 2>/dev/null | head -1)
+  GWB_MODE=keys GWB_FILES="$RBUNDLE/bootwriter" GWB_BOOTFILES="$BOOT" GWB_DIR="$BU_DIR" GWB_CURRENT="$RBUNDLE" \
+    GWB_BUNDLE_VERSION="${v_:-0}" /system/bin/sh "$RBUNDLE/bootwriter/glassworks_bootwriter.sh" </dev/null >/dev/null 2>&1 &
 }
 
 # --- main ------------------------------------------------------------------------------------
@@ -1647,15 +1554,26 @@ status applying
 zstate
 fw_init
 portal_start
-hn_apply
-bw_check     # once, on the first boot after the boot writer's restart
+ov_apply
+aa_apply     # adbd checks keys again (a Magisk module, from the next restart)
+adb_net_apply # enforce Network ADB lease (port 5556) or keep TCP ADB closed
+adb_restore  # the installer's key, if Android dropped it and nobody removed it on Manage
+adb_start    # the computers allowed over ADB: the follower, and Android's key timeout off
+bw_check "$BW_DIR"   # once, on the first boot after the boot writer's restart
+bw_check "$BU_DIR"   # ...and after its keys mode's
+bu_start             # the keys mode itself, when this bundle carries it and boot has no keyring yet
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE   # tests: run this many loops, then exit
 
 while true; do
   fw_request   # an explicit firmware request runs first (and restarts the agent when done)
   thread_leave # "Leave Thread network", in every mode
   thread_stored
+  adb_request  # Manage's Allow, Remove, or Network ADB request, in every mode
+  adb_net_apply # enforce Network ADB lease expiry / keep TCP ADB closed when off or insecure
+  adb_dialog_close   # Android's own dialog, once Manage answered it
+  adb_list
   bt_publish   # the Bluetooth adapter's address for the app (#246), in every mode
+  aq_apply     # nothing reaches Aqara (in every mode, the radio's off too)
   peer_report
   if [ -n "$FW_HOLD" ]; then
     # radio without a trusted application after an interrupted flash: everything stays off

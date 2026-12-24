@@ -19,11 +19,8 @@ class RadioStepTest {
             listOf(RadioMode.OFF, RadioMode.ZIGBEE_TCP, RadioMode.THREAD, RadioMode.ZIGBEE_ROUTER, RadioMode.THREAD_ROUTER),
             RadioStep.OPTIONS.map { it.mode },
         )
-        // Verified: Off, the Zigbee coordinator and the Thread border router. The repeaters are experimental (frames/aqara-s1-plus/docs/radio.md).
-        assertEquals(
-            listOf(RadioMode.ZIGBEE_ROUTER, RadioMode.THREAD_ROUTER),
-            RadioStep.OPTIONS.filter { it.experimental }.map { it.mode },
-        )
+        // Every mode is verified on the reference panel (frames/aqara-s1-plus/docs/radio.md): none is tagged experimental.
+        assertEquals(emptyList<RadioMode>(), RadioStep.OPTIONS.filter { it.experimental }.map { it.mode })
         assertEquals(listOf(RadioMode.ZIGBEE_ROUTER, RadioMode.THREAD_ROUTER), RadioStep.OPTIONS.filter { it.repeater }.map { it.mode })
         assertEquals(RadioMode.DEFAULT, RadioStep.OPTIONS.first().mode)
         assertTrue(RadioStep.LATER.contains("Radio mode"))

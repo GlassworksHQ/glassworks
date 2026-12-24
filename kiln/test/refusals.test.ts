@@ -49,7 +49,7 @@ describe('refusals before any write', () => {
   it('undo refuses a backup without vbmeta and writes nothing', async () => {
     const uboot = new FakeUboot();
     const files = new Map([['boot', new Uint8Array(4096)], ['bootloader', new Uint8Array(4096)]]);
-    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(uboot), files, () => {})).rejects.toThrow('this backup has no vbmeta');
+    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(uboot), files, () => {})).rejects.toThrow('this backup is missing vbmeta');
     expect(uboot.flashed).toEqual([]);
     expect(uboot.rebooted).toBe(false);
   });
@@ -57,7 +57,7 @@ describe('refusals before any write', () => {
   it('undo refuses a backup without the splash partition, instead of restoring the rest', async () => {
     const uboot = new FakeUboot();
     const files = new Map([['boot', new Uint8Array(4096)], ['vbmeta', new Uint8Array(4096)]]);
-    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(uboot), files, () => {})).rejects.toThrow('this backup has no bootloader');
+    await expect(restoreFromBackup(s1Plus.backup, new Fastboot(uboot), files, () => {})).rejects.toThrow('this backup is missing bootloader');
     expect(uboot.flashed).toEqual([]);
     expect(uboot.rebooted).toBe(false);
   });
@@ -67,7 +67,7 @@ describe('refusals before any write', () => {
     // boot counts as stock here (isPatched needs a real image); flow.test.ts has the real one
     const plan: BackupPlan = { ...s1Plus.backup, isPatched: async () => false };
     const files = new Map([['boot', new Uint8Array(4096)], ['vbmeta', new Uint8Array(4096)], ['bootloader', bootResource(ourBootlogo())]]);
-    await expect(restoreFromBackup(plan, new Fastboot(uboot), files, () => {})).rejects.toThrow('this backup\'s splash is already ours, not the original');
+    await expect(restoreFromBackup(plan, new Fastboot(uboot), files, () => {})).rejects.toThrow('this backup\'s splash is already modified');
     expect(uboot.flashed).toEqual([]);
     expect(uboot.rebooted).toBe(false);
   });

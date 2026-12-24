@@ -1,0 +1,257 @@
+{
+ "_comment": "Bubble Card styles the lists hold (`ok`), and what stops each of the others (`no`): NativeOptionsTest, the audit script's test and the site's check the same texts.",
+ "ok": [
+  ".bubble-icon { color: red !important; opacity: .5; --mdc-icon-size: 22px }",
+  ".bubble-name, .bubble-state { font-size: 15px; font-weight: 600; letter-spacing: -0.02em; text-transform: uppercase }",
+  ".bubble-line { background: var(--ha-card-background, var(--card-background-color, #1c1c1c)); opacity: 0.7; height: 2px }",
+  ".bubble-button-card-container { border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: none; background: rgba(var(--color-background-black),0.4); border-radius: 10px }",
+  ".bubble-button-background { background: none; opacity: 0 }",
+  ".bubble-icon-container { background: transparent; border-radius: 50% }",
+  "ha-card { --bubble-main-background-color: rgb(1 2 3 / 40%); --bubble-border-radius: 0 }",
+  ":host { --bubble-icon-color: hsl(20deg 50% 50%) }",
+  "",
+  "/* nothing */",
+  ".bubble-line { background: grey } .bubble-line { background: none }",
+  ".bubble-name { color: var(--a, var(--b, var(--c, var(--d, white)))) }",
+  ".bubble-icon { color: RED } .bubble-line { background: NONE }",
+  ".bubble-name { color: var(--a, #fff) }",
+  ".bubble-icon { --mdc-icon-size: 38px }",
+  ".bubble-/**/icon { co/**/lor: r/**/ed }",
+  ".bubble-icon { opacity: 1.0 } .bubble-name { opacity: 0 } .bubble-state { opacity: .25 }",
+  ".bubble-icon { color: red ! IMPORTANT }"
+ ],
+ "no": [
+  {
+   "css": ".is-on .bubble-icon { color: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-icon:hover { color: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-icon:active { color: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-icon.is-on { color: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": "ha-card > .bubble-name { color: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-icon, .bubble-wrapper { color: red }",
+   "why": "the selector `.bubble-wrapper`"
+  },
+  {
+   "css": "* { font-size: 12px }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".Bubble-icon { color: red }",
+   "why": "the selector `.Bubble-icon`"
+  },
+  {
+   "css": "@media (max-width: 300px) { .bubble-icon { color: red } }",
+   "why": "an `@` rule"
+  },
+  {
+   "css": ".bubble-icon { color: ${state === 'on' ? 'red' : 'blue'} }",
+   "why": "a template"
+  },
+  {
+   "css": ".bubble-icon { color: {{ x }} }",
+   "why": "a template"
+  },
+  {
+   "css": "ha-card { --bubble-made-up: 1px }",
+   "why": "the property `--bubble-made-up`"
+  },
+  {
+   "css": "ha-card { --mine: red }",
+   "why": "the property `--mine`"
+  },
+  {
+   "css": ".bubble-icon { transform: scale(2) }",
+   "why": "the property `transform`"
+  },
+  {
+   "css": ".bubble-name { margin: 0 }",
+   "why": "the property `margin`"
+  },
+  {
+   "css": ".bubble-icon { color: currentColor }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: inherit }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: oklch(0.7 0.1 150) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: rgb(from red r g b) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a, currentcolor) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-line { background: linear-gradient(red, blue) }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-line { height: 100% }",
+   "why": "a value of the property `height`"
+  },
+  {
+   "css": ".bubble-name { font-size: 1.05em }",
+   "why": "a value of the property `font-size`"
+  },
+  {
+   "css": ".bubble-name { font-size: 142px }",
+   "why": "a value of the property `font-size`"
+  },
+  {
+   "css": ".bubble-button-card-container { box-shadow: 0 6px 20px black }",
+   "why": "a value of the property `box-shadow`"
+  },
+  {
+   "css": ".bubble-button-card-container { border: 1px dashed red }",
+   "why": "a value of the property `border`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 50% }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { color: red",
+   "why": "a rule that doesn't end"
+  },
+  {
+   "css": ".bubble-icon { color: foo }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: windowtext }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: menu }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: infotext }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: amber }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: rgb(1, 2) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: #12345 }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a, foo) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a                                                                                                                                                       }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a,var(--a, }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: rgb(1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1  }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-icon { color: var(--a, var(--a, var(--a, var(--a, var(--a, var(--a, red)))))) }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-button-card-container { border: 1px solid foo }",
+   "why": "a value of the property `border`"
+  },
+  {
+   "css": ".bubble-icon { --mdc-icon-size: 39px }",
+   "why": "a value of the property `--mdc-icon-size`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 1. }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 0. }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 1.5 }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-icon { opacity: 5e-1 }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-line { background: ﻿none }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-line { background: none }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-line { background:  none }",
+   "why": "a value of the property `background`"
+  },
+  {
+   "css": ".bubble-icon { color: red﻿ }",
+   "why": "a value of the property `color`"
+  },
+  {
+   "css": ".bubble-button-card-container { border: 0 }",
+   "why": "a value of the property `border`"
+  },
+  {
+   "css": ".bubble-icon { color: red !ımportant }",
+   "why": "a declaration it doesn't read"
+  },
+  {
+   "css": ".bubble-icon { color: red !important }",
+   "why": "a declaration it doesn't read"
+  },
+  {
+   "css": ".bubble/**/ -icon { color: red }",
+   "why": "a selector Vitro doesn't list"
+  },
+  {
+   "css": ".bubble-line { height: 1px }",
+   "why": "a value of the property `height`"
+  },
+  {
+   "css": ".bubble-icon { --mdc-icon-size: 20px  }",
+   "why": "a value of the property `--mdc-icon-size`"
+  },
+  {
+   "css": ".bubble-icon { opacity: .5  }",
+   "why": "a value of the property `opacity`"
+  },
+  {
+   "css": ".bubble-name { letter-spacing: 1px }",
+   "why": "a value of the property `letter-spacing`"
+  }
+ ]
+}

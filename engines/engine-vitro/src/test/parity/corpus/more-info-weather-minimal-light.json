@@ -1,0 +1,42 @@
+{
+ "title": "Light theme: More Info of a weather entity with a temperature alone and no forecast: the icon, the condition and the temperature, nothing under them",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "dark": false,
+ "card": {
+  "type": "tile",
+  "entity": "weather.balcony"
+ },
+ "more_info": "weather.balcony",
+ "expect": {
+  "weather.balcony": "cloudy"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "weather.balcony": {
+    "state": "cloudy",
+    "last_changed": -1500,
+    "attributes": {
+     "temperature_unit": "°C",
+     "pressure_unit": "hPa",
+     "wind_speed_unit": "km/h",
+     "visibility_unit": "km",
+     "precipitation_unit": "mm",
+     "temperature": 17.0,
+     "friendly_name": "Balcony"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "weather.balcony",
+    "pl": "met",
+    "en": "Balcony"
+   }
+  ]
+ }
+}

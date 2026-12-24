@@ -1,5 +1,7 @@
 package dev.glassworks.setup
 
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupStep
 import org.json.JSONArray
@@ -11,6 +13,8 @@ import java.io.OutputStream
 import java.net.URI
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+
+private val T = Catalog("onboarding")
 
 /**
  * The setup channel (pure; the Android side is SetupChannelServer): everything the panel's own
@@ -51,8 +55,20 @@ data class ChannelState(
      * panel". Null: left out, as before.
      */
     val touch: Boolean? = null,
+    val shards: List<PanelExtensions.Offer> = emptyList(),
 ) {
-    data class Ha(val discovered: String?, val url: String, val signedIn: Boolean, val signinUrl: String?)
+    data class Ha(
+        val discovered: String?,
+        val url: String,
+        val signedIn: Boolean,
+        val signinUrl: String?,
+        /** Selectable Lovelace dashboards (`Default`, then named dashboards); null when omitted. */
+        val dashboards: List<String>? = null,
+        /** Currently selected dashboard label from [dashboards]; null when omitted. */
+        val dashboard: String? = null,
+        val engine: String? = null,
+        val compatibility: Map<String, Int> = emptyMap(),
+    )
 
     /** The core's part of the `SetupState` shape of channel.ts; optional fields are left out when unknown. */
     fun toJson(): JSONObject {
@@ -60,11 +76,19 @@ data class ChannelState(
         ip?.let { o.put("ip", it) }
         o.put("online", online)
         touch?.let { o.put("touch", it) }
+        if (shards.isNotEmpty()) o.put("shards", JSONArray(shards.map { shard ->
+            JSONObject().put("id", shard.id).put("name", shard.name)
+                .put("description", shard.description).put("uses", JSONArray(shard.uses))
+        }))
         o.put("ha", JSONObject().apply {
             ha.discovered?.let { put("discovered", it) }
             put("url", ha.url)
             put("signedIn", ha.signedIn)
             ha.signinUrl?.let { put("signinUrl", it) }
+            ha.dashboards?.let { put("dashboards", JSONArray(it)) }
+            ha.dashboard?.let { put("dashboard", it) }
+            ha.engine?.let { put("engine", it) }
+            if (ha.compatibility.isNotEmpty()) put("compatibility", JSONObject(ha.compatibility))
         })
         return o
     }
@@ -89,6 +113,8 @@ data class ChannelState(
         }
     }
 }
+
+enum class DisplayEngine(val wire: String) { BROWSER("browser"), VITRO("vitro") }
 
 /** A network the panel sees: its name, its signal in dBm, and whether it asks for a password. */
 data class WifiNetwork(val ssid: String, val rssi: Int, val secure: Boolean) {
@@ -122,6 +148,17 @@ class SetupChannel(
          * Blocking. [Change.afterReply] runs once the reply is written (e.g. a process restart).
          */
         fun setHa(url: String): Change
+
+        /**
+         * Switches the dashboard to [dashboard] (an option label from `ha.dashboards`), reloading in place
+         * without restarting.
+         */
+        fun setDashboard(dashboard: String, engine: DisplayEngine?): Change = Change(error = "This panel can't choose a dashboard from here.")
+
+        fun installShards(ids: List<String>): String? = T("onboarding.shards.unavailable")
+
+        /** A display mode change and new shards need one restart, after Kiln's last request. */
+        fun disconnected() {}
 
         /** Opens pairing over the LAN again for a while, though Home Assistant has adopted the panel. Null when it worked. */
         fun armPairing(): String? = "This panel can't be set up over the network."
@@ -203,6 +240,29 @@ class SetupChannel(
                     else reply(id, state = state()) to change.afterReply
                 }
             }
+            HA_SET_DASHBOARD -> {
+                val dashboard = req.optString("dashboard", "").trim()
+                val engine = DisplayEngine.entries.find { it.wire == req.opt("engine") }
+                if (req.has("engine") && engine == null) {
+                    reply(id, error = T("onboarding.dashboard.select_engine")) to null
+                } else if (dashboard.isEmpty()) {
+                    reply(id, error = "Choose a dashboard first.") to null
+                } else {
+                    val change = backend.setDashboard(dashboard, engine)
+                    if (change.error != null) reply(id, error = change.error) to null
+                    else reply(id, state = state()) to change.afterReply
+                }
+            }
+            SHARDS_INSTALL -> {
+                val a = req.optJSONArray("ids")
+                val ids = if (a == null) emptyList() else (0 until a.length()).mapNotNull { a.opt(it) as? String }
+                if (ids.isEmpty() || ids.any { it.isBlank() } || ids.distinct().size != a?.length()) {
+                    reply(id, error = T("onboarding.shards.choose")) to null
+                } else {
+                    val error = backend.installShards(ids)
+                    (if (error == null) reply(id, state = state()) else reply(id, error = error)) to null
+                }
+            }
             else -> when (val step = ops[op]) {
                 null -> reply(id, error = "Unknown request '$asked'.") to null
                 else -> when (val err = step.run(req)) {
@@ -281,24 +341,27 @@ class SetupChannel(
             }
         } finally {
             reader.interrupt()
+            backend.disconnected()
         }
     }
 
     companion object {
         const val SOCKET = "s1kiosk_setup"
         const val HA_SET_URL = "ha.set_url"
+        const val HA_SET_DASHBOARD = "ha.set_dashboard"
         const val PAIRING_ARM = "pairing.arm"
         const val WIFI_SCAN = "wifi.scan"
         const val WIFI_JOIN = "wifi.join"
         const val PANES = "panes"
+        const val SHARDS_INSTALL = "shards.install"
         const val PANES_SET = "panes.set"
         const val WIFI_OFF = "The panel's Wi-Fi is turned off, and it can't turn it on itself. Turn on Wi-Fi on the panel first."
         const val ON_A_NETWORK = "The panel is on a network already. Change its Wi-Fi on the panel's screen."
         const val NOT_PAIRED = "Pair with the panel first: enter the code it shows."
         /** The core's keys in the state; no step may take them. */
-        val CORE_KEYS = setOf("ip", "ha", "online", PANES)
+        val CORE_KEYS = setOf("ip", "ha", "online", "shards", PANES)
         /** The core's requests, by every name they have. */
-        val CORE_OPS = setOf("state", HA_SET_URL, "set_ha", PAIRING_ARM, WIFI_SCAN, WIFI_JOIN, PANES_SET)
+        val CORE_OPS = setOf("state", HA_SET_URL, HA_SET_DASHBOARD, "set_ha", PAIRING_ARM, WIFI_SCAN, WIFI_JOIN, PANES_SET, SHARDS_INSTALL)
 
         /**
          * No network takes a longer password: at most 63 bytes of UTF-8, or 64 ASCII hex digits (a raw WPA key). Shorter ones go

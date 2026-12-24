@@ -20,7 +20,8 @@
 #     and the settings' About say "0.4.3 · test build <commit>").
 #   - No radio bundle: its key is only for releases from main (release.yml, `radio-signing`). Without
 #     a bundle the app leaves the panel's root side (radio helper, otbr-agent…) exactly as it is.
-#   - The JVM unit tests run first.
+#   - No unit tests: a test build only compiles, signs and uploads, so a commit or a bisect midpoint is on a panel in
+#     minutes. pr.yml runs every module's tests, sharded, on each pull request that touches the app (they ran past this job's limit here).
 #   - Kept for 3 days. The repo is public, so any signed-in GitHub user can download the artifact:
 #     only push branches you would be happy to see installed on a panel.
 #
@@ -38,6 +39,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 concurrency:
   group: test-build-${{ github.ref }}
@@ -83,7 +87,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
 
       - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
@@ -91,10 +97,6 @@ jobs:
 
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-
-      - name: Unit tests
-        # Every module's JVM unit tests, whatever modules the branch has (AGP 9: debug variant only).
-        run: ./gradlew --no-daemon test
 
       - name: Release keystore
         env:

@@ -17,9 +17,11 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import dev.glassworks.pane.BLUEPRINTS
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
+import dev.glassworks.manage.LOG_PAGE
+import dev.glassworks.manage.ManageLog
+import dev.glassworks.manage.OnlyOnManage
 import dev.glassworks.manage.PanelActions
 import dev.glassworks.manage.PanelStatus
 import dev.glassworks.manage.SettingsNav
@@ -33,6 +35,8 @@ import dev.glassworks.pane.SettingsChange.hhmm
 import dev.glassworks.pane.SettingsChange.parseRange
 import dev.glassworks.pane.shown
 import dev.glassworks.setup.Backdrop
+import dev.glassworks.ui.DetailRow
+import dev.glassworks.ui.NameValueRow
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
 import dev.glassworks.ui.Glass.Companion.BD
@@ -44,9 +48,11 @@ import dev.glassworks.ui.GlassSlider
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.StackView
+import dev.glassworks.ui.TileGrid
 import dev.glassworks.ui.TileView
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Wrap
+import kotlin.math.roundToInt
 
 /**
  * The kiosk settings menu, in the Manage page's layout (approved 2026-11-15). Left: the sidebar
@@ -56,6 +62,10 @@ import dev.glassworks.ui.Wrap
  * pane's on/off at top right ([SettingsSection.master]), then its rows. A switch applies when tapped, a
  * slider when let go, a duration or a time window when picked, a typed value on Save. A change that only
  * takes effect at start shows #33's banner with Restart now.
+ *
+ * A screen under [NARROW_DP] wide has no room for both: the sidebar fills it as a list,
+ * a row opens its page across the whole width under a bar with "‹ Settings" and Done, and Back goes from the page to
+ * the list. Which one it is follows the screen as it turns (a phone turns without a new activity).
  *
  * A full-screen overlay in MainActivity's window, above the setup screen. Main thread only.
  */
@@ -70,8 +80,18 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val frame: String = "",
     )
 
-    /** What the Overview shows and does: the Manage page's own ([dev.glassworks.manage.ManageHost]). */
-    class Overview(val status: () -> PanelStatus, val actions: PanelActions)
+    /**
+     * What the Overview shows and does: the Manage page's own ([dev.glassworks.manage.ManageHost]). With it, the page's
+     * [log] for the Log page, and what only that page can do ([only]), at its [address] (`192.0.2.10:8099`).
+     */
+    class Overview(
+        val status: () -> PanelStatus, val actions: PanelActions, val log: ManageLog? = null,
+        val only: () -> List<OnlyOnManage> = { emptyList() },
+        val address: () -> String? = { null },
+    )
+
+    /** Where the Log page reads the log; tests read it at once. */
+    var logReader: (() -> Unit) -> Unit = { Thread(it, "glassworks-log-page").start() }
 
     /** The Overview's source; without one the menu has no Overview and opens on its first section. */
     var overview: Overview? = null
@@ -96,15 +116,20 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** A change that needs a restart was made since the app started. */
     private var restartPending = false
 
+    private val listDone = g.primary("").apply {
+        setPadding(0, px(12f), 0, px(12f))
+        setOnClickListener { hide() }
+    }
     private val sidebar = SettingsSidebar(context).apply {
         onTap = { id -> select(id) }
-        foot.addView(g.primary("Done").apply { setPadding(0, px(12f), 0, px(12f)); setOnClickListener { hide() } }, FrameLayout.LayoutParams(-1, -2))
+        foot.addView(listDone, FrameLayout.LayoutParams(-1, -2))
     }
 
-    /** Wide screens get a wider sidebar: about a fifth of the width. */
-    private val sideWidth = (resources.configuration.screenWidthDp * 0.22f).coerceIn(200f, 300f)
-    /** A tall screen (a tablet) puts the Overview's tiles two to a row; the S1's 480 dp put them in one. */
-    private val overviewPage = OverviewPage(context, if (resources.configuration.screenHeightDp >= 600) 2 else 4).apply { onPane = { id -> select(id) } }
+    /** What only the Manage page can do, at the Overview's end. */
+    private val overviewOnly = onlyCard()
+
+    /** The Overview's tiles go two to a row until [onMeasure] knows the page's width. */
+    private val overviewPage = OverviewPage(context, 2).apply { onPane = { id -> select(id) }; foot = overviewOnly }
 
     private val title = g.heading(32f).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     /** The pane's on/off, at top right ([SettingsSection.master]). */
@@ -116,7 +141,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
 
     /** The widest a row's value gets on the right, so its name keeps room. */
-    private val valueMax = px(resources.configuration.screenWidthDp * 0.3f)
+    private val valueMax get() = px(resources.configuration.screenWidthDp * 0.3f)
     private val head = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -132,10 +157,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         addView(banner.view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
         addView(rows, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
     }
-    private val page = FrameLayout(context).apply {
-        val tall = resources.configuration.screenHeightDp >= 600
-        setPadding(px(if (tall) 36f else 28f), px(if (tall) 28f else 20f), px(if (tall) 36f else 28f), px(20f))
-    }
+    /** Its padding follows the screen ([onMeasure]). */
+    private val page = FrameLayout(context)
     /** A page taller than the card fades at the edge it continues past, and shows its scroll bar (#63 D5). */
     private val scroll = ScrollView(context).apply {
         isVerticalScrollBarEnabled = true
@@ -146,6 +169,41 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         addView(page, LayoutParams(-1, -2))
     }
     private val sheet = Sheet()
+
+    private fun pageButton(label: String) = g.plain(label).apply {
+        minimumHeight = px(NAV_TARGET_DP)
+        minimumWidth = px(NAV_TARGET_DP)
+        setPadding(px(16f), px(14f), px(16f), px(14f))
+    }
+    private val backButton = pageButton("").apply {
+        gravity = Gravity.CENTER_VERTICAL or Gravity.START
+        setOnClickListener { toList() }
+    }
+    private val pageDone = pageButton("").apply { setTextColor(TX); setOnClickListener { hide() } }
+
+    /** On a narrow screen, over a page: back to the list, and Done. */
+    private val pageBar = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(backButton)
+        addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
+        addView(pageDone)
+        visibility = View.GONE
+    }
+    private val divider = View(context).apply { setBackgroundColor(BD) }
+    /** The page side: [pageBar] over the page's scroll. */
+    private val pageSide = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(pageBar, LinearLayout.LayoutParams(-1, -2))
+        addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+    }
+
+    /** The layout was last set for a narrow screen. */
+    private var narrow: Boolean? = null
+    /** On a narrow screen, the list is up rather than a page. */
+    private var listUp = true
+    /** The sidebar's width and the page's padding were last set for this screen width, in dp. */
+    private var laidOutFor = -1
 
     /** Native items' views ([SettingsItem.Native], e.g. the radio's): made once, kept across show()s. */
     private val natives = LinkedHashMap<String, SettingsItem.NativeView>()
@@ -164,9 +222,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         elevation = 24 * g.dp // above the setup screen (20 dp) and the voice overlay (16 dp)
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(sidebar.apply { setPadding(px(12f), px(18f), px(12f), px(14f)) }, LinearLayout.LayoutParams(px(sideWidth), -1))
-            addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(px(1f).coerceAtLeast(1), -1))
-            addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+            addView(sidebar.apply { setPadding(px(12f), px(18f), px(12f), px(14f)) }, LinearLayout.LayoutParams(px(200f), -1))
+            addView(divider, LinearLayout.LayoutParams(px(1f).coerceAtLeast(1), -1))
+            addView(pageSide, LinearLayout.LayoutParams(0, -1, 1f))
         }, LayoutParams(-1, -1))
         addView(sheet.view, LayoutParams(-1, -1))
         visibility = View.GONE
@@ -177,11 +235,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * again while open, it stays on its page. Values are read again.
      */
     fun show(m: Model) {
+        listDone.text = settingsText("settings.nav.done")
+        pageDone.text = listDone.text
+        backButton.text = settingsText("settings.nav.back")
+        backButton.contentDescription = settingsText("settings.nav.backLabel")
         model = m
-        if (!isShowing) { overviewPage.reset(); if (overview != null) current = SettingsNav.OVERVIEW }
+        if (!isShowing) { overviewPage.reset(); listUp = true; place(); if (overview != null) current = SettingsNav.OVERVIEW }
         // The Manage page stopped since the last opening: no Overview to draw.
         if (current == SettingsNav.OVERVIEW && overview == null) current = firstPage(m)
-        if (current != SettingsNav.OVERVIEW && m.sections.none { it.id == current }) current = firstPage(m)
+        if (current != SettingsNav.OVERVIEW && section(m, current) == null) current = firstPage(m)
         sheet.close()
         build()
         if (!isShowing) {
@@ -196,6 +258,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /**
+     * The panel's language changed (dev.glassworks.i18n.Language): while open, the menu is made again from a new model
+     * and drawn in it, on the page it was on. An open sheet (a picker, a question) closes, as on [show].
+     */
+    fun languageChanged() {
+        if (!isShowing) return
+        overviewPage.reset()
+        reload?.invoke()?.let(::show)
+    }
+
+    /**
      * Back: closes the topmost layer only, an open sheet (a picker, an editor, a question), then a pane's
      * own dialog, then the menu (#63 round 2: Back on a picker closed the whole menu).
      */
@@ -203,6 +275,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         when {
             sheet.isOpen -> sheet.close()
             natives.values.any { it.back() } -> {}
+            narrow == true && !listUp -> toList()
             else -> hide()
         }
     }
@@ -227,7 +300,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (!isShowing) return
         if (!sheet.isOpen && !masterBusy) reload?.invoke()?.let { next ->
             model = next
-            val s = next.sections.firstOrNull { it.id == current }
+            val s = section(next, current)
             // The page changed under the person (a base mounted, the pane turned off from Home Assistant,
             // the device started): draw it again from the new model. Otherwise only its values move.
             if (current != SettingsNav.OVERVIEW && (s == null || shape(s) != builtShape)) {
@@ -273,7 +346,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private var pages = 0
 
     /** Previews (the mock-ups): a section's page, an open editor or picker, a native view, the restart banner. */
-    fun previewSection(id: String) { current = id; build() }
+    fun previewSection(id: String) { current = id; listUp = false; place(); build() }
     fun previewEdit(title: String, typed: String? = null) {
         when (val i = model?.sections?.flatMap { flat(it.items) }?.firstOrNull { titleOf(it) == title } ?: return) {
             is SettingsItem.Text -> { sheet.text(i) {}; typed?.let { sheet.field.setText(it) } }
@@ -291,9 +364,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         m.confirm(!m.value())?.let { sheet.confirm(it) {} }
     }
     fun previewRestart() { restartPending = true; banner.bind() }
+    /** The open sheet's card, or null: where it sits on the screen (#2825). */
+    fun previewSheet(): View? = sheet.openCard
     /** The QR sheet of the open page's first blueprint that leads to a phone. */
     fun previewBlueprintQr() {
-        val s = model?.sections?.firstOrNull { it.id == current } ?: return
+        val s = model?.let { section(it, current) } ?: return
         val card = flat(s.items).filterIsInstance<SettingsItem.Blueprints>().firstOrNull()?.card(BlueprintSurface.PANEL) ?: return
         card.rows.firstNotNullOfOrNull { (bp, a) -> (a as? BlueprintAction.Phone)?.let { bp to it } }?.let { (bp, a) -> sheet.qr(bp.name, a.url) }
     }
@@ -312,8 +387,61 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     // ------------------------------------------------------------------ building
 
     private fun select(id: String) {
-        if (current == id) return
+        val opens = narrow == true && listUp
+        listUp = false
+        if (opens) place()
+        if (current == id) { if (opens) scroll.scrollTo(0, 0); return }
         sheet.close(); hideKeyboard(); current = id; build()
+    }
+
+    /** A narrow screen's page goes back to the list. */
+    private fun toList() {
+        sheet.close(); hideKeyboard()
+        listUp = true
+        place()
+    }
+
+    /** The page is on screen: always beside the sidebar, and on a narrow screen while the list isn't up. */
+    val pageShown: Boolean get() = narrow != true || !listUp
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        // The screen's own size, not the room left beside the keyboard: typing a value doesn't change the layout.
+        val c = resources.configuration
+        val n = c.screenWidthDp < NARROW_DP
+        if (n != narrow) {
+            narrow = n
+            listDone.minimumHeight = if (n) px(NAV_TARGET_DP) else 0
+            title.setSingleLine(!n)
+            if (n) title.maxLines = 2
+            place()
+        }
+        if (c.screenWidthDp != laidOutFor) {
+            laidOutFor = c.screenWidthDp
+            banner.stackButton(c.screenWidthDp < 420)
+            // Wide screens get a wider sidebar: about a fifth of the width.
+            val side = (c.screenWidthDp * 0.22f).coerceIn(200f, 300f)
+            if (!n) (sidebar.layoutParams as LinearLayout.LayoutParams).width = px(side)
+            val tall = c.screenHeightDp >= 600
+            val (h, top) = when { n -> NARROW_PADDING_DP to 8f; tall -> 36f to 28f; else -> 28f to 20f }
+            page.setPadding(px(h), px(top), px(h), px(20f))
+            // Four tiles to a row where each gets about 150 dp (the S1); two on a tablet, whose page is tall, and on a phone.
+            val pageDp = if (n) c.screenWidthDp - 2 * h else c.screenWidthDp - side - 1 - 2 * h
+            overviewPage.columns = if (tall || pageDp < 4 * OVERVIEW_TILE_DP) 2 else 4
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** Sidebar and page side by side, or on a narrow screen the list or the page across the whole width. */
+    private fun place() {
+        val n = narrow ?: return
+        val side = sidebar.layoutParams as LinearLayout.LayoutParams
+        if (n) { side.width = 0; side.weight = 1f } else { side.weight = 0f; laidOutFor = -1 }
+        sidebar.layoutParams = side
+        sidebar.visibility = if (n && !listUp) View.GONE else View.VISIBLE
+        divider.visibility = if (n) View.GONE else View.VISIBLE
+        pageSide.visibility = if (n && listUp) View.GONE else View.VISIBLE
+        pageBar.visibility = if (n) View.VISIBLE else View.GONE
+        requestLayout()
     }
 
     private fun build() {
@@ -329,12 +457,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             scroll.scrollTo(0, 0)
             return
         }
-        val s = m.sections.firstOrNull { it.id == current } ?: return
+        val s = section(m, current) ?: return
         showPage(sectionPage)
         builtShape = shape(s)
         title.text = s.heading
         val why = s.unavailable()
-        unavailable.text = why?.let { "This pane can't run on this panel: $it." }
+        unavailable.text = why?.let { settingsText("settings.menu.unavailable", "it" to it) }
         unavailable.visibility = if (why != null) View.VISIBLE else View.GONE
         problem.visibility = View.GONE
         bindMaster()
@@ -346,7 +474,41 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val keys = m.sections.flatMap { nativeKeys(it.items) }.toSet()
         natives.keys.retainAll(keys)
         layOut(s.items)
+        fromManage(s.id)
         scroll.scrollTo(0, 0)
+    }
+
+    /** The page [id] of [m]: a section, or the Log, which has the Manage page's lines and no settings. */
+    private fun section(m: Model, id: String?): SettingsSection? = m.sections.firstOrNull { it.id == id } ?: logPage()?.takeIf { it.id == id }
+
+    private fun logPage(): SettingsSection? =
+        if (overview?.log == null) null else SettingsSection(LOG_PAGE, settingsText("settings.log.title"), emptyList())
+
+    /** What the Manage page brings to the section [id]: its log, then what only it can do, grayed out. */
+    private fun fromManage(id: String) {
+        val o = overview ?: return
+        val log = o.log
+        if (id == LOG_PAGE && log != null) {
+            val card = LogCard(context, log, logReader, { scroll.scrollY == 0 }, o.only().filter { it.section == id }) { row ->
+                o.address()?.let { sheet.manage(row, it) } ?: showProblem(settingsText("settings.manage.offline"))
+            }
+            addBlock(card)
+            live += { card.refresh() }
+            return
+        }
+        if (o.only().none { it.section == id }) return
+        val card = onlyCard()
+        fun bind() = bindOnly(card, id)
+        bind()
+        addBlock(card)
+        live += ::bind
+    }
+
+    private fun onlyCard() = ManageOnlyCard(context) { row, address -> sheet.manage(row, address) }
+
+    private fun bindOnly(card: ManageOnlyCard, id: String) {
+        val o = overview ?: return
+        card.bind(o.only().filter { it.section == id }, o.address())
     }
 
     private fun showPage(v: View) {
@@ -359,11 +521,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun bindRail() {
         val m = model ?: return
         val panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }
-        sidebar.bind(settingsNav(m.sections, panes), current, overview != null, m.frame)
+        sidebar.bind(settingsNav(m.sections, panes, listOfNotNull(logPage()).associate { it.id to it.title }), current, overview != null, m.frame)
     }
 
     private fun bindOverview() {
         val o = overview ?: return
+        bindOnly(overviewOnly, SettingsNav.OVERVIEW)
         runCatching { o.status() }.onSuccess { overviewPage.bind(it, o.actions) }
     }
 
@@ -372,16 +535,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** The pane's on/off at top right. Asks first when the pane says so; locked while it applies. */
     private fun bindMaster() {
-        val s = model?.sections?.firstOrNull { it.id == current }
+        val s = model?.let { section(it, current) }
         val m = s?.master
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
         val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value()) { on -> masterChanged(m, on) }.also {
             it.tag = m
-            it.contentDescription = "${s.title} on"
             masterSlot.removeAllViews()
             masterSlot.addView(it)
             masterToggle = it
         }
+        t.contentDescription = settingsText("settings.menu.master", "title" to s.title)
         if (!masterBusy) t.checked = m.value()
     }
 
@@ -421,7 +584,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         fun find(items: List<SettingsItem>, prefix: String): SettingsItem? = items.firstNotNullOfOrNull { i ->
             if (i is SettingsItem.Group) find(i.items, prefix + i.title + "/") else i.takeIf { prefix + SettingsChange.titleOf(it) == key }
         }
-        return model?.sections?.firstOrNull { it.id == current }?.let { find(it.items, "") }
+        return model?.let { section(it, current) }?.let { find(it.items, "") }
     }
 
     private fun flat(items: List<SettingsItem>): List<SettingsItem> =
@@ -448,6 +611,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * line, tiles and a pane's own view sit between the cards.
      */
     private fun layOut(items: List<SettingsItem>) {
+        if (items is ShardCatalogRows) {
+            addBlock(g.text(15f, MU).apply { text = items.intro.text() })
+            addBlock(shardGrid(g, items.cards, live) { action, prefix ->
+                actionButton(action) { now(prefix + action.title) as? SettingsItem.Action ?: action }
+            })
+            layOut(items.remaining)
+            return
+        }
         var open: LinearLayout? = null
         for (i in items) when (i) {
             is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); open = null }
@@ -507,8 +678,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun item(i: SettingsItem, prefix: String = ""): View = when (i) {
-        is SettingsItem.Text -> follow(valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled()) { if (i.enabled()) sheet.text(i) { build() } }) { shownOf(i) }
-            .also { r -> if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) } }
+        is SettingsItem.Text -> {
+            val edit: () -> Unit = { if (i.enabled()) sheet.text(i) { build() } }
+            val r = valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), address = i.kind == SettingsItem.TextKind.ADDRESS, onClick = edit)
+            if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) }
+            follow(r) { shownOf(i) }
+        }
         is SettingsItem.Switch -> toggleRow(i)
         is SettingsItem.Slider -> sliderRow(i)
         is SettingsItem.Duration -> follow(valueRow(i.title, i.shown(i.value()), chevron = true, dim = false) { sheet.duration(i) { build() } }) { i.shown(i.value()) }
@@ -598,9 +773,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * "In Home Assistant" (#212): its label, then a name on the left and its value on the right, one line
-     * each. Rows off by default in Home Assistant are dimmed, with a line that says why. Without Home Assistant,
-     * a line says so instead (#261). Read again on [refresh].
+     * "In Home Assistant" (#212): its label, then a name on the left and its value on the right.
+     * On narrow panels both may wrap instead of truncating a connected client or an error.
+     * Rows off by default in Home Assistant are dimmed, with a line that says why. Without Home
+     * Assistant, a line says so instead (#261). Read again on [refresh].
      */
     private fun states(i: SettingsItem.States): View {
         val box = card(i.title)
@@ -621,13 +797,27 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             list.forEach { r ->
                 val dim = r.offByDefault || now.dimmed
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-                box.addView(LinearLayout(context).apply {
+                val name = g.text(16f, if (dim) MU else TX).apply { text = r.name }
+                val value = g.text(15f, if (dim) FA else MU).apply { text = r.value; gravity = Gravity.END }
+                values += value
+                box.addView(object : LinearLayout(context) {
+                    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                        val width = MeasureSpec.getSize(widthMeasureSpec)
+                        val lines = if (width < px(ROW_WRAP_DP)) Int.MAX_VALUE else 1
+                        if (name.maxLines != lines) for (label in listOf(name, value)) {
+                            label.maxLines = lines
+                            label.ellipsize = if (lines == 1) TextUtils.TruncateAt.END else null
+                        }
+                        val limit = minOf(valueMax, (width - px(16f)).coerceAtLeast(0) / 2)
+                        if (value.maxWidth != limit) value.maxWidth = limit
+                        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                    }
+                }.apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     minimumHeight = px(OverviewPage.ROW_MIN)
-                    addView(g.text(16f, if (dim) MU else TX).apply { text = r.name; setSingleLine(); ellipsize = TextUtils.TruncateAt.END },
-                        LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-                    addView(g.text(15f, if (dim) FA else MU).apply { text = r.value; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = valueMax }.also { values += it })
+                    addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+                    addView(value)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             // Every row dimmed for the link: the off-by-default line would explain the wrong thing.
@@ -646,7 +836,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * a QR code. Read again on [refresh]: the panel's sign-in check answers after the page opens.
      */
     private fun blueprints(i: SettingsItem.Blueprints): View {
-        val box = card(BLUEPRINTS).apply { visibility = View.GONE }
+        val box = card(settingsText("settings.blueprints.title")).apply { visibility = View.GONE }
         var drawn: List<Any?>? = null
         fun pill(label: String, on: Boolean, tap: () -> Unit) = g.ghost(label).apply {
             textSize = 15f
@@ -674,28 +864,25 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
             for ((bp, action) in card.rows) {
                 box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-                val right = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val right = Wrap(context, px(14f), px(8f))
                 when (action) {
-                    is BlueprintAction.Add -> right.addView(pill("Add to Home Assistant", true) { hide(); i.open(action.url) })
+                    is BlueprintAction.Add -> right.addView(pill(settingsText("settings.blueprints.add"), true) { hide(); i.open(action.url) })
                     is BlueprintAction.CreateAutomation -> {
                         right.addView(LinearLayout(context).apply {
                             orientation = LinearLayout.HORIZONTAL
                             gravity = Gravity.CENTER_VERTICAL
                             addView(g.dot(Glass.GREEN), LinearLayout.LayoutParams(px(8f), px(8f)).apply { marginEnd = px(8f) })
-                            addView(g.text(14.5f, MU).apply { text = "In Home Assistant"; setSingleLine() })
-                        }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
-                        right.addView(pill("Create automation", true) { hide(); i.open(action.url) })
+                            addView(g.text(14.5f, MU).apply { text = settingsText("settings.blueprints.installed"); setSingleLine() })
+                        })
+                        right.addView(pill(settingsText("settings.blueprints.create"), true) { hide(); i.open(action.url) })
                     }
-                    is BlueprintAction.Phone -> right.addView(pill("Add from your phone", true) { sheet.qr(bp.name, action.url) })
-                    BlueprintAction.Off -> right.addView(pill("Add to Home Assistant", false) {})
+                    is BlueprintAction.Phone -> right.addView(pill(settingsText("settings.blueprints.phone"), true) { sheet.qr(bp.name, action.url) })
+                    BlueprintAction.Off -> right.addView(pill(settingsText("settings.blueprints.add"), false) {})
                 }
-                box.addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
+                // The installed badge and Create automation together take most of a portrait row.
+                box.addView(DetailRow(texts(bp.name, bp.summary, TX), right, px(16f), stackBelow = px(520f)).apply {
                     minimumHeight = px(64f)
                     setPadding(0, px(12f), 0, px(12f))
-                    addView(texts(bp.name, bp.summary, TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-                    addView(right)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
         }
@@ -725,7 +912,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** Readings as tiles, [SettingsItem.Tiles.columns] to a row or as many as fit ([TileGrid]); values read again on [refresh]. */
     private fun tiles(i: SettingsItem.Tiles): View {
-        val grid = TileGrid(context, i.columns, gap = px(if (i.columns >= 4) 10f else 12f), minWidth = px(TILE_MIN_DP))
+        val grid = TileGrid(context, i.columns, gap = px(if (i.columns >= 4) 10f else 12f), minWidth = px(TileGrid.TILE_MIN_DP)) { width ->
+            // Keep portrait readings full width on the Mirror. Recheck the measured page as it turns.
+            narrow == true && width < px(NARROW_DP - 2 * NARROW_PADDING_DP)
+        }
         val views = ArrayList<TileView>()
         fun bind() {
             val list = i.tiles()
@@ -742,42 +932,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return grid
     }
 
-    /**
-     * Tiles in rows of [asked], or of as many as fit the width it's given ([tileColumns]), each row as tall as its
-     * tallest tile. Worked out at each measure, so a turn of the screen that keeps the activity re-flows them.
-     */
-    private class TileGrid(context: Context, private val asked: Int, private val gap: Int, private val minWidth: Int) : ViewGroup(context) {
-        private var columns = 1
-        private var tileWidth = 0
-
-        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-            val width = MeasureSpec.getSize(widthSpec)
-            columns = tileColumns(asked, width, minWidth, gap)
-            tileWidth = (width - gap * (columns - 1)) / columns
-            var height = 0
-            for (row in (0 until childCount).chunked(columns)) {
-                val exact = MeasureSpec.makeMeasureSpec(tileWidth, MeasureSpec.EXACTLY)
-                row.forEach { getChildAt(it).measure(exact, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
-                val rowHeight = row.maxOf { getChildAt(it).measuredHeight }
-                row.forEach { getChildAt(it).measure(exact, MeasureSpec.makeMeasureSpec(rowHeight, MeasureSpec.EXACTLY)) }
-                height += (if (height > 0) gap else 0) + rowHeight
-            }
-            setMeasuredDimension(width, height)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            var top = 0
-            for (row in (0 until childCount).chunked(columns)) {
-                row.forEachIndexed { c, n ->
-                    val v = getChildAt(n)
-                    val left = c * (tileWidth + gap)
-                    v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
-                }
-                top += getChildAt(row.first()).measuredHeight + gap
-            }
-        }
-    }
-
     private fun shownOf(i: SettingsItem.Text): String = SettingsChange.shown(i)
 
     /** A name, a line under it and, when it opens something, a chevron. [dim]: a quieter row (Aqara's own settings). */
@@ -792,19 +946,54 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** A name on the left, its value on the right and, when it opens something, a chevron (the approved layout's rows). */
-    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, onClick: (() -> Unit)?) = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = px(OverviewPage.ROW_MIN)
-        setPadding(0, px(10f), 0, px(10f))
-        addView(g.text(16.5f, if (dim) MU else TX).apply { text = name }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-        // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
-        addView(g.text(15f, MU).apply {
-            text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; maxWidth = valueMax
+    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, address: Boolean = false, onClick: (() -> Unit)?) = object : LinearLayout(context) {
+        // Measure against this row, including after rotation. Leave half the text space for a wrapping label.
+        private val end = if (chevron) chevron() else null
+        private val label = g.text(16.5f, if (dim) MU else TX).apply { text = name }
+        private val detail = g.text(15f, MU).apply {
+            text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
-        })
-        if (chevron) addView(chevron())
-        if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        }
+
+        // Keep the chevron beside both lines when an address needs the full row.
+        private val words: LinearLayout = if (address) LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL } else this
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val width = MeasureSpec.getSize(widthMeasureSpec)
+            val stack = address && width < px(ROW_WRAP_DP)
+            if (stack != (words.orientation == VERTICAL)) {
+                words.orientation = if (stack) VERTICAL else HORIZONTAL
+                label.layoutParams = if (stack) LinearLayout.LayoutParams(-1, -2)
+                    else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) }
+                detail.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { if (stack) topMargin = px(4f) }
+                detail.gravity = if (stack) Gravity.START else Gravity.END
+                detail.maxLines = if (stack) Int.MAX_VALUE else 2
+                detail.ellipsize = if (stack) null else TextUtils.TruncateAt.END
+            }
+            val limit = when {
+                stack -> width
+                address -> width - px(180f)
+                narrow == true -> {
+                    end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
+                    (width - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
+                }
+                else -> valueMax
+            }
+            if (detail.maxWidth != limit) detail.maxWidth = limit
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        init {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(OverviewPage.ROW_MIN)
+            setPadding(0, px(10f), 0, px(10f))
+            if (address) addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+            words.addView(label, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
+            words.addView(detail)
+            end?.let { addView(it) }
+            if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
+        }
     }
 
     private fun chevron() = g.text(24f, FA, Inter.LIGHT).apply { text = "›"; setPadding(px(12f), 0, 0, 0) }
@@ -820,6 +1009,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else {
                     problem.visibility = View.GONE // what went wrong before is over
                     if (i.restartsApp) { restartPending = true; banner.bind() }
+                    refresh()
                 }
             }
         }
@@ -848,9 +1038,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * run (Home Assistant's zone changed; CodeRabbit on #331). Done, the page is drawn again from the model:
      * what the action changed shows at once.
      */
-    private fun actionRow(i: SettingsItem.Action, prefix: String): View {
+    private fun actionButton(i: SettingsItem.Action, current: () -> SettingsItem.Action): TextView {
         val button = g.ghost(i.label).apply { setPadding(px(18f), px(8f), px(18f), px(8f)) }
-        fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
         fun run(a: SettingsItem.Action) {
             button.isEnabled = false
             save({ done -> a.run(done) }) { why ->
@@ -864,6 +1053,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             }
         }
         button.setOnClickListener { val a = current(); a.confirm?.let { sheet.confirm(it) { run(a) } } ?: run(a) }
+        return button
+    }
+
+    private fun actionRow(i: SettingsItem.Action, prefix: String): View {
+        fun current() = now(prefix + i.title) as? SettingsItem.Action ?: i
+        val button = actionButton(i, ::current)
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -902,7 +1097,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** The name with the value on its right, the slider under them; saved when let go. */
+    /** The name with the value on its right (or under it, on a narrow row: #2144), the slider under them; saved when let go. */
     private fun sliderRow(i: SettingsItem.Slider): View {
         val shown = g.text(15f, MU).apply { text = i.shown(i.value()) }
         val slider = GlassSlider(context, i.min, i.max, i.step).apply {
@@ -924,19 +1119,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, px(14f), 0, px(8f))
-            addView(LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(g.text(16.5f, TX).apply { text = i.title }, LinearLayout.LayoutParams(0, -2, 1f))
-                addView(shown)
+            addView(NameValueRow(context, g.text(16.5f, TX).apply { text = i.title }, shown, px(16f), px(2f)).apply {
+                // Every value the slider can take (a middle one, "2,5 m", can be wider than either end), at most ~100 of them.
+                widest = {
+                    val steps = if (i.step > 0f) ((i.max - i.min) / i.step).roundToInt().coerceIn(1, 100) else 1
+                    (0..steps).map { k -> i.shown(i.min + (i.max - i.min) * k / steps) } + i.shown(i.value())
+                }
             }, LinearLayout.LayoutParams(-1, -2))
+            if (i.detail.isNotEmpty()) addView(g.text(15f, MU).apply { text = i.detail; setLineSpacing(0f, 1.15f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
             addView(slider, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
         }
     }
 
     private fun texts(name: String, value: String, color: Int) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(g.text(16.5f, color).apply { text = name })
+        addView(g.text(16.5f, color).apply { text = name }, LinearLayout.LayoutParams(-1, -2))
         // Always there, gone while empty: a row that follows a change ([follow]) can fill it later.
         addView(g.text(15f, MU).apply { text = value; tag = VALUE; setLineSpacing(0f, 1.15f); visibility = if (value.isEmpty()) View.GONE else View.VISIBLE },
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(4f) })
@@ -973,6 +1170,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** #33's "restart needed": an amber line with the one white button, while a change waits for it. */
     private inner class Banner {
+        private val hint = g.text(15.5f, TX).apply { setLineSpacing(0f, 1.2f) }
+        private val restart = g.primary("").apply {
+            setPadding(px(22f), px(11f), px(22f), px(11f))
+            setOnClickListener { onRestart?.invoke() }
+        }
+        private val message = LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(g.dot(AMBER), LinearLayout.LayoutParams(px(9f), px(9f)).apply { marginEnd = px(13f) })
+            addView(hint, LinearLayout.LayoutParams(0, -2, 1f))
+        }
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -982,25 +1189,40 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 setStroke(px(1f).coerceAtLeast(1), Color.argb(90, 251, 191, 36))
             }
             setPadding(px(18f), px(10f), px(10f), px(10f))
-            addView(g.dot(AMBER), LinearLayout.LayoutParams(px(9f), px(9f)).apply { marginEnd = px(13f) })
-            addView(g.text(15.5f, TX).apply { text = RESTART_TEXT; setLineSpacing(0f, 1.2f) }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
-            addView(g.primary("Restart now").apply { setPadding(px(22f), px(11f), px(22f), px(11f)); setOnClickListener { onRestart?.invoke() } })
+            addView(message, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) })
+            addView(restart)
         }
 
-        fun bind() { view.visibility = if (restartPending) View.VISIBLE else View.GONE }
+        // On a small phone the button would leave less than 200 dp for the message.
+        fun stackButton(stack: Boolean) {
+            if (stack == (view.orientation == LinearLayout.VERTICAL)) return
+            view.orientation = if (stack) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            view.gravity = if (stack) Gravity.END else Gravity.CENTER_VERTICAL
+            message.layoutParams = if (stack) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(10f) }
+                else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(12f) }
+        }
+
+        fun bind() {
+            view.visibility = if (restartPending) View.VISIBLE else View.GONE
+            if (restartPending) {
+                hint.text = RESTART_TEXT
+                restart.text = settingsText("settings.menu.restart")
+            }
+        }
     }
 
     /**
      * The sheet a row opens (not in the design: the rows' chevrons open it): a typed value, a duration's
-     * choices, a time window, or a question before a change. It sits near the top, so the keyboard
-     * never covers it.
+     * choices, a time window, or a question before a change. A sheet with a text field sits near the top, so the
+     * keyboard never covers it; one without (a question, choices) sits in the middle of the screen (#2825).
      */
     private inner class Sheet {
         private val name = g.heading(26f)
         private val hint = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
+        private val fieldSp = if (resources.configuration.screenWidthDp < NARROW_DP) 16f else 18f
         private fun edit() = EditText(context).apply {
-            textSize = 18f
-            typeface = Inter.typeface(context, Inter.REGULAR, 18f)
+            textSize = fieldSp
+            typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)
             setHintTextColor(FA)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
@@ -1015,7 +1237,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private fun clearPassword() {
             password.setText("")
             password.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            password.typeface = Inter.typeface(context, Inter.REGULAR, 18f) // the password type sets monospace
+            password.typeface = Inter.typeface(context, Inter.REGULAR, fieldSp) // the password type sets monospace
         }
         private val passwordRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1024,11 +1246,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         /** What the sheet shows under its name: the field, the choices or the window. */
         private val body = FrameLayout(context)
         private val why = g.text(15f, ROSE)
-        private val cancel = g.plain("Cancel").apply { setOnClickListener { close() } }
-        private val saveButton = g.primary("Save").apply { setOnClickListener { onSave?.invoke() } }
+        private val cancel = g.plain("").apply { setOnClickListener { close() } }
+        private val saveButton = g.primary("").apply { setOnClickListener { onSave?.invoke() } }
         private var onSave: (() -> Unit)? = null
         /** A sign-in's Clear, while one is set. */
-        private val clearButton = g.plain("Clear").apply { setOnClickListener { onClear?.invoke() } }
+        private val clearButton = g.plain("").apply { setOnClickListener { onClear?.invoke() } }
         private var onClear: (() -> Unit)? = null
         private val buttons = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1048,16 +1270,36 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             addView(why, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
             addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
         }
-        val view = FrameLayout(context).apply {
+        val view = object : FrameLayout(context) {
+            // 560 dp, or the room less a margin on a narrow screen: from the width it has now, so a phone turned upright
+            // while a sheet is open keeps the card inside it.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val lp = card.layoutParams as LayoutParams
+                val w = minOf(px(560f), MeasureSpec.getSize(widthMeasureSpec) - px(32f))
+                if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && lp.width != w) lp.width = w
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+        }.apply {
             setBackgroundColor(Color.argb(170, 10, 11, 15))
             isClickable = true
             setOnClickListener { close() }
-            // 560 dp, or the screen less a margin on a narrow portrait screen.
-            addView(card, LayoutParams(minOf(px(560f), context.resources.displayMetrics.widthPixels - px(32f)), -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = px(40f) })
+            addView(card, LayoutParams(minOf(px(560f), context.resources.displayMetrics.widthPixels - px(32f)), -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = px(TOP_DP) })
             visibility = View.GONE
         }
 
-        private fun open(title: String, hintText: String, content: View?, action: String?) {
+        /** The open sheet's card, or null when none is open ([previewSheet]). */
+        val openCard: View? get() = if (isOpen) card else null
+
+        /** [typing]: the sheet has a text field, so it sits near the top, clear of the keyboard; else in the middle. */
+        private fun open(title: String, hintText: String, content: View?, action: String?, typing: Boolean = false) {
+            cancel.text = settingsText("settings.edit.cancel")
+            clearButton.text = settingsText("settings.edit.clear")
+            val lp = card.layoutParams as LayoutParams
+            lp.gravity = Gravity.CENTER_HORIZONTAL or (if (typing) Gravity.TOP else Gravity.CENTER_VERTICAL)
+            // In the middle, a margin all round, so a tall sheet on a short screen still clears the edges.
+            lp.topMargin = px(if (typing) TOP_DP else EDGE_DP)
+            lp.bottomMargin = if (typing) 0 else px(EDGE_DP)
+            card.layoutParams = lp
             name.text = title
             hint.text = hintText
             hint.visibility = if (hintText.isEmpty()) View.GONE else View.VISIBLE
@@ -1115,15 +1357,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             field.setText(i.value())
             if (i.kind == SettingsItem.TextKind.COLOR) {
                 // Swatches to tap, and the field for an exact color; no keyboard until the field is tapped.
-                open(i.title, "", null, "Save")
+                open(i.title, "", null, settingsText("settings.edit.save"), typing = true) // the field for an exact color takes the keyboard
                 val c = ColourField(context, runCatching { i.suggestions() }.getOrDefault(emptyList()), field).also { colour = it }
                 body.addView(c, LayoutParams(-1, -2)); body.visibility = View.VISIBLE
                 field.hint = i.hint
                 field.setSelection(field.text.length)
                 return
             }
-            open(i.title, i.hint, field, "Save")
-            field.hint = i.hint
+            open(i.title, i.hint, field, settingsText("settings.edit.save"), typing = true)
+            field.hint = null // said above the field, where it isn't cut off
             field.setSelection(field.text.length)
             // The keyboard once the field has focus and is laid out: asked at once, it didn't come up on
             // the panel (#63 round 2).
@@ -1142,20 +1384,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val fields = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             val set = i.isSet()
             // open() takes the fields out of the last sheet: add them to this one after it.
-            open(i.title, "", fields, "Save")
-            fields.addView(field, LinearLayout.LayoutParams(-1, -2))
+            open(i.title, "", fields, settingsText("settings.edit.save"), typing = true)
+            // A secret alone (an API key): no user name field.
+            if (i.askUser) fields.addView(field, LinearLayout.LayoutParams(-1, -2))
             passwordRow.addView(password, LinearLayout.LayoutParams(0, -2, 1f))
-            password.hint = if (set) SettingsChange.NEW_PASSWORD else "Password"
-            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+            password.hint = if (set) settingsText("settings.edit.newPassword") else settingsText("settings.edit.password")
+            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i.askUser) px(12f) else 0 })
             field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            field.hint = "Username"
+            field.hint = settingsText("settings.edit.user")
             field.setText(i.user().orEmpty())
             onSave = { commit(false, after) { done -> SettingsChange.signIn(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
             if (set) {
                 clearButton.visibility = View.VISIBLE
                 onClear = { commit(false, after) { done -> SettingsChange.clear(i, done) } }
             }
-            field.requestFocus()
+            if (i.askUser) field.requestFocus() else password.requestFocus()
         }
 
         /**
@@ -1165,7 +1408,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
          */
         fun wifi(i: SettingsItem.Wifi, after: () -> Unit) {
             val fields = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-            open(i.title, i.hint, fields, SettingsChange.WIFI_JOIN)
+            open(i.title, i.hint, fields, SettingsChange.WIFI_JOIN, typing = true)
             val near = runCatching { i.nearby() }.getOrDefault(emptyList())
             if (near.isNotEmpty()) {
                 // One row that scrolls sideways: however many networks are near, the fields and Join stay in view.
@@ -1195,7 +1438,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val chips = Wrap(context, px(10f), px(10f))
             onSave = null
             choices.forEach { sec ->
-                chips.addView(g.chip(i.shown(sec).removePrefix("After ")).apply {
+                chips.addView(g.chip(i.shown(sec).removePrefix(settingsText("settings.edit.after"))).apply {
                     chosen = sec == now
                     setOnClickListener { onSave = {}; commit(false, after) { done -> i.save(sec, done) } }
                 })
@@ -1218,28 +1461,28 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 addView(g.text(16.5f, MU).apply { text = label }, LinearLayout.LayoutParams(0, -2, 1f))
                 fun step(glyph: String, desc: String, d: Int) = g.ghost(glyph).apply {
                     setPadding(0, 0, 0, 0); gravity = Gravity.CENTER; textSize = 22f
-                    contentDescription = "$label $desc"
+                    contentDescription = desc
                     setOnClickListener { if (on) { change(d); bind() } }
                 }
-                addView(step("−", "earlier", -i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
+                addView(step("−", settingsText("settings.edit.earlier", "label" to label), -i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
                 addView(shown, LinearLayout.LayoutParams(px(100f), -2))
-                addView(step("+", "later", i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
+                addView(step("+", settingsText("settings.edit.later", "label" to label), i.stepMin), LinearLayout.LayoutParams(px(56f), px(44f)))
             }
-            times.addView(stepper("From", fromText) { d -> from = Math.floorMod(from + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2))
-            times.addView(stepper("To", toText) { d -> to = Math.floorMod(to + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
+            times.addView(stepper(settingsText("settings.edit.from"), fromText) { d -> from = Math.floorMod(from + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2))
+            times.addView(stepper(settingsText("settings.edit.to"), toText) { d -> to = Math.floorMod(to + d, 24 * 60) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
             val content = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    addView(g.text(16.5f, TX).apply { text = "On" }, LinearLayout.LayoutParams(0, -2, 1f))
+                    addView(g.text(16.5f, TX).apply { text = settingsText("settings.edit.on") }, LinearLayout.LayoutParams(0, -2, 1f))
                     addView(g.toggle(on) { v -> on = v; bind() })
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
                 addView(times, LinearLayout.LayoutParams(-1, -2))
             }
             bind()
             onSave = { commit(false, after) { done -> i.save(if (on) "${hhmm(from)}-${hhmm(to)}" else "", done) } }
-            open(i.title, "", content, "Save")
+            open(i.title, "", content, settingsText("settings.edit.save"))
         }
 
         /** The options as chips; picking one applies it. */
@@ -1265,25 +1508,29 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
          * A blueprint's import as a QR code, for a phone signed in to Home Assistant as an administrator: the
          * panel's own sign-in isn't one. [url] is My Home Assistant's link, which the phone app opens signed in.
          */
-        fun qr(blueprint: String, url: String) {
+        fun qr(blueprint: String, url: String) = qr(
+            settingsText("settings.blueprints.addPhone"), settingsText("settings.blueprints.instructions", "blueprint" to blueprint),
+            settingsText("settings.blueprints.qr", "blueprint" to blueprint), url,
+        )
+
+        /** Where [row] is on the Manage page at [address], as a QR code. */
+        fun manage(row: OnlyOnManage, address: String) = qr(
+            row.title, settingsText("settings.manage.scan", "address" to address), settingsText("settings.manage.qr"), "http://$address${row.path}",
+        )
+
+        private fun qr(title: String, say: String, label: String, url: String) {
             val words = g.text(15f, MU).apply {
-                text = "The panel's Home Assistant user isn't an administrator, so it can't add blueprints.\n\n" +
-                    "Scan with a phone signed in to Home Assistant as an administrator. It opens Home Assistant's import dialog with $blueprint filled in."
+                text = say
                 setLineSpacing(0f, 1.25f)
             }
             val code = FrameLayout(context).apply {
                 background = g.surface(14f, Color.WHITE, Color.TRANSPARENT)
                 setPadding(px(12f), px(12f), px(12f), px(12f))
-                addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = "QR code: add $blueprint" }, LayoutParams(px(176f), px(176f)))
+                addView(ImageView(context).apply { setImageBitmap(QrCode.bitmap(url, px(176f))); contentDescription = label }, LayoutParams(px(176f), px(176f)))
             }
-            val content = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(24f) })
-                addView(code, LinearLayout.LayoutParams(-2, -2))
-            }
+            val content = DetailRow(words, code, px(24f), stackBelow = px(460f))
             onSave = { close() }
-            open("Add it from your phone", "", content, "Done")
+            open(title, "", content, settingsText("settings.nav.done"))
             cancel.visibility = View.GONE
         }
 
@@ -1306,21 +1553,24 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     companion object {
-        const val RESTART_TEXT = SettingsChange.RESTART_TEXT
-        const val OFF_BY_DEFAULT = SettingsChange.OFF_BY_DEFAULT
+        /** A sheet with a text field: this far from the top, above where the keyboard comes up (#2825). */
+        private const val TOP_DP = 40f
+        /** A sheet in the middle: at least this far from the top and bottom. */
+        private const val EDGE_DP = 24f
+        /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */
+        const val NARROW_DP = 600
+        /** Room for a label and a long value, after the sidebar and card padding. */
+        private const val ROW_WRAP_DP = 520f
+        private const val NARROW_PADDING_DP = 16f
+        /** About 7.5 mm on a 4.7-inch panel reporting 500 dp across. */
+        private const val NAV_TARGET_DP = 64f
+        /** The least an Overview tile gets before four to a row become two, in dp. */
+        const val OVERVIEW_TILE_DP = 150f
+        val RESTART_TEXT: String get() = settingsText("settings.menu.restartHint")
+        val OFF_BY_DEFAULT: String get() = settingsText("settings.menu.dimmed")
         /** Tags: a card's title row, a group's name inside a card, and a row's value (what [follow] updates). */
         private const val HEADER = "header"
         private const val LABEL = "label"
         private const val VALUE = "value"
-
-        /** The narrowest a tile gets before its value and unit wrap and clip: "654 MiB free" needs about 110 dp inside it. */
-        const val TILE_MIN_DP = 150f
-
-        /**
-         * The most tiles, up to [asked], that fit a row [width] wide at [minWidth] each with [gap] between them; one
-         * at least. The Mirror's page in portrait, 268 dp: one.
-         */
-        fun tileColumns(asked: Int, width: Int, minWidth: Int, gap: Int): Int =
-            (asked downTo 1).firstOrNull { n -> n * minWidth + (n - 1) * gap <= width } ?: 1
     }
 }

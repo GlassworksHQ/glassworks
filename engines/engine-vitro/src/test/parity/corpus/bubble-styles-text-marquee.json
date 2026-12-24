@@ -1,0 +1,36 @@
+{
+ "title": "Bubble Card styles: a larger, spaced name that no longer fits starts to scroll (#3545)",
+ "dark": false,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "name": "Bedroom ceiling fan and light",
+    "styles": ".bubble-name { font-size: 20px; letter-spacing: 1px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "show_state": true,
+    "name": "Bedroom ceiling fan and light",
+    "styles": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "title": "Tile: fan-speed style buttons on an 8-speed fan",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.tower_fan": "on"
+ },
+ "card": {
+  "type": "tile",
+  "entity": "fan.tower_fan",
+  "features": [
+   {
+    "type": "fan-speed",
+    "style": "buttons"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "fan.tower_fan": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "percentage": 43,
+     "percentage_step": 14.285714285714286,
+     "supported_features": 57,
+     "friendly_name": "Tower Fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.tower_fan",
+    "pl": "zha",
+    "di": "dev-tower-fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-tower-fan",
+    "name": "Tower Fan"
+   }
+  ]
+ }
+}

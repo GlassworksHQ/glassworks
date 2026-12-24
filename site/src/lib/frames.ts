@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { CAPABILITIES, PANE_ALIASES, PANE_IDS, RATING_KEYS, agentProblems, creditProblems, factProblems, keyProblems, kindProblems, testedProblems, type FrameDesign, type Stage } from "@glassworks/frame-card";
+import { CAPABILITIES, PANE_ALIASES, PANE_IDS, RATING_KEYS, agentProblems, creditProblems, keyProblems, kindProblems, testedProblems, type FrameDesign, type Stage } from "@glassworks/frame-card";
 
 /*
  * The frame catalog: every `frames/<id>/design/frame.json` in this repo, read at build time (the
@@ -48,9 +48,6 @@ function check(file: string, f: FrameDesign, id: string, all: FrameDesign[]) {
   // a credit names who, links them and their project, and says what we use (frames/README.md#credits)
   const credits = creditProblems(f);
   if (credits.length) bad(credits.join("; "));
-  // the checklist's facts, or a tested device's run on a real unit (frames/README.md#how-complete-it-is)
-  const facts = factProblems(f);
-  if (facts.length) bad(facts.join("; "));
   // a route on Kiln: resolved against it, it must stay there ("//host/x" or "/\\host" would leave)
   if (f.kiln && (!f.kiln.startsWith("/") || new URL(f.kiln, KILN).origin !== new URL(KILN).origin)) {
     bad(`kiln "${f.kiln}" should be a route on ${KILN}, starting with a single /`);
@@ -77,6 +74,12 @@ function load(): FrameDesign[] {
 
 export const frames: FrameDesign[] = load();
 
+/**
+ * The frames the site's device lists show. A tested device runs the generic Android app as it is, so Generic Android
+ * stands for it there; it keeps its own page.
+ */
+export const listedFrames = frames.filter((f) => f.kind !== "tested");
+
 export const frameById = (id: string) => frames.find((f) => f.id === id);
 
 /**
@@ -88,6 +91,26 @@ export function installLink(f: FrameDesign, list: FrameDesign[] = frames): { hre
   if (route) return { href: new URL(route, KILN).href, kiln: true };
   // the parsed URL, so a value like "https:host" can never resolve against this site
   return f.install.href ? { href: new URL(f.install.href).href, kiln: false } : undefined;
+}
+
+/**
+ * Kiln's page that downloads the app's APK from the device's own browser, no computer (installer.json `onDevice`,
+ * /android/tablet for generic Android): for a frame that installs from Kiln and declares one, or a tested device whose
+ * base does. Kiln picks the build there (32 or 64-bit, or the legacy build for Android 6 and 7), so this links the page,
+ * never one APK.
+ */
+export function downloadLink(f: FrameDesign, list: FrameDesign[] = frames): { href: string } | undefined {
+  const owner = f.kiln ? f : f.kind === "tested" && f.base ? list.find((x) => x.id === f.base) : undefined;
+  if (!owner?.kiln) return undefined;
+  let installer: { onDevice?: { route?: string } };
+  try {
+    installer = JSON.parse(fs.readFileSync(path.join(FRAMES, owner.id, "design", "installer.json"), "utf8"));
+  } catch {
+    return undefined;
+  }
+  const route = installer.onDevice?.route;
+  if (!route) return undefined;
+  return { href: new URL(`${owner.kiln.replace(/\/+$/, "")}/${route}`, KILN).href };
 }
 
 /** The home page's hero panel: a frame, its Kiln page and its page here. */

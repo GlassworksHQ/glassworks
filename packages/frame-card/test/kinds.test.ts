@@ -6,12 +6,18 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { FrameCardBody, kindProblems, testedProblems, testedText, type FrameDesign } from '../src';
+import { FrameCardBody, keyProblems, kindProblems, testedProblems, testedText, type FrameDesign } from '../src';
 
 const FRAMES = join(__dirname, '../../../frames');
 const ids = readdirSync(FRAMES, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
 const read = (id: string) => JSON.parse(readFileSync(join(FRAMES, id, 'design', 'frame.json'), 'utf8')) as FrameDesign;
 const all = ids.map(read);
+
+it.each(['facts', 'run', 'serial'])('rejects %s as a frame.json field', (key) => {
+  expect(keyProblems({ ...read('google-pixel-tablet'), [key]: {} })).toEqual([
+    `${key}: not a frame.json field (frames/README.md#designframejson)`,
+  ]);
+});
 
 describe('kindProblems', () => {
   it.each(ids)('%s: its kind passes', (id) => {
@@ -21,7 +27,13 @@ describe('kindProblems', () => {
   it('knows each frame\'s kind', () => {
     expect(Object.fromEntries(all.map((f) => [f.id, f.kind]))).toEqual({
       'aqara-s1-plus': 'full', 'generic-android': 'device', 'google-pixel-tablet': 'tested', 'lululemon-mirror': 'device',
+      'lululemon-mirror-1.1': 'full',
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
+      'samsung-galaxy-tab-a-10-1-2019': 'tested',
+      'shelly-wall-display-x1i': 'full',
+      'shelly-wall-display-xl': 'full',
+      'sonoff-nspanel-pro-120': 'full',
+      'sonoff-nspanel-pro-gen2': 'full',
     });
     expect(read('google-pixel-tablet').base).toBe('generic-android');
   });
@@ -48,6 +60,7 @@ describe('testedProblems: who tested a tested device, and on what (#700)', () =>
   it('knows who tested each tested device', () => {
     expect(read('google-pixel-tablet').tested).toEqual({ by: 'glassworks', os: 'stock' });
     expect(read('samsung-galaxy-tab-a-10-1-2016').tested).toEqual({ by: 'community', os: 'LineageOS', report: 'https://github.com/GlassworksHQ/glassworks/issues/700' });
+    expect(read('samsung-galaxy-tab-a-10-1-2019').tested).toEqual({ by: 'community', os: 'stock', report: 'https://github.com/GlassworksHQ/glassworks/issues/3955' });
   });
 
   it.each([

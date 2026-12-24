@@ -1,0 +1,36 @@
+{
+ "title": "State change: a Mushroom number card at 42, then unavailable (the slider loses its value and is disabled)",
+ "card": {
+  "type": "custom:mushroom-number-card",
+  "entity": "number.fan_level"
+ },
+ "before": {
+  "states": {
+   "number.fan_level": {
+    "state": "42",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "friendly_name": "Fan level"
+    }
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "number.fan_level": {
+    "state": "unavailable",
+    "last_changed": "-1m",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider",
+     "friendly_name": "Fan level"
+    }
+   }
+  }
+ }
+}

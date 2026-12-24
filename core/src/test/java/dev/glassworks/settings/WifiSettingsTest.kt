@@ -4,6 +4,7 @@
 
 package dev.glassworks.settings
 
+import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.net.WifiChange
 import dev.glassworks.net.WifiChange.Last
 import dev.glassworks.net.WifiChange.State
@@ -28,12 +29,22 @@ class WifiSettingsTest {
         assertEquals("Back on Brightside Home. Garden Shed didn't work: Home Assistant didn't answer there",
             WifiSettings.detail(State.Idle(Last.Back("Garden Shed", "Brightside Home", Why.NO_HOME_ASSISTANT)), "Brightside Home", true))
         assertTrue(WifiSettings.detail(State.Idle(Last.Stuck("Garden Shed", "Brightside Home", Why.NO_CONNECTION)), null, false).contains("setup hotspot"))
+        assertEquals("Joining a network sent from Bluetooth, Kiln or the setup page instead of Garden Shed", WifiSettings.detail(State.Waiting("Garden Shed", home), null, false))
         assertEquals("Garden Shed", WifiSettings.detail(State.Idle(Last.Joined("Garden Shed")), "Garden Shed", true))
+    }
+
+    /** The words say 2 minutes: so must the state machine. */
+    @Test fun thePromisedTimeIsTheRealOne() {
+        assertEquals(2 * 60_000L, WifiChange.BUDGET_MS)
+        for (text in listOf(WifiSettings.HINT, WifiSettings.SWITCHING, WifiSettings.detail(State.Joining("Garden Shed", home, 0), null, false))) assertTrue(text, "within 2 minutes" in text)
     }
 
     @Test fun theProvisionersReasonsReadAsAChanges() {
         assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined("wrong password (authentication failed)"))
         assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined("WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)"))
+        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.WEP_KEY))
+        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.UNUSABLE_PASSWORD))
+        assertEquals("no location isn't a password problem", WifiChange.Joined.Failed(Why.NO_CONNECTION), SettingsWifiRadio.joined(WifiProvisioner.NO_LOCATION))
         assertEquals(WifiChange.Joined.Failed(Why.NO_CONNECTION), SettingsWifiRadio.joined("timed out"))
         assertEquals(WifiChange.Joined.Superseded, SettingsWifiRadio.joined("superseded"))
         assertEquals(WifiChange.Joined.Failed(Why.TIMED_OUT), SettingsWifiRadio.joined("cancelled"))

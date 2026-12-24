@@ -4,10 +4,10 @@
   "name": "lululemon Studio Mirror",
   "brand": "lululemon",
   "aka": "Originally sold as Mirror, by Mirror.co",
-  "status": "beta",
+  "status": "stable",
   "summary": "A full-length mirror with a 40-inch portrait screen behind it. The original version takes a new Android image over fastboot.",
   "tagline": "A 40-inch mirror with Android behind it.",
-  "notice": "Installing will erase lululemon's software, with no backup. Later revisions use an NXP i.MX8 board, where only hardware-assisted (JTAG) access has been reported; they are not a target.",
+  "notice": "Installing will erase lululemon's software, with no backup. This installer is for the original Qualcomm MSM8916 Mirror only. Do not use it on the NXP Mirror 1.1.",
   "legacy": "Legacy: frozen engine, your Home Assistant only",
   "kiln": "/lululemon-mirror",
   "model": {
@@ -238,9 +238,14 @@
   },
   "boot": {
     "androidApi": 23,
-    "rotate": 90
+    "rotate": 90,
+    "compactBudget": 22901
   },
   "abis": ["arm64-v8a", "armeabi-v7a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": true }
+  ],
   "app": {
     "id": "dev.glassworks.generic_android.legacy",
     "activity": "dev.glassworks.MainActivity",
@@ -278,35 +283,35 @@
     }
   ],
   "provides": ["microphone", "speaker", "bluetooth-le", "camera"],
-  "camera": { "maxPixels": 921600 },
+  "camera": { "maxPixels": 921600, "sensorDegrees": 180 },
   "panes": {
     "assist": {
-      "support": "alpha",
+      "support": "stable",
       "note": "It has a microphone. In the legacy build."
     },
     "timers": {
-      "support": "alpha",
+      "support": "stable",
       "note": "Needs Assist."
     },
     "sendspin": {
-      "support": "alpha",
+      "support": "stable",
       "note": "It has stereo speakers. In the legacy build."
     },
     "notifications": {
-      "support": "alpha",
-      "note": "In the legacy build. No touch, so an urgent one with no tag or timeout closes after 2 minutes. Not yet run on a Mirror."
+      "support": "stable",
+      "note": "In the legacy build. No touch, so an urgent one with no tag or timeout closes after 2 minutes."
     },
     "bluetooth-proxy": {
-      "support": "alpha",
-      "note": "It has Bluetooth LE (its WCN3660B, read from a teardown). In the legacy build. It scans only once the location permission is granted, which Kiln doesn't do yet. Not yet run on a Mirror."
+      "support": "stable",
+      "note": "It has Bluetooth LE (its WCN3660B, read from a teardown). In the legacy build. Kiln grants the location permission on first boot."
     },
     "camera": {
-      "support": "alpha",
-      "note": "It has a camera (5 MP, front). In the legacy build: presence wakes the screen when someone walks up, and no image leaves the Mirror in Presence only. Off until turned on; Kiln grants the camera. Not yet run on a Mirror."
+      "support": "stable",
+      "note": "It has a camera (5 MP, front). In the legacy build: presence wakes the screen when someone walks up, and no image leaves the Mirror in Presence only. Off until turned on; Kiln grants the camera. The live stream costs memory the dashboard needs, so with it on the dashboard reloads more often."
     },
     "diagnostics": {
-      "support": "alpha",
-      "note": "In the legacy build, with no CPU temperature. Not yet run on a Mirror."
+      "support": "stable",
+      "note": "In the legacy build, with no CPU temperature."
     },
     "radio": {
       "support": "no",
@@ -318,7 +323,7 @@
     }
   },
   "install": {
-    "how": "It installs by flashing system and userdata over fastboot from a computer."
+    "how": "Guided browser install in Chrome or Edge over USB (no command line). Choose the stock-in-place install to keep lululemon's system with a restore point, or flash the full Glassworks image over fastboot."
   },
   "ratings": {
     "difficulty": {
@@ -326,9 +331,8 @@
       "detail": "Open it up and press a button to enter fastboot"
     },
     "reversible": {
-      "value": "partly",
-      "label": "Reversible to the community image, not to lululemon's software",
-      "detail": "lululemon's software can't be restored: the way back is the plain Glass Panes image"
+      "value": "yes",
+      "detail": "The recommended install keeps lululemon's system and a restore point that puts it back. The Glassworks image's way back is the plain Lemon Glass Panes image"
     },
     "modifiesAndroid": {
       "value": "yes",
@@ -353,7 +357,7 @@
       "detail": "There's no way to save the stock image first"
     },
     "updates": {
-      "value": "planned"
+      "value": "ha"
     }
   },
   "ratingsNote": "Check before flashing: fastboot must report MSM8916 and the expected partition sizes. If anything differs, stop.",
@@ -366,14 +370,14 @@
       },
       "what": "Android image",
       "project": {
-        "name": "Glass Panes",
+        "name": "Lemon Glass Panes",
         "href": "https://github.com/git-nimrod/glass-panes"
       },
       "licence": "MIT for the project's code; the image's parts keep their own licences",
-      "uses": "The Android 6.0.1 image the Mirror runs (release mirror-android-3, published 2026-11-22: lighter, with their own kiosk app built in, which Kiln leaves out for Glassworks). Kiln fetches it from their GitHub release through Refract, our download proxy, which passes it through without storing it.",
+      "uses": "The Android 6.0.1 image the Mirror runs (release lemonglass-panes-2ao-v1.0.1226, published 2026-12-02: their Mirror app 1.0.0 built in, which Kiln leaves out for Glassworks). Kiln fetches it from their GitHub release through Refract, our download proxy, which passes it through without storing it.",
       "quote": {
-        "text": "This is the third ready-made Android image for the Lululemon Studio mirror (board MIR63A0-00-P1, revision RevP21).",
-        "href": "https://github.com/git-nimrod/glass-panes/releases/tag/mirror-android-3"
+        "text": "This is the ready-made Android image for the Lululemon Studio mirror (FCC ID 2AOSD-RLSYM1R0, board MIR63A0-00-P1).",
+        "href": "https://github.com/git-nimrod/glass-panes/releases/tag/lemonglass-panes-2ao-v1.0.1226"
       },
       "card": true
     },
@@ -443,27 +447,13 @@
       "uses": "The chips inside: the SoC, Wi-Fi and Bluetooth, audio and camera. Our note mirror-android.md cites it, and the frame's Bluetooth rating comes from it."
     }
   ],
-  "facts": {
-    "install": [],
-    "silentUpdates": "Yes: the app is a system app that may install apps",
-    "kiosk": { "onlyHome": true },
-    "setup": ["computer"],
-    "branding": { "bootAnimation": true },
-    "panelRuns": false,
-    "unverified": ["install", "silentUpdates", "kiosk", "setup", "branding"],
-    "notes": {
-      "install": "Kiln's Mirror recipe runs in test only (/lululemon-mirror?apk=local).",
-      "silentUpdates": "Seen with the probe app on 2026-11-16 (privileged-app.md); not yet with Glassworks.",
-      "kiosk": "The only home screen: seen with the probe app on 2026-11-16 (first-boot.md) and with Glassworks on 2026-11-17. The other checks aren't done on a Mirror yet.",
-      "setup": "It has no touch. The setup hotspot is meant for it, and hasn't run on a Mirror yet."
-    }
-  },
   "release": {
     "app": ["generic-android-legacy"],
     "frame": {
       "bundle": "notice",
       "title": "lululemon Mirror frame",
-      "changelog": "frames/lululemon-mirror/FRAME-CHANGELOG.md"
+      "changelog": "frames/lululemon-mirror/FRAME-CHANGELOG.md",
+      "versionFile": "frames/lululemon-mirror/installer/src/image.ts"
     }
   }
 }

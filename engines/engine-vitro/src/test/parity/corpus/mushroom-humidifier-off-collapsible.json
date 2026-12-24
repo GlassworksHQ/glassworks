@@ -1,0 +1,50 @@
+{
+ "title": "Mushroom humidifier card: off with collapsible controls, so no slider",
+ "expect": {
+  "humidifier.bedroom": "off"
+ },
+ "card": {
+  "type": "custom:mushroom-humidifier-card",
+  "entity": "humidifier.bedroom",
+  "show_target_humidity_control": true,
+  "collapsible_controls": true
+ },
+ "fixture": {
+  "states": {
+   "humidifier.bedroom": {
+    "state": "off",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "available_modes": [
+      "normal",
+      "eco",
+      "sleep"
+     ],
+     "current_humidity": 41,
+     "humidity": 45,
+     "mode": "normal",
+     "action": "off",
+     "device_class": "humidifier",
+     "friendly_name": "Bedroom Humidifier",
+     "supported_features": 1
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "humidifier.bedroom",
+    "pl": "demo",
+    "di": "dev-humidifier",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-humidifier",
+    "name": "Bedroom Humidifier"
+   }
+  ]
+ }
+}

@@ -1,0 +1,11 @@
+{
+ "title": "Picture: an SVG by URL (#1783). HA's img draws any SVG; Vitro draws it with AndroidSVG (#1804)",
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/plan.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

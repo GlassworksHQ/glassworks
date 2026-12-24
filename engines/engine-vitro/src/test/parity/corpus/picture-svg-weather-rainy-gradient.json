@@ -1,0 +1,14 @@
+{
+ "title": "Picture: an SVG by URL that Vitro draws with AndroidSVG (#1804): A weather icon in the style of a static Meteocons-like set: gradient-filled cloud, a clipPath, drops placed with <use>",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/svg/weather-rainy-gradient.svg"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

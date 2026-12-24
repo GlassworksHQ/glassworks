@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100" width="400" height="200">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a73e8"/><stop offset="1" stop-color="#8ab4f8"/></linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff7d6"/><stop offset="0.6" stop-color="#fbbc04"/><stop offset="1" stop-color="#f29900"/></radialGradient>
+    <clipPath id="badge"><rect x="10" y="10" width="180" height="80" rx="20"/></clipPath>
+    <path id="hill" d="M0 100 Q50 55 100 80 T200 70 V100 Z"/>
+  </defs>
+  <g clip-path="url(#badge)">
+    <rect width="200" height="100" fill="url(#sky)"/>
+    <circle cx="150" cy="40" r="22" fill="url(#sun)"/>
+    <use xlink:href="#hill" fill="#188038"/>
+    <use xlink:href="#hill" fill="#34a853" transform="translate(-40 8)"/>
+  </g>
+  <rect x="10" y="10" width="180" height="80" rx="20" fill="none" stroke="#174ea6" stroke-width="3"/>
+</svg>

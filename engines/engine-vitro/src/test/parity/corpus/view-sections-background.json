@@ -1,0 +1,144 @@
+{
+ "title": "Sections view: section background (boolean, color/opacity, sibling alignment, sidebar) (#3717)",
+ "frames": [
+  "tablet"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sidebar": {
+   "sections": [
+    {
+     "type": "grid",
+     "background": {
+      "color": "amber",
+      "opacity": 20
+     },
+     "cards": [
+      {
+       "type": "heading",
+       "heading": "Sidebar",
+       "heading_style": "title"
+      },
+      {
+       "type": "tile",
+       "entity": "light.desk_lamp",
+       "grid_options": {
+        "columns": "full"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "sections": [
+   {
+    "type": "grid",
+    "background": true,
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Default Bg",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Aligned Sibling",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "background": {
+     "color": "indigo",
+     "opacity": 30
+    },
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Indigo 30%",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "background": {
+     "color": "#2e7d32",
+     "opacity": 40
+    },
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Hex 40%",
+      "heading_style": "title"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp",
+      "grid_options": {
+       "columns": "full"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,58 @@
+{
+ "title": "HA 2026.12: More Info of a two-way audio camera (#2880): its Talk row, its stream is HLS (the fake HA's), so HA's \"Start talking\" is off (\"WebRTC only\"). HA's dialog is sent its player's events and Vitro's sheet the same state (CameraTalkProbe); both play the fake's HLS still and no microphone opens",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "picture-entity",
+  "show_state": false,
+  "entity": "camera.clarity_hls_1",
+  "camera_image": "camera.clarity_hls_1"
+ },
+ "more_info": "camera.clarity_hls_1",
+ "expect": {
+  "camera.clarity_hls_1": "streaming"
+ },
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "wide"
+ ],
+ "fixture": {
+  "admin": false,
+  "states": {
+   "camera.clarity_hls_1": {
+    "state": "streaming",
+    "last_changed": -5400,
+    "attributes": {
+     "friendly_name": "Front Porch Camera",
+     "supported_features": 2,
+     "frontend_stream_type": "hls",
+     "entity_picture": "/local/vitro-harness-fixtures/images/camera.png"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "camera.clarity_hls_1",
+    "pl": "onvif",
+    "di": "dev-front-porch-camera",
+    "en": "Camera",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-front-porch-camera",
+    "name": "Front Porch"
+   }
+  ],
+  "camera_capabilities": {
+   "camera.clarity_hls_1": {
+    "two_way_audio": true
+   }
+  }
+ }
+}

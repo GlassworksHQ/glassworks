@@ -1,0 +1,410 @@
+{
+ "title": "Panel view: mod-card -> vertical-stack -> mod-card(markdown) + 3-col grid of stacks, headings, native & island Mushroom cards and nested mod-card grids (#1656)",
+ "frames": [
+  "s1"
+ ],
+ "dark": true,
+ "islands": true,
+ "route": "island",
+ "expect": {
+  "weather.studio_forecast": "partlycloudy",
+  "person.alex": "home",
+  "person.sam": "not_home",
+  "sensor.lounge_temp": "21.4",
+  "sensor.lounge_humidity": "48",
+  "light.lounge_lights": "on",
+  "light.study_lights": "off",
+  "light.entry_lamp": "on",
+  "cover.loft_shade": "open"
+ },
+ "view_config": {
+  "title": "Studio",
+  "path": "studio",
+  "type": "panel",
+  "background": "linear-gradient(180deg,#040508 0%,#020304 100%) fixed",
+  "cards": [
+   {
+    "type": "custom:mod-card",
+    "card": {
+     "type": "vertical-stack",
+     "cards": [
+      {
+       "type": "custom:mod-card",
+       "card": {
+        "type": "markdown",
+        "text_only": true,
+        "content": "**{{ now().strftime('%H:%M') }}** · {{ now().strftime('%A %d %B') }} · {{ state_attr('weather.studio_forecast', 'temperature') | float(0) | round(0) | int }}°",
+        "card_mod": {
+         "style": {
+          ".": "ha-card{background:none !important;border:none !important;box-shadow:none !important;padding:0 !important;}",
+          "ha-markdown$": "ha-markdown-element p{margin:0;font-size:18px;font-weight:500;color:#8a95a8;} ha-markdown-element strong{font-size:28px;font-weight:700;color:#ffffff;}"
+         }
+        }
+       },
+       "card_mod": {
+        "style": "ha-card{background:none;box-shadow:none;border:none;border-radius:0;padding-bottom:6px;border-bottom:1px solid rgba(255,184,107,0.45);}"
+       }
+      },
+      {
+       "type": "grid",
+       "columns": 3,
+       "square": false,
+       "cards": [
+        {
+         "type": "vertical-stack",
+         "cards": [
+          {
+           "type": "heading",
+           "heading": "Lounge",
+           "heading_style": "subtitle",
+           "icon": "mdi:sofa",
+           "badges": [
+            {
+             "type": "entity",
+             "entity": "sensor.lounge_temp",
+             "show_icon": true,
+             "show_state": true,
+             "color": "#ffb86b"
+            },
+            {
+             "type": "entity",
+             "entity": "sensor.lounge_humidity",
+             "show_icon": true,
+             "show_state": true,
+             "color": "#6ec6ff"
+            }
+           ],
+           "card_mod": {
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+           }
+          },
+          {
+           "type": "custom:mushroom-light-card",
+           "entity": "light.lounge_lights",
+           "name": "All Lights",
+           "use_light_color": true,
+           "show_brightness_control": true,
+           "collapsible_controls": false
+          },
+          {
+           "type": "custom:mod-card",
+           "card": {
+            "type": "grid",
+            "columns": 2,
+            "square": false,
+            "cards": [
+             {
+              "type": "custom:mushroom-entity-card",
+              "entity": "automation.lounge_warm",
+              "icon": "mdi:weather-sunset",
+              "name": "Warm"
+             },
+             {
+              "type": "custom:mushroom-entity-card",
+              "entity": "automation.lounge_bright",
+              "icon": "mdi:white-balance-sunny",
+              "name": "Bright"
+             },
+             {
+              "type": "custom:mushroom-entity-card",
+              "entity": "automation.lounge_dusk",
+              "icon": "mdi:weather-night",
+              "name": "Dusk"
+             },
+             {
+              "type": "custom:mushroom-entity-card",
+              "entity": "automation.lounge_overhead",
+              "icon": "mdi:ceiling-light",
+              "name": "Overhead"
+             }
+            ]
+           },
+           "card_mod": {
+            "style": "ha-card{--grid-card-gap:12px;background:none;border:none;box-shadow:none;}"
+           }
+          }
+         ]
+        },
+        {
+         "type": "vertical-stack",
+         "cards": [
+          {
+           "type": "heading",
+           "heading": "Study",
+           "heading_style": "subtitle",
+           "icon": "mdi:ceiling-light-multiple",
+           "badges": [],
+           "card_mod": {
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+           }
+          },
+          {
+           "type": "custom:mushroom-light-card",
+           "entity": "light.study_lights",
+           "name": "Study Lights",
+           "use_light_color": true,
+           "show_brightness_control": true,
+           "collapsible_controls": false
+          },
+          {
+           "type": "custom:mushroom-entity-card",
+           "entity": "automation.study_warm",
+           "layout": "vertical",
+           "secondary_info": "none",
+           "icon_color": "#ffb86b",
+           "icon": "mdi:weather-sunset",
+           "name": "Warm White",
+           "fill_container": true,
+           "icon_type": "none",
+           "card_mod": {
+            "style": {
+             ".": "ha-card{background:#0a0c10;border:none;border-radius:2px;box-shadow:none;height:82px !important;box-sizing:border-box;position:relative;--card-primary-color:#e9edf3;--primary-text-color:#e9edf3;--card-primary-font-size:15px;--card-primary-font-weight:500;} ha-card::after{content:'';position:absolute;left:50%;top:calc(50% + 15px);transform:translateX(-50%);width:18px;height:2px;border-radius:1px;background:#ffb86b;}",
+             "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
+            }
+           }
+          },
+          {
+           "type": "custom:mod-card",
+           "card": {
+            "type": "grid",
+            "columns": 2,
+            "square": false,
+            "cards": [
+             {
+              "type": "tile",
+              "entity": "automation.study_dusk",
+              "name": "Dusk",
+              "icon": "mdi:weather-night"
+             },
+             {
+              "type": "tile",
+              "entity": "automation.study_ember",
+              "name": "Ember",
+              "icon": "mdi:fire"
+             }
+            ]
+           },
+           "card_mod": {
+            "style": "ha-card{--grid-card-gap:12px;background:none;border:none;box-shadow:none;}"
+           }
+          }
+         ]
+        },
+        {
+         "type": "vertical-stack",
+         "cards": [
+          {
+           "type": "heading",
+           "heading": "Entry",
+           "heading_style": "subtitle",
+           "icon": "mdi:door",
+           "card_mod": {
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+           }
+          },
+          {
+           "type": "custom:mushroom-light-card",
+           "entity": "light.entry_lamp",
+           "name": "Ceiling Light",
+           "use_light_color": true,
+           "show_brightness_control": true,
+           "show_color_control": true,
+           "show_color_temp_control": true,
+           "collapsible_controls": false,
+           "card_mod": {
+            "style": {
+             ".": "{% set on = is_state('light.entry_lamp', 'on') %}{% set c = state_attr('light.entry_lamp', 'rgb_color') or [255, 190, 120] %}{% set rgb = c[0] ~ ',' ~ c[1] ~ ',' ~ c[2] %}ha-card{background:rgba(0,0,0,0.38);border:none;border-radius:2px;box-shadow:none;--slider-bg-color:rgba(255,255,255,0.05);--primary-text-color:#e7ebf1;--secondary-text-color:#7f8a9c;--shape-color:transparent;--icon-size:30px;--card-primary-font-size:13px;--card-primary-font-weight:600;--control-height:44px;--control-border-radius:2px;position:relative;overflow:hidden;} ha-card > *{position:relative;z-index:1;} ha-card::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(360px 180px at 0% 0%, rgba({{ rgb }},0.24), transparent 72%);opacity:{{ 0.6 if on else 0 }};}",
+             "mushroom-shape-icon$": ".shape{background:none !important;box-shadow:none !important;--shape-color:transparent !important;}"
+            }
+           }
+          },
+          {
+           "type": "heading",
+           "heading": "Loft",
+           "heading_style": "subtitle",
+           "icon": "mdi:bed-king",
+           "badges": [
+            {
+             "type": "entity",
+             "entity": "cover.loft_shade",
+             "show_icon": true,
+             "show_state": true,
+             "color": "#8fb8de"
+            }
+           ],
+           "card_mod": {
+            "style": "ha-card{height:36px !important;--primary-text-color:#8a95a8;--secondary-text-color:#6f7b90;}"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "weather.studio_forecast": {
+    "state": "partlycloudy",
+    "last_changed": "-1h",
+    "attributes": {
+     "temperature": 21,
+     "temperature_unit": "°C",
+     "friendly_name": "Studio Forecast"
+    }
+   },
+   "person.alex": {
+    "state": "home",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Alex"
+    }
+   },
+   "person.sam": {
+    "state": "not_home",
+    "last_changed": "-45m",
+    "attributes": {
+     "friendly_name": "Sam"
+    }
+   },
+   "sensor.lounge_temp": {
+    "state": "21.4",
+    "last_changed": "-10m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Lounge Temperature"
+    }
+   },
+   "sensor.lounge_humidity": {
+    "state": "48",
+    "last_changed": "-10m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "state_class": "measurement",
+     "friendly_name": "Lounge Humidity"
+    }
+   },
+   "light.lounge_lights": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 204,
+     "rgb_color": [
+      255,
+      190,
+      120
+     ],
+     "color_temp_kelvin": 3000,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "friendly_name": "Lounge Lights"
+    }
+   },
+   "automation.lounge_warm": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Lounge Warm"
+    }
+   },
+   "automation.lounge_bright": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Lounge Bright"
+    }
+   },
+   "automation.lounge_dusk": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Lounge Dusk"
+    }
+   },
+   "automation.lounge_overhead": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Lounge Overhead"
+    }
+   },
+   "light.study_lights": {
+    "state": "off",
+    "last_changed": "-1h",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "rgb"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "friendly_name": "Study Lights"
+    }
+   },
+   "automation.study_warm": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Study Warm"
+    }
+   },
+   "automation.study_dusk": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Study Dusk"
+    }
+   },
+   "automation.study_ember": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Study Ember"
+    }
+   },
+   "light.entry_lamp": {
+    "state": "on",
+    "last_changed": "-15m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 153,
+     "rgb_color": [
+      255,
+      210,
+      150
+     ],
+     "color_temp_kelvin": 3200,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6500,
+     "friendly_name": "Entry Lamp"
+    }
+   },
+   "cover.loft_shade": {
+    "state": "open",
+    "last_changed": "-2h",
+    "attributes": {
+     "current_position": 65,
+     "supported_features": 15,
+     "friendly_name": "Loft Shade"
+    }
+   }
+  }
+ }
+}

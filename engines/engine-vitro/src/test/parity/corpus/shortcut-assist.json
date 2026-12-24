@@ -1,0 +1,17 @@
+{
+ "title": "Shortcut: Assist with its default icon and label (#2096)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "card": {
+  "type": "shortcut",
+  "tap_action": {
+   "action": "assist"
+  }
+ },
+ "fixture": {
+  "states": {}
+ }
+}

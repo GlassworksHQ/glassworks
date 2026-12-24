@@ -1,0 +1,28 @@
+{
+ "title": "card:area: area = \"\" (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": "area",
+   "arm": "empty"
+  }
+ ],
+ "card": {
+  "type": "area",
+  "area": ""
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:stove"
+   }
+  ]
+ }
+}

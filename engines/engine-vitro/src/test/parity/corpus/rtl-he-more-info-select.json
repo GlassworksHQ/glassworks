@@ -1,0 +1,46 @@
+{
+ "title": "More Info on a Hebrew page with a numbered Latin select option (#3271)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "select.dryer_program",
+ "expect": {
+  "select.dryer_program": "2. Cotton"
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "select.dryer_program": {
+    "state": "2. Cotton",
+    "last_changed": -5400,
+    "attributes": {
+     "options": [
+      "2. Cotton",
+      "Synthetics",
+      "Wool",
+      "Quick"
+     ],
+     "friendly_name": "Dryer Program"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "select.dryer_program",
+    "pl": "mqtt",
+    "en": "Dryer Program"
+   }
+  ]
+ }
+}

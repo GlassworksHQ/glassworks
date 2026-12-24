@@ -1,0 +1,78 @@
+{
+ "title": "Entities: text fields with a value, empty, a password, unavailable and without a name",
+ "card": {
+  "type": "entities",
+  "entities": [
+   "input_text.note",
+   "text.display_line",
+   "input_text.empty",
+   "input_text.pin",
+   "text.offline",
+   {
+    "entity": "input_text.note",
+    "name": ""
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "input_text.note": {
+    "state": "Back at six",
+    "last_changed": "-5m",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "pattern": null,
+     "mode": "text",
+     "editable": true,
+     "friendly_name": "Note for the door"
+    }
+   },
+   "text.display_line": {
+    "state": "Hello",
+    "last_changed": "-5m",
+    "attributes": {
+     "min": 0,
+     "max": 40,
+     "pattern": null,
+     "mode": "text",
+     "friendly_name": "Display line"
+    }
+   },
+   "input_text.empty": {
+    "state": "",
+    "last_changed": "-5m",
+    "attributes": {
+     "min": 0,
+     "max": 100,
+     "pattern": null,
+     "mode": "text",
+     "editable": true,
+     "friendly_name": "Shopping reminder"
+    }
+   },
+   "input_text.pin": {
+    "state": "4821",
+    "last_changed": "-5m",
+    "attributes": {
+     "min": 4,
+     "max": 8,
+     "pattern": "[0-9]*",
+     "mode": "password",
+     "editable": true,
+     "friendly_name": "Guest code"
+    }
+   },
+   "text.offline": {
+    "state": "unavailable",
+    "last_changed": "-5m",
+    "attributes": {
+     "min": 0,
+     "max": 40,
+     "mode": "text",
+     "friendly_name": "Mailbox label"
+    }
+   }
+  }
+ }
+}

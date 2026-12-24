@@ -1,0 +1,41 @@
+{
+ "title": "card:markdown: minimal config (branch sweep)",
+ "generated": "tools/vitro-parity/sweep.py",
+ "frames": [
+  "s1"
+ ],
+ "branches": [
+  {
+   "field": null,
+   "arm": "base"
+  },
+  {
+   "field": "card_size",
+   "arm": "unset"
+  },
+  {
+   "field": "content",
+   "arm": "hello-there"
+  },
+  {
+   "field": "show_empty",
+   "arm": "unset"
+  },
+  {
+   "field": "text_only",
+   "arm": "unset"
+  },
+  {
+   "field": "title",
+   "arm": "unset"
+  }
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Hello **there**"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

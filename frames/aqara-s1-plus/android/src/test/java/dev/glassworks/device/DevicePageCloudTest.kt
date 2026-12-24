@@ -32,8 +32,12 @@ class DevicePageCloudTest {
     /** init as the daemon's controls see it: getprop answers the state, setprop ctl.start/ctl.stop change it. */
     private var daemon = "running"
     private val controls = ArrayList<String>()
+    /** The frame agent's switch, persist.glassworks.aqara_block, as the app last set it. */
+    private var block = ""
     private val cloud = AqaraCloud(run = { cmd ->
         when {
+            cmd == listOf("getprop", AqaraCloud.BLOCK_PROP) -> block
+            cmd.size == 3 && cmd[0] == "setprop" && cmd[1] == AqaraCloud.BLOCK_PROP -> { block = cmd[2]; "" }
             cmd.first() == "getprop" -> daemon
             cmd == listOf("setprop", "ctl.start", "ha_master") -> { controls += "start"; daemon = "running"; "" }
             cmd == listOf("setprop", "ctl.stop", "ha_master") -> { controls += "stop"; daemon = "stopped"; "" }
@@ -76,5 +80,12 @@ class DevicePageCloudTest {
         saveFromTheDevicePage(true)
         assertEquals("blocked with no base: ha_master stops", listOf("start", "stop"), controls)
         assertEquals("stopped", daemon)
+    }
+
+    @Test fun blockingAlsoTellsTheFrameAgentToKeepAqaraOffTheInternet() {
+        saveFromTheDevicePage(false)
+        assertEquals("off", block)
+        saveFromTheDevicePage(true)
+        assertEquals("on", block)
     }
 }

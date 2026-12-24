@@ -1,0 +1,129 @@
+{
+ "title": "bar-card: overlapping severity ranges (the last match wins), a range's icon, a hidden range, a text range for a state that isn't a number, and the color var() a theme gives",
+ "card": {
+  "type": "custom:bar-card",
+  "entities": [
+   {
+    "entity": "sensor.garden_moisture",
+    "name": "Moisture"
+   },
+   {
+    "entity": "sensor.garden_light",
+    "name": "Light",
+    "severity": [
+     {
+      "from": 0,
+      "to": 100,
+      "color": "var(--warning-color)",
+      "icon": "mdi:white-balance-sunny"
+     }
+    ]
+   },
+   {
+    "entity": "sensor.garden_battery",
+    "name": "Battery"
+   },
+   {
+    "entity": "sensor.garden_pump",
+    "name": "Pump"
+   }
+  ],
+  "severity": [
+   {
+    "from": 0,
+    "to": 50,
+    "color": "#ef4444"
+   },
+   {
+    "from": 20,
+    "to": 60,
+    "color": "#f59e0b"
+   },
+   {
+    "from": 90,
+    "to": 100,
+    "hide": true
+   },
+   {
+    "text": "running",
+    "color": "var(--success-color)"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.garden_moisture": {
+    "state": "35",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "device_class": "moisture",
+     "friendly_name": "Garden Moisture"
+    }
+   },
+   "sensor.garden_light": {
+    "state": "72",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "friendly_name": "Garden Light"
+    }
+   },
+   "sensor.garden_battery": {
+    "state": "95",
+    "last_changed": "-2h",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "state_class": "measurement",
+     "device_class": "battery",
+     "friendly_name": "Garden Battery"
+    }
+   },
+   "sensor.garden_pump": {
+    "state": "running",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Garden Pump"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.garden_moisture",
+    "pl": "demo",
+    "di": "dev-garden",
+    "en": "Moisture",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garden_light",
+    "pl": "demo",
+    "di": "dev-garden",
+    "en": "Light",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garden_battery",
+    "pl": "demo",
+    "di": "dev-garden",
+    "en": "Battery",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.garden_pump",
+    "pl": "demo",
+    "di": "dev-garden",
+    "en": "Pump",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-garden",
+    "name": "Garden"
+   }
+  ]
+ }
+}

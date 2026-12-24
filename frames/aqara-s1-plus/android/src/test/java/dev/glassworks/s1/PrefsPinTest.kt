@@ -112,7 +112,11 @@ class PrefsPinTest {
         val panes = PanePrefs(ctx)
         kiosk.setHaUrl("http://192.0.2.10:8123", "manual")
         kiosk.updateChannel = dev.glassworks.update.UpdateChannel.BETA // #605
+        kiosk.screenRotation = dev.glassworks.screen.ScreenRotation.PORTRAIT // #1420
+        kiosk.saverViewAt = dev.glassworks.screen.SaverView.At.TOP
+        kiosk.saverViewWidth = dev.glassworks.screen.SaverView.Width.LARGE
         kiosk.shownHost("http://192.0.2.10:8123/")
+        kiosk.route("http://homeassistant.local:8123/") // a sign-in's exchange, routed as the dashboard is
         kiosk.auth = StoredAuth("http://192.0.2.10:8123", "http://192.0.2.20/", "pin-token")
         kiosk.auth
         kiosk.carryOverRefreshToken("pin-token") // a switch's hand-over (#584): the same file and keys as the sign-in
@@ -123,6 +127,17 @@ class PrefsPinTest {
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
+        // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
+        kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
+        kiosk.turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
+        kiosk.vitroTurnedOff
+        kiosk.takeVitroOffNotice()
+        // its boot marker: a start begun, drawn, then settled with a strike count
+        kiosk.beginVitroStart(KioskPrefs.VitroStart(1, "count:7", 4_000, 1_000L, 1_700_000_000_000L))
+        kiosk.markVitroStartDrawn()
+        kiosk.recordVitroStrikes(1)
+        kiosk.recordVitroStrikes(0)
+        kiosk.checkCornerHint(setUpBefore = true) // the settings corner's hint, once per install (GlassworksRuntime)
         PanePrefs.PANE_FILES.keys.forEach(panes::paneFile)
         kiosk.remoteDebugging(BuildConfig.DEBUG) // the default the runtime passes (GlassworksRuntime.build)
         // #691: a custom theme's palettes, saved and cleared
@@ -135,6 +150,14 @@ class PrefsPinTest {
         panes.camera.use = dev.glassworks.camera.CameraUse.PRESENCE_AND_SNAPSHOTS
         panes.camera.signIn = "pin-user" to "pin-pass"
         panes.camera.signIn = null
+        val relayNames = dev.glassworks.pane.RelayNames({ panes.paneFile("wall-base") }, {}, key = "base_relay_name_") // as WallBasePane makes it
+        for (ch in 1..3) { // the wall base's relays, named and back to their numbers
+            relayNames[ch] = "pin relay"
+            relayNames[ch]
+            relayNames[ch] = ""
+        }
+        // A listener reads no key and writes none.
+        panes.camera.onPrivacyChanged {}
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> }
         kiosk.registerListener(listener)
         kiosk.unregisterListener(listener)
@@ -254,12 +277,17 @@ class PrefsPinTest {
 
         /** Methods with arguments that [exerciseComposite] calls by hand, by class suffix and name. */
         val COMPOSITE = setOf(
-            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.shownHost", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
+            "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
-            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
+            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
+            "KioskPrefs.checkCornerHint",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",
             "KioskPrefs.setHaColors",
+            "KioskPrefs.turnVitroOffAfterCrashes",
+            "KioskPrefs.turnVitroOffAfterLateCrashes",
+            "KioskPrefs.beginVitroStart",
+            "KioskPrefs.recordVitroStrikes",
         )
     }
 }
