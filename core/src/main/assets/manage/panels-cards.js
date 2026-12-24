@@ -7,7 +7,7 @@
 
 import { fill, usable, words } from './panels-core.js';
 import { ASKS, backupOf, can, fileName, identify, picture, run, tally, verdict, zip } from './panels-fleet.js';
-import { chip, countText, dot, h, head, note, redraw, save } from './panels-bits.js';
+import { chip, countText, dot, h, head, note, pressing, redraw, save } from './panels-bits.js';
 
 /**
  * [ctx]: `card` (the section to draw in), `panels()` (the list now), `access()` (a token, or null once it has said why
@@ -24,15 +24,7 @@ export function cards(ctx) {
   let user = '';
   /** The open menu, by whose it is: a redraw leaves it open. */
   let opened = null;
-  /** A press on the card under way, and a redraw that waits for its end: the button under it must still be there. */
-  let pressed = false;
-  let waiting = false;
-  ctx.card.addEventListener('pointerdown', () => { pressed = true; });
-  for (const over of ['pointerup', 'pointercancel']) addEventListener(over, () => {
-    pressed = false;
-    // The click comes after the pointer's own events.
-    if (waiting) setTimeout(() => { if (waiting && !pressed) draw(); }, 0);
-  });
+  const held = pressing(ctx.card, () => draw());
   const of = (p) => more.get(p.origin) ?? more.set(p.origin, {}).get(p.origin);
   const picked = () => ctx.panels().filter((p) => usable(p) && !out.has(p.origin));
 
@@ -208,8 +200,7 @@ export function cards(ctx) {
 
   function draw(name = user) {
     user = name;
-    waiting = pressed;
-    if (pressed) return;
+    if (held()) return;
     const list = ctx.panels();
     const t = tally(list);
     const sum = [t.fine && countText(words.fine, t.fine), t.look && countText(words.needLook, t.look), t.asking && countText(words.stillAsking, t.asking)].filter(Boolean).join(' · ');
@@ -227,7 +218,7 @@ export function cards(ctx) {
     for (const m of more.values()) if (m.shot) URL.revokeObjectURL(m.shot.url);
     more.clear();
     asking = opened = null;
-    waiting = false;
+    held.drop();
   }
 
   /** Whether a redraw now would take something from under the person's hand: an open menu. */

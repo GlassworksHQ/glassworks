@@ -40,6 +40,25 @@ export function redraw(card, ...kids) {
   if (at) card.querySelector('[data-f="' + CSS.escape(at) + '"]')?.focus({ preventScroll: true });
 }
 
+/**
+ * For a card that redraws as panels answer: says whether a press on [card] is under way, when the redraw must wait, since the
+ * button under it must still be there for its click. [draw] then runs once the press is over, unless
+ * the card was cleared meanwhile (`drop`).
+ */
+export function pressing(card, draw) {
+  let pressed = false;
+  let waiting = false;
+  card.addEventListener('pointerdown', () => { pressed = true; });
+  for (const over of ['pointerup', 'pointercancel']) addEventListener(over, () => {
+    pressed = false;
+    // The click comes after the pointer's own events.
+    if (waiting) setTimeout(() => { if (waiting && !pressed) draw(); }, 0);
+  });
+  const held = () => (waiting = pressed);
+  held.drop = () => { waiting = false; };
+  return held;
+}
+
 /** Saves [bytes] (or a text) as the file [name]. */
 export function save(name, bytes, type) {
   const url = URL.createObjectURL(new Blob([bytes], { type }));
