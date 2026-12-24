@@ -1,0 +1,276 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
+import dev.glassworks.engine.vitro.cards.HistoryResult
+import dev.glassworks.engine.vitro.cards.HistoryWork
+import dev.glassworks.engine.vitro.cards.LineChartHost
+import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.defaultHistoryChartHeight
+import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.CountDownLatch
+
+/** A history's lines, made off the main thread ([HistoryWork]): which are drawn, and that they're a full pass's. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1000dp-h700dp-mdpi")
+class HistoryWorkTest {
+    private val main = shadowOf(Looper.getMainLooper())
+    private var now = 1_765_382_400_000L
+    private val minute = now / 60_000
+    private val ids = listOf("sensor.a", "sensor.b")
+    private val store = EntityStore().apply {
+        for (id in ids) putLocal(EntityState(id, "20", mapOf("friendly_name" to id, "unit_of_measurement" to "°C")))
+    }
+    private var stream: ((JSONObject, Boolean) -> Unit)? = null
+    private var refuse: ((JSONObject?) -> Unit)? = null
+    private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val ctx by lazy {
+        testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1") },
+            subscribeWsFresh = { _, onEvent, onError -> stream = onEvent; refuse = onError; { } }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
+    }
+    private val work by lazy { HistoryWork(Handler(Looper.getMainLooper())) }
+
+    private fun until(what: String, there: () -> Boolean) {
+        repeat(1_000) {
+            main.idle()
+            if (there()) return
+            Thread.sleep(2)
+        }
+        error("never: $what")
+    }
+
+    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() == 0 }.also { main.idle() }
+
+    /** What [meanwhile] does while the lines asked for by [asks] are being made. */
+    private fun whileMade(asks: () -> Unit, meanwhile: () -> Unit) {
+        val hold = CountDownLatch(1)
+        GraphWork.lines.execute { hold.await() }
+        try {
+            asks()
+            // All but the lines, which wait.
+            until("only the lines are left") { GraphWork.pending.get() == 1 }
+            meanwhile()
+            main.idle()
+        } finally {
+            hold.countDown()
+        }
+        drain()
+    }
+
+    private fun value(at: Long) = JSONObject().put("s", if (at % 97 == 0L) "unavailable" else (20 + at * 7 % 13 / 10.0).toString()).put("lu", at * 60.0)
+
+    private fun send(first: Boolean, vararg values: Pair<String, List<Long>>) =
+        stream!!(JSONObject().put("states", JSONObject().apply { for ((id, at) in values) put(id, JSONArray(at.map(::value))) }), first)
+
+    private fun sendAll() = send(true, *ids.mapIndexed { n, id -> id to (1500L downTo 1L).map { minute - it - n } }.toTypedArray())
+
+    private fun <V : View> show(view: V, width: Int = 400): V {
+        activity.setContentView(FrameLayout(activity).also { it.addView(view, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        main.idle()
+        return view
+    }
+
+    private fun card() = show(HistoryGraphCardView(ctx, LovelaceParser.parseCard(
+        JSONObject().put("type", "history-graph").put("hours_to_show", 24).put("entities", JSONArray(ids)))))
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
+    private fun hosts(v: View) = all(v).filterIsInstance<LineChartHost>()
+    private fun spec(v: View): LineChartSpec = hosts(v).single().spec
+    private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
+    private fun render(card: View) { ReflectionHelpers.callInstanceMethod<Any>(card, "render") }
+
+    @Test fun ofThoseAskedForMeanwhileOnlyTheLastIsMade() {
+        val made = java.util.Collections.synchronizedList(ArrayList<Int>())
+        val drawn = ArrayList<Int>()
+        val hold = CountDownLatch(1)
+        work.run({ hold.await(); made += 1; 1 }) { drawn += it }
+        for (n in 2..9) work.run({ made += n; n }) { drawn += it }
+        assertTrue(work.waiting)
+        hold.countDown()
+        drain()
+        assertEquals("the one on its way, then the newest", listOf(1, 9), made.toList())
+        assertEquals("both are drawn: a sensor that never rests doesn't stop its chart", listOf(1, 9), drawn)
+        assertTrue("nothing more to come", !work.waiting)
+    }
+
+    @Test fun whatWasDroppedIsntDrawnAndTheNextIs() {
+        val drawn = ArrayList<Int>()
+        work.run({ 1 }) { drawn += it }
+        work.run({ 2 }) { drawn += it }
+        work.drop()
+        assertTrue(!work.waiting)
+        work.run({ 3 }) { drawn += it }
+        assertTrue(work.waiting)
+        drain()
+        assertEquals(listOf(3), drawn)
+    }
+
+    @Test fun whatADrawingAsksForIsNewerThanWhatWaited() {
+        val drawn = ArrayList<Int>()
+        work.run({ 1 }) { work.run({ 3 }) { drawn += it } }
+        work.run({ 2 }) { drawn += it }
+        drain()
+        assertEquals(listOf(3), drawn)
+    }
+
+    @Test fun oneThatFailsDoesntHoldUpTheNext() {
+        val drawn = ArrayList<Int>()
+        work.run<Int>({ error("broken") }) { drawn += it }
+        work.run({ 2 }) { drawn += it }
+        drain()
+        work.run({ 3 }) { drawn += it }
+        drain()
+        assertEquals(listOf(2, 3), drawn)
+    }
+
+    /** Each minute of an hour, with a new value or without one, the card draws what a full pass on the spot gives. */
+    @Test fun overAnHourItDrawsWhatAFullPassGives() {
+        val card = card()
+        sendAll()
+        drain()
+        var sampled = false
+        for (m in 0..60L) {
+            now += 60_000
+            if (m % 3 != 0L) send(false, ids[(m % 2).toInt()] to listOf(minute + m)) else render(card)
+            drain()
+            val drawn = spec(card)
+            assertEquals("minute $m: the window's end", now, drawn.xMax)
+            val history = ReflectionHelpers.getField<HistoryResult>(card, "history")
+            val full = stateHistoryLineSpec(ctx, history.line.single(), now - 24 * 3_600_000, now, ReflectionHelpers.callInstanceMethod(card, "chartWidthCss"),
+                ReflectionHelpers.callInstanceMethod(card, "getNames"), emptyMap(), true, "", null, null, false).first
+            assertEquals(full.xMin to full.windowStart, drawn.xMin to drawn.windowStart)
+            assertEquals(full.lines.size, drawn.lines.size)
+            for ((a, b) in full.lines.zip(drawn.lines)) {
+                assertArrayEquals("minute $m", a.xs, b.xs, 0.0)
+                assertArrayEquals("minute $m", a.ys, b.ys, 0.0)
+                sampled = sampled || a.xs.size < 1_400
+            }
+        }
+        assertTrue("some were left out for the width", sampled)
+    }
+
+    @Test fun theFirstDrawingDoesntWaitForAnotherCardsAnswer() {
+        val hold = CountDownLatch(1)
+        val card = card()
+        sendAll()
+        until("the history is read") { ReflectionHelpers.getField<Any?>(card, "history") != null }
+        GraphWork.run(Handler(Looper.getMainLooper()), { hold.await() }) { }
+        try {
+            until("it's drawn") { hosts(card).isNotEmpty() }
+            assertTrue("in place of the words", texts(card).none { it.startsWith("Loading") })
+        } finally {
+            hold.countDown()
+        }
+        drain()
+    }
+
+    @Test fun aHistoryWithoutLinesIsDrawnAtOnce() {
+        store.putLocal(EntityState("lock.front", "locked", mapOf("friendly_name" to "Front door")))
+        val card = show(HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("entities", JSONArray(listOf("lock.front"))))))
+        stream!!(JSONObject().put("states", JSONObject().put("lock.front", JSONArray().put(JSONObject().put("s", "locked").put("lu", minute * 60.0 - 3_600)))), true)
+        drain()
+        assertTrue(texts(card).none { it.startsWith("Loading") })
+        assertTrue("no lines asked for", !ReflectionHelpers.getField<HistoryWork>(card, "work").waiting)
+    }
+
+    @Test fun theOldChartStaysUntilTheNewLinesAreThere() {
+        val card = card()
+        sendAll()
+        drain()
+        val before = spec(card)
+        whileMade({ now += 60_000; render(card) }) { assertSame(before, spec(card)) }
+        assertEquals(now, spec(card).xMax)
+    }
+
+    @Test fun linesThatComeWhileItsHiddenAreMadeAgainAsItShows() {
+        val card = card()
+        whileMade(::sendAll) { card.visibility = View.INVISIBLE }
+        assertTrue("nothing is drawn while it's hidden", hosts(card).isEmpty())
+        now += 10 * 60_000
+        card.visibility = View.VISIBLE
+        drain()
+        assertEquals("up to when it shows", now, spec(card).xMax)
+    }
+
+    @Test fun linesForAnotherWidthArentDrawn() {
+        val card = card()
+        whileMade(::sendAll) {
+            card.layoutParams = card.layoutParams.apply { width = 900 }
+            main.idle()
+            assertEquals(900, card.width)
+        }
+        val drawn = spec(card)
+        val width = ReflectionHelpers.callInstanceMethod<Double>(card, "chartWidthCss")
+        assertTrue("$width", width > 800)
+        assertEquals(defaultHistoryChartHeight(width), drawn.heightCss)
+        assertTrue("with the points a wider chart has room for", drawn.lines.first().xs.size > 1_000)
+    }
+
+    @Test fun aCardTakenOutMeanwhileDrawsUpToWhenItsBack() {
+        val card = card()
+        val parent = card.parent as ViewGroup
+        whileMade(::sendAll) { parent.removeView(card) }
+        assertTrue("not while it's out", hosts(card).isEmpty())
+        now += 10 * 60_000
+        parent.addView(card)
+        drain()
+        assertEquals(now, spec(card).xMax)
+    }
+
+    @Test fun linesThatComeAfterAnErrorDontHideIt() {
+        val card = card()
+        whileMade(::sendAll) { refuse!!(JSONObject().put("message", "refused")) }
+        assertTrue(hosts(card).isEmpty())
+        assertTrue(texts(card).toString(), texts(card).any { it.endsWith("refused") })
+    }
+
+    @Test fun moreInfosLateLinesArentDrawnOverWhatCameAfter() {
+        val refused = show(MoreInfoHistoryView(ctx, ids[0], {}))
+        whileMade({ send(true, ids[0] to (600L downTo 1L).map { minute - it }) }) { refuse!!(JSONObject().put("message", "refused")) }
+        assertTrue(hosts(refused).isEmpty())
+        assertTrue(texts(refused).toString(), texts(refused).any { it.endsWith("refused") })
+        val stopped = show(MoreInfoHistoryView(ctx, ids[0], {}))
+        whileMade({ send(true, ids[0] to (600L downTo 1L).map { minute - it }) }, stopped::stop)
+        assertTrue(hosts(stopped).isEmpty())
+    }
+
+    @Test fun moreInfosLinesForAnotherWidthArentDrawn() {
+        val view = show(MoreInfoHistoryView(ctx, ids[0], {}))
+        whileMade({ send(true, ids[0] to (1_200L downTo 1L).map { minute - it }) }) {
+            view.layoutParams = view.layoutParams.apply { width = 900 }
+            main.idle()
+        }
+        assertEquals(defaultHistoryChartHeight(900 - 48.0), spec(view).heightCss)
+    }
+}
