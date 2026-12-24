@@ -538,6 +538,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ha-tile-info: 14 px / 500 on a 22.4 px line over 12 px on a 14.4 px line, both centered in their box.
             titleView.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             stateView.gravity = titleView.gravity
+            if (vertical) for (line in listOf(titleView, stateView)) (line as? GeckoCutText)?.centreExactly = true
             titleView.setCssLetterSpacing(infoStyle.primary.spacingEm)
             stateView.setCssLetterSpacing(infoStyle.secondary.spacingEm)
             // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the

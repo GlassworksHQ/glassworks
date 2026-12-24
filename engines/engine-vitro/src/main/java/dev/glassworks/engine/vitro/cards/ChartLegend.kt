@@ -357,17 +357,17 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private fun textWidth(v: View): Float = if (v is TextView) min(CssFlex.width(v), v.measuredWidth.toFloat()) else v.measuredWidth.toFloat()
 
     /**
-     * What an [entry] with a value takes in its row, px: the browser adds up its name's and its value's own widths, and with
-     * each rounded up the entries after it stood a px further on. One without a value keeps its view's.
+     * What an [entry] takes in its row, px: the browser adds up its name's and its value's own widths, and with
+     * each rounded up the entries after it stood a px further on, and a centered row started too far out.
      */
     private fun exactWidth(entry: View): Float {
-        if (shrinks.none { it.value != null && it.label.parent === entry }) return entry.measuredWidth.toFloat()
-        return entry.measuredWidth - (0 until (entry as ViewGroup).childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
+        if (entry !is ViewGroup) return entry.measuredWidth.toFloat()
+        return entry.measuredWidth - (0 until entry.childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
     }
 
-    /** The texts of an [entry] with a value where their own widths put them, in an entry that starts at [x]. */
+    /** The texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
     private fun placeTexts(entry: ViewGroup, x: Float) {
-        if (shrinks.none { it.value != null && it.label.parent === entry }) return
+        if (entry.childCount == 0) return
         val views = (0 until entry.childCount).map(entry::getChildAt).sortedBy { it.left }
         var at = x + views[0].left
         for ((i, v) in views.withIndex()) {
