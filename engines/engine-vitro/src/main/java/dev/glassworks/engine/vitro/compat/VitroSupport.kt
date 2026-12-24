@@ -193,8 +193,8 @@ object VitroSupport {
     /** The properties Vitro draws in each button-card style part (values are checked in `ButtonCardCompat`). */
     val BUTTON_CARD_STYLE_PROPERTIES: Map<String, Set<String>> = mapOf(
         "card" to setOf(
-            "background", "background-color", "background-image", "border", "border-width", "border-style",
-            "border-color", "border-radius", "box-shadow", "opacity", "color", "font-size", "font-weight",
+            "background", "background-color", "background-image", "background-size", "background-repeat", "border", "border-width",
+            "border-style", "border-color", "border-radius", "box-shadow", "opacity", "color", "font-size", "font-weight",
             "font-family", "font-style", "text-transform", "letter-spacing", "line-height", "height", "min-height",
             "padding", "padding-top", "padding-right", "padding-bottom", "padding-left", "transform", "animation",
             "display", "overflow", "text-align", "box-sizing",

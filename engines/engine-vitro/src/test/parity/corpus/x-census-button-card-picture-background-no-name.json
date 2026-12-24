@@ -8,7 +8,6 @@
  "expect": {
   "vacuum.vacuum_docked": "docked"
  },
- "route": "island",
  "card": {
   "type": "custom:button-card",
   "entity": "vacuum.vacuum_docked",

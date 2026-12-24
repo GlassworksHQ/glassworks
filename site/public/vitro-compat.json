@@ -540,6 +540,8 @@
         "background",
         "background-color",
         "background-image",
+        "background-size",
+        "background-repeat",
         "border",
         "border-width",
         "border-style",

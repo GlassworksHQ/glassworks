@@ -9,7 +9,6 @@
   "light.light_on_color": "on",
   "switch.switch_outlet_on": "on"
  },
- "route": "island",
  "card": {
   "type": "horizontal-stack",
   "cards": [

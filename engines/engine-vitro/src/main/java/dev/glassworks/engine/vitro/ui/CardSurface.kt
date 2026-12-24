@@ -699,7 +699,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         private set
 
     /** Whether a seamless container stripped this card's border radius (`keep.border_radius == false`). */
-    private var stripRadius: Boolean = false
+    internal var stripRadius: Boolean = false
+        private set
 
     /**
      * Shares a parent card's surface (stack-in-card): strips shadow unless [keepBoxShadow], strips fill unless

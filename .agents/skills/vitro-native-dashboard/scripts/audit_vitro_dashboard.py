@@ -916,6 +916,38 @@ def _is_html(s: str) -> bool:
     return bool(_HTML.search(s)) or any(not decodes(m) for m in re.findall(r"&(#[0-9]+|#[xX][0-9a-fA-F]+);", s))
 
 
+_ONE_URL = re.compile(r"""url\(\s*(?:"([^"\\]+)"|'([^'\\]+)'|([^\s"'()\\]+))\s*\)""", re.I)
+_PICTURE_SIDE = r"(?:auto|0|(?:\d+(?:\.\d+)?|\.\d+)(?:px|%))"
+_PICTURE_LAYOUT = {
+    "background-size": re.compile(rf"cover|contain|{_PICTURE_SIDE}(?:\s+{_PICTURE_SIDE})?", re.A),
+    "background-repeat": re.compile(r"repeat|no-repeat|repeat-x|repeat-y"),
+}
+
+
+def button_card_picture_reason(texts: list) -> str | None:
+    """A picture in a style the engine doesn't draw (ButtonCardPicture): it draws one `url()` behind the card."""
+    card = []
+    for styles in (t["styles"] for t in texts if isinstance(t.get("styles"), dict)):
+        parts = {**styles, **(styles["custom_fields"] if isinstance(styles.get("custom_fields"), dict) else {})}
+        for part, entries in parts.items():
+            for e in entries if isinstance(entries, list) else []:
+                for name, value in e.items() if isinstance(e, dict) else ():
+                    value = strip_css_comments(str(value)).strip().rstrip(";").removesuffix("!important").strip()
+                    name = name.lower()
+                    if part == "card":
+                        card.append((name, value.lower()))
+                    if name in ("background", "background-image") and "url(" in value.lower() and "var(" not in value.lower():
+                        one = _ONE_URL.fullmatch(value)
+                        if part != "card" or not one or next(g for g in one.groups() if g).strip().lower().startswith("media-source:"):
+                            return "a picture in its styles it doesn't draw natively"
+    for name, value in card:
+        if name in _PICTURE_LAYOUT and "var(" not in value and value not in ("initial", "unset", "inherit", "revert") and not _PICTURE_LAYOUT[name].fullmatch(value):
+            return f"a {name} it doesn't draw natively"
+    if any(n in _PICTURE_LAYOUT for n, _ in card) and any(n in ("background", "background-image") and ("gradient(" in v or "var(" in v) for n, v in card):
+        return "a gradient it lays out by background-size or background-repeat"
+    return None
+
+
 def button_card_reason(card: dict, templates: dict) -> str | None:
     cfg = expand_button_card(card, templates)
     if cfg is None:
@@ -986,7 +1018,7 @@ def button_card_reason(card: dict, templates: dict) -> str | None:
     parts = [p for t in texts for p in (t["name"] if isinstance(t.get("name"), list) else [t.get("name")]) if isinstance(p, dict)]
     if any(isinstance(p.get("text"), str) and _is_html(p["text"]) for p in parts):
         return "HTML in its texts"
-    return None
+    return button_card_picture_reason(texts)
 
 
 TEMPLATES: dict = {}
