@@ -183,11 +183,11 @@ class ThumbLabelTest {
 
     /** Gives [s] a keyboard's focus, which shows the number without a finger. */
     private fun focus(s: HaRowSlider) {
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        s.setDropdownTouchMode(tap = false)
         ShadowLooper.idleMainLooper()
         s.requestFocus()
         ShadowLooper.idleMainLooper(200, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertTrue("shown by focus", s.tip.visible)
+        assertTrue("shown by focus: focused ${s.isFocused}, touch mode ${s.isInTouchMode}", s.tip.visible)
     }
 
     @Test
