@@ -39,6 +39,7 @@ internal class ColorTempSliderView(
     private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = handleColor }
     private val bandRect = RectF()
     private val handleRect = RectF()
+    private var shadowHw: Boolean? = null
     private var kelvin: Int? = null
     private val lowest = minOf(minK, maxK)
     private val highest = maxOf(minK, maxK)
@@ -213,8 +214,14 @@ internal class ColorTempSliderView(
             val top = shown * (h - cursorH)
             val radius = minOf(HANDLE_SIZE_DP * dp, 36f * dp)
             bandRect.set(0f, top, w, top + cursorH)
-            if (Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated) {
-                band.setShadowLayer(((2.5f * dp - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, 2f * dp, 0x33000000)
+            val hw = canvas.isHardwareAccelerated
+            if (shadowHw != hw) {
+                shadowHw = hw
+                if (Platform.hasHardwareShapeShadows || !hw) {
+                    band.setShadowLayer(((2.5f * dp - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, 2f * dp, 0x33000000)
+                } else {
+                    band.clearShadowLayer()
+                }
             }
             canvas.drawRoundRect(bandRect, radius, radius, band)
             val lineW = w * 0.5f
