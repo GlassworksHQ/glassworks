@@ -17823,13 +17823,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:128 => config",
     "src/panels/lovelace/cards/energy/hui-energy-devices-detail-graph-card.ts:334 {config}"
@@ -18210,13 +18211,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-gas-graph-card.ts:148 => config"
    ]
@@ -18759,13 +18761,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-solar-graph-card.ts:121 => config"
    ]
@@ -19096,13 +19099,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-usage-graph-card.ts:162 => config"
    ]
@@ -19206,13 +19210,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-energy-water-graph-card.ts:128 => config"
    ]
@@ -25360,13 +25365,14 @@
    "untyped": {
     "time_zone": [
      "src/common/datetime/format_date.ts:143",
+     "src/common/datetime/format_date.ts:159",
+     "src/common/datetime/format_date.ts:189",
      "src/common/datetime/format_date.ts:235",
      "src/common/datetime/format_date.ts:252",
      "src/common/datetime/format_time.ts:12"
     ]
    },
    "escapes": [
-    "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:161 getPeriodicAxisLabelConfig(config)",
     "src/panels/lovelace/cards/energy/common/energy-chart-options.ts:289 showCompareYear ? formatDateShort : formatDateVeryShort(config)",
     "src/panels/lovelace/cards/energy/hui-power-sources-graph-card.ts:106 => config"
    ]
@@ -31191,6 +31197,19 @@
     }
    }
   },
+  "feature:light-color-favorites": {
+   "source": "frontend",
+   "type": "LightColorFavoritesCardFeatureConfig",
+   "files": [
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:203 disabled",
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:203 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-light-color-favorites-card-feature.ts:207 UNAVAILABLE"
+   ],
+   "fields": {}
+  },
   "feature:light-color-temp": {
    "source": "frontend",
    "type": "LightColorTempCardFeatureConfig",
@@ -31202,6 +31221,73 @@
     "src/panels/lovelace/card-features/hui-light-color-temp-card-feature.ts:133 disabled"
    ],
    "fields": {}
+  },
+  "feature:light-effect": {
+   "source": "frontend",
+   "type": "TConfig",
+   "fieldsFrom": "configReads",
+   "files": [
+    "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts"
+   ],
+   "availability": [
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:163 UNAVAILABLE",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 disabled",
+    "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:175 UNAVAILABLE"
+   ],
+   "fields": {
+    "effects": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:51",
+      "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:51 read",
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 length",
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 read"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:51 read",
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 read"
+       ]
+      },
+      {
+       "value": [],
+       "from": [
+        "src/panels/lovelace/card-features/hui-light-effect-card-feature.ts:52 length"
+       ]
+      }
+     ]
+    },
+    "style": {
+     "kind": "any",
+     "reads": [
+      "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146"
+     ],
+     "arms": [
+      {
+       "value": "$set",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      },
+      {
+       "value": "$unset",
+       "from": [
+        "src/panels/lovelace/card-features/hui-mode-select-card-feature-base.ts:146 default"
+       ]
+      }
+     ]
+    }
+   }
   },
   "feature:lock-commands": {
    "source": "frontend",
