@@ -38,7 +38,7 @@ import java.io.File
 import java.nio.file.Files
 
 /**
- * The Photos shard's settings (#940) as the panel and Manage draw them, for each source: Home Assistant, and Immich
+ * The Photos shard's settings (#940) as the panel and Manage draw them, for each source: Home Assistant, no photos, and Immich
  * before a connection, connected with its albums, over plain HTTP, and with a refused key. The rows are those of the
  * shard's `photoSettings` (shards/photos, pinned there by PhotoSettingsTest), built here from the shard's own words
  * files, and drawn through Core's real ShardPane. Skipped unless asked:
@@ -54,13 +54,14 @@ class PhotosMockups {
     @Before fun font() = Mockup.interFromSources()
 
     /** The states the screenshots show. */
-    private enum class State { HA, IMMICH_NOT_SET, IMMICH_CONNECTED, IMMICH_PLAIN_HTTP, IMMICH_BAD_KEY }
+    private enum class State { HA, NONE, IMMICH_NOT_SET, IMMICH_CONNECTED, IMMICH_PLAIN_HTTP, IMMICH_BAD_KEY }
 
     /** The shard's rows for [state], as its photoSettings makes them. */
     private fun rows(w: dev.glassworks.shard.Words, state: State): List<Setting> {
         val rows = ArrayList<Setting>()
-        val immich = state != State.HA
-        rows += Setting.Choice("source", w("photos.source"), "", listOf(Setting.Option("ha", w("photos.ha")), Setting.Option("immich", w("photos.immich"))), "ha", SettingEntity.NONE)
+        val immich = state != State.HA && state != State.NONE
+        rows += Setting.Choice("source", w("photos.source"), "", listOf(Setting.Option("ha", w("photos.ha")), Setting.Option("immich", w("photos.immich")), Setting.Option("none", w("photos.none"))), "ha", SettingEntity.NONE)
+        if (state == State.NONE) return rows + Setting.Note(w("photos.noneHint"))
         if (immich) {
             rows += Setting.Text("immich_url", w("photos.immichUrl"), w("photos.immichUrlHint"), "", SettingEntity.NONE)
             rows += Setting.Password("immich_key", w("photos.immichKey"))
@@ -88,15 +89,15 @@ class PhotosMockups {
     private fun section(state: State): SettingsSection {
         val id = "photos"
         val prefs = app.getSharedPreferences(ShardHost.prefsName(id), Context.MODE_PRIVATE)
-        prefs.edit().clear().putString("source", if (state == State.HA) "ha" else "immich").apply {
+        prefs.edit().clear().putString("source", when (state) { State.HA -> "ha"; State.NONE -> "none"; else -> "immich" }).apply {
             when (state) {
                 State.HA -> putString("folder", "Trips")
-                State.IMMICH_NOT_SET -> {}
+                State.NONE, State.IMMICH_NOT_SET -> {}
                 State.IMMICH_PLAIN_HTTP -> putString("immich_url", "http://immich.local:2283").putString("immich_album", "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f")
                 else -> putString("immich_url", "https://photos.example.com").putString("immich_album", "9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f")
             }
         }.commit()
-        val sealedKey = state != State.HA && state != State.IMMICH_NOT_SET
+        val sealedKey = state != State.HA && state != State.NONE && state != State.IMMICH_NOT_SET
         val secrets = ShardSecrets(id, app.getSharedPreferences(ShardHost.secretsName(id), Context.MODE_PRIVATE), dev.glassworks.secrets.SecretStore(javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().let { k -> { k } }))
         if (sealedKey) secrets.put("immich_key", "made-up-key") else secrets.removed("immich_key")
         val shard = object : Shard {

@@ -7,6 +7,8 @@
   "photos.clock": "Mostra orologio",
   "photos.missing": "Impossibile caricare le foto da Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "Nessuna foto, solo un orologio",
+  "photos.noneHint": "Un grande orologio su schermo nero. Non carica nulla.",
   "photos.immichUrl": "Indirizzo di Immich",
   "photos.immichUrlHint": "Per esempio https://photos.example.com",
   "photos.immichKey": "Chiave API",
@@ -26,5 +28,6 @@
   "photos.errPermission": "Alla chiave API manca un permesso. Assegnale {permissions}.",
   "photos.errOther": "Immich ha inviato una risposta che Photos non può usare.",
   "photos.missingImmich": "Impossibile caricare le foto da Immich",
-  "photos.statusHa": "Foto da Home Assistant (My media)"
+  "photos.statusHa": "Foto da Home Assistant (My media)",
+  "photos.statusNone": "Un orologio, nessuna foto"
 }
