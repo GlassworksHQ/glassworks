@@ -432,7 +432,7 @@ class HistoryZoomTest {
         var measured = 0
         zoom.begin { measured++; 25f }
         val charts = List(4) { ChartView(activity, 1f).also(column::addView) }
-        for (c in charts) zoom.add(c) { _, _ -> }
+        for (c in charts) zoom.add(c, { error("not tapped") }) { _, _ -> }
         zoom.update()
         assertEquals(1, measured)
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) charts[0].dispatchTouchEvent(MotionEvent.obtain(0, 10, action, 5f, 5f, 0))

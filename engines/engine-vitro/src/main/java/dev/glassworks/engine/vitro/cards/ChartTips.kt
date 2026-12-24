@@ -8,10 +8,13 @@ import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.PopupWindow
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -27,9 +30,12 @@ internal class ChartTip(val parts: List<Part>) {
     /** [title], if any, in the middle over [under] and the [rows], with the [total] at the end. */
     class Part(val title: String?, val rows: List<Row>, val total: String? = null, val under: String? = null)
 
-    /** A dot in [color] and "name: value", with the name's [area] in the secondary color; without a color or a value, without them. */
-    class Row(val color: Int?, val name: String, val value: String?, val area: String? = null) {
-        val end: String get() = if (value == null) "" else ": $value"
+    /**
+     * A dot in [color] and "name: value", with the name's [area] in the secondary color; without a color or a value, without
+     * them. [tight]: right after its dot. [ltr]: the value reads from the left on any page.
+     */
+    class Row(val color: Int?, val name: String, val value: String?, val area: String? = null, val tight: Boolean = false, private val ltr: Boolean = false) {
+        val end: String get() = if (value == null) "" else if (ltr && pageRtl()) ": \u202A$value\u202C" else ": $value"
     }
 
     /**
@@ -62,20 +68,52 @@ internal class ChartTip(val parts: List<Part>) {
  * One at a time. Main thread.
  */
 internal object ChartTips {
+    /** Where the box goes: 20 px off the tap, wherever the window has room, or 12 px beside it in the chart, at its [TOP] or [LEVEL] with the tap. */
+    enum class Place { WINDOW, TOP, LEVEL }
+
     private var shown: PopupWindow? = null
 
     /** The chart the box on screen is over. */
-    private var owner: ChartView? = null
+    internal var owner: ChartView? = null
+        private set
+
+    /** The box on screen and its place in its chart's window, px: the parity harness draws it, as it's in a window of its own. */
+    internal var placed: Pair<View, Rect>? = null
+        private set
 
     /** What the box on screen says. */
     var showing: ChartTip? = null
         private set
 
     fun close() {
-        shown?.let { runCatching { it.dismiss() } }
+        val window = shown
+        forget()
+        window?.let { runCatching { it.dismiss() } }
+    }
+
+    private fun forget() {
+        keep()
         shown = null
-        owner = null
         showing = null
+        placed = null
+    }
+
+    /** The box stays, whatever becomes of its chart: another takes it over, or [close] is called. */
+    fun keep() {
+        owner?.over = null
+        owner?.removeOnAttachStateChangeListener(gone)
+        owner = null
+    }
+
+    fun isOver(chart: ChartView) = owner === chart
+
+    /** The box on screen is one that was [keep]t. */
+    val kept: Boolean get() = shown != null && owner == null
+
+    /** A box doesn't outlive its chart. */
+    private val gone = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) = Unit
+        override fun onViewDetachedFromWindow(v: View) { if (owner === v) close() }
     }
 
     /** Puts [chart]'s own box away, and leaves another chart's. */
@@ -83,32 +121,51 @@ internal object ChartTips {
         if (owner === chart) close()
     }
 
-    fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null) {
-        close()
+    /** [again]: the box on screen says this now, in the same window, and TalkBack isn't told. */
+    fun show(ctx: VitroCardContext, chart: ChartView, tip: ChartTip, x: Float, y: Float, over: ChartScene? = null, place: Place = Place.WINDOW, again: Boolean = false) {
+        val open = shown?.takeIf { again && it.isShowing }
+        if (open == null) close() else keep()
         val box = Box(ctx, tip, chart.rootView.width / ctx.dp - 2 * MARGIN, chart.rootView.height / ctx.dp - 2 * MARGIN)
         val root = chart.rootView
         val at = IntArray(2).also { chart.getLocationInWindow(it) }
         val dp = ctx.dp
         val mobile = root.width / dp <= 450f || root.height / dp <= 500f
-        val left = place(x, box.widthCss, chart.width / dp, at[0] / dp, root.width / dp, mobile, 2f) + if (pageRtl(chart)) 8f else 3f
-        val top = place(y, box.heightCss, chart.heightCss, at[1] / dp, root.height / dp, mobile, 0f)
-        val window = PopupWindow(box, ceil(box.widthCss * dp).toInt(), ceil(box.heightCss * dp).toInt(), false).apply {
+        val rtl = pageRtl(chart)
+        val left = (if (place == Place.WINDOW) place(x, box.widthCss, chart.width / dp, at[0] / dp, root.width / dp, mobile, 2f)
+            else onScreen(beside(x, box.widthCss, chart.width / dp, rtl), box.widthCss, at[0] / dp, root.width / dp)) + if (rtl) 8f else 3f
+        val height = chart.height / dp
+        val top = when (place) {
+            Place.WINDOW -> place(y, box.heightCss, chart.heightCss, at[1] / dp, root.height / dp, mobile, 0f)
+            else -> onScreen(max(0f, min(if (place == Place.TOP) FROM_TOP else y - box.heightCss / 2, height - box.heightCss)), box.heightCss, at[1] / dp, root.height / dp)
+        }
+        val wide = ceil(box.widthCss * dp).toInt()
+        val high = ceil(box.heightCss * dp).toInt()
+        val px = Math.round(at[0] + left * dp)
+        val py = Math.round(at[1] + top * dp)
+        fun over() {
+            owner = chart
+            showing = tip
+            placed = box to Rect(px, py, px + wide, py + high)
+            chart.over = over
+            chart.addOnAttachStateChangeListener(gone)
+        }
+        if (open != null) {
+            (open.contentView as ViewGroup).let { it.removeAllViews(); it.addView(box) }
+            open.update(px, py, wide, high)
+            return over()
+        }
+        val window = PopupWindow(FrameLayout(ctx.context).apply { addView(box) }, wide, high, false).apply {
             isTouchable = false
             isOutsideTouchable = true
             isClippingEnabled = false
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             elevation = 6f * dp
         }
-        window.setOnDismissListener {
-            if (shown === window) { shown = null; owner = null; showing = null }
-            chart.over = null
-        }
+        window.setOnDismissListener { if (shown === window) forget() }
         runCatching {
-            window.showAtLocation(chart, Gravity.TOP or Gravity.LEFT, Math.round(at[0] + left * dp), Math.round(at[1] + top * dp))
+            window.showAtLocation(chart, Gravity.TOP or Gravity.LEFT, px, py)
             shown = window
-            owner = chart
-            showing = tip
-            chart.over = over
+            over()
             @Suppress("DEPRECATION")
             chart.announceForAccessibility(tip.words)
         }
@@ -132,6 +189,20 @@ internal object ChartTips {
         return if (size > inside.second - inside.first) fit(emptyList(), least, most) else fit(listOf(after, before), inside.first, inside.second)
     }
 
+    /** `offsetFromCursor`: 12 px past the tap at [x], on its left on a right-to-left page, or on its other side when the chart ([view] wide) ends there. */
+    internal fun beside(x: Float, size: Float, view: Float, rtl: Boolean): Float {
+        val right = x + BESIDE
+        val left = x - BESIDE - size
+        val first = if (rtl) left else right
+        val pos = if (first + size <= view && first >= 0f) first else if (rtl) right else left
+        return max(0f, min(pos, view - size))
+    }
+
+    /** [pos] in the chart, whose own place in the window is [from], moved in when the box would leave the window. */
+    internal fun onScreen(pos: Float, size: Float, from: Float, window: Float): Float = max(MARGIN - from, min(pos, window - MARGIN - from - size))
+
+    private const val BESIDE = 12f
+    private const val FROM_TOP = 10f
     private const val GAP = 20f
     private const val MARGIN = 8f
 
@@ -143,7 +214,8 @@ internal object ChartTips {
         private fun Paint.words(bold: Boolean, color: Int) = apply { textSize = SIZE; cssTypeface = VitroFonts.system(if (bold) 700 else 400); this.color = color; textAlign = Paint.Align.LEFT }
         private val tip = whole.within(((tallestCss - 2 * (PAD + line)) / LINE).toInt())
         private fun start(r: ChartTip.Row) = if (r.color == null) 0f else DOT + DOT_GAP
-        private fun name(r: ChartTip.Row) = (if (r.color == null) "" else " ") + r.name + (if (r.area == null) "" else " · ")
+        private fun lead(r: ChartTip.Row) = if (r.color == null || r.tight) "" else " "
+        private fun name(r: ChartTip.Row) = lead(r) + r.name + (if (r.area == null) "" else " · ")
         private fun wide(r: ChartTip.Row) = start(r) + ChartView.width(name(r) + r.area.orEmpty() + r.end)
         private val inner = min(mostCss - 2 * (PAD + line), tip.parts.maxOf { p ->
             maxOf(ChartView.width(p.title.orEmpty(), SIZE, true), ChartView.width(p.under.orEmpty()), p.rows.maxOfOrNull(::wide) ?: 0f, ChartView.width(p.total.orEmpty(), SIZE, true))
@@ -161,7 +233,7 @@ internal object ChartTips {
             if (ChartView.width(name + area) <= room) return Words(name, area, value)
             val left = room - ChartView.width(name)
             // An area that would be cut to a letter or two is left out, with the dot before it.
-            return if (left >= LEAST_AREA) Words(name, cut(area, left), value) else Words(cut((if (r.color == null) "" else " ") + r.name, room), null, value)
+            return if (left >= LEAST_AREA) Words(name, cut(area, left), value) else Words(cut(lead(r) + r.name, room), null, value)
         }
 
         /** [text] in [room], with "…" for what doesn't fit. */

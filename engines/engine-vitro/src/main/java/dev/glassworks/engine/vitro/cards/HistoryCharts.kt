@@ -165,7 +165,7 @@ internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false):
 }
 
 /** [LineChartSpec.lines] as its window keeps them ([inWindow]). */
-private fun LineChartSpec.linesShown(): List<ChartLine> =
+internal fun LineChartSpec.linesShown(): List<ChartLine> =
     if (zoom.isZoomed) zoom.times(xMin, xMax).let { (lo, hi) -> lines.map { it.inWindow(lo, hi, edges = true) } }
     else lines.map { it.inWindow(windowStart.toDouble(), xMax.toDouble()) }
 
@@ -355,13 +355,14 @@ object HaLineChart {
             bottom = max(bottom, estimateTop + ChartText.NAME_H)
         }
         val grid = RectF(left, top, widthCss - right, max(top, heightCss - bottom))
-        s.plot = grid
+        s.plotted(grid, xMin.toDouble(), span)
         val rawTop = 15f
         val rawBottom = if (spec.containLabel) 0f else 20f
         val gridMoved = left != rawLeft || right != rawRight || top != rawTop || bottom != rawBottom
         fun xOf(ms: Double) = grid.left + (ms - xMin) / span * grid.width()
         val vSpan = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun yOf(v: Double) = if (inverse) grid.top + (v - scale.min) / vSpan * grid.height() else grid.bottom - (v - scale.min) / vSpan * grid.height()
+        s.yOf = ::yOf
         val divider = t.dividerColor
         // Split lines, axis ticks and the axis line are 1 px lines ECharts snaps to the half pixel (subPixelOptimizeLine).
         fun snap(p: Double) = ECharts.subPixel(p, 1f)
@@ -595,7 +596,7 @@ object HaTimelineChart {
         val left = max(if (rtl) 1f else namePad, rawLeft + marginLeft.toFloat())
         val right = max(if (rtl) namePad else 1f, rawRight + marginRight.toFloat())
         val grid = RectF(left, 10f, widthCss - right, h - GRID_BOTTOM)
-        s.plot = grid
+        s.plotted(grid, xMin.toDouble(), span)
         fun xOf(ms: Double) = grid.left + (ms - xMin) / span * grid.width()
         val band = grid.height() / rows.size.coerceAtLeast(1)
         val drawn = bars.at(widthCss)

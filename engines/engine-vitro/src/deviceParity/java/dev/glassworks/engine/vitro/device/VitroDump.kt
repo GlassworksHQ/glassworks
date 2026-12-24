@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
+import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
@@ -816,6 +817,10 @@ object VitroDump {
         // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
         all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
             .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
+        // A tapped chart's box is in a window of its own.
+        ChartTips.owner?.takeIf { isDescendantOf(it, root) }?.let {
+            described.put(JSONObject().put("slot", slotIndex).put("text", ChartTips.showing?.words.orEmpty().replace(Regex("[\\s\\u00A0]+"), " ").trim()))
+        }
     }
 
     /** Stable toast id the device parity runner assigns to its configured notification (#2213). */

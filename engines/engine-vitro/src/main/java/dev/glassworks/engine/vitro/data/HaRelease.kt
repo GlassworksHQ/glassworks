@@ -61,6 +61,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
+    /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
+    TIMELINE_TAP_LINE(2026, 11),
+
     /**
      * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
      * name alone where the entity has an area of its own. Before, the friendly name.

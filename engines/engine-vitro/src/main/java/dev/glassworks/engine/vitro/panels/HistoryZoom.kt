@@ -17,6 +17,10 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.ChartZoomTouch
+import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartTapWords
+import dev.glassworks.engine.vitro.cards.ChartTaps
+import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.data.HaChange
@@ -63,6 +67,9 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     /** The charts a finger is on, each until its own fingers are gone. */
     private val touched = HashSet<ChartView>()
     private val taps = ChartZoomTouch.Taps()
+
+    /** The first of two taps shows a chart's values at once (#3790); the second zooms. */
+    private val tips = ChartTaps(ctx)
     private var framed = false
     private var waiting: (() -> Unit)? = null
 
@@ -112,6 +119,7 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
 
     /** New charts are coming, [labels] the width their value labels need for a window. */
     fun begin(labels: (ChartZoom) -> Float) {
+        tips.begin()
         charts.clear()
         measureLabels = labels
         measured = null
@@ -121,12 +129,13 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
     private fun labelWidth(z: ChartZoom): Float =
         measured?.takeIf { it.first == z }?.second ?: measureLabels(z).also { measured = z to it }
 
-    /** [chart] zooms with the others; [draw] gives it its scene. */
+    /** [chart] zooms with the others; [draw] gives it its scene, and [words] what a tap says for a window. */
     @SuppressLint("ClickableViewAccessibility")
-    fun add(chart: ChartView, draw: (ChartZoom, Float) -> Unit) {
+    fun add(chart: ChartView, words: (ChartZoom) -> ChartTapWords, draw: (ChartZoom, Float) -> Unit) {
         val now = zoom to labelWidth(zoom)
         draw(now.first, now.second)
         charts += Drawn(chart, draw, now)
+        tips.add(chart, ZoomedWords({ zoom }, words), touches = false)
         val touch = ChartZoomTouch(chart, pans = !hasBar, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
@@ -134,12 +143,18 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
             // `_chartsZoomChanged`: the bar is let go of, whatever has the focus.
             held = false
             change(it)
-        }, onEnd = { touched -= chart; ended() }, taps = taps, place = charts.size)
+        }, onEnd = { touched -= chart; ended() }, taps = taps, place = charts.size, onTap = { x, y -> tips.tap(chart, x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             // Only a finger that goes down: a chart taken off the page under one gets a cancel, even once it's gone.
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched += chart
             touch.onTouch(ev)
         }
+    }
+
+    /** The charts are all there: a box over one stays. */
+    fun drawn() {
+        update()
+        tips.done()
     }
 
     /** The charts are there, or gone. */
@@ -160,6 +175,7 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
 
     /** Another range or selection: no charts, and all of the next ones shows. */
     fun clear() {
+        tips.close()
         charts.clear()
         zoom = ChartZoom.WHOLE
         measured = null
@@ -194,6 +210,7 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
 
     private fun change(next: ChartZoom) {
         if (zoom == next) return
+        ChartTips.close()
         zoom = next
         update()
         if (framed) return
@@ -242,6 +259,13 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         if (d.shown == now) return
         d.shown = now
         d.draw(now.first, now.second)
+    }
+
+    /** A chart's words for the window it shows, made when it's tapped. */
+    private class ZoomedWords(private val zoom: () -> ChartZoom, private val words: (ChartZoom) -> ChartTapWords) : ChartTapWords {
+        override fun at(scene: ChartScene, x: Float, y: Float) = words(zoom()).at(scene, x, y)
+        override fun last(scene: ChartScene) = words(zoom()).last(scene)
+        override fun entityAt(scene: ChartScene, x: Float, y: Float) = words(zoom()).entityAt(scene, x, y)
     }
 
     private val at = IntArray(2)

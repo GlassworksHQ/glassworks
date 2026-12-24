@@ -17,10 +17,12 @@ import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
+import dev.glassworks.engine.vitro.cards.HistoryLineWords
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.LineChartHost
 import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.TimelineBars
+import dev.glassworks.engine.vitro.cards.TimelineWords
 import dev.glassworks.engine.vitro.cards.historyEntry
 import dev.glassworks.engine.vitro.cards.scrollingLegend
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
@@ -246,7 +248,6 @@ internal class HistoryPanelView(
             zoom.clear()
             return showEmpty(hasTargets = true)
         }
-        results.removeAllViews()
         val start = query.startMs
         // `_computedEndTime`: the range's end, or now while it is still to come.
         val end = minOf(query.endMs, max(ctx.now(), newest(history)))
@@ -257,19 +258,22 @@ internal class HistoryPanelView(
         // `_maxYWidth`: the line charts' y axes; a timeline with names inside reports none.
         val padding = specs.maxOfOrNull { HaLineChart.yAxis(it.first).third } ?: 0f
         zoom.begin { z -> if (!z.isZoomed) padding else maxOf(padding, specs.maxOfOrNull { HaLineChart.yAxis(it.first.at(z, padding)).third } ?: 0f) }
+        // After that, as an open box goes with its chart.
+        results.removeAllViews()
         var index = 0
         if (history.timeline.isNotEmpty()) {
             val rows = history.timeline
             for (r in rows) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size, insideLabels = true) }
             val bars = TimelineBars(ctx, rows, start, end)
-            zoom.add(chart) { z, pad -> chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, pad, w, ctx, true, insideLabels = true, zoom = z, bars = bars) } }
+            zoom.add(chart, { TimelineWords(ctx, rows, bars, insideLabels = true) }) { z, pad -> chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, pad, w, ctx, true, insideLabels = true, zoom = z, bars = bars) } }
             results.addView(historyEntry(ctx, chart, timeline = true, first = index++ == 0, timelineTopMargin = 0f))
         }
-        for ((spec, legend) in specs) {
+        for ((i, both) in specs.withIndex()) {
+            val (spec, legend) = both
             val box = LinearLayout(ctx.context).apply { orientation = VERTICAL }
             val host = LineChartHost(ctx, spec.at(ChartZoom.WHOLE, padding))
-            zoom.add(host.chart) { z, pad -> host.update(spec.at(z, pad)) }
+            zoom.add(host.chart, { z -> HistoryLineWords(ctx, history.line[i], spec.at(z, padding)) }) { z, pad -> host.update(spec.at(z, pad)) }
             box.addView(host, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val chips = ChartLegendView(ctx).apply {
                 // From the chart's exact bottom.
@@ -281,7 +285,7 @@ internal class HistoryPanelView(
             box.addView(scrollingLegend(chips), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             results.addView(historyEntry(ctx, box, timeline = false, first = index++ == 0))
         }
-        zoom.update()
+        zoom.drawn()
     }
 
     private fun LineChartSpec.at(zoom: ChartZoom, padding: Float) =

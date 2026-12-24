@@ -110,6 +110,9 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     private val slotCharts = ArrayList<SlotChart>()
     private val fixedHeight = hasFixedHeight(config)
 
+    /** A tap on a chart shows its values (#3790). */
+    private val taps = ChartTaps(ctx)
+
     /** The title's header row, when the card has a title. */
     private var titleRow: CardHeaderRow? = null
 
@@ -248,6 +251,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     }
 
     override fun onCardFailed() {
+        taps.close()
         redraw.cancel()
         stopStatsWait()
         unsubscribe?.invoke()
@@ -373,12 +377,14 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        if (!isShown) taps.close()
         if (renderPending && isShown) render()
     }
 
     private fun render() {
         streamError?.let {
             renderPending = false
+            taps.close()
             charts.removeAllViews()
             slotCharts.clear()
             shown = null
@@ -394,6 +400,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         }
         renderPending = false
         if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            taps.close()
             charts.removeAllViews()
             slotCharts.clear()
             shown = null
@@ -425,6 +432,13 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 fitYData = config.raw.optBoolean("fit_y_data", false), windowStart = spec.windowStart), legend, chartKey(history.line[i]))
         }
         val rows = history.timeline
+        val bars = TimelineBars(ctx, rows, start, end)
+        fun timeline(chart: ChartView) {
+            chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow, bars = bars) }
+            taps.add(chart, TimelineWords(ctx, rows, bars, names, showNames, insideLabels))
+        }
+        fun words(i: Int, spec: LineChartSpec) = HistoryLineWords(ctx, history.line[i], spec, names, colors, showNames)
+        taps.begin()
         val kinds = buildList {
             if (rows.isNotEmpty()) add("timeline")
             padded.forEach { add("line:" + it.third) }
@@ -435,16 +449,17 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         if (current != null && current.kinds == kinds) {
             current.timeline?.let { chart ->
                 chart.heightCss = HaTimelineChart.height(rows.size, insideLabels, showNames)
-                chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow) }
+                timeline(chart)
             }
             slotCharts.clear()
             current.lines.forEachIndexed { i, line ->
                 val (spec, legend) = padded[i]
                 line.host.update(spec)
+                taps.add(line.host.chart, words(i, spec))
                 line.legend?.let { if (!it.shows(legend)) it.setItems(legend) }
                 slotCharts += SlotChart(line.host.chart, line.legendBox, spec.heightCss)
             }
-            return
+            return taps.done()
         }
         charts.removeAllViews()
         slotCharts.clear()
@@ -452,7 +467,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         var timelineChart: ChartView? = null
         if (rows.isNotEmpty()) {
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size, insideLabels, showNames) }
-            chart.setScene { w -> HaTimelineChart.scene(rows, names, start, end, padding, w, ctx, showNames, insideLabels, narrow) }
+            timeline(chart)
             charts.addView(entry(chart, timeline = true, first = index++ == 0))
             timelineChart = chart
         }
@@ -460,6 +475,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         for ((withPad, legend, key) in padded) {
             val box = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
             val chart = LineChartHost(ctx, withPad)
+            taps.add(chart.chart, words(lines.size, withPad))
             box.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             var legendView: View? = null
             var legendChips: ChartLegendView? = null
@@ -479,6 +495,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             charts.addView(entry(box, timeline = false, first = index++ == 0))
         }
         shown = ShownCharts(kinds, timelineChart, lines)
+        taps.done()
     }
 
     /** The charts [render] built, so a history with the same kinds and units redraws them where they are. */
@@ -562,14 +579,11 @@ internal fun stateHistoryLineSpec(
     names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean, tempUnit: String?,
     minYAxis: Double?, maxYAxis: Double?, fitYData: Boolean,
 ): Pair<LineChartSpec, List<LegendItem>> {
-    val colorIndex = intArrayOf(0)
     val lines = ArrayList<ChartLine>()
     val legend = ArrayList<LegendItem>()
     val endD = end.toDouble()
-    for (e in u.data) {
+    for ((e, series) in historySeries(ctx, u, end, ctx.now(), names, colors, showNames)) {
         val state = ctx.store[e.entityId]
-        val series = HaHistoryLines.series(e, endD, ctx.now().toDouble(), names[e.entityId] ?: e.name, colors[e.entityId],
-            showNames, ctx.theme, colorIndex, state)
         for (sr in series) {
             // ha-chart-base's minmax down-sampling: one frame per device pixel of the chart's width.
             val sampled = HaGraph.downSample(sr.xs.indices.map { doubleArrayOf(sr.xs[it], sr.ys[it]) }, widthCss * ctx.dp, start.toDouble(), endD, false,
@@ -590,6 +604,16 @@ internal fun stateHistoryLineSpec(
     // The same bounds as the chart drawn, so the shared y-axis width is measured from its labels.
     return LineChartSpec(lines, start, end, u.unit.takeIf { it.isNotBlank() }, defaultHistoryChartHeight(widthCss), false,
         minYAxis, maxYAxis, fitYData = fitYData, windowStart = historyWindowStart(u, start)) to legend
+}
+
+/** [u]'s series up to [end], as HA makes them at [now], before any is left out for the chart's width. */
+internal fun historySeries(
+    ctx: VitroCardContext, u: LineUnit, end: Long, now: Long, names: Map<String, String>, colors: Map<String, Int>, showNames: Boolean,
+): List<Pair<LineEntity, List<HistorySeries>>> {
+    val colorIndex = intArrayOf(0)
+    return u.data.map { e ->
+        e to HaHistoryLines.series(e, end.toDouble(), now.toDouble(), names[e.entityId] ?: e.name, colors[e.entityId], showNames, ctx.theme, colorIndex, ctx.store[e.entityId])
+    }
 }
 
 /**

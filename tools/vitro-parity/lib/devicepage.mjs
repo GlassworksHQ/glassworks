@@ -3407,6 +3407,30 @@ export function cardTapState(tap) {
     return null;
   };
   const dialog = !!find(document, 'ha-more-info-dialog');
+  // Home Assistant's own charts: ECharts' canvas under the tap, and its tooltip once it's taken (#3790). Its box is a child of
+  // the chart's, seen while it's opaque.
+  const own = find(document, 'hui-history-graph-card') || find(document, 'hui-statistics-graph-card');
+  if (own) {
+    const box = own.getBoundingClientRect();
+    const at = { x: box.x + box.width * tap.x, y: tap.up == null ? box.y + box.height * tap.y : box.y + box.height - box.width * tap.up };
+    let aimed = false;
+    let touched = false;
+    const walk = (root) => {
+      for (const e of root.querySelectorAll('*')) {
+        if (e.localName === 'ha-chart-base') {
+          const c = e.shadowRoot?.querySelector('canvas')?.getBoundingClientRect();
+          if (c && c.width > 0 && at.x >= c.x && at.x <= c.right && at.y >= c.y && at.y <= c.bottom) aimed = true;
+          for (const m of e.shadowRoot?.querySelectorAll('ha-chart-tooltip-marker') || []) {
+            const tip = m.closest('div');
+            if (tip && tip.getBoundingClientRect().width > 0 && getComputedStyle(tip).visibility !== 'hidden' && getComputedStyle(tip).opacity === '1') touched = true;
+          }
+        }
+        if (e.shadowRoot) walk(e.shadowRoot);
+      }
+    };
+    walk(own.shadowRoot || own);
+    return { at, aimed, dialog, on: aimed ? 'canvas' : null, touched };
+  }
   const card = find(document, 'mini-graph-card');
   const root = card?.shadowRoot;
   if (!root) return { at: null, aimed: false, on: null, touched: false, dialog };

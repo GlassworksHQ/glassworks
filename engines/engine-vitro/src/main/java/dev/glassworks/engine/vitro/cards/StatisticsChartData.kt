@@ -108,16 +108,22 @@ object StatisticsChartData {
         val sampleBy: DoubleArray,
         /** A band's top edge: the bottom edge's values at the same rows, the area's lower side. */
         val bandBottom: DoubleArray?,
+        /** The statistic and the type it's of. */
+        val statistic: String, val type: String,
     )
 
-    class Built(val series: List<Series>, val legend: List<LegendItem>, val minX: Long, val maxX: Long)
+    class Built(val series: List<Series>, val legend: List<LegendItem>, val minX: Long, val maxX: Long) {
+        internal fun made() = series.map { it.statistic to it.type }
+    }
 
     /** The chart, ready to draw: its sampled lines, legend and the time axis' span. */
     class Prepared(
         val lines: List<ChartLine>, val legend: List<LegendItem>, val minX: Long, val maxX: Long,
-        private val input: Input,
+        internal val input: Input,
         /** The bars, for a chart of them; [lines] is empty then. */
         val bars: StatisticsBarChart? = null,
+        /** The statistic and the type each of [lines] or [bars] is of, in their order. */
+        internal val made: List<Pair<String, String>> = emptyList(),
     ) {
         /** Statistics came, but nothing of the types asked for. */
         val empty: Boolean get() = lines.isEmpty() && bars == null
@@ -249,7 +255,7 @@ object StatisticsChartData {
                 val inside = if (input.bars) CardSurface.withAlpha(color, (if (band) 0x3F else 0x7F) / 255f) else areaStyleColor(color, 0x3F)
                 out += Series(lx, ly, lineColor, inside, lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
-                    bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null)
+                    bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null, statistic = id, type = t)
                 // The legend's dot is a line's color, or a bar's inside (`dataset.color`).
                 val dot = if (input.bars) inside else lineColor
                 legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", dot, null)
@@ -273,7 +279,7 @@ object StatisticsChartData {
         val raw = built.series.map { ChartLine(it.xs, it.ys, it.color) }
         val labels = HaLineChart.yAxis(Prepared(raw, built.legend, built.minX, built.maxX, input).spec(0f), measure).second
         val gridWidth = widthCss - 1f - (labels.maxOfOrNull(measure) ?: 0f) - 8f - 1f
-        if (input.bars) return Prepared(emptyList(), built.legend, built.minX, built.maxX, input, StatisticsBarChart.of(input, built, gridWidth * density))
+        if (input.bars) return Prepared(emptyList(), built.legend, built.minX, built.maxX, input, StatisticsBarChart.of(input, built, gridWidth * density), built.made())
         val frames = widthCss * density
         // ha-chart-base's minmax frames run from the x axis' min (the earliest point), to its max over a picked period.
         val minX = built.minX.toDouble()
@@ -289,7 +295,7 @@ object StatisticsChartData {
                 ChartLine(DoubleArray(sampled.size) { sampled[it][0] }, DoubleArray(sampled.size) { sampled[it][1] }, s.color, 1.5f, smooth = 0.4)
             }
         }
-        return Prepared(lines, built.legend, built.minX, built.maxX, input)
+        return Prepared(lines, built.legend, built.minX, built.maxX, input, made = built.made())
     }
 
     /**

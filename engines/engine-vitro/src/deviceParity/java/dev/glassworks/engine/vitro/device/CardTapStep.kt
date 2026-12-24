@@ -9,7 +9,9 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.MiniGraphChart
+import dev.glassworks.engine.vitro.cards.plotted
 import org.json.JSONObject
 
 /**
@@ -94,7 +96,8 @@ class CardTapStep(private val x: Float, private val y: Float?, private val up: F
 
         /** Whether every graph under [root] that's on the screen is drawn, and there is one. */
         fun graphDrawn(root: View): Boolean =
-            VitroDump.all(root).filterIsInstance<MiniGraphChart>().filter { it.isShown }.toList().let { all -> all.isNotEmpty() && all.all { it.drawn } }
+            VitroDump.all(root).mapNotNull { v -> (v as? MiniGraphChart)?.takeIf { it.isShown }?.drawn ?: (v as? ChartView)?.takeIf { it.isShown }?.let { it.plotted } }
+                .toList().let { all -> all.isNotEmpty() && all.all { it } }
 
         /** A page's answer to a tap: its hover, its script and what they draw. */
         const val SETTLE_MS = 700L

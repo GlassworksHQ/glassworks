@@ -53,6 +53,8 @@ internal class MoreInfoHistoryView(
     private val theme = ctx.theme
     private val aggregate: TextView
     private val charts = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+    /** A tap on a chart shows its values (#3790). */
+    private val taps = ChartTaps(ctx)
     private val info = cssText(ctx, 14f, theme.secondaryTextColor).apply { gravity = Gravity.CENTER }
     private var statistics: JSONObject? = null
     private var metadata: JSONObject? = null
@@ -111,6 +113,7 @@ internal class MoreInfoHistoryView(
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
         tick.setPaused(!isShown)
+        if (!isShown) taps.close()
     }
 
     init {
@@ -168,6 +171,7 @@ internal class MoreInfoHistoryView(
     /** Stops every request and timer: the dialog closed, or showed something else. */
     fun stop() {
         started = false
+        taps.close()
         settledEmpty = false
         historyMode = false
         generation++
@@ -280,6 +284,7 @@ internal class MoreInfoHistoryView(
                 settledEmpty = false
                 // HA's alert: "Unable to load history: <message>".
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
+                taps.close()
                 charts.removeAllViews()
                 line(info, HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }, 14f, 1.6f)
                 info.visibility = VISIBLE
@@ -337,8 +342,10 @@ internal class MoreInfoHistoryView(
         val dp = ctx.dp
         GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, VitroFonts.system(400)) }) { out ->
             if (gen != prepareGeneration) return@run
+            taps.begin()
             charts.removeAllViews()
             if (out.lines.isEmpty()) {
+                taps.close()
                 settledEmpty = true
                 line(info, HaText.ui("ui.components.statistics_charts.no_statistics_found"), 14f, 1.6f)
                 info.visibility = VISIBLE
@@ -349,7 +356,9 @@ internal class MoreInfoHistoryView(
             val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = spec.heightCss }
             chart.setSizedScene { cw, ch -> HaLineChart.scene(spec, cw, ctx, ch) }
+            taps.add(chart, StatisticsWords(ctx, out))
             charts.addView(chart, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            taps.done()
             onGraph(chart)
         }
     }
@@ -357,8 +366,10 @@ internal class MoreInfoHistoryView(
     /** `state-history-charts up-to-now`, without names: a timeline for text states, a line chart per unit. */
     private fun render() {
         val history = stateHistory ?: return
+        taps.begin()
         charts.removeAllViews()
         if (history.line.isEmpty() && history.timeline.isEmpty()) {
+            taps.close()
             settledEmpty = true
             line(info, HaText.ui("ui.components.history_charts.no_history_found"), 14f, 1.6f)
             info.visibility = VISIBLE
@@ -399,16 +410,20 @@ internal class MoreInfoHistoryView(
             // its first layout, so its states claim theirs here.
             for (r in rows) for (st in r.data) HaTimelineChart.stateColor(ctx, r.entityId, st.state)
             val chart = ChartView(ctx.context, ctx.dp).apply { heightCss = HaTimelineChart.height(rows.size) }
-            chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false) }
+            val bars = TimelineBars(ctx, rows, start, end)
+            chart.setScene { w -> HaTimelineChart.scene(rows, emptyMap(), start, end, padding, w, ctx, false, bars = bars) }
+            taps.add(chart, TimelineWords(ctx, rows, bars, showNames = false))
             charts.addView(historyEntry(ctx, chart, timeline = true, first = index++ == 0, timelineTopMargin = 0f))
             drawn = chart
         }
-        for (spec in specs) {
+        for ((i, spec) in specs.withIndex()) {
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = LineChartHost(ctx, padded)
+            taps.add(host.chart, HistoryLineWords(ctx, history.line[i], padded, showNames = false))
             charts.addView(historyEntry(ctx, host, timeline = false, first = index++ == 0))
             drawn = drawn ?: host.chart
         }
+        taps.done()
         drawn?.let(onGraph)
     }
 

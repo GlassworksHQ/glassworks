@@ -1202,6 +1202,13 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val c = Canvas(b)
                 c.drawColor(Color.BLACK)
                 view.draw(c)
+                // A tapped chart's box is a window over this one.
+                dev.glassworks.engine.vitro.cards.ChartTips.placed?.let { (box, at) ->
+                    val from = IntArray(2).also(view::getLocationInWindow)
+                    layout(box, at.width(), at.height())
+                    c.translate((at.left - from[0]).toFloat(), (at.top - from[1]).toFloat())
+                    box.draw(c)
+                }
                 return b
             }
             case.cardTap?.takeIf { ref != null }?.let { tap ->
@@ -1213,6 +1220,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 settle(view, ref, w, h)
             }
             val islandTexts = HashMap<View, String>()
+            // A tapped chart's box is gone when its words are read.
+            dev.glassworks.engine.vitro.cards.ChartTips.run { owner?.let { islandTexts[it] = showing!!.words } }
             val bmp: Bitmap = when {
                 islands -> try {
                     val (shot, why) = ParityIslands.shoot(
@@ -1255,6 +1264,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }.orEmpty()
             return VitroRender(bmp, frame.density, slots, slotViews, view, asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), islandTexts, disabledTaps, needsFrontend.distinct())
             } finally {
+                dev.glassworks.engine.vitro.cards.ChartTips.close()
                 if (!keepServing) stopServing()
             }
         }
