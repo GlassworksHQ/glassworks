@@ -21,7 +21,7 @@ export default function Share({ invite }: { invite: Invite }) {
     if (mode !== 'progress') return;
     const open = (o: Pick<Invite, 'key' | 'frame' | 'resumed'>) => { link.current = openGather({ url: invite.url, ...o, onState: setState }); };
     // a tick later, so an effect React runs twice (development) doesn't spend the link on the first
-    const first = setTimeout(() => open(invite));
+    const first = setTimeout(() => { open(invite); });
     const leave = () => {
       const saved = link.current?.leave();
       link.current = undefined;
@@ -46,7 +46,7 @@ export default function Share({ invite }: { invite: Invite }) {
   // works while one is open.
   const strip = useRef<HTMLElement>(null);
   useEffect(() => {
-    const own = (e: Event) => e.stopPropagation();
+    const own = (e: Event) => { e.stopPropagation(); };
     const el = strip.current;
     el?.addEventListener('pointerdown', own);
     return () => el?.removeEventListener('pointerdown', own);
@@ -59,9 +59,9 @@ export default function Share({ invite }: { invite: Invite }) {
       {mode === 'ask' ? <>
         <span className="gather-ask"><b>{t('gather.ask')}</b> {t('gather.what')}</span>
         <span className="gather-choices">
-          <button className="btn strong sm" onClick={() => setMode('progress')}>{t('bench.shareProgress')}</button>
-          {invite.demo && Checks && <button className="btn ghost sm" onClick={() => setMode('checks')}>{t('bench.shareRequests')}</button>}
-          <button className="btn ghost sm" onClick={() => setMode('off')}>{t('bench.noThanks')}</button>
+          <button className="btn strong sm" onClick={() => { setMode('progress'); }}>{t('bench.shareProgress')}</button>
+          {invite.demo && Checks && <button className="btn ghost sm" onClick={() => { setMode('checks'); }}>{t('bench.shareRequests')}</button>}
+          <button className="btn ghost sm" onClick={() => { setMode('off'); }}>{t('bench.noThanks')}</button>
         </span>
       </> : <>
         <span role="status">{
@@ -72,7 +72,7 @@ export default function Share({ invite }: { invite: Invite }) {
             : state === 'unreachable' ? t('gather.unreachable')
             : t('gather.connecting')
         }</span>
-        <button className="btn ghost sm" onClick={() => setMode('off')}>{over ? t('shell.close') : t('bench.stop')}</button>
+        <button className="btn ghost sm" onClick={() => { setMode('off'); }}>{over ? t('shell.close') : t('bench.stop')}</button>
       </>}
     </aside>
   );

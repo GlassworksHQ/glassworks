@@ -6,6 +6,7 @@ export const fileLimit = 128;
 
 async function request(url, options) {
   for (let attempt = 0; ; attempt++) {
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the URL is the Gather origin the caller is paired with and redirects are refused
     const response = await fetch(url, { ...options, redirect: 'error' });
     if (response.status !== 429 || attempt >= 6) return response;
     await new Promise((resolve) => setTimeout(resolve, 10000));

@@ -205,7 +205,7 @@ export function step(p: Proposal | undefined, count: number) {
       card.append(
         el(
           'small',
-          'Wait for ' + (p.waitPrompt || 'timeout') + ' · ' + p.timeoutMs! / 1000 + ' s · ' + p.paceMs + ' ms per byte',
+          'Wait for ' + (p.waitPrompt || 'timeout') + ' · ' + Number(p.timeoutMs) / 1000 + ' s · ' + p.paceMs + ' ms per byte',
         ),
       );
     if (p.commands[0] === 'screencap-blob')
@@ -490,6 +490,7 @@ function requestPanel() {
       serial: 'Send a read-only console command for owner review.',
       action: 'The owner can reply with a note.',
       adb: 'Examples include uptime, getprop sys.boot_completed and logcat -d -t 100.',
+      // eslint-disable-next-line xss/no-mixed-html -- a hint set with textContent; <partition> is a placeholder
       fastboot: standalone
         ? 'Use getvar product or read-blob <partition>.'
         : 'Use getvar product or getvar current-slot.',

@@ -300,6 +300,7 @@ async function execute(name, args) {
     if (!snapshot.uploads || !isAbsolute(args.path) || !/^[a-f0-9]{64}$/.test(args.sha256))
       throw Error('Give an absolute path and the file’s SHA-256. Uploads may also be off in this room.');
     const session = key;
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- the maintainer's chosen upload: absolute, no symlinks, size and SHA-256 checked
     const file = await open(args.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       const stat = await file.stat();
@@ -343,6 +344,7 @@ async function execute(name, args) {
       throw Error('File failed integrity check');
     // The room already reduced the name to a safe one. Never trust that here.
     const path = join(await mkdtemp(join(tmpdir(), 'gather-')), basename(file.name).replace(/^\.+/, '') || 'file');
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- a fresh temporary folder plus a base name without leading dots; never overwrites
     await writeFile(path, bytes, { mode: 0o600, flag: 'wx' });
     return { path, size: file.size, warning: 'Remove this temporary copy after use. Do not run or publish it.' };
   }

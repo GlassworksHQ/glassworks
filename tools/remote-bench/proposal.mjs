@@ -60,6 +60,7 @@ export function validateProposal(body) {
   )
     return 'Select a saved Kiln partition.';
   if (
+    // eslint-disable-next-line no-control-regex -- refuses control characters in an owner-reviewed path
     body.attachment === 'pull' ? typeof body.path !== 'string' || !/^\/[^\x00-\x1f\x7f]{1,1023}$/.test(body.path) : body.path !== undefined
   )
     return 'Provide an absolute Android file path for a pull request.';

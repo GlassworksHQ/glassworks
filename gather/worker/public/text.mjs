@@ -29,6 +29,7 @@ function inline(parent, text) {
 export function formatted(text) {
   const box = node('div', '', 'text');
   String(text)
+    // eslint-disable-next-line security/detect-unsafe-regex -- one optional run of letters ending in a newline: linear
     .split(/```(?:[a-z]*\n)?/)
     .forEach((part, i) => {
       if (i % 2) {

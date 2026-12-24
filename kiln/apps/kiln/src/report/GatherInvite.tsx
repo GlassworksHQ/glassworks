@@ -50,7 +50,7 @@ export function GatherInvite() {
       if (saved && to) setInvite({ ...to, ...saved, resumed: true });
     }
     addEventListener('hashchange', opened);
-    return () => removeEventListener('hashchange', opened);
+    return () => { removeEventListener('hashchange', opened); };
   }, []);
   if (!invite) return null;
   return <Contained key={invite.key}><Suspense fallback={null}><Share invite={invite} /></Suspense></Contained>;

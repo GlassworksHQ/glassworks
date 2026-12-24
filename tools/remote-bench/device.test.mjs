@@ -57,6 +57,7 @@ const bundle = await build({
     lib: { entry: new URL('local-save.ts', import.meta.url).pathname, formats: ['es'] },
   },
 });
+// eslint-disable-next-line no-unsanitized/method -- imports the bundle this test just built from local-save.ts
 const { saveTwice, fastbootChunks } = await import(
   'data:text/javascript;base64,' +
     Buffer.from((Array.isArray(bundle) ? bundle[0] : bundle).output[0].code).toString('base64')
@@ -111,10 +112,10 @@ test('mismatched and short local reads, disk errors and a changed connection nev
         closed = true;
       },
     };
-    async function* read() {
+    const read = async function* () {
       calls++;
       yield Uint8Array.of(mode === 'mismatch' ? calls : 1);
-    }
+    };
     await assert.rejects(
       saveTwice(
         read,

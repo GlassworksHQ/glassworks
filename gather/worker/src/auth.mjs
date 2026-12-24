@@ -41,6 +41,7 @@ export const local = (url, env) =>
   env.LOCAL_DEMO === '1' && /^http:\/\/(?:127\.0\.0\.1|localhost):\d+$/.test(url.origin);
 
 async function api(path, token) {
+  // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- the host is fixed to api.github.com and the login in the path is validated
   const res = await fetch('https://api.github.com/' + path, {
     headers: {
       Authorization: 'Bearer ' + token,

@@ -20,7 +20,9 @@ export function downloadCopy(name: string, bytes: Uint8Array) {
   link.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
   link.download = name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  setTimeout(() => {
+    URL.revokeObjectURL(link.href);
+  }, 30000);
 }
 
 export async function chooseDestination(name: string): Promise<Destination | undefined> {
@@ -45,7 +47,7 @@ export async function saveTwice(
 ) {
   const parts: Uint8Array[] = [];
   let digest = '';
-  for (let pass = 1; pass <= 2; pass++) {
+  for (let round = 1; round <= 2; round++) {
     const hash = new Sha256();
     const started = Date.now();
     let done = 0,
@@ -63,7 +65,7 @@ export async function saveTwice(
           } catch {
             check();
             if (++retries > 3) throw Error('Could not resume the backup. Check the USB connection.');
-            progress('Resuming read ' + pass);
+            progress('Resuming read ' + round);
             await new Promise(resolve => setTimeout(resolve, 250));
             break;
           }
@@ -80,20 +82,20 @@ export async function saveTwice(
           if (done > (size ?? Infinity) || done > (limit ?? Infinity))
             throw Error('The read exceeded the expected size.');
           hash.update(bytes);
-          if (pass === 1) {
+          if (round === 1) {
             if (disk) await disk.write(bytes as FileSystemWriteChunkType);
             else parts.push(bytes.slice());
           }
           const rate = (done * 1000) / Math.max(1, Date.now() - started);
-          const remaining = size && (3 - pass) * size - done;
+          const remaining = size && (3 - round) * size - done;
           progress(
             'Read ' +
-              pass +
+              round +
               ' of 2 · ' +
               (rate / 1048576).toFixed(1) +
               ' MiB/s · ' +
               (remaining === undefined ? 'Estimating time' : Math.ceil(remaining / rate) + ' s left'),
-            size ? (pass - 1 + done / size) / 2 : undefined,
+            size ? (round - 1 + done / size) / 2 : undefined,
           );
         }
       } finally {
@@ -101,14 +103,15 @@ export async function saveTwice(
       }
     }
     const sha = hex(hash.digest());
-    if (pass === 2 && digest !== sha) throw Error('The two reads did not match. The backup was not saved.');
+    if (round === 2 && digest !== sha) throw Error('The two reads did not match. The backup was not saved.');
     digest = sha;
     size = done;
   }
   check();
+  if (size === undefined) throw Error('Incomplete backup.');
   if (disk) await disk.close();
   else {
-    const bytes = new Uint8Array(size!);
+    const bytes = new Uint8Array(size);
     let at = 0;
     for (const part of parts) {
       bytes.set(part, at);
@@ -116,7 +119,7 @@ export async function saveTwice(
     }
     downloadCopy(name, bytes);
   }
-  return { size: size!, sha256: digest };
+  return { size, sha256: digest };
 }
 
 // The A133 U-Boot upload extension shares Fastboot's existing bulk interface.

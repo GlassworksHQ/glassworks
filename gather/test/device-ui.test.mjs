@@ -4,6 +4,14 @@ import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 const read = (name) => readFileSync(new URL('../worker/public/bench/' + name, import.meta.url), 'utf8');
+// The test DOM only ever gets this checkout's own built markup and script.
+const showPanel = (root) => {
+  root.innerHTML = read('owner.txt'); // nosemgrep: javascript.browser.security.insecure-document-method.insecure-document-method, javascript.browser.security.insecure-innerhtml.insecure-innerhtml
+};
+const loadBundle = (w) => {
+  // nosemgrep: javascript_eval_rule-eval-with-expression
+  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+};
 test('bundled Gather panel connects virtual Fastboot and requires a positive relay claim before sending bytes', async (t) => {
   const { window: w } = new JSDOM('<div id="deviceMount"></div>', {
     runScripts: 'outside-only',
@@ -11,7 +19,7 @@ test('bundled Gather panel connects virtual Fastboot and requires a positive rel
   });
   t.after(() => w.close());
   const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
-  root.innerHTML = read('owner.txt');
+  showPanel(root);
   const usb = new w.EventTarget(),
     writes = [],
     messages = [];
@@ -48,7 +56,7 @@ test('bundled Gather panel connects virtual Fastboot and requires a positive rel
     WritableStream,
     TransformStream,
   });
-  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  loadBundle(w);
   let refuse = true;
   Object.defineProperty(w.crypto, 'subtle', { value: crypto.subtle });
   w.URL.createObjectURL = () => 'blob:sample';
@@ -179,7 +187,7 @@ test('full Gather UART supports manual input, paced Ctrl+C, a repeated prompt an
   });
   t.after(() => w.close());
   const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
-  root.innerHTML = read('owner.txt');
+  showPanel(root);
   const serial = new w.EventTarget(),
     decisions = [];
   let received = '',
@@ -216,7 +224,7 @@ test('full Gather UART supports manual input, paced Ctrl+C, a repeated prompt an
     AbortController,
     AbortSignal,
   });
-  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  loadBundle(w);
   const link = {
     diagnosticsOnly: true,
     async send(action, body) {
@@ -292,7 +300,7 @@ async function virtualConsole(t) {
   });
   t.after(() => w.close());
   const root = w.document.querySelector('div').attachShadow({ mode: 'open' });
-  root.innerHTML = read('owner.txt');
+  showPanel(root);
   const serial = new w.EventTarget(),
     decisions = [],
     messages = [],
@@ -423,7 +431,7 @@ async function virtualConsole(t) {
   w.HTMLAnchorElement.prototype.click = function () {
     downloads.push(this.download);
   };
-  w.eval(read('device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'));
+  loadBundle(w);
   const link = {
     diagnosticsOnly: false,
     async send(action, body) {

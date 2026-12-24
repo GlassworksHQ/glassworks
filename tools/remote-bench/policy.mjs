@@ -27,10 +27,13 @@ export function redact(text) {
     // What Wi-Fi, Thread and app logs print without a tidy key=value.
     .replace(/\b((?:b?ssid|essid|wpa_passphrase|network name)\b\s*[:=]?\s*)(["'])(?:(?!\2).)*\2/gi, '$1$2[redacted]$2')
     .replace(/\b((?:wpa_passphrase|passphrase|ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc)\b["'\]\s]*[:=]\s*)\S.*$/gim, '$1[redacted]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- no repeated group and one open hex run: linear
     .replace(/\b((?:ext(?:ended)?[ _]?pan[ _]?id|network[ _]?key|pskc|(?:mac|ether|hwaddr)(?:[ _]?addr(?:ess)?)?)\s+)[\da-f]{12,}\b/gi, '$1[redacted]')
     .replace(/\beyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*/g, '[token-redacted]')
     .replace(/\b(Bearer\s+)[\w.~+/=-]{8,}/gi, '$1[redacted]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- a fixed number of bounded groups: linear
     .replace(/(?<![\w:.])(?:[\da-f]{1,4}:){7}[\da-f]{1,4}(?![\w:])/gi, '[address]')
+    // eslint-disable-next-line security/detect-unsafe-regex -- starts only at the head of a hex-and-colon run and its groups are bounded
     .replace(/(?<![\w:.])(?=(?:[\da-f]{0,4}:){2,7}[\da-f]{0,4}(?![\w:]))(?=[\da-f:]*::)(?=[\da-f:]*[\da-f]{1,4}:[\da-f:]*[\da-f])[\da-f:]{6,39}/gi, '[address]')
     .replace(/(?<!blob:)\b[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}\b/gi, '[GUID-redacted]')
     .replace(/\b(?:[\da-f]{2}[:-]){5,7}[\da-f]{2}\b/gi, '[MAC-redacted]')
@@ -58,6 +61,7 @@ export function kilnDiagnostic(transport, commands) {
 export function hostedDiagnostic(p) {
   if (p?.kind !== 'command' || p.impact !== 'read-only' || !Array.isArray(p.commands)) return false;
   const { transport, commands } = p;
+  // eslint-disable-next-line no-control-regex -- refuses any control character in a command
   if (commands.some(c => typeof c !== 'string' || /[\x00-\x1f\x7f]/.test(c))) return false;
   if (kilnDiagnostic(transport, commands)) return true;
   if (commands.length > 1 && commands.length <= 8)

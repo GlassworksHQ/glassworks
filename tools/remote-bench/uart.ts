@@ -1,6 +1,7 @@
 import type { Range } from './device-policy.mjs';
 
 export function serialState(tail: string, prompt = '') {
+  // eslint-disable-next-line no-control-regex -- strips ANSI sequences before reading the console state
   const clean = tail.replace(/\x1b\[[\d;?]*[a-z]/gi, '').replace(/\r/g, '\n');
   for (const raw of clean.split('\n').reverse()) {
     const line = raw.trim();
@@ -31,38 +32,41 @@ function dump(text: string, base: number, size: number) {
   const bytes = new Uint8Array(size);
   let at = 0;
   for (const line of text.split(/[\r\n]+/)) {
+    // eslint-disable-next-line security/detect-unsafe-regex -- fixed repeat counts between separators: linear
     const row = /^\s*([\da-f]+):\s+((?:[\da-f]{2} ){15}[\da-f]{2})(?:\s|$)/i.exec(line);
-    if (!row) continue;
-    if (at >= size || parseInt(row[1]!, 16) !== base + at) return;
-    for (const b of row[2]!.split(' ')) bytes[at++] = parseInt(b, 16);
+    const [, offset, hexBytes] = row ?? [];
+    if (!offset || !hexBytes) continue;
+    if (at >= size || parseInt(offset, 16) !== base + at) return;
+    for (const b of hexBytes.split(' ')) bytes[at++] = parseInt(b, 16);
   }
   return at === size ? bytes : undefined;
 }
 
 async function checksum(send: Send, base: number, size: number) {
   const out = await send('crc32 ' + hex(base) + ' ' + hex(size));
-  const m =
-    /CRC32 (?:for|from) (?:0x)?([\da-f]+)\s*(?:\.\.\.|-)\s*(?:0x)?([\da-f]+)\s*(?:==>|=)\s*([\da-f]{8})\b/i.exec(out);
-  if (!m || parseInt(m[1]!, 16) !== base || parseInt(m[2]!, 16) !== base + size - 1)
+  const [, from, to, sum] =
+    /CRC32 (?:for|from) (?:0x)?([\da-f]+)\s*(?:\.\.\.|-)\s*(?:0x)?([\da-f]+)\s*(?:==>|=)\s*([\da-f]{8})\b/i.exec(out) ?? [];
+  if (!from || !to || !sum || parseInt(from, 16) !== base || parseInt(to, 16) !== base + size - 1)
     throw Error('U-Boot did not confirm the RAM checksum.');
-  return parseInt(m[3]!, 16);
+  return parseInt(sum, 16);
 }
 
 async function select(send: Send, device: string) {
   const [dev, part] = device.split('.');
   const reply = await send('mmc dev ' + dev + ' ' + part);
+  // eslint-disable-next-line security/detect-unsafe-regex -- each repeat is separated by literal text: linear
   const current = /mmc\s*(\d+)(?:\s*\(part\s*(\d+)\))?\s+is current device/i.exec(reply);
-  if (current?.[1] !== dev || (current?.[2] ?? reply.match(/switch to partitions #(\d+), OK/i)?.[1]) !== part)
+  if (current?.[1] !== dev || (current.at(2) ?? reply.match(/switch to partitions #(\d+), OK/i)?.[1]) !== part)
     throw Error('U-Boot did not confirm the selected MMC device and partition.');
 }
 
 async function buffer(send: Send, length: number, address?: number) {
   if (!address) {
     const reply = await send('printenv loadaddr kernel_addr_r');
-    for (const name of ['loadaddr', 'kernel_addr_r']) {
-      const match = new RegExp('^' + name + '=(?:0x)?([a-f0-9]+)\\s*$', 'im').exec(reply);
-      if (match) {
-        address = parseInt(match[1]!, 16);
+    for (const pattern of [/^loadaddr=(?:0x)?([a-f0-9]+)\s*$/im, /^kernel_addr_r=(?:0x)?([a-f0-9]+)\s*$/im]) {
+      const value = pattern.exec(reply)?.[1];
+      if (value) {
+        address = parseInt(value, 16);
         break;
       }
     }
@@ -165,6 +169,7 @@ export async function writeMmc(
       throw Error('MMC read-back comparison failed.');
   } else {
     // U-Boot may round an erase out to a full erase group.
+    // eslint-disable-next-line security/detect-unsafe-regex -- one optional suffix with nothing repeated around it: linear
     const group = /Erase Group Size:\s*(\d+)(?:\.0+)? (KiB|MiB|Bytes)\b/i.exec(await send('mmc info'));
     const size = Number(group?.[1]) * (group?.[2] === 'KiB' ? 1024 : group?.[2] === 'MiB' ? 1048576 : 1);
     if (!size || length % size || (range.start * 512) % size)

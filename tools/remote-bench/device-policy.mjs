@@ -104,6 +104,7 @@ export function overlaps(a, b) {
   return a.device === b.device && a.start < b.start + b.count && b.start < a.start + a.count;
 }
 
+// eslint-disable-next-line security/detect-unsafe-regex -- every repeated flag starts with a space and a dash: no nested ambiguity
 const variables = s => [...s.matchAll(/(?:^|;|&&)\s*(?:oem run )?(?:env +set(?: +-\w+)*|setenv(?: +-f)?) +([\w.-]+)/g)].map(m => m[1]);
 export function prohibited(transport, commands) {
   // Setting a variable and running it in one approval hides what will run.
@@ -133,6 +134,7 @@ export function prohibited(transport, commands) {
       const cmd = part.trim().replace(/^oem run /, '');
       // Only accept complete command names. In particular U-Boot accepts
       // abbreviations of both commands and subcommands.
+      // eslint-disable-next-line security/detect-unsafe-regex -- optional parts only with nothing repeated: linear
       if (/^mmc +(?:(?:list|info|part|rescan|read|reg)\b|dev(?: +\d(?: +[0124567])?)?$)/.test(cmd)) continue;
       if (/^env +(?:print|info|set)\b/.test(cmd)) continue;
       if (
@@ -152,7 +154,8 @@ export function prohibited(transport, commands) {
 // owner as a step whose effects can't be known in advance.
 const name = '[A-Za-z0-9_][A-Za-z0-9_.-]*';
 const path = '/(?!\\S*\\.\\.)[A-Za-z0-9_./-]*';
-const only = (...forms) => new RegExp('^(?:' + forms.join('|') + ')$');
+// eslint-disable-next-line security/detect-non-literal-regexp, security-node/non-literal-reg-expr -- joins only the constant forms written below
+const only = (...forms) => new RegExp('^(?:' + forms.join('|') + ')$'); // nosemgrep: javascript_dos_rule-non-literal-regexp
 const reads = {
   adb: only(
     'getprop(?: ' + name + ')?',
