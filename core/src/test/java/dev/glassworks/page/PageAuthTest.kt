@@ -26,7 +26,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.net.InetAddress
-import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -66,12 +65,11 @@ class PageAuthTest {
 
     @Before fun setUp() {
         FakeAndroidKeyStore.install()
-        val port = ServerSocket(0).use { it.localPort }
-        server = HttpServer(port, { req ->
+        server = HttpServer(0, { req ->
             asked += req.path
             HttpResponse.text(200, """{"access_token":"made-up-access","expires_in":1800,"token_type":"Bearer"}""")
         }, InetAddress.getLoopbackAddress()).also { it.start() }
-        base = "http://127.0.0.1:$port"
+        base = "http://127.0.0.1:${server.localPort}"
         val app = RuntimeEnvironment.getApplication()
         prefs = KioskPrefs(app)
         prefs.urlSetting = "$base/lovelace/0"
