@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ChartZoom
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaLineChart
@@ -19,12 +20,17 @@ import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.HistoryLineWords
 import dev.glassworks.engine.vitro.cards.HistoryResult
+import dev.glassworks.engine.vitro.cards.HistoryState
+import dev.glassworks.engine.vitro.cards.HistoryWork
+import dev.glassworks.engine.vitro.cards.LegendItem
 import dev.glassworks.engine.vitro.cards.LineChartHost
+import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineWords
 import dev.glassworks.engine.vitro.cards.historyEntry
 import dev.glassworks.engine.vitro.cards.scrollingLegend
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -38,14 +44,22 @@ internal class HistoryPanelView(
     worker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
 ) : RecorderPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker) {
     private var unsubscribe: (() -> Unit)? = null
-    private var stream: HaGraph.Stream? = null
+
+    /** The stream, and all it has answered; joined on the graph thread once that's long ([read]). */
+    private class Joined(val stream: HaGraph.Stream) {
+        var states: Map<String, List<HistoryState>>? = null
+    }
+    private var joined: Joined? = null
     private var stateHistory: HistoryResult? = null
     private var statistics: HistoryResult? = null
     private var statsDone = false
     private var generation = 0
 
-    /** What the stream and the statistics answered, kept to compute the charts again as targets' states land. */
-    private var streamed: Map<String, List<dev.glassworks.engine.vitro.cards.HistoryState>>? = null
+    /** The lines of the charts, and whether what they're from is long enough to be read off the main thread too. */
+    private val work = HistoryWork(ctx.main)
+    private var apart = false
+
+    /** What the statistics answered, kept to compute the charts again as targets' states land. */
     private var statsAnswer: JSONObject? = null
 
     /** What HA says of the external statistics picked, by id: their names and units (`recorder/get_statistics_metadata`). */
@@ -79,11 +93,12 @@ internal class HistoryPanelView(
         generation++
         unsubscribe?.invoke()
         unsubscribe = null
-        stream = null
+        joined = null
+        work.drop()
+        apart = false
         // The new dates are already visible. Drop the previous range before asynchronous source resolution.
         stateHistory = null
         statistics = null
-        streamed = null
         statsAnswer = null
         statsDone = false
         results.removeAllViews()
@@ -115,10 +130,52 @@ internal class HistoryPanelView(
 
     /** The charts again from what HA answered, with the states the store has now. */
     private fun recompute() {
+        val stats = statsAnswer
+        // Drawn once: with the statistics, which are read after it.
+        joined?.let { of -> readHistory(of, then = { if (stats == null) render() }) }
+        stats?.let(::readStatistics)
+    }
+
+    /**
+     * [make]s what it reads of HA's answers, then [done] unless another range was asked for meanwhile. Off the main thread once
+     * there are too many [values] for it, and then for all that follows on this range: each answer joins the last.
+     */
+    private fun <T : Any> read(values: Int, make: () -> T?, done: (T) -> Unit) {
+        val gen = generation
+        apart = apart || !HistoryWork.light(HistoryWork.values(stateHistory) + HistoryWork.values(statistics) + values, first = loading)
+        val land = { made: T? -> if (gen == generation && made != null) done(made) }
+        if (apart) GraphWork.run(ctx.main, make, land) else land(make())
+    }
+
+    /** The states of the range's [ids] as they are now, for the thread that [read]s. */
+    private fun statesOf(ids: List<String>): (String) -> EntityState? = ids.associateWith { ctx.store[it] }::get
+
+    /** The history of all that's been joined [of] the stream, once [join] has added [news] more values; nothing before the first answer. */
+    private fun readHistory(of: Joined, news: Int = 0, then: () -> Unit = ::render, join: () -> Unit = {}) {
         val entities = sourceIds.filterNot(HaHistory::isExternal)
-        streamed?.let { stateHistory = HaHistory.compute({ ctx.store[it] }, it, entities, temperatureUnit(), splitDeviceClasses = true) }
-        statsAnswer?.let { statistics = HaHistory.statisticsToHistory({ ctx.store[it] }, it, sourceIds, splitDeviceClasses = true, metadata) }
-        render()
+        val states = statesOf(entities)
+        val unit = temperatureUnit()
+        read(news, {
+            join()
+            of.states?.let { HaHistory.compute(states, it, entities, unit, splitDeviceClasses = true) }
+        }) {
+            // The stream may have failed since.
+            if (joined === of) {
+                stateHistory = it
+                then()
+            }
+        }
+    }
+
+    private fun readStatistics(answer: JSONObject) {
+        val ids = sourceIds
+        val states = statesOf(ids)
+        val named = metadata
+        read(ids.sumOf { answer.optJSONArray(it)?.length() ?: 0 }, { HaHistory.statisticsToHistory(states, answer, ids, splitDeviceClasses = true, named) }) {
+            statistics = it
+            statsDone = true
+            render()
+        }
     }
 
     // --- The results ------------------------------------------------------------------------------------------------
@@ -140,20 +197,22 @@ internal class HistoryPanelView(
             stateHistory = HistoryResult(emptyList(), emptyList())
             return render()
         }
-        val s = HaGraph.Stream(null)
-        stream = s
+        val of = Joined(HaGraph.Stream(null))
+        joined = of
         unsubscribe = ctx.subscribeWsFresh({ streamMessage(entities) }, { ev, first ->
             ctx.main.post {
-                if (gen != generation || stream !== s) return@post
-                if (first) s.restart()
-                val combined = s.process(ev, ctx.now())
-                streamed = combined
-                stateHistory = HaHistory.compute({ ctx.store[it] }, combined, entities, temperatureUnit(), splitDeviceClasses = true)
-                render()
+                if (gen != generation || joined !== of) return@post
+                val at = ctx.now()
+                val news = ev.optJSONObject("states")?.let { all -> entities.sumOf { all.optJSONArray(it)?.length() ?: 0 } } ?: 0
+                readHistory(of, news, join = {
+                    if (first) of.stream.restart()
+                    of.states = of.stream.process(ev, at)
+                })
             }
         }, { _ ->
             ctx.main.post {
                 if (gen != generation) return@post
+                joined = null
                 // `_subscribed.catch`: an empty history, so the empty state.
                 stateHistory = HistoryResult(emptyList(), emptyList())
                 render()
@@ -197,11 +256,12 @@ internal class HistoryPanelView(
                 val lost = !ok && AskWhenBack.isLost(error)
                 if (lost) again()
                 answer = {
-                    statsDone = true
                     if (!lost) statsAnswer = (result as? JSONObject)?.takeIf { ok }
-                    statistics = statsAnswer?.let { HaHistory.statisticsToHistory({ id -> ctx.store[id] }, it, ids, splitDeviceClasses = true, metadata) }
-                        ?: HistoryResult(emptyList(), emptyList())
-                    render()
+                    statsAnswer?.let(::readStatistics) ?: run {
+                        statsDone = true
+                        statistics = HistoryResult(emptyList(), emptyList())
+                        render()
+                    }
                 }
                 if (named) answer?.invoke()
             }
@@ -237,23 +297,36 @@ internal class HistoryPanelView(
     private fun render() {
         val live = stateHistory ?: return
         if (!statsDone && live.line.isEmpty() && live.timeline.isEmpty()) return
-        zoom.afterTouch(::drawCharts)
+        val history = HaHistory.merge(live, statistics)
+        val start = query.startMs
+        val now = ctx.now()
+        // `_computedEndTime`: the range's end, or now while it is still to come.
+        val end = minOf(query.endMs, max(now, newest(history)))
+        val width = chartWidthCss()
+        val tempUnit = temperatureUnit()
+        val states = statesOf(history.line.flatMap { u -> u.data.map { it.entityId } })
+        val gen = generation
+        work.run(HistoryWork.light(HistoryWork.values(history), first = loading), {
+            history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), true, tempUnit, null, null, false, now, states) }
+        }) { specs ->
+            zoom.afterTouch {
+                when {
+                    gen != generation -> Unit
+                    // Another width meanwhile: these are sampled for the old one, and as high as it asks.
+                    chartWidthCss() != width -> render()
+                    else -> drawCharts(history, specs, start, end, width)
+                }
+            }
+        }
     }
 
-    private fun drawCharts() {
-        val history = HaHistory.merge(stateHistory ?: return, statistics)
+    private fun drawCharts(history: HistoryResult, specs: List<Pair<LineChartSpec, List<LegendItem>>>, start: Long, end: Long, width: Double) {
         loading = false
         if (history.line.isEmpty() && history.timeline.isEmpty()) {
             zoom.clear()
             return showEmpty(hasTargets = true)
         }
-        val start = query.startMs
-        // `_computedEndTime`: the range's end, or now while it is still to come.
-        val end = minOf(query.endMs, max(ctx.now(), newest(history)))
-        val width = chartWidthCss()
         renderedWidthCss = width
-        val tempUnit = temperatureUnit()
-        val specs = history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), true, tempUnit, null, null, false) }
         // `_maxYWidth`: the line charts' y axes; a timeline with names inside reports none.
         val padding = specs.maxOfOrNull { HaLineChart.yAxis(it.first).third } ?: 0f
         zoom.begin { z -> if (!z.isZoomed) padding else maxOf(padding, specs.maxOfOrNull { HaLineChart.yAxis(it.first.at(z, padding)).third } ?: 0f) }
