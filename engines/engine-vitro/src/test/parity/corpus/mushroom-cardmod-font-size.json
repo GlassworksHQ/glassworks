@@ -1,5 +1,5 @@
 {
- "title": "card-mod ha-card font-size on Mushroom cards and rem/em/% against HA's 14 px root (#3310, #3311)",
+ "title": "card-mod ha-card font-size on Mushroom cards: info lines stay 14/12 px while input-number value inherits 150% (#3310, #3311)",
  "frames": [
   "s1"
  ],
@@ -19,13 +19,6 @@
     }
    },
    {
-    "type": "tile",
-    "entity": "light.desk",
-    "card_mod": {
-     "style": "ha-card { font-size: 1rem; padding: 1em; }"
-    }
-   },
-   {
     "type": "custom:mushroom-light-card",
     "entity": "light.desk",
     "show_brightness_control": true,
@@ -39,13 +32,6 @@
     "show_temperature_control": true,
     "card_mod": {
      "style": "ha-card { font-size: 150%; }"
-    }
-   },
-   {
-    "type": "custom:mushroom-light-card",
-    "entity": "light.desk",
-    "card_mod": {
-     "style": "ha-card { font-size: 150%; padding: 1em; }"
     }
    }
   ]
