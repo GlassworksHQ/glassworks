@@ -71,15 +71,20 @@ class ButtonCardPictureTest {
 
     private fun styles(d: List<Pair<String, String>>) = JSONObject().put("card", JSONArray(d.map { JSONObject().put(it.first, it.second) }))
 
-    private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true) = card(d.toList(), state, loaded)
+    /** The card's listeners for the connection, and whether the server has the pictures now. */
+    private val connection = ArrayList<(Boolean) -> Unit>()
+    private var up = true
 
-    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true): CustomButtonCardView {
+    private fun card(vararg d: Pair<String, String>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a") = card(d.toList(), state, loaded, entity)
+
+    private fun card(d: List<Pair<String, String>>, state: JSONArray? = null, loaded: Boolean = true, entity: String? = "light.a"): CustomButtonCardView {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            watchConnection = { heard -> connection += heard; { connection -= heard } },
         )
-        val json = JSONObject().put("type", "custom:button-card").put("entity", "light.a").put("show_icon", false).put("show_name", false)
+        val json = JSONObject().put("type", "custom:button-card").putOpt("entity", entity).put("show_icon", false).put("show_name", false)
             .put("styles", styles(listOf("height" to "100px", "border" to "none", "border-radius" to "0px") + d))
         if (state != null) json.put("state", state)
         val v = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
@@ -225,6 +230,10 @@ class ButtonCardPictureTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             asked++
+            if (!up) {
+                ex.sendResponseHeaders(503, -1)
+                return@createContext ex.close()
+            }
             val out = ByteArrayOutputStream()
             Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED); setHasAlpha(false) }.compress(Bitmap.CompressFormat.PNG, 100, out)
             ex.sendResponseHeaders(200, out.size().toLong())
@@ -247,6 +256,54 @@ class ButtonCardPictureTest {
         assertSame("the same address and size", held(v), held(other))
         assertEquals("a tile", 40, held(card("background" to photo("b"), "background-size" to "20px"))?.width)
         assertEquals("each picture is fetched once", 2, asked)
+    }
+
+    /** A card with nothing that renders it again: no entity, so only its picture brings it to ask. */
+    private fun still(name: String): CustomButtonCardView = card("background" to photo(name), "background-size" to "cover", loaded = false, entity = null)
+
+    @Test fun aCardWhoseViewIsDroppedWhileItLoadsGetsItsPictureWhenItsBack() {
+        val v = still("d")
+        settle()
+        val view = v.parent as ViewGroup
+        val page = view.parent as ViewGroup
+        view.visibility = View.GONE
+        layout(v, 600) // It asks for a larger one, which waits until the card shows.
+        shadowOf(Looper.getMainLooper()).idle()
+        page.removeView(view)
+        settle()
+        assertEquals("the wait ended with the view", 320, held(v)?.width)
+        view.visibility = View.VISIBLE
+        page.addView(view)
+        settle()
+        assertEquals("the same size, and the card was laid out before", 600, v.width)
+        assertEquals(640, held(v)?.width)
+    }
+
+    @Test fun aHiddenCardGetsItsPictureWhenItsShown() {
+        val v = still("e")
+        val parent = v.parent as ViewGroup
+        parent.visibility = View.GONE
+        settle()
+        parent.visibility = View.VISIBLE
+        settle()
+        assertEquals(320, held(v)?.width)
+    }
+
+    @Test fun aCardThatGrowsWithoutAConnectionLoadsItLargerLater() {
+        val v = still("f")
+        settle()
+        assertEquals(320, held(v)?.width)
+        up = false
+        repeat(6) { // Layouts while it's away use up no tries for later.
+            layout(v, 600 + it)
+            settle()
+        }
+        assertEquals("the smaller one stays", 320, held(v)?.width)
+        assertEquals("red", shot(v).at(300 to 50).single())
+        up = true
+        connection.toList().forEach { it(true) }
+        settle()
+        assertEquals(640, held(v)?.width)
     }
 
     @Test fun aCardThatGrowsLoadsItLarger() {
