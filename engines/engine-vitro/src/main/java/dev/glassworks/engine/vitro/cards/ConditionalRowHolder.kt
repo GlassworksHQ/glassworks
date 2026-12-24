@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.holds
 
 /** hui-conditional-row hides its wrapper, so even a hidden row can receive the next screen change. */
 internal class ConditionalRowHolder(
@@ -43,10 +44,7 @@ internal class ConditionalRowHolder(
     }
 
     fun update() {
-        val widthDp = resources.configuration.screenWidthDp.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels / ctx.dp).toInt()
-        val userId = ctx.haUser().optString("id", "").ifEmpty { null }
-        val shown = conditions.all { VisibilityCondition.evaluateAt(it, ctx.now(), ctx.store::get, widthDp, userId, ctx.scope.viewColumns) }
-        val want = if (shown) VISIBLE else GONE
+        val want = if (ctx.holds(conditions)) VISIBLE else GONE
         if (visibility == want) return
         visibility = want
         fixGaps()

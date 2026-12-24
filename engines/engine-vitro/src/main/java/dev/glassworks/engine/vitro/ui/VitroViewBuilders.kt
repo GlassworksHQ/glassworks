@@ -483,7 +483,7 @@ internal fun VitroView.buildSection(
 
     // Whether something in the section is sure to show: only then may a card that could hide itself wait. A section with
     // a title always shows, and one whose own conditions fail is hidden whatever its cards do.
-    var oneShows = alwaysShows || section.title != null || !conditionsHoldNow(sectionVisibility, ctx)
+    var oneShows = alwaysShows || section.title != null || !ctx.holds(sectionVisibility)
     // The card before was built early (it could hide itself) and shares a grid row with this one: this one comes too.
     var forcedRow = false
     for ((k, card) in section.cards.withIndex()) {

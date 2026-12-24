@@ -75,7 +75,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
     /** Shows [v], written as [text], in [unit], named [name]; − stops at [min] and + at [max]. */
     fun bind(name: String, v: Double?, text: String?, unit: String, min: Double?, max: Double?, disabled: Boolean) {
         number = text
-        unitPart = "${HaFormat.blankBeforeUnit(unit)}$unit"
+        unitPart = if (unit.isEmpty()) "" else "${HaFormat.blankBeforeUnit(unit)}$unit"
         showValue()
         value.contentDescription = text?.let { "$name, $it$unitPart" } ?: name
         val fg = if (disabled) disabledColor(ctx) else ctx.theme.primaryTextColor
