@@ -55,13 +55,19 @@ class StackOriginTest {
 
     /**
      * [tile]'s height in GeckoView: 54 CSS px and as many for each feature (a 42 px row 12 px under the last), 100.8 when
-     * it's vertical, in a border of 1 device px. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
+     * it's vertical, in a border of 1 device px. With `features_position: inline` the first feature is beside the info, and
+     * the others are under it two to a row. A `vertical-stack-in-card` takes the border off its own cards ([bare]),
      * as `border: none` does. An entity HA doesn't have shows its warning, 84.25 px.
      */
     private fun tileHeight(tile: JSONObject, bare: Boolean, warned: Boolean): Double = when {
         warned -> 84.25
-        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + (tile.optJSONArray("features")?.length() ?: 0))) +
+        else -> (if (tile.optBoolean("vertical")) 151.2 else 81.0 * (1 + featureRows(tile))) +
             if (bare || "border: none" in tile.optString("card_mod")) 0 else 2
+    }
+
+    private fun featureRows(tile: JSONObject): Int {
+        val features = tile.optJSONArray("features")?.length() ?: 0
+        return if (tile.optString("features_position") == "inline") features.coerceAtLeast(1) / 2 else features
     }
 
     /**
