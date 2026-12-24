@@ -33,6 +33,8 @@ import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.ZoomableChart
+import dev.glassworks.engine.vitro.cards.energyChip
+import dev.glassworks.engine.vitro.cards.Chips
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -795,10 +797,12 @@ class EnergyChartsTest {
     /** 64.4 + 12 + 39.2 px at a density of 1.5: the chart starts 116 px under the chips' top, not 64 + 12 + 39. */
     @Test
     fun theChipsHeightsAreAddedUpBeforeTheyreRounded() {
-        val c = show(card("energy-usage-graph", ",title:'Energy usage'"), 150f)
-        val chips = all(c).first { it.javaClass.simpleName == "Chips" } as ViewGroup
+        val chips = Chips(ctx)
+        for (words in listOf("8.45 kWh", "$0.67")) chips.addView(energyChip(ctx, words, words))
+        chips.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(52f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        chips.layout(0, 0, chips.measuredWidth, chips.measuredHeight)
         val of = (0 until chips.childCount).map { chips.getChildAt(it) as TextView }
-        assertTrue("one over the other: ${of.map { it.text }}", of.size > 1 && of[1].top > of[0].top)
+        assertEquals("two lines over one", listOf(2, 1), of.map { it.lineCount })
         val line = 1f
         var end = 0f
         for ((i, v) in of.withIndex()) {
@@ -808,6 +812,7 @@ class EnergyChartsTest {
             if (i < of.size - 1) end += 8 * ctx.dp
         }
         assertEquals(Math.round(end), chips.height)
+        assertEquals("the emulator's own page", 116, chips.height)
     }
 
     // ------------------------------------------------------------------ zoomed (#3830)
