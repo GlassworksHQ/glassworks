@@ -6,6 +6,8 @@ import dev.glassworks.immich.ImmichAlbum
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.immich.ImmichVersion
 import dev.glassworks.shard.Setting
+import dev.glassworks.shard.SettingEntity
+import dev.glassworks.shard.ShardStatus
 import dev.glassworks.shard.Words
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,18 +31,34 @@ class PhotoSettingsTest {
     }
     private fun notes(rows: List<Setting>) = rows.filterIsInstance<Setting.Note>().map { it.text }
 
-    @Test fun `home assistant is the default source and the only other is immich`() {
+    @Test fun `home assistant is the default source, and the others are immich and no photos`() {
         val rows = photoSettings(words, PhotoKeys.HA, null)
         val source = rows.first() as Setting.Choice
         assertEquals(PhotoKeys.HA, source.default)
-        assertEquals(listOf(PhotoKeys.HA, PhotoKeys.IMMICH), source.options.map { it.value })
-        assertEquals(listOf("source", "folder", "interval", "clock"), keys(rows))
+        assertEquals(listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE), source.options.map { it.value })
+        assertEquals(listOf("source", "folder", "interval", "clock", "night"), keys(rows))
         assertEquals("1.0's This panel reads as Home Assistant", PhotoKeys.HA, PhotoKeys.source("local"))
+    }
+
+    @Test fun `without photos there is nothing to set but the source and night mode`() {
+        val rows = photoSettings(words, PhotoKeys.NONE, null)
+        assertEquals(listOf("source", "night"), keys(rows))
+        assertEquals(listOf("photos.noneHint"), notes(rows))
+        assertEquals("a saved choice of it stays", PhotoKeys.NONE, PhotoKeys.source("none"))
+        assertEquals("photos.statusNone" to ShardStatus.State.OK, photoStatus(words, PhotoKeys.NONE, null))
+    }
+
+    @Test fun `night mode is there and off with every source`() {
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE)) {
+            val night = photoSettings(words, source, null).filterIsInstance<Setting.Switch>().single { it.key == PhotoKeys.NIGHT }
+            assertFalse(source, night.default)
+            assertEquals("its entity is the shard's own, with an English name", SettingEntity.NONE, night.entity)
+        }
     }
 
     @Test fun `immich asks for an address and a write-only key, then says what it needs`() {
         val rows = photoSettings(words, PhotoKeys.IMMICH, ImmichSource.Status.NotSet)
-        assertEquals(listOf("source", "immich_url", "immich_key", "interval", "clock"), keys(rows))
+        assertEquals(listOf("source", "immich_url", "immich_key", "interval", "clock", "night"), keys(rows))
         assertTrue(rows.any { it is Setting.Password && it.key == "immich_key" })
         assertTrue(notes(rows).contains("photos.connectFirst"))
         assertTrue(notes(rows).any { it.startsWith("photos.immichKeyHint(permissions=album.read, asset.read, asset.view") })

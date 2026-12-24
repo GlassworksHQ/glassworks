@@ -55,6 +55,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 | The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
 
+## Energy
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| One of the energy cards' reads is refused, such as the comparison, the power or the CO₂ share | Every energy card stays as it was, or empty, until the next hour (read in the source, not tried) | The cards that don't need it have their energy. One that does keeps what it has for that period, or says "Failed to load data". That read is asked again after 30 seconds, 2 minutes, then every 10 | Nobody reloads the page on a wall panel | #3635, `EnergyCollectionTest`, `EnergyChartsTest` |
+| The energy summary of the Home dashboard, beside a card with its `collection_key` (`energy_home_dashboard`) | It shares that collection, so a period picked there is shown as today's energy (read in the source, not tried) | It has a collection of its own, always today's | The summary means today | #4057, `HomeSummaryCardTest` |
+
 ## Custom cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |

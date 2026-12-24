@@ -74,6 +74,16 @@ class CheckLibDeps(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), str(self.pom), "--repo", str(self.repo)],
                               capture_output=True, text=True)
 
+    def test_what_the_plugin_runs_must_be_released_too(self):
+        self.release_both()
+        self.write("libs/shard-studio/gradle.properties", "version=0.3.0\n")
+        self.commit("shard-studio 0.3.0")
+        self.assertEqual(self.run_check().returncode, 0)
+        self.pom.write_text(POM.replace("<artifactId>shard-sdk<", "<artifactId>shard-gradle-plugin<"))
+        r = self.run_check()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("shard-studio 0.3.0: no tag libs/shard-studio/v0.3.0", r.stderr)
+
     def test_a_dependency_never_released_fails(self):
         r = self.run_check()
         self.assertEqual(r.returncode, 1)

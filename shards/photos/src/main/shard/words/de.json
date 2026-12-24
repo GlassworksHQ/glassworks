@@ -5,8 +5,12 @@
   "photos.hint": "Gib einen Ordner in „My media“ in Home Assistant an. Lass das Feld für Fotos im Hauptordner leer.",
   "photos.interval": "Foto wechseln alle",
   "photos.clock": "Uhr anzeigen",
+  "photos.night": "Nachtmodus für den Bildschirmschoner",
+  "photos.nightHint": "Dunkelt Fotos ab und zeigt die Uhr in warmen, gedämpften Ziffern. Auch Home Assistant kann ihn schalten.",
   "photos.missing": "Fotos aus Home Assistant lassen sich nicht laden",
   "photos.immich": "Immich",
+  "photos.none": "Keine Fotos, nur eine Uhr",
+  "photos.noneHint": "Eine große Uhr auf schwarzem Bildschirm. Es wird nichts geladen.",
   "photos.immichUrl": "Immich-Adresse",
   "photos.immichUrlHint": "Zum Beispiel https://photos.example.com",
   "photos.immichKey": "API-Schlüssel",
@@ -26,5 +30,6 @@
   "photos.errPermission": "Dem API-Schlüssel fehlt eine Berechtigung. Gib ihm {permissions}.",
   "photos.errOther": "Immich hat eine Antwort geschickt, mit der Photos nichts anfangen kann.",
   "photos.missingImmich": "Fotos aus Immich lassen sich nicht laden",
-  "photos.statusHa": "Fotos aus Home Assistant (My media)"
+  "photos.statusHa": "Fotos aus Home Assistant (My media)",
+  "photos.statusNone": "Eine Uhr, keine Fotos"
 }

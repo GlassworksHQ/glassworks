@@ -18,6 +18,8 @@ export interface NativeOptionsSchema {
   common: Record<string, Spec>;
   cards: Record<string, Spec>;
   view: Spec;
+  /** A layout-card view's `layout` and cards, by the view's `type`. */
+  viewLayout: Spec;
   ignored: IgnoredOptions;
   /** The lists a Bubble Card sub-button's menu can have, by the kind of entity (BubbleMenu.LISTS): "" for a select's own options. */
   bubbleMenus: Record<string, string[]>;
@@ -286,5 +288,6 @@ export function gapReason(schema: NativeOptionsSchema, type: string, key: string
 export function viewOptionReasons(schema: NativeOptionsSchema, view: Obj, reads?: HaReads): string[] {
   const w = new Walk(schema, "the view", reads?.view ? new Set(reads.view) : null);
   w.check(view, schema.view, "", null);
+  w.check(view, schema.viewLayout, "", null);
   return [...w.reasons];
 }

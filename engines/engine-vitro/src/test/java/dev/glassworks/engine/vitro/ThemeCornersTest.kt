@@ -208,7 +208,9 @@ class ThemeCornersTest {
         val theme = JSONObject().put("modes", JSONObject().put("light", mode("0")).put("dark", mode("50%")))
         page.setThemes(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", theme)).put("default_theme", "T")))
         page.setUserTheme("T", false)
-        page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"path":"a","type":"panel","cards":[$buttons]},{"path":"b","type":"panel","cards":[$buttons]}]}""")), "a")
+        // In a stack: a panel view may stretch a card of its own.
+        fun view(path: String) = """{"path":"$path","type":"panel","cards":[{"type":"vertical-stack","cards":[$buttons]}]}"""
+        page.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[${view("a")},${view("b")}]}""")), "a")
         fun shown(view: String): Pair<Boolean, Boolean> {
             page.navigateToView(view)
             repeat(3) {
