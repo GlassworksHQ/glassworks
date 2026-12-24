@@ -7,6 +7,7 @@ import dev.glassworks.immich.ImmichHttp
 import dev.glassworks.immich.ImmichServer
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /** What the player reads of a video: the right bytes, few questions to the server, and an end to it. */
 @RunWith(RobolectricTestRunner::class)
@@ -67,7 +72,7 @@ class VideoBytesTest {
         // The index of a video that wasn't made for streaming is at its end.
         assertArrayEquals(video.copyOfRange(video.size - 300, video.size), read(video.size - 300, 300))
         assertEquals(listOf(0L, 20L * block), asked)
-        assertEquals("one answer open at a time", 1, open)
+        assertEquals("read to its end, no connection is kept", 0, open)
         bytes.close()
     }
 
@@ -94,7 +99,48 @@ class VideoBytesTest {
         playing.open()
         playing.cancel()
         assertThrows(IOException::class.java) { playing.readAt(5L * block, ByteArray(10), 0, 10) }
+        assertThrows("nor from memory", IOException::class.java) { playing.readAt(0, ByteArray(10), 0, 10) }
         playing.close()
         assertEquals(0, open)
+    }
+
+    /** As a socket does: a read of a server that stalled ends only when the connection is cut. */
+    @Test fun `closed while the server stalls, it doesn't wait for it`() {
+        val cut = CountDownLatch(1)
+        val reading = CountDownLatch(1)
+        val stalled = object : InputStream() {
+            override fun read(): Int {
+                reading.countDown()
+                cut.await()
+                throw IOException("cut")
+            }
+        }
+        val slow = ImmichClient(ImmichServer.parse("https://photos.example.com")!!, "k3y") {
+            ImmichHttp.Response(206, mapOf("content-range" to "bytes 0-999/1000"), stalled) { cut.countDown() }
+        }
+        val playing = VideoBytes { slow.video("7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071", it) }
+        val reader = thread { runCatching { playing.open() } }
+        assertTrue(reading.await(10, TimeUnit.SECONDS))
+        val closer = thread { playing.cancel(); playing.close() }
+        closer.join(5_000)
+        val waits = closer.isAlive
+        cut.countDown()
+        reader.join()
+        closer.join()
+        assertFalse("it waits for the server", waits)
+    }
+
+    @Test fun `a video whose size the server doesn't say ends where its bytes do`() {
+        val short = ByteArray(block + 10) { it.toByte() }
+        val unsized = ImmichClient(ImmichServer.parse("https://photos.example.com")!!, "k3y") {
+            ImmichHttp.Response(200, emptyMap(), ByteArrayInputStream(short))
+        }
+        val playing = VideoBytes { unsized.video("7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071", it) }
+        playing.open()
+        assertEquals(-1L, playing.size)
+        assertEquals("past its end", -1, playing.readAt(3L * block, ByteArray(10), 0, 10))
+        assertEquals("known from here", short.size.toLong(), playing.size)
+        assertEquals(10, playing.readAt(block.toLong(), ByteArray(50), 0, 50))
+        playing.close()
     }
 }

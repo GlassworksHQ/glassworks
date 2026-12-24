@@ -2,24 +2,29 @@
 
 package dev.glassworks.shard.photos
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.SurfaceTexture
+import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.os.Looper
 import android.view.View.MeasureSpec
+import android.widget.FrameLayout
 import dev.glassworks.immich.ImmichHttp
 import dev.glassworks.shard.testing.FakeHomeAssistantMedia
 import dev.glassworks.shard.testing.FakeShardContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -40,6 +45,8 @@ class VideoSlideTest {
     private inner class Player : MediaPlayer() {
         override fun getVideoWidth() = size.first
         override fun getVideoHeight() = size.second
+        override fun setDataSource(source: MediaDataSource) { setupFails?.let { throw it }; super.setDataSource(source) }
+        override fun start() { if (startFails) error("the decoder is gone"); super.start() }
         override fun setVolume(left: Float, right: Float) { volume = left to right; super.setVolume(left, right) }
         override fun release() { released++; super.release() }
     }
@@ -51,6 +58,8 @@ class VideoSlideTest {
     private val clip = "7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071"
     private var size = 1280 to 720
     private var volume: Pair<Float, Float>? = null
+    private var setupFails: RuntimeException? = null
+    private var startFails = false
     @Volatile private var released = 0
     @Volatile private var open = 0
     @Volatile private var videoStatus = 206
@@ -207,7 +216,63 @@ class VideoSlideTest {
         view.close()
         assertNull(slide)
         until("let go") { released == 1 && open == 0 }
-        assertTrue("nothing is waiting", main.nextScheduledTaskTime.isZero || main.isIdle)
+        assertTrue("nothing is waiting", main.nextScheduledTaskTime.isZero)
+    }
+
+    /** In a window, where Android takes a TextureView's surface back as it leaves. */
+    private fun inWindow(): Pair<FrameLayout, VideoSlide> {
+        val root = FrameLayout(app)
+        Robolectric.buildActivity(Activity::class.java).setup().get().setContentView(root)
+        root.addView(view, FrameLayout.LayoutParams(1440, 720))
+        val slide = ready()
+        slide.setSurfaceTexture(SurfaceTexture(0))
+        main.idleFor(Duration.ofMillis(100))
+        frames(slide, 100)
+        main.idle()
+        return root to slide
+    }
+
+    /** The panel takes the view off the screen first, and only then says it's hidden. */
+    @Test fun `touched away while it plays, the view leaves the window whole`() {
+        val (root, slide) = inWindow()
+        val children = (0 until view.childCount).map(view::getChildAt)
+        assertEquals("the video is one of them", slide, children[0])
+        root.removeView(view)
+        for (child in children) assertFalse("$child left too", child.isAttachedToWindow)
+        view.close()
+        assertNull(this.slide)
+        until("let go") { released == 1 && open == 0 }
+        assertTrue("nothing is waiting", main.nextScheduledTaskTime.isZero)
+    }
+
+    @Test fun `when Android takes its surface back, the slideshow goes on`() {
+        val (_, slide) = inWindow()
+        slide.onSurfaceTextureDestroyed(SurfaceTexture(0))
+        until("the photo") { pixel() == Color.WHITE }
+        assertNull(this.slide)
+        until("let go") { released == 1 && open == 0 }
+    }
+
+    /** Android gives the surface while it draws the view's children, so none may go before it's done. */
+    @Test fun `a player that refuses the video leaves after the draw, not in it`() {
+        setupFails = IllegalArgumentException("no")
+        val slide = ready()
+        assertEquals("still there", view, slide.parent)
+        staysAStill()
+    }
+
+    @Test fun `a player that can't start leaves the still`() {
+        startFails = true
+        ready()
+        main.idleFor(Duration.ofMillis(100))
+        staysAStill()
+    }
+
+    @Test fun `one that's over before its first frame is told has played`() {
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(0, 0) }
+        val slide = ready()
+        frames(slide, 1)
+        until("the photo, without waiting a photo's time") { pixel() == Color.WHITE }
     }
 
     @Test fun `it fills the screen and keeps its shape`() {
