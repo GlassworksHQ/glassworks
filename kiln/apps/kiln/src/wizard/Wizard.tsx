@@ -5,7 +5,7 @@
 import { useDisplayFrame } from '../i18n/frameNames';
 import { useEffect, useSyncExternalStore } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
-import type { BenchDetails } from '../report/Bench';
+import type { BenchDetails } from '../report/progress';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import type { KilnFrame } from '@glassworks/kiln-core';

@@ -204,9 +204,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
-    val navigate: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.navigate
-    val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.openMoreInfo
-    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.replaceMoreInfo
+    val navigate: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigate)
+    val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.openMoreInfo)
+    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.replaceMoreInfo)
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
@@ -243,7 +243,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchConfig
     val pageStorage: () -> JSONObject? get() = session.pageStorage
     val showToast: (HaToast) -> Unit get() = session.showToast
-    val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else session.navigateReplace
+    val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
 
@@ -307,7 +307,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         when (action.action) {
             "none" -> Unit
             "toggle" -> defaultEntityId?.let(::toggleEntity) ?: missing("ui.panel.lovelace.cards.actions.no_entity_toggle")
-            "assist" -> session.openAssist(action.startListening, action.pipelineId)
+            "assist" -> { scope.beside?.opens?.invoke(CardScope.Opens.ASSIST); session.openAssist(action.startListening, action.pipelineId) }
             // HA's handleAction: the action's own `entity`, else the card's.
             "more-info" -> (action.entity ?: defaultEntityId)?.let(openMoreInfo) ?: missing("ui.panel.lovelace.cards.actions.no_entity_more_info")
             "navigate" -> action.navigationPath?.let { navigationPath(it, pageUrl()) }
