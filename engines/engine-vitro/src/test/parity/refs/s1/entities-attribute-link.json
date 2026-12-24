@@ -2,7 +2,7 @@
  "case": "entities-attribute-link",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "eeea66394cbb9f762e2b64ca12c0f7e65f522ec85a823744dd1bc8d70817606e",
+ "pngSha256": "ae657c0a8f1adbb06836b26ddc3cf059fdbc2cc565f5a71c047b6b047f405230",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -149,10 +149,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Date",
+   "text": "Year",
    "x": 73,
    "y": 232.75,
-   "w": 28.8,
+   "w": 27.73,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -162,17 +162,17 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "https://homeassistant.local/2026-11-09/log",
-   "x": 251.06,
+   "text": "https://homeassistant.local/living-room/2026",
+   "x": 269.53,
    "y": 221.56,
-   "w": 231.94,
+   "w": 213.47,
    "h": 38.39,
    "size": 14,
    "weight": 400,
    "color": "rgb(158, 158, 255)",
    "transform": "none",
    "breaks": [
-    36
+    35
    ],
    "lh": 22.4
   },
@@ -212,7 +212,7 @@
     "host": "httpd is up",
     "lamp": "https://homeassistant.local/living-room-lamp",
     "page": "https://homeassistant.local/news?page=two",
-    "log": "https://homeassistant.local/2026-11-09/log"
+    "year": "https://homeassistant.local/living-room/2026"
    },
    "lc": 1794498780,
    "lu": 1794498780
