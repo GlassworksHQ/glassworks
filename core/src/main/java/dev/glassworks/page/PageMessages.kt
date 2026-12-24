@@ -109,7 +109,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
     }
 
     /**
-     * `{type: "pageStorage", json}` from the HA frontend (content.js: the page's `localStorage`, credentials left out),
+     * `{type: "pageStorage", json, at}` from the HA frontend (content.js: the page's `localStorage`, credentials left out),
      * kept for cards that run outside Home Assistant's origin, Vitro's web islands (#881, [HaPageStorage]). Only the
      * top-level page on the Home Assistant the panel uses is believed, as with the dashboards. Kept only while the
      * engine uses it (Vitro on): with Vitro off, the app keeps no copy of HA's storage.
@@ -119,7 +119,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         val url = sender.url
         if (!sender.topLevel || url == null || !FrontendUrls.sameOrigin(url, prefs.haBase)) return
         val json = m.optString("json").ifEmpty { return }
-        HaPageStorage.putLater(app, url, json)
+        HaPageStorage.putLater(app, url, json, m.optLong("at").takeIf { it > 0 } ?: System.currentTimeMillis())
     }
 
     /**

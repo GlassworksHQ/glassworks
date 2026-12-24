@@ -1,0 +1,44 @@
+An encrypted stream sends nothing until its RTP has keys
+
+Upstream: baresip 4.14.0 (https://github.com/baresip/baresip, tag v4.14.0), BSD-3-Clause.
+Functions: src/call.c menc_event_handler().
+
+Without rtcp-mux, DTLS-SRTP makes keys for RTP and for RTCP in two handshakes, in either order. The handler marked the
+stream secure and started it on whichever came first. The SRTP layer is only put on the RTP socket with RTP's keys, so
+when RTCP's came first the stream's first packets left unencrypted. RTCP's keys now start RTCP alone. Generic, so it
+could go upstream.
+
+Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh after 0003, its sha256 pinned
+there, no fuzz.
+
+--- a/src/call.c
++++ b/src/call.c
+@@ -446,9 +446,12 @@
+ 
+ 	case MENC_EVENT_SECURE:
+ 		if (strstr(prm, "audio")) {
+-			stream_set_secure(audio_strm(call->audio), true);
+-			if (secure_rtcp)
++			/* RTP has keys of its own, which may come later */
++			if (secure_rtcp) {
+ 				stream_start_rtcp(audio_strm(call->audio));
++				break;
++			}
++			stream_set_secure(audio_strm(call->audio), true);
+ 			err = audio_update(call->audio);
+ 			if (err) {
+ 				warning("call: secure: could not"
+@@ -456,9 +459,11 @@
+ 			}
+ 		}
+ 		else if (strstr(prm, "video")) {
+-			stream_set_secure(video_strm(call->video), true);
+-			if (secure_rtcp)
++			if (secure_rtcp) {
+ 				stream_start_rtcp(video_strm(call->video));
++				break;
++			}
++			stream_set_secure(video_strm(call->video), true);
+ 			err = video_update(call->video, call->peer_uri);
+ 			if (err) {
+ 				warning("call: secure: could not"

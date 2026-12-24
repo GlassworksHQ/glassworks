@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.panels.TargetPickerItems
 import dev.glassworks.engine.vitro.panels.TargetPickerView
@@ -31,6 +32,8 @@ import org.robolectric.annotation.Config
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -44,6 +47,7 @@ class TargetPickerBrandTest {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
             requests += if ("Authorization" in ex.requestHeaders) "unexpected authorization" else ex.requestURI.toString()
+            slow?.await()
             if (ex.requestURI.path.contains("/absent/")) {
                 ex.sendResponseHeaders(404, -1)
                 ex.close()
@@ -55,30 +59,37 @@ class TargetPickerBrandTest {
             ex.sendResponseHeaders(200, png.size.toLong())
             ex.responseBody.use { it.write(png) }
         }
+        executor = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
         start()
     }
 
+    /** Home Assistant's pictures wait for this one. */
+    @Volatile private var slow: CountDownLatch? = null
+
     @After
     fun stop() {
+        slow?.countDown()
         activity.setContentView(View(activity))
         server.stop(0)
     }
+
+    private fun context(dark: Boolean = false) = VitroCardContext(
+        activity, "http://127.0.0.1:${server.address.port}", EntityStore(), ThemeResolver.resolve(ThemeCatalog(), dark),
+        emptyList(), { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        watchConnection = { listener -> connections += listener; { connections -= listener } },
+        callWs = { msg, done ->
+            assertEquals("brands/access_token", msg.getString("type"))
+            replies += done
+        },
+    )
 
     private fun open(
         dark: Boolean = false,
         domains: Map<String, String> = mapOf("sky" to "daylight", "other" to "unused"),
         extraDevice: Boolean = false,
     ): TargetPickerView {
-        val ctx = VitroCardContext(
-            activity, "http://127.0.0.1:${server.address.port}", EntityStore(), ThemeResolver.resolve(ThemeCatalog(), dark),
-            emptyList(), { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-            watchConnection = { listener -> connections += listener; { connections -= listener } },
-            callWs = { msg, done ->
-                assertEquals("brands/access_token", msg.getString("type"))
-                replies += done
-            },
-        )
+        val ctx = context(dark)
         val devices = JSONObject("""{
             "a":{"id":"a","name":"Porch","primary_config_entry":"sky"},
             "b":{"id":"b","name":"Kitchen","primary_config_entry":"sky"},
@@ -111,6 +122,41 @@ class TargetPickerBrandTest {
         }
         main.idle()
         assertEquals(expected, images(view).count { it.drawable != null })
+    }
+
+    /** Until [done], or five seconds. */
+    private fun wait(done: () -> Boolean) {
+        val deadline = System.nanoTime() + 5_000_000_000L
+        while (System.nanoTime() < deadline && !done()) {
+            Thread.sleep(10)
+            main.idle()
+        }
+    }
+
+    /** #4163: many integrations' pictures stood before the next screen's in the image loader, also once they were closed. */
+    @Test
+    fun picturesWaitWithTheirListAndGoWithIt() {
+        val many = (1..8).map { "made_up_$it" }
+        fun pictures() = HaBrandPictures(context()) {}.also {
+            it.start()
+            replies.last()(true, JSONObject().put("token", "sky"), null)
+            main.idle()
+        }
+        val gate = CountDownLatch(1).also { slow = it }
+        val closed = pictures()
+        many.forEach { closed.icon(it) }
+        wait { requests.size == 2 }
+        closed.close()
+        gate.countDown()
+        wait { VitroCardContext.pendingImageLoads.get() <= pending }
+        assertEquals("the other six are never asked for", 2, requests.size)
+        val kept = pictures()
+        val images = many.map { kept.icon(it)!! }
+        val again = kept.icon(many[7])!!
+        wait { images.all { it.drawable != null } }
+        assertTrue("each has its picture", images.all { it.drawable != null } && again.drawable != null)
+        assertEquals("each asked for once", 8, requests.size)
+        kept.close()
     }
 
     @Test
