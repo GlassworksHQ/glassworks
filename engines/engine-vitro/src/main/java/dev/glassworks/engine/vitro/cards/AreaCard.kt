@@ -348,7 +348,11 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         }
     }
 
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
+
     private fun showPicture(url: String?) {
+        pictureWanted = url
         if (url == pictureUrl) return
         pictureUrl = url
         // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
@@ -363,8 +367,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureUrl != url) return@loadImage
+            if (pictureWanted != url) return@loadImage
             if (bmp != null) {
+                pictureUrl = url
                 picture.setImageBitmap(bmp)
                 picture.visibility = VISIBLE
                 headerIcon.visibility = GONE
