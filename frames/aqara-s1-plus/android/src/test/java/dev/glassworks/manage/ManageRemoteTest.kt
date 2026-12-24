@@ -180,6 +180,36 @@ class ManageRemoteTest {
         assertNull(f.banner)
     }
 
+    /** An account turned off keeps its sign-in in Home Assistant, so it isn't "refused", but nobody watches with it. */
+    @Test fun anAccountTurnedOffEndsItToo() {
+        start()
+        f.refreshAnswer = HaGateway.Tokens.Failed("access_denied", denied = true)
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        assertEquals(403, send(ManageRemote.TOUCH, tap).status)
+        assertNull(f.banner)
+        assertEquals(403, send(ManageRemote.START).status)
+    }
+
+    /** A token Home Assistant no longer takes is a no, not an outage. */
+    @Test fun aTokenHomeAssistantRefusesEndsItToo() {
+        start()
+        f.refusedTokens += "ACCESS-RENEWED"
+        f.monoMs += ManageServer.CONFIRM_MS + 1
+        assertEquals(403, send(ManageRemote.TOUCH, tap).status)
+        assertNull(f.banner)
+        assertEquals(403, send(ManageRemote.START).status)
+    }
+
+    @Test fun anOutageKeepsNobodyInControlForGood() {
+        start()
+        f.refreshAnswer = HaGateway.Tokens.Failed("no answer", unreachable = true)
+        val tries = (ManageServer.OUTAGE_MS / 10_000).toInt()
+        repeat(tries - 1) { f.monoMs += 10_000; assertEquals(200, send(ManageRemote.TOUCH, tap).status) }
+        repeat(8) { f.monoMs += 10_000; send(ManageRemote.TOUCH, tap) }
+        assertEquals(403, send(ManageRemote.TOUCH, tap).status)
+        assertNull(f.banner)
+    }
+
     /** Home Assistant down says nothing about the person: control goes on, asking once a minute; nobody new gets in. */
     @Test fun homeAssistantDownStopsNobodyInControlAndLetsNobodyIn() {
         start()

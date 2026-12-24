@@ -121,7 +121,7 @@ The file stays in the panel's memory until you click **Done** or **Cancel**, for
 
 ## Remote control
 
-**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant), and the panel checks that with Home Assistant again every few minutes. If the app has restarted since you signed in, you'll need to sign in again first. Touching it also takes a yes at the panel, once:
+**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant), and the panel checks that with Home Assistant again every few minutes. If Home Assistant stops answering, whoever is in control can go on for up to 15 minutes after its last answer. If the app has restarted since you signed in, you'll need to sign in again first. Touching it also takes a yes at the panel, once:
 
 - On the panel: **Settings → Security → Remote control → Allow**.
 - From Manage: the same row on the **Security** page, with the code the panel shows.

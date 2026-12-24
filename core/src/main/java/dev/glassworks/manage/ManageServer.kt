@@ -98,8 +98,11 @@ class ManageServer(
     private val clockMade = lazy { java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gw-manage-remote").apply { isDaemon = true } } }
     private val clock by clockMade
 
-    /** When Home Assistant last said that a session's person is an administrator, by session. */
-    private val confirmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Home Assistant said at [atMs] that a session's person is an administrator; it's asked again from [againAt]. */
+    private class Confirmed(val atMs: Long, val againAt: Long)
+
+    /** The last such yes, by session. */
+    private val confirmed = java.util.concurrent.ConcurrentHashMap<String, Confirmed>()
 
     private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
 
@@ -583,33 +586,47 @@ class ManageServer(
      */
     private fun stillAdministrator(s: Session): String? {
         val now = monoMs()
-        if (confirmed[s.id]?.let { now - it < CONFIRM_MS } == true) return null
+        if (confirmed[s.id]?.let { now < it.againAt } == true) return null
         val k = kept[s.id]?.takeIf { !moved(it) } ?: return manageText("manage.remote.again")
-        // Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on,
-        // and nobody new starts.
-        val unsure = {
-            if (remote.holds(s.id)) { confirmed[s.id] = now - CONFIRM_MS + AGAIN_MS; null } else manageText("manage.remote.unsure")
-        }
-        if (!haCalls.tryAcquire()) return unsure()
-        val user = try {
+        if (!haCalls.tryAcquire()) return unsure(s, now)
+        val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> {
-                    if (!t.refused) return unsure()
-                    remote.end(s.id)
-                    return manageText("manage.remote.again")
-                }
+                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now)
             }
-            signIn.gateway.currentUser(k.haBase, access) ?: return unsure()
+            signIn.gateway.whoIs(k.haBase, access)
         } finally {
             haCalls.release()
         }
-        if (!user.isAdmin) {
-            remote.end(s.id)
-            return manageText("manage.auth.notAdmin", "name" to user.name)
+        return when (who) {
+            WhoIs.NoAnswer -> unsure(s, now)
+            WhoIs.Refused -> noLonger(s, manageText("manage.remote.again"))
+            is WhoIs.Known -> if (who.user.isAdmin) {
+                confirmed[s.id] = Confirmed(now, now + CONFIRM_MS)
+                null
+            } else noLonger(s, manageText("manage.auth.notAdmin", "name" to who.user.name))
         }
-        confirmed[s.id] = now
-        return null
+    }
+
+    /**
+     * Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on, for
+     * [OUTAGE_MS] after its last yes at most, and nobody new starts.
+     */
+    private fun unsure(s: Session, now: Long): String? = synchronized(confirmed) {
+        val last = confirmed[s.id]
+        if (last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
+            confirmed[s.id] = Confirmed(last.atMs, now + AGAIN_MS)
+            return null
+        }
+        remote.end(s.id)
+        manageText("manage.remote.unsure")
+    }
+
+    /** Home Assistant said no: control ends, and another check still waiting for its answer can't extend it ([unsure]). */
+    private fun noLonger(s: Session, why: String): String = synchronized(confirmed) {
+        confirmed.remove(s.id)
+        remote.end(s.id)
+        why
     }
 
     /** [ManagePages.PANELS_SCRIPT] and what it imports: GET, no session (they hold nothing but code). */
@@ -1229,6 +1246,9 @@ class ManageServer(
         const val CONFIRM_MS = 5 * 60_000L
         /** When to ask again after it said nothing, for whoever is in control already. */
         private const val AGAIN_MS = 60_000L
+
+        /** How long someone in control goes on without Home Assistant, from its last yes. */
+        const val OUTAGE_MS = 15 * 60_000L
 
         /** All panels' fresh access token from this session's kept Home Assistant sign-in, and its end (#466). */
         const val HA_ACCESS = "/manage/ha/access"
