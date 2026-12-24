@@ -123,6 +123,22 @@ class CameraSoundTest {
         assertTrue(streams.single().closed)
     }
 
+    @Test fun itsReadAndReachedNextToTheFullscreenButtonAndAfterTheBadge() {
+        val sheet = open()
+        play(sheet)
+        val button = requireNotNull(named(sheet, "Mute"))
+        val full = requireNotNull(named(sheet, "Full screen"))
+        val views = ArrayList<View>()
+        fun all(v: View) { views += v; if (v is ViewGroup) for (i in 0 until v.childCount) all(v.getChildAt(i)) }
+        all(sheet)
+        val badge = views.single { it is dev.glassworks.engine.vitro.cards.CameraStreamBadge }
+        assertEquals("before the fullscreen button", full.id, button.accessibilityTraversalBefore)
+        for (v in listOf(button, full)) assertEquals("after the badge", badge.id, v.accessibilityTraversalAfter)
+        assertEquals("three views, three ids", 3, setOf(badge.id, button.id, full.id).minus(View.NO_ID).size)
+        assertEquals("the d-pad goes from one to the other", full to button, button.focusSearch(View.FOCUS_RIGHT) to full.focusSearch(View.FOCUS_LEFT))
+        gone(sheet)
+    }
+
     @Test fun withoutSoundThereIsNoButton() {
         val sheet = open()
         play(sheet, sound = false)

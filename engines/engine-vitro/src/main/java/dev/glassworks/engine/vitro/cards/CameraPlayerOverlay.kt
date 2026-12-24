@@ -96,6 +96,14 @@ internal class CameraPlayerOverlay(
             updateSound()
         }
         badge.holdControls = { hasFocus() || fullscreen.isHovered || reset.isHovered || sound.isHovered }
+        readInOrder()
+    }
+
+    /** As they are on HA's page: the badge after the picture, then the buttons, the mute button next to the fullscreen one. */
+    private fun readInOrder() {
+        for (v in arrayOf(badge, sound, fullscreen)) v.id = View.generateViewId()
+        for (v in arrayOf(reset, sound, fullscreen)) v.accessibilityTraversalAfter = badge.id
+        sound.accessibilityTraversalBefore = fullscreen.id
     }
 
     private fun control(action: () -> Unit) = MdiIconView(context).apply {
