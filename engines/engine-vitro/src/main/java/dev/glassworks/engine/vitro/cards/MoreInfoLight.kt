@@ -269,7 +269,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             if (caps.colorTemp) {
                 val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
                 val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
-                temp = ColorTempSliderView(ctx.context, minK, maxK).apply {
+                temp = ColorTempSliderView(ctx.context, minK, maxK, ctx.theme.secondaryTextColor).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
                     bubble = SliderBubble(ctx, this)
                     onPreview = { k -> setColor(LightColor.kelvinToArgb(k), k, preview = true) }
