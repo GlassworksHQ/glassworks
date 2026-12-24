@@ -130,6 +130,7 @@ class StatisticsBarChart(
         }
         val top = TOP + if (labels.isEmpty()) 0f else ChartText.LABEL_H / 2
         val grid = RectF(left, top, widthCss - right, max(top, heightCss - LABEL_GAP - ChartText.X_LABEL_H))
+        s.plotted(grid, first, span)
         fun x(ms: Double): Double = grid.left + share(ms) * grid.width()
         val height = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun y(v: Double): Double = ((v - scale.min) / height * grid.height()).let { if (scale.inverse) grid.top + it else grid.bottom - it }

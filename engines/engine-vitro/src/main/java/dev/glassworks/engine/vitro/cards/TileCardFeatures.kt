@@ -27,7 +27,6 @@ import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.ActionGestures
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -39,7 +38,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -67,14 +65,6 @@ private const val FEATURE_TAG = "tile-feature:"
  * 2026.12). A lock, a cover, a valve or any other entity gets nothing there: a tap on it could open a door.
  */
 private val TOGGLE_FEATURE_DOMAINS = setOf("switch", "input_boolean", "light", "fan", "siren", "automation")
-private const val MAX_FAVORITES = 8
-private val FAVORITE_KEYS = listOf("rgb_color", "rgbw_color", "rgbww_color", "hs_color", "xy_color", "color_temp_kelvin")
-
-/** HA's six default favorite hues, as `rgb_color`. */
-private val DEFAULT_RGB_FAVORITES = listOf(
-    Triple(127, 172, 255), Triple(215, 150, 255), Triple(255, 158, 243),
-    Triple(255, 110, 84), Triple(255, 202, 84), Triple(184, 255, 84),
-)
 
 /**
  * The views `hui-card-features` draws under [row] (or the first one beside it, `features_position: inline`) for the
@@ -272,6 +262,8 @@ private fun TileCardView.buildFeatureView(
     return when (type) {
         "alarm-modes" -> buildAlarmModesFeature(cfg, entityId)
         "area-controls" -> View(ctx.context).apply { visibility = GONE }
+        "light-color-favorites" -> buildLightColorFavoritesFeature(entityId)
+        "light-effect" -> buildLightEffectFeature(cfg, entityId)
         "lock-commands" -> buildLockCommandsFeature(entityId)
         "media-player-source" -> buildMediaPlayerSourceFeature(cfg, entityId)
         "media-player-sound-mode" -> buildMediaPlayerSoundModeFeature(cfg, entityId)
@@ -664,46 +656,6 @@ private fun TileCardView.buildFeatureView(
             }
             group
         }
-        "light-color-favorites" -> {
-            val configured = (cfg.optJSONArray("favorites") ?: cfg.optJSONArray("favorite_colors") ?: cfg.optJSONArray("color_favorites"))
-                ?.let { arr -> (0 until arr.length()).mapNotNull { arr.optJSONObject(it) } }
-                ?.takeIf { it.isNotEmpty() }
-            val favRow = MirrorLinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            var shown: List<JSONObject>? = null
-            featureBinders += { s ->
-                val favs = configured ?: defaultFavorites(s)
-                if (favs.map { it.toString() } != shown?.map { it.toString() }) {
-                    shown = favs
-                    favRow.removeAllViews()
-                    favs.take(MAX_FAVORITES).forEachIndexed { i, fav ->
-                        val swatch = View(ctx.context).apply {
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.OVAL
-                                setColor(favoriteColor(fav))
-                                setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
-                            }
-                            isClickable = true
-                            applyHaRipple(this, 999f, ctx.theme.dark)
-                            contentDescription = "Favorite color ${i + 1}"
-                            setGuardedClickListener {
-                                val d = data()
-                                for (key in FAVORITE_KEYS) if (fav.has(key)) d.put(key, fav.get(key))
-                                ctx.callService("light", "turn_on", d, null)
-                            }
-                        }
-                        val cell = FrameLayout(ctx.context).apply {
-                            addView(swatch, LayoutParams(ctx.px(32f), ctx.px(32f), Gravity.CENTER))
-                        }
-                        favRow.addView(cell, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
-                    }
-                }
-                favRow.alpha = if (s?.state == "on") 1f else 0.6f
-            }
-            favRow
-        }
         "vacuum-commands" -> {
             val commands = cfg.optJSONArray("commands")
                 ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in VACUUM_COMMAND_FEATURES } }
@@ -728,29 +680,6 @@ private fun TileCardView.buildFeatureView(
         }
         else -> featureHost.buildClimateFeature(type, cfg, entityId)
     }
-}
-
-/** HA's default favorites when the light has none: color temperatures for white-only lights, else six hues. */
-private fun TileCardView.defaultFavorites(s: EntityState?): List<JSONObject> {
-    val modes = (s?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }.orEmpty()
-    val colorModes = setOf("hs", "rgb", "rgbw", "rgbww", "xy")
-    val hasColor = modes.isEmpty() || modes.any { it in colorModes }
-    if (!hasColor && "color_temp" in modes) {
-        val lo = (s?.attributes?.get("min_color_temp_kelvin") as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
-        val hi = (s?.attributes?.get("max_color_temp_kelvin") as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
-        return (0 until 6).map { i -> JSONObject().put("color_temp_kelvin", lo + (hi - lo) * i / 5) }
-    }
-    return DEFAULT_RGB_FAVORITES.map { (r, g, b) -> JSONObject().put("rgb_color", JSONArray(listOf(r, g, b))) }
-}
-
-private fun TileCardView.favoriteColor(fav: JSONObject): Int {
-    fun ints(key: String) = fav.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.optDouble(it) } }
-    ints("rgb_color")?.takeIf { it.size >= 3 }?.let { return LightColor.pack(it[0].toInt(), it[1].toInt(), it[2].toInt()) }
-    ints("rgbw_color")?.takeIf { it.size >= 3 }?.let { return LightColor.pack(it[0].toInt(), it[1].toInt(), it[2].toInt()) }
-    ints("rgbww_color")?.takeIf { it.size >= 3 }?.let { return LightColor.pack(it[0].toInt(), it[1].toInt(), it[2].toInt()) }
-    ints("hs_color")?.takeIf { it.size >= 2 }?.let { return LightColor.hsvToArgb(it[0].toFloat(), (it[1] / 100.0).toFloat(), 1f) }
-    if (fav.has("color_temp_kelvin")) return LightColor.kelvinToArgb(fav.optInt("color_temp_kelvin"))
-    return ctx.theme.stateInactiveColor
 }
 
 /** The features take the card's color (`--feature-color: var(--tile-color)`): the tile's and the template card's. */

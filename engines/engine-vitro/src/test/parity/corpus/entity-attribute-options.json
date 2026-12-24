@@ -1,0 +1,31 @@
+{
+ "title": "Entity card with a list of options: each in Home Assistant's words, with commas",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entity",
+  "entity": "climate.hall",
+  "attribute": "hvac_modes",
+  "name": "Modes"
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat",
+      "heat_cool"
+     ],
+     "current_temperature": 20.5,
+     "temperature": 21,
+     "supported_features": 1
+    }
+   }
+  }
+ }
+}

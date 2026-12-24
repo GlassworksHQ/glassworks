@@ -267,6 +267,7 @@ object NativeOptions {
             val function = { f: String -> colorFunction.containsMatchIn(f) }
             return when (kind) {
                 "border" -> CssPaint.border(value, function) != null
+                "mix" -> CssPaint.isMix(value, function)
                 else -> kind == "background" && value.cssTrim().lowercase(java.util.Locale.ROOT) == "none" || CssPaint.parse(value, function) != null
             }
         }

@@ -165,7 +165,7 @@ internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false):
 }
 
 /** [LineChartSpec.lines] as its window keeps them ([inWindow]). */
-private fun LineChartSpec.linesShown(): List<ChartLine> =
+internal fun LineChartSpec.linesShown(): List<ChartLine> =
     if (zoom.isZoomed) zoom.times(xMin, xMax).let { (lo, hi) -> lines.map { it.inWindow(lo, hi, edges = true) } }
     else lines.map { it.inWindow(windowStart.toDouble(), xMax.toDouble()) }
 
@@ -337,7 +337,7 @@ object HaLineChart {
             }
         }
         // An inverse axis' name sits nameGap (2 px) below the grid, left-aligned at the axis. Where it would overlap a
-        // time label, ECharts moves it on down past that label (resolveAxisNameOverlap), and the history graph's outer
+        // time label (or its own axis' lowest one, below), ECharts moves it on down past that label (resolveAxisNameOverlap), and the history graph's outer
         // bounds then take the grid's bottom up to keep it inside; `statistics-chart` contains only the labels, and
         // its grid never moves a name (`defaultNameMoveOverlap = !containLabel`, Grid.js).
         // The outer bounds take the name where the estimate pass put it, off the labels the grid as configured draws;
@@ -355,13 +355,14 @@ object HaLineChart {
             bottom = max(bottom, estimateTop + ChartText.NAME_H)
         }
         val grid = RectF(left, top, widthCss - right, max(top, heightCss - bottom))
-        s.plot = grid
+        s.plotted(grid, xMin.toDouble(), span)
         val rawTop = 15f
         val rawBottom = if (spec.containLabel) 0f else 20f
         val gridMoved = left != rawLeft || right != rawRight || top != rawTop || bottom != rawBottom
         fun xOf(ms: Double) = grid.left + (ms - xMin) / span * grid.width()
         val vSpan = (scale.max - scale.min).takeIf { it != 0.0 } ?: 1.0
         fun yOf(v: Double) = if (inverse) grid.top + (v - scale.min) / vSpan * grid.height() else grid.bottom - (v - scale.min) / vSpan * grid.height()
+        s.yOf = ::yOf
         val divider = t.dividerColor
         // Split lines, axis ticks and the axis line are 1 px lines ECharts snaps to the half pixel (subPixelOptimizeLine).
         fun snap(p: Double) = ECharts.subPixel(p, 1f)
@@ -380,7 +381,12 @@ object HaLineChart {
         val estimate: ((Long) -> Double)? = if (gridMoved) { ms -> rawXOf(ms.toDouble()) } else null
         val timeShown = placeTimeLabels(timeLabels, { xOf(it.toDouble()) }, estimate)
         val finalAxisX = if (rtl) grid.right else grid.left
-        if (movesName && nameHits(timeShown, finalAxisX)) nameTop = nameMoved
+        if (movesName) {
+            if (nameHits(timeShown, finalAxisX)) nameTop = nameMoved
+            // Off the axis' own labels too: the lowest one drawn can reach past the grid (#4068).
+            val lowest = scale.ticks.indices.filter { it !in hidden }.maxOfOrNull { yOf(scale.ticks[it]) }
+            if (lowest != null) nameTop = max(nameTop, lowest.toFloat() + ChartText.LABEL_H / 2 - ChartText.NAME_OVERLAP - grid.bottom)
+        }
         // Axis ticks, 5 px outward: the value axis' on the left (right in RTL), the time axis' below. Only under a label drawn: ECharts
         // hides the tick of every label its overlap rules hid (syncLabelIgnoreToMajorTicks), the extent's ends included.
         // Place each value label with its tick on the final grid. Carry the finished labels across the
@@ -595,7 +601,7 @@ object HaTimelineChart {
         val left = max(if (rtl) 1f else namePad, rawLeft + marginLeft.toFloat())
         val right = max(if (rtl) namePad else 1f, rawRight + marginRight.toFloat())
         val grid = RectF(left, 10f, widthCss - right, h - GRID_BOTTOM)
-        s.plot = grid
+        s.plotted(grid, xMin.toDouble(), span)
         fun xOf(ms: Double) = grid.left + (ms - xMin) / span * grid.width()
         val band = grid.height() / rows.size.coerceAtLeast(1)
         val drawn = bars.at(widthCss)

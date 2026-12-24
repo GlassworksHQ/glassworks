@@ -68,11 +68,17 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
+    /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
+    TIMELINE_TAP_LINE(2026, 11),
+
     /**
      * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
      * name alone where the entity has an area of its own. Before, the friendly name.
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
+
+    /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
+    SECTION_SIDEBAR_BACKGROUND(2026, 11),
 
     /** Line charts' down-sampling keeps a frame's last value, and the sensor card's graph holds a quiet stretch flat. */
     GRAPH_DOWN_SAMPLING(2026, 12),

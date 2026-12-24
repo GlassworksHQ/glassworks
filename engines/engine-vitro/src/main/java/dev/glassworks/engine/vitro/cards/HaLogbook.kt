@@ -131,10 +131,10 @@ internal object HaLogbook {
         "zone" to "mdi:map-marker-radius",
     )
 
-    /** `isComponentLoaded(hass.config, "logbook")`. A config that doesn't list components (a test's) counts as one with it. */
-    fun loaded(haConfig: JSONObject): Boolean {
+    /** `isComponentLoaded(hass.config, …)`. A config that doesn't list components (a test's) counts as one with it. */
+    fun loaded(haConfig: JSONObject, component: String = "logbook"): Boolean {
         val components = haConfig.optJSONArray("components") ?: return true
-        return (0 until components.length()).any { components.optString(it) == "logbook" }
+        return (0 until components.length()).any { components.optString(it) == component }
     }
 
     /** `isNumericEntity(domain, stateObj, undefined)`: a numeric domain, a unit or state class, a numeric device class. */
@@ -365,7 +365,7 @@ internal object HaLogbook {
     }
 
     /** `computeUserCause`. */
-    private fun userCause(e: LogbookEntry, users: Users): Cause? {
+    fun userCause(e: LogbookEntry, users: Users): Cause? {
         val uid = e.contextUserId ?: return null
         val name = users.names[uid] ?: return null
         if (name.isEmpty()) return null
@@ -373,7 +373,7 @@ internal object HaLogbook {
     }
 
     /** `computeContextCause`. */
-    private fun contextCause(e: LogbookEntry, store: (String) -> EntityState?): Cause? {
+    fun contextCause(e: LogbookEntry, store: (String) -> EntityState?): Cause? {
         fun primary(id: String): String? = store(id)?.let { entityPrimary(id, it) }
         if (e.contextEventType == "automation_triggered" || e.contextEventType == "script_started") {
             val name = e.contextEntityId?.let(::primary) ?: e.contextName

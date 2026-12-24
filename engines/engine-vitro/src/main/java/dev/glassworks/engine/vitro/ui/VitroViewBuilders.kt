@@ -315,18 +315,33 @@ internal fun VitroView.buildSectionsLayout(
         sectionViews += inner
         grid.addView(inner, HaGridLayout.LayoutParams(span))
     }
+    val sectionSpacePx = px(dim("ha-space-2", 8f))
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
     fun applyColumns() {
-        val shownSpan = view.sections.indices.sumOf { i -> if (sectionViews[i].visibility == GONE) 0L else view.sections[i].columnSpan.toLong() }
+        val hidden = BooleanArray(view.sections.size) { i -> sectionViews[i].visibility == GONE }
+        val shownSpan = view.sections.indices.sumOf { i -> if (hidden[i]) 0L else view.sections[i].columnSpan.toLong() }
         onColumns(totalFor(shownSpan))
         val next = columnsFor(shownSpan)
-        if (next == cols) return
-        cols = next
-        grid.columns = next
+        if (next != cols) {
+            cols = next
+            grid.columns = next
+            view.sections.forEachIndexed { i, sec ->
+                val span = sec.columnSpan.coerceIn(1, next)
+                sectionViews[i].columns = 12 * span
+                sectionViews[i].layoutParams = HaGridLayout.LayoutParams(span)
+            }
+        }
+        // `hui-sections-view.ts` `computeSectionsBackgroundAlignment`: sibling sections without a background in a
+        // multi-column row containing a background section get `--ha-space-2` top/bottom alignment margins.
+        val aligned = sectionsNeedingBackgroundAlignment(view.sections, hidden, cols)
         view.sections.forEachIndexed { i, sec ->
-            val span = sec.columnSpan.coerceIn(1, next)
-            sectionViews[i].columns = 12 * span
-            sectionViews[i].layoutParams = HaGridLayout.LayoutParams(span)
+            if (sec.background == null) {
+                val padY = if (i in aligned) sectionSpacePx else 0
+                val inner = sectionViews[i]
+                if (inner.paddingTop != padY || inner.paddingBottom != padY) {
+                    inner.setPadding(0, padY, 0, padY)
+                }
+            }
         }
     }
     applyColumns()
@@ -379,6 +394,7 @@ internal fun VitroView.buildSection(
     steps: MutableList<Pair<Int, CardStep>>? = null,
     outerVisibility: List<VisibilityCondition> = emptyList(),
     alwaysShows: Boolean = false,
+    drawBackground: Boolean = true,
 ): HaGridLayout {
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
@@ -390,6 +406,7 @@ internal fun VitroView.buildSection(
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
     val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
+    if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.
     // The swap runs after the build, when the scheduler no longer holds this view's index.

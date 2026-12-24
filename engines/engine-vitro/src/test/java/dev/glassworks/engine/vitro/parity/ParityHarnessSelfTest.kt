@@ -1101,7 +1101,7 @@ class ParityHarnessSelfTest {
     fun frontendEntitySweepsStillWalkTheSensorSheetWithoutCaptures() {
         val (root, shared, frame) = A11yWalk.setUp()
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
-        val ids = listOf("s-entity-attribute-brightness", "s-entity-attribute-empty")
+        val ids = listOf("s-entity-color-empty", "s-entity-color-red")
         val cases = A11yWalk.corpus(root, frame, selected = false).filter { it.id in ids }
         assertEquals(ids, cases.map { it.id })
         val opened = mutableListOf<String>()

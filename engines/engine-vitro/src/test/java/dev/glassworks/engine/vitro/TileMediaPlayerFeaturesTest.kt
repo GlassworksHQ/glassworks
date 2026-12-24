@@ -32,6 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
@@ -418,5 +419,49 @@ class TileMediaPlayerFeaturesTest {
         assertEquals(Math.round(14f * 1.4f * dp), value.height)
         assertEquals(label.height + value.height, content.height)
         assertTrue("label + value stack sits centered inside 42dp row", content.top in 2..4)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun sourceDropdownValueTextStaysOnSameScaleAsLineBoxAtFontScale13() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val origScale = activity.resources.configuration.fontScale
+        val origScaledDensity = activity.resources.displayMetrics.scaledDensity
+        val dp = activity.resources.displayMetrics.density
+        activity.resources.configuration.fontScale = 1.3f
+        activity.resources.displayMetrics.scaledDensity = dp * 1.3f
+        try {
+            val store = EntityStore().apply {
+                putLocal(
+                    EntityState(
+                        "media_player.avr",
+                        "playing",
+                        mapOf("supported_features" to 2048, "source" to "Demo TV", "source_list" to listOf("Demo TV", "Demo Radio")),
+                    ),
+                )
+            }
+            val t = tile(
+                activity,
+                store,
+                testSession(store = store),
+                """{"type":"tile","entity":"media_player.avr","features":[{"type":"media-player-source"}]}""",
+            )
+            mount(activity, t)
+            val box = featureView(t, "media-player-source") as ViewGroup
+            val content = box.getChildAt(0) as ViewGroup
+            val label = content.getChildAt(0) as TextView
+            val value = content.getChildAt(1) as TextView
+            // Both label and value stay on Vitro's CSS dp * theme.fontScale (matching lineBoxPx), not Android system sp.
+            assertEquals(12f * dp, label.textSize, 0.01f)
+            assertEquals(14f * dp, value.textSize, 0.01f)
+            val fm = value.paint.fontMetricsInt
+            assertTrue(
+                "value glyph box (${fm.descent - fm.ascent} px) must fit inside line box (${value.height} px) at fontScale 1.3",
+                (fm.descent - fm.ascent) <= value.height,
+            )
+        } finally {
+            activity.resources.configuration.fontScale = origScale
+            activity.resources.displayMetrics.scaledDensity = origScaledDensity
+        }
     }
 }
