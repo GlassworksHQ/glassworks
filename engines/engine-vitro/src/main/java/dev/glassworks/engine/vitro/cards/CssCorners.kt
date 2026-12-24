@@ -12,6 +12,8 @@ import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.util.Log
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
@@ -102,6 +104,12 @@ internal fun VitroCardContext.cssVarCorners(name: String): CssCorners? {
     val value = cssVar(name) ?: return null
     return CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale).also { if (it == null) UnreadCss.note(name, value) }
 }
+
+/** A tile's picture without the icon's variable: `--ha-picture-border-radius`, 12 px, since 2026.11; round before. */
+internal fun VitroCardContext.tilePictureCorners(): CssCorners =
+    if (HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, haConfig())) cssVarCorners("ha-picture-border-radius") ?: FEATURE else CssCorners.of(PILL)
+
+private const val PILL = 9999f
 
 /** The values of a theme's variables that a browser reads and Vitro doesn't, each told to the log once: which ones to add. */
 internal object UnreadCss {

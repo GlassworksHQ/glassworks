@@ -988,7 +988,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /**
      * `show_entity_picture`: HA's `getTileImageUrl` (`entity_picture_local`, else `entity_picture`; a camera's at 80 px)
-     * in a 36 px box with HA's picture corners (`--ha-border-radius-lg`; square for an update, 4 px for a media
+     * in a 36 px box with the icon's corners, else HA's for pictures ([tilePictureCorners]; square for an update, 4 px for a media
      * player), with no tinted shape. The icon stays until the picture has loaded, or when there is none.
      */
     private fun renderPicture(s: EntityState?) {
@@ -1013,7 +1013,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val corners = when (s?.domain) {
                 "update" -> CssCorners.of(0f)
                 "media_player" -> iconCorners?.atMost(4f, sizeCss = 36f) ?: CssCorners.of(4f)
-                else -> iconCorners ?: CssCorners.of(12f)
+                else -> iconCorners ?: ctx.tilePictureCorners()
             }
             picture().setImageDrawable(RoundedCoverDrawable(bmp, corners, ctx.dp))
             showPicture(true)
