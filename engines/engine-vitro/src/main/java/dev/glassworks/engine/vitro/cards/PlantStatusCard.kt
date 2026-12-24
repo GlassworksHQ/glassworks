@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -157,35 +158,38 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         // header's padding.
         val name = config.name(s) ?: s.displayName
         val headerSize = if (hasPicture) 16f else 24f
-        val header = smallText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
+        // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
+        val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
             if (hasPicture) Inter.MEDIUM else Inter.REGULAR).apply {
-            wraps()
-            (this as? GeckoCutText)?.pageParagraph = true
             text = name
             lineBox(ctx, this, headerSize, if (hasPicture) 1f else 1.6f, cumulative = true)
             gravity = Gravity.CENTER_VERTICAL
             if (hasPicture) {
                 val p = ctx.px(16f)
                 setPadding(p, p, p, p)
-                setBackgroundColor(Color.argb((0.54f * 255).roundToInt(), 0, 0, 0))
             } else {
                 setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), ctx.px(8f))
             }
         }
         if (hasPicture) {
+            // The header's own box, as wide as the card however long its words are.
+            val strip = FrameLayout(ctx.context).apply {
+                setBackgroundColor(Color.argb((0.54f * 255).roundToInt(), 0, 0, 0))
+                addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(32f) else WRAP_CONTENT))
+            }
             // `.has-plant-image .banner { padding-top: 30% }`: a picture band 30% of the card's width tall, then the name.
             val band = object : FrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                     val w = MeasureSpec.getSize(widthMeasureSpec)
-                    header.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                    val h = (w * 0.3f).roundToInt() + header.measuredHeight
+                    strip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                    val h = (w * 0.3f).roundToInt() + strip.measuredHeight
                     super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 }
             }
             // A new picture view per build: the last one stays in the band that was just dropped.
             val picture = android.widget.ImageView(ctx.context).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
             band.addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            band.addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(32f) else WRAP_CONTENT, Gravity.BOTTOM))
+            band.addView(strip, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             banner.addView(band, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             // A CSS background in HA's card: fetched with no bearer, as the browser fetches it.
             ctx.loadImage(s.entityPicture!!, owner = picture, public = true) { bmp -> if (bmp != null) picture.setImageBitmap(bmp) }
@@ -302,8 +306,25 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
     val texts = ArrayList<TextView>()
     private var widths = FloatArray(0)
 
+    /** Readings too wide for the card run past it: neither `.content` nor the card clips them (#4123). */
+    private val spill = CardSpill(this)
+    private var overflows = false
+
     init {
         clipToPadding = false
+    }
+
+    private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
+
+    // A cached view comes back at the same size, with nothing in it measured again.
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateSpill()
+    }
+
+    override fun onDetachedFromWindow() {
+        spill.unspill()
+        super.onDetachedFromWindow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -330,6 +351,8 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
             // The reading's own lines rounded once, not each: 48.25 + 33.6 + 33.6 is 115 px, where its views add up to 116.
             height = max(height, Math.round(readingPx(i)))
         }
+        overflows = paddingLeft + widths.sum() > width
+        updateSpill()
         setMeasuredDimension(width, resolveSize(height + paddingTop + paddingBottom, heightMeasureSpec))
     }
 

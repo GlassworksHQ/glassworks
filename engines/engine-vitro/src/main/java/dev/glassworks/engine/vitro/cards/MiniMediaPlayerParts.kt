@@ -341,7 +341,7 @@ internal class MmpArtView(private val ctx: VitroCardContext) : View(ctx.context)
         val url = backdropUrl ?: return
         if (width <= 0 || height <= 0) return
         backdropUrl = null
-        loadCover(ctx, this, url, dropped = { backdropUrl = url }) { backdrop = it }
+        loadCover(ctx, this, url) { backdrop = it }
     }
 
     /** `.mmp__bg`'s opacity: the pictures' and the veil's, not the gradient's, which is the player's own. */
@@ -585,16 +585,16 @@ private const val MAX_COVER_DIM = 2048
  * one. A picture is decoded at a half, a quarter, ... of its size, so it's asked for at under twice the view's long edge.
  * One of another shape than the view (a wide photo on a tall card) is drawn larger than that, and is loaded again for it.
  */
-internal fun loadCover(ctx: VitroCardContext, view: View, url: String, dropped: () -> Unit, done: (Bitmap?) -> Unit) {
+internal fun loadCover(ctx: VitroCardContext, view: View, url: String, done: (Bitmap?) -> Unit) {
     val (w, h) = view.width to view.height
     val first = minOf(2 * maxOf(w, h), MAX_COVER_DIM)
-    ctx.loadImage(url, view, fullColor = true, dropped = dropped, maxDim = first) { bmp ->
+    ctx.loadImage(url, view, fullColor = true, maxDim = first) { bmp ->
         done(bmp)
         if (bmp == null) return@loadImage
         val (fullW, fullH) = VitroImageCache.naturalSize(bmp) ?: return@loadImage
         val drawn = coverLongEdge(fullW, fullH, w, h)
         val sharper = minOf(2 * drawn, MAX_COVER_DIM)
         if (sharper <= first || maxOf(bmp.width, bmp.height) >= minOf(drawn, maxOf(fullW, fullH))) return@loadImage
-        ctx.loadImage(url, view, fullColor = true, dropped = dropped, maxDim = sharper) { if (it != null) done(it) }
+        ctx.loadImage(url, view, fullColor = true, maxDim = sharper) { if (it != null) done(it) }
     }
 }
