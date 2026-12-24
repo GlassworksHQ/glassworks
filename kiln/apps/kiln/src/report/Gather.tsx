@@ -1,11 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+// The local demo's checks, on a simulated panel (Share.tsx offers them there, and only there): Kiln in production has no
+// part in this file. gather/README.md.
+import { useEffect, useRef, useState } from 'react';
+import { kilnText, useKilnT } from '../i18n/kiln';
 import { kilnDiagnostic, redact } from '../../../../../tools/remote-bench/policy.mjs';
 import { registry } from '../wizard/registry';
 import { status } from '../wizard/routes';
+import { progress, watchProgress, type Snapshot } from './progress';
 
-type Snapshot = { frame: string; step: string; state: string; percent?: number };
 type Check = {
   id: string;
   requestedBy?: 'agent' | 'maintainer';
@@ -13,7 +16,6 @@ type Check = {
   check: 'startup' | 'screen';
   running: boolean;
 };
-type Mode = 'progress' | 'support';
 const command = 'getprop sys.boot_completed';
 
 function simulator() {
@@ -39,15 +41,12 @@ function isBusy(session: NonNullable<ReturnType<typeof simulator>>) {
 // Only the simulated panel can answer. Never open USB or execute server-supplied commands.
 function attach(
   key: string,
-  mode: Mode,
-  watch: (fn: (s: Snapshot) => void) => () => void,
   update: (check?: Check) => void,
   setStatus: (s: string) => void,
 ) {
   const original = simulator();
   const ws = new WebSocket('ws://127.0.0.1:8792/events', ['gather', key]);
   const controller = new AbortController();
-  const support = mode === 'support';
   let last: Snapshot | undefined;
   let pending: Check | undefined;
   let approved: { id: string; session: ReturnType<typeof simulator>; step: string } | undefined;
@@ -61,7 +60,7 @@ function attach(
   function publish(s: Snapshot) {
     const session = simulator();
     if (!session || session !== original || s.frame !== location.pathname.split('/')[1]) {
-      setStatus('Sharing stopped. The demo panel changed.');
+      setStatus(kilnText('gather.ended'));
       update(undefined);
       close();
       return;
@@ -75,9 +74,9 @@ function attach(
       state: s.state,
       percent: s.percent,
       demo: true,
-      support,
+      support: true,
       busy,
-      adb: support && !!session.diagnosticShell,
+      adb: !!session.diagnosticShell,
     });
     if (packet !== sent && ws.readyState === WebSocket.OPEN) {
       ws.send(packet);
@@ -86,8 +85,13 @@ function attach(
   }
   ws.onopen = () => {
     if (controller.signal.aborted) return;
-    setStatus(support ? 'Gather · Reviewing requests' : 'Gather · Progress only');
-    const remove = watch(publish);
+    setStatus(kilnText('gather.sharing'));
+    const now = () => {
+      const snapshot = progress()?.snapshot;
+      if (snapshot) publish(snapshot);
+    };
+    const remove = watchProgress(now);
+    now();
     if (controller.signal.aborted) {
       remove();
       return;
@@ -104,11 +108,11 @@ function attach(
     };
   };
   ws.onmessage = async (event) => {
-    if (controller.signal.aborted || !support) return;
+    if (controller.signal.aborted) return;
     const data = JSON.parse(event.data);
     if (data.error) {
       approved = undefined;
-      setStatus('Request expired or unavailable.');
+      setStatus(kilnText('bench.req.unconfirmed'));
       return;
     }
     if ('pending' in data) {
@@ -145,14 +149,14 @@ function attach(
   ws.onclose = () => {
     if (!controller.signal.aborted) {
       update(undefined);
-      setStatus('Gather disconnected. Open a fresh link to share again.');
+      setStatus(kilnText('gather.ended'));
     }
     close();
   };
   return {
     close,
     respond(id: string, accept: boolean, text: string) {
-      if (!support || ws.readyState !== WebSocket.OPEN || pending?.id !== id || pending.running || approved) return;
+      if (ws.readyState !== WebSocket.OPEN || pending?.id !== id || pending.running || approved) return;
       if (!accept) {
         ws.send(JSON.stringify({ op: 'decline', id }));
         return;
@@ -163,7 +167,7 @@ function attach(
       }
       const session = simulator();
       if (pending.check !== 'startup' || !last || !session?.diagnosticShell || isBusy(session)) {
-        setStatus('Wait for the demo panel to be ready.');
+        setStatus(kilnText('bench.req.waitStep'));
         return;
       }
       approved = { id, session, step: last.step };
@@ -172,93 +176,59 @@ function attach(
   };
 }
 
-export default function Gather({ credential, watch }: { credential: string; watch: Parameters<typeof attach>[2] }) {
-  const [connection, setConnection] = useState<ReturnType<typeof attach>>();
+export default function Gather({ credential }: { credential: string }) {
+  const t = useKilnT();
+  const connection = useRef<ReturnType<typeof attach>>(undefined);
   const [check, setCheck] = useState<Check>();
   const [reply, setReply] = useState('');
   useEffect(() => setReply(''), [check?.id]);
-  const [label, setLabel] = useState('Connecting to Gather…');
+  const [label, setLabel] = useState(t('gather.connecting'));
   const [ended, setEnded] = useState(false);
+  const leave = () => {
+    connection.current?.close();
+    setEnded(true);
+  };
   useEffect(() => {
-    if (!connection) return;
-    const leave = () => {
-      connection.close();
-      setEnded(true);
-    };
+    // a tick later, so an effect React runs twice (development) doesn't spend the link on the first
+    const first = setTimeout(() => { connection.current = attach(credential, setCheck, setLabel); });
     addEventListener('pagehide', leave);
     return () => {
+      clearTimeout(first);
       removeEventListener('pagehide', leave);
-      connection.close();
+      connection.current?.close();
     };
-  }, [connection]);
-  const join = (mode: Mode) => setConnection(attach(credential, mode, watch, setCheck, setLabel));
+  }, [credential]);
   if (ended) return null;
+  const respond = (accept: boolean) => {
+    if (check) connection.current?.respond(check.id, accept, accept ? reply : '');
+    setReply('');
+  };
   return (
-    <aside className="bench-sharing" aria-label="Gather">
-      {!connection ? (
+    <aside className="bench-sharing gather-sharing" aria-label={t('gather.name')}>
+      <span role="status">{label}</span>
+      {check && !check.running && (
         <>
           <span>
-            Gather local demo · Share simulated progress with the maintainer and any approved AI participant? Each check
-            needs your approval.
+            {t('bench.req.review')}{check.requestedBy === 'agent' ? ' · AI' : ''}. {check.reason}
           </span>
-          <button className="link" onClick={() => join('support')}>
-            Share and review requests
-          </button>
-          <button className="link" onClick={() => join('progress')}>
-            Progress only
-          </button>
-          <button className="link" onClick={() => setEnded(true)}>
-            No thanks
-          </button>
-        </>
-      ) : (
-        <>
-          <span role="status">{label}</span>
-          {check && !check.running && (
-            <>
-              <span>
-                {check.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer'} requested a check. {check.reason}
-              </span>
-              {check.check === 'startup' ? (
-                <span>
-                  Check simulated Android startup? Send only the result of <code>{command}</code>.
-                </span>
-              ) : (
-                <label>
-                  What is on screen? <input value={reply} maxLength={500} onChange={(e) => setReply(e.target.value)} />
-                </label>
-              )}
-              <button
-                className="link"
-                onClick={() => {
-                  connection.respond(check.id, true, reply);
-                  setReply('');
-                }}
-              >
-                {check.check === 'startup' ? 'Approve and run once' : 'Send reply'}
-              </button>
-              <button
-                className="link"
-                onClick={() => {
-                  connection.respond(check.id, false, '');
-                  setReply('');
-                }}
-              >
-                Decline
-              </button>
-            </>
+          {check.check === 'startup' ? (
+            <span>
+              {t('bench.req.readOnly', { transport: 'ADB' })} <code>{command}</code>
+            </span>
+          ) : (
+            <label>
+              {t('bench.req.optionalReply')} <input value={reply} maxLength={500} onChange={(e) => setReply(e.target.value)} />
+            </label>
           )}
-          <button
-            className="link"
-            onClick={() => {
-              connection.close();
-              setEnded(true);
-            }}
-          >
-            Stop sharing
+          <button className="link" onClick={() => respond(true)}>
+            {check.check === 'startup' ? t('bench.req.approve') : t('bench.req.reply')}
+          </button>
+          <button className="link" onClick={() => respond(false)}>
+            {t('bench.req.decline')}
           </button>
         </>
       )}
+      <button className="btn ghost sm" onClick={leave}>{t('bench.stop')}</button>
     </aside>
   );
 }

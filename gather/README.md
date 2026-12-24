@@ -1,6 +1,6 @@
 # Gather Live
 
-Gather connects a maintainer and a panel owner for standalone support or a simulated Kiln install. The dashboard groups sessions by frame. Every frame supports chat. The **Aqara S1 Plus simulator** also supports Kiln progress and diagnostic requests in local development. The two people can chat, follow progress, request a screen description and review a single read of Android’s startup flag. Owners can also share a requested file. AI is optional. The live installer still uses simulated hardware. Local development uses a shared demo identity.
+Gather connects a maintainer and a panel owner for standalone support or a simulated Kiln install. The dashboard groups sessions by frame. Every frame supports chat, and an owner can share the progress of a real install from [Kiln](https://kiln.glassworks.dev). The **Aqara S1 Plus simulator** also supports diagnostic requests in local development. The two people can chat, follow progress, request a screen description and review a single read of Android’s startup flag. Owners can also share a requested file. AI is optional. Local development uses a shared demo identity.
 
 The [design previews](design/README.md) illustrate the broader proposal in [#2343](https://github.com/GlassworksHQ/glassworks/issues/2343). See the [Remote Bench feature inventory](REMOTE-BENCH.md) before moving any existing workflow.
 
@@ -23,9 +23,23 @@ NEXT_PUBLIC_KILN_BENCH=1 npm run dev -w @glassworks/kiln-app -- --hostname 127.0
 1. Open [Gather](http://127.0.0.1:8792) and select **Aqara S1 Plus → New session**. Use **Open owner tab** to play the owner on this computer. Only use fictional messages and test data.
 2. Join in the owner tab. Send a message from either tab. Open the Kiln demo from the owner tab.
 3. In Kiln, choose **Share and review requests**. The maintainer can now ask about the screen or request the startup check when the simulated shell is idle. Kiln requires a separate click to run it. The result appears as device output in both chat tabs.
-4. Choose **Stop sharing** in Kiln. Chat stays connected. Open the new Kiln link and choose **Progress only** to observe the difference. **End session** in either chat ends the room.
+4. Choose **Stop sharing** in Kiln. Chat stays connected. Open the new Kiln link and choose **Share progress** to see what production Kiln shares. **End session** in either chat ends the room.
 
 Keep the original [Remote Bench](../tools/remote-bench/README.md) on its own ports. The Gather Worker only accepts the configured loopback development origins and requires the local flag passed by its dev script. Never tunnel these servers. The local flag is not authentication. Anyone who can access the development machine can create a room. Keep all links private.
+
+## Share a Kiln install
+
+An owner in a room whose frame Kiln installs gets an **Open Kiln** link. It is the frame's `kiln` route in `frame.json`, or its base's for a tested device. A frame without one, or a custom device, has no link.
+
+Kiln asks every time, then shares progress only. Nothing is loaded, stored or sent before **Share progress**. The room can't ask Kiln for anything. The install never waits for Gather.
+
+- **The link** carries a single-use key in the fragment (`#gather=`). Kiln takes it out of the address in `<head>`. The first connection spends it.
+- **What is shared** is the closed set in [progress-rules.mjs](../kiln/apps/kiln/src/report/progress-rules.mjs): frame route, step, state, phase, percent, step n of m, USB attached or detached and known milestone lines. Kiln applies the file before sending and the Worker applies it again. Logs, errors, form values, device details, addresses and network names have no field.
+- **Messages** from Kiln are `share` and `stop`. It reads one answer, `{ "resume": "<key>" }`, and closes 4000 (ended), 4001 (continued in another tab) and 4003 (wrong frame). Kiln sends the newest state at most once a second. The Worker closes a connection above 30 messages in ten seconds (4008).
+- **A reload** carries on with the resume key. It is in `sessionStorage` only between one page and the next, so a duplicated tab has nothing to use. **Stop sharing**, ending the room or opening a new link revokes it. A lost connection retries with backoff for ten minutes.
+- **In the room**, a new step or state is an event. Everything else only updates `progress`. `kilnSharing` is `{ sharing, step, state, at }`, or null when nothing is shared. `sharing: false` means the tab is reloading, offline or closed.
+
+Hosted rooms only accept `https://kiln.glassworks.dev`. Local rooms only accept `http://127.0.0.1:5174`. Deploy the Worker before Kiln when the rules gain a value.
 
 ## Standalone device support (experimental)
 
@@ -67,12 +81,12 @@ After specific owner permission for a stock boot image, a hosted maintainer can 
 
 - The initial POST creates a SQLite-backed Durable Object. Either person can end the room. Otherwise it expires after 24 hours of inactivity. Accepted operations, events, device telemetry, terminal output and file transfers refresh the deadline. Idle tabs alone do not keep a room alive. Each participant connects over a hibernatable WebSocket. Live updates, requests, claims, replies and chat use that socket with no polling. File bytes use separate authenticated HTTP transfers to a private R2 binding. Wrangler emulates R2 locally.
 - Capability links use URL fragments removed on arrival. A chat tab can resume from session storage. Reconnecting gets the latest 40 events, with no re-execution of operations. The first owner to accept the invitation gets a fresh tab credential. A consumed invitation cannot be reused. The local demo directory is accessible to all users of this computer.
-- Kiln connects only after consent. It gets no chat history and never receives a command string to execute. The client uses the simulator’s own shell and a fixed diagnostic checked against the existing Remote Bench policy. The server sends a one-time authorization only after persisting the claim. Dropping the connection invalidates the Kiln link and cancels pending work. A claimed read without a result has an unknown outcome.
+- Kiln connects only after consent. It gets no chat history and never receives a command string to execute. In the local demo's **Share and review requests**, the client uses the simulator’s own shell and a fixed diagnostic checked against the existing Remote Bench policy. The server sends a one-time authorization only after persisting the claim. Dropping the connection invalidates the Kiln link and cancels pending work. A claimed read without a result has an unknown outcome.
 - The end action and expiry alarm remove the room and its stored files. The owner and maintainer share Everyone and a separate direct text conversation. Team notes are filtered out of owner snapshots on the server. A paired agent receives Everyone messages, shared files, links, shared terminal output, session progress and request events. Both humans must approve access first.
 
 ## Try an inline request
 
-In **Everyone** or **Requests**, choose **+ Request** as the maintainer. Explain the physical step, photo, screenshot or stock boot image you need. Only one request can be open at a time. The owner can respond or decline. Kiln reads still need approval inside Kiln. Progress-only sharing disables new requests.
+In **Everyone** or **Requests**, choose **+ Request** as the maintainer. Explain the physical step, photo, screenshot or stock boot image you need. Only one request can be open at a time. The owner can respond or decline. Reads in the local Kiln demo still need approval inside Kiln.
 
 For the local demo use synthetic files. Do not use device backups or personal photos. A room holds up to 16 files. The owner reviews photos and screenshots locally, then sends the re-encoded preview (10 MiB limit, maximum dimension 2048 pixels). Screenshots come from a file picker. A stock boot.img must be at most 64 MiB. A header check cannot prove an image is stock or free of personal data. The browser computes SHA-256 before upload and checks the bytes again on download.
 
@@ -125,7 +139,7 @@ The hosted API only accepts https://gather.glassworks.dev. Sign-in requires a Gi
 
 - A one-time state and PKCE verifier bind the callback to its browser. The opaque session cookie is Secure, HttpOnly and SameSite=Lax. The user token stays in a server-side Durable Object for up to one hour.
 - Check the exact GitHub repository role on workspace reads, session creation and maintainer WebSocket handshakes. Accept only `maintain` or `admin`. A maintainer can only open rooms created by their own GitHub user ID. Existing sockets reauthorize within five minutes, so logout or removal may take that long to affect an open socket.
-- Owners only need a single-use link. Do not post the link publicly. The fallback configuration disables attachments. The hosted site uses a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. The development Kiln socket and simulator links are disabled on the hosted origin.
+- Owners only need a single-use link. Do not post the link publicly. The fallback configuration disables attachments. The hosted site uses a private R2 bucket for attachments. Keep public bucket access disabled and configure a lifecycle rule as a backstop for interrupted transfers before a pilot. Kiln progress is accepted from https://kiln.glassworks.dev only. The simulator and its checks are disabled on the hosted origin.
 - Local runs build the catalog from the checkout at startup. The hosted Worker resolves the public default branch to one commit and reads the frame definitions at that commit. The dashboard loads the last successful catalog or the snapshot bundled with Gather. A background refresh checks GitHub every five minutes on demand and retries after one minute on failure. The public [health endpoint](https://gather.glassworks.dev/health) reports the frame count, source and fallback status without any account data. No redeploy is needed for catalog changes.
 - The hosted tests use a simulated GitHub API. Verify sign-in, role removal, logout, link expiry, deletion and rate limits with sample data before using real support data. The service does not yet support production Kiln diagnostics or a private evidence inbox.
 

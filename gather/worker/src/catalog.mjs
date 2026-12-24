@@ -1,9 +1,10 @@
 // Local development uses the checkout. Hosted catalogs are read together at one immutable ref.
 import { frames as localFrames } from './local-catalog.mjs';
+import { kilnRoutes } from './kiln.mjs';
 
 const source = 'GlassworksHQ/glassworks';
 const stages = new Set(['stable', 'beta', 'alpha', 'development', 'planned']);
-export function frame(data, id) {
+export function frame(data, id, kiln = null) {
   if (
     !/^[a-z0-9][a-z0-9.-]{0,80}$/.test(id) ||
     data.id !== id ||
@@ -23,13 +24,18 @@ export function frame(data, id) {
     display: Number.isSafeInteger(width) && Number.isSafeInteger(height) ? { width, height } : null,
     api: Number.isSafeInteger(api) ? api : null,
     image: localFrames.some((f) => f.id === id && f.image),
+    kiln,
   };
 }
-const bundled = { sha: null, frames: localFrames.map((f) => frame(f, f.id)) };
+const routed = (list) => {
+  const route = kilnRoutes(list.map((entry) => entry.data));
+  return list.map(({ data, id }) => frame(data, id, route(data)));
+};
+const bundled = { sha: null, frames: routed(localFrames.map((data) => ({ data, id: data.id }))) };
 
 export async function catalog(isLocal, ctx, token) {
   if (isLocal) return bundled;
-  const key = new Request('https://gather.glassworks.dev/cache/catalog-v3');
+  const key = new Request('https://gather.glassworks.dev/cache/catalog-v4');
   let prior;
   try {
     const cached = await caches.default.match(key);
@@ -86,16 +92,14 @@ async function fetchCatalog(token) {
   const ids = entries.filter((e) => e.type === 'dir').map((e) => e.name);
   if (!ids.length || ids.length > 35 || ids.some((id) => !/^[a-z0-9][a-z0-9.-]{0,80}$/.test(id)))
     throw Error('Unexpected frame directory');
-  const frames = await Promise.all(
-    ids.map(async (id) =>
-      frame(
-        await read(
-          'https://raw.githubusercontent.com/' + source + '/' + sha + '/frames/' + id + '/design/frame.json',
-          'frame',
-        ),
-        id,
+  const list = await Promise.all(
+    ids.map(async (id) => ({
+      id,
+      data: await read(
+        'https://raw.githubusercontent.com/' + source + '/' + sha + '/frames/' + id + '/design/frame.json',
+        'frame',
       ),
-    ),
+    })),
   );
-  return { sha, frames };
+  return { sha, frames: routed(list) };
 }

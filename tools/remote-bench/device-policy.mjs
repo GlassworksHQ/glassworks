@@ -137,12 +137,47 @@ export function prohibited(transport, commands) {
   });
 }
 
+// Commands that can only read, whatever their arguments. A closed grammar on
+// purpose: no pipes, redirects, quoting, substitutions or second command, and no
+// tool that also has a form that changes something. Anything else is shown to the
+// owner as a step whose effects can't be known in advance.
+const name = '[A-Za-z0-9_][A-Za-z0-9_.-]*';
+const path = '/(?!\\S*\\.\\.)[A-Za-z0-9_./-]*';
+const only = (...forms) => new RegExp('^(?:' + forms.join('|') + ')$');
+const reads = {
+  adb: only(
+    'getprop(?: ' + name + ')?',
+    'id|getenforce|uname -a|uptime|lsmod|mount|dmesg|ps(?: -A)?|df(?: -h)?',
+    'cat /proc/(?:partitions|cpuinfo|meminfo|version|mounts|modules|uptime)',
+    'ls(?: -[adlhR1]+)?(?: ' + path + ')?',
+    'settings get (?:system|secure|global) ' + name,
+    'pm list (?:packages|features|libraries|users)(?: -[a-z3])*(?: ' + name + ')?',
+    'pm path ' + name,
+    'dpm list-owners',
+    'dumpsys ' + name,
+    'wm (?:size|density)',
+    'logcat -d(?: -b [a-z]+)?(?: -t [0-9]+)?',
+    'cmd package resolve-activity --brief -c android\\.intent\\.category\\.HOME -a android\\.intent\\.action\\.MAIN',
+  ),
+  serial: only(
+    'version|help|bdinfo|coninfo|printenv(?: ' + name + ')?',
+    'mmc (?:info|list|part)|part list mmc [0-9]',
+    'md(?:\\.[bwlq])? (?:0x)?[0-9a-fA-F]+(?: (?:0x)?[0-9a-fA-F]+)?',
+  ),
+  fastboot: only('getvar [a-zA-Z0-9_:.-]+'),
+  rockusb: only('info|gpt|read (?:0x)?[0-9a-fA-F]+ (?:0x)?[0-9a-fA-F]+'),
+  fel: only('version|read (?:0x)?[0-9a-fA-F]+ (?:0x)?[0-9a-fA-F]+'),
+};
+export const readsOnly = (transport, commands) =>
+  Object.hasOwn(reads, transport) && commands.length > 0 && commands.every(c => reads[transport].test(c));
+
 export function canArm(p) {
   return (
     p?.kind === 'command' &&
     p.impact === 'read-only' &&
     !p.localSave &&
     (hostedDiagnostic(p) ||
+      readsOnly(p.transport, p.commands) ||
       (p.binaryRead === true &&
         p.commands.length > 0 &&
         p.commands.length <= 8 &&

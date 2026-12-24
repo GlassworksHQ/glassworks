@@ -7,6 +7,7 @@ import {
   rawScript,
   overlaps,
   prohibited,
+  readsOnly,
   canArm,
   armKey,
   boards,
@@ -262,10 +263,7 @@ async function propose(room, role, b, bucket, mode, refuse) {
     return p;
   }
   if (p.commands.some((c) => c !== redact(c) || /\b(?:flash|push|stage|boot)-blob\b/i.test(c))) return;
-  if (
-    !hostedDiagnostic(p) &&
-    !p.commands.every((c) => ['fel', 'rockusb'].includes(p.transport) && /^read [\da-fx]+ [\da-fx]+$/i.test(c))
-  ) {
+  if (!hostedDiagnostic(p) && !readsOnly(p.transport, p.commands)) {
     p.impact = 'ram-only';
     p.unknownEffect = !install;
   }
@@ -309,7 +307,16 @@ export async function deviceMessage(room, role, connection, b, bucket, record, m
     if (!p) return refuse('Check the commands, impact and timing settings.');
     if (room.device !== d || d.proposal) return refuse('Another step is waiting.');
     d.proposal = p;
-    record(room, 'request', { id: p.id, title: p.title, reason: p.explanation, requestedBy: role });
+    record(room, 'request', {
+      id: p.id,
+      title: p.title,
+      reason: p.explanation,
+      requestedBy: role,
+      transport: p.transport,
+      impact: p.impact,
+      // Enough to say later exactly what ran, without crowding out the conversation.
+      commands: p.commands.map((c) => c.slice(0, 400)),
+    });
     return true;
   }
   const p = d.proposal;

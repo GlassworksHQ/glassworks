@@ -9,6 +9,17 @@ import { kilnDiagnostic, redact } from '../../../tools/remote-bench/policy.mjs';
 
 import { auth, hosted, local, principal } from './auth.mjs';
 import { catalog } from './catalog.mjs';
+import {
+  admitKiln,
+  closeKiln,
+  isKilnKey,
+  kilnLink,
+  kilnMessage,
+  kilnOrigin,
+  kilnView,
+  offerKiln,
+  tooMany,
+} from './kiln.mjs';
 export { Login, Workspace } from './auth.mjs';
 
 const idleMs = 24 * 60 * 60_000;
@@ -17,7 +28,6 @@ const refreshMs = 60_000;
 // a busy room. Rotate live files ahead of it without extending room activity.
 const renewMs = 18 * 60 * 60_000;
 const renewAt = (file) => (file.renewed ?? file.at) + renewMs;
-const demo = 'http://127.0.0.1:5174';
 
 const random = (bytes) =>
   Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -122,7 +132,7 @@ export default {
       req.method !== 'GET' ||
       (!agent && url.pathname !== '/events') ||
       req.headers.get('Upgrade') !== 'websocket' ||
-      (!agent && origin !== url.origin && !(isLocal && origin === demo))
+      (!agent && origin !== url.origin && origin !== kilnOrigin(isLocal))
     )
       return deny();
     const match = /^gather,\s*([0-9a-f]{64})$/.exec(req.headers.get('Sec-WebSocket-Protocol') || '');
@@ -134,7 +144,7 @@ export default {
       Origin: origin || '',
       'X-Agent': agent ? '1' : '0',
     });
-    if (!agent && origin !== demo) {
+    if (!agent && origin === url.origin) {
       const user = await principal(req, env);
       if (user) {
         headers.set('X-Creator', user.id);
@@ -207,7 +217,11 @@ export class Room extends DurableObject {
       if (!room || room.expires <= Date.now()) return deny();
       const key = req.headers.get('X-Key');
       const slot =
-        req.headers.get('X-Agent') === '1' ? 'agent' : Object.keys(room.keys).find((k) => room.keys[k] === key);
+        req.headers.get('X-Agent') === '1'
+          ? 'agent'
+          : isKilnKey(room, key)
+            ? 'kiln'
+            : Object.keys(room.keys).find((k) => room.keys[k] === key);
       // A phone link and a replacement invitation both admit the owner, once.
       const via = ['phone', 'invite'].includes(slot) ? slot : undefined;
       const role = via ? 'owner' : slot;
@@ -225,17 +239,13 @@ export class Room extends DurableObject {
       )
         return deny();
       if (via === 'phone' && !(room.phoneUntil > Date.now())) return deny();
-      if (!role || (role === 'kiln') !== (req.headers.get('Origin') === demo)) return deny();
+      if (!role || (role === 'kiln') !== (req.headers.get('Origin') === kilnOrigin(room.local))) return deny();
       const until = Number(req.headers.get('X-Until'));
       if (role === 'maintainer' && (!req.headers.get('X-Creator') || !(until > Date.now()))) return deny();
       if (this.ctx.getWebSockets(role).length >= seats[role]) return deny();
       const pair = new WebSocketPair();
       const connection = crypto.randomUUID();
-      if (role === 'kiln') {
-        if (room.connection || room.device) return deny();
-        room.connection = connection;
-        delete room.keys.kiln; // single use, also on disconnect
-      }
+      if (role === 'kiln' && !admitKiln(room, key, connection, this.ctx.getWebSockets('kiln'))) return deny();
       if (returning) {
         room.agent.connection = connection;
         delete room.agent.offline;
@@ -538,27 +548,34 @@ export class Room extends DurableObject {
         const ack = typeof b.ack === 'string' && /^[a-f0-9-]{36}$/.test(b.ack) ? b.ack : null;
         if (!ack) return this.reject(ws);
         let ok = false,
-          commit = true;
+          commit = true,
+          reason;
         if (b.action === 'terminal' && role === 'owner') {
           ok = this.terminalPacket(ws, room, connection, b.body);
           commit = ok && b.body.action !== 'chunk';
           if (commit) room.device.live = b.body.action === 'start';
         } else {
-          ok = await deviceMessage(room, role, connection, b, this.env.FILES, record, benchMode(this.env));
+          ok = await deviceMessage(room, role, connection, b, this.env.FILES, record, benchMode(this.env), (why) => {
+            reason = why;
+          });
           if (ok && role === 'agent' && b.action === 'propose') room.agent.thinking = false;
           if (ok && b.action === 'release') this.terminal?.stop(connection);
         }
         if (ok && commit) await this.commit(room);
         else if (ok) await this.activity(room);
-        ws.send(JSON.stringify({ ack, ok }));
+        ws.send(JSON.stringify({ ack, ok, reason: ok ? undefined : reason }));
         return;
       }
       if (role === 'kiln') {
         if (room.connection !== connection) return this.reject(ws);
-        const change = this.kiln(room, b);
+        if (tooMany(room, b, attachment.count)) return ws.close(4008, 'Slow down');
+        const change = this.kiln(room, b, connection);
         if (change === 'ignore') return this.activity(room);
+        if (change === 'refuse') return ws.close(4003, 'Wrong panel');
         if (!change) return this.reject(ws);
         await this.commit(room);
+        if (change === 'stop') return ws.close(1000, 'Stopped');
+        if (change === 'resume') ws.send(JSON.stringify({ resume: room.kiln.resume }));
         // A single-use go-ahead, never part of a reconnect snapshot.
         if (change === 'claim') ws.send(JSON.stringify({ run: room.pending.id }));
         return;
@@ -588,7 +605,7 @@ export class Room extends DurableObject {
         // An invitation grants one join. Only the accepting socket gets the replacement key.
         room.keys.owner = room.id + random(20);
         ws.serializeAttachment({ ...ws.deserializeAttachment(), admitted: true });
-        if (room.local && room.frame.id === 'aqara-s1-plus') room.keys.kiln = room.id + random(20);
+        offerKiln(room, room.id + random(20));
         record(room, 'joined');
       } else if (!room.joined) return this.reject(ws);
       else if (b.op === 'pair' && role === 'maintainer' && !room.agent) {
@@ -754,7 +771,10 @@ export class Room extends DurableObject {
     return true;
   }
 
-  kiln(room, b) {
+  kiln(room, b, connection) {
+    if (!room.local || b.op === 'share' || b.op === 'stop')
+      return kilnMessage(room, b, connection, room.id + random(20), record);
+    // The local demo's simulated checks, from here on.
     if (b.op === 'progress') {
       if (room.progress && room.progress.support !== (b.support === true)) return false;
       if (b.demo !== true || b.frame !== 'aqara-s1-plus' || !clean(b.step, 90)) return false;
@@ -927,7 +947,7 @@ export class Room extends DurableObject {
     }
     // Kiln never receives the room transcript, invite or other participants' credentials.
     if (role === 'kiln') {
-      ws.send(JSON.stringify({ pending: room.pending ?? null }));
+      if (room.local && !room.kiln) ws.send(JSON.stringify({ pending: room.pending ?? null }));
       return;
     }
     if (role === 'agent') {
@@ -1049,8 +1069,8 @@ export class Room extends DurableObject {
       if (room.keys.phone && room.phoneUntil > Date.now()) data.phone = room.keys.phone;
       if (room.keys.observer) data.observe = room.keys.observer;
     }
-    if (role === 'owner' && room.keys.kiln && !room.device)
-      data.kiln = demo + '/aqara-s1-plus?demo=app#gather=' + room.keys.kiln;
+    if (role === 'owner' && room.keys.kiln && !room.device) data.kiln = kilnLink(room);
+    data.kilnSharing = kilnView(room);
     ws.send(JSON.stringify(data));
   }
   // Deduplicate heartbeats and terminal bursts. Flush the last packet too, so
@@ -1139,10 +1159,8 @@ export class Room extends DurableObject {
       }
       if (!room || room.connection !== connection) return;
       cancel(room);
-      delete room.connection;
-      delete room.progress;
-      room.keys.kiln = room.id + random(20);
-      record(room, 'paused');
+      closeKiln(room, room.id + random(20));
+      if (room.local && !room.kiln) record(room, 'paused');
       await this.commit(room);
     });
   }

@@ -461,3 +461,45 @@ test('a multi-GiB local save has no upload scope and cannot authorize a write', 
   assert.doesNotMatch(JSON.stringify(events), /private/);
   assert.equal(room.files.length, 0);
 });
+
+test('only commands that can do nothing but read are presented as read only', async () => {
+  const { readsOnly } = await import('../../../tools/remote-bench/device-policy.mjs');
+  const { steps } = await import('../public/steps.mjs');
+  // Every ready-made read must keep its promise, or the owner sees a scarier card than we meant.
+  for (const s of steps.filter((s) => s.impact === 'read-only'))
+    assert.ok(
+      readsOnly(s.transport, s.commands) || s.commands.every((c) => /^(?:read-blob|screencap-blob)/.test(c)),
+      s.id,
+    );
+  for (const s of steps.filter((s) => s.impact !== 'read-only'))
+    assert.equal(readsOnly(s.transport, s.commands), false, s.id);
+  for (const [transport, command] of [
+    ['adb', 'getprop; reboot'],
+    ['adb', 'getprop ro.a && rm -rf /data'],
+    ['adb', 'getprop $(reboot)'],
+    ['adb', 'getprop `reboot`'],
+    ['adb', 'getprop ro.a\nreboot'],
+    ['adb', 'ls /data > /data/x'],
+    ['adb', 'ls /a/../b'],
+    ['adb', 'mount -o remount,rw /'],
+    ['adb', 'id root|sh'],
+    ['adb', 'cat /dev/block/mmcblk0'],
+    ['adb', 'dumpsys battery set level 5'],
+    ['adb', 'dmesg -c'],
+    ['adb', 'logcat -c'],
+    ['adb', 'settings put global adb_enabled 0'],
+    ['adb', 'wm size reset'],
+    ['adb', 'pm list packages; pm uninstall a'],
+    ['serial', 'printenv; saveenv'],
+    ['serial', 'mmc part; mmc erase 0 1'],
+    ['serial', 'mw.b 0 0 1'],
+    ['serial', 'run bootcmd'],
+    ['fastboot', 'getvar product; erase boot'],
+    ['fastboot', 'oem unlock'],
+    ['rockusb', 'write 0 1'],
+    ['constructor', 'version'],
+  ])
+    assert.equal(readsOnly(transport, [command]), false, command);
+  assert.equal(readsOnly('adb', []), false);
+  assert.equal(readsOnly('adb', ['id', 'reboot']), false);
+});

@@ -9,3 +9,4 @@ export function rawScript(commands: string[]): Range[] | undefined;
 export function prohibited(transport: string, commands: string[]): boolean;
 export function canArm(p: Proposal): boolean;
 export function armKey(p: Proposal): string;
+export function readsOnly(transport: string, commands: string[]): boolean;
