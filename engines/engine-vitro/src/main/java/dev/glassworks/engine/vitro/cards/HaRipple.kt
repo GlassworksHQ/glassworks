@@ -10,7 +10,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
-import dev.glassworks.engine.vitro.ui.CardSurface
 
 /**
  * HA's `mwc-ripple` / `ha-ripple`: a Material ripple clipped to [cornerRadiusPx] (999 for pills and circles), set
@@ -29,7 +28,8 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean, c
 }
 
 /** A press in [color] at [opacity] (HA's cards: 0.12). */
-internal fun cardRipple(color: Int, opacity: Float = 0.12f): Int = CardSurface.withAlpha(color, opacity * Color.alpha(color) / 255f)
+internal fun cardRipple(color: Int, opacity: Float = 0.12f): Int =
+    (color and 0xFFFFFF) or (Math.round(Color.alpha(color) * opacity) shl 24)
 
 /**
  * [applyHaRipple]'s foreground: the same [RippleDrawable], made the first time the view is touched, focused or hovered
