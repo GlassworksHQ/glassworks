@@ -1043,7 +1043,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.libs_publish != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1093,6 +1093,14 @@ jobs:
         run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
       - name: Build and test Now Playing against the published SDK
         run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest
+
+      # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
+      # checked (checkShard) as its author would.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: The reference shards and the shard templates build, and pass their tests and checks
+        run: tools/shards/build-all.sh scanner guestwifi sleepsounds
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -1147,7 +1155,7 @@ jobs:
           JOBS: '4'
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
       # Even on a cache hit, build the patched library on the runner for both panel calls and video loopback.
-      - name: Intercom panel calls and receive-only H.264 loopback
+      - name: Intercom panel calls and H.264 both ways, on loopback
         env:
           JOBS: '4'
         run: shards/intercom/native/test/run.sh
@@ -1432,6 +1440,9 @@ jobs:
         run: python3 -m unittest discover -s tools/release/test -v
       - name: The official shard catalog against the repo (#2483)
         run: python3 tools/release/check_shard_catalog.py
+      # The marketplace's checks, and the SDK reference against the KDoc it's made from (#941).
+      - name: Shard tools, and the SDK reference is current
+        run: python3 -m unittest discover -s tools/shards/test -v && python3 tools/shards/sdk_reference.py --check
       - name: API 23 report tool
         run: python3 -m unittest discover -s tools/legacy/test -v
       - name: Boot generator targets and layout

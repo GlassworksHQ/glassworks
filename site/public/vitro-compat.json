@@ -256,7 +256,8 @@
     "custom:mushroom-vacuum-card",
     "custom:mushroom-humidifier-card",
     "custom:mushroom-number-card",
-    "custom:mushroom-select-card"
+    "custom:mushroom-select-card",
+    "custom:mushroom-climate-card"
   ],
   "cardProperties": [
     "background",

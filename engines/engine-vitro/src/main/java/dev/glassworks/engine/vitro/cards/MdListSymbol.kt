@@ -13,7 +13,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
-import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.max
 
 /** A list item's content sets the height of its hanging bullet, even inside a table cell of fixed height. */
@@ -50,6 +49,7 @@ class MdListSymbol(
     private val color: Int,
     /** The item's font size in device px: the marker's, as `::marker` inherits it. */
     private val textSizePx: Float,
+    private val rtl: Boolean,
 ) : View(context) {
     /** The marker's advance, "• " in `-moz-bullet-font`, in device px. */
     private val advance = (GLYPH_ADVANCE + SPACE_ADVANCE) * textSizePx / UNITS_PER_EM
@@ -81,7 +81,7 @@ class MdListSymbol(
         // The content and this view share the list item's frame; the marker's glyph starts `advance` before it.
         val baseline = (baselineIn(content) ?: return) + content.top - top
         val unit = textSizePx / UNITS_PER_EM
-        val origin = if (pageRtl(this)) rightEdgeOffset + SPACE_ADVANCE * unit else width - advance
+        val origin = if (rtl) rightEdgeOffset + SPACE_ADVANCE * unit else width - advance
         fun box(l: Float, b: Float, r: Float, t: Float) = oval.set(origin + l * unit, baseline - t * unit, origin + r * unit, baseline - b * unit)
         paint.color = color
         paint.style = Paint.Style.FILL

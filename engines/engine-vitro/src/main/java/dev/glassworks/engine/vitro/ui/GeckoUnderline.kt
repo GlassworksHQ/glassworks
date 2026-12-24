@@ -66,6 +66,16 @@ open class GeckoUnderlineText(context: Context) : TextView(context), UnderlinesA
     }
 }
 
+/** A [GeckoCutText] that is a link, all of it underlined. */
+internal class UnderlinedCutText(context: Context) : GeckoCutText(context), UnderlinesAll {
+    override val underlineAll = true
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        GeckoUnderline.draw(this, canvas)
+    }
+}
+
 /**
  * `text-decoration: underline` as GeckoView, the panels' web engine, draws it (the defaults HA's pages keep:
  * `text-decoration-thickness`, `text-underline-offset` and `-position` auto, `text-decoration-skip-ink: auto`).

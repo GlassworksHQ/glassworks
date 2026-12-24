@@ -3,7 +3,8 @@
 **Beta.** The Intercom shard turns your Glassworks panel into an intercom. Panels call each other out of the box, with
 no server to set up, and with a SIP account a panel also rings when your door station calls. You answer on the
 panel's screen. Home Assistant can place calls too, and sees who rang.
-On a video call you can see who's at the door. The panel sends sound only. Official builds are signed with
+On a video call you see each other: the other panel, or who's at the door. Your panel's camera stays off until you turn
+it on for calls. Official builds are signed with
 Glassworks' shard key and read **From Glassworks**; the builds this repo makes for testing are signed with each
 developer's own key.
 
@@ -18,6 +19,15 @@ the panel's ESPHome device.
   with Do not disturb on. It rings like a phone's ringtone, so Do not disturb can silence the ring but not the card. An
   unanswered call stops ringing after 2 minutes, or sooner if the caller hangs up. During a call you get a timer, the
   volume (**−** and **+**, the panel's own volume), **Mute mic** and **Hang up**. Closing the card declines or hangs up.
+- **Shows video both ways.** You see the other side as soon as they send video, on any panel. For them to see you, the
+  panel needs a camera and **Camera on calls** turned on in **Settings › Intercom** (it's off by default). Then the card
+  says "They'll see you when the call starts", your own picture sits in the corner during the call, and
+  **Stop video** and **Start video** turn the camera off and on.
+  - The camera opens only while its video goes out, and the panel's camera indicator shows for as long as it does. It
+    closes when you stop the video, when the call ends, and when camera privacy goes on.
+  - If Home Assistant answers the call, the camera stays off until someone taps **Start video** on the panel. A call
+    Home Assistant places does show the camera once the other side answers, if **Camera on calls** is on.
+  - Only someone at the panel or on its Manage page can turn on **Camera on calls**. It isn't a Home Assistant entity.
 - **Shares the microphone with voice.** While a call is on, the panel's wake word pauses and the call has the
   microphone; it comes back when you hang up. If you're talking to Assist when someone calls, the call is declined,
   and Home Assistant still hears that it rang.
@@ -107,15 +117,21 @@ PBX are on different networks, turn on NAT support for the extension (in Asteris
 - Audio codecs: Opus and G.711 (µ-law and A-law). Every door station speaks G.711. G.722 isn't supported yet.
 - For video, set the door station to H.264 Baseline or Constrained Baseline, packetization mode 1 or 0.
   The panel offers level 3.1 (up to 720p at 30 fps) and uses Android's decoder. The door station picks the rate.
-  Calls between panels and calls without a compatible video offer stay audio-only.
-- The panel listens for SIP on UDP port 5060 and uses UDP ports 10000 to 10100 for call audio and incoming video. If a firewall
+  A call without a compatible video offer has sound only.
+- The panel sends its camera at up to 720p and 15 fps (about 1.4 Mbit/s), or no more than 640×480 to a door station that
+  asks for less, with Android's encoder. A door station without a screen says it takes no video, and then there's no
+  **Start video** button.
+- Video between panels needs Intercom 1.1 on both. With a panel on 1.0 the call has sound only.
+- While Intercom is on, Android asks to let Glassworks use the camera, on a panel that has one. You can say no: calls
+  then work without your video.
+- The panel listens for SIP on UDP port 5060 and uses UDP ports 10000 to 10100 for call audio and video. If a firewall
   sits between your panels (separate VLANs, say), allow both, both ways, between them. A call the firewall blocks says
   so on the card: the panel couldn't reach the other one.
 - With a server, the panel registers every minute, so a router between them keeps the way in open for calls.
 - If the panel can't reach the server (it started before its Wi-Fi, or the network dropped), the Intercom settings
   say **Couldn't connect** and it tries again on its own: as soon as the network is back, then every few seconds
   to every 5 minutes. A wrong password or a server that refuses the panel isn't retried; fix it in the settings.
-- Calls between panels are encrypted (DTLS-SRTP), and each panel proves who it is on every call, both ways, with a key
+- Calls between panels are encrypted, sound and video (DTLS-SRTP), and each panel proves who it is on every call, both ways, with a key
   it keeps in Android's keystore. A panel rings only for a panel it knows, on your local network. Home Assistant is
   the one to trust: if it and the network disagree about a panel's key or address, Home Assistant wins. A panel found
   only on the network is trusted on the key it announces there, so anything on your network can claim to be a panel

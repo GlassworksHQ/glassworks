@@ -137,6 +137,11 @@ class PrefsPinTest {
         kiosk.markVitroStartDrawn()
         kiosk.recordVitroStrikes(1)
         kiosk.recordVitroStrikes(0)
+        // Glassworks Pocket (#1878) keeps its own Vitro setting. PocketMode alone sets the mode, so it's written here.
+        val mode = ctx.getSharedPreferences("kiosk", Context.MODE_PRIVATE)
+        mode.edit().putBoolean("pocket", true).commit()
+        kiosk.vitroEnabled = !kiosk.vitroEnabled
+        mode.edit().putBoolean("pocket", false).commit()
         kiosk.checkCornerHint(setUpBefore = true) // the settings corner's hint, once per install (GlassworksRuntime)
         PanePrefs.PANE_FILES.keys.forEach(panes::paneFile)
         kiosk.remoteDebugging(BuildConfig.DEBUG) // the default the runtime passes (GlassworksRuntime.build)

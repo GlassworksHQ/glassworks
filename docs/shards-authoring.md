@@ -17,20 +17,45 @@ covers why shards exist and how panels run them. This page is about making one.
 network, and claim the microphone and the speaker. Owners install shards from publishers they trust, the way they'd
 install an app, so be a publisher worth trusting. Say what your shard uses, and keep your signing key safe.
 
-## What you need
+## Quick start
 
-- Android Studio or the Android command-line tools, with **JDK 17** or later and Android SDK platform 37.2.
-- Kotlin (or Java). The SDK is Kotlin, and Kotlin is easiest.
-- A copy of [`shards/hello`](../shards/hello), the template: one entity, one setting, one overlay, and words in English
-  and German.
-- A Glassworks checkout, until the SDK, the package format and the plugin are on Maven Central (below).
-- A panel to try it on: a debug build on a test device or an emulator is easiest. Don't use a panel your household
-  relies on.
+```sh
+npx @glassworks/shard new doorbell   # a new project, from a template
+cd doorbell
+npx @glassworks/shard dev            # a panel in your browser, which reloads when you save
+npx @glassworks/shard check          # what a panel and the marketplace check
+```
 
-The short path: copy `shards/hello` (without a `build` folder, if it has one), rename its `id`, `name`, `publisher`,
-`namespace` and `main`, move its Kotlin files to your package and change their `package` lines, build it, and install
-the `.gwp` from the panel's Manage page ([Install](#install)). Its package test follows `shard { }`, so it checks your
-package, not the template's. Then grow it from there.
+You need **JDK 17** or later and the Android SDK (Android Studio brings it). You don't need an Android device until you
+want to try your shard on a real panel. `npx @glassworks/shard doctor` says what's missing.
+
+> **Until the libraries are on Maven Central,** build them from a Glassworks checkout first
+> (`./gradlew publishToMavenLocal`), run the tool from there (`node packages/shard-cli/src/cli.ts`), and add `--local` to
+> each command.
+
+There are three templates: `card` (a button in Home Assistant shows a card on the panel), `action` (Home Assistant asks a
+question and gets the answer back) and `screensaver`. A new project has tests, a workflow that builds and releases it, and
+an [agent skill](../skills/glassworks-shard/SKILL.md) that teaches a coding agent the SDK.
+
+More on each step:
+
+| | |
+|---|---|
+| [Shard Studio](shards/studio.md) | The panel in your browser |
+| [SDK reference](../skills/glassworks-shard/references/sdk.md) | Everything a shard can call |
+| [Shard checks](shards/checks.md) | Every rule, and how to fix it |
+| [Publishing a shard](shards/marketplace.md) | The marketplace |
+
+### Shards to learn from
+
+| | Shows how to |
+|---|---|
+| [`hello`](../shards/hello) | Add an entity, a setting, an overlay, an asset and words in two languages |
+| [`guestwifi`](../shards/guestwifi) | Keep a secret, and lay out a card for wide and narrow panels |
+| [`scanner`](../shards/scanner) | Use the camera, and send an event with what it saw |
+| [`sleepsounds`](../shards/sleepsounds) | Play sound, and give way to voice and calls |
+| [`photos`](../shards/photos) | Be the screensaver, show Home Assistant's pictures and talk to a server |
+| [`intercom`](../shards/intercom) | Ship native code, and use the microphone |
 
 ## Build
 
@@ -389,8 +414,7 @@ context.runShard(HelloShard()) { shard ->
 ```
 
 Run `./gradlew checkShard` as well. It [checks the package](shards/checks.md) a panel will install: what it uses against
-what it declares, and which panels it runs on. `./gradlew check` runs both. To see your shard without an Android device,
-run it in [Shard Studio](shards/studio.md): `./gradlew shardStudio`.
+what it declares, and which panels it runs on. `./gradlew check` runs both.
 
 ## Sign
 
@@ -430,10 +454,13 @@ What owners see after that:
 - **Remove** deletes the shard with its files, its `prefs`, its `secrets` and its entities. A shard that's running is
   turned off and removed when the app starts again, before it loads. A factory reset removes every shard.
 
-### Try it without Manage
+### Try it on a panel
 
-On a **debug build** of Glassworks, adb can install, turn on and remove a shard, which is handy in a loop. Release
-builds don't have this hook. `<package>` is the app's id (`dev.glassworks.generic_android` for the generic app):
+`npx @glassworks/shard install` puts your shard on a panel that runs a **debug build** of Glassworks, over adb: it builds
+it, installs it, turns it on, restarts the app and waits until the shard says it started. Don't use a panel your household
+relies on. A release build takes a shard only on its Manage page.
+
+By hand, it's these steps. `<package>` is the app's id (`dev.glassworks.generic_android` for the generic app):
 
 ```sh
 adb push build/outputs/shard/hello-1.0.0.gwp /data/local/tmp/
@@ -445,8 +472,8 @@ adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a 
 adb shell am force-stop <package>        # then open the app: the change takes effect at its next start
 ```
 
-Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.Shards`
-(`adb logcat -s Glassworks.Shards Glassworks.ShardDebug`).
+Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.ESPHome`,
+and its crash guard's under `Glassworks.Shards` (`adb logcat -s Glassworks.ESPHome Glassworks.Shards Glassworks.ShardDebug`).
 
 ## When your shard crashes
 
@@ -460,6 +487,12 @@ from crashing every start:
   them all off, and the Shards page says the shards were paused.
 - **An exception thrown in a callback** (an entity's command, an event) is logged and skipped. It doesn't crash the
   panel, but don't rely on that: catch what you expect.
+
+## Publish
+
+The [marketplace](shards/marketplace.md) lists community shards on glassworks.dev and gives each a link that stays the same
+from version to version, so panels find updates. `npx @glassworks/shard submit` adds yours. You don't have to use it: a
+link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
