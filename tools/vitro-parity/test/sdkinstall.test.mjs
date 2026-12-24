@@ -132,9 +132,10 @@ test('a pin list that cannot be read fails the install', (t) => {
   t.after(sdk.done);
   mkdirSync(join(sdk.root, 'a-folder'));
   for (const pins of ['missing', 'a-folder']) {
-    const r = sdk.run({ SDK_PINS: join(sdk.root, pins) });
+    const path = join(sdk.root, pins);
+    const r = sdk.run({ SDK_PINS: path });
     assert.equal(r.status, 1, pins);
-    assert.match(r.stdout, new RegExp(`::error::The pinned SDK builds can't be read from .*${pins}`));
+    assert.ok(r.stdout.includes(`::error::The pinned SDK builds can't be read from ${path}.`), r.stdout);
   }
 });
 
