@@ -28,7 +28,11 @@ import dev.glassworks.ui.Inter
  * Stop where the screen takes a tap. A window of its own over everything, so a remote touch can't reach it and no picture
  * holds it. It keeps the screen on. [show] any thread, the rest main.
  */
-class RemoteBanner(private val context: Context, private val touch: Boolean, private val screen: ScreenPolicy) {
+class RemoteBanner(
+    private val context: Context, private val touch: Boolean, private val screen: ScreenPolicy,
+    /** Runs before the banner goes up: what would cover it goes. */
+    private val before: () -> Unit = {},
+) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var view: View? = null
@@ -45,6 +49,7 @@ class RemoteBanner(private val context: Context, private val touch: Boolean, pri
         view = null
         screen.stayOn(REASON, who != null)
         if (who == null) return
+        before()
         screen.wake(REASON)
         val v = build(context, who, if (touch) stop else null)
         val lp = WindowManager.LayoutParams(

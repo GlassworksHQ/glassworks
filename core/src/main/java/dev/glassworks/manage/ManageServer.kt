@@ -92,7 +92,14 @@ class ManageServer(
     private val fleet = ManageFleet(host, event)
 
     /** Remote control of this panel's screen, from its own page only. */
-    private val remote = ManageRemote(host, fleet, event, monoMs, later = { ms, f -> sweeper?.schedule({ runCatching(f) }, ms, TimeUnit.MILLISECONDS) })
+    private val remote = ManageRemote(host, fleet, event, monoMs, later = { ms, f -> if (sweepMs > 0 && !stopping) clock.schedule({ runCatching(f) }, ms, TimeUnit.MILLISECONDS) })
+
+    /** Its checks' own thread: Home Assistant slow to take a revoke mustn't keep the panel's banner up. Made on first use. */
+    private val clockMade = lazy { java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gw-manage-remote").apply { isDaemon = true } } }
+    private val clock by clockMade
+
+    /** When Home Assistant last said that a session's person is an administrator, by session. */
+    private val confirmed = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
 
@@ -131,6 +138,7 @@ class ManageServer(
         asked.entries.removeIf { it.value.session == session }
         backup.forget(session)
         remote.end(session)
+        confirmed.remove(session)
         if (now) {
             val k = kept[session] ?: unrevoked[session]
             val ended = endKept(session)
@@ -261,6 +269,8 @@ class ManageServer(
      */
     fun stop() {
         stopping = true
+        remote.close()
+        if (clockMade.isInitialized()) clock.shutdownNow()
         sweeper?.shutdownNow()
         drain()
     }
@@ -559,9 +569,47 @@ class ManageServer(
     /** Its calls: a Home Assistant administrator's only, a picture of the screen included, never the panel's code alone. */
     private fun remoteAction(req: HttpRequest, s: Session): HttpResponse {
         if (s.with != SignedInWith.HOME_ASSISTANT) return json(403, JSONObject().put("problem", manageText("manage.remote.admin")))
+        // Stopping never waits for Home Assistant.
+        if (req.path != ManageRemote.STOP) stillAdministrator(s)?.let { return json(403, JSONObject().put("problem", it)) }
         val a = remote.handle(req, s.id, who(s))
         val json = a.json ?: return HttpResponse(a.status, mapOf("Content-Type" to a.type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + a.headers, a.bytes!!)
         return json(a.status, json)
+    }
+
+    /**
+     * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
+     * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one,
+     * and this one shows what's on the panel's screen. No sign-in kept (the app restarted since): signing in again gives one.
+     */
+    private fun stillAdministrator(s: Session): String? {
+        val now = monoMs()
+        if (confirmed[s.id]?.let { now - it < CONFIRM_MS } == true) return null
+        val k = kept[s.id]?.takeIf { !moved(it) } ?: return manageText("manage.remote.again")
+        // Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on,
+        // and nobody new starts.
+        val unsure = {
+            if (remote.holds(s.id)) { confirmed[s.id] = now - CONFIRM_MS + AGAIN_MS; null } else manageText("manage.remote.unsure")
+        }
+        if (!haCalls.tryAcquire()) return unsure()
+        val user = try {
+            val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
+                is HaGateway.Tokens.Ok -> t.accessToken
+                is HaGateway.Tokens.Failed -> {
+                    if (!t.refused) return unsure()
+                    remote.end(s.id)
+                    return manageText("manage.remote.again")
+                }
+            }
+            signIn.gateway.currentUser(k.haBase, access) ?: return unsure()
+        } finally {
+            haCalls.release()
+        }
+        if (!user.isAdmin) {
+            remote.end(s.id)
+            return manageText("manage.auth.notAdmin", "name" to user.name)
+        }
+        confirmed[s.id] = now
+        return null
     }
 
     /** [ManagePages.PANELS_SCRIPT] and what it imports: GET, no session (they hold nothing but code). */
@@ -1114,6 +1162,11 @@ class ManageServer(
 
         /** The page with this panel's screen: its script talks to this panel, and draws the pictures it gets. */
         val REMOTE_CSP = scriptCsp("blob:", "'self'")
+
+        /** How long Home Assistant's word that someone is an administrator holds for this panel's screen. */
+        const val CONFIRM_MS = 5 * 60_000L
+        /** When to ask again after it said nothing, for whoever is in control already. */
+        private const val AGAIN_MS = 60_000L
 
         /** All panels' fresh access token from this session's kept Home Assistant sign-in, and its end (#466). */
         const val HA_ACCESS = "/manage/ha/access"

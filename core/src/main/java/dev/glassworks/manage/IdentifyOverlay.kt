@@ -31,7 +31,11 @@ import dev.glassworks.ui.StackView
  * shows, with the Glassworks mark breathing so it catches the eye from across a room. A tap closes it. A screen that was
  * dark goes dark again after. [show] any thread, the rest main.
  */
-class IdentifyOverlay(private val context: Context, private val screen: ScreenPolicy) {
+class IdentifyOverlay(
+    private val context: Context, private val screen: ScreenPolicy,
+    /** A browser controls the panel ([RemoteBanner]): nothing of this covers the line that says so. */
+    private val inControl: () -> Boolean = { false },
+) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var view: View? = null
@@ -45,6 +49,7 @@ class IdentifyOverlay(private val context: Context, private val screen: ScreenPo
     }
 
     private fun up(name: String) {
+        if (inControl()) return
         val again = view != null
         remove()
         // Turned off by someone, not by idling: back to that once the name is gone.
@@ -72,7 +77,7 @@ class IdentifyOverlay(private val context: Context, private val screen: ScreenPo
         main.removeCallbacks(end)
         if (view == null) return
         remove()
-        if (wasAsked) screen.sleep(REASON)
+        if (wasAsked && !inControl()) screen.sleep(REASON)
         wasAsked = false
     }
 

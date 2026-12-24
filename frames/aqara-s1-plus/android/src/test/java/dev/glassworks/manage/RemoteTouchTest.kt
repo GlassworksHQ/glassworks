@@ -57,16 +57,19 @@ class RemoteTouchTest {
     @Test fun aFingerOnTheScreenEndsItAndHoldsTheNextOff() {
         play("0.5,0.5,0;0.5,0.5,2000")
         pass(500)
-        touch.fingerDown()
+        touch.finger(down = true)
         assertEquals("CANCEL 500,250 500", seen.last())
         assertEquals(1, answers.size)
         assertTrue(answers.single()!!.contains("Someone is using the panel"))
         pass(3_000)
         assertEquals("nothing of it is left", 2, seen.size)
-        touch.fingerDown()
         play("0.1,0.1,0")
-        assertEquals("not while the finger is about", 2, seen.size)
-        pass(3_100)
+        assertEquals("not while it's still down, however long", 2, seen.size)
+        touch.finger(down = false)
+        pass(2_000)
+        play("0.1,0.1,0")
+        assertEquals("nor right after it lifts", 2, seen.size)
+        pass(1_100)
         play("0.1,0.1,0")
         pass(100)
         assertNull(answers.last())
@@ -86,6 +89,24 @@ class RemoteTouchTest {
         assertEquals(listOf("DOWN 500,250 0", "MOVE 600,250 100", "CANCEL 600,250 200"), seen)
         assertEquals("It shows its settings.", answers.last())
         assertEquals(2, answers.size)
+    }
+
+    /** Stop at the panel, or the browser's session over: a finger held down lets go without pressing what's under it. */
+    @Test fun controlThatEndsLetsGoOfTheGesture() {
+        play("0.5,0.5,0;0.5,0.5,9000")
+        pass(500)
+        touch.release()
+        assertEquals("CANCEL 500,250 500", seen.last())
+        pass(10_000)
+        assertEquals(2, seen.size)
+        assertTrue(answers.single()!!.contains("has ended"))
+    }
+
+    @Test fun theLiftIsHeldBackToo() {
+        play("0.5,0.5,0")
+        refused = "It shows its settings."
+        pass(100)
+        assertEquals(listOf("DOWN 500,250 0", "CANCEL 500,250 60"), seen)
     }
 
     @Test fun oneGestureAtATime() {

@@ -1393,6 +1393,8 @@ open class MainActivity : Activity() {
     private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = ::refusesRemote) }
 
     private val remoteHands = object : dev.glassworks.manage.AppScreen.Hands {
+        override fun release() = remoteTouch.release()
+
         override fun touch(gesture: dev.glassworks.manage.ManageRemote.Gesture, done: (String?) -> Unit) {
             // On the screensaver a touch only wakes, as a finger's does ([idleTouch]).
             if (extensionLayer?.screensaverShowing == true) { glassworks.screen.userActivity(); return done(null) }
@@ -1402,6 +1404,10 @@ open class MainActivity : Activity() {
 
         override fun press(key: dev.glassworks.manage.PanelScreen.Key, done: (String?) -> Unit) {
             if (key == dev.glassworks.manage.PanelScreen.Key.WAKE) { glassworks.screen.wake("remote_control"); return done(null) }
+            if (key == dev.glassworks.manage.PanelScreen.Key.BACK && resumed && !hasWindowFocus() && !showsPrivate()) {
+                // A list or a dialog of a card's own is in front, in a window no touch here reaches: Back closes it, as at the panel.
+                return dev.glassworks.platform.AppWindows.back(window.decorView) { closed -> done(if (closed) null else manageText("manage.remote.covered")) }
+            }
             refusesRemote()?.let { return done(it) }
             glassworks.screen.userActivity()
             if (key == dev.glassworks.manage.PanelScreen.Key.BACK) onBackPressed() else goHome()
@@ -1411,6 +1417,7 @@ open class MainActivity : Activity() {
 
     /** Why a browser's touch does nothing now, or null: the panel's own screens are for the person in front of it. */
     private fun refusesRemote(): String? = when {
+        !runtime.panelScreen.inControl -> manageText("manage.remote.ended")
         showsPrivate() -> manageText("manage.remote.private")
         !screenLit() -> manageText("manage.remote.dark")
         !resumed || !hasWindowFocus() -> manageText("manage.remote.covered")
@@ -1445,7 +1452,10 @@ open class MainActivity : Activity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         // A browser's gesture doesn't come through here: this is a finger, and it wins.
-        if (ev.actionMasked == MotionEvent.ACTION_DOWN && runtime.panelScreen.hands === remoteHands) remoteTouch.fingerDown()
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> remoteTouch.finger(down = false)
+        }
         val route = idleTouch.route(ev)
         if (route == IdleTouch.Route.WAKE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()

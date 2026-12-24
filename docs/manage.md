@@ -91,7 +91,7 @@ The file stays in the panel's memory until you click **Done** or **Cancel**, for
 
 ## Remote control
 
-**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant). Touching it also takes a yes at the panel, once:
+**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant), and the panel checks that with Home Assistant again every few minutes. If the app has restarted since you signed in, you'll need to sign in again first. Touching it also takes a yes at the panel, once:
 
 - On the panel: **Settings → Security → Remote control → Allow**.
 - From Manage: the same row on the **Security** page, with the code the panel shows.
@@ -102,9 +102,9 @@ Then click **Take control** on the Remote page. Click to tap, hold to hold, and 
 
 **The panel always says so.** *"Alex is controlling this panel"* stays at the top of its screen the whole time, with a **Stop** button on panels with touch. A panel that can't show that can't be controlled.
 
-**It ends by itself** 20 seconds after your browser goes away, after 10 minutes without a touch, when you sign out, and when Security turns it off. One browser controls a panel at a time, and anyone who touches the panel itself goes first.
+**It ends by itself** 20 seconds after your browser goes away, after 10 minutes without a touch, when you sign out, and when Security turns it off. One browser controls a panel at a time, and anyone touching the panel itself goes first.
 
-**What it can't reach:** the panel's settings menu, its setup, its QR codes and other Android apps. Change settings on the panel's other Manage pages instead. Everything else you see works as if you stood there, including locks and buttons on your dashboard, so allow it only if you're fine with every Home Assistant administrator having that.
+**What it can't reach:** the panel's settings menu, its setup, its QR codes and other Android apps. Change settings on the panel's other Manage pages instead. Lists and dialogs that some cards open in a window of their own aren't in the picture either: **Back** closes one. Everything else you see works as if you stood there, including locks and buttons on your dashboard, so allow it only if you're fine with every Home Assistant administrator having that.
 
 ## Signing in
 
