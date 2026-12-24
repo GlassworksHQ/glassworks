@@ -18,6 +18,24 @@
     "attribute": "host",
     "name": "Text"
    },
+   {
+    "type": "attribute",
+    "entity": "sensor.feed",
+    "attribute": "lamp",
+    "name": "Hyphen"
+   },
+   {
+    "type": "attribute",
+    "entity": "sensor.feed",
+    "attribute": "page",
+    "name": "Query"
+   },
+   {
+    "type": "attribute",
+    "entity": "sensor.feed",
+    "attribute": "year",
+    "name": "Year"
+   },
    "sensor.feed"
   ]
  },
@@ -29,7 +47,10 @@
     "attributes": {
      "friendly_name": "Feed",
      "link": "https://homeassistant.local/news",
-     "host": "httpd is up"
+     "host": "httpd is up",
+     "lamp": "https://homeassistant.local/living-room-lamp",
+     "page": "https://homeassistant.local/news?page=two",
+     "year": "https://homeassistant.local/living-room/2026"
     }
    }
   }

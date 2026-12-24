@@ -56,7 +56,7 @@ internal class PictureImageElement(
     private val filterCss: String? = raw.text("filter")
     private val darkModeFilterCss: String? = raw.text("dark_mode_filter")
     private val stateFilter: JSONObject? = raw.optJSONObject("state_filter")
-    private val aspectRatio: Float? = PictureCardView.parseAspectRatioOrNull(raw.opt("aspect_ratio"))
+    private val aspectRatio: Float? = PictureAspect.parseOrNull(raw.opt("aspect_ratio"))
 
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
