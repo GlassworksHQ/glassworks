@@ -67,7 +67,8 @@ internal fun VitroView.pinIfFixed(
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
-    val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
+    val panel = ctx.forPanel(card.type)
+    val built = buildCard(card, panel, fillViewport = true)
     val island = built.unwrapMarginFrame() is IslandCard
     val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
     // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
@@ -80,7 +81,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
             isFillViewport = card.hasPanelEmptyState()
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            layerPanelCards(card, built, wrapped, this, ctx)
+            layerPanelCards(card, built, wrapped, this, panel)
         }
     }
     // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.

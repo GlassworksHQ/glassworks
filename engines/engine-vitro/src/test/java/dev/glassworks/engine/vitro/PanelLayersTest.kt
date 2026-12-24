@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.PanelLayers
@@ -43,7 +44,7 @@ class PanelLayersTest {
     private fun text(lines: Int) = """{"type": "markdown", "content": "${List(lines) { "Line $it" }.joinToString("\\n\\n")}"}"""
     private fun stack(vararg cards: String, title: String = "") = """{"type": "vertical-stack", "title": "$title", "cards": [${cards.joinToString()}]}"""
 
-    private fun panel(card: String, more: String? = null, check: (VitroView) -> Unit) {
+    private fun panel(card: String, more: String? = null, theme: Map<String, String> = emptyMap(), check: (VitroView) -> Unit) {
         val store = EntityStore()
         store.putLocal(EntityState("light.lounge", "on", mapOf()))
         store.putLocal(EntityState("camera.porch", "streaming", mapOf("supported_features" to 2)))
@@ -52,6 +53,7 @@ class PanelLayersTest {
                 holdFirstBuildForStatesMs = 0
                 useTestSession(accessToken = { FakeHaServer.TOKEN })
                 layerPool.cardLayers = LayerPool.CardLayers.BIG
+                if (theme.isNotEmpty()) setThemes(ThemeCatalog(defaultTheme = "Page", themes = mapOf("Page" to ThemeCatalog.ThemeDefinition(theme))))
                 setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "panel", "cards": [$card]}${more?.let { ", $it" }.orEmpty()}]}""")), null)
             }
             activity.get().setContentView(view)
@@ -124,6 +126,37 @@ class PanelLayersTest {
             hidden("the screen off", { view.activityShown = false }, { view.activityShown = true })
             hidden("another view", { view.renderView(1, forceRebuild = false); lay(view); assertTrue("the other view has its own", all(view.viewCache[1]!!) > 0) }, { view.renderView(0, forceRebuild = false) })
             assertTrue("a masonry view keeps its own", all(view.viewCache[1]!!) > 0)
+        }
+    }
+
+    @Test fun aPanelsOnlyCardGetsItsLayerUnderAThemeWithAShadow() =
+        panel(text(30), theme = mapOf("ha-card-box-shadow" to "0 2px 8px rgba(0,0,0,0.3)")) { view ->
+            assertEquals("the panel's card casts none", LAYER_TYPE_HARDWARE, only(view).layerType)
+        }
+
+    /** The conditions hide the first card while nobody sees the view: its room is the second's then. */
+    @Test fun aCardItsConditionsHidHoldsNoLayer() {
+        val hides = text(45).dropLast(1) + """, "visibility": [{"condition": "state", "entity": "light.lounge", "state": "on"}]}"""
+        panel(stack(hides, text(43), text(6))) { view ->
+            val bytes = column(view).let { c -> (0..1).map { LayerPool.layerBytes(c.getChildAt(it).width, c.getChildAt(it).height) } }
+            assertTrue("only one of them fits: $bytes", bytes.max() <= LayerPool.BIG_LAYER_BUDGET_BYTES && bytes.sum() > LayerPool.BIG_LAYER_BUDGET_BYTES)
+            assertEquals(listOf(true, false), layers(view).take(2))
+            fun light(state: String) {
+                view.store.putLocal(EntityState("light.lounge", state, mapOf()))
+                ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            view.cover.set(true)
+            light("off")
+            view.cover.set(false)
+            lay(view)
+            assertEquals(View.GONE, column(view).getChildAt(0).visibility)
+            assertEquals("the visible one has it", listOf(false, true), layers(view).take(2))
+            light("on")
+            lay(view)
+            assertEquals("both are shown: whoever has it keeps it", 1, layers(view).take(2).count { it })
+            light("off")
+            lay(view)
+            assertEquals("hidden in plain sight", listOf(false, true), layers(view).take(2))
         }
     }
 
