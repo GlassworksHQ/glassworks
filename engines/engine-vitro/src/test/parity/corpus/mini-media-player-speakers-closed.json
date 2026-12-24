@@ -1,0 +1,165 @@
+{
+ "title": "mini-media-player 1.16.12: the group button on a master, a player alone and with the button hidden",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "media_player.den_speaker": "playing"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "volume": true,
+     "controls": true
+    },
+    "artwork": "none",
+    "speaker_group": {
+     "platform": "media_player",
+     "entities": [
+      {
+       "entity_id": "media_player.den_speaker",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen_speaker",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall_speaker",
+       "name": "Hall"
+      },
+      {
+       "entity_id": "media_player.missing",
+       "name": "Garage"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "speaker_group": {
+     "platform": "heos",
+     "entities": [
+      {
+       "entity_id": "media_player.den_speaker",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen_speaker",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall_speaker",
+       "name": "Hall"
+      },
+      {
+       "entity_id": "media_player.missing",
+       "name": "Garage"
+      }
+     ],
+     "show_group_count": false
+    }
+   },
+   {
+    "type": "custom:mini-media-player",
+    "entity": "media_player.den_speaker",
+    "hide": {
+     "group_button": true
+    },
+    "artwork": "none",
+    "speaker_group": {
+     "entities": [
+      {
+       "entity_id": "media_player.den_speaker",
+       "name": "Den"
+      },
+      {
+       "entity_id": "media_player.kitchen_speaker",
+       "name": "Kitchen"
+      },
+      {
+       "entity_id": "media_player.hall_speaker",
+       "name": "Hall"
+      },
+      {
+       "entity_id": "media_player.missing",
+       "name": "Garage"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.den_speaker": {
+    "state": "playing",
+    "last_changed": "-4m",
+    "attributes": {
+     "volume_level": 0.31,
+     "is_volume_muted": false,
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "friendly_name": "Den Speaker",
+     "media_content_type": "music",
+     "media_duration": 245,
+     "media_position": 92,
+     "media_title": "Evening Tide",
+     "media_artist": "The Placeholder Trio",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "media_position_updated_at": "@-60s",
+     "group_members": [
+      "media_player.den_speaker",
+      "media_player.kitchen_speaker"
+     ]
+    }
+   },
+   "media_player.kitchen_speaker": {
+    "state": "idle",
+    "last_changed": "-9m",
+    "attributes": {
+     "friendly_name": "Kitchen Speaker",
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "group_members": [
+      "media_player.den_speaker",
+      "media_player.kitchen_speaker"
+     ]
+    }
+   },
+   "media_player.hall_speaker": {
+    "state": "idle",
+    "last_changed": "-9m",
+    "attributes": {
+     "friendly_name": "Hall Speaker",
+     "device_class": "speaker",
+     "supported_features": 152511,
+     "group_members": [
+      "media_player.den_speaker",
+      "media_player.kitchen_speaker"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.den_speaker",
+    "pl": "demo",
+    "di": "dev-den",
+    "en": "Speaker",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-den",
+    "name": "Den"
+   }
+  ]
+ }
+}
