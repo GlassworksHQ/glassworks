@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.util.Log
 import java.util.Locale
 
 /**
@@ -71,21 +70,29 @@ object MarkedLite {
         override fun initialValue() = false
     }
 
+    private class InlineMd(val text: String)
+
     private fun blocksOf(markdown: String): String {
         val lines = markdown.replace("\r\n", "\n").replace('\r', '\n').replace("\t", "    ").split('\n')
+        val parts = ArrayList<Any>()
+        val defs = HashMap<String, LinkDef>()
+        blocks(lines, parts, defs)
         val out = StringBuilder()
-        blocks(lines, out)
+        for (p in parts) {
+            if (p is InlineMd) inlineInto(p.text, 0, p.text.length, out, 0, defs, false, null)
+            else out.append(p as String)
+        }
         return out.toString()
     }
 
     private val ATX = Regex("""^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$""")
     private val HR = Regex("""^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$""")
     private val SETEXT = Regex("""^ {0,3}(=+|-+)[ \t]*$""")
-    private val ESCAPED_PUNCT = Regex("""\\([!-/:-@\[-`{-~])""")
     private val FENCE = Regex("""^( {0,3})(`{3,}|~{3,})(.*)$""")
     private val QUOTE = Regex("""^ {0,3}> ?(.*)$""")
     private val BULLET = Regex("""^( {0,3})([-*+])( +|$)(.*)$""")
     private val ORDERED = Regex("""^( {0,3})(\d{1,9})([.)])( +|$)(.*)$""")
+    private val TASK_PREFIX = Regex("""^\[([ xX])][ \t]+(\S[\s\S]*)$""")
     private val TABLE_DELIM = Regex("""^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$""")
     private val HTML_TYPE1 = Regex("""^ {0,3}<(script|pre|style|textarea)(?:[\s>]|$)""", RegexOption.IGNORE_CASE)
     private val HTML_TYPE6 = Regex("""^ {0,3}</?([a-zA-Z][a-zA-Z0-9-]*)(?:[\s/>]|$)""")
@@ -139,7 +146,7 @@ object MarkedLite {
      * Whether a blank line stands between two of the blocks themselves, which spaces out the list they're an item of
      * ([inItem]). As in `marked`, one inside a nested list or a code block doesn't.
      */
-    private fun blocks(lines: List<String>, out: StringBuilder, inItem: Boolean = false): Boolean {
+    private fun blocks(lines: List<String>, out: MutableList<Any>, defs: MutableMap<String, LinkDef>, inItem: Boolean = false): Boolean {
         var i = 0
         val n = lines.size
         var apart = false
@@ -161,7 +168,7 @@ object MarkedLite {
                     j++
                 }
                 while (body.isNotEmpty() && body.last().isEmpty()) body.removeAt(body.lastIndex)
-                out.append("<pre><code>").append(escapeText(body.joinToString("\n") + "\n")).append("</code></pre>\n")
+                out += "<pre><code>${escapeText(body.joinToString("\n") + "\n")}</code></pre>\n"
                 i = j
                 continue
             }
@@ -182,19 +189,20 @@ object MarkedLite {
                     body.append(lines[j], lead, lines[j].length).append('\n')
                     j++
                 }
-                out.append("<pre><code>").append(escapeText(body.toString())).append("</code></pre>\n")
+                out += "<pre><code>${escapeText(body.toString())}</code></pre>\n"
                 i = j + 1
                 continue
             }
 
             ATX.find(line)?.let { m ->
                 val level = m.groupValues[1].length
-                out.append("<h").append(level).append('>').append(inline(m.groupValues[2].trim()))
-                    .append("</h").append(level).append(">\n")
+                out += "<h$level>"
+                out += InlineMd(m.groupValues[2].trim())
+                out += "</h$level>\n"
                 i++
             }?.let { continue }
 
-            if (HR.matches(line)) { out.append("<hr>\n"); i++; continue }
+            if (HR.matches(line)) { out += "<hr>\n"; i++; continue }
 
             val html = htmlBlockKind(line, canBe7 = true)
             if (html != 0) {
@@ -211,7 +219,7 @@ object MarkedLite {
                     if (end(lines[j])) { j++; break }
                     j++
                 }
-                out.append(buf)
+                out += buf.toString()
                 i = j
                 continue
             }
@@ -230,9 +238,9 @@ object MarkedLite {
                     }
                     j++
                 }
-                out.append("<blockquote>\n")
-                blocks(inner, out)
-                out.append("</blockquote>\n")
+                out += "<blockquote>\n"
+                blocks(inner, out, defs)
+                out += "</blockquote>\n"
                 i = j
                 continue
             }
@@ -240,7 +248,14 @@ object MarkedLite {
             val bullet = BULLET.find(line)
             val ordered = if (bullet == null) ORDERED.find(line) else null
             if (bullet != null || ordered != null) {
-                i = list(lines, i, out)
+                i = list(lines, i, out, defs)
+                continue
+            }
+
+            // Link reference definition (`[id]: url "title"`): collected across the whole document before inline links resolve.
+            val afterDef = MarkdownLinks.parseDef(lines, i, defs)
+            if (afterDef > i) {
+                i = afterDef
                 continue
             }
 
@@ -259,23 +274,26 @@ object MarkedLite {
                             else -> null
                         }
                     }
-                    fun cell(tag: String, idx: Int, md: String) =
-                        "<$tag${aligns.getOrNull(idx)?.let { " align=\"$it\"" } ?: ""}>${inline(md)}</$tag>"
-                    out.append("<div><table>\n<thead>\n<tr>")
-                    header.forEachIndexed { idx, h -> out.append(cell("th", idx, h)) }
-                    out.append("</tr>\n</thead>\n")
+                    fun appendCell(tag: String, idx: Int, md: String) {
+                        out += "<$tag${aligns.getOrNull(idx)?.let { " align=\"$it\"" } ?: ""}>"
+                        out += InlineMd(md)
+                        out += "</$tag>"
+                    }
+                    out += "<div><table>\n<thead>\n<tr>"
+                    header.forEachIndexed { idx, h -> appendCell("th", idx, h) }
+                    out += "</tr>\n</thead>\n"
                     var j = i + 2
                     var body = false
                     while (j < n && !isBlank(lines[j]) && !interruptsParagraph(lines[j])) {
-                        if (!body) { out.append("<tbody>"); body = true }
+                        if (!body) { out += "<tbody>"; body = true }
                         val cells = splitRow(lines[j])
-                        out.append("<tr>")
-                        for (idx in header.indices) out.append(cell("td", idx, cells.getOrElse(idx) { "" }))
-                        out.append("</tr>\n")
+                        out += "<tr>"
+                        for (idx in header.indices) appendCell("td", idx, cells.getOrElse(idx) { "" })
+                        out += "</tr>\n"
                         j++
                     }
-                    if (body) out.append("</tbody>")
-                    out.append("</table>\n</div>")
+                    if (body) out += "</tbody>"
+                    out += "</table>\n</div>"
                     i = j
                     continue
                 }
@@ -298,9 +316,9 @@ object MarkedLite {
             }
             val text = para.joinToString("\n").trimEnd()
             when {
-                setext != 0 -> out.append("<h$setext>").append(inline(text)).append("</h$setext>\n")
-                inItem -> out.append(PARAGRAPH).append(inline(text)).append(PARAGRAPH_END)
-                else -> out.append("<p>").append(inline(text)).append("</p>\n")
+                setext != 0 -> { out += "<h$setext>"; out += InlineMd(text); out += "</h$setext>\n" }
+                inItem -> { out += PARAGRAPH; out += InlineMd(text); out += PARAGRAPH_END }
+                else -> { out += "<p>"; out += InlineMd(text); out += "</p>\n" }
             }
             i = j
         }
@@ -308,7 +326,7 @@ object MarkedLite {
     }
 
     /** One list starting at [start]; returns the line after it. */
-    private fun list(lines: List<String>, start: Int, out: StringBuilder): Int {
+    private fun list(lines: List<String>, start: Int, out: MutableList<Any>, defs: MutableMap<String, LinkDef>): Int {
         val first = BULLET.find(lines[start])
         val ordered = first == null
         val firstMatch = first ?: ORDERED.find(lines[start])!!
@@ -357,13 +375,35 @@ object MarkedLite {
             if (sawBlank && (i >= n || (if (ordered) ORDERED.find(lines[i]) else BULLET.find(lines[i])) == null)) break
         }
         val tag = if (ordered) "ol" else "ul"
-        out.append('<').append(tag)
-        if (ordered && startNo != 1) out.append(" start=\"").append(startNo).append('"')
-        out.append(">\n")
-        val drawn = items.map { item -> StringBuilder().also { if (blocks(item, it, inItem = true)) loose = true } }
+        out += if (ordered && startNo != 1) "<$tag start=\"$startNo\">\n" else "<$tag>\n"
+        val drawn = items.map { item ->
+            ArrayList<Any>().also { itemParts ->
+                if (blocks(item, itemParts, defs, inItem = true)) loose = true
+                // GFM task list item: `[ ] ` / `[x] ` / `[X] ` at the start of an item's opening paragraph.
+                if (itemParts.size >= 2 && itemParts[0] == PARAGRAPH && itemParts[1] is InlineMd) {
+                    val m = TASK_PREFIX.matchEntire((itemParts[1] as InlineMd).text)
+                    if (m != null) {
+                        val checked = m.groupValues[1] != " "
+                        val box = if (checked) "<input checked=\"\" disabled=\"\" type=\"checkbox\"> " else "<input disabled=\"\" type=\"checkbox\"> "
+                        itemParts[1] = InlineMd(m.groupValues[2])
+                        itemParts.add(1, box)
+                    }
+                }
+            }
+        }
         val (from, to) = if (loose) "<p>" to "</p>\n" else "" to "\n"
-        for (item in drawn) out.append("<li>").append(item.toString().replace(PARAGRAPH, from).replace(PARAGRAPH_END, to)).append("</li>\n")
-        out.append("</").append(tag).append(">\n")
+        for (item in drawn) {
+            out += "<li>"
+            for (part in item) {
+                out += when (part) {
+                    PARAGRAPH -> from
+                    PARAGRAPH_END -> to
+                    else -> part
+                }
+            }
+            out += "</li>\n"
+        }
+        out += "</$tag>\n"
         return i
     }
 
@@ -398,21 +438,37 @@ object MarkedLite {
     /** Inline Markdown to HTML: code spans, emphasis, links, images, raw tags and entities; newlines become `<br>`. */
     fun inline(src: String): String {
         val sb = StringBuilder()
-        inlineInto(src, 0, src.length, sb, 0)
+        inlineInto(src, 0, src.length, sb, 0, emptyMap(), false, null)
         return sb.toString()
     }
 
-    private fun inlineInto(s: String, from: Int, to: Int, sb: StringBuilder, depth: Int) {
+    private fun inlineInto(
+        s: String, from: Int, to: Int, sb: StringBuilder, depth: Int,
+        defs: Map<String, LinkDef>, inLink: Boolean, linkEmitted: BooleanArray?,
+    ) {
         // Deeper than anyone writes: the rest as it's typed, rather than a stack as deep as a text of marks.
         if (depth > MAX_DEPTH) { sb.append(escapeText(s.substring(from, to))); return }
         var i = from
         val text = s.substring(from, to)
         val emphasis = MarkdownEmphasis(text, ::tagEnd)
-        val lastLink = from + text.lastIndexOf("](") // no `[` after it opens a link
+        val lastLink = from + text.lastIndexOf("](") // no `[` after it opens an inline link
+        val hasAt = '@' in text
+        var noCloseAt = Int.MAX_VALUE
+        var rawLinkDepth = 0
         // The last character of text, for [MarkdownEmphasis]: none after a link, code, a break or other emphasis.
         var previous = ""
+        fun resolveBracket(open: Int): MdLink? {
+            if (open >= noCloseAt) return null
+            val inline = if (open < lastLink) link(s, open, to) else null
+            if (inline != null) return inline
+            if (defs.isEmpty()) return null
+            val close = MarkdownLinks.findCloseBracket(s, open, to)
+            if (close < 0) { noCloseAt = open; return null }
+            return MarkdownLinks.refLink(s, open, to, defs, close)
+        }
         while (i < to) {
             val c = s[i]
+            val insideLink = inLink || rawLinkDepth > 0
             var token = false
             when {
                 c == '\\' && i + 1 < to && s[i + 1] in PUNCT -> { sb.append(escapeText(s[i + 1].toString())); i += 2; token = true }
@@ -422,7 +478,7 @@ object MarkedLite {
                     // two or more trailing spaces make one; else the newline stays, a space once laid out.
                     var spaces = 0
                     while (sb.endsWith(" ")) { sb.setLength(sb.length - 1); spaces++ }
-                    token = !hardBreaksOnly.get() || spaces >= 2
+                    token = hardBreaksOnly.get() != true || spaces >= 2
                     sb.append(if (token) "<br>" else "\n")
                     i++
                     while (i < to && s[i] == ' ') i++
@@ -453,8 +509,9 @@ object MarkedLite {
                     }
                 }
                 c == '<' -> {
-                    val auto = AUTOLINK.matchAt(s, i)
-                    val tag = if (auto == null) INLINE_TAG.matchAt(s, i) else null
+                    val auto = if (!insideLink) AUTOLINK.matchAt(s, i) else null
+                    val emailEnd = if (!insideLink && auto == null) MarkdownLinks.matchAngleEmail(s, i, to) else -1
+                    val tag = if (auto == null && emailEnd < 0) INLINE_TAG.matchAt(s, i) else null
                     when {
                         auto != null && auto.range.last < to -> {
                             val url = auto.groupValues[1]
@@ -462,7 +519,18 @@ object MarkedLite {
                             i = auto.range.last + 1
                             token = true
                         }
-                        tag != null && tag.range.last < to -> { sb.append(tag.value); i = tag.range.last + 1; token = true }
+                        emailEnd in 0..to -> {
+                            val email = s.substring(i + 1, emailEnd - 1)
+                            sb.append("<a href=\"mailto:").append(escapeAttr(email)).append("\">").append(escapeText(email)).append("</a>")
+                            i = emailEnd
+                            token = true
+                        }
+                        tag != null && tag.range.last < to -> {
+                            val tv = tag.value
+                            if (tv.startsWith("<a", ignoreCase = true) && tv.length > 2 && (tv[2] == '>' || tv[2].isWhitespace())) rawLinkDepth++
+                            else if (tv.startsWith("</a", ignoreCase = true) && tv.length > 3 && (tv[3] == '>' || tv[3].isWhitespace())) rawLinkDepth = (rawLinkDepth - 1).coerceAtLeast(0)
+                            sb.append(tv); i = tag.range.last + 1; token = true
+                        }
                         else -> { sb.append("&lt;"); i++ }
                     }
                 }
@@ -471,24 +539,39 @@ object MarkedLite {
                     if (e != null && e.range.last < to) { sb.append(e.value); i = e.range.last + 1 } else { sb.append("&amp;"); i++ }
                 }
                 c == '!' && i + 1 < to && s[i + 1] == '[' -> {
-                    val link = if (i < lastLink) link(s, i + 1, to) else null
-                    if (link != null) {
-                        sb.append("<img src=\"").append(escapeAttr(link.url)).append("\" alt=\"")
-                            .append(escapeAttr(MdHtml.parse(buildString { inlineInto(s, link.labelStart, link.labelEnd, this, depth + 1) }).altText())).append("\">")
-                        i = link.end
+                    val img = resolveBracket(i + 1)
+                    if (img != null) {
+                        val altHtml = buildString { inlineInto(s, img.labelStart, img.labelEnd, this, depth + 1, defs, true, null) }
+                        sb.append("<img src=\"").append(escapeAttr(img.url)).append("\" alt=\"")
+                            .append(escapeAttr(MdHtml.parse(altHtml).altText())).append("\"")
+                        img.title?.let { sb.append(" title=\"").append(escapeAttr(it)).append("\"") }
+                        sb.append('>')
+                        i = img.end
                         token = true
                     } else {
                         sb.append('!'); i++
                     }
                 }
                 c == '[' -> {
-                    val link = if (i < lastLink) link(s, i, to) else null
-                    if (link != null) {
-                        sb.append("<a href=\"").append(escapeAttr(link.url)).append("\">")
-                        inlineInto(s, link.labelStart, link.labelEnd, sb, depth + 1)
-                        sb.append("</a>")
-                        i = link.end
-                        token = true
+                    val lnk = resolveBracket(i)
+                    if (lnk != null) {
+                        if (inLink && linkEmitted != null) {
+                            linkEmitted[0] = true
+                            return
+                        }
+                        val innerLink = BooleanArray(1)
+                        val body = StringBuilder()
+                        inlineInto(s, lnk.labelStart, lnk.labelEnd, body, depth + 1, defs, true, innerLink)
+                        if (innerLink[0]) {
+                            sb.append('['); i++
+                        } else {
+                            linkEmitted?.set(0, true)
+                            sb.append("<a href=\"").append(escapeAttr(lnk.url)).append("\"")
+                            lnk.title?.let { sb.append(" title=\"").append(escapeAttr(it)).append("\"") }
+                            sb.append('>').append(body).append("</a>")
+                            i = lnk.end
+                            token = true
+                        }
                     } else {
                         sb.append('['); i++
                     }
@@ -504,7 +587,8 @@ object MarkedLite {
                     val e = if (c == '~') emphasis.struck(i - from, previous) else emphasis.at(i - from, previous)
                     if (e != null) {
                         sb.append('<').append(e.tag).append('>')
-                        inlineInto(text, e.from, e.to, sb, depth + 1)
+                        inlineInto(text, e.from, e.to, sb, depth + 1, defs, insideLink, linkEmitted)
+                        if (linkEmitted?.get(0) == true) return
                         sb.append("</").append(e.tag).append('>')
                         i = from + e.end
                         token = true
@@ -512,12 +596,29 @@ object MarkedLite {
                         sb.append(c); i++
                     }
                 }
-                (c == 'h' || c == 'w') && (i == from || !s[i - 1].isLetterOrDigit()) -> {
+                !insideLink && (c == 'h' || c == 'w') && (i == from || !s[i - 1].isLetterOrDigit()) -> {
                     val m = BARE_URL.matchAt(s, i)
                     if (m != null && m.range.last < to) {
                         val href = if (m.value.startsWith("www.")) "http://${m.value}" else m.value
                         sb.append("<a href=\"").append(escapeAttr(href)).append("\">").append(escapeText(m.value)).append("</a>")
                         i = m.range.last + 1
+                        token = true
+                    } else {
+                        val em = if (hasAt) MarkdownLinks.matchBareEmail(s, i, to, from) else null
+                        if (em != null) {
+                            sb.append("<a href=\"").append(escapeAttr(em.first)).append("\">").append(escapeText(s.substring(i, em.second))).append("</a>")
+                            i = em.second
+                            token = true
+                        } else {
+                            sb.append(c); i++
+                        }
+                    }
+                }
+                !insideLink && hasAt && (c.isLetterOrDigit() || c == '.' || c == '_' || c == '+' || c == '-') -> {
+                    val em = MarkdownLinks.matchBareEmail(s, i, to, from)
+                    if (em != null) {
+                        sb.append("<a href=\"").append(escapeAttr(em.first)).append("\">").append(escapeText(s.substring(i, em.second))).append("</a>")
+                        i = em.second
                         token = true
                     } else {
                         sb.append(c); i++
@@ -532,28 +633,19 @@ object MarkedLite {
         }
     }
 
-    /** Where the tag or `<url>` at [i] ends, or null for neither. */
-    private fun tagEnd(s: String, i: Int): Int? = (INLINE_TAG.matchAt(s, i) ?: AUTOLINK.matchAt(s, i))?.let { it.range.last + 1 }
+    /** Where the tag or `<url>`/`<email>` at [i] ends, or null for none. */
+    private fun tagEnd(s: String, i: Int): Int? =
+        (INLINE_TAG.matchAt(s, i) ?: AUTOLINK.matchAt(s, i))?.let { it.range.last + 1 }
+            ?: MarkdownLinks.matchAngleEmail(s, i, s.length).takeIf { it > i }
 
     /** What a link's parentheses may hold: an address without spaces, or one in `<…>`, then a title. Anything else is text. */
     private val DESTINATION = Regex(
         """[ \t\n]*(?:<(?:\\.|[^\n<>\\])*+>|(?!<)[^ \t\n\x00-\x1f]*)(?:[ \t\n]+(?:"(?:[^"\\]|\\[\s\S])*+"|'(?:[^'\\]|\\[\s\S])*+'|\((?:[^)\\]|\\[\s\S])*+\)))?[ \t\n]*""",
     )
 
-    private class Link(val labelStart: Int, val labelEnd: Int, val url: String, val end: Int)
-
-    private fun link(s: String, open: Int, to: Int): Link? {
-        var depth = 0
-        var j = open
-        while (j < to) {
-            when (s[j]) {
-                '\\' -> j++
-                '[' -> depth++
-                ']' -> { depth--; if (depth == 0) break }
-            }
-            j++
-        }
-        if (j >= to || j + 1 >= to || s[j + 1] != '(') return null
+    private fun link(s: String, open: Int, to: Int): MdLink? {
+        val j = MarkdownLinks.findCloseBracket(s, open, to)
+        if (j < 0 || j + 1 >= to || s[j + 1] != '(') return null
         // The destination's own balanced (or escaped) parentheses stay in it: `/local/plan(v2).png`.
         var close = -1
         var parens = 0
@@ -587,212 +679,10 @@ object MarkedLite {
         val dest = s.substring(j + 2, close).trim()
         val raw = if (dest.startsWith("<") && ">" in dest) dest.substring(1, dest.indexOf('>')) else dest.substringBefore(' ')
         // Backslash escapes of punctuation come off (`plan\(v2\).png` is `plan(v2).png`), as marked does.
-        val url = ESCAPED_PUNCT.replace(raw, "$1")
-        return Link(open + 1, j, url, close + 1)
+        val url = MarkdownLinks.unescapePunct(raw)
+        return MdLink(open + 1, j, url, null, close + 1)
     }
 
     fun escapeText(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     private fun escapeAttr(s: String): String = escapeText(s).replace("\"", "&quot;")
-}
-
-/**
- * A tolerant HTML parser with Home Assistant's sanitizer rules built in. HA runs every Markdown block through
- * `xss` with its default whitelist plus a few HA tags (`resources/markdown-worker.ts`): tags outside it are
- * escaped (shown as text), and every attribute outside the tag's own list is dropped. So `style`, `class` and
- * `id` never reach the page, which is why a Markdown card is styled through card-mod sheets instead.
- */
-object MdHtml {
-    /** The `xss` default whitelist plus HA's additions: tag to the attributes it keeps. */
-    val WHITELIST: Map<String, Set<String>> = buildMap {
-        val none = emptySet<String>()
-        listOf(
-            "abbr", "address", "article", "aside", "b", "big", "br", "caption", "center", "cite", "code", "dd",
-            "div", "dl", "dt", "em", "figcaption", "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header",
-            "hr", "i", "kbd", "li", "mark", "nav", "ol", "p", "pre", "s", "section", "small", "span", "sub",
-            "summary", "sup", "strong", "strike", "tt", "u", "ul", "picture",
-        ).forEach { put(it, none) }
-        put("abbr", setOf("title"))
-        put("a", setOf("target", "href", "title"))
-        put("area", setOf("shape", "coords", "href", "alt"))
-        put("audio", setOf("autoplay", "controls", "crossorigin", "loop", "muted", "preload", "src"))
-        put("bdi", setOf("dir"))
-        put("bdo", setOf("dir"))
-        put("blockquote", setOf("cite"))
-        put("col", setOf("align", "valign", "span", "width"))
-        put("colgroup", setOf("align", "valign", "span", "width"))
-        put("del", setOf("datetime"))
-        put("details", setOf("open"))
-        put("font", setOf("color", "size", "face"))
-        put("img", setOf("src", "alt", "title", "width", "height", "loading"))
-        put("ins", setOf("datetime"))
-        put("table", setOf("width", "border", "align", "valign", "role"))
-        put("tbody", setOf("align", "valign"))
-        put("tfoot", setOf("align", "valign"))
-        put("thead", setOf("align", "valign"))
-        put("td", setOf("width", "rowspan", "colspan", "align", "valign"))
-        put("th", setOf("width", "rowspan", "colspan", "align", "valign"))
-        put("tr", setOf("rowspan", "align", "valign"))
-        put("video", setOf("autoplay", "controls", "crossorigin", "loop", "muted", "playsinline", "poster", "preload", "src", "height", "width"))
-        put("input", setOf("type", "disabled", "checked"))
-        put("source", setOf("src", "srcset", "sizes", "media", "type"))
-        put("ha-icon", setOf("icon"))
-        put("ha-svg-icon", setOf("path"))
-        put("ha-alert", setOf("alert-type", "title"))
-        put("ha-qr-code", setOf("data", "scale", "width", "margin", "error-correction-level", "center-image"))
-    }
-
-    val VOID = setOf("br", "hr", "img", "input", "source", "col", "wbr", "area")
-
-    /** Opening one of these closes an open `<p>`, as the HTML parser does. */
-    private val CLOSES_P = setOf(
-        "address", "article", "aside", "blockquote", "center", "details", "div", "dl", "fieldset", "figcaption",
-        "figure", "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "nav", "ol", "p", "pre",
-        "section", "table", "ul", "summary",
-    )
-    private val TABLE_SECTIONS = setOf("thead", "tbody", "tfoot")
-
-    private val TAG = Regex(
-        """<(/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(/?)>""",
-    )
-    private val ATTR = Regex("""([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?""")
-    private val COMMENT = Regex("""<!--[\s\S]*?(?:-->|$)""")
-
-    /** Markdown (already template-rendered) to a sanitized DOM rooted at `ha-markdown-element`. */
-    fun fromMarkdown(markdown: String, breaks: Boolean = true): MdNode =
-        runCatching { parse(MarkedLite.toHtml(markdown, breaks)) }
-            .getOrElse { e -> if (e is RuntimeException || e is StackOverflowError) asTyped(markdown, e) else throw e }
-
-    /** A text whose Markdown can't be read still shows, as it's typed. */
-    private fun asTyped(markdown: String, e: Throwable): MdNode {
-        Log.w("VitroMarkdown", "Markdown shown as typed: ${e.javaClass.simpleName}")
-        return parse("<p>" + MarkedLite.escapeText(markdown).replace("\n", "<br>") + "</p>")
-    }
-
-    /** Parses [html] into a sanitized DOM rooted at `ha-markdown-element`. */
-    fun parse(html: String): MdNode {
-        val root = MdNode(MdNode.ROOT)
-        val stack = ArrayList<MdNode>().apply { add(root) }
-        val cur = { stack.last() }
-        val text = StringBuilder()
-        fun flushText() {
-            if (text.isEmpty()) return
-            cur().add(MdNode(MdNode.TEXT, text = decodeEntities(text.toString())))
-            text.setLength(0)
-        }
-        fun open(name: String): Int = stack.indexOfLast { it.tag == name }
-        fun popTo(index: Int) { while (stack.size > index && stack.size > 1) stack.removeAt(stack.size - 1) }
-        /** Index of the nearest open [name] that isn't hidden behind a table boundary. */
-        fun inScope(name: String, boundary: Set<String> = setOf("table", "td", "th")): Int {
-            for (k in stack.indices.reversed()) {
-                val t = stack[k].tag
-                if (t == name) return k
-                if (t in boundary) return -1
-            }
-            return -1
-        }
-
-        var i = 0
-        while (i < html.length) {
-            val c = html[i]
-            if (c != '<') { text.append(c); i++; continue }
-            if (html.startsWith("<!--", i)) {
-                val m = COMMENT.matchAt(html, i)!!
-                flushText(); i = m.range.last + 1; continue
-            }
-            val m = TAG.matchAt(html, i)
-            if (m == null) { text.append(c); i++; continue }
-            val closing = m.groupValues[1] == "/"
-            val name = m.groupValues[2].lowercase(Locale.ROOT)
-            val allowed = WHITELIST[name]
-            if (allowed == null) {
-                // xss escapes a tag outside the whitelist: the browser shows it as text.
-                text.append(m.value.replace("&", "&amp;"))
-                i = m.range.last + 1
-                continue
-            }
-            flushText()
-            i = m.range.last + 1
-            if (closing) {
-                when (name) {
-                    "br" -> cur().add(MdNode("br"))
-                    "p" -> {
-                        val k = inScope("p")
-                        if (k >= 0) popTo(k) else cur().add(MdNode("p"))
-                    }
-                    else -> {
-                        val boundary = when (name) {
-                            "table" -> emptySet()
-                            "td", "th", "tr", in TABLE_SECTIONS -> setOf("table")
-                            else -> setOf("table", "td", "th")
-                        }
-                        val k = inScope(name, boundary)
-                        if (k >= 1) popTo(k)
-                    }
-                }
-                continue
-            }
-            val attrs = LinkedHashMap<String, String>()
-            ATTR.findAll(m.groupValues[3]).forEach { a ->
-                val key = a.groupValues[1].lowercase(Locale.ROOT)
-                if (key in allowed && key !in attrs) {
-                    val v = a.groupValues[2].ifEmpty { a.groupValues[3].ifEmpty { a.groupValues[4] } }
-                    attrs[key] = decodeEntities(v)
-                }
-            }
-            // Implied end tags and table structure, as the HTML parser builds them.
-            if (name in CLOSES_P) inScope("p").takeIf { it >= 0 }?.let { popTo(it) }
-            when (name) {
-                "li" -> inScope("li", setOf("ul", "ol", "table")).takeIf { it >= 0 }?.let { popTo(it) }
-                "dt", "dd" -> (inScope("dt", setOf("dl")).takeIf { it >= 0 } ?: inScope("dd", setOf("dl")).takeIf { it >= 0 })?.let { popTo(it) }
-                "td", "th" -> {
-                    val cell = maxOf(inScope("td", setOf("table", "tr")), inScope("th", setOf("table", "tr")))
-                    if (cell >= 0) popTo(cell)
-                    if (cur().tag != "tr") {
-                        if (cur().tag == "table") stack += cur().add(MdNode("tbody"))
-                        if (cur().tag in TABLE_SECTIONS) stack += cur().add(MdNode("tr"))
-                    }
-                }
-                "tr" -> {
-                    val row = inScope("tr", setOf("table"))
-                    if (row >= 0) popTo(row)
-                    if (cur().tag == "table") stack += cur().add(MdNode("tbody"))
-                }
-                in TABLE_SECTIONS -> {
-                    val t = inScope("table", emptySet())
-                    if (t >= 0) popTo(t + 1)
-                }
-            }
-            val node = cur().add(MdNode(name, attrs))
-            // HTML ignores the `/` of `<ha-icon .../>`: only void elements close themselves.
-            if (name !in VOID) stack += node
-        }
-        flushText()
-        return root
-    }
-
-    private val NAMED_ENTITIES = mapOf(
-        "nbsp" to " ", "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "deg" to "°",
-        "middot" to "·", "bull" to "•", "mdash" to "—", "ndash" to "–", "hellip" to "…", "times" to "×",
-        "copy" to "©", "reg" to "®", "trade" to "™", "euro" to "€", "pound" to "£", "yen" to "¥", "cent" to "¢",
-        "rarr" to "→", "larr" to "←", "uarr" to "↑", "darr" to "↓", "harr" to "↔", "laquo" to "«", "raquo" to "»",
-        "ensp" to " ", "emsp" to " ", "thinsp" to " ", "plusmn" to "±", "frac12" to "½",
-        "frac14" to "¼", "frac34" to "¾", "sup2" to "²", "sup3" to "³", "micro" to "µ", "para" to "¶",
-        "sect" to "§", "divide" to "÷", "minus" to "−", "le" to "≤", "ge" to "≥", "ne" to "≠", "infin" to "∞",
-        "hearts" to "♥", "check" to "✓", "starf" to "★", "star" to "☆",
-    )
-    private val ENTITY = Regex("""&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z][a-zA-Z0-9]{1,31});""")
-
-    fun decodeEntities(s: String): String {
-        if ('&' !in s) return s
-        return ENTITY.replace(s) { m ->
-            val body = m.groupValues[1]
-            if (body.startsWith("#")) {
-                val code = if (body.length > 1 && (body[1] == 'x' || body[1] == 'X')) body.substring(2).toIntOrNull(16)
-                else body.substring(1).toIntOrNull()
-                code?.takeIf { Character.isValidCodePoint(it) && it != 0 }?.let { String(Character.toChars(it)) } ?: m.value
-            } else {
-                NAMED_ENTITIES[body] ?: NAMED_ENTITIES[body.lowercase(Locale.ROOT)] ?: m.value
-            }
-        }
-    }
 }

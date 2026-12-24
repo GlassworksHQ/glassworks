@@ -79,6 +79,21 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         contentDescription = message
     }
 
+    /** Styled inline Markdown body inside a to-do description (`12 px`, `--secondary-text-color`, normal line height). */
+    fun bindDescription(body: CharSequence, sizeCss: Float, color: Int, scale: Float) {
+        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * scale)
+        text.setTextColor(color)
+        text.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sizeCss)
+        val fm = text.paint.fontMetrics
+        val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
+        val sb = android.text.SpannableStringBuilder(body)
+        sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text.text = sb
+        val spans = (body as? Spanned)?.getSpans(0, body.length, MdLinkSpan::class.java)
+        if (!spans.isNullOrEmpty()) text.setOnTouchListener(MdLinkSpan.Touch())
+        contentDescription = body.toString()
+    }
+
     /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
     fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
         val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }

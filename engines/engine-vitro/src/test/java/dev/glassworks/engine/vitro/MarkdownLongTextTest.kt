@@ -45,7 +45,10 @@ class MarkdownLongTextTest {
         val text = "*a **b ".repeat(1400) + "c** d* ".repeat(1400)
         assertEquals(words(text), words(read("deep", text)))
         val links = "[a ".repeat(3000) + "](/x)".repeat(3000)
-        assertTrue(read("links", links).startsWith("a a a"))
+        // CommonMark / marked forbids nested links, so only the innermost `[a ](/x)` links and the outer `[a ` stay text.
+        val readLinks = read("links", links)
+        assertTrue(readLinks.startsWith("[a [a [a "))
+        assertEquals(3000, readLinks.count { it == 'a' })
         // An image's words are its alt text: the picture is there, and so is the word after it.
         assertEquals("after", read("images", "![".repeat(1400) + "a" + "](a)".repeat(1400) + "after").trim())
     }
@@ -73,6 +76,23 @@ class MarkdownLongTextTest {
         val random = Random(7)
         val bits = listOf("*", "**", "***", "_", "__", "`", "``", "[", "](", ")", "]", "~~", "~", "<", ">", "\\", "word", "a", " ", " ", " ", ".", "!", "ü", "🌡")
         repeat(3) { n -> read("mix $n", buildString { while (length < SIZE) append(bits[random.nextInt(bits.size)]) }) }
+    }
+
+    @Test fun longHostileReferenceLinksEmailsAndTasksAreReadQuickly() {
+        val cases = listOf(
+            "unclosed refs" to "[a ".repeat(6_000) + "[x]: /u",
+            "open ref brackets" to "[a][b".repeat(4_000) + "\n\n[a]: /u",
+            "many defs" to (1..1_500).joinToString("\n") { "[k$it]: /p/$it" } + "\n\n[k1] [k1500]",
+            "long label def" to "[" + "a".repeat(2_000) + "]: /u\n\nend",
+            "bare email dots" to "a.".repeat(6_000) + "@b.c",
+            "many at signs" to "a@b.".repeat(5_000) + "c",
+            "unclosed angle email" to "<a@b".repeat(5_000) + " end",
+            "many task items" to "- [ ] item\n".repeat(1_500),
+            "many alert markers" to "> [!NOTE]\n".repeat(1_500) + "> end",
+        )
+        for ((name, md) in cases) {
+            assertTrue("$name returned text", read(name, md).isNotEmpty())
+        }
     }
 
     private companion object {

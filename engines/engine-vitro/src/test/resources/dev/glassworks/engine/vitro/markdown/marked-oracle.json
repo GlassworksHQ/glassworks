@@ -318,5 +318,251 @@
    "- > q\n\n  a\n- b",
    "<ul>\n<li><blockquote>\n<p>q</p>\n</blockquote>\n<p>a</p>\n</li>\n<li><p>b</p>\n</li>\n</ul>\n"
   ]
+ ],
+ "references": [
+  [
+   "See the [manual][m].\n\n[m]: https://homeassistant.local/manual",
+   "<p>See the <a href=\"https://homeassistant.local/manual\">manual</a>.</p>\n"
+  ],
+  [
+   "[m]: /a \"Title\"\n\n[x][M]",
+   "<p><a href=\"/a\" title=\"Title\">x</a></p>\n"
+  ],
+  [
+   "[foo][]\n\n[foo]: /bar",
+   "<p><a href=\"/bar\">foo</a></p>\n"
+  ],
+  [
+   "[foo]\n\n[foo]: /bar",
+   "<p><a href=\"/bar\">foo</a></p>\n"
+  ],
+  [
+   "![pic][p]\n\n[p]: /local/a.png \"Cap\"",
+   "<p><img src=\"/local/a.png\" alt=\"pic\" title=\"Cap\"></p>\n"
+  ],
+  [
+   "![alt][]\n\n[alt]: /local/b.png",
+   "<p><img src=\"/local/b.png\" alt=\"alt\"></p>\n"
+  ],
+  [
+   "![alt]\n\n[alt]: /local/c.png",
+   "<p><img src=\"/local/c.png\" alt=\"alt\"></p>\n"
+  ],
+  [
+   "[![alt][i]][l]\n\n[i]: /local/i.png\n[l]: /lovelace/go",
+   "<p><a href=\"/lovelace/go\"><img src=\"/local/i.png\" alt=\"alt\"></a></p>\n"
+  ],
+  [
+   "[foo][bar]\n\n[foo]: /a",
+   "<p>[foo][bar]</p>\n"
+  ],
+  [
+   "para\n[a]: /url\n\n[a]",
+   "<p>para<br>[a]: /url</p>\n<p>[a]</p>\n"
+  ],
+  [
+   "> [q]: /in-quote\n\n[q]",
+   "<blockquote>\n</blockquote>\n<p><a href=\"/in-quote\">q</a></p>\n"
+  ],
+  [
+   "- [l]: /in-list\n\n[l]",
+   "<ul>\n<li></li>\n</ul>\n<p><a href=\"/in-list\">l</a></p>\n"
+  ],
+  [
+   "[a]: /first\n[a]: /second\n\n[a]",
+   "<p><a href=\"/first\">a</a></p>\n"
+  ],
+  [
+   "[a [b][r] c][r]\n\n[r]: /u",
+   "<p>[a <a href=\"/u\">b</a> c]<a href=\"/u\">r</a></p>\n"
+  ],
+  [
+   "[foo   bar]\n\n[FOO\nbar]: /ws",
+   "<p><a href=\"/ws\">foo   bar</a></p>\n"
+  ],
+  [
+   "[ss]\n\n[ß]: /sharp",
+   "<p><a href=\"/sharp\">ss</a></p>\n"
+  ],
+  [
+   "[a]\n\n[a]: </my (url)> 'Single'",
+   "<p><a href=\"/my%20(url)\" title=\"Single\">a</a></p>\n"
+  ],
+  [
+   "[a]\n\n[a]: /escaped\\(v2\\) (Paren title)",
+   "<p><a href=\"/escaped(v2)\" title=\"Paren title\">a</a></p>\n"
+  ],
+  [
+   "[a]\n\n```\n[a]: /in-code\n```",
+   "<p>[a]</p>\n<pre><code>[a]: /in-code\n</code></pre>\n"
+  ],
+  [
+   "[a]\n\n    [a]: /indented",
+   "<p>[a]</p>\n<pre><code>[a]: /indented\n</code></pre>\n"
+  ],
+  [
+   "[j]\n\n[j]: javascript:alert(1)",
+   "<p><a href=\"javascript:alert(1)\">j</a></p>\n"
+  ],
+  [
+   "[d]\n\n[d]: data:text/html,hi",
+   "<p><a href=\"data:text/html,hi\">d</a></p>\n"
+  ],
+  [
+   "[**bold** text][b]\n\n[b]: /bold",
+   "<p><a href=\"/bold\"><strong>bold</strong> text</a></p>\n"
+  ],
+  [
+   "[code `]` here][c]\n\n[c]: /code",
+   "<p><a href=\"/code\">code <code>]</code> here</a></p>\n"
+  ],
+  [
+   "[missing][nope]",
+   "<p>[missing][nope]</p>\n"
+  ],
+  [
+   "- [a]: /u\n- b",
+   "<ul>\n<li></li>\n<li>b</li>\n</ul>\n"
+  ]
+ ],
+ "emails": [
+  [
+   "<me@x.com>",
+   "<p><a href=\"mailto:me@x.com\">me@x.com</a></p>\n"
+  ],
+  [
+   "<me_a@x.com>",
+   "<p><a href=\"mailto:me_a@x.com\">me_a@x.com</a></p>\n"
+  ],
+  [
+   "<me+tag@sub.example.com>",
+   "<p><a href=\"mailto:me+tag@sub.example.com\">me+tag@sub.example.com</a></p>\n"
+  ],
+  [
+   "me@x.com",
+   "<p><a href=\"mailto:me@x.com\">me@x.com</a></p>\n"
+  ],
+  [
+   "Write me@x.com today",
+   "<p>Write <a href=\"mailto:me@x.com\">me@x.com</a> today</p>\n"
+  ],
+  [
+   "me@x.com.",
+   "<p><a href=\"mailto:me@x.com\">me@x.com</a>.</p>\n"
+  ],
+  [
+   "me@x.com,",
+   "<p><a href=\"mailto:me@x.com\">me@x.com</a>,</p>\n"
+  ],
+  [
+   "me@x.com!",
+   "<p><a href=\"mailto:me@x.com\">me@x.com</a>!</p>\n"
+  ],
+  [
+   "me@x.com-",
+   "<p>me@x.com-</p>\n"
+  ],
+  [
+   "me@x.com_",
+   "<p>me@x.com_</p>\n"
+  ],
+  [
+   "a+b.c_d-e@sub.example.com",
+   "<p><a href=\"mailto:a+b.c_d-e@sub.example.com\">a+b.c_d-e@sub.example.com</a></p>\n"
+  ],
+  [
+   "a@b_c.d",
+   "<p><a href=\"mailto:a@b_c.d\">a@b_c.d</a></p>\n"
+  ],
+  [
+   "a@b.c_d",
+   "<p><a href=\"mailto:a@b.c_d\">a@b.c_d</a></p>\n"
+  ],
+  [
+   "a@b.c-d",
+   "<p><a href=\"mailto:a@b.c-d\">a@b.c-d</a></p>\n"
+  ],
+  [
+   "a@b.c.",
+   "<p><a href=\"mailto:a@b.c\">a@b.c</a>.</p>\n"
+  ],
+  [
+   "a@b.c-",
+   "<p>a@b.c-</p>\n"
+  ],
+  [
+   "a@b.c_",
+   "<p>a@b.c_</p>\n"
+  ],
+  [
+   "mailto:me@x.com",
+   "<p><a href=\"mailto:me@x.com\">mailto:me@x.com</a></p>\n"
+  ],
+  [
+   "foo_me@x.com",
+   "<p><a href=\"mailto:foo_me@x.com\">foo_me@x.com</a></p>\n"
+  ],
+  [
+   "(me@x.com)",
+   "<p>(<a href=\"mailto:me@x.com\">me@x.com</a>)</p>\n"
+  ],
+  [
+   "`me@x.com`",
+   "<p><code>me@x.com</code></p>\n"
+  ],
+  [
+   "`<me@x.com>`",
+   "<p><code>&lt;me@x.com&gt;</code></p>\n"
+  ],
+  [
+   "[me@x.com](https://example.com)",
+   "<p><a href=\"https://example.com\">me@x.com</a></p>\n"
+  ],
+  [
+   "[me@x.com][r]\n\n[r]: https://example.com",
+   "<p><a href=\"https://example.com\">me@x.com</a></p>\n"
+  ],
+  [
+   "<a href=\"/x\">me@x.com</a>",
+   "<p><a href=\"/x\">me@x.com</a></p>\n"
+  ],
+  [
+   "not@localhost",
+   "<p>not@localhost</p>\n"
+  ],
+  [
+   "bad@",
+   "<p>bad@</p>\n"
+  ],
+  [
+   "@example.com",
+   "<p>@example.com</p>\n"
+  ]
+ ],
+ "tasks": [
+  [
+   "- [ ] Filters\n- [x] Bulbs\n- [X] Done",
+   "<ul>\n<li><input disabled=\"\" type=\"checkbox\"> Filters</li>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Bulbs</li>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Done</li>\n</ul>\n"
+  ],
+  [
+   "1. [ ] First\n2. [x] Second",
+   "<ol>\n<li><input disabled=\"\" type=\"checkbox\"> First</li>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Second</li>\n</ol>\n"
+  ],
+  [
+   "- [ ]\n- [ ]nospace\n- [ ] ok",
+   "<ul>\n<li>[ ]</li>\n<li>[ ]nospace</li>\n<li><input disabled=\"\" type=\"checkbox\"> ok</li>\n</ul>\n"
+  ],
+  [
+   "- [ ] a\n\n  b\n- [x] c",
+   "<ul>\n<li><p><input disabled=\"\" type=\"checkbox\"> a</p>\n<p>b</p>\n</li>\n<li><p><input checked=\"\" disabled=\"\" type=\"checkbox\"> c</p>\n</li>\n</ul>\n"
+  ],
+  [
+   "- [ ] **Bold** [link](/x)",
+   "<ul>\n<li><input disabled=\"\" type=\"checkbox\"> <strong>Bold</strong> <a href=\"/x\">link</a></li>\n</ul>\n"
+  ],
+  [
+   "- [ ] Parent\n  - [x] Child",
+   "<ul>\n<li><input disabled=\"\" type=\"checkbox\"> Parent<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Child</li>\n</ul>\n</li>\n</ul>\n"
+  ]
  ]
 }

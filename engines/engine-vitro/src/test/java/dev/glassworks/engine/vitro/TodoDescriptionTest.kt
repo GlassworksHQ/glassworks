@@ -316,4 +316,75 @@ class TodoDescriptionTest {
             assertTrue("$version: ink in the icon's middle row", row.distinct().size > 1)
         }
     }
+
+    @Test
+    fun referenceLinksAndEmailsWorkInTodoDescriptions() {
+        val base = ctx("2026.12.0").haBase
+        val card = card("See [spec][s] and [bad][j] or me@example.com\n\n[s]: $base/lovelace/filters\n[j]: javascript:alert(1)")
+        val text = all(card).filterIsInstance<TextView>().first { it.text.startsWith("See spec") }
+        assertFalse("definition hidden", all(card).filterIsInstance<TextView>().any { it.text.contains("[s]:") })
+        tap(card, text, "spec")
+        assertEquals(listOf("/lovelace/filters"), navigated)
+        assertNull(card.editDialog)
+
+        navigated.clear()
+        tap(card, text, "bad")
+        assertEquals("javascript: definition never navigates", emptyList<String>(), navigated)
+        assertNotNull("tap on blocked ref link opens the item", card.editDialog)
+        card.editDialog!!.close()
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+
+        val spanned = text.text as Spanned
+        val emailStart = text.text.toString().indexOf("me@example.com")
+        assertTrue("bare email is underlined as a link", spanned.getSpans(emailStart, emailStart + 14, UnderlineSpan::class.java).isNotEmpty())
+        tap(card, text, "me@example.com")
+        assertEquals("mailto tap never navigates", emptyList<String>(), navigated)
+        assertNotNull("tap on email opens the item", card.editDialog)
+    }
+
+    @Test
+    fun taskListCheckboxesAreDrawnAndTappingThemOpensTheItem() {
+        val card = card("- [ ] Spare\n- [x] Bulbs")
+        val texts = all(card).filterIsInstance<TodoText>().filter { it.isShown && it.text.toString() != "Filters" }
+        assertEquals(2, texts.size)
+        val firstSpanned = texts[0].text as Spanned
+        val secondSpanned = texts[1].text as Spanned
+        val firstBoxes = firstSpanned.getSpans(0, firstSpanned.length, android.text.style.ReplacementSpan::class.java)
+        val secondBoxes = secondSpanned.getSpans(0, secondSpanned.length, android.text.style.ReplacementSpan::class.java)
+        assertEquals("unchecked task item draws a checkbox span", 1, firstBoxes.size)
+        assertEquals("checked task item draws a checkbox span", 1, secondBoxes.size)
+        assertFalse("raw [ ] marker stripped", texts[0].text.toString().contains("[ ]"))
+        assertFalse("raw [x] marker stripped", texts[1].text.toString().contains("[x]"))
+
+        // Tapping directly on the drawn checkbox opens the item like the rest of the description.
+        val at = IntArray(2).also { texts[0].getLocationInWindow(it) }
+        val x = at[0] + texts[0].totalPaddingLeft + texts[0].layout.getPrimaryHorizontal(0) + 6f
+        val y = at[1] + texts[0].height / 2f
+        val t = SystemClock.uptimeMillis()
+        for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(t, t + 40, a, x, y, 0)
+            card.rootView.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        idleMainLooper(400, TimeUnit.MILLISECONDS)
+        assertNotNull("tapping the task checkbox opens the item", card.editDialog)
+    }
+
+    @Test
+    fun githubAlertsInDescriptionsRenderAsAlertsInsteadOfQuotes() {
+        val card = card("> [!NOTE]\n> Bring the spare key")
+        val texts = all(card).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }
+        assertFalse("alert marker [!NOTE] is stripped", texts.any { it.text.toString().contains("[!NOTE]") })
+        assertTrue("alert body is shown", texts.any { it.text.toString().contains("Bring the spare key") })
+        assertTrue("renders an HaAlert view", all(card).any { it.javaClass.simpleName == "HaAlert" })
+
+        val afterThree = card("P1\n\nP2\n\nP3\n\n> [!WARNING]\n> Hidden after three lines")
+        assertFalse(
+            "alert after 3 lines is clamped out",
+            all(afterThree).filterIsInstance<TextView>().any { it.isShown && it.text.toString().contains("Hidden after three lines") },
+        )
+
+        val twoAlerts = card("> [!TIP]\n> First alert\n\n> [!CAUTION]\n> Second alert")
+        assertEquals(2, all(twoAlerts).count { it.isShown && it.javaClass.simpleName == "HaAlert" })
+    }
 }
