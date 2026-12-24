@@ -1432,7 +1432,8 @@
             "range": [
               null,
               null
-            ]
+            ],
+            "numberOnly": true
           },
           {
             "list": {
@@ -1442,7 +1443,8 @@
                   "range": [
                     null,
                     null
-                  ]
+                  ],
+                  "numberOnly": true
                 }
               ]
             }
