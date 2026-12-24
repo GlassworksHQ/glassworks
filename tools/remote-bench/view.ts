@@ -169,7 +169,7 @@ export function step(p: Proposal | undefined, count: number) {
         ? ['Writes storage', 'err']
         : p.impact === 'ram-only'
           ? ['Changes device state', 'warn']
-          : [p.requestedBy ? 'Requested as read only' : 'Read only', 'ok'];
+          : ['Read only', 'ok'];
   head.append(el('span', impact, 'pill ' + style));
   card.append(head, el('h1', p.title), el('p', p.explanation));
   if (p.requestedBy) {
@@ -177,7 +177,7 @@ export function step(p: Proposal | undefined, count: number) {
       el(
         'p',
         (p.requestedBy === 'agent' ? 'Gather AI' : 'Maintainer') +
-          ' request · Review the commands and stated impact before approving.',
+          ' request. Read what it runs before you approve it.',
       ),
     );
     if (p.impact === 'ram-only')

@@ -29,7 +29,7 @@ export function attempts(events) {
       rows.set(e.id, { ...e, asked: e.at });
     if ((e.type === 'result' || e.type === 'shared') && e.requestId) {
       const row = rows.get(e.requestId);
-      if (row) Object.assign(row, { done: e.at, status: e.status, output: e.output, answer: e.reason });
+      if (row) Object.assign(row, { done: e.at, status: e.status, output: e.output, answer: e.reason, saved: e.saved });
     }
   }
   return [...rows.values()];

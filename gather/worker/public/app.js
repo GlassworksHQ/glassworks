@@ -113,21 +113,31 @@ function render() {
   el('connected').hidden = !room.joined;
   if (!room.joined) return;
   el('kiln').hidden = !owner || !room.kiln;
+  el('kiln').textContent = room.local ? 'Open Kiln demo ↗' : 'Open Kiln ↗';
   if (owner && room.kiln) el('kiln').href = room.kiln;
   else el('kiln').removeAttribute('href');
   el('actions').hidden = owner || !room.progress?.support;
   for (const button of el('actions').querySelectorAll('button'))
     button.disabled = room.pending || (button.id === 'startup' && (!room.progress?.adb || room.progress.busy));
-  const step = room.progress;
+  const step =
+    room.progress || (room.kilnSharing && !room.kilnSharing.sharing ? { ...room.kilnSharing, away: true } : null);
   const connected = room.device?.connected || [];
-  el('step').className = step || connected.length ? 'on' : '';
+  el('step').className = (step && !step.away) || connected.length ? 'on' : '';
   el('step').replaceChildren(
     icon(step ? 'box' : 'plug'),
     step
-      ? ['Kiln', step.step, step.state, step.percent != null ? step.percent + '%' : ''].filter(Boolean).join(' · ')
+      ? [
+          'Kiln',
+          step.at && step.total && !step.away ? step.at + ' of ' + step.total : '',
+          step.step,
+          step.away ? 'last seen ' + clock(step.at) : step.state,
+          step.percent != null ? step.percent + '%' : '',
+        ]
+          .filter(Boolean)
+          .join(' · ')
       : room.device
         ? connected.length
-          ? connected.map((t) => transports[t] || t).join(' · ') + ' connected'
+          ? connected.map((t) => transports[t] || t).join(' · ') + (place() ? ' · ' + place() : ' connected')
           : 'No device connected'
         : room.local && room.frame.id === 'aqara-s1-plus'
           ? 'Kiln disconnected'
@@ -165,6 +175,36 @@ Object.assign(labels, {
   reinvite: 'created a new owner link',
   rejoined: 'The owner joined from another browser',
 });
+// Where the board is, as the owner's browser can tell from USB and the console.
+const places = {
+  uboot: 'at the U-Boot prompt',
+  autoboot: 'about to start, waiting for a key',
+  linux: 'running Linux',
+  android: 'running Android',
+  recovery: 'in recovery',
+  fastboot: 'in Fastboot',
+  loader: 'in Loader mode',
+  maskrom: 'in MaskROM mode',
+  fel: 'in FEL mode',
+};
+const place = () => places[room.device?.connected.length ? room.device.board?.state : ''] || '';
+// The owner sees the fix in their own panel. This tells everyone else what is going on.
+const troubles = {
+  unsupported: 'Their browser can’t reach USB or serial devices. They need desktop Chrome or Edge.',
+  picker: 'They didn’t pick a device, or it wasn’t in the list.',
+  claimed: 'Another program is using the device, such as Kiln, adb or another tab.',
+  driver: 'Windows is blocking the device. It needs the WinUSB driver.',
+  udev: 'Linux isn’t letting the browser use the device. It needs a udev rule.',
+  busy: 'The serial port is busy in another program.',
+  denied: 'The device refused the connection.',
+  failed: 'The connection failed.',
+  'visible-adb': 'The device is there, but it’s in Android (ADB).',
+  'visible-fastboot': 'The device is there, but it’s in Fastboot.',
+  'visible-loader': 'The device is there, but it’s in Loader mode.',
+  'visible-maskrom': 'The device is there, but it’s in MaskROM mode.',
+  'visible-fel': 'The device is there, but it’s in FEL mode.',
+};
+const systems = { win: ' (Windows)', linux: ' (Linux)' };
 const transports = { adb: 'ADB', serial: 'Serial', fastboot: 'Fastboot', fel: 'FEL', rockusb: 'RockUSB' };
 const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 function icon(name) {
@@ -384,7 +424,7 @@ function renderThread(scroll = false) {
     room.files,
     room.request?.id,
     room.diagnostic?.id,
-    p && [p.id, p.status, p.progress?.detail],
+    p && [p.id, p.status, p.progress?.detail, p.armedUntil],
     !!hardware,
     room.device?.attached,
     room.uploads,
@@ -514,6 +554,7 @@ function entry(e, prev, request) {
     [
       e.status && e.status !== e.title ? e.status : '',
       e.title,
+      e.place && e.total ? 'Step ' + e.place + ' of ' + e.total : '',
       e.step,
       e.state,
       e.percent != null ? e.percent + '%' : '',
@@ -538,6 +579,7 @@ function proposalCard() {
     ),
     piece('small', p.requestedBy === 'agent' ? 'From Gather AI' : 'From the maintainer'),
   );
+  const waits = p.status === 'pending' && p.armedUntil > Date.now();
   li.append(top, piece('h3', p.title), piece('p', p.explanation));
   if (p.commands?.length) li.append(piece('pre', p.commands.map(shown).join('\n')));
   const row = piece('div', '', 'row');
@@ -554,7 +596,16 @@ function proposalCard() {
   } else if (room.role === 'observer') row.append(piece('small', 'Waiting for the owner'));
   else if (owner) row.append(button('Review on Device', () => selectTab('device')));
   else {
-    row.append(piece('small', p.status === 'pending' ? 'Waiting for the owner' : p.progress?.detail || 'Running'));
+    row.append(
+      piece(
+        'small',
+        waits
+          ? 'Approved. Runs once, as soon as the panel connects. Expires at ' + clock(p.armedUntil) + '.'
+          : p.status === 'pending'
+            ? 'Waiting for the owner'
+            : p.progress?.detail || 'Running',
+      ),
+    );
     if (p.status === 'pending')
       row.append(button('Cancel request', () => deviceRPC('cancel', { id: p.id }).catch(deviceFailure), 'quiet'));
   }
@@ -1054,11 +1105,22 @@ function renderDevice() {
         : owner && !d.attached
           ? 'Device controls are open in another tab.'
           : live
-            ? d.connected.map((t) => transports[t] || t).join(' · ') + ' connected'
+            ? d.connected.map((t) => transports[t] || t).join(' · ') +
+              ' connected' +
+              (place() ? '. The panel is ' + place() + '.' : '')
             : owner
               ? 'Device controls are on. Connect your panel below.'
               : 'Device controls are on. Waiting for the owner to connect the panel.',
   );
+  const trouble = !live && d?.trouble;
+  if (trouble && !owner)
+    el('deviceState').append(
+      piece(
+        'p',
+        (transports[trouble.transport] || 'USB') + ': ' + troubles[trouble.code] + (systems[trouble.os] || ''),
+        'notice',
+      ),
+    );
   el('askDevice').hidden = !manager || !!d || !!room.progress;
   el('askDevice').disabled = room.pending;
   if (hardware && d?.attached) hardware.receive(p || undefined);
@@ -1106,7 +1168,13 @@ function renderDevice() {
     status.append(
       piece(
         'span',
-        (transports[p.transport] || p.transport) + ' · ' + (p.status === 'pending' ? 'Awaiting approval' : 'Running'),
+        (transports[p.transport] || p.transport) +
+          ' · ' +
+          (p.armedUntil > Date.now()
+            ? 'Approved, waiting for the panel'
+            : p.status === 'pending'
+              ? 'Awaiting approval'
+              : 'Running'),
         'eyebrow',
       ),
       piece('h3', p.title),
@@ -1114,13 +1182,17 @@ function renderDevice() {
       piece('pre', p.commands.join('\n').replaceAll('\x03', 'Ctrl+C')),
       piece(
         'small',
-        p.status === 'pending' ? 'Waiting for the owner to approve' : p.progress?.detail || 'Running on the panel…',
+        p.armedUntil > Date.now()
+          ? 'Approved. It runs once, as soon as the panel connects.'
+          : p.status === 'pending'
+            ? 'Waiting for the owner to approve'
+            : p.progress?.detail || 'Running on the panel…',
       ),
     );
     if (p.status === 'pending' && manager)
       status.append(button('Cancel request', () => deviceRPC('cancel', { id: p.id }).catch(deviceFailure), 'quiet'));
   }
-  const result = timeline().findLast((e) => e.type === 'result');
+  const result = timeline().findLast((e) => e.type === 'result' && e.output);
   el('lastOutput').replaceChildren();
   if (result && !owner)
     el('lastOutput').append(
@@ -1485,7 +1557,6 @@ drawBell();
 
 let retry,
   failures = 0,
-  refused = 0,
   fallback;
 // This browser may already hold a seat in the room. Prefer it over an old
 // invitation link, which people naturally open again.
@@ -1511,16 +1582,23 @@ function listen() {
   ws.onmessage = (e) => {
     if (ws !== socket || stopped) return;
     const update = JSON.parse(e.data);
-    if (update.reload || (update.role === 'owner' && initialBuild && update.build && update.build !== initialBuild)) {
+    if (update.build) initialBuild ??= update.build;
+    if (update.reload || (update.build && update.build !== initialBuild)) {
+      // A deploy already dropped every device connection, and this tab keeps its
+      // seat. Pick up the new version, unless that would lose something unsent.
       closeDevice();
+      if (!el('message').value && !el('sheet').open && el('composeRequest').hidden) {
+        stopped = true;
+        location.reload();
+        return;
+      }
       el('error').replaceChildren(
-        'Gather was updated. Reload before using device controls again. ',
+        'Gather was updated. Reload to keep using device controls. ',
         button('Reload', () => location.reload()),
       );
       el('attach').disabled = true;
       if (update.reload) return;
     }
-    if (update.role === 'owner') initialBuild ??= update.build;
     if (update.terminal) {
       terminalPacket(update.terminal);
       return;
@@ -1568,7 +1646,7 @@ function listen() {
         return;
       }
     }
-    failures = refused = 0;
+    failures = 0;
     room = update;
     if (!initialBuild || !update.build || update.build === initialBuild) el('error').textContent = '';
     if (room.joined && room.events) {
@@ -1606,36 +1684,34 @@ function listen() {
     retry = setTimeout(listen, Math.min(15000, 800 * 2 ** failures++));
   };
 }
-// A refused connection and a missing network look the same to a WebSocket.
-// Never give up a seat because somebody's Wi-Fi dropped.
+// A refused connection, a restarting server and a missing network all look the
+// same to a WebSocket. Ask, and never give up a seat on a guess.
 async function turnedAway(ws) {
-  const manager = !room || room.role === 'maintainer';
   let status = 0;
   try {
-    status = (await fetch(manager ? '/workspace' : '/mark.svg', { cache: 'no-store' })).status;
+    const headers = { Authorization: 'Bearer ' + key };
+    status = (await fetch('/seat', { cache: 'no-store', headers })).status;
   } catch {
-    if (!room) el('error').textContent = 'Cannot reach Gather. Check your connection. Trying again…';
+    if (!room) el('error').textContent = 'Can’t reach Gather. Check your connection. Trying again…';
     return false;
   }
   if (ws !== socket || stopped) return true;
-  if (status === 401 && room) {
+  if (status === 401) {
     stopped = true;
     el('error').replaceChildren(
-      'Your GitHub sign-in expired. The session is still open. ',
-      button('Sign in again', signBackIn),
+      room ? 'Your GitHub sign-in expired. The session is still open. ' : 'Sign in with GitHub to open this session. ',
+      button(room ? 'Sign in again' : 'Sign in', signBackIn),
     );
     return true;
   }
-  if (status >= 500 || status === 429) return false;
-  if (++refused < (room ? 4 : 2)) return false;
+  if (status !== 410) return false;
   if (fallback) {
     setKey(fallback);
     fallback = undefined;
-    refused = 0;
     listen();
     return true;
   }
-  end('This session has ended, or the link is no longer valid. Ask your maintainer for a new link.');
+  end('This session has ended, or the link was already used. Ask your maintainer for a new link.');
   return true;
 }
 function signBackIn() {

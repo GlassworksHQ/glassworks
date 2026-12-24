@@ -1474,9 +1474,9 @@ function renderQueue() {
     card.append(
       el(
         'p',
-        'Armed until ' +
-          new Date(armed.until).toLocaleTimeString() +
-          '. This read runs once when an authorized device connects.',
+        'Ready. This runs once, as soon as the panel connects. Expires at ' +
+          new Date(armed.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) +
+          '.',
         'warn',
       ),
       cancel,
@@ -1492,6 +1492,7 @@ function renderQueue() {
   note.placeholder = action ? 'Optional reply' : 'Optional reason for declining';
   note.maxLength = 1000;
   const photo = el('img');
+  let later: HTMLButtonElement | undefined;
   const yes = el(
     'button',
     action ? 'Done' : p.impact === 'write' ? 'Approve write' : p.localSave ? 'Approve & save' : 'Approve & send',
@@ -1597,12 +1598,14 @@ function renderQueue() {
     card.append(info);
     yes.textContent = 'Connect ' + target;
     if (embedded && canArm(p)) {
-      const wait = el('button', 'Run when it connects');
-      wait.disabled = blocked;
-      wait.onclick = () => arm(p);
+      later = el('button', 'Run when it connects');
+      later.disabled = blocked;
+      later.onclick = () => arm(p);
       card.append(
-        el('small', 'Approve this read once for the next 15 minutes. Connect only the intended device.'),
-        wait,
+        el(
+          'small',
+          'Does the panel only show up for a few seconds? Approve this read now, and it runs once as soon as you connect. Only connect the panel this is for.',
+        ),
       );
     }
   } else if (p.impact === 'write') {
@@ -1677,7 +1680,7 @@ function renderQueue() {
   };
   no.onclick = () => void reply(false);
   const buttons = el('div', '', 'row');
-  buttons.append(yes, no);
+  buttons.append(yes, ...(later ? [later] : []), no);
   card.append(note, buttons);
   if (ready && !blocked && autoUntil > Date.now() && canAutoApprove(p)) queueMicrotask(() => execute(p, true));
 }

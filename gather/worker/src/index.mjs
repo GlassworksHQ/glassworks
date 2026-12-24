@@ -84,6 +84,16 @@ export default {
         return deny();
       return artifact(req, env, await principal(req, env), key, file[1]);
     }
+    // A WebSocket can't say why it was refused. This tells a returning tab or
+    // thread whether its seat is really gone (410), so it never gives up during
+    // a deploy or an outage, and whether a maintainer needs to sign in (401).
+    if (req.method === 'GET' && url.pathname === '/seat') {
+      const key = /^Bearer ([0-9a-f]{64})$/.exec(req.headers.get('Authorization') || '')?.[1];
+      if (!key) return deny();
+      const role = await env.ROOMS.get(env.ROOMS.idFromName(key.slice(0, 24))).seat(key);
+      const status = !role ? 410 : role === 'maintainer' && !(await principal(req, env)) ? 401 : 204;
+      return new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
+    }
     if (req.method === 'GET' && url.pathname === '/health') {
       const data = await catalog(isLocal, ctx);
       return json({ frames: data.frames.length, source: data.sha ? 'github' : 'bundled', fallback: !!data.fallback });
@@ -272,6 +282,12 @@ export class Room extends DurableObject {
     });
   }
 
+  async seat(key) {
+    const room = await this.ctx.storage.get('room');
+    if (!room || room.expires <= Date.now()) return null;
+    if (room.agent?.key === key) return 'agent';
+    return Object.keys(room.keys).find((k) => room.keys[k] === key) ?? null;
+  }
   async authorizeTransfer(key, creator, id) {
     const room = await this.ctx.storage.get('room');
     if (!room || room.expires <= Date.now()) return null;

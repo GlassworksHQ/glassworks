@@ -244,6 +244,9 @@ test('a replacement invitation moves the owner seat and revokes the old browser'
   assert.equal(await o.ended(), 4000);
   assert.equal((await upgrade(owner)).status, 404);
   assert.equal((await upgrade(reinvite)).status, 404);
+  const seat = async (k) =>
+    (await mf.dispatchFetch(origin + '/seat', { headers: { Authorization: 'Bearer ' + k } })).status;
+  assert.deepEqual([await seat(owner), await seat(fresh.resume), await seat('0'.repeat(64))], [410, 204, 410]);
   assert.equal(fresh.ownerName, 'Sam');
   m.send({ op: 'end' });
 });

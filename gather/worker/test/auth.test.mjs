@@ -102,6 +102,9 @@ test('any maintainer can join a session, and GitHub revocation and logout end ac
   assert.equal(created.status, 201);
   const { key } = await created.json();
   assert.equal((await connect(key)).status, 404);
+  const seat = async (cookie = '') =>
+    (await mf.dispatchFetch(origin + '/seat', { headers: { cookie, Authorization: 'Bearer ' + key } })).status;
+  assert.deepEqual([await seat(), await seat(first)], [401, 204]);
   const room = await connect(key, first);
   assert.equal(room.status, 101);
   const ws = room.webSocket;
