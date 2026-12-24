@@ -17,11 +17,13 @@
       "entities": [
        {
         "entity": "sensor.living_room_temperature",
-        "name": "Temp"
+        "name": "Temp",
+        "show_state": false
        },
        {
         "entity": "sensor.living_room_humidity",
-        "name": "Humidity"
+        "name": "Humidity",
+        "show_state": false
        },
        {
         "entity": "light.desk_lamp",
