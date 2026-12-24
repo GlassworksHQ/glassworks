@@ -140,7 +140,7 @@ internal fun VitroView.buildCard(
     // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
     if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
     split.cardStart()
     try {
         return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
@@ -188,8 +188,9 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
 }
 
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
-    if (card.theme != null && card.theme != ctx.theme.name) ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
-    else ctx.theme
+    if (card.theme != null && card.theme != ctx.theme.name) {
+        ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { if (ctx.scope.idle?.clearCards == true) it.withoutCardSurface() else it }
+    } else ctx.theme
 
 internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
     if (cardVars.isEmpty()) vars else vars + cardVars

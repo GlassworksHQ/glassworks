@@ -37,5 +37,7 @@
   "panel.http.bad_request": "Requête incorrecte",
   "panel.http.error": "Quelque chose s’est mal passé sur le panneau.",
   "panel.http.too_many": "Trop de connexions ouvertes. Réessaie dans un instant.",
-  "panel.http.busy": "Le panneau est occupé. Réessaie dans un instant."
+  "panel.http.busy": "Le panneau est occupé. Réessaie dans un instant.",
+  "panel.screensaver.name": "Écran de veille",
+  "panel.screensaver.close": "fermer"
 }

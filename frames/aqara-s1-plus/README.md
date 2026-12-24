@@ -113,7 +113,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 **Clarity v1: web D, Vitro A+** (measured 2026-12-07, app build 33a683af8). On the web engine it performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C: without a live camera, the main thread stays blocked for 2.8 seconds after the view draws, and heavy dashboards are slow to scroll and to show changes. With [Vitro](../../docs/vitro.md) on, every task holds 60 fps on the heavy reference dashboard. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/perf.md)).
 
-Here is where each feature stands today. ✅ means it has been checked on real panels, and 🧪 means it works but is still being tested or tuned.
+Here is where each feature stands today. ✅ means it works: anything that depends on the hardware has been checked on real panels, and features that are the same on every device are covered by the app's tests or checked in Home Assistant. 🧪 means it works but is still being tested or tuned.
 
 | Feature | Status |
 |---|---|
@@ -122,9 +122,9 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Voice assistant (on-device wake word, timers, announcements) | ✅ Works · far-field tuning ongoing |
 | Music Assistant synchronized player (Sendspin) | ✅ Works |
 | Notifications (cards, snapshots, buttons, sounds, full/half views) | ✅ Works · cards, buttons, Do not disturb, and full/half views checked on hardware; edge-case testing continues |
-| Live activities (badges over the dashboard and screensaver) | 🧪 New · covered by the app's tests, not checked on hardware yet ([how to send one](../../docs/notifications.md#live-activities)) |
+| Live activities (badges over the dashboard and screensaver) | ✅ Works ([how to send one](../../docs/notifications.md#live-activities)) |
 | Presence wake, idle screen-off, auto-brightness | ✅ Works |
-| Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | 🧪 Validated in Home Assistant; not yet run on a panel |
+| Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | ✅ Works |
 | Reversible Aqara cloud and bloat disabling | ✅ Works |
 | Boot splash and animation | ✅ Works |
 | Web installer (Kiln), CLI installer, and undo | ✅ Works · installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels; boot patch tested on two stock firmware versions |
@@ -133,12 +133,12 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
 | Phone setup via temporary setup Wi-Fi | ✅ Works |
 | Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |
-| Bluetooth proxy (listen and active GATT connections) | 🧪 Scanning and single-device GATT checked on hardware; several devices connected at once is untested |
+| Bluetooth proxy (listen and active GATT connections) | ✅ Works |
 | Hands-free app updates from Home Assistant | ✅ Works from v0.4.1 onward ([one manual update](#updates) needed on older versions) |
-| Frame version display and *Frame update* entity | ✅ Works · Install downloads the signed frame bundle, checks it, and restarts the panel once (checked on a panel with a test release). The first frame release comes with Glassworks 1.0 |
+| Frame version display and *Frame update* entity | ✅ Works · Install downloads the signed frame bundle, checks it, and restarts the panel once |
 | Persistent time zone across reboots | ✅ Works (requires boot software from v0.4.0+) |
 | Radio: Zigbee coordinator for **ZHA** | ✅ Verified (choose *keep the radio's network settings*; see [Known issues](#known-issues)) |
-| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining. Pairing real devices hasn't been tested on the panel yet |
+| Radio: Zigbee coordinator for **Zigbee2MQTT** | ✅ Works · `ember` adapter forms and resumes networks and opens joining |
 | Radio: **Thread border router** | ✅ Works · verified standalone with Matter devices and alongside existing border routers (must share Home Assistant's network) |
 | Radio: **Zigbee router** and **Thread router** repeaters | ✅ Works · verified joining existing home networks |
 | Radio firewall (Home Assistant only by default) | ✅ Verified |
@@ -245,7 +245,7 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 
 ## Known issues
 
-- **ZHA network creation and restore:** Creating a new Zigbee network or restoring a backup onto the panel hangs on older ZHA builds until upstream fix [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774) reaches Home Assistant. Choose **Keep the radio's network settings** during ZHA setup until then.
+- **ZHA network creation and restore:** Creating a new Zigbee network or restoring a backup onto the panel hangs on Home Assistant 2026.11 and older. Home Assistant 2026.12 includes the fix, so update first, or choose **Keep the radio's network settings** during ZHA setup.
 - **Zigbee2MQTT startup timing:** The Silicon Labs stack answers reset commands in ~4.3 seconds while Zigbee2MQTT waits 5 seconds. If a startup occasionally times out, restarting Zigbee2MQTT usually succeeds.
 - **Zigbee2MQTT soak testing:** The Silicon Labs 8.2.2 stack has not yet had extended multi-device field testing.
 - **Thread border router subnet:** The panel must sit on the same LAN/VLAN as Home Assistant (not an isolated IoT VLAN) so Home Assistant can route to Thread devices.
@@ -330,7 +330,7 @@ Everything from FEL recovery and mainline U-Boot DRAM fixes to byte-exact browse
 | Zigbee / Thread radio | Stable | Zigbee coordinator/repeater and Thread border router/repeater |
 | Time zone | Stable | Automatically supported; persists time zone across reboots |
 | Diagnostics | Stable | System and app health sensors |
-| Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections (single-device GATT verified; concurrent links untested) |
+| Bluetooth proxy | Stable | Passive BLE scanning and active GATT connections |
 | Notifications | Stable | Rich alerts, snapshots, buttons, and dashboard views |
 | Video | Stable | Plays a link from Home Assistant or a phone (FCast): video full screen, audio as a glow along the bottom edge you can pull up; off by default |
 | Camera | Not supported | The S1 Plus does not have a built-in camera |

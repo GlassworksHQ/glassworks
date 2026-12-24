@@ -242,7 +242,7 @@ class CoreSettings(
                 detail = { settingsText("settings.screen.saverHiddenHint") },
                 fixable = { true },
             ),
-        )
+        ) + if (selected().isEmpty()) emptyList() else SaverViewRows(prefs, dashboards, drawing).items()
     }
 
     /**

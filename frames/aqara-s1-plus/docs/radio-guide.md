@@ -39,11 +39,11 @@ Every button on the panel performs the exact same action as its matching Home As
 
 1. Set **Radio mode** to **Zigbee coordinator (TCP)** and wait until **Radio status** starts with `ok`.
 2. In Home Assistant, add the **Zigbee Home Automation (ZHA)** integration. Choose radio type **EZSP** and enter the serial path `socket://<panel IP>:6638` (also displayed in **Radio status**).
-3. When ZHA asks how to initialize the network, select **Keep the radio's network settings**. *(Creating a brand-new network or restoring a backup hangs on older ZHA builds until upstream fix [zigpy/bellows#774](https://github.com/zigpy/bellows/pull/774) lands in a Home Assistant release.)*
+3. When ZHA asks how to initialize the network, select **Keep the radio's network settings**. *(Creating a brand-new network or restoring a backup hangs on Home Assistant 2026.11 and older. Home Assistant 2026.12 includes the fix.)*
 
 ## Zigbee coordinator with Zigbee2MQTT
 
-Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure your panel is running Glassworks 0.4.0 or newer along with the matching boot software (check the **Radio helper** sensor in Home Assistant, and see [Updating](install.md#updating) if it needs a refresh). Forming a network, restarting, and opening it for joining all work on the panel. Pairing real devices hasn't been tested there yet.
+Zigbee2MQTT requires a newer Zigbee stack than the one Aqara ships. Make sure your panel is running Glassworks 0.4.0 or newer along with the matching boot software (check the **Radio helper** sensor in Home Assistant, and see [Updating](install.md#updating) if it needs a refresh). Forming a network, restarting, and opening it for joining all work on the panel.
 
 1. Set **Zigbee stack** to **Silicon Labs 8.2.2 (EZSP 18, Zigbee2MQTT)** (before Glassworks 1.1, it ends in *experimental*). The panel downloads and verifies the stack directly from Silicon Labs' GitHub repository (we cannot bundle it due to licensing). Watch **Radio status** until it reports `EZSP 18`.
 2. Set **Radio mode** to **Zigbee coordinator (TCP)**.

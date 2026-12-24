@@ -342,10 +342,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             val over = containerMarginPx
             val near = kotlin.math.floor(over + 0.5f).toInt()
             val far = -kotlin.math.floor(-over + 0.5f).toInt()
-            val lp = container.layoutParams as MarginLayoutParams
-            if (lp.topMargin != near || lp.leftMargin != near || lp.bottomMargin != far || lp.rightMargin != far) {
-                lp.setMargins(near, near, far, far)
-            }
+            placeInBorder(container, over)
             tileContainer?.let { column ->
                 // Keep the whole text run at the CSS start edge. The feature track snaps to the
                 // view, but the handle inside it snaps independently from the original edges.
@@ -362,6 +359,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 }
             }
         }
+        mushroomColumn?.let { placeColumnInSides(it, containerMarginPx, MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
@@ -371,11 +369,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
                 val outer = tileContainer?.layoutParams as? MarginLayoutParams
-                val far = cardW - (outer?.rightMargin ?: 0)
-                val start = Math.round(cardW / 2f + (colGap / 2f + 12f) * ctx.dp)
+                val far = cardW - (outer?.rightMargin ?: borderEndsPastTopPx.second)
+                val start = Math.round((cardW + borderEndsPastTopPx.first - borderEndsPastTopPx.second) / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
-                keepAtRowEnd(slot, start - (outer?.leftMargin ?: 0))
+                keepAtRowEnd(slot, start - (outer?.leftMargin ?: borderEndsPastTopPx.first))
             }
         }
         super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
@@ -410,7 +408,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val card = GridCardLayout.exactWidth(this)?.takeIf { kotlin.math.abs(it - w) < 1f } ?: w.toFloat()
         // Inside the card's padding (a card-mod `padding` on ha-card: the container sits in it, `padding: 8px 14px`
         // on `mushroom-template-picture`).
-        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - container.measuredWidth
+        val delta = card - paddingLeft - paddingRight - 2 * containerMarginPx - borderAcrossPastTopPx() - container.measuredWidth
         var changed = false
         for (t in texts) {
             if (t !is GeckoCutText) continue

@@ -41,15 +41,15 @@
       "card_mod": {
        "style": "ha-card { --ha-card-background: \"rgba(0, 0, 0, 0.0)\"; }"
       }
-     },
-     {
-      "type": "custom:mushroom-light-card",
-      "entity": "light.desk",
-      "card_mod": {
-       "style": "ha-card { --ha-card-background: linear-gradient(90deg, rgba(0, 0, 0, 0.6), transparent); }"
-      }
      }
     ]
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { --ha-card-background: linear-gradient(90deg, rgba(0, 0, 0, 0.6), transparent); }"
+    }
    }
   ]
  },
