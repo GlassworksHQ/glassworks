@@ -95,11 +95,12 @@ class HaReleaseTableTest {
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
+            "CONDITION_LIST_LEFTOVERS" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
         )
         val expected = HaChange.values().associate { it.name to (older[it.name] ?: "2026.12") }
         assertEquals(expected, table)
-        assertEquals(31, table.size)
+        assertEquals(32, table.size)
     }
 
     @Test

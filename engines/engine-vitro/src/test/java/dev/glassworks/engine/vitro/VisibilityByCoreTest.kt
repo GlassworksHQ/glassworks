@@ -41,7 +41,7 @@ class VisibilityByCoreTest {
 
     /** [before202612]: as 2026.10's and 2026.11's pages show it, where any error from core hides the card. */
     private fun shows(json: String, by: By = By.CORE, before202612: Boolean = false) = VisibilityCondition.allHold(
-        listOf(VisibilityCondition.parse(JSONObject(json))), 0L, entities::get, 1024, 600, "robin", by = by, anErrorHides = before202612,
+        listOf(VisibilityCondition.parse(JSONObject(json), by = by)), 0L, entities::get, 1024, 600, "robin", by = by, anErrorHides = before202612,
     )
 
     /** The page shows it, core's answer is an error: hidden, and hidden under a `not` too. */
@@ -84,7 +84,7 @@ class VisibilityByCoreTest {
             both("""{"entity": "light.gone", "attribute": $attribute, "state": "unknown"}""", true)
         }
         // Core's own form, and every `numeric_state`: nothing has an attribute with no name.
-        both("""{"entity_id": "light.a", "attribute": "", "state": "on"}""", false)
+        both("""{"condition": "state", "entity_id": "light.a", "attribute": "", "state": "on"}""", false)
         both("""{"condition": "numeric_state", "entity": "sensor.n", "attribute": "", "above": 1}""", false)
     }
 
@@ -179,7 +179,7 @@ class VisibilityByCoreTest {
         for (empty in listOf(
             """{"entity": "light.a", "state": null}""", """{"entity": "light.a", "state_not": null}""", """{"entity": "light.a", "state": [null, "on"]}""",
             """{"entity": "light.a", "state": null, "state_not": "off"}""", """{"entity_id": "light.a", "state": null}""",
-            """{"entity_id": "light.a", "state": "on", "state_not": "off"}""", """{"entity_id": "light.a", "attribute": null, "state": "on"}""",
+            """{"entity_id": "light.a", "state": "on", "state_not": "off"}""", """{"condition": "state", "entity_id": "light.a", "attribute": null, "state": "on"}""",
             """{"condition": "numeric_state", "entity": "sensor.n", "attribute": null, "above": 1}""",
         )) {
             fails(empty)

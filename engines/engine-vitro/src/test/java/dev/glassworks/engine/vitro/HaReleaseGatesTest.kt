@@ -74,6 +74,16 @@ class HaReleaseGatesTest {
         assertEquals(listOf(false, false, true), listOf("2026.10.4", "2026.11.3", "2026.12.2").map { ctx(it, EntityStore()).holds(or) })
     }
 
+    /** `sanitize.ts`: 2026.11 leaves out what isn't a condition; before, the page broke on it, and the card never showed. */
+    @Test
+    fun anEmptyEntryAmongTheConditionsIsLeftOutFrom202611() {
+        val store = EntityStore().apply { putLocal(EntityState("light.a", "on", emptyMap())) }
+        for (entry in listOf("[null, {on}]", """[{"condition": "not", "conditions": [null, {"entity": "light.a", "state": "off"}]}]""")) {
+            val conditions = VisibilityCondition.parseList(JSONArray(entry.replace("{on}", """{"entity": "light.a", "state": "on"}""")))
+            assertEquals(entry, listOf(false, true, true), listOf("2026.10.4", "2026.11.3", "2026.12.2").map { ctx(it, store).holds(conditions) })
+        }
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun shown(root: View, v: View): Boolean {

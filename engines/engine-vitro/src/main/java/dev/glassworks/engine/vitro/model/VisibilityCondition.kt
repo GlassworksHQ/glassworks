@@ -12,6 +12,10 @@ import org.json.JSONObject
 import java.util.Calendar
 import java.util.Locale
 
+/**
+ * A visibility condition, read from its config once ([ConditionReader]) and checked on every change of what it reads. What
+ * never changes about it is worked out as it's read: whose it is to check, and which entities it names.
+ */
 sealed class VisibilityCondition {
     /**
      * HA's `state` condition. [states] and [statesNot] take one value or a list (`state: [playing, paused]`).
@@ -21,18 +25,63 @@ sealed class VisibilityCondition {
      */
     data class State(
         val entity: String,
-        val states: List<Any>? = null,
-        val statesNot: List<Any>? = null,
+        val states: List<Any?>? = null,
+        val statesNot: List<Any?>? = null,
         val attribute: String? = null,
-        /** Written as core's automations are (`entity_id`): core alone checks it, by its own rules. */
-        val coreForm: Boolean = false,
-        val attributeKey: AttributeKey = if (attribute != null) AttributeKey.NAMED else AttributeKey.NONE,
-        /** A null among what core gets as the values: its schema refuses that, while the page skips it (`state ?? state_not`). */
-        val turnedDown: Boolean = false,
+        /** The page checks it, not core (`hasLegacyOnlySemantics`): an attribute, or a value that names an entity. */
+        val pages: Boolean = attribute != null || (states.orEmpty() + statesNot.orEmpty()).any { it is String && CoreRules.namesAnEntity(it) },
+        /** The entities core checks, each of which must hold: it takes several, and writes them in lower case. */
+        val ids: List<String> = CoreRules.entityIds(entity) ?: listOf(entity),
+        /** The one value it's compared with is an entity's id, not in a list: the page skips that entity's state when it's empty. */
+        val alone: Boolean = false,
     ) : VisibilityCondition() {
         constructor(entity: String, state: String?, stateNot: String?) :
             this(entity, state?.let { listOf(it) }, stateNot?.let { listOf(it) })
+
+        override val cores = !pages
+        private val wanted = states ?: statesNot.orEmpty()
+
+        /** Which of the values name an entity, whose state is meant too: any for the page, an input helper for core. */
+        private val named = wanted.filterIsInstance<String>().filterTo(HashSet()) { if (pages) CoreRules.isEntityId(it) else CoreRules.isInput(it) }
+
+        /** `checkStateCondition`: a missing entity (or attribute) reads as "unknown", so `state_not: off` still shows it. */
+        internal fun byPage(lookup: (String) -> EntityState?): Boolean {
+            val obj = lookup(entity)
+            val cur = when {
+                obj == null -> UNKNOWN
+                attribute != null -> obj.attributes[attribute]?.let(::jsString) ?: UNKNOWN
+                else -> obj.state
+            }
+            // A value naming an entity matches that entity's state too (`state: input_select.mode`).
+            val matches = wanted.any { v -> v is String && (v == cur || v in named && lookup(v)?.state.let { it == cur && !(alone && it.isEmpty()) }) }
+            return (states != null || statesNot != null) && matches == (states != null)
+        }
+
+        /** Bubble Card's `checkStateCondition`: the attribute as it is or as text, and one that isn't there matches nothing. */
+        internal fun byBubble(lookup: (String) -> EntityState?): Boolean {
+            val obj = lookup(entity)
+            val cur: Any? = if (obj == null) "unavailable" else if (attribute != null) obj.attributes[attribute] else obj.state
+            val matches = cur != null && wanted.any { v ->
+                v is String && (v == jsString(cur) || lookup(v)?.state == jsString(cur)) || sameInBubble(cur, v)
+            }
+            return (states != null || statesNot != null) && matches == (states != null)
+        }
+
+        /** Core's `state` condition (`helpers/condition/conditions.py`): null for what it answers with an error. */
+        internal fun byCore(lookup: (String) -> EntityState?): Boolean? {
+            val all = allOf(ids) { one(it, lookup) }
+            return if (states != null) all else all?.not()
+        }
+
+        private fun one(id: String, lookup: (String) -> EntityState?): Boolean? {
+            val obj = lookup(id) ?: return null
+            if (attribute != null && !obj.attributes.containsKey(attribute)) return false
+            val cur: Any? = if (attribute == null) obj.state else obj.attributes[attribute]
+            for (v in wanted) if (CoreRules.same(cur, if (v in named) lookup(v as String)?.state ?: return null else v)) return true
+            return false
+        }
     }
+
     /**
      * HA's `numeric_state` condition. A bound may name an entity instead of a number ([aboveEntity], [belowEntity]):
      * its state is the bound then, and like HA a bound that isn't a number is ignored.
@@ -45,43 +94,126 @@ sealed class VisibilityCondition {
         val belowEntity: String? = null,
         /** Compare this attribute instead of the state. */
         val attribute: String? = null,
-        /** As [State.coreForm]. */
-        val coreForm: Boolean = false,
-        val attributeKey: AttributeKey = if (attribute != null) AttributeKey.NAMED else AttributeKey.NONE,
-    ) : VisibilityCondition()
+        /** As [State.pages]: the page compares with another entity. */
+        val pages: Boolean = aboveEntity != null || belowEntity != null,
+        /** As [State.ids]. */
+        val ids: List<String> = CoreRules.entityIds(entity) ?: listOf(entity),
+    ) : VisibilityCondition() {
+        override val cores = !pages
+        private val bounds = above != null || below != null || aboveEntity != null || belowEntity != null
 
-    /**
-     * How `attribute` is written. The page reads an empty one or a null as none, but one that's there at all makes a `state`
-     * condition the page's; core has no attribute named "", and its schema refuses a null.
-     */
-    enum class AttributeKey { NONE, NULL, EMPTY, NAMED }
+        /** `checkStateNumericCondition`. */
+        internal fun byPage(lookup: (String) -> EntityState?): Boolean {
+            val obj = lookup(entity)
+            // HA's `Number(state)`: true is 1, null and "" are 0, a missing entity or attribute isn't a number.
+            val v = when {
+                obj == null -> null
+                attribute != null -> if (obj.attributes.containsKey(attribute)) jsToNumber(obj.attributes[attribute]) else null
+                else -> jsToNumber(obj.state)
+            } ?: return false
+            // An entity bound reads that entity's state; a bound that isn't a number (yet) is ignored, as in HA.
+            val lo = above ?: aboveEntity?.let { lookup(it)?.state?.let(::jsToNumber) }
+            val hi = below ?: belowEntity?.let { lookup(it)?.state?.let(::jsToNumber) }
+            return (lo == null || v > lo) && (hi == null || v < hi)
+        }
+
+        /** Core's `numeric_state` condition: null for what it answers with an error, a state that isn't a number among them. */
+        internal fun byCore(lookup: (String) -> EntityState?): Boolean? = allOf(ids) { one(it, lookup) }
+
+        private fun one(id: String, lookup: (String) -> EntityState?): Boolean? {
+            // With no bound at all, `translate.ts` asks a template whether it's a number (`is_number`: a finite one).
+            val obj = lookup(id) ?: return if (bounds) null else false
+            if (attribute != null && !obj.attributes.containsKey(attribute)) return false
+            val raw: Any? = if (attribute == null) obj.state else obj.attributes[attribute]
+            if (raw == null || raw == UNKNOWN || raw == "unavailable") return false
+            val v = CoreRules.float(raw)
+            if (!bounds) return v?.isFinite() == true
+            if (v == null) return null
+            // Python's comparisons, as Kotlin's: `nan` is neither over nor under anything, so no bound turns it away.
+            val hi = below ?: belowEntity?.let { boundOf(it, lookup) { answer -> return answer } }
+            if (hi != null && v >= hi) return false
+            val lo = above ?: aboveEntity?.let { boundOf(it, lookup) { answer -> return answer } }
+            return !(lo != null && v <= lo)
+        }
+
+        /** The number [id]'s state is; else [settled] with the condition's answer: false for one that's unknown, null (an error) for no number. */
+        private inline fun boundOf(id: String, lookup: (String) -> EntityState?, settled: (Boolean?) -> Nothing): Double {
+            val state = lookup(id)?.state ?: settled(null)
+            if (state == UNKNOWN || state == "unavailable") settled(false)
+            return CoreRules.float(state) ?: settled(null)
+        }
+    }
+
     data class Screen(val mediaQuery: String) : VisibilityCondition()
     /**
      * HA's `view_columns` condition (`validate-condition.ts`): the sections view's column count (as many as fit, at most
      * its `max_columns`) is at least [min] and at most [max]. True outside a sections view, which gives no count.
      */
     data class ViewColumns(val min: Double?, val max: Double?) : VisibilityCondition()
-    data class And(val conditions: List<VisibilityCondition>) : VisibilityCondition()
-    data class Or(val conditions: List<VisibilityCondition>) : VisibilityCondition()
-    data class Not(val conditions: List<VisibilityCondition>) : VisibilityCondition()
+    data class And(val conditions: List<VisibilityCondition>) : VisibilityCondition() {
+        override val children = Children(conditions)
+    }
+    data class Or(val conditions: List<VisibilityCondition>) : VisibilityCondition() {
+        override val children = Children(conditions)
+    }
+    data class Not(val conditions: List<VisibilityCondition>) : VisibilityCondition() {
+        override val children = Children(conditions)
+    }
     /**
      * An `and`, `or` or `not` ([name]) with `conditions: null`, a key with nothing after it in YAML. The page's own check lets it
      * pass; `translate.ts` sends core the group with an empty list, where only an `and` holds.
      */
-    data class NoConditions(val name: String) : VisibilityCondition()
-    /** HA's `user` condition: visible only to the listed user ids. */
-    data class User(val users: List<String>) : VisibilityCondition()
+    data class NoConditions(val name: String) : VisibilityCondition() {
+        override val cores get() = true
+    }
+    /** HA's `user` condition: visible only to the listed user ids, or the one whose id is in [text] (`users: robin`). */
+    data class User(val users: List<String>, val text: String? = null) : VisibilityCondition()
     /**
-     * HA's `time` condition. [after] and [before] are seconds from local midnight (0..86399); a window with
-     * `after > before` runs overnight. [weekdays] holds [Calendar] day constants (null means every day).
+     * HA's `time` condition. [after] and [before] are seconds from local midnight (`24:00` and later are the next day's); a
+     * window with `after > before` runs overnight. [weekdays] holds [Calendar] day constants (null means every day).
      */
     data class Time(val after: Int?, val before: Int?, val weekdays: Set<Int>?) : VisibilityCondition()
     /**
-     * A condition Vitro can't evaluate (`sun`, `template`, a malformed `state`, …). It always hides the card:
+     * An unfinished condition HA takes as one that never holds: a `state` with no entity or nothing to compare, a bound no
+     * number is over. So a `not` around it holds. [cores]: core is sent a false one in its place (`alwaysFalseCondition`);
+     * else the page says so itself.
+     */
+    data class Never(override val cores: Boolean) : VisibilityCondition()
+    /**
+     * An entry of a list that isn't a condition (a `-` with nothing after it, a word). HA 2026.11 and later leave it out
+     * (`sanitize.ts`); 2026.10's page breaks on it and never shows the card.
+     */
+    data class Stray(val text: String) : VisibilityCondition() {
+        override val strays get() = true
+    }
+    /**
+     * A condition Vitro can't evaluate (`sun`, `template`, a time from an entity, …). It always hides the card:
      * a hidden camera or alarm card must never appear because a condition was not understood. [turnedDown]: core gets it and
      * its schema refuses it (`state: null`), and with it all of its group.
      */
-    data class Unknown(val condition: String, val turnedDown: Boolean = false) : VisibilityCondition()
+    data class Unknown(val condition: String, val turnedDown: Boolean = false) : VisibilityCondition() {
+        override val cores get() = turnedDown
+        override val accepted get() = !turnedDown
+    }
+
+    /** `isServerCondition`: core checks it, a group only when it checks all of it. */
+    internal open val cores: Boolean get() = children?.pages?.isEmpty() == true
+
+    /** Whether core's schema takes it; one it doesn't fails everything sent with it. */
+    internal open val accepted: Boolean get() = children?.accepted != false
+
+    /** Whether there's a [Stray] in it. */
+    internal open val strays: Boolean get() = children?.strays == true
+
+    /** A group's conditions, as `splitConditionTree` parts them; null for any other condition. */
+    internal open val children: Children? get() = null
+
+    internal class Children(val all: List<VisibilityCondition>) {
+        val cores = all.filter { it.cores }
+        val pages = all.filterNot { it.cores }
+        val accepted = all.all { it.accepted }
+        val strays = all.any { it.strays }
+    }
 
     /** Who checks a condition, and so what a missing entity, an odd value or a group means. */
     enum class By {
@@ -140,37 +272,32 @@ sealed class VisibilityCondition {
      * false, `or` with a true branch is true.
      */
     private fun evaluate3(now: Now): Boolean? = when {
-        this is And || this is Or || this is Not -> group(now)
-        now.by == By.CORE && isCores() -> byCore(now, listOf(this), any = false)
+        this is And || this is Or || this is Not -> group(now, children!!)
+        now.by == By.CORE && cores -> byCore(now, listOf(this), any = false)
         else -> when (this) {
-            is State -> if (now.by == By.BUBBLE) byBubble(now.lookup) else byPage(now)
+            is State -> if (now.by == By.BUBBLE) byBubble(now.lookup) else byPage(now.lookup)
             is NumericState -> byPage(now.lookup)
             is Screen -> evaluateMediaQuery(mediaQuery, now.widthDp, now.heightDp)
             // Bubble Card never lays out a view's columns, so there it always holds.
             is ViewColumns -> now.by == By.BUBBLE || now.viewColumns == null || now.viewColumns == 0 ||
                 ((min == null || now.viewColumns >= min) && (max == null || now.viewColumns <= max))
-            is User -> now.userId != null && now.userId in users
+            is User -> now.userId != null && (text?.contains(now.userId) ?: (now.userId in users))
             is Time -> evaluateTime(now.clock.first, now.clock.second)
             is NoConditions -> true
+            is Never -> false
             else -> null
         }
-    }
-
-    private val children: List<VisibilityCondition> get() = when (this) {
-        is And -> conditions
-        is Or -> conditions
-        is Not -> conditions
-        else -> emptyList()
     }
 
     /**
      * A group. For [By.CORE] as `splitConditionTree` cuts it: what core can check of its children goes there as one group with
      * the same operator, so one it won't take fails them all; the page adds the others.
      */
-    private fun group(now: Now): Boolean? {
-        if (now.by == By.CORE && isCores()) return byCore(now, listOf(this), any = false)
-        val (cores, pages) = if (now.by == By.CORE) children.partition { it.isCores() } else emptyList<VisibilityCondition>() to children
-        val results = pages.map { it.evaluate3(now) } + if (cores.isEmpty()) emptyList() else listOf(byCore(now, cores, any = this is Or))
+    private fun group(now: Now, children: Children): Boolean? {
+        if (now.by == By.CORE && children.pages.isEmpty()) return byCore(now, listOf(this), any = false)
+        val sent = if (now.by == By.CORE) children.cores else emptyList()
+        val results = (if (now.by == By.CORE) children.pages else children.all).map { it.evaluate3(now) } +
+            if (sent.isEmpty()) emptyList() else listOf(byCore(now, sent, any = this is Or))
         return when {
             this is Or -> or3(results)
             this is Not && now.by == By.BUBBLE -> or3(results)?.not()
@@ -180,19 +307,9 @@ sealed class VisibilityCondition {
         }
     }
 
-    /** `isServerCondition`: core checks it, a group only when it checks all of it. */
-    private fun isCores(): Boolean = when (this) {
-        is State -> coreForm || attributeKey == AttributeKey.NONE && !namesAnEntity()
-        is NumericState -> coreForm || aboveEntity == null && belowEntity == null
-        is And, is Or, is Not -> children.all { it.isCores() }
-        is NoConditions -> true
-        is Unknown -> turnedDown
-        else -> false
-    }
-
     /** One `subscribe_condition` with [conditions] in it: null when core turns it down or can't answer it. */
     private fun byCore(now: Now, conditions: List<VisibilityCondition>, any: Boolean): Boolean? {
-        val result = if (conditions.all { it.fitsCoresSchema() }) conditions.map { it.inCore(now.lookup) }.let { if (any) or3(it) else and3(it) } else null
+        val result = if (conditions.all { it.accepted }) conditions.map { it.inCore(now.lookup) }.let { if (any) or3(it) else and3(it) } else null
         if (result == null) now.failed = true
         return result
     }
@@ -202,103 +319,21 @@ sealed class VisibilityCondition {
         is State -> byCore(lookup)
         is NumericState -> byCore(lookup)
         is NoConditions -> name == "and"
+        is Never -> false
         is Or -> or3(conditions.map { it.inCore(lookup) })
         is Not -> and3(conditions.map { it.inCore(lookup) })?.not()
-        else -> and3(children.map { it.inCore(lookup) })
+        is And -> and3(conditions.map { it.inCore(lookup) })
+        else -> null
     }
 
-    /** Whether core's schema takes it (`config_validation.py`); one it doesn't fails everything sent with it. */
-    private fun fitsCoresSchema(): Boolean = when (this) {
-        // Without an attribute a state is text alone. `state_not` is the page's own word, which `translate.ts` turns into a
-        // `not` only in the page's form.
-        is State -> attributeKey != AttributeKey.NULL && !(coreForm && states == null) &&
-            (attributeKey != AttributeKey.NONE || !turnedDown && (states.orEmpty() + statesNot.orEmpty()).all { it is String })
-        is Unknown -> false
-        is NumericState -> attributeKey != AttributeKey.NULL && !(coreForm && above == null && below == null && aboveEntity == null && belowEntity == null)
-        else -> children.all { it.fitsCoresSchema() }
+    /** This without its [Stray]s; null when it's one itself. */
+    private fun withoutStrays(): VisibilityCondition? = when {
+        this is Stray -> null
+        !strays -> this
+        this is Or -> Or(conditions.mapNotNull { it.withoutStrays() })
+        this is Not -> Not(conditions.mapNotNull { it.withoutStrays() })
+        else -> And(children!!.all.mapNotNull { it.withoutStrays() })
     }
-
-    /** `hasLegacyOnlySemantics`: a value that names an entity. */
-    private fun State.namesAnEntity() = (states.orEmpty() + statesNot.orEmpty()).any { it is String && ENTITY_ID.matches(it) && it.toDoubleOrNull() == null }
-
-    /** `checkStateCondition`. */
-    private fun State.byPage(now: Now): Boolean {
-        // A missing entity (or attribute) reads as "unknown": `state_not: off` still shows it.
-        val obj = now.lookup(entity)
-        val cur = when {
-            obj == null -> UNKNOWN
-            attribute != null -> obj.attributes[attribute]?.let(::jsString) ?: UNKNOWN
-            else -> obj.state
-        }
-        // A value naming an entity matches that entity's state too (`state: input_select.mode`).
-        fun matches(values: List<Any>) = values.any { v -> v is String && (v == cur || ENTITY_ID.matches(v) && now.lookup(v)?.state == cur) }
-        return (states == null || matches(states)) && (statesNot == null || !matches(statesNot))
-    }
-
-    /** Bubble Card's `checkStateCondition`: the attribute as it is or as text, and one that isn't there matches nothing. */
-    private fun State.byBubble(lookup: (String) -> EntityState?): Boolean {
-        val obj = lookup(entity)
-        val cur: Any? = if (obj == null) "unavailable" else if (attribute != null) obj.attributes[attribute] else obj.state
-        fun matches(values: List<Any>) = cur != null && values.any { v ->
-            v is String && (v == jsString(cur) || lookup(v)?.state == jsString(cur)) || sameInBubble(cur, v)
-        }
-        return (states == null || matches(states)) && (statesNot == null || !matches(statesNot))
-    }
-
-    /** Core's `state` condition (`helpers/condition/conditions.py`): null for what it answers with an error. */
-    private fun State.byCore(lookup: (String) -> EntityState?): Boolean? {
-        val wanted = states ?: statesNot ?: return true
-        val obj = lookup(entity) ?: return null
-        if (attributeKey == AttributeKey.EMPTY || attribute != null && !obj.attributes.containsKey(attribute)) return false
-        val cur: Any? = if (attribute == null) obj.state else obj.attributes[attribute]
-        for (v in wanted) {
-            // Only an input helper's own state stands in for its name there.
-            val value = if (v is String && INPUT_ENTITY_ID.matches(v)) lookup(v)?.state ?: return null else v
-            if (sameValue(cur, value)) return states != null
-        }
-        return states == null
-    }
-
-    /** `checkStateNumericCondition`. */
-    private fun NumericState.byPage(lookup: (String) -> EntityState?): Boolean {
-        val obj = lookup(entity)
-        // HA's `Number(state)`: true is 1, null and "" are 0, a missing entity or attribute isn't a number.
-        val v = when {
-            obj == null -> null
-            attribute != null -> if (obj.attributes.containsKey(attribute)) jsToNumber(obj.attributes[attribute]) else null
-            else -> jsToNumber(obj.state)
-        } ?: return false
-        // An entity bound reads that entity's state; a bound that isn't a number (yet) is ignored, as in HA.
-        val lo = above ?: aboveEntity?.let { lookup(it)?.state?.let(::jsToNumber) }
-        val hi = below ?: belowEntity?.let { lookup(it)?.state?.let(::jsToNumber) }
-        return (lo == null || v > lo) && (hi == null || v < hi)
-    }
-
-    /** Core's `numeric_state` condition: null for what it answers with an error, a state that isn't a number among them. */
-    private fun NumericState.byCore(lookup: (String) -> EntityState?): Boolean? {
-        val bounds = above != null || below != null || aboveEntity != null || belowEntity != null
-        // With no bound at all, `translate.ts` asks a template whether it's a number.
-        val obj = lookup(entity) ?: return if (bounds) null else false
-        if (attributeKey == AttributeKey.EMPTY || attribute != null && !obj.attributes.containsKey(attribute)) return false
-        val raw: Any? = if (attribute == null) obj.state else obj.attributes[attribute]
-        if (raw == null || raw == UNKNOWN || raw == "unavailable") return false
-        val v = pyFloat(raw) ?: return if (bounds) null else false
-        for ((number, id, over) in listOf(Triple(below, belowEntity, false), Triple(above, aboveEntity, true))) {
-            val bound = number ?: if (id == null) continue else {
-                val state = lookup(id)?.state ?: return null
-                if (state == UNKNOWN || state == "unavailable") return false
-                pyFloat(state) ?: return null
-            }
-            if (if (over) v <= bound else v >= bound) return false
-        }
-        return true
-    }
-
-    private fun or3(results: List<Boolean?>): Boolean? =
-        if (results.any { it == true }) true else if (results.any { it == null }) null else false
-
-    private fun and3(results: List<Boolean?>): Boolean? =
-        if (results.any { it == false }) false else if (results.any { it == null }) null else true
 
     private fun Time.evaluateTime(nowSeconds: Int, weekday: Int): Boolean {
         if (weekdays != null && weekday !in weekdays) return false
@@ -312,12 +347,7 @@ sealed class VisibilityCondition {
     }
 
     /** A listener must also follow rules nested inside a group, even if a sibling currently decides the result. */
-    private fun anyLeaf(matches: (VisibilityCondition) -> Boolean): Boolean = when (this) {
-        is And -> conditions.any { it.anyLeaf(matches) }
-        is Or -> conditions.any { it.anyLeaf(matches) }
-        is Not -> conditions.any { it.anyLeaf(matches) }
-        else -> matches(this)
-    }
+    private fun anyLeaf(matches: (VisibilityCondition) -> Boolean): Boolean = children?.all?.any { it.anyLeaf(matches) } ?: matches(this)
 
     fun dependsOnTime(): Boolean = anyLeaf { it is Time }
     fun dependsOnUser(): Boolean = anyLeaf { it is User }
@@ -326,24 +356,34 @@ sealed class VisibilityCondition {
     fun referencedEntities(out: MutableSet<String>) {
         when (this) {
             is State -> {
-                out += entity
+                (if (pages) listOf(entity) else ids).filterTo(out) { it.isNotEmpty() }
                 // Entity-valued operands: a change to the named entity changes the result.
-                for (v in states.orEmpty() + statesNot.orEmpty()) if (v is String && ENTITY_ID.matches(v)) out += v
+                for (v in states.orEmpty() + statesNot.orEmpty()) if (v is String && CoreRules.isEntityId(v)) out += v
             }
             is NumericState -> {
-                out += entity
+                (if (pages) listOf(entity) else ids).filterTo(out) { it.isNotEmpty() }
                 aboveEntity?.let { out += it }
                 belowEntity?.let { out += it }
             }
-            is Screen, is ViewColumns, is User, is Time, is Unknown, is NoConditions -> Unit
-            is And -> conditions.forEach { it.referencedEntities(out) }
-            is Or -> conditions.forEach { it.referencedEntities(out) }
-            is Not -> conditions.forEach { it.referencedEntities(out) }
+            is Screen, is ViewColumns, is User, is Time, is Unknown, is Never, is Stray, is NoConditions -> Unit
+            is And, is Or, is Not -> children?.all?.forEach { it.referencedEntities(out) }
         }
     }
 
     companion object {
         private const val UNKNOWN = "unknown"
+
+        private fun or3(results: List<Boolean?>): Boolean? =
+            if (results.any { it == true }) true else if (results.any { it == null }) null else false
+
+        private fun and3(results: List<Boolean?>): Boolean? = allOf(results) { it }
+
+        /** False as soon as one of [each] is, else null (an error) when one was. */
+        private inline fun <T> allOf(each: List<T>, check: (T) -> Boolean?): Boolean? {
+            var failed = false
+            for (e in each) if (check(e).also { if (it == null) failed = true } == false) return false
+            return if (failed) null else true
+        }
 
         /**
          * An attribute value as JavaScript's `String()` writes it, as HA compares it: `150`, not `150.0`; a list as
@@ -383,14 +423,6 @@ sealed class VisibilityCondition {
             }
         }
 
-        /** Python's `float(v)` for a state or an attribute, or null where it raises. */
-        private fun pyFloat(v: Any?): Double? = when (v) {
-            is Boolean -> if (v) 1.0 else 0.0
-            is Number -> v.toDouble()
-            is String -> v.trim().takeIf(JS_DECIMAL::matches)?.toDoubleOrNull()
-            else -> null
-        }
-
         /** JavaScript's `includes` for a value that isn't text: a number is a number, and never `true`. */
         private fun sameInBubble(a: Any?, b: Any?): Boolean = when (b) {
             is Boolean -> a == b
@@ -398,14 +430,7 @@ sealed class VisibilityCondition {
             else -> false
         }
 
-        /** Python's `==` between an attribute and a condition's value: text only with text, `1`, `1.0` and `true` alike. */
-        private fun sameValue(a: Any?, b: Any?): Boolean = when (b) {
-            is String -> a == b
-            is Number, is Boolean -> a !is String && pyFloat(a) == pyFloat(b)
-            else -> false
-        }
-
-        private val JS_DECIMAL = Regex("""[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
+        private val JS_DECIMAL = Regex("""[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?""")
 
         /**
          * A number as JavaScript's `Number.prototype.toString` writes it: `150`, `0.0001`, `1e-7`, `1e+21` (Java writes
@@ -435,7 +460,7 @@ sealed class VisibilityCondition {
         /**
          * Whether all of [conditions] hold at the instant [nowMs] (a card context's clock), so a parity replay reads the
          * captured instant and the live renderer the wall clock. With [anErrorHides], one core answers with an error hides the
-         * card whatever the others say.
+         * card whatever the others say; with [aStrayHides], so does an entry that isn't a condition ([Stray]).
          */
         fun allHold(
             conditions: List<VisibilityCondition>,
@@ -447,9 +472,13 @@ sealed class VisibilityCondition {
             viewColumns: Int? = null,
             by: By = By.CORE,
             anErrorHides: Boolean = false,
+            aStrayHides: Boolean = false,
         ): Boolean {
+            val strays = conditions.any { it.strays }
+            if (strays && aStrayHides) return false
+
             val now = Now(lookup, widthDp, heightDp, userId, viewColumns, by) { calendarAt(nowMs).let { secondsOf(it) to it.get(Calendar.DAY_OF_WEEK) } }
-            return conditions.all { holds(it, now, anErrorHides) }
+            return (if (strays) conditions.mapNotNull { it.withoutStrays() } else conditions).all { holds(it, now, anErrorHides) }
         }
 
         private fun holds(condition: VisibilityCondition, now: Now, anErrorHides: Boolean): Boolean =
@@ -465,14 +494,7 @@ sealed class VisibilityCondition {
         private val SIZE_FEATURE = Regex("""^\(\s*(min|max)-(width|height)\s*:\s*(\d+(?:\.\d+)?)px\s*\)$""")
         private val ORIENTATION_FEATURE = Regex("""^\(\s*orientation\s*:\s*(portrait|landscape)\s*\)$""")
         private val MEDIA_AND = Regex("""\s+and\s+""")
-        private val ENTITY_ID = Regex("""^\w+\.\w+$""")
-        /** Core's `INPUT_ENTITY_ID`. */
-        private val INPUT_ENTITY_ID = Regex("""^input_(?:select|text|number|boolean|datetime)\.(?!_)[\da-z_]+(?<!_)$""")
         private val HHMM = Regex("""^\s*(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$""")
-        private val WEEKDAYS = mapOf(
-            "mon" to Calendar.MONDAY, "tue" to Calendar.TUESDAY, "wed" to Calendar.WEDNESDAY,
-            "thu" to Calendar.THURSDAY, "fri" to Calendar.FRIDAY, "sat" to Calendar.SATURDAY, "sun" to Calendar.SUNDAY,
-        )
 
         fun currentLocalSeconds(): Int = secondsOf(calendarAt(VitroClock.now()))
 
@@ -536,133 +558,16 @@ sealed class VisibilityCondition {
             return ok
         }
 
-        /** `HH:MM` or `HH:MM:SS` as seconds from midnight, or null when it isn't a valid time of day. */
-        fun parseTimeOfDay(raw: String?): Int? {
-            val m = HHMM.find(raw ?: return null) ?: return null
-            val h = m.groupValues[1].toInt()
-            val min = m.groupValues[2].toInt()
-            val sec = m.groupValues[3].ifEmpty { "0" }.toInt()
-            if (h !in 0..23 || min !in 0..59 || sec !in 0..59) return null
-            return h * 3_600 + min * 60 + sec
+        /** `HH:MM` or `HH:MM:SS` as seconds from midnight, or null when it isn't one. `24:00` and later run on into the next day, as in HA. */
+        fun parseTimeOfDay(raw: String): Int? {
+            val (h, min, sec) = HHMM.find(raw)?.destructured ?: return null
+            return h.toInt() * 3_600 + min.toInt() * 60 + sec.ifEmpty { "0" }.toInt()
         }
 
-        /**
-         * The condition's target: core's `entity_id` before Lovelace's `entity`, as HA's frontend reads it, else [host],
-         * the entity of the card or badge the condition is on (`addEntityToCondition`).
-         */
-        private fun conditionEntity(o: JSONObject, host: String?): String =
-            o.text("entity_id")?.trim()?.ifEmpty { null } ?: o.text("entity")?.trim()?.ifEmpty { null } ?: host?.takeIf { !o.has("entity_id") }.orEmpty()
+        /** Reads [arr]'s conditions, each once ([ConditionReader]), for [by] to check. [host]: the entity of the card or badge they're on. */
+        fun parseList(arr: JSONArray?, host: String? = null, by: By = By.CORE): List<VisibilityCondition> = ConditionReader(by).list(arr, host)
 
-        /** A numeric bound: a number (or numeric string), or else the entity id whose state is the bound. */
-        private fun bound(o: JSONObject, key: String): Pair<Double?, String?> {
-            if (!o.has(key) || o.isNull(key)) return null to null
-            val v = o.opt(key)
-            if (v is Number) return v.toDouble().takeIf { !it.isNaN() } to null
-            val text = v.toString().trim()
-            text.toDoubleOrNull()?.let { return it to null }
-            return null to text.takeIf { ENTITY_ID.matches(it) }
-        }
-
-        /** A state condition's `state` or `state_not`: one value or a list, each as typed, an empty one kept; null when absent or null. */
-        private fun stateOperand(o: JSONObject, key: String): List<Any>? = if (o.isNull(key)) null else when (val v = o.opt(key)) {
-            is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i)?.takeIf { it != JSONObject.NULL } }
-            else -> listOf(v)
-        }
-
-        /** Whether what's under [key] is a null, or a list with one. */
-        private fun hasNull(o: JSONObject, key: String): Boolean =
-            o.has(key) && (o.isNull(key) || (o.opt(key) as? JSONArray)?.let { a -> (0 until a.length()).any(a::isNull) } == true)
-
-        private fun attributeKey(o: JSONObject): AttributeKey = when {
-            !o.has("attribute") -> AttributeKey.NONE
-            o.isNull("attribute") -> AttributeKey.NULL
-            o.opt("attribute") == "" -> AttributeKey.EMPTY
-            else -> AttributeKey.NAMED
-        }
-
-        /** Reads [key] as either one string or a JSON array of strings; null when absent or empty. */
-        fun parseStringList(o: JSONObject, key: String): List<String>? {
-            if (!o.has(key) || o.isNull(key)) return null
-            val out = when (val v = o.opt(key)) {
-                null -> emptyList()
-                is JSONArray -> (0 until v.length()).mapNotNull { i -> v.opt(i)?.takeIf { it != JSONObject.NULL }?.toString() }
-                else -> listOf(v.toString())
-            }
-            return out.ifEmpty { null }
-        }
-
-        fun parseList(arr: JSONArray?, host: String? = null): List<VisibilityCondition> {
-            if (arr == null) return emptyList()
-            val out = ArrayList<VisibilityCondition>(arr.length())
-            for (i in 0 until arr.length()) {
-                // A non-object entry is a condition we can't read: fail closed rather than drop it.
-                out += arr.optJSONObject(i)?.let { parse(it, host) } ?: Unknown(arr.opt(i)?.toString().orEmpty())
-            }
-            return out
-        }
-
-        /**
-         * A group's `conditions`: a list, or one condition object (HA takes either); any other value is unreadable (null),
-         * never an empty group that shows the card.
-         */
-        private fun parseGroup(o: JSONObject, host: String?): List<VisibilityCondition>? = when (val c = o.opt("conditions")) {
-            is JSONArray -> parseList(c, host)
-            is JSONObject -> listOf(parse(c, host))
-            else -> null
-        }
-
-        private fun group(name: String, o: JSONObject, host: String?): VisibilityCondition {
-            val conditions = parseGroup(o, host) ?: return Unknown(name)
-            return when (name) { "and" -> And(conditions); "or" -> Or(conditions); else -> Not(conditions) }
-        }
-
-        /** Parses one condition. Anything Vitro can't evaluate becomes [Unknown], which hides the card. */
-        fun parse(o: JSONObject, host: String? = null): VisibilityCondition {
-            val condName = o.text("condition") ?: "state" // HA: a null condition is a state one
-            return when (condName) {
-                "state" -> {
-                    val entity = conditionEntity(o, host).ifEmpty { return Unknown(condName) }
-                    // checkStateCondition's `state ?? state_not`: with a `state`, `state_not` isn't read; an empty list
-                    // stays one (`state: []` matches nothing, `state_not: []` everything).
-                    val st = stateOperand(o, "state")
-                    val attribute = attributeKey(o)
-                    val coreForm = o.has("entity_id")
-                    // Core gets `state` where the key is there at all, else a `state_not`; its own form knows no `state_not`.
-                    val turnedDown = hasNull(o, if (o.has("state") || coreForm) "state" else "state_not") || coreForm && o.has("state_not")
-                    val not = if (st != null) null else stateOperand(o, "state_not")
-                        ?: return Unknown(condName, turnedDown = coreForm || turnedDown && attribute == AttributeKey.NONE)
-                    State(entity, st, not, o.text("attribute")?.trim()?.ifEmpty { null }, coreForm, attribute, turnedDown)
-                }
-                "numeric_state" -> {
-                    val entity = conditionEntity(o, host).ifEmpty { return Unknown(condName) }
-                    val (above, aboveEntity) = bound(o, "above")
-                    val (below, belowEntity) = bound(o, "below")
-                    NumericState(entity, above, below, aboveEntity, belowEntity, o.text("attribute")?.trim()?.ifEmpty { null }, o.has("entity_id"), attributeKey(o))
-                }
-                "screen" -> Screen(o.text("media_query").orEmpty())
-                // JavaScript's `>=` / `<=` against a number or numeric text; a limit that's neither can't be told.
-                "view_columns" -> {
-                    val min = if (o.has("min") && !o.isNull("min")) jsToNumber(o.opt("min")) ?: return Unknown(condName) else null
-                    val max = if (o.has("max") && !o.isNull("max")) jsToNumber(o.opt("max")) ?: return Unknown(condName) else null
-                    ViewColumns(min, max)
-                }
-                "user" -> {
-                    val users = parseStringList(o, "users") ?: return Unknown(condName)
-                    User(users)
-                }
-                "time" -> {
-                    // `after`/`before` may also name an input_datetime; Vitro can't read those yet, so they fail closed.
-                    val after = o.text("after")?.ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
-                    val before = o.text("before")?.ifBlank { null }?.let { parseTimeOfDay(it) ?: return Unknown(condName) }
-                    val weekdays = parseStringList(o, "weekdays")?.let { days ->
-                        days.map { WEEKDAYS[it.trim().lowercase(Locale.ROOT)] ?: return Unknown(condName) }.toSet()
-                    }
-                    Time(after, before, weekdays)
-                }
-                // `if (!condition.conditions) return true`: a group without the key holds, whichever it is.
-                "and", "or", "not" -> if (!o.has("conditions")) And(emptyList()) else if (o.isNull("conditions")) NoConditions(condName) else group(condName, o, host)
-                else -> Unknown(condName)
-            }
-        }
+        /** [parseList] for one condition. */
+        fun parse(o: JSONObject, host: String? = null, by: By = By.CORE): VisibilityCondition = ConditionReader(by).one(o, host)
     }
 }

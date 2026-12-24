@@ -74,6 +74,9 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
 
+    /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
+    CONDITION_LIST_LEFTOVERS(2026, 11),
+
     /** A section inside a sections view's sidebar draws its `background` (`hui-view-sidebar.ts` uses `renderSectionContainer`). */
     SECTION_SIDEBAR_BACKGROUND(2026, 11),
 
