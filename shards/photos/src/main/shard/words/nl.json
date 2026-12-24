@@ -7,6 +7,8 @@
   "photos.clock": "Klok tonen",
   "photos.missing": "Kan de foto’s uit Home Assistant niet laden",
   "photos.immich": "Immich",
+  "photos.none": "Geen foto’s, alleen een klok",
+  "photos.noneHint": "Een grote klok op een zwart scherm. Er wordt niets geladen.",
   "photos.immichUrl": "Immich-adres",
   "photos.immichUrlHint": "Bijvoorbeeld https://photos.example.com",
   "photos.immichKey": "API-sleutel",
@@ -26,5 +28,6 @@
   "photos.errPermission": "De API-sleutel mist een recht. Geef hem {permissions}.",
   "photos.errOther": "Immich stuurde een antwoord waar Photos niets mee kan.",
   "photos.missingImmich": "Kan de foto’s uit Immich niet laden",
-  "photos.statusHa": "Foto’s uit Home Assistant (My media)"
+  "photos.statusHa": "Foto’s uit Home Assistant (My media)",
+  "photos.statusNone": "Een klok, geen foto’s"
 }

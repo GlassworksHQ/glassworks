@@ -21,6 +21,7 @@ val kgpVersion: String = Regex("""id\("org\.jetbrains\.kotlin\.jvm"\) version "(
 
 dependencies {
     implementation(project(":shard-format"))
+    implementation(project(":shard-check"))
     compileOnly("com.android.tools.build:gradle-api:$agpVersion")
     compileOnly("org.jetbrains.kotlin:kotlin-gradle-plugin-api:$kgpVersion")
 
@@ -28,6 +29,17 @@ dependencies {
     testImplementation("com.android.tools.build:gradle-api:$agpVersion")
     testImplementation("org.jetbrains.kotlin:kotlin-gradle-plugin:$kgpVersion")
 }
+
+// The version of Shard Studio released with this plugin, which shardStudio runs.
+val studioFile = tasks.register("studioVersion") {
+    val version = providers.fileContents(rootProject.layout.projectDirectory.file("libs/shard-studio/gradle.properties")).asText
+        .map { Regex("""(?m)^version=(\S+)""").find(it)?.groupValues?.get(1) ?: throw GradleException("libs/shard-studio has no version") }
+    val out = layout.buildDirectory.dir("generated/studio")
+    inputs.property("version", version)
+    outputs.dir(out)
+    doLast { out.get().file("dev/glassworks/shard/gradle/studio.version").asFile.apply { parentFile.mkdirs() }.writeText(version.get()) }
+}
+sourceSets.main { resources.srcDir(studioFile) }
 
 gradlePlugin {
     website.set("https://github.com/GlassworksHQ/glassworks/blob/main/docs/shards-authoring.md")
