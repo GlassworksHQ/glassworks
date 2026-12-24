@@ -2125,6 +2125,14 @@ function shownValue(value: string): string {
   return safe.length <= 80 ? safe : `${safe.slice(0, 80)}…`;
 }
 
+/** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
+function undrawnShape(name: string, value: string): boolean {
+  if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
+  if (name === "--ha-card-box-shadow") return value.includes("inset");
+  if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
+  return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
+}
+
 /** Checks one rule's declarations against what Vitro draws for its sheet (CardCompat.checkDeclarations). */
 function checkDeclarations(
   type: string,
@@ -2158,7 +2166,7 @@ function checkDeclarations(
             ? "isn't drawn natively (unsupported gradient)"
             : null;
         if (problem) reasons.add(`card_mod \`${key}\` ${shown()} ${problem}`);
-      } else if (!cascade && !CARD_VARIABLES.has(name.slice(2))) {
+      } else if ((!cascade && !CARD_VARIABLES.has(name.slice(2))) || (checkable && undrawnShape(name, value))) {
         notes.add(gap("card variable", `\`${name}\` on \`${type}\``));
       }
       continue;

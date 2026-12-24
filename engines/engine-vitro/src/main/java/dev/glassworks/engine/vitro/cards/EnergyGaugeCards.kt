@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -44,7 +45,7 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         CARBON("carbon_consumed_gauge"),
     }
 
-    private val dial = GaugeCanvasView(ctx.context, ctx.theme.backgroundColor, ctx.theme.primaryTextColor, ctx.theme.cardBackgroundColor)
+    private val dial = GaugeCanvasView(ctx.context, ctx.theme.backgroundColor, ctx.theme.primaryTextColor, ctx.theme.plainCardColor)
     private val name = energyMessage(ctx, "").apply { centerLines = true; gravity = Gravity.CENTER_HORIZONTAL }
     private val message = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = LinearLayout(ctx.context).apply {

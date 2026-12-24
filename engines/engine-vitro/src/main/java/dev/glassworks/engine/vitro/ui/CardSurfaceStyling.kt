@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import kotlin.math.roundToInt
 
 /** One built card surface: its background drawable, whether its corners ask to clip, and each side's border width (px). */
 internal class SurfaceAppearance(
@@ -37,11 +38,29 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
     for ((css, view) in intArrayOf(1, 2, 3, 0).withIndex()) {
         val s = sides.sides[css]
         val style = s.style ?: "solid"
-        widths[view] = if (style == "none" || style == "hidden") 0 else CardSurface.borderPx(s.widthDp ?: theme.cardBorderWidthDp, dp)
+        widths[view] = if (style == "none" || style == "hidden") 0 else s.widthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
         colors[view] = s.color ?: theme.cardBorderColor
     }
     return widths to colors
 }
+
+/** The color of `--card-background-color` itself, which a `--ha-card-background` set on a card leaves alone: a gauge's needle, a chart's tooltip. */
+internal val ResolvedTheme.plainCardColor: Int get() = if (cardShape.isEmpty()) cardBackgroundColor else color("card-background-color")
+
+/** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
+internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
+    (backgroundGradient == null || backgroundLayers != null) && (backgroundGradient == null) == (other.backgroundGradient == null) &&
+        copy(backgroundGradient = null) == other.copy(backgroundGradient = null)
+
+/** The border `ha-card` draws where no property sets one: its variable's width, or what the browser makes of one that isn't a length. */
+internal val ResolvedTheme.drawnBorderDp: Float get() = cardBorderDrawnDp ?: cardBorderWidthDp
+
+/**
+ * [drawnBorderDp] in device px. GeckoView floors a width as it computes one that is written (`snap_as_border_width`, border.rs),
+ * `medium` too. The one an invalid value leaves is the property's initial 3 px (`kMediumBorderWidth`, nsStyleStruct.cpp), which
+ * no one computes: WebRender rounds it to the nearest px as it paints (`snap_width`, prim_store/borders.rs), so 4.5 is 5.
+ */
+internal fun ResolvedTheme.drawnBorderPx(dp: Float): Int = if (cardBorderInitial) (drawnBorderDp * dp).roundToInt() else CardSurface.borderPx(drawnBorderDp, dp)
 
 /** True when [sides] ([sideBorders]) are one width and one color all round: one border, drawn as before. */
 internal fun uniformBorders(sides: Pair<IntArray, IntArray>): Boolean =
@@ -84,7 +103,7 @@ internal fun buildSeamlessSurface(
     val strokePx = when {
         surfaceDropped -> 0
         sides != null -> sides.first[0]
-        else -> CardSurface.borderPx(mod.borderWidthDp ?: theme.cardBorderWidthDp, dp)
+        else -> mod.borderWidthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
     }
     val strokeColor = sides?.second?.get(0) ?: mod.borderColor ?: theme.cardBorderColor
     val drawable = if (strokePx > 0 && Color.alpha(strokeColor) > 0) {
@@ -161,7 +180,7 @@ internal fun buildCardModSurface(
     val strokePx = when {
         sidesApart != null -> 0
         sides != null -> sides.first[0]
-        else -> CardSurface.borderPx(mod.borderWidthDp ?: theme.cardBorderWidthDp, dp)
+        else -> mod.borderWidthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
     }
     val strokeColor = sides?.second?.get(0) ?: mod.borderColor ?: theme.cardBorderColor
     val anyBorder = strokePx > 0 || (sidesApart != null && sidesApart.first.any { it > 0 })
@@ -173,10 +192,11 @@ internal fun buildCardModSurface(
     // be painted twice, once here and once in the page: `rgba(0,0,0,0.3)` over a picture or gradient dashboard
     // came out at about 0.51 (#1102). The frame keeps an opaque solid fill (the same either way, and there before
     // the page draws) and leaves any other to the page.
-    val frameFill = !cardModSurfaceOnly || (mod.backgroundGradient == null && mod.backgroundLayers == null &&
+    val shapeLayers = theme.cardBackgroundLayers?.takeIf { mod.backgroundColor == null && mod.backgroundGradient == null && mod.backgroundLayers == null }
+    val frameFill = !cardModSurfaceOnly || (mod.backgroundGradient == null && mod.backgroundLayers == null && shapeLayers == null &&
         Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
     val gradient = mod.backgroundGradient?.takeIf { frameFill }
-    val layers = mod.backgroundLayers?.takeIf { frameFill }
+    val layers = (mod.backgroundLayers ?: shapeLayers)?.takeIf { frameFill }
     val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
     val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && !anyBorder
     if (invisibleSurface) {
@@ -225,6 +245,7 @@ internal fun entityNotFoundWarning(ctx: VitroCardContext, said: String = HaText.
         // TalkBack reads the warning once, as the card: the title to an administrator, the generic name to anyone else.
         contentDescription = header.contentDescription
         header.contentDescription = null
+        header.descriptionHost = this
         addView(header, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
     }
 }

@@ -102,4 +102,57 @@ class MoreInfoBackTest {
         idle()
         shows("light.house")
     }
+
+    /** From a logbook entry's detail, which HA hangs under its page: its More Info takes the entity on (#3989). */
+    private fun replace(id: String) {
+        if (store[id] == null) store.putLocal(EntityState(id, "on", mapOf("friendly_name" to id)))
+        view.replaceMoreInfo(id)
+        idle()
+    }
+
+    @Test fun anEntityFromADetailIsNoStepFromTheOneBefore() {
+        open("light.house")
+        replace("light.lamp")
+        shows("light.lamp")
+        assertEquals(emptyList<String>(), sheet.parents)
+        assertTrue(has(close) && !has(back))
+        assertEquals("one at a time", 1, all(view).filterIsInstance<MoreInfoSheet>().size)
+    }
+
+    @Test fun theStepsBackThatWereThereStay() {
+        open("light.house")
+        open("light.floor")
+        replace("light.lamp")
+        assertEquals(listOf("light.house"), sheet.parents)
+        button(back).performClick()
+        idle()
+        shows("light.house")
+    }
+
+    @Test fun theSameEntityFromItsOwnDetailStartsOver() {
+        open("light.house")
+        open("light.lamp")
+        button(HaText.ui("ui.dialogs.more_info_control.history")).performClick()
+        idle()
+        replace("light.lamp")
+        shows("light.lamp")
+        assertEquals(listOf("light.house"), sheet.parents)
+        button(back).performClick()
+        idle()
+        shows("light.house")
+    }
+
+    @Test fun aDetailWithNoSheetUnderItOpensOneAndLeavesNothingForTheNext() {
+        replace("light.lamp")
+        assertEquals(emptyList<String>(), sheet.parents)
+        // From a sheet with a step back, to one that opens on its own afterwards.
+        open("light.house")
+        replace("light.floor")
+        val kept = sheet.parents
+        assertEquals(listOf("light.lamp"), kept)
+        view.closeMoreInfo()
+        idle()
+        open("light.house")
+        assertEquals(emptyList<String>(), sheet.parents)
+    }
 }

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
@@ -41,7 +42,6 @@ import android.view.View.VISIBLE
 import android.view.View.TEXT_ALIGNMENT_CENTER
 import android.widget.FrameLayout.LayoutParams
 import dev.glassworks.engine.vitro.ui.CardSurface.Companion.withAlpha
-import dev.glassworks.engine.vitro.ui.CardSurface.Companion.borderPx
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.mushroomIconDefault
 import dev.glassworks.engine.vitro.data.HaChange
 
@@ -95,7 +95,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val interactiveIcon = iconAction.action != "none" || iconHold.action != "none" || iconDoubleTap != null
     // With nothing to show (no icon, picture or text: the row is GONE) the `ha-card` is still there, as tall as its
     // top and bottom border, and holds its grid slot.
-    minimumHeight = 2 * borderPx(ctx.theme.cardBorderWidthDp, ctx.dp)
+    minimumHeight = 2 * ctx.theme.drawnBorderPx(ctx.dp)
 
     val avatarBg = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE

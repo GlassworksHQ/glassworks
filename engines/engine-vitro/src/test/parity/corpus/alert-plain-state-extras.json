@@ -1,0 +1,40 @@
+{
+ "title": "Alert card: plain state without cover position extra (#3862)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "alert",
+    "entity": "cover.blinds"
+   },
+   {
+    "type": "alert",
+    "entity": "cover.garage"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "cover.blinds": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Blinds",
+     "current_position": 65
+    }
+   },
+   "cover.garage": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "garage",
+     "friendly_name": "Garage Door",
+     "current_position": 35
+    }
+   }
+  }
+ }
+}

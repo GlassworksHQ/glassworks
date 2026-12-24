@@ -381,6 +381,8 @@ object VitroSupport {
      */
     val CARD_VARIABLES: Set<String> = setOf(
         "vertical-stack-card-gap", "horizontal-stack-card-gap", "stack-card-gap", "grid-card-gap",
+        // The card's own surface (#3992).
+        "ha-card-background", "ha-card-border-radius", "ha-card-border-width", "ha-card-border-color", "ha-card-box-shadow",
         // Card titles, switches and sliders in rows, heading titles and a tile's two lines (#3878).
         "ha-card-header-font-family", "ha-switch-background-color", "ha-switch-border-color",
         "ha-switch-thumb-background-color", "ha-switch-thumb-border-color",

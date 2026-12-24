@@ -1,0 +1,1022 @@
+{
+ "case": "cardmod-shape-over-gradient",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "9ae6f5ea9a3bc674592709cf1617eec42ef912fa61c8408fe543f82208866c1b",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 960,
+  "height": 559
+ },
+ "docSize": {
+  "width": 960,
+  "height": 559
+ },
+ "slots": [
+  {
+   "x": 234,
+   "y": 8,
+   "w": 492,
+   "h": 542.61,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Desk lamp",
+   "x": 56,
+   "y": 12.61,
+   "w": 66.8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Den",
+   "x": 17,
+   "y": 84.39,
+   "w": 29.31,
+   "h": 20,
+   "size": 16.8,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "20.14",
+   "x": 17,
+   "y": 121.3,
+   "w": 82.47,
+   "h": 39,
+   "size": 33.6,
+   "weight": 300,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "°C",
+   "x": 102.97,
+   "y": 134.25,
+   "w": 20.08,
+   "h": 23,
+   "size": 19.6,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Den speaker",
+   "x": 73,
+   "y": 306.41,
+   "w": 77.02,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Evening Tide",
+   "x": 73,
+   "y": 327.41,
+   "w": 78.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "The Placeholder Trio",
+   "x": 162.39,
+   "y": 327.41,
+   "w": 127.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Desk lamp",
+   "x": 56,
+   "y": 435.22,
+   "w": 66.8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 454.61,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Desk lamp",
+   "x": 56,
+   "y": 498.61,
+   "w": 66.8,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 517.61,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.desk": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Desk lamp",
+    "supported_color_modes": [
+     "onoff"
+    ],
+    "color_mode": "onoff"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "media_player.den": {
+   "s": "playing",
+   "a": {
+    "volume_level": 0.31,
+    "is_volume_muted": false,
+    "device_class": "speaker",
+    "supported_features": 152511,
+    "friendly_name": "Den speaker",
+    "media_content_type": "music",
+    "media_title": "Evening Tide",
+    "media_artist": "The Placeholder Trio"
+   },
+   "lc": 1794499440,
+   "lu": 1794499440
+  },
+  "sensor.den_temperature": {
+   "s": "20.14",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Den temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "light",
+    "media_player",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "media_player": {
+     "_": {
+      "default": "mdi:cast",
+      "state": {
+       "off": "mdi:cast-off",
+       "paused": "mdi:cast-connected",
+       "playing": "mdi:cast-connected"
+      }
+     },
+     "speaker": {
+      "default": "mdi:speaker",
+      "state": {
+       "off": "mdi:speaker-off",
+       "paused": "mdi:speaker-pause",
+       "playing": "mdi:speaker-play"
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.media_player.entity_component._.state.buffering": "Buffering",
+    "component.media_player.entity_component._.state.idle": "Idle",
+    "component.media_player.entity_component._.state.off": "Off",
+    "component.media_player.entity_component._.state.on": "On",
+    "component.media_player.entity_component._.state.paused": "Paused",
+    "component.media_player.entity_component._.state.playing": "Playing",
+    "component.media_player.entity_component._.state_attributes.app_id.name": "App ID",
+    "component.media_player.entity_component._.state_attributes.app_name.name": "App",
+    "component.media_player.entity_component._.state_attributes.entity_picture_local.name": "Local accessible entity picture",
+    "component.media_player.entity_component._.state_attributes.groups_members.name": "Group members",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.name": "Muted",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.false": "No",
+    "component.media_player.entity_component._.state_attributes.is_volume_muted.state.true": "Yes",
+    "component.media_player.entity_component._.state_attributes.media_album_artist.name": "Album artist",
+    "component.media_player.entity_component._.state_attributes.media_album_name.name": "Album",
+    "component.media_player.entity_component._.state_attributes.media_artist.name": "Artist",
+    "component.media_player.entity_component._.state_attributes.media_channel.name": "Channel",
+    "component.media_player.entity_component._.state_attributes.media_content_id.name": "Content ID",
+    "component.media_player.entity_component._.state_attributes.media_content_type.name": "Content type",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.album": "Album",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.app": "App",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.artist": "Artist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channel": "Channel",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.channels": "Channels",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.composer": "Composer",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.contributing_artist": "Contributing artist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.episode": "Episode",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.game": "Game",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.genre": "Genre",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.image": "Image",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.movie": "Movie",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.music": "Music",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.playlist": "Playlist",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.podcast": "Podcast",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.season": "Season",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.track": "Track",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.tvshow": "TV show",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.url": "URL",
+    "component.media_player.entity_component._.state_attributes.media_content_type.state.video": "Video",
+    "component.media_player.entity_component._.state_attributes.media_duration.name": "Duration",
+    "component.media_player.entity_component._.state_attributes.media_episode.name": "Episode",
+    "component.media_player.entity_component._.state_attributes.media_playlist.name": "Playlist",
+    "component.media_player.entity_component._.state_attributes.media_position.name": "Position",
+    "component.media_player.entity_component._.state_attributes.media_position_updated_at.name": "Position updated",
+    "component.media_player.entity_component._.state_attributes.media_season.name": "Season",
+    "component.media_player.entity_component._.state_attributes.media_series_title.name": "Series",
+    "component.media_player.entity_component._.state_attributes.media_title.name": "Title",
+    "component.media_player.entity_component._.state_attributes.media_track.name": "Track",
+    "component.media_player.entity_component._.state_attributes.repeat.name": "Repeat",
+    "component.media_player.entity_component._.state_attributes.repeat.state.all": "All",
+    "component.media_player.entity_component._.state_attributes.repeat.state.off": "Off",
+    "component.media_player.entity_component._.state_attributes.repeat.state.one": "One",
+    "component.media_player.entity_component._.state_attributes.shuffle.name": "Shuffle",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.false": "Off",
+    "component.media_player.entity_component._.state_attributes.shuffle.state.true": "On",
+    "component.media_player.entity_component._.state_attributes.sound_mode.name": "Sound mode",
+    "component.media_player.entity_component._.state_attributes.sound_mode_list.name": "Available sound modes",
+    "component.media_player.entity_component._.state_attributes.source.name": "Source",
+    "component.media_player.entity_component._.state_attributes.source_list.name": "Available sources",
+    "component.media_player.entity_component._.state_attributes.volume_level.name": "Volume",
+    "component.media_player.entity_component.speaker.name": "Speaker",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "rest/history/period",
+    "entity_ids": [
+     "sensor.den_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "minimal_response": true,
+    "no_attributes": true,
+    "significant_changes_only": true,
+    "skip_initial_state": false
+   },
+   "events": [],
+   "result": [
+    [
+     {
+      "entity_id": "sensor.den_temperature",
+      "state": "19.79",
+      "attributes": {},
+      "last_changed": "2026-11-11T16:08:00+00:00",
+      "last_updated": "2026-11-11T16:08:00+00:00"
+     },
+     {
+      "state": "20.11",
+      "last_changed": "2026-11-11T16:10:00+00:00"
+     },
+     {
+      "state": "19.72",
+      "last_changed": "2026-11-11T16:20:00+00:00"
+     },
+     {
+      "state": "19.97",
+      "last_changed": "2026-11-11T16:30:00+00:00"
+     },
+     {
+      "state": "19.95",
+      "last_changed": "2026-11-11T16:40:00+00:00"
+     },
+     {
+      "state": "19.75",
+      "last_changed": "2026-11-11T16:50:00+00:00"
+     },
+     {
+      "state": "19.66",
+      "last_changed": "2026-11-11T17:00:00+00:00"
+     },
+     {
+      "state": "20.14",
+      "last_changed": "2026-11-11T17:10:00+00:00"
+     },
+     {
+      "state": "19.74",
+      "last_changed": "2026-11-11T17:20:00+00:00"
+     },
+     {
+      "state": "19.86",
+      "last_changed": "2026-11-11T17:30:00+00:00"
+     },
+     {
+      "state": "19.87",
+      "last_changed": "2026-11-11T17:40:00+00:00"
+     },
+     {
+      "state": "20.01",
+      "last_changed": "2026-11-11T17:50:00+00:00"
+     },
+     {
+      "state": "19.93",
+      "last_changed": "2026-11-11T18:00:00+00:00"
+     },
+     {
+      "state": "19.86",
+      "last_changed": "2026-11-11T18:10:00+00:00"
+     },
+     {
+      "state": "19.93",
+      "last_changed": "2026-11-11T18:20:00+00:00"
+     },
+     {
+      "state": "19.86",
+      "last_changed": "2026-11-11T18:30:00+00:00"
+     },
+     {
+      "state": "20.02",
+      "last_changed": "2026-11-11T18:40:00+00:00"
+     },
+     {
+      "state": "20.25",
+      "last_changed": "2026-11-11T18:50:00+00:00"
+     },
+     {
+      "state": "19.95",
+      "last_changed": "2026-11-11T19:00:00+00:00"
+     },
+     {
+      "state": "20.18",
+      "last_changed": "2026-11-11T19:10:00+00:00"
+     },
+     {
+      "state": "20.29",
+      "last_changed": "2026-11-11T19:20:00+00:00"
+     },
+     {
+      "state": "20.06",
+      "last_changed": "2026-11-11T19:30:00+00:00"
+     },
+     {
+      "state": "19.90",
+      "last_changed": "2026-11-11T19:40:00+00:00"
+     },
+     {
+      "state": "20.32",
+      "last_changed": "2026-11-11T19:50:00+00:00"
+     },
+     {
+      "state": "20.47",
+      "last_changed": "2026-11-11T20:00:00+00:00"
+     },
+     {
+      "state": "20.48",
+      "last_changed": "2026-11-11T20:10:00+00:00"
+     },
+     {
+      "state": "20.63",
+      "last_changed": "2026-11-11T20:20:00+00:00"
+     },
+     {
+      "state": "20.32",
+      "last_changed": "2026-11-11T20:30:00+00:00"
+     },
+     {
+      "state": "20.75",
+      "last_changed": "2026-11-11T20:40:00+00:00"
+     },
+     {
+      "state": "20.44",
+      "last_changed": "2026-11-11T20:50:00+00:00"
+     },
+     {
+      "state": "20.63",
+      "last_changed": "2026-11-11T21:00:00+00:00"
+     },
+     {
+      "state": "20.58",
+      "last_changed": "2026-11-11T21:10:00+00:00"
+     },
+     {
+      "state": "20.95",
+      "last_changed": "2026-11-11T21:20:00+00:00"
+     },
+     {
+      "state": "20.71",
+      "last_changed": "2026-11-11T21:30:00+00:00"
+     },
+     {
+      "state": "20.55",
+      "last_changed": "2026-11-11T21:40:00+00:00"
+     },
+     {
+      "state": "20.61",
+      "last_changed": "2026-11-11T21:50:00+00:00"
+     },
+     {
+      "state": "21.07",
+      "last_changed": "2026-11-11T22:00:00+00:00"
+     },
+     {
+      "state": "21.16",
+      "last_changed": "2026-11-11T22:10:00+00:00"
+     },
+     {
+      "state": "21.30",
+      "last_changed": "2026-11-11T22:20:00+00:00"
+     },
+     {
+      "state": "21.04",
+      "last_changed": "2026-11-11T22:30:00+00:00"
+     },
+     {
+      "state": "21.34",
+      "last_changed": "2026-11-11T22:40:00+00:00"
+     },
+     {
+      "state": "21.19",
+      "last_changed": "2026-11-11T22:50:00+00:00"
+     },
+     {
+      "state": "21.14",
+      "last_changed": "2026-11-11T23:00:00+00:00"
+     },
+     {
+      "state": "21.60",
+      "last_changed": "2026-11-11T23:10:00+00:00"
+     },
+     {
+      "state": "21.49",
+      "last_changed": "2026-11-11T23:20:00+00:00"
+     },
+     {
+      "state": "21.68",
+      "last_changed": "2026-11-11T23:30:00+00:00"
+     },
+     {
+      "state": "21.53",
+      "last_changed": "2026-11-11T23:40:00+00:00"
+     },
+     {
+      "state": "21.96",
+      "last_changed": "2026-11-11T23:50:00+00:00"
+     },
+     {
+      "state": "21.68",
+      "last_changed": "2026-11-12T00:00:00+00:00"
+     },
+     {
+      "state": "22.11",
+      "last_changed": "2026-11-12T00:10:00+00:00"
+     },
+     {
+      "state": "22.20",
+      "last_changed": "2026-11-12T00:20:00+00:00"
+     },
+     {
+      "state": "22.23",
+      "last_changed": "2026-11-12T00:30:00+00:00"
+     },
+     {
+      "state": "21.96",
+      "last_changed": "2026-11-12T00:40:00+00:00"
+     },
+     {
+      "state": "21.99",
+      "last_changed": "2026-11-12T00:50:00+00:00"
+     },
+     {
+      "state": "21.98",
+      "last_changed": "2026-11-12T01:00:00+00:00"
+     },
+     {
+      "state": "22.05",
+      "last_changed": "2026-11-12T01:10:00+00:00"
+     },
+     {
+      "state": "22.16",
+      "last_changed": "2026-11-12T01:20:00+00:00"
+     },
+     {
+      "state": "22.33",
+      "last_changed": "2026-11-12T01:30:00+00:00"
+     },
+     {
+      "state": "22.22",
+      "last_changed": "2026-11-12T01:40:00+00:00"
+     },
+     {
+      "state": "22.21",
+      "last_changed": "2026-11-12T01:50:00+00:00"
+     },
+     {
+      "state": "22.51",
+      "last_changed": "2026-11-12T02:00:00+00:00"
+     },
+     {
+      "state": "22.81",
+      "last_changed": "2026-11-12T02:10:00+00:00"
+     },
+     {
+      "state": "22.53",
+      "last_changed": "2026-11-12T02:20:00+00:00"
+     },
+     {
+      "state": "22.60",
+      "last_changed": "2026-11-12T02:30:00+00:00"
+     },
+     {
+      "state": "22.98",
+      "last_changed": "2026-11-12T02:40:00+00:00"
+     },
+     {
+      "state": "22.89",
+      "last_changed": "2026-11-12T02:50:00+00:00"
+     },
+     {
+      "state": "22.94",
+      "last_changed": "2026-11-12T03:00:00+00:00"
+     },
+     {
+      "state": "22.75",
+      "last_changed": "2026-11-12T03:10:00+00:00"
+     },
+     {
+      "state": "22.77",
+      "last_changed": "2026-11-12T03:20:00+00:00"
+     },
+     {
+      "state": "22.99",
+      "last_changed": "2026-11-12T03:30:00+00:00"
+     },
+     {
+      "state": "23.06",
+      "last_changed": "2026-11-12T03:40:00+00:00"
+     },
+     {
+      "state": "22.81",
+      "last_changed": "2026-11-12T03:50:00+00:00"
+     },
+     {
+      "state": "22.91",
+      "last_changed": "2026-11-12T04:00:00+00:00"
+     },
+     {
+      "state": "22.89",
+      "last_changed": "2026-11-12T04:10:00+00:00"
+     },
+     {
+      "state": "22.97",
+      "last_changed": "2026-11-12T04:20:00+00:00"
+     },
+     {
+      "state": "23.24",
+      "last_changed": "2026-11-12T04:30:00+00:00"
+     },
+     {
+      "state": "23.16",
+      "last_changed": "2026-11-12T04:40:00+00:00"
+     },
+     {
+      "state": "22.96",
+      "last_changed": "2026-11-12T04:50:00+00:00"
+     },
+     {
+      "state": "22.91",
+      "last_changed": "2026-11-12T05:00:00+00:00"
+     },
+     {
+      "state": "22.88",
+      "last_changed": "2026-11-12T05:10:00+00:00"
+     },
+     {
+      "state": "22.97",
+      "last_changed": "2026-11-12T05:20:00+00:00"
+     },
+     {
+      "state": "23.31",
+      "last_changed": "2026-11-12T05:30:00+00:00"
+     },
+     {
+      "state": "23.17",
+      "last_changed": "2026-11-12T05:40:00+00:00"
+     },
+     {
+      "state": "23.16",
+      "last_changed": "2026-11-12T05:50:00+00:00"
+     },
+     {
+      "state": "23.02",
+      "last_changed": "2026-11-12T06:00:00+00:00"
+     },
+     {
+      "state": "23.26",
+      "last_changed": "2026-11-12T06:10:00+00:00"
+     },
+     {
+      "state": "23.05",
+      "last_changed": "2026-11-12T06:20:00+00:00"
+     },
+     {
+      "state": "22.81",
+      "last_changed": "2026-11-12T06:30:00+00:00"
+     },
+     {
+      "state": "23.29",
+      "last_changed": "2026-11-12T06:40:00+00:00"
+     },
+     {
+      "state": "23.21",
+      "last_changed": "2026-11-12T06:50:00+00:00"
+     },
+     {
+      "state": "23.04",
+      "last_changed": "2026-11-12T07:00:00+00:00"
+     },
+     {
+      "state": "22.84",
+      "last_changed": "2026-11-12T07:10:00+00:00"
+     },
+     {
+      "state": "22.79",
+      "last_changed": "2026-11-12T07:20:00+00:00"
+     },
+     {
+      "state": "22.95",
+      "last_changed": "2026-11-12T07:30:00+00:00"
+     },
+     {
+      "state": "22.70",
+      "last_changed": "2026-11-12T07:40:00+00:00"
+     },
+     {
+      "state": "22.85",
+      "last_changed": "2026-11-12T07:50:00+00:00"
+     },
+     {
+      "state": "22.54",
+      "last_changed": "2026-11-12T08:00:00+00:00"
+     },
+     {
+      "state": "22.65",
+      "last_changed": "2026-11-12T08:10:00+00:00"
+     },
+     {
+      "state": "22.68",
+      "last_changed": "2026-11-12T08:20:00+00:00"
+     },
+     {
+      "state": "22.36",
+      "last_changed": "2026-11-12T08:30:00+00:00"
+     },
+     {
+      "state": "22.76",
+      "last_changed": "2026-11-12T08:40:00+00:00"
+     },
+     {
+      "state": "22.27",
+      "last_changed": "2026-11-12T08:50:00+00:00"
+     },
+     {
+      "state": "22.34",
+      "last_changed": "2026-11-12T09:00:00+00:00"
+     },
+     {
+      "state": "22.57",
+      "last_changed": "2026-11-12T09:10:00+00:00"
+     },
+     {
+      "state": "22.27",
+      "last_changed": "2026-11-12T09:20:00+00:00"
+     },
+     {
+      "state": "22.05",
+      "last_changed": "2026-11-12T09:30:00+00:00"
+     },
+     {
+      "state": "22.15",
+      "last_changed": "2026-11-12T09:40:00+00:00"
+     },
+     {
+      "state": "22.06",
+      "last_changed": "2026-11-12T09:50:00+00:00"
+     },
+     {
+      "state": "22.24",
+      "last_changed": "2026-11-12T10:00:00+00:00"
+     },
+     {
+      "state": "21.97",
+      "last_changed": "2026-11-12T10:10:00+00:00"
+     },
+     {
+      "state": "22.04",
+      "last_changed": "2026-11-12T10:20:00+00:00"
+     },
+     {
+      "state": "21.68",
+      "last_changed": "2026-11-12T10:30:00+00:00"
+     },
+     {
+      "state": "21.76",
+      "last_changed": "2026-11-12T10:40:00+00:00"
+     },
+     {
+      "state": "21.47",
+      "last_changed": "2026-11-12T10:50:00+00:00"
+     },
+     {
+      "state": "21.71",
+      "last_changed": "2026-11-12T11:00:00+00:00"
+     },
+     {
+      "state": "21.58",
+      "last_changed": "2026-11-12T11:10:00+00:00"
+     },
+     {
+      "state": "21.60",
+      "last_changed": "2026-11-12T11:20:00+00:00"
+     },
+     {
+      "state": "21.57",
+      "last_changed": "2026-11-12T11:30:00+00:00"
+     },
+     {
+      "state": "21.21",
+      "last_changed": "2026-11-12T11:40:00+00:00"
+     },
+     {
+      "state": "21.14",
+      "last_changed": "2026-11-12T11:50:00+00:00"
+     },
+     {
+      "state": "21.04",
+      "last_changed": "2026-11-12T12:00:00+00:00"
+     },
+     {
+      "state": "21.32",
+      "last_changed": "2026-11-12T12:10:00+00:00"
+     },
+     {
+      "state": "21.30",
+      "last_changed": "2026-11-12T12:20:00+00:00"
+     },
+     {
+      "state": "20.74",
+      "last_changed": "2026-11-12T12:30:00+00:00"
+     },
+     {
+      "state": "20.83",
+      "last_changed": "2026-11-12T12:40:00+00:00"
+     },
+     {
+      "state": "20.63",
+      "last_changed": "2026-11-12T12:50:00+00:00"
+     },
+     {
+      "state": "21.06",
+      "last_changed": "2026-11-12T13:00:00+00:00"
+     },
+     {
+      "state": "20.60",
+      "last_changed": "2026-11-12T13:10:00+00:00"
+     },
+     {
+      "state": "20.66",
+      "last_changed": "2026-11-12T13:20:00+00:00"
+     },
+     {
+      "state": "20.68",
+      "last_changed": "2026-11-12T13:30:00+00:00"
+     },
+     {
+      "state": "20.50",
+      "last_changed": "2026-11-12T13:40:00+00:00"
+     },
+     {
+      "state": "20.64",
+      "last_changed": "2026-11-12T13:50:00+00:00"
+     },
+     {
+      "state": "20.22",
+      "last_changed": "2026-11-12T14:00:00+00:00"
+     },
+     {
+      "state": "20.27",
+      "last_changed": "2026-11-12T14:10:00+00:00"
+     },
+     {
+      "state": "20.22",
+      "last_changed": "2026-11-12T14:20:00+00:00"
+     },
+     {
+      "state": "20.53",
+      "last_changed": "2026-11-12T14:30:00+00:00"
+     },
+     {
+      "state": "20.18",
+      "last_changed": "2026-11-12T14:40:00+00:00"
+     },
+     {
+      "state": "20.04",
+      "last_changed": "2026-11-12T14:50:00+00:00"
+     },
+     {
+      "state": "20.36",
+      "last_changed": "2026-11-12T15:00:00+00:00"
+     },
+     {
+      "state": "20.06",
+      "last_changed": "2026-11-12T15:10:00+00:00"
+     },
+     {
+      "state": "19.84",
+      "last_changed": "2026-11-12T15:20:00+00:00"
+     },
+     {
+      "state": "20.23",
+      "last_changed": "2026-11-12T15:30:00+00:00"
+     },
+     {
+      "state": "20.22",
+      "last_changed": "2026-11-12T15:40:00+00:00"
+     },
+     {
+      "state": "20.26",
+      "last_changed": "2026-11-12T15:50:00+00:00"
+     },
+     {
+      "state": "20.14",
+      "last_changed": "2026-11-12T16:00:00+00:00"
+     }
+    ]
+   ]
+  }
+ ]
+}

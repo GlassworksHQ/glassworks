@@ -207,6 +207,13 @@ class CompatCheckerTest {
             Triple("""{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
             Triple("""{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}""", "--ha-tile-info-primary-color: red", false),
             Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", true),
         )
         for ((json, css, noted) in cases) {
             val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))

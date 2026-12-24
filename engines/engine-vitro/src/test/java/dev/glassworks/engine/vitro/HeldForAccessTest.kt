@@ -61,7 +61,7 @@ class HeldForAccessTest {
             listener = listener,
         )
         clients += c
-        c.subscribeViewEntities(emptySet())
+        c.subscribeViewEntities(null)
         c.start("wall-test")
     }
 

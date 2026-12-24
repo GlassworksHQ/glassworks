@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.graphics.Color
 import android.text.TextUtils
 import android.util.TypedValue
@@ -19,8 +20,10 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -40,6 +43,8 @@ internal class LogbookRows(
     private val layout: Layout,
     /** `show-cause`: a list row's cause on a line of its own (the panel's), not a badge beside the time. */
     private val showCause: Boolean = false,
+    /** A row's tap opens its entry's detail, as HA's does. Whoever has the rows closes it when they stop showing. */
+    private val details: LogbookDetails,
 ) {
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
@@ -96,8 +101,8 @@ internal class LogbookRows(
             orientation = LinearLayout.HORIZONTAL
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             isClickable = true
-            // HA opens its logbook detail dialog, which only its frontend has (HaLogbook.openEntryDetail).
-            e.entityId?.let { eid -> setGuardedClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
+            VitroAccess.role(this, A11yRole.BUTTON)
+            setGuardedClickListener { details.show(e, users()) }
         }
         // A list row's dot sits on its first line (`--dot-pos: 20px`); an inline row's in its middle.
         val node = LogbookNode(ctx.context, color, ctx.theme.dividerColor, ctx.theme.color("disabled-color"), unavailable, firstOfDay, lastOfDay,
@@ -289,7 +294,8 @@ internal class LogbookRows(
             setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             minimumHeight = ctx.px(72f)
             isClickable = true
-            id?.let { eid -> setGuardedClickListener { HaLogbook.openEntryDetail(ctx, eid) } }
+            VitroAccess.role(this, A11yRole.BUTTON)
+            setGuardedClickListener { details.show(e, users()) }
         }
         val time = label(12f, ctx.theme.secondaryTextColor).apply {
             text = LogbookCardView.timeText((e.whenSec * 1000).toLong())
@@ -381,7 +387,7 @@ internal class LogbookRows(
             else -> (e.icon ?: domainIcon(e.domain ?: eid?.substringBefore('.') ?: "homeassistant")) to
                 (if (cat == "integration") ctx.theme.color("teal-color") else ctx.theme.secondaryTextColor)
         }
-        val node = LogbookGlyphNode(ctx.context, color, ctx.theme.cardBackgroundColor, ctx.theme.dividerColor,
+        val node = LogbookGlyphNode(ctx.context, color, ctx.theme.plainCardColor, ctx.theme.dividerColor,
             ctx.theme.color("orange-color"),
             squircle = cat != "entity", unavailable = historic?.state == "unavailable", trimTop = firstOfDay, trimBottom = lastOfDay)
         node.addView(MdiIconView(ctx.context).apply { setIcon(icon, color) }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))

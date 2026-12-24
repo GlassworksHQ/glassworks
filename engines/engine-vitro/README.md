@@ -258,7 +258,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Alert | Its icon, name and last change, a toggle while the alert is active (turning it off acknowledges it), then the history and the Activity section |
 | Event | Its icon and name, the time of the last event over its type, then the history and the Activity section |
 
-Some details only Home Assistant's frontend has. Tapping an Activity entry, or an entry of a logbook card, opens Home Assistant's own More-Info dialog for that entity, where the entry's detail is one tap away. Closing it brings back the dashboard.
+Tapping an entry of a logbook card, of the Activity page or of More Info's Activity section opens Home Assistant's "Activity details": what changed and when, and under "What happened" what led to it, step by step (`cards/LogbookDetailDialog.kt`). The facts show at once and the steps when Home Assistant answers. After 10 seconds without an answer, Home Assistant's warning takes the spinner's place, and steps that come later still show. Only administrators get a run's "View trace" link, which opens in Home Assistant's own page.
 
 An entity whose dialog Vitro doesn't draw as Home Assistant does opens Home Assistant's own dialog over the same view, in its frontend: person, valve, water heater, humidifier, text and the other domains with a dialog of their own, a group with members, and an entity with a custom More-Info element. Closing it, or Back, returns to the native view where it was.
 
@@ -294,7 +294,7 @@ Vitro reads the themes Home Assistant already has, so a dashboard looks the same
 - `var(--...)` chains resolve recursively, including `rgb-*` triples.
 - Multi-stop linear and radial gradients, wallpapers and `box-shadow` elevation are drawn natively.
 - Entity state colors follow the domain and the device class, such as amber for a light that is on.
-- A view or a single card can set its own `theme:`, and `card_mod` styles apply on the container.
+- A view or a single card can set its own `theme:`, and `card_mod` styles apply on the container. So do Home Assistant's own card variables set there (`--ha-card-background`, `--ha-card-border-radius`, `--ha-card-border-width`, `--ha-card-border-color`, `--ha-card-box-shadow`), on the card or on a stack around it; a property such as `background` wins over its variable.
 - A `card_mod` template gets card-mod's own variables: the card's `config`, the signed-in `user`'s name, the address's `hash` and `panel` (the dashboard and view). A custom card whose style names `browser` is drawn in an island, because only card-mod's script has that ID.
 
 The resolved variables are also exported to Tier 3 islands, so native and custom cards match. An island starts from every variable Home Assistant's own page declares for the light or dark mode (its color, spacing and font tokens), puts the theme over them as Home Assistant applies it (with the `rgb-` triple of each hex color), and then the custom properties that the cards around it set in their `card_mod`. Home Assistant's variables that follow the theme, such as `--mdc-theme-primary`, follow it in islands too. A theme value that names one of Home Assistant's variables (`var(--ha-color-surface-default)`) resolves to Home Assistant's value, natively and in islands.
@@ -384,6 +384,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `HISTORY_ZOOM_BAR` | 2026.11 | The History panel's charts zoom with a bar under them, and one finger scrolls the page even while they are zoomed; before, a Reset zoom button shows while they are zoomed and one finger moves them along their time | `panels/HistoryZoom.kt`, `panels/ChartZoomBar.kt` |
 | `TIMELINE_TAP_LINE` | 2026.11 | A tapped timeline has a dashed line at the time that was tapped, as line charts have; before, only the box with its values | `cards/ChartTapWords.kt` |
 | `DEFAULT_NAME_FROM_REGISTRY` | 2026.11 | A button-card without a `name` is named from the device and entity registries, so an entity with an area of its own drops its device's name; before, its friendly name | `cards/ButtonCardText.kt` |
+| `CONDITION_LIST_LEFTOVERS` | 2026.11 | An empty entry in a list of visibility conditions (a `-` with nothing after it) is left out; before, the card never showed | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `SECTION_SIDEBAR_BACKGROUND` | 2026.11 | A section in a sections view's sidebar draws its `background` | `ui/SectionsViewChrome.kt` |
 | `GRAPH_DOWN_SAMPLING` | 2026.12 | A line chart keeps a frame's last value when the next point is more than a frame away, and the sensor card's graph holds a quiet stretch flat | `cards/HistoryGraphCard.kt`, `cards/StatisticsGraphCard.kt`, `cards/MoreInfoHistory.kt`, `cards/GraphFooterView.kt` (through `HaGraph`) |
 | `TIMELINE_DOWN_SAMPLING` | 2026.12 | A run of short states on a timeline never disappears into the state next to it | `cards/TimelineBars.kt` |
@@ -409,6 +410,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `CAMERA_MORE_INFO_FILL` | 2026.12 | A camera's More Info in the bottom sheet fills the sheet with its player; before, the picture's ratio sizes the player there too | `cards/MoreInfoCamera.kt` |
 | `CONDITION_ERROR_SIBLINGS` | 2026.12 | A visibility condition that Home Assistant answers with an error (its entity is gone) leaves the card to the other branch of an `or`; before, it hid the card | `ui/ConditionsNow.kt`, `model/VisibilityCondition.kt` |
 | `CLOCK_DATE_PRESETS` | 2026.12 | The clock and date cards accept `date_format` preset strings (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`; before, only a list of parts without `separator-comma` | `cards/ClockDate.kt`, `cards/ClockCard.kt`, `cards/AnalogClockCard.kt`, `cards/DateCard.kt` |
+| `LINK_USER_ICON` | 2026.12 | The logbook shows a link icon for what the "Home Assistant Link" user (the cloud's, once "Home Assistant Cloud") did; before, a cloud icon, and only by the old name | `cards/HaLogbook.kt` |
 
 Some changes need no gate, because an older Home Assistant never sends what they read: the new release-notes answer, and the `timer_list` domain's colors and dialog.
 

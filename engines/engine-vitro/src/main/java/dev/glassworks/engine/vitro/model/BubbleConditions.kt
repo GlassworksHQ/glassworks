@@ -26,17 +26,17 @@ internal class BubbleConditions private constructor(private val conditions: List
     companion object {
         fun of(visibility: Any?): BubbleConditions {
             val list = visibility as? JSONArray ?: (visibility as? JSONObject)?.let { JSONArray().put(it) }
-            return BubbleConditions(VisibilityCondition.parseList(list).map(::bubbles), list != null && (0 until list.length()).any { !finished(list.opt(it)) })
+            return BubbleConditions(VisibilityCondition.parseList(list, by = VisibilityCondition.By.BUBBLE).map(::bubbles), list != null && (0 until list.length()).any { !finished(list.opt(it)) })
         }
 
-        private val never = VisibilityCondition.Or(emptyList())
+        private val never = VisibilityCondition.Never(cores = false)
 
         private fun bubbles(c: VisibilityCondition): VisibilityCondition = when (c) {
             is VisibilityCondition.And -> VisibilityCondition.And(c.conditions.map(::bubbles))
             is VisibilityCondition.Or -> VisibilityCondition.Or(c.conditions.map(::bubbles))
             is VisibilityCondition.Not -> VisibilityCondition.Not(c.conditions.map(::bubbles))
             // An unfinished one inside another ([finished] looks at the list's own): it doesn't hold.
-            is VisibilityCondition.Unknown -> never
+            is VisibilityCondition.Unknown, is VisibilityCondition.Stray -> never
             else -> c
         }
 

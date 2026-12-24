@@ -103,7 +103,6 @@ fun testSession(
     pageStorage: () -> JSONObject? = { null },
     showToast: (HaToast) -> Unit = {},
     navigateReplace: (path: String) -> Unit = navigate,
-    moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
 ): VitroSession = VitroSession(
     haBase = haBase,
     store = store,
@@ -146,7 +145,6 @@ fun testSession(
     pageStorage = pageStorage,
     showToast = showToast,
     navigateReplace = navigateReplace,
-    moreInfoInFrontend = moreInfoInFrontend,
 )
 
 /**
