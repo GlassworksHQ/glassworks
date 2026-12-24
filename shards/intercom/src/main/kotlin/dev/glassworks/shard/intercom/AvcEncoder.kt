@@ -148,7 +148,7 @@ internal class AvcEncoder(
                     codec.start()
                     // Some say they take any YUV and then give no image to write it to.
                     val i = codec.dequeueInputBuffer(TRY_WAIT_US)
-                    if (i >= 0) checkNotNull(codec.getInputImage(i)) { "no input image" }
+                    if (i >= 0) codec.getInputImage(i) ?: error("no input image")
                     log("camera on: ${size.width}x${size.height} with $name")
                     return codec to i
                 } catch (e: Exception) {
