@@ -88,7 +88,7 @@ class RemoteBanner(
                 setPadding(px(16), px(6), px(if (stop == null) 16 else 6), px(6))
                 addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(LIVE) } },
                     LinearLayout.LayoutParams(px(9), px(9)).apply { rightMargin = px(10) })
-                addView(text(manageText("manage.remote.banner", "name" to who), Inter.REGULAR).apply { setPadding(0, px(8), 0, px(8)) }, LinearLayout.LayoutParams(0, -2, 1f).apply { width = -2; weight = 0f })
+                addView(text(manageText("manage.remote.banner", "name" to who), Inter.REGULAR).apply { setPadding(0, px(8), 0, px(8)); maxWidth = context.resources.displayMetrics.widthPixels - px(if (stop == null) 90 else 200) }, LinearLayout.LayoutParams(-2, -2))
                 if (stop != null) addView(text(manageText("manage.remote.stop"), Inter.MEDIUM).apply {
                     background = GradientDrawable().apply { cornerRadius = 999 * dp; setColor(BUTTON) }
                     gravity = Gravity.CENTER
@@ -98,7 +98,11 @@ class RemoteBanner(
                     setOnClickListener { stop() }
                 }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = px(14) })
             }
-            return FrameLayout(context).apply { addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { topMargin = px(10); leftMargin = px(16); rightMargin = px(16) }) }
+            // Room around it as padding: a margin on a centered child of a window its own size cuts its far edge off.
+            return FrameLayout(context).apply {
+                setPadding(px(16), px(10), px(16), px(10))
+                addView(pill, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            }
         }
 
         private val GROUND = 0xF2101218.toInt()

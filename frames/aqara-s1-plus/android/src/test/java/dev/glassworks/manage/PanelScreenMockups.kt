@@ -34,6 +34,18 @@ class PanelScreenMockups {
         }
     }
 
+    /** The whole pill is in its window (an emulator run cut its lower edge off, 2026-12-24), a long name on a phone too. */
+    @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun theBannerFitsItsWindow() {
+        val v = RemoteBanner.build(Mockup.activity(), "Alexandra Montgomery-Fitzgerald of the second floor") {} as android.view.ViewGroup
+        val most = { px: Int -> android.view.View.MeasureSpec.makeMeasureSpec(px, android.view.View.MeasureSpec.AT_MOST) }
+        v.measure(most(720), most(1280))
+        v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        val pill = v.getChildAt(0) as android.view.ViewGroup
+        org.junit.Assert.assertTrue("${pill.top}..${pill.bottom} in ${v.height}", pill.top >= 0 && pill.bottom <= v.height && pill.left >= 0 && pill.right <= v.width)
+        val stop = pill.getChildAt(pill.childCount - 1)
+        org.junit.Assert.assertTrue("Stop is all there: ${stop.right} in ${pill.width}, ${stop.width} wide", stop.right <= pill.width && stop.width >= stop.minimumWidth && stop.width > 60)
+    }
+
     @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun narrow() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         val a = Mockup.activity()
