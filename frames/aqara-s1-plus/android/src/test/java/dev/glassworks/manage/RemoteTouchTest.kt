@@ -36,39 +36,39 @@ class RemoteTouchTest {
     private val answers = ArrayList<String?>()
 
     private fun play(g: String) = touch.play(ManageRemote.Gesture.read(g)!!) { answers += it }
-    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test fun aTapIsDownAndUpAMomentLater() {
         play("0.5,0.5,0")
         assertTrue("not over yet", answers.isEmpty())
-        wait(100)
+        pass(100)
         assertEquals(listOf("DOWN 500,250 0", "UP 500,250 60"), seen)
         assertEquals(listOf<String?>(null), answers)
     }
 
     @Test fun aSwipeKeepsItsPace() {
         play("0,1,0;0.5,0.5,100;1,0,250")
-        wait(120)
+        pass(120)
         assertEquals(listOf("DOWN 0,500 0", "MOVE 500,250 100"), seen)
-        wait(200)
+        pass(200)
         assertEquals("UP 1000,0 250", seen.last())
     }
 
     @Test fun aFingerOnTheScreenEndsItAndHoldsTheNextOff() {
         play("0.5,0.5,0;0.5,0.5,2000")
-        wait(500)
+        pass(500)
         touch.fingerDown()
         assertEquals("CANCEL 500,250 500", seen.last())
         assertEquals(1, answers.size)
         assertTrue(answers.single()!!.contains("Someone is using the panel"))
-        wait(3_000)
+        pass(3_000)
         assertEquals("nothing of it is left", 2, seen.size)
         touch.fingerDown()
         play("0.1,0.1,0")
         assertEquals("not while the finger is about", 2, seen.size)
-        wait(3_100)
+        pass(3_100)
         play("0.1,0.1,0")
-        wait(100)
+        pass(100)
         assertNull(answers.last())
     }
 
@@ -80,9 +80,9 @@ class RemoteTouchTest {
         assertEquals(listOf<String?>("It shows its settings."), answers)
         refused = null
         play("0.5,0.5,0;0.6,0.5,100;0.7,0.5,200")
-        wait(110)
+        pass(110)
         refused = "It shows its settings."
-        wait(500)
+        pass(500)
         assertEquals(listOf("DOWN 500,250 0", "MOVE 600,250 100", "CANCEL 600,250 200"), seen)
         assertEquals("It shows its settings.", answers.last())
         assertEquals(2, answers.size)
@@ -92,7 +92,7 @@ class RemoteTouchTest {
         play("0.5,0.5,0;0.5,0.5,1000")
         play("0.1,0.1,0")
         assertEquals(1, answers.size)
-        wait(1_100)
+        pass(1_100)
         assertEquals(listOf("DOWN 500,250 0", "MOVE 500,250 1000", "UP 500,250 1000"), seen)
     }
 }

@@ -120,6 +120,8 @@ try {
   await click('Take control');
   await until("document.querySelector('.rms').classList.contains('on')", 'control');
   await until(() => got.filter((g) => g === 'picture 1').length >= 3, 'pictures one after another');
+  const seen = () => js("[...document.querySelectorAll('.rmb button')].filter((b) => b.offsetParent).map((b) => b.textContent)");
+  assert.deepEqual(await seen(), ['Back', 'Dashboard', 'Wake the screen', 'Stop'], 'only what works while in control');
   await shot('02-in-control');
   await mouse('mousePressed', 0.25, 0.75);
   await mouse('mouseReleased', 0.25, 0.75);
@@ -149,6 +151,7 @@ try {
   // Stopped at the panel: the page says so, asks for no more pictures, and a click sends nothing.
   control = false;
   await until("document.querySelector('.rmb p').textContent.startsWith('Remote control has ended')", 'the end');
+  assert.deepEqual(await seen(), ['Look now', 'Take control']);
   await shot('03-ended');
   const after = got.length;
   await mouse('mousePressed', 0.5, 0.5);
