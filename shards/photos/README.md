@@ -59,8 +59,9 @@ The panel has no schedule for it, because Home Assistant knows better when it's 
 **Screensaver night mode** on the panel's device page, so any automation can turn it on: at a set time, at sunset, when
 the bedroom light goes off, or when a light sensor says it's dark.
 
-To dim the screen itself at night as well, use the
-[Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode).
+The easiest way is the [Panel night mode blueprint](../../docs/blueprints.md#panel-night-mode), which can also limit the
+screen's brightness at night. For a clock that stays on all night, leave out the panel's **Idle timeout** there and set
+its **Screen mode** to `always`: once the screen turns off, there's no screensaver to see.
 
 ## How it works
 
