@@ -39,6 +39,16 @@ class UnfinishedConditionalTest {
         assertEquals("Conditions are invalid", row?.name)
     }
 
+    /** A registry ID of digits alone, or with an `e` among them, reads as a number, and is none (#4122). */
+    @Test fun aRegistryIdThatReadsAsANumberIsStillOne() {
+        fun native(entity: String) = NativeOptions.cardReasons("tile", JSONObject("{\"type\": \"tile\", \"entity\": \"light.a\", \"visibility\": [{\"condition\": \"state\", \"entity\": $entity, \"state\": \"on\"}]}")).isEmpty()
+        for (id in listOf("12345678901234567890123456789012", "123456789012345678901234567890e1")) {
+            assertEquals(false, native("\"$id\""))
+            assertEquals("in a list", false, native("[\"light.a\", \"$id\"]"))
+        }
+        assertEquals("a number itself is no ID", listOf(true, true), listOf(native("42"), native("[\"light.a\", 42]")))
+    }
+
     /** Only HA can look an entity up by its registry ID (#4122): its own page draws the card. */
     @Test fun aConditionThatNamesItsEntityByRegistryIdGoesToHomeAssistantsPage() {
         val id = "0123456789abcdef0123456789abcdef"

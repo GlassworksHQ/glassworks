@@ -1,6 +1,12 @@
 {
   "about": "The strict compat rule's cases, read by NativeOptionsTest (the engine) and vitroCompat.test.ts (the site's checker), so both route each config the same way and word its first reason the same. route: native (drawn by Vitro), island (a custom card the island draws, every script a Lovelace resource) or frontend (its view opens in HA's frontend). reason: the first reason, when the route isn't native. templates: the dashboard's button_card_templates.",
   "cards": [
+    { "what": "#4122: a condition on an entity named by a registry ID of digits", "route": "frontend",
+      "card": { "type": "tile", "entity": "light.a", "visibility": [{ "condition": "state", "entity": "12345678901234567890123456789012", "state": "on" }] } },
+    { "what": "#4122: one in a list, an ID that reads as a number with an exponent", "route": "frontend",
+      "card": { "type": "tile", "entity": "light.a", "visibility": [{ "condition": "state", "entity": ["light.a", "123456789012345678901234567890e1"], "state": "on" }] } },
+    { "what": "#4122: a number is no registry ID", "route": "native",
+      "card": { "type": "tile", "entity": "light.a", "visibility": [{ "condition": "state", "entity": ["light.a", 42], "state": "on" }] } },
     { "what": "a type HA has no card for is its error card", "route": "native",
       "card": {"type": "vertical-stack", "cards": [{"type": "divider"}]} },
     { "what": "an entities row of a domain nobody listed", "route": "native",
