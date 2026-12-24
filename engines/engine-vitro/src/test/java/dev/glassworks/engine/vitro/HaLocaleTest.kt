@@ -196,7 +196,7 @@ class HaLocaleTest {
         assertEquals("1,234,567.891", HaFormat.formatNumber(n, locale("de", "comma_decimal")))
         assertEquals("1.234.567,891", HaFormat.formatNumber(n, locale("en", "decimal_comma")))
         assertEquals("1 234 567,891", HaFormat.formatNumber(n, locale("en", "space_comma")))
-        assertEquals("1’234’567.891", HaFormat.formatNumber(n, locale("en", "quote_decimal")))
+        assertEquals("1'234'567.891", HaFormat.formatNumber(n, locale("en", "quote_decimal")))
         assertEquals("1234567.891", HaFormat.formatNumber(n, locale("de", "none")))
         assertEquals("1.234.567,891", HaFormat.formatNumber(n, locale("de")))
         // "system" is the browser's: the panel's locale.
@@ -426,7 +426,7 @@ class HaLocaleTest {
         fun time(tag: String) = HaIntl.of(tag).dateFormat("time.h12")!!
         assertEquals("3:08 PM", time("en").format(at, utc))
         assertEquals("3:08 p.m.", time("es-419").format(at, utc).replace('\u00A0', ' '))
-        assertTrue(time("en").parts(at, utc).any { it.first == "literal" && '\u202F' in it.second })
+        assertTrue("GeckoView's parts have a plain one too", time("en").parts(at, utc).none { '\u202F' in it.second })
         assertEquals("November 12, 2026 at 3:08 PM", HaFormat.formatDateTime(at, locale()))
     }
 

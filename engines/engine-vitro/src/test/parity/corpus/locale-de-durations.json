@@ -1,0 +1,53 @@
+{
+ "title": "Entities rows in German: durations",
+ "frames": [
+  "s1"
+ ],
+ "panel_words": {
+  "issue": 3976,
+  "why": "Chromium 141 writes \"2 Std.\", GeckoView \"2h\"",
+  "differs": [
+   "unitNarrow.hour"
+  ],
+  "texts": [
+   "2h, 30 Min."
+  ]
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.b",
+   "sensor.d"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "de",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.b": {
+    "state": "2.5",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "h",
+     "device_class": "duration",
+     "friendly_name": "Run"
+    }
+   },
+   "sensor.d": {
+    "state": "2",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "d",
+     "device_class": "duration",
+     "friendly_name": "Days"
+    }
+   }
+  }
+ }
+}

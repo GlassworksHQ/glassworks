@@ -115,6 +115,27 @@ class InputRowsTest {
         assertEquals("", field.text)
     }
 
+    /** A one-line `<input>` takes the line breaks out of what's pasted, and counts its limit after that (#3965). */
+    @Test fun aPastedLineBreakIsntSent() {
+        put("input_text.note", "", "min" to 0, "max" to 10)
+        val field = one<HaInputField>(card("input_text.note"))
+        field.type("Back\r\nat six")
+        assertEquals("Backat six", field.text)
+        field.type("12345\n67890")
+        assertEquals("ten are left without the break", listOf("input_text.set_value(value=Backat six)", "input_text.set_value(value=1234567890)"), calls)
+    }
+
+    @Test fun aStatesOwnLineBreakStaysUntilSomeoneTypes() {
+        put("text.sign", "Open\nuntil six", "min" to 0, "max" to 40)
+        val field = one<HaInputField>(card("text.sign"))
+        field.editor.requestFocus()
+        idle()
+        field.editor.clearFocus()
+        idle()
+        assertEquals("shown as a browser shows it", "Openuntil six", field.text)
+        assertEquals("left as it was, it sends nothing", emptyList<String>(), calls)
+    }
+
     @Test fun textThatNamesNoStateGoesBack() {
         put("text.sign", "Hello", "min" to 0, "max" to 40)
         val field = one<HaInputField>(card("text.sign"))

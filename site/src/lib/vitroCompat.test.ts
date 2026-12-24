@@ -220,6 +220,8 @@ describe("auditDashboard and custom:button-card", () => {
 
   it("routes the other fast paths", () => {
     expect(audit([{ type: "entity-button", entity: "light.a" }]).totals).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
+    // A type Home Assistant has no card for is its error card, a built-in one.
+    expect(audit([{ type: "divider" }]).totals).toEqual({ tier1: 1, tier2: 0, tier3: 0 });
     expect(audit([{ type: "custom:mushroom-empty-card" }, { type: "custom:weather-card", entity: "weather.home" }]).totals.tier2).toBe(2);
     expect(audit([{ type: "custom:weather-card" }]).totals.tier3).toBe(1);
     const swipe = (parameters: unknown, cards: unknown[]) => audit([{ type: "custom:swipe-card", parameters, cards }]).totals;

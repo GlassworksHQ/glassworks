@@ -1,0 +1,99 @@
+{
+ "title": "Entities rows whose type is the one their entity's domain gets without it",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entities",
+  "entities": [
+   {
+    "type": "climate-entity",
+    "entity": "climate.hall"
+   },
+   {
+    "type": "sensor-entity",
+    "entity": "sensor.power"
+   },
+   {
+    "type": "input-number-entity",
+    "entity": "input_number.level"
+   },
+   {
+    "type": "lock-entity",
+    "entity": "lock.front"
+   },
+   {
+    "type": "input-select-entity",
+    "entity": "input_select.mode"
+   },
+   {
+    "type": "button-entity",
+    "entity": "button.restart",
+    "name": "Restart"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Hall",
+     "current_temperature": 20.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "hvac_modes": [
+      "heat",
+      "off"
+     ],
+     "supported_features": 1
+    }
+   },
+   "sensor.power": {
+    "state": "42",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Power",
+     "unit_of_measurement": "W"
+    }
+   },
+   "input_number.level": {
+    "state": "30",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Level",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider"
+    }
+   },
+   "lock.front": {
+    "state": "locked",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Front door"
+    }
+   },
+   "input_select.mode": {
+    "state": "Day",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Day",
+      "Night"
+     ]
+    }
+   },
+   "button.restart": {
+    "state": "unknown",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "Restart router"
+    }
+   }
+  }
+ }
+}

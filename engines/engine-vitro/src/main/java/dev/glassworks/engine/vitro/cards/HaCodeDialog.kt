@@ -361,6 +361,7 @@ internal class EnterCodeView(
         codeInput.apply {
             background = null
             setSingleLine(true)
+            takesOneLine()
             setTextColor(theme.primaryTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, ctx.scaledSp(16f))
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
