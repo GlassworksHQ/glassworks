@@ -22,6 +22,9 @@ function partsOf(type: string): Set<string> | null {
   return type.startsWith("custom:mushroom-") ? CARD : null;
 }
 
+/** MushroomParts.isCard: Mushroom's own card with its content in it, not a title, chips or an empty space. */
+export const isMushroomCard = (type: string) => type !== TITLE_CARD && partsOf(type) !== null;
+
 /** Whether no element of a card of `type` can match `selector`; `own` are classes the dashboard gives the card itself. */
 export function findsNothing(type: string, selector: string, own: Set<string>): boolean {
   const parts = partsOf(type);

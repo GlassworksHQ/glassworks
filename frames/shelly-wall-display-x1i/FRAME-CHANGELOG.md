@@ -8,6 +8,17 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-24
+
+**The Shelly Wall Display X1i is now stable, and computers you approve for ADB in Manage stay approved.**
+
+### Changed
+- **The X1i's frame leaves alpha.** Install, Undo and updates from Home Assistant work the same as before.
+
+### Fixed
+- **Approved computers stay approved.** The frame agent now repairs the permissions of Android's ADB key folder each
+  time it starts and each time it saves an approval, so an approval isn't lost after a restart. (#2336)
+
 ## [0.1.1] - 2026-12-21
 
 **1 GiB zram swap and multi-locale Glassworks boot-screen strings.**

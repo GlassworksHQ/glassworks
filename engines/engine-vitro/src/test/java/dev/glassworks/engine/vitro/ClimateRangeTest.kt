@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowLooper
 import kotlin.math.cos
 import kotlin.math.sin
@@ -514,6 +515,8 @@ class ClimateRangeTest {
         assertEquals(before, calls.size)
         assertTrue(tile.all().any { it.visible() && it.contentDescription == "$highName, 23.5\u00A0°C" })
         button(highName, plus = false).performClick()
+        // Robolectric moves the clock 1 ms on for each frame drawn, and this wait is exact.
+        ShadowChoreographer.setPaused(true)
         ShadowLooper.idleMainLooper(999, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(before, calls.size)
         ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.MILLISECONDS)
