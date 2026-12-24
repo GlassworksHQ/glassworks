@@ -187,6 +187,43 @@ export function takers(row, value) {
   return { change, have, cant };
 }
 
+// ------------------------------------------------------------------ official shards
+
+/**
+ * The official shards [panels] list, one row each: `{ id, name, about, uses, on: [{ panel, shard }] }`. Each panel says for
+ * itself what it can do with one (`can`: install, update, or nothing) and why not (`status`).
+ */
+export function shards(panels) {
+  const rows = new Map();
+  for (const panel of panels.filter(usable)) {
+    for (const shard of panel.health?.shards || []) {
+      const row = rows.get(shard.id) ?? { id: shard.id, name: shard.name, about: shard.about, uses: shard.uses, on: [] };
+      row.on.push({ panel, shard });
+      rows.set(shard.id, row);
+    }
+  }
+  return [...rows.values()];
+}
+
+/** How long an install may take to answer: the panel answers "still going" after 20 s (ManageServer.SAVE_WAIT_MS). */
+export const SHARD_MS = 30_000;
+
+/** Has [p] install or update [shard] as it offered it: `{ ok }`, `{ pending }` while it's still at it, or `{ why }`. */
+export async function installShard(p, access, shard, fetchFn = fetch, ms = SHARD_MS, sleep = undefined, stop = undefined) {
+  if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
+  try {
+    const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/shards', {
+      method: 'POST', headers: auth(access), body: new URLSearchParams({ id: shard.id, offer: shard.offer }),
+    }, ms), sleep, stop);
+    if (r.status === 200) return { ok: true };
+    if (r.status === 202) return { pending: true };
+    return { why: (r.body && r.body.problem) || fill(words.notTaken, { status: r.status }) };
+  } catch {
+    // It may have taken it: what it says next decides.
+    return { pending: true };
+  }
+}
+
 // ------------------------------------------------------------------ every panel's backup
 
 /** [p]'s settings as its Backup page saves them, as text; null when it didn't give them. */

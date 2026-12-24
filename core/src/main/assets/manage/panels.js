@@ -13,6 +13,7 @@ import { readHealth } from './panels-fleet.js';
 import { countText, h, head } from './panels-bits.js';
 import { cards } from './panels-cards.js';
 import { settings } from './panels-settings.js';
+import { shards } from './panels-shards.js';
 
 const root = document.getElementById('gw-panels');
 Object.assign(words, JSON.parse(root.dataset.words));
@@ -28,7 +29,8 @@ const csrf = root.dataset.csrf || '';
 const listCard = document.getElementById('gw-list');
 const copyCard = document.getElementById('gw-copy');
 const settingsCard = h('section', { class: 'card list', id: 'gw-settings', hidden: true });
-copyCard.before(settingsCard);
+const shardsCard = h('section', { class: 'card list', id: 'gw-shards', hidden: true });
+copyCard.before(settingsCard, shardsCard);
 const clientId = location.origin + '/';
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
@@ -51,6 +53,7 @@ function say(card, title, text, ...buttons) {
   if (card === listCard) {
     view.clear();
     many.clear();
+    addOns.clear();
   }
 }
 
@@ -338,9 +341,11 @@ async function readAll(p, t, stale) {
 const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, stale: () => { const mine = generation; return () => mine !== generation; } };
 const view = cards({ ...ctx, card: listCard });
 const many = settings({ ...ctx, card: settingsCard });
+const addOns = shards({ ...ctx, card: shardsCard });
 
 function drawList(user) {
   view.draw(user);
+  addOns.draw();
 }
 
 /** How often the page asks the panels how they are, while someone looks at it. */

@@ -186,6 +186,8 @@ Each panel has these on its own card. The bar above the cards does them for ever
 
 **Settings on several panels** lists every setting your panels have, starting with the ones that differ. Pick one, choose a value and which panels get it, and see how it went on each. Panels that can't take the value say so and are left alone, and changes that ask first still ask.
 
+**Shards** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, checks it, and restarts its app to start it. This needs no code from the panels, because a panel installs only the exact file its own version of Glassworks lists, signed with Glassworks' key. A shard from a file or a link still takes the code from that panel's screen, on its own **Shards** page.
+
 **Copy settings** makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
 
 Panels on an older Glassworks still list, open and copy. Update them to get the rest.
@@ -202,4 +204,4 @@ No panel blindly trusts another panel. Instead, your browser sends your Home Ass
 
 Because `hello` only filters by model name and traffic runs over plain HTTP on your LAN, only adopt ESPHome devices you recognize and only use **All panels** on a trusted network. Sign out or close the tab when finished.
 
-**Developer endpoints:** `GET`/`POST /manage/api/settings` (Bearer token, form-encoded `section`, `key`, `value`, and optional `answer=<id>` for confirmation prompts), `GET /manage/api/health`, `GET /manage/api/backup`, `POST /manage/api/screen` (`size=small` or `full`, answers a JPEG), `POST /manage/api/identify` (`name`), and `POST /manage/api/action` (`reload`, `restart`, `update`, `install`), all with the same Bearer token; `POST /manage/ha/token` (`token`, `next` for browser sign-in handoff), and `GET /manage/api/hello` (public model identification). All API endpoints allow CORS `*` and ignore cookies so cross-origin web pages cannot act on your Manage session.
+**Developer endpoints:** `GET`/`POST /manage/api/settings` (Bearer token, form-encoded `section`, `key`, `value`, and optional `answer=<id>` for confirmation prompts), `GET /manage/api/health`, `GET /manage/api/backup`, `POST /manage/api/screen` (`size=small` or `full`, answers a JPEG), `POST /manage/api/identify` (`name`), `POST /manage/api/action` (`reload`, `restart`, `update`, `install`), and `POST /manage/api/shards` (`id` and `offer`, as `health` lists them), all with the same Bearer token; `POST /manage/ha/token` (`token`, `next` for browser sign-in handoff), and `GET /manage/api/hello` (public model identification). All API endpoints allow CORS `*` and ignore cookies so cross-origin web pages cannot act on your Manage session.

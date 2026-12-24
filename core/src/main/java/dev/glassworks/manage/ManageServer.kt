@@ -89,7 +89,7 @@ class ManageServer(
 
     private val handoffs = PerAddress(HANDOFFS_PER_WINDOW, HANDOFF_WINDOW_MS)
 
-    private val fleet = ManageFleet(host, event)
+    private val fleet = ManageFleet(host, event, ::apply, PENDING)
 
     /** Remote control of this panel's screen, from its own page only. */
     private val remote = ManageRemote(host, fleet, event, monoMs, later = { ms, f -> if (sweepMs > 0 && !stopping) clock.schedule({ runCatching(f) }, ms, TimeUnit.MILLISECONDS) })
@@ -1151,7 +1151,7 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-boot.js", "remote.js", "remote-core.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "security.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         val SECURITY_CSP = scriptCsp("data:", "'none'")
