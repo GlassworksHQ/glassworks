@@ -35,6 +35,9 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
     /** [d]'s value with its variables filled in; null when one doesn't exist. */
     private fun value(d: MushroomTitleCss.Decl): String? = ThemeResolver.resolveValue(d.value, vars, 0).takeIf { it.isNotEmpty() && "var(" !in it }
 
+    /** A padding: a share is of the card's width, which only the browser works out. */
+    private fun space(raw: String): Float? = if ('%' in raw) null else length(raw, FONT)
+
     /** The card's padding, dp: [own] is Mushroom's (top, right, bottom, left). */
     fun padding(own: FloatArray): FloatArray {
         val box = own.copyOf()
@@ -42,9 +45,9 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
             if (d.part != Part.CARD || !d.name.startsWith("padding")) continue
             val v = value(d)
             val side = SIDES.indexOf(d.name.removePrefix("padding-"))
-            if (side >= 0) box[side] = if (v == null) 0f else length(v, FONT) ?: continue
+            if (side >= 0) box[side] = if (v == null) 0f else space(v) ?: continue
             else {
-                val all = if (v == null) listOf(0f) else CssSelector.splitTopLevel(v, ' ').filter { it.isNotBlank() }.map { length(it, FONT) ?: Float.NaN }
+                val all = if (v == null) listOf(0f) else CssSelector.splitTopLevel(v, ' ').filter { it.isNotBlank() }.map { space(it) ?: Float.NaN }
                 if (all.size !in 1..4 || all.any(Float::isNaN)) continue
                 box[0] = all[0]; box[1] = all.getOrElse(1) { all[0] }; box[2] = all.getOrElse(2) { all[0] }; box[3] = all.getOrElse(3) { box[1] }
             }
@@ -64,9 +67,9 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
             line = pick("line-height", own.line, size * LINE) { v ->
                 if (v.equals("normal", ignoreCase = true)) Float.NaN else v.toFloatOrNull()?.let { it * size } ?: length(v, size)
             },
-            color = pick("color", own.color, ctx.theme.primaryTextColor) { CssColors.parse(it) },
+            color = pick("color", own.color, ctx.theme.primaryTextColor) { if (MushroomTitleCss.inherits(it)) ctx.theme.primaryTextColor else CssColors.parse(it) },
             letter = pick("letter-spacing", own.letter, 0f) { v -> if (v.equals("normal", ignoreCase = true)) 0f else length(v, size) },
-            family = pick("font-family", own.family, null) { it },
+            family = pick("font-family", own.family, null) { v -> v.takeUnless(MushroomTitleCss::inherits) },
         )
     }
 

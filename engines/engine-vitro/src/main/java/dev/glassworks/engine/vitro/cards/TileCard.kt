@@ -315,7 +315,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /** Mushroom's template card clips nothing either: in a row's 56 px, card_mod padding pushes its texts past the card's end. */
     private fun spillTemplate(m: MushroomTemplateViews) {
-        val spills = listOf(m.primary, m.secondary).any { it.text.isNotBlank() && reachesPastEdge(it) } || reachesPastEdge(m.avatar)
+        val spills = m.primary.text.isNotBlank() && reachesPastEdge(m.primary) || m.secondary.text.isNotBlank() && reachesPastEdge(m.secondary) ||
+            reachesPastEdge(m.avatar)
         if (spills) (templateSpill ?: dev.glassworks.engine.vitro.ui.CardSpill(m.row).also { templateSpill = it }).spill() else templateSpill?.unspill()
     }
 

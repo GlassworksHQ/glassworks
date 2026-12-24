@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssFluidLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
@@ -85,12 +86,14 @@ internal object MushroomTitleCss {
         if (loses(d)) return true
         if (d.part == Part.CARD) return when {
             d.name == "gap" || d.name == "border-radius" -> true // The card is a block, with nothing to round.
-            d.name.startsWith("padding") -> open(value) || value.split(SPACE).let { it.size <= 4 && it.all(CssFluidLength::reads) } || CssFluidLength.reads(value)
+            // A share is of the card's width: the web view works it out.
+            d.name.startsWith("padding") -> '%' !in value && (open(value) || value.split(SPACE).let { it.size <= 4 && it.all(CssFluidLength::reads) } || CssFluidLength.reads(value))
             d.name.startsWith("background") || d.name.startsWith("border") || d.name == "box-shadow" -> value in NONE
             else -> false
         }
         return when (d.name) {
-            "color", "font-family" -> true
+            "color" -> open(value) || inherits(value) || CssColors.parse(value) != null
+            "font-family" -> value !in RESETS
             "font-size" -> open(value) || CssFluidLength.reads(value)
             "line-height" -> open(value) || value == "normal" || value.toFloatOrNull() != null || CssFluidLength.reads(value)
             "letter-spacing" -> open(value) || value == "normal" || '%' !in value && CssFluidLength.reads(value)
@@ -99,6 +102,12 @@ internal object MushroomTitleCss {
             else -> d.name in VitroSupport.BENIGN_PROPERTIES || value in VitroSupport.BENIGN_VALUES[d.name].orEmpty()
         }
     }
+
+    /** Whether [value] gives a text its card's color or font: Home Assistant's primary text color, and its font. */
+    fun inherits(value: String): Boolean = value.trim().lowercase(Locale.ROOT) in INHERITS
+
+    private val INHERITS = setOf("inherit", "unset", "currentcolor")
+    private val RESETS = setOf("initial", "revert", "revert-layer")
 
     /** A value only the card knows: from a variable or a template. */
     private fun open(value: String) = "var(" in value || "__vitro_tpl__" in value

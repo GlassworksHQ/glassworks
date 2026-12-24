@@ -136,22 +136,27 @@ function readsLength(raw: string, selectors: (list: string) => string[]): boolea
   return LENGTH.test(s) || ZERO.test(s);
 }
 
-/** Whether Vitro draws this declaration as the browser does (or it does nothing there). */
-export function drawsTitle(d: TitleDecl, selectors: (list: string) => string[]): boolean {
+const INHERITS = new Set(["inherit", "unset", "currentcolor"]);
+const RESETS = new Set(["initial", "revert", "revert-layer"]);
+
+/** Whether Vitro draws this declaration as the browser does (or it does nothing there); `isColor` says what it reads as a color. */
+export function drawsTitle(d: TitleDecl, selectors: (list: string) => string[], isColor: (value: string) => boolean): boolean {
   const value = d.value.trim().toLowerCase();
   const reads = (v: string) => readsLength(v, selectors);
   if (!d.important && d.weight <= ownWeight(d.part, d.name)) return true;
   const open = value.includes("var(") || value.includes(TPL);
   if (d.part === "card") {
     if (d.name === "gap" || d.name === "border-radius") return true;
-    if (d.name.startsWith("padding")) return open || reads(value) || (value.split(/\s+/).length <= 4 && value.split(/\s+/).every(reads));
+    // A share is of the card's width: the web view works it out.
+    if (d.name.startsWith("padding")) return !value.includes("%") && (open || reads(value) || (value.split(/\s+/).length <= 4 && value.split(/\s+/).every(reads)));
     return /^(background|border)/.test(d.name) || d.name === "box-shadow" ? NONE.has(value) : false;
   }
   const number = /^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(value);
   switch (d.name) {
     case "color":
+      return open || INHERITS.has(value) || isColor(value);
     case "font-family":
-      return true;
+      return !RESETS.has(value);
     case "font-size":
       return open || reads(value);
     case "line-height":

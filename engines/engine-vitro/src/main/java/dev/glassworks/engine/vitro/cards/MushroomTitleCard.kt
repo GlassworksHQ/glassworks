@@ -47,6 +47,10 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private val bounds = ArrayList<Bound>()
     private var live = true
 
+    /** The card_mod sheet the lines were built with, and what each line's template last said, by its action's key. */
+    private var shownCss: String? = null
+    private val texts = HashMap<String, String>()
+
     init {
         // Bound from the build: a view dropped without ever being attached (never detached) ends them then.
         endOnDrop(::endAll)
@@ -60,12 +64,13 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
         val css = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (css != null && ("{{" in css || "{%" in css)) {
             showLines(pad, null)
-            bind(line = false) { ctx.subscribeCardModTemplate(css, config.source) { if (live) showLines(pad, it) } }
+            bind(line = false) { ctx.subscribeCardModTemplate(css, config.source) { if (live && it != shownCss.orEmpty()) showLines(pad, it) } }
         } else showLines(pad, css)
     }
 
-    /** The lines and the padding, with the card_mod sheet [css]; again for each answer of a templated one. */
+    /** The lines and the padding, with the card_mod sheet [css]; again for each new answer of a templated one. */
     private fun showLines(pad: FloatArray, css: String?) {
+        shownCss = css
         bounds.filter { it.line }.forEach { end(it); bounds -= it }
         removeAllViews()
         val style = MushroomTitleStyle(ctx, css)
@@ -157,8 +162,13 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             tv.showText(text)
         }
         if (isTemplate(line.text)) {
-            show("")
-            bind(line = true) { ctx.subscribeMushroomField(line.text, config.raw, ::show) }
+            show(texts[line.actionKey].orEmpty())
+            bind(line = true) {
+                ctx.subscribeMushroomField(line.text, config.raw) {
+                    texts[line.actionKey] = it
+                    show(it)
+                }
+            }
         } else {
             show(line.text)
         }
@@ -196,7 +206,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         live = true
-        for (b in bounds) if (b.stop == null) b.stop = b.start()
+        // A copy: a sheet that answers while it starts ends the lines' templates and binds new ones.
+        for (b in bounds.toList()) if (b.stop == null && b in bounds) b.stop = b.start()
     }
 
     override fun onDetachedFromWindow() {

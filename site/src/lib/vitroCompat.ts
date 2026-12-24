@@ -1999,7 +1999,7 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
   if (type === TITLE_CARD && sheet === "card") {
     const selectors = (list: string) => splitTopLevel(list, ",");
     const { own, rest } = splitTitle(parsed, selectors);
-    for (const d of own) if (!drawsTitle(d, selectors)) propertyReasons.add(`card_mod \`${key}\` \`${d.name}: ${shownValue(d.value)}\` isn't supported here`);
+    for (const d of own) if (!drawsTitle(d, selectors, isPlainCssColor)) propertyReasons.add(`card_mod \`${key}\` \`${d.name}: ${shownValue(d.value)}\` isn't supported here`);
     parsed = rest;
   }
   const own = ownClasses(isObj(card.card_mod) ? card.card_mod.class : null);

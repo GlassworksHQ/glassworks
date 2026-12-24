@@ -1674,10 +1674,13 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
             return not (prop == "animation" and value != "none" or prop.startswith(("border-image", "animation-")))
         if prop.startswith("padding"):
             sides = value.split()
-            return unknown or title_length(value) or len(sides) <= 4 and all(map(title_length, sides))
+            # A share is of the card's width: the web view works it out.
+            return "%" not in value and (unknown or title_length(value) or len(sides) <= 4 and all(map(title_length, sides)))
         return prop.startswith(("background", "border", "box-shadow")) and value in ("none", "0", "0px", "transparent")
-    if prop in ("color", "font-family"):
-        return True
+    if prop == "color":
+        return unknown or value in ("inherit", "unset", "currentcolor") or css_paint(value, "color")
+    if prop == "font-family":
+        return value not in ("initial", "revert", "revert-layer")
     if prop in ("font-size", "line-height", "letter-spacing"):
         return (unknown or title_length(value) and not (prop == "letter-spacing" and "%" in value)
                 or prop != "font-size" and value == "normal" or prop == "line-height" and bool(re.fullmatch(r"[+-]?(?:\d+\.?\d*|\.\d+)", value)))

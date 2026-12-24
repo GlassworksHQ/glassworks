@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -36,13 +37,20 @@ import org.robolectric.annotation.GraphicsMode
 class MushroomTitleCardModTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val theme = ThemeResolver.resolve(ThemeCatalog(), false)
-    private var answer: ((String) -> Unit)? = null
+    /** What each template on the card waits for, by its text: started ones only. */
+    private val answers = LinkedHashMap<String, (String) -> Unit>()
+    private val answer get() = answers.entries.lastOrNull { "font-size" in it.key || "color" in it.key }?.value
 
     private fun card(css: String, sidebar: Boolean = false, title: String = "Title", subtitle: String = "Subtitle"): MushroomTitleCardView {
         val page = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, got -> answer = got; {} },
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { text, got -> answers[text] = got; { answers.remove(text) } },
+            subscribeWs = { ask, got, _ ->
+                val text = ask.getString("template")
+                answers[text] = { got(JSONObject().put("result", it)) }
+                { answers.remove(text) }
+            },
         )
         val ctx = VitroCardContext(page.session, page.scope.copy(sidebarOpen = { sidebar }))
         val config = JSONObject().put("type", "custom:mushroom-title-card").put("title", title).put("subtitle", subtitle).put("card_mod", JSONObject().put("style", css))
@@ -130,6 +138,64 @@ class MushroomTitleCardModTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         layout(v)
         assertEquals(listOf(24f, 24f), listOf(v.title().textSize, v.title().top.toFloat()))
+    }
+
+    private fun idle() = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+
+    @Test fun aSheetThatAnswersTheSameLeavesTheLinesAlone() {
+        val css = "{% if true %}.title { font-size: 40px !important; }{% endif %}"
+        val sheet = ".title { font-size: 40px !important; }"
+        val v = card(css, title = "{{ now() }}")
+        val parent = FrameLayout(activity)
+        activity.setContentView(parent)
+        parent.addView(v)
+        idle()
+        answers.getValue(css)(sheet)
+        idle()
+        answers.getValue("{{ now() }}")("Noon")
+        idle()
+        val title = v.title()
+        assertEquals("Noon", title.text.toString())
+        parent.removeView(v)
+        idle()
+        assertEquals("nothing is followed off the page", 0, answers.size)
+        assertEquals("Noon", title.text.toString())
+        parent.addView(v)
+        idle()
+        assertEquals(setOf(css, "{{ now() }}"), answers.keys)
+        answers.getValue(css)(sheet)
+        idle()
+        assertSame(title, v.title())
+        assertEquals("Noon", v.title().text.toString())
+    }
+
+    @Test fun aNewSheetKeepsATemplatesLastText() {
+        val css = "{% if true %}.title { font-size: 40px !important; }{% endif %}"
+        val v = card(css, title = "{{ now() }}")
+        answers.getValue("{{ now() }}")("Noon")
+        idle()
+        answers.getValue(css)(".title { font-size: 40px !important; }")
+        idle()
+        assertEquals("Noon" to 40f, v.title().text.toString() to v.title().textSize)
+        assertEquals("and still follows it", setOf(css, "{{ now() }}"), answers.keys)
+        answers.getValue("{{ now() }}")("One")
+        idle()
+        assertEquals("One", v.title().text.toString())
+    }
+
+    @Test fun aColorThatInheritsIsThePrimaryText() {
+        for (word in listOf("inherit", "unset", "currentColor")) {
+            val v = card(".subtitle { color: $word !important; font-family: inherit !important; }")
+            assertEquals(word, theme.primaryTextColor, v.subtitle().currentTextColor)
+            assertSame(word, card("").subtitle().typeface, v.subtitle().typeface)
+        }
+    }
+
+    /** A share of the card's width, which only the web view works out: one a variable brings leaves Mushroom's padding. */
+    @Test fun aPaddingInPercentFromAVariableIsLeftOut() {
+        check("ha-card { --pad: 5%; padding: var(--pad) !important; }", 96f, own)
+        check("ha-card { --pad: 5%; padding-top: var(--pad) !important; }", 96f, own)
+        check("ha-card { --pad: clamp(1px, 5%, 90px); padding: var(--pad) !important; }", 96f, own)
     }
 
     /** Device parity run, `x-census-mushroom-title-cardmod-subtitle`: the tail of a "g" was cut at its low line. */
