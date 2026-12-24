@@ -10,7 +10,7 @@
 
 import { words, fill, panelKeep, authorizeUrl, base64url, copyRows, panelAccess, panelForget, panelsFrom, pkceChallenge, plan, readPanel, revokeAt, storedFor, tokenRequest, usable } from './panels-core.js';
 import { readHealth } from './panels-fleet.js';
-import { countText, h, head, redraw } from './panels-bits.js';
+import { countText, h, head, pressing, redraw } from './panels-bits.js';
 import { cards } from './panels-cards.js';
 import { settings } from './panels-settings.js';
 import { shards } from './panels-shards.js';
@@ -342,9 +342,7 @@ async function again(p) {
   drawList(stored()?.user || '');
   many.draw();
   // The copy card only when it shows this panel's old settings: what someone checked there stays, and so does a result.
-  if (!applying && copying.includes(p.origin) && JSON.stringify(before?.settings) !== JSON.stringify(got.settings)) {
-    drawCopy(...copying.map((o) => panels.find((x) => x.origin === o)));
-  }
+  if (!applying && copying.includes(p.origin) && JSON.stringify(before?.settings) !== JSON.stringify(got.settings) && !copyHeld()) copyAgain();
 }
 
 /** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
@@ -396,6 +394,9 @@ setInterval(async () => {
 function options(selected, skip) {
   return panels.filter((p) => usable(p) && p !== skip).map((p) => h('option', { value: p.origin, selected: p === selected }, p.name + (p.area ? ' · ' + p.area : '')));
 }
+
+const copyAgain = () => drawCopy(...copying.map((o) => panels.find((x) => x.origin === o)));
+const copyHeld = pressing(copyCard, copyAgain);
 
 /** The copy card starts folded: most changes are made in the settings over it. */
 let copyOpen = false;

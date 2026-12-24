@@ -58,8 +58,9 @@ export function redraw(card, ...kids) {
 export function pressing(card, draw) {
   let pressed = false;
   let waiting = false;
-  card.addEventListener('pointerdown', () => { pressed = true; });
-  for (const over of ['pointerup', 'pointercancel']) addEventListener(over, () => {
+  card.addEventListener('pointerdown', (e) => { pressed = !e.button; });
+  // A context menu, a drag or another window can take the press without a pointerup.
+  for (const over of ['pointerup', 'pointercancel', 'contextmenu', 'dragstart', 'blur']) addEventListener(over, () => {
     pressed = false;
     // The click comes after the pointer's own events.
     if (waiting) setTimeout(() => { if (waiting && !pressed) draw(); }, 0);
