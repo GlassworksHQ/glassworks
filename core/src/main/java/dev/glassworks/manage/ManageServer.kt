@@ -968,7 +968,10 @@ class ManageServer(
     private fun changeWifi(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, section: String, page: String,
                            key: String, what: String, item: SettingsItem.Wifi): HttpResponse {
         val purpose = "$PURPOSE_ACTION:$section/$key"
-        val network = req.form["network"]?.takeIf { it.isNotBlank() } ?: req.form["pick"]
+        // The sheet's own fields say it was sent: with nothing nearby there is no `pick`, and a blank name is a mistake to
+        // point out, not the row's Change again (which would replace the code just typed).
+        val sent = "network" in req.form || "pick" in req.form
+        val network = req.form["network"]?.takeIf { it.isNotBlank() } ?: req.form["pick"].orEmpty()
         fun sheet(problem: String?, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"),
             ManagePages.Dialog.Wifi(key, ask(s.id, section, key, WIFI_JOIN), item.needsCode, problem, network), code = status, mine = s.id)!!
         fun refused(problem: String, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"), problem = problem, code = status, mine = s.id)!!
@@ -987,7 +990,7 @@ class ManageServer(
         }
         if (!runCatching { item.open() }.getOrDefault(false)) return refused(SettingsChange.WIFI_BUSY, 409)
         // Change on the row (no network yet), or a stale answer: the sheet, with the panel's code.
-        if (network == null || !answered(req.form["answer"], s.id, section, key, WIFI_JOIN)) return withCode(null, 200)
+        if (!sent || !answered(req.form["answer"], s.id, section, key, WIFI_JOIN)) return withCode(null, 200)
         SettingsChange.wifiProblem(item, network, req.form["password"].orEmpty())?.let { return sheet(it, 422) }
         if (item.needsCode) when (val c = code.check(purpose, s.id, req.form["code"].orEmpty())) {
             PanelCode.Check.Ok -> {}

@@ -29,11 +29,17 @@ class ManageWifiChangeTest {
         val joins = ArrayList<Pair<String, String>>()
         override fun block() = block
         override fun current() = on
-        override fun isSaved(name: String) = false
-        override fun nearby() = listOf("Garden Shed", "Attic")
+        override fun on() = true
+        override fun inRange(name: String) = true
+        override fun boot(): String? = null
+        override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {}
+        override fun before(name: String) = WifiChange.Before()
+        override fun settle(p: WifiChange.Pending, stays: Boolean) = true
+        var near = listOf("Garden Shed", "Attic")
+        override fun nearby() = near
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joins += name to password }
         override fun cancel() {}
-        override fun goBack(to: WifiChange.Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) { on = to; done(true) }
+        override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) { on = p.previous; done(true) }
         override fun reaches(done: (Boolean) -> Unit) = done(true)
         override fun armHotspot() {}
     }
@@ -45,6 +51,8 @@ class ManageWifiChangeTest {
     private fun startDelay() = timers.filter { it.first < 60_000 }.forEach { timers.remove(it); it.second() }
     private val change = WifiChange(radio, object : WifiChange.Store {
         override fun load(): WifiChange.Pending? = null
+        override fun choice(): WifiChange.Choice? = null
+        override fun choose(c: WifiChange.Choice?) = true
         override fun save(p: WifiChange.Pending?) = true
     }, clock = { 0L }, schedule = { ms, run -> val t = ms to run; timers += t; { timers.remove(t) } })
 
@@ -71,7 +79,7 @@ class ManageWifiChangeTest {
         val r = opened()
         assertEquals(200, r.status)
         val t = r.text()
-        assertTrue("the sheet", t.contains(WifiSettings.HINT.replace("'", "&#39;")) || t.contains("keeps its current network saved"))
+        assertTrue("the sheet", t.contains(WifiSettings.HINT))
         assertTrue("networks nearby", t.contains("""<option value="Garden Shed">Garden Shed</option>"""))
         assertTrue("the code boxes", t.contains("""name="code""""))
         assertEquals("the panel names what the code is for", "Change the panel's Wi-Fi", f.shown.last()!!.label)
@@ -141,6 +149,19 @@ class ManageWifiChangeTest {
         assertEquals(422, r.status)
         assertTrue(r.text().contains("at most 32 characters"))
         assertEquals("the code is still up", code, f.shown.last()!!.code)
+    }
+
+    /** With nothing nearby the form has no list, so a blank name must not read as opening the sheet again. */
+    @Test fun aBlankNameIsPointedOutAndKeepsTheCode() {
+        radio.near = emptyList()
+        val asked = opened()
+        val code = f.shown.last()!!.code
+        f.now += 40_000 // past the 30 s between codes: a new one could show
+        val r = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "network" to " ", "password" to "x", "code" to code)))
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("Pick a network, or type its name."))
+        assertEquals("the code is still up", code, f.shown.last()!!.code)
+        assertEquals(1, f.shown.filterNotNull().size)
     }
 
     @Test fun whenThePanelCantShowACodeNothingStarts() {

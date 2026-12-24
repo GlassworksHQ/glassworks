@@ -18,10 +18,16 @@ package dev.glassworks.net
  * ([otherJoinStarted]) the change only waits. When it works, the change is over; when it doesn't, the panel still goes
  * back to the network it was on ([otherJoinEnded]).
  *
- * Before the panel leaves its network the change is saved ([Store]), so an app that restarts part way picks it up
- * ([resume]) and finishes it the same way. The password never is, and no network's name goes in a log line.
+ * Before the panel leaves its network the change is saved ([Store]), with how far it is ([Step]), so an app that restarts
+ * part way picks it up ([resume]) and finishes it the same way. The password never is, and no network's name goes in a
+ * log line. The saved change stays until the panel is settled: on a network that counts, and with what the change did to
+ * the saved networks undone ([Radio.settle]). Until then the panel is looked at every minute ([watch]).
  *
- * Plain Kotlin on one thread (the main one on the panel); [Radio]'s answers come back on it. [clock] is monotonic, in ms.
+ * A network counts as settled when it is the one the panel was on, the one a newer join asked for, or one where Home
+ * Assistant answers. On any other the panel goes back again. Offline, the setup hotspot opens after its few minutes.
+ *
+ * Plain Kotlin on one thread (the main one on the panel); [Radio]'s answers come back on it. Only [state], [block],
+ * [current] and [nearby] may be read from any thread, as the Manage page does. [clock] is monotonic, in ms.
  */
 class WifiChange(
     private val radio: Radio,
@@ -30,18 +36,39 @@ class WifiChange(
     private val schedule: (delayMs: Long, run: () -> Unit) -> () -> Unit,
     private val onChange: () -> Unit = {},
     private val log: (String) -> Unit = {},
+    /**
+     * Runs a read of [Radio] on this class's thread, for a page made on another, and waits for it a moment: false when
+     * it didn't run in time, and then what it reads may still come.
+     */
+    private val reading: (() -> Unit) -> Boolean = { it(); true },
     /** From accepting a change to being on the new network with Home Assistant in reach; past it, the panel goes back. */
     private val tryMs: Long = BUDGET_MS - GO_BACK_MS,
     /** Between accepting a change and leaving the network: the answer to the page that sent it gets out first. */
     private val startDelayMs: Long = 2_000L,
     /** How often a joined network is asked again whether Home Assistant answers there. */
     private val checkEveryMs: Long = 5_000L,
-    /** After a restart part way: how long the panel gets to show it is on the new network with Home Assistant in reach. */
+    /** After a restart part way: how long the panel gets, once Wi-Fi is on, to show Home Assistant on the new network. */
     private val resumeMs: Long = 60_000L,
+    /** After a restart part way: how long Wi-Fi may stay off before the row says the panel is stuck. It is still watched. */
+    private val offMs: Long = 3 * 60_000L,
 ) {
-    /** A saved network: its [name], and the device's id for it. Logs print the id only. */
-    data class Network(val name: String, val id: Int) {
+    /**
+     * A saved network: its [name], the device's id for it (another one after a reboot), and its kind of security, since
+     * two can have one name; null when not known. Logs print the id only.
+     */
+    data class Network(val name: String, val id: Int, val security: String? = null) {
         override fun toString(): String = "#$id"
+
+        /** The same saved network, whatever its id is now. */
+        fun same(o: Network): Boolean = name == o.name && (security == null || o.security == null || security == o.security)
+    }
+
+    /**
+     * What was saved before a change: the kinds of security its target was saved with ([kept], empty when it wasn't), and
+     * the names of the networks that were switched off ([off]). Undoing the change leaves those as they were.
+     */
+    data class Before(val kept: Set<String> = emptySet(), val off: Set<String> = emptySet()) {
+        override fun toString(): String = "$kept,${off.size}"
     }
 
     /** Why this device can't change Wi-Fi from the app ([Radio.block]). */
@@ -102,8 +129,11 @@ class WifiChange(
         /** The saved network the panel is on now, or null when it is on none (or can't tell). */
         fun current(): Network?
 
-        /** Whether a network called [name] is saved already (a way back then leaves it saved), or null when it can't tell. */
-        fun isSaved(name: String): Boolean?
+        /** Wi-Fi is up: not switched off, not still starting, not parked while the setup hotspot runs. */
+        fun on(): Boolean
+
+        /** What is saved before a change to the network called [name], or null when it can't tell. */
+        fun before(name: String): Before?
 
         /** Networks nearby, strongest first, for the person to pick from. */
         fun nearby(): List<String> = emptyList()
@@ -111,11 +141,30 @@ class WifiChange(
         /** Joins [name]. A failed join is back on the network it left ([Joined.Failed]). */
         fun join(name: String, password: String, done: (Joined) -> Unit)
 
-        /** Stops a [join] in progress; its `done` may still come, and is ignored. */
+        /** Joins [to], which is saved already, with its saved password ([Joined.Failed] when it didn't come up). */
+        fun useSaved(to: Network, done: (Joined) -> Unit)
+
+        /** Stops a [join] or a [useSaved] in progress; its `done` may still come, and is ignored. */
         fun cancel()
 
-        /** From [leave] back to [to], forgetting [leave] when [forget]. True once on [to] again. */
-        fun goBack(to: Network, leave: String, forget: Boolean, done: (Boolean) -> Unit)
+        /**
+         * From [p]'s target back to its previous network, forgetting what the change saved and keeping Android off an
+         * entry that was saved before. True once on the previous network again.
+         */
+        fun goBack(p: Pending, done: (Boolean) -> Unit)
+
+        /**
+         * The panel is where it stays: on [p]'s target ([stays]), or not, and then the target is forgotten unless it was
+         * saved before. Networks the change switched off are on again, and all of it lasts past a restart. False when
+         * that isn't all done: asked again later.
+         */
+        fun settle(p: Pending, stays: Boolean): Boolean
+
+        /** Whether the last scan saw [name]; asks for a new one, for the next look. */
+        fun inRange(name: String): Boolean
+
+        /** This boot of the device, told from any other; null when it can't tell. */
+        fun boot(): String?
 
         /** Whether Home Assistant answers over the network the panel is on now (true while the panel has none to reach). */
         fun reaches(done: (Boolean) -> Unit)
@@ -124,15 +173,50 @@ class WifiChange(
         fun armHotspot()
     }
 
-    /** A change under way, as saved before the panel leaves its network: never its password. */
-    data class Pending(val target: String, val previous: Network, val forget: Boolean) {
-        override fun toString(): String = "$previous,forget=$forget"
+    /** How far a change is, as saved. */
+    enum class Step {
+        /** On the way to the target, or on it asking Home Assistant. */
+        TRYING,
+
+        /** A newer join from another channel, to [Pending.other], took over. */
+        OTHER,
+
+        /** The target didn't work: going back, or watched until the panel is settled. */
+        RETURNING,
     }
 
-    /** Where [Pending] is kept across a restart. [save] null clears it; false when it couldn't be written. */
+    /** A change that isn't settled, as saved before the panel leaves its network: never its password. */
+    data class Pending(
+        val target: String,
+        val previous: Network,
+        val before: Before = Before(),
+        val step: Step = Step.TRYING,
+        /** Why the target didn't work, once [step] is [Step.RETURNING]. */
+        val why: Why? = null,
+        /** The network of the newer join, while [step] is [Step.OTHER]. */
+        val other: String? = null,
+    ) {
+        /** The target stays saved: a newer join asked for it too. */
+        val otherIsTarget: Boolean get() = step == Step.OTHER && other == target
+
+        override fun toString(): String = "$previous,$before,$step"
+    }
+
+    /**
+     * The network the last change that stayed went to, and the one it left, which stays saved. After a reboot Android may
+     * come up on [previous] again, as when one router has both: [prefer] then moves the panel to [target] once, in the
+     * boot after [boot].
+     */
+    data class Choice(val target: Network, val previous: Network, val boot: String?) {
+        override fun toString(): String = "$target,$previous"
+    }
+
+    /** Where [Pending] and [Choice] are kept across a restart. Null clears one; false when it couldn't be written. */
     interface Store {
         fun load(): Pending?
         fun save(p: Pending?): Boolean
+        fun choice(): Choice?
+        fun choose(c: Choice?): Boolean
     }
 
     sealed interface State {
@@ -150,8 +234,8 @@ class WifiChange(
     }
 
     sealed interface Last {
-        /** On [target] with Home Assistant in reach. */
-        data class Joined(val target: String) : Last
+        /** On [target] with Home Assistant in reach. Not [saved]: Android couldn't keep it for the next restart. */
+        data class Joined(val target: String, val saved: Boolean = true) : Last
 
         /** [target] didn't work ([why]); back on [previous]. */
         data class Back(val target: String, val previous: String, val why: Why) : Last
@@ -160,10 +244,10 @@ class WifiChange(
         data class Stuck(val target: String, val previous: String, val why: Why) : Last
     }
 
-    var state: State = State.Idle()
+    @Volatile var state: State = State.Idle()
         private set
 
-    /** The change under way, as saved. */
+    /** The change that isn't settled yet, as saved: under way, or watched after it ended. */
     private var pending: Pending? = null
 
     /** Counts changes: an answer or a timer from an earlier one changes nothing. */
@@ -171,12 +255,32 @@ class WifiChange(
     private var cancelDeadline: (() -> Unit)? = null
     private var cancelLater: (() -> Unit)? = null
 
-    fun block(): Block? = radio.block()
-    fun current(): Network? = radio.current()
-    fun nearby(): List<String> = runCatching { radio.nearby() }.getOrDefault(emptyList())
+    private class Seen(val block: Block?, val current: Network?)
+
+    /** What the last read found, for a page while the thread is busy. */
+    @Volatile private var seen: Seen? = null
+    @Volatile private var near: List<String> = emptyList()
+
+    private fun read(): Seen? {
+        reading { seen = Seen(runCatching { radio.block() }.getOrNull(), runCatching { radio.current() }.getOrNull()) }
+        return seen
+    }
+
+    /** Why the device can't change networks from the app now, or null when it can; as last read while the thread is busy. */
+    fun block(): Block? = read().let { if (it == null) Block.NOT_READY else it.block }
+
+    /** The network the panel is on, or null when it is on none or can't tell; as last read while the thread is busy. */
+    fun current(): Network? = read()?.current
+
+    /** Networks nearby; as last read while the thread is busy. */
+    fun nearby(): List<String> {
+        reading { near = runCatching { radio.nearby() }.getOrDefault(emptyList()) }
+        return near
+    }
 
     /**
-     * Starts a change to [name] with [password]: null once it is under way (the panel leaves its network after
+     * Starts a change to [name] with [password] (empty for an open network, or to use the password a saved one has; a
+     * typed one replaces it, and Android can't give the old one back): null once it is under way (the panel leaves its network after
      * [startDelayMs]), else why not. Nothing changes on a refusal.
      */
     fun start(name: String, password: String): Refusal? {
@@ -184,49 +288,205 @@ class WifiChange(
         if (state !is State.Idle) return Refusal.Busy
         val prev = radio.current() ?: return Refusal.NotOnWifi
         if (prev.name == name) return Refusal.Same
-        val saved = radio.isSaved(name) ?: return Refusal.SavedUnknown
-        val p = Pending(name, prev, forget = !saved)
+        var before = radio.before(name) ?: return Refusal.SavedUnknown
+        // An earlier change that isn't settled: undo it first, or it never would be.
+        pending?.let { old -> if (old.target == name) before = old.before else radio.settle(old, stays = prev.name == old.target) }
+        dropChoice = false
+        val p = Pending(name, prev, before)
         if (!store.save(p)) return Refusal.NotSaved
-        val mine = ++run
-        pending = p
+        val mine = begin(p)
         state = State.Joining(name, prev, clock() + tryMs)
-        log("Wi-Fi change: accepted (the new network ${if (p.forget) "isn't" else "is"} saved already); back on $prev unless it works within ${tryMs / 1000} s")
+        log("Wi-Fi change: accepted (the new network ${if (before.kept.isEmpty()) "isn't" else "is"} saved already); back on $prev unless it works within ${tryMs / 1000} s")
         deadline(mine, tryMs)
         later(mine, startDelayMs) {
             radio.armHotspot()
-            radio.join(name, password) { r -> if (mine == run) joined(mine, r) }
+            val done = { r: Joined -> if (mine == run) joined(mine, r) }
+            if (password.isEmpty() && before.kept.isNotEmpty()) radio.useSaved(Network(name, -1), done) else radio.join(name, password, done)
         }
         onChange()
         return null
     }
 
+    /** [p] is the change now: nothing of an earlier one answers or fires any more. */
+    private fun begin(p: Pending): Int {
+        cancelTimers()
+        pending = p
+        return ++run
+    }
+
     /**
-     * After the app starts: a change saved by a run that ended part way is finished as it would have been. On the new
-     * network with Home Assistant in reach within [resumeMs], it stays; else back to the old one.
+     * After the app starts: a change saved by a run that ended part way is finished as it would have been. Once Wi-Fi is
+     * on, the panel gets [resumeMs] to show a network that counts ([look]); else back to the old one.
      */
     fun resume() {
-        if (state !is State.Idle) return
-        val p = store.load() ?: return
-        val mine = ++run
-        pending = p
-        state = State.Joining(p.target, p.previous, clock() + resumeMs)
-        log("Wi-Fi change: picked up after a restart; back on ${p.previous} unless the new network works within ${resumeMs / 1000} s")
-        deadline(mine, resumeMs)
-        resumed(mine)
+        if (state !is State.Idle || pending != null) return
+        val p = store.load() ?: return prefer()
+        val mine = begin(p)
+        state = when (p.step) {
+            Step.TRYING -> State.Joining(p.target, p.previous, clock() + resumeMs)
+            Step.OTHER -> State.Waiting(p.target, p.previous)
+            Step.RETURNING -> State.GoingBack(p.target, p.previous, p.why ?: Why.INTERRUPTED)
+        }
+        log("Wi-Fi change: picked up after a restart ($p); back on ${p.previous} unless it works within ${resumeMs / 1000} s of Wi-Fi being on")
+        resumed(mine, clock() + offMs)
         onChange()
     }
 
-    /** After a restart: wait for the panel to show which network it is on. */
-    private fun resumed(mine: Int) {
+    /** After a restart: wait for Wi-Fi, which can take its time after a reboot, and only then count [resumeMs]. */
+    private fun resumed(mine: Int, offUntil: Long) {
+        val p = pending ?: return
+        if (!radio.on()) {
+            if (clock() < offUntil) return later(mine, checkEveryMs) { resumed(mine, offUntil) }
+            log("Wi-Fi change: Wi-Fi is off")
+            // The hotspot is armed since the app started, and may be on: that parks Wi-Fi.
+            return stuck(mine, p.why ?: Why.INTERRUPTED, arm = false)
+        }
+        (state as? State.Joining)?.let { state = it.copy(untilMs = clock() + resumeMs) }
+        deadline(mine, resumeMs)
+        waitToSettle(mine)
+    }
+
+    private fun waitToSettle(mine: Int) {
+        val p = pending ?: return
+        val now = radio.current()
+        (state as? State.Joining)?.let { if (now?.name == p.target && !it.joined) { state = it.copy(joined = true); onChange() } }
+        look(mine) {
+            // It was decided already that the target doesn't work: no need to wait on it, or on another without Home Assistant.
+            if (p.step == Step.RETURNING && now != null) back(mine, p.why ?: Why.INTERRUPTED)
+            else later(mine, checkEveryMs) { waitToSettle(mine) }
+        }
+    }
+
+    /**
+     * Once per boot: a panel that came up on the network its last change left, though the one it went to is in range, is
+     * moved there again. That is a change like any other, saved before it starts, with the same check and the same way
+     * back, so it can't strand the panel. It starts only when it can be judged fairly: once Home Assistant answers on the
+     * network the panel is on, or hasn't for [ALONE_MS], when there is nothing to lose. After a power cut Home Assistant
+     * may take longer to start than the panel.
+     */
+    private fun prefer() {
+        val c = store.choice() ?: return
+        val boot = radio.boot() ?: return
+        if (c.boot == boot) return
+        cancelTimers()
+        prefer(++run, c, boot, clock() + PREFER_MS, null)
+    }
+
+    private fun prefer(mine: Int, c: Choice, boot: String, until: Long, aloneSince: Long?) {
         if (mine != run) return
-        val s = state as? State.Joining ?: return
+        fun again(alone: Long?) { if (clock() < until) later(mine, PREFER_EVERY_MS) { prefer(mine, c, boot, until, alone) } }
+        val now = (if (radio.on()) radio.current() else null) ?: return again(aloneSince)
+        // Where it should be, or somewhere the change knows nothing about: nothing to do in this boot.
+        if (!now.same(c.previous)) { store.choose(c.copy(boot = boot)); return }
+        val before = radio.before(c.target.name) ?: return again(aloneSince)
+        if (before.kept.isEmpty()) { store.choose(null); return } // forgotten since, in Android's settings
+        if (!radio.inRange(c.target.name)) return again(aloneSince)
+        radio.reaches { ok ->
+            if (mine != run) return@reaches
+            val since = aloneSince ?: clock()
+            if (!ok && clock() - since < ALONE_MS) return@reaches again(since)
+            // Marked first: whatever happens, this boot doesn't try again.
+            if (!store.choose(c.copy(boot = boot))) return@reaches
+            val p = Pending(c.target.name, now, before)
+            if (!store.save(p)) return@reaches
+            log("Wi-Fi change: up on the network the last change left; selecting the chosen one again")
+            val m = begin(p)
+            // Home Assistant answers here: if it doesn't there, the choice was wrong. Else the next boot may try again.
+            dropChoice = ok
+            state = State.Joining(p.target, p.previous, clock() + tryMs)
+            deadline(m, tryMs)
+            radio.useSaved(c.target) { r -> if (m == run) joined(m, r) }
+            onChange()
+        }
+    }
+
+    /** The change under way is [prefer]'s, and the choice goes with it if it doesn't work. */
+    private var dropChoice = false
+
+    /** Whether the network the panel is on now settles the change; [no] when it doesn't, or there is none. */
+    private fun look(mine: Int, no: () -> Unit) {
+        val p = pending ?: return
         val now = radio.current()
         when {
-            now?.name == s.target -> { state = s.copy(joined = true); onChange(); check(mine) }
-            // Back on the old one already (the join had failed, or never started): forget what it saved, and say so.
-            // By name: Android numbers its saved networks again when it restarts.
-            now?.name == s.previous.name -> back(mine, Why.INTERRUPTED)
-            else -> later(mine, checkEveryMs) { resumed(mine) }
+            now == null -> no()
+            // The newer join's network, and it is up: that join worked, as it would have without the restart.
+            p.step == Step.OTHER && now.name == p.other -> ended(mine, null)
+            now.same(p.previous) -> ended(mine, Last.Back(p.target, p.previous.name, p.why ?: Why.INTERRUPTED))
+            else -> radio.reaches { ok ->
+                if (mine != run) return@reaches
+                if (ok && radio.current()?.name == now.name) ended(mine, if (now.name == p.target) Last.Joined(p.target) else null) else no()
+            }
+        }
+    }
+
+    /** The panel is on a network it stays on. The change is over once what it did is undone; until then it is watched. */
+    private fun ended(was: Int, last: Last?) {
+        if (was != run) return
+        val p = pending ?: return
+        val mine = begin(p)
+        val stays = last is Last.Joined || p.otherIsTarget
+        val settled = runCatching { radio.settle(p, stays) }.getOrDefault(false)
+        when {
+            last is Last.Joined -> store.choose(Choice(radio.current()?.takeIf { it.name == p.target } ?: Network(p.target, -1), p.previous, radio.boot()))
+            // A newer join chose another network, or the chosen one doesn't work.
+            p.step == Step.OTHER && last == null || dropChoice -> store.choose(null)
+        }
+        dropChoice = false
+        val before = state
+        state = State.Idle(if (last is Last.Joined) last.copy(saved = settled) else last)
+        if (settled || last is Last.Joined) {
+            pending = null
+            if (!store.save(null)) log("Wi-Fi change: couldn't clear the saved change; the next start checks it again")
+            if (!settled) log("Wi-Fi change: Android couldn't save the new network for the next restart")
+        } else {
+            log("Wi-Fi change: over, but not all of it is undone yet; trying again")
+            watch(mine, clock())
+        }
+        if (state != before) onChange()
+    }
+
+    /** The old network didn't come back: the setup hotspot may open, and the panel is watched until it is settled. */
+    private fun stuck(was: Int, why: Why, arm: Boolean = true) {
+        if (was != run) return
+        val p = pending ?: return
+        val mine = begin(p)
+        log("Wi-Fi change: the previous network didn't come back; the setup hotspot opens if the panel stays offline")
+        if (arm) radio.armHotspot()
+        online = false
+        state = State.Idle(Last.Stuck(p.target, p.previous.name, why))
+        gap = WATCH_MS
+        watch(mine, clock() + gap)
+        onChange()
+    }
+
+    /** How long until the next way back while [watch]ing: longer each time, so a network that is gone isn't hunted for. */
+    private var gap = WATCH_MS
+
+    /** The last look while [watch]ing found the panel on a network. */
+    private var online = false
+
+    /**
+     * Every minute until the change is settled: a network that counts ends it ([look]), as when the old one comes back by
+     * itself. On another one, or offline, the way back is tried again, from [backAt]. Not while Wi-Fi is off or the setup
+     * hotspot has the radio.
+     */
+    private fun watch(mine: Int, backAt: Long) {
+        later(mine, WATCH_MS) {
+            val p = pending ?: return@later
+            if (!radio.on()) return@later watch(mine, backAt)
+            // Off a network it was on for a while: the hotspot stopped counting then, and counts again.
+            val now = radio.current() != null
+            if (online && !now) radio.armHotspot()
+            online = now
+            look(mine) {
+                if (clock() < backAt) return@look watch(mine, backAt)
+                radio.goBack(p) { ok ->
+                    if (mine != run) return@goBack
+                    if (ok) return@goBack ended(mine, Last.Back(p.target, p.previous.name, p.why ?: Why.INTERRUPTED))
+                    gap = (gap * 2).coerceAtMost(WATCH_MAX_MS)
+                    watch(mine, clock() + gap)
+                }
+            }
         }
     }
 
@@ -241,8 +501,9 @@ class WifiChange(
             }
             is Joined.Failed -> back(mine, r.why)
             Joined.Superseded -> {
+                // Told by [otherJoinStarted] before, as a rule; if not, that join is the one now all the same.
                 log("Wi-Fi change: other Wi-Fi details came in; that join is the one now")
-                finish(mine, null)
+                ended(mine, null)
             }
         }
     }
@@ -257,19 +518,22 @@ class WifiChange(
             val s = state as? State.Joining ?: return@reaches
             if (ok && radio.current()?.name == s.target) {
                 log("Wi-Fi change: Home Assistant answers on the new network; it stays")
-                finish(mine, Last.Joined(s.target))
+                ended(mine, Last.Joined(s.target))
             } else later(mine, checkEveryMs) { check(mine) }
         }
     }
 
     /**
-     * Another channel (Bluetooth, Kiln, the setup page) starts a join of its own: a change under way stops here, before
-     * its deadline or its way back could undo that join. It stays saved, so a restart meanwhile still has the way back.
+     * Another channel (Bluetooth, Kiln, the setup page) starts a join of its own, to [name]: a change that isn't settled
+     * stops here, before its deadline or its way back could undo that join. It stays saved, with that it was taken over,
+     * so a restart meanwhile knows the newer network too.
      */
-    fun otherJoinStarted() {
-        val p = pending ?: return
-        run++
-        cancelTimers()
+    fun otherJoinStarted(name: String) {
+        val p = pending?.copy(step = Step.OTHER, other = name)
+        if (p == null) { run++; cancelTimers(); return } // [prefer] waits no more either
+        dropChoice = false
+        begin(p)
+        if (!store.save(p)) log("Wi-Fi change: couldn't save that another join took over")
         state = State.Waiting(p.target, p.previous)
         log("Wi-Fi change: other Wi-Fi details came in; waiting for that join")
         onChange()
@@ -277,8 +541,15 @@ class WifiChange(
 
     /** That join ended: it is the panel's network now when it [worked], else the panel goes back to the one it was on. */
     fun otherJoinEnded(worked: Boolean) {
-        if (state !is State.Waiting) return
-        if (worked) finish(run, null) else back(run, Why.REPLACED)
+        val s = state
+        when {
+            s is State.Waiting -> if (worked) ended(run, null) else back(run, Why.REPLACED)
+            // What an earlier change chose, and how it ended, says nothing about the network the panel is on now.
+            worked && pending == null -> {
+                store.choose(null)
+                if (s is State.Idle && s.last != null) { state = State.Idle(); onChange() }
+            }
+        }
     }
 
     private fun cancelTimers() {
@@ -300,39 +571,34 @@ class WifiChange(
         cancelDeadline = schedule(ms) {
             cancelDeadline = null
             if (mine != run) return@schedule
-            val s = state as? State.Joining ?: return@schedule
-            log("Wi-Fi change: ${if (s.joined) "Home Assistant didn't answer on the new network" else "the join didn't finish"} in time")
-            if (!s.joined) radio.cancel()
-            back(mine, if (s.joined) Why.NO_HOME_ASSISTANT else Why.TIMED_OUT)
-        }
-    }
-
-    private fun back(mine: Int, why: Why) {
-        val p = pending ?: return
-        cancelTimers()
-        state = State.GoingBack(p.target, p.previous, why)
-        log("Wi-Fi change: ${why.name.lowercase()}; going back to ${p.previous}")
-        onChange()
-        radio.goBack(p.previous, p.target, p.forget) { ok ->
-            if (mine != run) return@goBack
-            if (ok) {
-                log("Wi-Fi change: back on the previous network")
-                finish(mine, Last.Back(p.target, p.previous.name, why))
-            } else {
-                log("Wi-Fi change: the previous network didn't come back; the setup hotspot opens if the panel stays offline")
-                radio.armHotspot()
-                finish(mine, Last.Stuck(p.target, p.previous.name, why))
+            when (val s = state) {
+                is State.Joining -> {
+                    log("Wi-Fi change: ${if (s.joined) "Home Assistant didn't answer on the new network" else "the join didn't finish"} in time")
+                    if (!s.joined) radio.cancel()
+                    back(mine, if (s.joined) Why.NO_HOME_ASSISTANT else Why.TIMED_OUT)
+                }
+                is State.Waiting -> back(mine, Why.REPLACED)
+                is State.GoingBack -> back(mine, s.why)
+                is State.Idle -> {}
             }
         }
     }
 
-    private fun finish(mine: Int, last: Last?) {
-        if (mine != run) return
-        cancelTimers()
-        pending = null
-        if (!store.save(null)) log("Wi-Fi change: couldn't clear the saved change; the next start checks it again")
-        state = State.Idle(last)
+    private fun back(was: Int, why: Why) {
+        if (was != run) return
+        val p = (pending ?: return).copy(step = Step.RETURNING, why = why, other = null)
+        val mine = begin(p)
+        if (!store.save(p)) log("Wi-Fi change: couldn't save that the panel goes back")
+        state = State.GoingBack(p.target, p.previous, why)
+        log("Wi-Fi change: ${why.name.lowercase()}; going back to ${p.previous}")
         onChange()
+        radio.goBack(p) { ok ->
+            if (mine != run) return@goBack
+            if (ok) {
+                log("Wi-Fi change: back on the previous network")
+                ended(mine, Last.Back(p.target, p.previous.name, why))
+            } else stuck(mine, why)
+        }
     }
 
     private fun later(mine: Int, ms: Long, f: () -> Unit) {
@@ -346,5 +612,14 @@ class WifiChange(
 
         /** Kept of [BUDGET_MS] for the way back: the provisioner gives a network 30 seconds to come up, asked every half second. */
         const val GO_BACK_MS = 32_000L
+
+        /** How often a panel that isn't settled is looked at, and the longest between two tries of the way back. */
+        const val WATCH_MS = 60_000L
+        const val WATCH_MAX_MS = 10 * 60_000L
+
+        /** After a boot, [prefer] looks this often and this long, and gives Home Assistant this long to answer first. */
+        const val PREFER_EVERY_MS = 10_000L
+        const val PREFER_MS = 15 * 60_000L
+        const val ALONE_MS = 3 * 60_000L
     }
 }

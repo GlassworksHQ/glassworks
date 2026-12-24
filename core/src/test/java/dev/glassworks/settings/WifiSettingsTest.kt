@@ -33,6 +33,10 @@ class WifiSettingsTest {
         assertEquals("Garden Shed", WifiSettings.detail(State.Idle(Last.Joined("Garden Shed")), "Garden Shed", true))
     }
 
+    @Test fun aChangeThatIsntSavedSaysSo() {
+        assertTrue(WifiSettings.detail(State.Idle(Last.Joined("Garden Shed", saved = false)), "Garden Shed", true).startsWith("On Garden Shed, but Android couldn't save it"))
+    }
+
     /** The words say 2 minutes: so must the state machine. */
     @Test fun thePromisedTimeIsTheRealOne() {
         assertEquals(2 * 60_000L, WifiChange.BUDGET_MS)

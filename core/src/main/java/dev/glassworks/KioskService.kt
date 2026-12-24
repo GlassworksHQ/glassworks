@@ -207,11 +207,13 @@ open class KioskService : Service() {
     private fun startWifiChange() {
         val prefs = KioskPrefs(this)
         val c = WifiChange(
-            radio = SettingsWifiRadio(this, main, haBase = { prefs.haBase }, armHotspot = { glassworks.setupHotspot?.configured() }),
+            radio = SettingsWifiRadio(this, main, haAddress = { prefs.haToReach }, armHotspot = { glassworks.setupHotspot?.configured() },
+                bootId = { VitroSentinel.bootId(this) }, hotspotOn = { glassworks.setupHotspot?.isOn == true }),
             store = WifiChangeStore(this),
             clock = SystemClock::elapsedRealtime,
             schedule = { delay, run -> val r = Runnable(run); main.postDelayed(r, delay); { main.removeCallbacks(r) } },
             log = { Log.i(WIFI_TAG, it) },
+            reading = dev.glassworks.platform.MainRead(main)::run,
         )
         glassworks.wifiChange = c
         c.resume()

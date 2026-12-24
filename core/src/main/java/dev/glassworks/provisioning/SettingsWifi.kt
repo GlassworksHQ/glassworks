@@ -22,9 +22,13 @@ import dev.glassworks.net.WifiChange
 class SettingsWifiRadio(
     private val context: Context,
     private val main: Handler,
-    /** Home Assistant's base address the panel uses now, or null while it has none. */
-    private val haBase: () -> String?,
+    /** Home Assistant's address, null while the panel has none, "" when one is set that can't be read ([dev.glassworks.KioskPrefs.haToReach]). */
+    private val haAddress: () -> String?,
     private val armHotspot: () -> Unit,
+    /** This boot, told from any other ([dev.glassworks.VitroSentinel.bootId]). */
+    private val bootId: () -> String? = { null },
+    /** The setup hotspot is on: it has the radio on most devices, and someone may be setting the panel up. */
+    private val hotspotOn: () -> Boolean = { false },
     /** Connects over one network, and looks names up there. */
     private val connector: (Network) -> HappyEyeballs = { net ->
         HappyEyeballs(resolve = { net.getAllByName(it).toList() }, connectOne = { s, a, t -> net.bindSocket(s); s.connect(a, t) })
@@ -41,9 +45,11 @@ class SettingsWifiRadio(
         }
     }
 
-    override fun current(): WifiChange.Network? = runCatching { p?.onNetwork() }.getOrNull()?.let { WifiChange.Network(it.name, it.netId) }
+    override fun current(): WifiChange.Network? = runCatching { p?.onNetwork() }.getOrNull()?.let { WifiChange.Network(it.name, it.netId, it.security) }
 
-    override fun isSaved(name: String): Boolean? = runCatching { p?.isSaved(name) }.getOrNull()
+    override fun on(): Boolean = !hotspotOn() && runCatching { p?.isWifiOn }.getOrNull() == true
+
+    override fun before(name: String): WifiChange.Before? = runCatching { p?.before(name) }.getOrNull()?.let { WifiChange.Before(it.kept, it.off) }
 
     /** Names from the last scan, strongest first; asks for a new scan when read, for the next look. */
     override fun nearby(): List<String> {
@@ -55,36 +61,51 @@ class SettingsWifiRadio(
         return list
     }
 
+    override fun inRange(name: String): Boolean {
+        val p = p ?: return false
+        val seen = runCatching { p.scan() }.getOrDefault(emptyList()).any { it.ssid == name }
+        if (!seen) p.requestScan()
+        return seen
+    }
+
+    override fun boot(): String? = bootId()
+
     override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) {
-        val started = ImprovController.joinFromSettings(name, password) { o ->
-            done(when (o) {
-                is WifiProvisioner.Outcome.Connected -> WifiChange.Joined.Ok
-                is WifiProvisioner.Outcome.Failed -> joined(o.reason)
-            })
-        }
-        if (!started) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+        if (!ImprovController.joinFromSettings(name, password) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+    }
+
+    override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {
+        val at = WifiProvisioner.OnNetwork(to.name, to.id, to.security)
+        if (!ImprovController.useSavedFromSettings(at) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+    }
+
+    private fun joined(o: WifiProvisioner.Outcome): WifiChange.Joined = when (o) {
+        is WifiProvisioner.Outcome.Connected -> WifiChange.Joined.Ok
+        is WifiProvisioner.Outcome.Failed -> joined(o.reason)
     }
 
     override fun cancel() { p?.cancel() }
 
-    override fun goBack(to: WifiChange.Network, leave: String, forget: Boolean, done: (Boolean) -> Unit) {
-        val started = ImprovController.goBackFromSettings(WifiProvisioner.OnNetwork(to.name, to.id), leave, forget) { o ->
-            done(o is WifiProvisioner.Outcome.Connected)
-        }
-        if (!started) done(false)
+    override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) {
+        val to = p.previous.let { WifiProvisioner.OnNetwork(it.name, it.id, it.security) }
+        if (!ImprovController.goBackFromSettings(to, before(p)) { o -> done(o is WifiProvisioner.Outcome.Connected) }) done(false)
     }
+
+    override fun settle(p: WifiChange.Pending, stays: Boolean): Boolean = this.p?.settle(before(p), stays) == true
+
+    private fun before(p: WifiChange.Pending) = WifiProvisioner.Before(p.target, p.before.kept, p.before.off)
 
     /**
      * Home Assistant's port answers a connection at its address, over Wi-Fi: reachable. A connection, not a request, so a
      * certificate the app doesn't trust (Home Assistant on https with its own) doesn't read as out of reach. The socket
      * is Wi-Fi's own, so an answer over Ethernet or mobile data says nothing about the new network. Without an address
-     * yet, being on Wi-Fi is enough: there is nothing else to reach.
+     * yet, being on Wi-Fi is enough: there is nothing else to reach. A set address that can't be read is out of reach.
      */
     override fun reaches(done: (Boolean) -> Unit) {
         val net = wifiNetwork() ?: return done(false)
-        val uri = haBase()?.let { runCatching { java.net.URI(it) }.getOrNull() }
-        val host = uri?.host
-        if (host == null) return done(true)
+        // Android's Uri: java.net.URI reads no host with an underscore in it.
+        val uri = android.net.Uri.parse(haAddress() ?: return done(true))
+        val host = uri.host?.takeIf { it.isNotEmpty() } ?: return done(false)
         val port = if (uri.port > 0) uri.port else if (uri.scheme.equals("https", ignoreCase = true)) 443 else 80
         Thread({
             val ok = runCatching { connector(net).connect(host, port, CONNECT_MS).close(); true }
@@ -94,11 +115,16 @@ class SettingsWifiRadio(
         }, "gw-wifi-change-ha").apply { isDaemon = true; start() }
     }
 
-    /** The Wi-Fi network the panel is on, also while another one (Ethernet, mobile data) is Android's default. */
+    /**
+     * The Wi-Fi network the panel is on, also while another one (Ethernet, mobile data) is Android's default. Not a VPN
+     * over it, which lists Wi-Fi's transport too: Home Assistant answering through that says nothing about this network.
+     */
     private fun wifiNetwork(): Network? = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return null
         @Suppress("DEPRECATION") // allNetworks: as NetworkUp
-        cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true }
+        cm.allNetworks.firstOrNull { n ->
+            cm.getNetworkCapabilities(n)?.let { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) && !it.hasTransport(NetworkCapabilities.TRANSPORT_VPN) } == true
+        }
     }.getOrNull()
 
     override fun armHotspot() = armHotspot.invoke()
@@ -130,19 +156,52 @@ class WifiChangeStore(context: Context) : WifiChange.Store {
     override fun load(): WifiChange.Pending? {
         val target = sp.getString(TARGET, null) ?: return null
         val prev = sp.getString(PREVIOUS, null) ?: return null
-        val id = sp.getInt(PREVIOUS_ID, -1).takeIf { it >= 0 } ?: return null
-        return WifiChange.Pending(target, WifiChange.Network(prev, id), sp.getBoolean(FORGET, false))
+        return WifiChange.Pending(
+            target, WifiChange.Network(prev, sp.getInt(PREVIOUS_ID, -1), sp.getString(PREVIOUS_SECURITY, null)),
+            WifiChange.Before(sp.getStringSet(KEPT, null).orEmpty().toSet(), sp.getStringSet(OFF, null).orEmpty().toSet()),
+            WifiChange.Step.entries.firstOrNull { it.name == sp.getString(STEP, null) } ?: WifiChange.Step.TRYING,
+            WifiChange.Why.entries.firstOrNull { it.name == sp.getString(WHY, null) },
+            sp.getString(OTHER, null),
+        )
     }
 
+    // commit(), not apply(): the panel may restart at any point from here.
     override fun save(p: WifiChange.Pending?): Boolean = sp.edit().apply {
-        if (p == null) clear()
-        else putString(TARGET, p.target).putString(PREVIOUS, p.previous.name).putInt(PREVIOUS_ID, p.previous.id).putBoolean(FORGET, p.forget)
+        for (k in listOf(TARGET, PREVIOUS, PREVIOUS_ID, PREVIOUS_SECURITY, KEPT, OFF, STEP, WHY, OTHER)) remove(k)
+        if (p != null) {
+            putString(TARGET, p.target).putString(PREVIOUS, p.previous.name).putInt(PREVIOUS_ID, p.previous.id)
+            putString(PREVIOUS_SECURITY, p.previous.security).putStringSet(KEPT, p.before.kept).putStringSet(OFF, p.before.off)
+            putString(STEP, p.step.name).putString(WHY, p.why?.name).putString(OTHER, p.other)
+        }
+    }.commit()
+
+    override fun choice(): WifiChange.Choice? {
+        fun network(k: String) = sp.getString(k, null)?.let { WifiChange.Network(it, sp.getInt(k + ID, -1), sp.getString(k + SECURITY, null)) }
+        return WifiChange.Choice(network(CHOSEN) ?: return null, network(LEFT) ?: return null, sp.getString(CHOSEN_BOOT, null))
+    }
+
+    override fun choose(c: WifiChange.Choice?): Boolean = sp.edit().apply {
+        for ((k, n) in listOf(CHOSEN to c?.target, LEFT to c?.previous)) {
+            if (n == null) remove(k).remove(k + ID).remove(k + SECURITY)
+            else putString(k, n.name).putInt(k + ID, n.id).putString(k + SECURITY, n.security)
+        }
+        putString(CHOSEN_BOOT, c?.boot)
     }.commit()
 
     private companion object {
+        const val CHOSEN = "chosen"
+        const val LEFT = "left"
+        const val CHOSEN_BOOT = "chosen_boot"
+        const val ID = "_id"
+        const val SECURITY = "_security"
         const val TARGET = "target"
         const val PREVIOUS = "previous"
         const val PREVIOUS_ID = "previous_id"
-        const val FORGET = "forget"
+        const val PREVIOUS_SECURITY = "previous_security"
+        const val KEPT = "kept"
+        const val OFF = "off"
+        const val STEP = "step"
+        const val WHY = "why"
+        const val OTHER = "other"
     }
 }

@@ -107,7 +107,7 @@ class WifiProvisionerSaveTest {
         val shed = add("Example Shed")
         joined(shed, "Example Shed")
         assertFalse("nothing saved yet", shadowOf(wm).wasConfigurationSaved())
-        WifiProvisioner(app, main).goBack(WifiProvisioner.OnNetwork("Example Home", home), "Example Shed", forget = true) { outcomes += it }
+        WifiProvisioner(app, main).goBack(WifiProvisioner.OnNetwork("Example Home", home), WifiProvisioner.Before("Example Shed")) { outcomes += it }
         assertEquals(home, shadowOf(wm).lastEnabledNetwork.first)
         assertTrue("saved with the new one gone and the old one on", shadowOf(wm).wasConfigurationSaved())
     }

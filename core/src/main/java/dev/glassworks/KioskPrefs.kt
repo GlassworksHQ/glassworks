@@ -107,6 +107,14 @@ class KioskPrefs(
         get() = (if (isAutoUrl) null else OAuth.origin(url)) ?: haUrl.takeIf { it.isNotEmpty() }
 
     /**
+     * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
+     * that java.net.URI reads no host from (`home_assistant`) as Android's Uri reads it. "" when one is set and nothing
+     * reads it: that isn't "no address yet", which null is.
+     */
+    val haToReach: String?
+        get() = if (isAutoUrl) haUrl.takeIf { it.isNotEmpty() } else dev.glassworks.auth.FrontendUrls.originOf(url) ?: haUrl
+
+    /**
      * [haBase] as the setting names it: a `.local` host stays one. For what compares with the setting or writes it
      * (the dashboard select), so a choice there keeps the name the person entered.
      */
