@@ -207,6 +207,29 @@ class DeviceParityReportTest {
         val dir = File(dirName!!)
         val outDir = (System.getProperty("vitro.device.report")?.let(::File) ?: File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-parity-device")).apply { mkdirs() }
         val knownFile = System.getProperty("vitro.device.known")?.takeIf { it.isNotBlank() }?.let(::File) ?: File(corpus, "device-known.json")
+        judge(dir, outDir, knownFile, System.getProperty("vitro.device.affected")?.takeIf { it.isNotBlank() })
+    }
+
+    /**
+     * The spot check on reused pictures of HA's page (tools/vitro-parity/lib/reusecheck.mjs): each one against a fresh one
+     * of the same screen, with the same gates and no known list. That script reads the rows and says what they mean, so
+     * nothing here fails for them, and they never land in a `report.json`, where the issue reporter would take them for
+     * Vitro's differences.
+     */
+    @Test
+    fun reusedPictures() {
+        val dir = System.getProperty("vitro.device.dir")?.let { File(it, "reuse-check") }
+        assumeTrue("this run reused no picture", dir != null && File(dir, "run-check.json").isFile)
+        val out = File(dir, "out").apply { deleteRecursively(); mkdirs() }
+        try {
+            judge(dir!!, out, File(out, "no-known-list.json"), null)
+        } catch (e: AssertionError) {
+            println("The reused pictures' spot check: ${e.message?.lineSequence()?.firstOrNull()}")
+        }
+        check(File(out, "report.json").renameTo(File(dir, "verdicts.json"))) { "the spot check left no verdicts" }
+    }
+
+    private fun judge(dir: File, outDir: File, knownFile: File, affectedPath: String?) {
         val known = DeviceKnown(knownFile)
         val caseIds = File(corpus, "corpus").listFiles().orEmpty().filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.toSet()
         // The list itself first: an entry without an issue, for a retired case or a width the run doesn't draw would
@@ -628,7 +651,7 @@ class DeviceParityReportTest {
         val verdicts = cards.associateWith { known.judge(it) }
         // A pull request's own cases (affected.py's, not the smoke set): a stale entry of one of them fails the run, since
         // that pull request is what can have fixed it. Elsewhere (a push, the nightly, the smoke set) it's reported only.
-        val affected = System.getProperty("vitro.device.affected")?.takeIf { it.isNotBlank() }?.let { path ->
+        val affected = affectedPath?.let { path ->
             File(path).takeIf { it.isFile }?.readLines()?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()
                 ?: throw AssertionError("Vitro device parity: -PvitroDeviceAffected names $path, which isn't a file")
         }
@@ -791,7 +814,7 @@ class DeviceParityReportTest {
         val results = JSONArray(sorted.map { c ->
             val v = verdicts.getValue(c)
             JSONObject().put("width", c.unit).put("case", c.case).put("status", v.status)
-                .put("checks", JSONArray(c.checks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
+                .put("checks", JSONArray(c.checks.sorted())).put("clearChecks", JSONArray(c.clearChecks.sorted())).put("issues", JSONObject(v.issues as Map<*, *>))
                 .put("reasons", JSONArray(listOfNotNull(c.error) + c.fails + c.gates?.textProblems.orEmpty().take(3)))
                 .put("image", c.image ?: JSONObject.NULL)
                 .put("islands", c.islandFrames ?: JSONObject.NULL)

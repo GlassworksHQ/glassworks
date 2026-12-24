@@ -17,7 +17,8 @@ import { fileURLToPath } from 'node:url';
 import { CANVAS, fixtureForEngine, profileLanguage } from './batches.mjs';
 import { textsMissing } from './confighold.mjs';
 
-export const WEB_CACHE_SCHEMA = 1;
+/** 2: a screen's key names the emulator's image. */
+export const WEB_CACHE_SCHEMA = 2;
 
 /**
  * Repo files whose contents can change what GeckoView draws on the `web` side.
@@ -167,12 +168,13 @@ function normalizedChromeDashboard(batch) {
 }
 
 /** Content-addressed key for one screen's `web` render. Never includes `batch.id`. */
-export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash }) {
+export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemplates, home, globalHash, emulatorImage }) {
   const c0 = batch.cases?.length ? casesById.get(batch.cases[0]) : null;
   const view = normalizedView(batch);
   const payload = {
     schema: WEB_CACHE_SCHEMA,
     globalHash,
+    emulatorImage: emulatorImage ?? null,
     release: release ?? null,
     fakeApp: fakeApp ?? null,
     view,

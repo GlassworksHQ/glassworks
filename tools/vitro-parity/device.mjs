@@ -53,6 +53,7 @@ import { AdbWatch, adbRecord, adbRunner, drawToken, reconnect, sameDraw, settleD
 import { cameraRecord } from './lib/camerarecord.mjs';
 import { controlServer } from './lib/control.mjs';
 import { finishRunFiles, startRunFiles } from './lib/runfiles.mjs';
+import { ReuseCheck } from './lib/reusecheck.mjs';
 import { isCacheableWebResult, isWebCacheEligible, readWebCache, webCacheGlobalHash, webCalendarScrollsFromDump, webScreenKey, webWholeTopsFromDump, writeWebCache } from './lib/webcache.mjs';
 
 const run = promisify(execFile);
@@ -75,7 +76,7 @@ function parse(argv) {
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode', 'web-cache-from'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
@@ -435,6 +436,10 @@ async function main() {
   const webCacheWrite = webCacheMode === 'write' || webCacheMode === 'read-write';
   const webGlobalHash = webCacheDir ? webCacheGlobalHash(ROOT) : null;
   const webCacheStats = { hits: 0, misses: 0, savedMs: 0, written: 0 };
+  // CI's readers draw a few of the screens they could reuse all the same, to see that the set still holds.
+  const reuse = webCacheMode === 'read' ? new ReuseCheck(out, { from: args['web-cache-from'] }) : null;
+  // Android's build on the emulator: another system image can draw HA's page another way (its fonts, its GPU stack).
+  const emulatorImage = webCacheDir ? (await shell('getprop ro.build.fingerprint')).trim() : null;
   if (webCacheDir) console.log(`device parity: web render cache (${webCacheMode}) at ${webCacheDir} (global ${webGlobalHash.slice(0, 12)})`);
 
   const body = (req) => new Promise((ok, no) => { const ch = []; req.on('data', (d) => ch.push(d)); req.on('end', () => ok(Buffer.concat(ch))); req.on('error', no); });
@@ -460,6 +465,19 @@ async function main() {
     sampler = null;
     return s ? s.stop().catch(() => null) : null;
   };
+  /** Sets the slots screen [b] plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to. */
+  const expectations = (b) => {
+    const c0 = byId.get(b.cases[0]);
+    const widthCount = b.onlyWidth ? 1 : WIDTHS.length;
+    const expect = b.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
+    b.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
+    b.expectBefore = b.transition ? (c0.view_config ? -1 : b.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
+    return b;
+  };
+  /** Screen [b]'s key in the web render cache, once its [expectations] are set and the fake serves its release. */
+  const webKeyOf = (b) => webScreenKey({
+    batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash: webGlobalHash, emulatorImage,
+  });
   // Each answer closes its connection: the test app never posts on one the server dropped while it drew (#2994).
   const server = controlServer(async (req, res) => {
     try {
@@ -582,29 +600,29 @@ async function main() {
         fakeApp = ready.app;
         currentStart = Date.now();
         drawStart = currentStart;
-        const widthCount = current.onlyWidth ? 1 : WIDTHS.length;
-        const expect = current.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
         const c0 = byId.get(current.cases[0]);
-        // The slots the screen plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to.
-        current.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
+        expectations(current);
         // A whole view has no planned count, and waited 15 s on each side for whatever it draws. Its first draw goes on
         // once it holds a count something knows: the committed reference's on HA's side, HA's own on Vitro's.
         current.byCount = !!c0.view_config && current.expectSlots === -1 && !current.transition && !current.more_info && !current.dialog && !current.redrawn;
-        current.expectBefore = current.transition ? (c0.view_config ? -1 : current.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
         // Content-addressed web render cache: skip GeckoView when an identical screen was already rendered.
         let skipWeb = false;
         let cachedWebSlots = 0;
         let webCalendarScrolls = null;
         let webWholeTops = [];
         if (webCacheDir && isWebCacheEligible(current)) {
-          const cacheKey = webScreenKey({
-            batch: current, casesById: byId, release: releaseOf(current), fakeApp,
-            dashboardTemplates, home, globalHash: webGlobalHash,
-          });
+          const cacheKey = webKeyOf(current);
           current.webCacheKey = cacheKey;
           if (webCacheRead && current.redrawn !== 'count') {
             const hit = readWebCache(webCacheDir, cacheKey, current);
-            if (hit) {
+            if (hit && reuse) {
+              const release = releaseOf(current);
+              reuse.plan(release, [current, ...queue].filter((b) => releaseOf(b) === release && isWebCacheEligible(b)
+                && readWebCache(webCacheDir, webKeyOf(expectations(b)), b)).map((b) => b.id));
+            }
+            if (hit && reuse?.takes(current.id, hit)) {
+              console.log(`  ${current.id} web: drawn again to check the reused pictures`);
+            } else if (hit) {
               const dir = join(out, current.id);
               mkdirSync(dir, { recursive: true });
               copyFileSync(hit.pngPath, join(dir, 'web.png'));
@@ -810,6 +828,7 @@ async function main() {
             batch.overflow = true;
             console.warn(`  ${r.batch}: its cards run ${Math.round((bottom - r.screen.h) / dpr)} px past the screen`);
           }
+          if (existsSync(join(dir, 'web.png'))) reuse?.drew(r.batch, r, join(dir, 'web.png'));
           if (webCacheWrite && batch.webCacheKey && isCacheableWebResult(batch, r) && existsSync(join(dir, 'web.png'))) {
             try {
               if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), r)) webCacheStats.written++;
@@ -945,10 +964,11 @@ async function main() {
             return send(res, 200, {});
           }
           if (step === 'islands' || step === 'unsettled') return redraw(step);
+          if (!batch.redrawn && reuse?.wantsAnother(batch.id)) return redraw('reuse');
           batchManifestPath(out, batch.id);
-          writeFileSync(join(dir, 'batch.json'), JSON.stringify({
-            ...batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) }),
-          }, null, 1));
+          const manifest = batchManifest(batch, batch.cases.map((id) => byId.get(id)), { adb: adbRecord(batch) });
+          writeFileSync(join(dir, 'batch.json'), JSON.stringify(manifest, null, 1));
+          reuse?.settle(batch.id, manifest);
           if (adbRecord(batch)) adbScreens[batch.id] = adbRecord(batch);
           // What each island's page last said of itself (its card, its icons: lib/../parity-extension's islandReport), and
           // how old that report was at the capture (`age`, ms, as /island/states says it): a page that stopped reporting
@@ -1174,6 +1194,7 @@ async function main() {
     ...(want ? { partial: { cases: cases.length, corpus: corpusSize } } : {}),
   };
   finishRunFiles(out, si, sn, summary);
+  if (webCacheStats.hits || reuse?.releases.size) reuse?.finish(webCacheStats.hits);
   if (heapFailure) throw heapFailure;
   const adbRedrawn = Object.keys(adbScreens).length;
   console.log(`device parity: ${summary.screens} screens in ${Math.round(summary.ms / 1000)} s, ${launches} app start(s), ${Object.keys(failures).length} card(s) failed on their own${adbRedrawn ? `, ${adbRedrawn} screen(s) drawn again after an adb drop` : ''}; ${out}`);
