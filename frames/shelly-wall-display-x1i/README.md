@@ -28,8 +28,8 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-stable-on-dark.svg">
+    <img alt="Status: stable" src="https://www.glassworks.dev/brand/badge-status-stable-on-light.svg" height="30">
   </picture>
   <a href="https://github.com/orgs/GlassworksHQ/projects/1">
     <picture>
@@ -45,7 +45,7 @@
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
-**Status: alpha.** The Shelly Wall Display X1i (model `SAWD-6A1XX10EU0`, codename `Cally`) is a **full frame** for
+**Status: stable.** The Shelly Wall Display X1i (model `SAWD-6A1XX10EU0`, codename `Cally`) is a **full frame** for
 Glassworks on a Rockchip RK3326-S panel with 1 GB RAM and Android 11. Its catalog profile lives in
 [`design/frame.json`](design/frame.json) (see [frames/README.md](../README.md)) and is published at
 [glassworks.dev/frames/shelly-wall-display-x1i](https://www.glassworks.dev/frames/shelly-wall-display-x1i).
@@ -71,15 +71,16 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
   and ambient light auto-brightness, shared Shelly root side ([`tools/root/`](tools/root) +
   [`frame-agent/glassworks_shelly_stargate_lib.sh`](../../frame-agent/glassworks_shelly_stargate_lib.sh)), upright
   720×720 Rockchip RSCE boot splash, and 720×720 boot animation all run on real hardware.
-- **Vitro, the native dashboard renderer** (*Settings → Labs*, [Try Vitro](../../docs/vitro.md)). Recommended on this
-  1 GB RAM panel for larger Home Assistant dashboards.
+- **Vitro, the native dashboard renderer** (*Settings → Home Assistant & dashboard*,
+  [Try Vitro](../../docs/vitro.md)). Beta. New installs start with it because it needs much less memory than the browser
+  on this 1 GB panel. You can switch to the browser at any time; keep dashboards light there.
 
 If Home Assistant stops answering, the relays fill the screen, one large card each: tap a card to switch it. Name
-them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them). This
-hasn't been tried on a real panel yet.
+them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
-Still to verify on a powered wall base: live mains load switching on `relay1` and `relay2`, wired SW input polarity on `event5`
-(`KEY_F11`/`KEY_F12`), and optional 2-output / dimmer power-base UART telemetry on `/dev/ttyS5`.
+The relay pane is in beta. Still to verify on a powered wall base: live mains load switching on `relay1` and `relay2`,
+wired SW input polarity on `event5` (`KEY_F11`/`KEY_F12`), and optional 2-output / dimmer power-base UART telemetry on
+`/dev/ttyS5`. The app always lists two relays, so with the 1-output base, ignore the second one.
 
 ## Hardware
 
