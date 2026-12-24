@@ -72,7 +72,7 @@ class PanelFillTest {
     fun theCardIsAsTallAsTheView() {
         for (card in listOf(
             """{"type":"entities","entities":["light.a"]}""", """{"type":"glance","entities":["light.a"]}""", """{"type":"markdown","content":"Hi"}""",
-            """{"type":"entity","entity":"sensor.a"}""", """{"type":"button","entity":"light.a"}""", """{"type":"light","entity":"light.a"}""",
+            """{"type":"entity","entity":"sensor.a"}""", """{"type":"button","entity":"light.a","icon_height":"60px"}""", """{"type":"light","entity":"light.a"}""",
             """{"type":"tile","entity":"light.a"}""", """{"type":"thermostat","entity":"climate.a"}""", """{"type":"gauge","entity":"sensor.a"}""",
             """{"type":"media-control","entity":"media_player.a"}""", """{"type":"clock"}""", """{"type":"date"}""", """{"type":"energy-sankey"}""",
             """{"type":"entity-filter","entities":["light.a"],"conditions":[{"condition":"state","state":"on"}]}""",
@@ -96,14 +96,16 @@ class PanelFillTest {
 
     @Test
     fun aVerticalStacksCardsAndCardsWithoutAFullHeightKeepTheirOwn() {
-        panel("""{"type":"vertical-stack","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertEquals(72, cards(scroll).single().height) }
+        panel("""{"type":"vertical-stack","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertEquals("a row, 16 px around it and the border it has in a stack", 40 + 32 + 2, cards(scroll).single().height) }
         panel("""{"type":"custom:mushroom-light-card","entity":"light.a"}""") { scroll -> assertTrue("`height: auto` without fill_container", cards(scroll).single().height in 1 until 100) }
         panel("""{"type":"custom:stack-in-card","cards":[{"type":"entities","entities":["light.a"]}]}""") { scroll -> assertTrue(cards(scroll).all { it.height < 480 }) }
     }
 
     @Test
     fun whatsInsideGoesWhereTheCardsOwnStylesPutIt() {
-        panel("""{"type":"entities","title":"Rooms","entities":["light.a"]}""") { assertTrue("rows stay at the top", it.text("Lamp").bottom < 140) }
+        panel("""{"type":"entities","title":"Rooms","entities":["light.a"]}""") { scroll ->
+            assertTrue("rows stay at the top", scroll.at(ParityViews.all(scroll).filterIsInstance<dev.glassworks.engine.vitro.cards.EntityRowView>().single()).bottom < 140)
+        }
         panel("""{"type":"heading","heading":"Rooms"}""") { assertTrue("a heading sits at the bottom", it.text("Rooms").bottom > 460) }
         panel("""{"type":"custom:mushroom-template-card","primary":"Hi"}""") { assertEquals("centered", 240, it.text("Hi").centerY(), 2) }
         panel("""{"type":"tile","entity":"fan.a","features":[{"type":"fan-speed"}]}""") { assertEquals("centered over its feature", (480 - 54) / 2, it.text("Fan").bottom, 6) }
@@ -138,7 +140,10 @@ class PanelFillTest {
             for (row in rows) card.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             val scroll = PanelScrollView(activity.get()).apply { fills = true }
             scroll.addView(card, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            fun measure() = scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+            fun measure() {
+                scroll.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(480, MeasureSpec.EXACTLY))
+                scroll.layout(0, 0, 960, 480)
+            }
             measure()
             assertEquals(480, card.measuredHeight)
             rows.forEach { it.measures = 0 }

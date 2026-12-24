@@ -59,12 +59,16 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
             isFillViewport = value
         }
 
+    /** The card is as tall as the view and no taller, whatever it is by itself: a flow card, which draws itself into any height. */
+    var exactly = false
+
     /** The card's card_mod, whose height counts ([panelHeightPx]); null for none. */
     var modStyle: CardModStyle? = null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
         own = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) null
-        else modStyle?.panelHeightPx(MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom, resources.displayMetrics.density)
+        else modStyle?.panelHeightPx(room, resources.displayMetrics.density) ?: room.takeIf { exactly }
         val fill = fills && own == null
         if (isFillViewport != fill) isFillViewport = fill
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)

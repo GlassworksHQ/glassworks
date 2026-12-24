@@ -77,8 +77,11 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
     } else {
         PanelScrollView(context).apply {
             fills = card.fillsPanel()
-            // The warning over the card scrolls with it: a height of its own isn't known apart there.
-            if (fills && view.cards.size == 1) modStyle = layoutStyle(card, ctx).takeIf { it.heightImportant }
+            // The warning over the card scrolls with it: the card's own height isn't known apart there.
+            if (fills && view.cards.size == 1) {
+                exactly = card.type == "energy-sankey"
+                modStyle = layoutStyle(card, ctx).takeIf { it.heightImportant }
+            }
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
