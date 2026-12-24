@@ -48,6 +48,7 @@ class WifiChangeOtherJoinTest {
 
     @Before fun setUp() {
         @Suppress("DEPRECATION") app.getSystemService(WifiManager::class.java).isWifiEnabled = true
+        app.glassworks.screen.start(app)
         ImprovController.init(app)
         app.glassworks.wifiChange = change
         assertEquals(null, change.start("Garden Shed", "correct horse"))
@@ -56,6 +57,7 @@ class WifiChangeOtherJoinTest {
     @After fun tearDown() {
         app.glassworks.wifiChange = null
         ImprovController.shutdown()
+        app.glassworks.screen.stop()
     }
 
     @Test fun kilnsJoinTakesOverAndItsFailureStillGoesBack() {

@@ -80,7 +80,7 @@ class ManageWifiChangeTest {
 
     @Test fun theSheetSaysThePasswordIsSentUnencrypted() {
         val t = opened().text()
-        assertTrue(t.contains("This page isn&#39;t encrypted, so someone on your network could read the password"))
+        assertTrue(t.contains("This page isn't encrypted, so someone on your network could read the password"))
         assertTrue("and how to avoid it", t.contains("change Wi-Fi on the panel instead"))
     }
 
