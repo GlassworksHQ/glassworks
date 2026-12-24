@@ -189,6 +189,21 @@ class HostViewportTest {
         assertSame("nor for the keyboard", now, vv.viewCache[0])
     }
 
+    /** #4016's bar, on a narrow page only: as tall as its cards, where HA's lies over the whole page. */
+    @Test fun aPinnedStackIsABar() {
+        val vv = page(900, 700, """{"cards": [{"type": "tile", "entity": "light.l0"},
+            {"type": "horizontal-stack", "cards": [{"type": "tile", "entity": "light.l1"}, {"type": "tile", "entity": "light.l2"}],
+             "card_mod": {"style": ":host { display: block; padding: 4px 6px; } @media (max-width: 870px) { :host { position: fixed !important; bottom: 12px !important; left: 12px !important; right: 12px !important; z-index: 999 !important; } }"}}]}""")
+        fun bar() = all(vv.overlayLayer).filterIsInstance<TileCardView>().filter { it.isShown }
+        assertEquals("in its column at 900", 0, bar().size)
+        vv.resize(500, 700)
+        val (a, b) = bar()
+        val at = { v: View -> IntArray(2).also(v::getLocationInWindow) }
+        assertEquals("12 and 6 px in from each side", listOf(18 * 3 / 2, (500 - 18) * 3 / 2), listOf(at(a)[0], at(b)[0] + b.width))
+        assertEquals("12 and 4 px over the bottom", (700 - 16) * 3 / 2, at(a)[1] + a.height)
+        assertEquals("as tall as a tile", 56 * 3 / 2, a.height)
+    }
+
     @Test fun androidsBarsShownForAMomentChangeNothing() {
         val vv = page(1280, 720, conditions)
         val built = vv.viewCache[0]
