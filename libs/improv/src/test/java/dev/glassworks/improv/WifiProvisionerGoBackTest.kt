@@ -30,10 +30,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWifiInfo
+import org.robolectric.shadows.ShadowWifiManager
 
 /**
  * The provisioner's way back for a Wi-Fi change after setup (#660): it can tell when it may switch networks
@@ -128,10 +131,12 @@ class WifiProvisionerGoBackTest {
         assertNull(p.before("Attic"))
     }
 
-    @Test fun goingBackForgetsWhatTheChangeSavedAndSelectsTheOldNetwork() {
+    /** The old network may be gone for good, so the new one is only switched off until the panel is settled. */
+    @Test fun goingBackSwitchesTheNewNetworkOffAndForgetsItOnlyOnceSettled() {
         var got: WifiProvisioner.Outcome? = null
         p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home, "PSK"), new("Garden Shed")) { got = it }
-        assertEquals(listOf("Brightside Home"), saved())
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+        assertFalse(enabled(shed))
         assertEquals(home to true, shadowOf(wm).lastEnabledNetwork.let { it.first to it.second })
         on("Garden Shed", shed) // still on the new one for a moment
         idle(2_000)
@@ -139,12 +144,29 @@ class WifiProvisionerGoBackTest {
         on("Brightside Home", home)
         idle(1_000)
         assertTrue(got.toString(), got is WifiProvisioner.Outcome.Connected && (got as WifiProvisioner.Outcome.Connected).ssid == "Brightside Home")
+        assertTrue(p.settle(new("Garden Shed"), stays = false))
+        assertEquals(listOf("Brightside Home"), saved())
+    }
+
+    /** With the old one gone, the device can still go to the new one, and stay. */
+    @Test fun theNewNetworkCanBeSelectedAgainAfterAWayBack() {
+        p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), new("Garden Shed")) {}
+        var got: WifiProvisioner.Outcome? = null
+        on(null, -1)
+        p.useSaved(WifiProvisioner.OnNetwork("Garden Shed", -1)) { got = it }
+        assertEquals(shed, shadowOf(wm).lastEnabledNetwork.first)
+        on("Garden Shed", shed)
+        idle(1_000)
+        assertTrue(got is WifiProvisioner.Outcome.Connected)
+        assertTrue(p.settle(new("Garden Shed"), stays = true))
+        assertTrue(enabled(shed))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
     }
 
     /** Android numbers its saved networks again at a reboot, so a change picked up after one may hold another network's id. */
     @Test fun afterARebootTheOldNetworkIsFoundByName() {
         p.goBack(WifiProvisioner.OnNetwork("Brightside Home", shed), new("Garden Shed")) {}
-        assertEquals("the new one is forgotten, whatever its id is now", listOf("Brightside Home"), saved())
+        assertFalse("the new one is off, whatever its id is now", enabled(shed))
         assertEquals(home to true, shadowOf(wm).lastEnabledNetwork.let { it.first to it.second })
     }
 
@@ -157,6 +179,14 @@ class WifiProvisionerGoBackTest {
         idle(1_000)
         assertTrue(p.settle(known("Garden Shed", "PSK"), stays = false))
         assertTrue("the person's own again", enabled(shed))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    /** Android 8 and 9 without device owner: another app's network can't be switched off, nor on, and that ends the change all the same. */
+    @Config(shadows = [OthersNetworks::class])
+    @Test fun aNetworkAndroidWontSwitchOnDoesntKeepTheChangeOpen() {
+        on("Brightside Home", home)
+        assertTrue(p.settle(known("Garden Shed", "PSK"), stays = false))
         assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
     }
 
@@ -228,7 +258,7 @@ class WifiProvisionerGoBackTest {
         idle(5_000)
         shadowOf(wm).setWifiState(WifiManager.WIFI_STATE_ENABLED)
         idle(1_000)
-        assertEquals(listOf("Brightside Home"), saved())
+        assertFalse(enabled(shed))
         assertEquals(home, shadowOf(wm).lastEnabledNetwork.first)
         on("Brightside Home", home)
         idle(1_000)
@@ -272,6 +302,21 @@ class WifiProvisionerGoBackTest {
         assertEquals(1, got.size)
     }
 
+    /** Android still names the network the device is leaving: a join of that one must not be told it is there already. */
+    @Test fun aJoinThatCutsAWayBackShortReallyJoins() {
+        p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), known("Garden Shed", "PSK")) {}
+        assertEquals(home, shadowOf(wm).lastEnabledNetwork.first)
+        on("Garden Shed", shed)
+        val got = ArrayList<WifiProvisioner.Outcome>()
+        p.connect("Garden Shed", "correct horse") { got += it }
+        assertTrue("not yet: $got", got.isEmpty())
+        val id = shadowOf(wm).lastEnabledNetwork.first
+        assertTrue("selected again", id != home)
+        on("Garden Shed", id)
+        idle(2_000)
+        assertTrue(got.single() is WifiProvisioner.Outcome.Connected)
+    }
+
     /** Finding 4: nothing saves a change picked up after a restart but this. */
     @Config(sdk = [23])
     @Test fun settlingSavesOnAndroid6() {
@@ -299,4 +344,14 @@ class WifiProvisionerGoBackTest {
         assertTrue(enabled(attic))
         assertFalse("it was off before", enabled(cellar))
     }
+}
+
+/** Networks another app saved: Android lets this one select them, not switch them on or off. */
+@Implements(WifiManager::class)
+class OthersNetworks : ShadowWifiManager() {
+    @Implementation
+    override fun enableNetwork(netId: Int, attemptConnect: Boolean): Boolean = attemptConnect && super.enableNetwork(netId, attemptConnect)
+
+    @Implementation
+    override fun disableNetwork(netId: Int): Boolean = false
 }

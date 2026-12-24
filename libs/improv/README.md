@@ -90,9 +90,10 @@ active admin itself. Call it from the main thread. Logs go under `WifiProvisione
 To move a device that is already online to another network, and back if the new one turns out not to work, check
 `switchBlock()` first: it is null when the app may add and select networks itself and can see which one it is on.
 Read the network it is on with `onNetwork()` and what is saved with `before(newName)` (null when it can't tell), then
-join the new one with `connect`. If that network doesn't do what you need, `goBack(previous, before)` forgets what the
-join saved, selects the old network again and reports once the device is back. `settle` finishes either way: it saves
-the result on Android 7 and earlier, and switches networks back on that were switched off.
+join the new one with `connect`. If that network doesn't do what you need, `goBack(previous, before)` switches it off,
+selects the old network again and reports once the device is back. `settle` finishes either way: it forgets what the
+join saved unless the device stays there, saves the result on Android 7 and earlier, and switches networks back on that
+were switched off.
 
 ```kotlin
 val previous = wifi.onNetwork() ?: return

@@ -162,16 +162,17 @@ class WifiChangeStore(context: Context) : WifiChange.Store {
             WifiChange.Step.entries.firstOrNull { it.name == sp.getString(STEP, null) } ?: WifiChange.Step.TRYING,
             WifiChange.Why.entries.firstOrNull { it.name == sp.getString(WHY, null) },
             sp.getString(OTHER, null),
+            sp.getString(BOOT, null),
         )
     }
 
     // commit(), not apply(): the panel may restart at any point from here.
     override fun save(p: WifiChange.Pending?): Boolean = sp.edit().apply {
-        for (k in listOf(TARGET, PREVIOUS, PREVIOUS_ID, PREVIOUS_SECURITY, KEPT, OFF, STEP, WHY, OTHER)) remove(k)
+        for (k in listOf(TARGET, PREVIOUS, PREVIOUS_ID, PREVIOUS_SECURITY, KEPT, OFF, STEP, WHY, OTHER, BOOT)) remove(k)
         if (p != null) {
             putString(TARGET, p.target).putString(PREVIOUS, p.previous.name).putInt(PREVIOUS_ID, p.previous.id)
             putString(PREVIOUS_SECURITY, p.previous.security).putStringSet(KEPT, p.before.kept).putStringSet(OFF, p.before.off)
-            putString(STEP, p.step.name).putString(WHY, p.why?.name).putString(OTHER, p.other)
+            putString(STEP, p.step.name).putString(WHY, p.why?.name).putString(OTHER, p.other).putString(BOOT, p.boot)
         }
     }.commit()
 
@@ -203,5 +204,6 @@ class WifiChangeStore(context: Context) : WifiChange.Store {
         const val STEP = "step"
         const val WHY = "why"
         const val OTHER = "other"
+        const val BOOT = "boot"
     }
 }

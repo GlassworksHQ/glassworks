@@ -104,7 +104,7 @@ class SettingsWifiRadioTest {
     /** What a restart needs is all there after one, and nothing of an earlier change is. */
     @Test fun theSavedChangeSurvivesARestart() {
         val full = WifiChange.Pending("Garden Shed", WifiChange.Network("Brightside Home", 3, "PSK"), WifiChange.Before(setOf("OPEN"), setOf("Attic")),
-            WifiChange.Step.OTHER, WifiChange.Why.PASSWORD, "Studio")
+            WifiChange.Step.OTHER, WifiChange.Why.PASSWORD, "Studio", "count:7")
         assertTrue(WifiChangeStore(app).save(full))
         assertEquals(full, WifiChangeStore(app).load())
         val plain = WifiChange.Pending("Studio", WifiChange.Network("Attic", 0))
