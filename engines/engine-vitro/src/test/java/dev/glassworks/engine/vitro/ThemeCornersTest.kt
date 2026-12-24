@@ -132,14 +132,16 @@ class ThemeCornersTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aSlidersBarHasTheThemesCornersUpToEightPixels() {
         // Half full: the bar ends, with its handle, near the middle of the 306 px track. Its corner there is filled or not.
-        fun end(vars: Map<String, String>): Pair<Boolean, Boolean> {
+        fun squareEnd(vars: Map<String, String>): Boolean {
             val b = drawn(tile(buttons, vars = vars))
             fun full(y: Int) = (165..185).count { x -> b.getPixel(x, y) == b.getPixel(100, 70) }
-            return (full(56) == full(77)) to (full(56) > full(77) - 3)
+            // The top row, and one under any corner but over the handle.
+            return full(56) == full(65)
         }
-        assertEquals("square", true to true, end(mapOf("ha-card-features-border-radius" to "0")))
-        assertEquals("HA's own", false to false, end(emptyMap()))
-        assertEquals("two values make min() invalid", true to true, end(mapOf("ha-card-features-border-radius" to "20px 4px")))
+        assertTrue("square", squareEnd(mapOf("ha-card-features-border-radius" to "0")))
+        assertFalse("HA's own", squareEnd(emptyMap()))
+        assertFalse(squareEnd(mapOf("ha-card-features-border-radius" to "20px")))
+        assertTrue("two values make min() invalid", squareEnd(mapOf("ha-card-features-border-radius" to "20px 4px")))
     }
 
     @Test

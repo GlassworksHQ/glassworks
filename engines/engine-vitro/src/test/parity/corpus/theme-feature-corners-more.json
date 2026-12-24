@@ -104,6 +104,41 @@
      "friendly_name": "Bell"
     }
    }
-  }
+  },
+  "entities": [
+   {
+    "ei": "light.strip",
+    "pl": "demo",
+    "op": {
+     "light": {
+      "favorite_colors": [
+       {
+        "color_temp_kelvin": 2700
+       },
+       {
+        "rgb_color": [
+         255,
+         0,
+         128
+        ]
+       },
+       {
+        "hs_color": [
+         210,
+         80
+        ]
+       },
+       {
+        "rgb_color": [
+         255,
+         250,
+         235
+        ]
+       }
+      ]
+     }
+    }
+   }
+  ]
  }
 }
