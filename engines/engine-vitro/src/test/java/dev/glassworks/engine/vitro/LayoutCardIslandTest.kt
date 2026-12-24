@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.SidebarNow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -46,7 +47,7 @@ class LayoutCardIslandTest {
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = islands,
             openIslandPage = { RecordingPage(activity).also { pages.getOrPut(building) { ArrayList() } += it } },
         )
-        VitroCardContext(page.session, page.scope.copy(sidebarDock = { dock }))
+        VitroCardContext(page.session, page.scope.copy(sidebar = SidebarNow(dock = { dock })))
     }
 
     @After fun tearDown() {

@@ -25,7 +25,7 @@ Open [glassworks.dev/frames](https://www.glassworks.dev/frames) to find your dev
 ## What you need
 
 - **Android tablets and phones (Android 6+):** No computer or USB cable needed. Install directly on your device with **[Kiln's on-device download](https://kiln.glassworks.dev/android/tablet)** or **[Obtainium](../frames/generic-android/README.md#install-with-obtainium-android-8-no-computer)** (Android 8+). *(You can also plug into desktop Chrome or Edge at [kiln.glassworks.dev/android](https://kiln.glassworks.dev/android) if you want Kiln to grant permissions and set Glassworks as your home screen automatically over USB.)*
-- **Dedicated wall panels (Aqara S1 Plus, Shelly Wall Display XL, lululemon Studio Mirror, SONOFF NSPanel Pro 120):**
+- **Dedicated wall panels (Aqara S1 Plus, Shelly Wall Display XL and X1i, lululemon Studio Mirror, SONOFF NSPanel Pro 120 and Gen 2):**
   - A **USB data cable** plugged directly into your computer (avoid USB hubs and charge-only cables)
   - **Google Chrome or Microsoft Edge** on Windows, macOS, or Linux (Kiln uses WebUSB, which Firefox and Safari do not support)
   - On the **Aqara S1 Plus**, a small screwdriver to open the back cover once and reach the recovery button on the circuit board

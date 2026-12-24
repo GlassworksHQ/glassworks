@@ -24,6 +24,8 @@ import dev.glassworks.engine.ViewDrawing
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
@@ -69,6 +71,7 @@ import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.engine.vitro.ui.leaveForFrontend
 import dev.glassworks.engine.vitro.ui.gaveUpReason
+import dev.glassworks.engine.vitro.ui.IdleBlock
 import dev.glassworks.engine.vitro.ui.islandPagesGone
 import dev.glassworks.engine.vitro.ui.learnedViewReason
 import dev.glassworks.engine.vitro.ui.newerCardReason
@@ -77,6 +80,7 @@ import dev.glassworks.engine.vitro.ui.retryIslandGiveUps
 import dev.glassworks.engine.vitro.ui.svgNeedsFrontend
 import dev.glassworks.engine.vitro.ui.onSubview
 import dev.glassworks.engine.vitro.ui.subviewBack
+import dev.glassworks.engine.vitro.ui.touchScreen
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONArray
@@ -217,16 +221,6 @@ class VitroEngine(
         activePage?.dispose()
         return VitroPage(activity, host, background).also { activePage = it }
     }
-
-    /**
-     * Whether HA's page in GeckoView on this device styles for a coarse pointer (the chart legend's 40 px rows): never
-     * on a frame without touch ([dev.glassworks.frame.Frame.input]), else as GeckoView reads Android's input devices
-     * ([dev.glassworks.engine.vitro.ui.BrowserPointer]). A touchscreen that also takes a stylus, as the emulator's
-     * does, is a fine pointer there, and HA draws for a mouse.
-     */
-    private fun Activity.touchScreen(): Boolean =
-        (applicationContext as? dev.glassworks.GlassworksApp)?.glassworks?.frame?.input != dev.glassworks.frame.Input.NONE &&
-            dev.glassworks.engine.vitro.ui.BrowserPointer.coarse()
 
     private inner class VitroPage(
         private val activity: Activity,
@@ -853,6 +847,8 @@ class VitroEngine(
             vitroView.cover.set(covered)
             cameraTalk.setCovered(covered)
         }
+        override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
+            IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) }, done).also { it.open() }
 
         init {
             // HA's own theme variables, read off the main thread before the first view resolves its theme.

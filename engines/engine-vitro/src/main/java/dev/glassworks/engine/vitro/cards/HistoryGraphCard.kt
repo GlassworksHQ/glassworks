@@ -31,6 +31,7 @@ import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.whileShown
 
 /**
  * Native HA `history-graph` card (`hui-history-graph-card`): the entities' history from `history/stream` (merged with
@@ -283,9 +284,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         val gen = ++generation
         val s = HaGraph.Stream(hours)
         stream = s
-        val now = ctx.now()
         // Built again for each connection: a reconnect asks for the window as it is then, and the stream starts over.
-        unsubscribe = ctx.subscribeWsFresh({
+        val follows = ctx.whileShown.subscribeWsFresh({
             HaGraph.historyStreamMessage(entityIds, hours, ctx.now()) { ctx.store[it] != null }
         }, { ev, first ->
             ctx.main.post {
@@ -317,41 +317,50 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 if (stream !== s) return@post
                 // HA shows the error instead of the charts (`ui.components.history_charts.error`).
                 stream = null
+                unsubscribe?.invoke()
                 unsubscribe = null
                 val why = error?.optString("message")?.takeIf { it.isNotEmpty() } ?: error?.optString("code").orEmpty()
                 streamError = HaText.ui("ui.components.history_charts.error").let { if (why.isEmpty()) it else "$it: $why" }
                 render()
             }
         })
-        if (hours >= 1) {
-            // _fetchStatistics: from an hour before the window (setHours on the local clock) to now, hourly.
-            val cal = Calendar.getInstance().apply { timeInMillis = now }
-            cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours - 1).toInt())
-            val stats = JSONObject()
-                .put("type", "recorder/statistics_during_period")
-                .put("start_time", HaGraph.isoString(cal.timeInMillis))
-                .put("end_time", HaGraph.isoString(now))
-                .put("statistic_ids", JSONArray(entityIds))
-                .put("period", "hour")
-                .put("types", JSONArray(listOf("mean", "state")))
-            // Nothing drawn yet: the first history waits for these.
-            if (history == null) awaitingStats = true
-            ctx.callWs(stats) { ok, result, _ ->
-                ctx.main.post {
-                    if (gen != generation) return@post
-                    if (!ok || result !is JSONObject) {
-                        statsArrived(null)
-                        return@post
-                    }
-                    val states = stateSnapshot()
-                    GraphWork.run(ctx.main, {
-                        // A newer subscription's statistics replace these: drop them unread.
-                        if (gen != generation) return@run null
-                        val lts = HaHistory.statisticsToHistory({ states[it] }, result, entityIds, splitDeviceClasses)
-                        workerStats = lts
-                        workerStates?.let { HaHistory.merge(it, lts) }
-                    }) { merged -> if (gen == generation) statsArrived(merged) }
+        val statistics = if (hours >= 1) ctx.whileShown.eachTime { askStatistics(gen) } else null
+        unsubscribe = {
+            follows()
+            statistics?.invoke()
+        }
+    }
+
+    /** `_fetchStatistics`, for each time the card asks: an answer counts while [gen] is the current one. */
+    private fun askStatistics(gen: Int) {
+        val now = ctx.now()
+        // _fetchStatistics: from an hour before the window (setHours on the local clock) to now, hourly.
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        cal.set(Calendar.HOUR_OF_DAY, (cal.get(Calendar.HOUR_OF_DAY) - hours - 1).toInt())
+        val stats = JSONObject()
+            .put("type", "recorder/statistics_during_period")
+            .put("start_time", HaGraph.isoString(cal.timeInMillis))
+            .put("end_time", HaGraph.isoString(now))
+            .put("statistic_ids", JSONArray(entityIds))
+            .put("period", "hour")
+            .put("types", JSONArray(listOf("mean", "state")))
+        // Nothing drawn yet: the first history waits for these.
+        if (history == null) awaitingStats = true
+        ctx.callWs(stats) { ok, result, _ ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                if (!ok || result !is JSONObject) {
+                    statsArrived(null)
+                    return@post
                 }
+                val states = stateSnapshot()
+                GraphWork.run(ctx.main, {
+                    // A newer subscription's statistics replace these: drop them unread.
+                    if (gen != generation) return@run null
+                    val lts = HaHistory.statisticsToHistory({ states[it] }, result, entityIds, splitDeviceClasses)
+                    workerStats = lts
+                    workerStates?.let { HaHistory.merge(it, lts) }
+                }) { merged -> if (gen == generation) statsArrived(merged) }
             }
         }
     }

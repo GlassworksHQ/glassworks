@@ -1,0 +1,86 @@
+{
+ "title": "Calendar: events at the same time in the list, in the order of the language's alphabet, and an all-day one after a timed one just as long",
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.family"
+  ],
+  "initial_view": "listWeek",
+  "grid_options": {
+   "rows": 10
+  }
+ },
+ "fixture": {
+  "states": {
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Autumn break",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "",
+     "friendly_name": "Family"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "All day long",
+     "start": "@D+0",
+     "end": "@D+1"
+    },
+    {
+     "summary": "Night shift",
+     "start": "@D+0 00:00",
+     "end": "@D+1 00:00"
+    },
+    {
+     "summary": "Zoo trip",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    },
+    {
+     "summary": "banana bread",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    },
+    {
+     "summary": "Room 2",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    },
+    {
+     "summary": "Apple picking",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    },
+    {
+     "summary": "Ärzte",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    },
+    {
+     "summary": "Room 10",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    },
+    {
+     "summary": "apple pie",
+     "start": "@D+1 09:00",
+     "end": "@D+1 10:00"
+    }
+   ]
+  }
+ }
+}

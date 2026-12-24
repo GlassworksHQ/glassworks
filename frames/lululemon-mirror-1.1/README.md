@@ -28,9 +28,10 @@
 [original Mirror installer](../lululemon-mirror/README.md) targets Qualcomm MSM8916 hardware.
 Using its images on this board could leave the Mirror unable to boot.
 
-We're bringing up the NXP i.MX8M Mini Mirror 1.1 (`mirror_v1_1`) on its **stock Android 10** OS
-without touching `boot0` or `super`, aiming for a standard ARM64 Glassworks frame with a clean,
-reversible undo path.
+[Kiln](https://kiln.glassworks.dev/lululemon-mirror-1.1) installs Glassworks on the NXP i.MX8M Mini Mirror 1.1
+(`mirror_v1_1`) and keeps its **stock Android 10**, without touching `boot0` or `super`. The full browser install is
+verified on a real Mirror 1.1, from Wi-Fi and Home Assistant sign-in to a cold restart back into the dashboard.
+Undo is built and covered by tests, but we haven't confirmed it on a real Mirror 1.1 yet.
 
 ## What we've verified so far
 
@@ -69,8 +70,9 @@ reversible undo path.
   installed and became `HOME`, `KioskService` + ESPHome diagnostics + BLE Improv advertising
   (`AdvertisingSet` legacy PDU, `0 dBm`, `legacyApi=true`) ran with zero crashes, and live `screencap`
   verified the 1080×1920 portrait setup UI on the Mirror display.
-- **Next step:** Build PR 2 (`DeviceFrame.LULULEMON_MIRROR_1_1` + `tools/root/` with `u:r:magisk:s0`
-  + `1080×1920` boot animation + `/product/overlay/` RRO) and PR 3 (Kiln browser installer + undo).
+- **Browser install, boot animation and signed frame updates (2026-12-12 onward):** Kiln's persistent install runs
+  end to end on a real Mirror 1.1. Later frame releases fixed SELinux access and a stock app that kept restarting
+  ([changelog](FRAME-CHANGELOG.md)).
 
 Screen size and Studio branding alone [can't identify the board](../lululemon-mirror/research/revisions.md).
 

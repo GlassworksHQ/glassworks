@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.engine.vitro.ui.whileShown
 import kotlin.math.roundToInt
 
 /**
@@ -147,7 +148,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
                     user = name
                     unsubscribe?.invoke()
                     val template = withTemplateCardVariables(rawContent, null, null, name, config.raw)
-                    unsubscribe = ctx.subscribeTemplate(template) { rendered ->
+                    unsubscribe = ctx.whileShown.subscribeTemplate(template) { rendered ->
                         ctx.main.post {
                             // An old user or a detached card can still have a result in the main queue.
                             if (generation == current && unsubscribe != null && rendered != content) {

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -133,7 +134,7 @@ class ModernCircularGaugeCardView(ctx: VitroCardContext, private val config: Car
             if (!isTemplate(template)) continue
             val sent = withTemplateCardVariables(template, null, null, ctx.haUser().optString("name", ""), setConfig)
             renewing {
-                ctx.subscribeTemplate(sent) { text ->
+                ctx.whileShown.subscribeTemplate(sent) { text ->
                     ctx.main.post(guardedRunnable("template") {
                         rendered[key] = text.trim()
                         bind(eid, ctx.store[eid])
