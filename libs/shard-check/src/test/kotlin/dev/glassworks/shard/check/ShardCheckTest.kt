@@ -58,8 +58,8 @@ class ShardCheckTest {
     }
 
     @Test fun `a shard for an older panel can't call what a newer SDK added`() {
-        val old = Packages.report(FillsTheScreen::class, Quiet::class)
-        assertFinds(Level.ERROR, "sdk-version", old)
+        // The method, and the class it answers with.
+        assertEquals(listOf("panel-internals", "sdk-version"), Packages.report(FillsTheScreen::class, Quiet::class).rules(Level.ERROR))
         assertClean(Packages.report(FillsTheScreen::class, Quiet::class, apiVersion = 2))
         for (version in 1..ShardManifest.API_VERSION) assertTrue("SDK $version is known", SdkApi.of(version) != null)
     }
