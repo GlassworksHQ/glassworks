@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
 
 /**
  * The settings sections the app has itself, before and after the panes': Home Assistant & dashboard, Screen, Sound, Appearance,
- * Security, Vitro details and About (#63). Network has nothing yet. Durations are picked, the
+ * Network (its Wi-Fi, #660), Security, Vitro details and About (#63). Durations are picked, the
  * presence range is a slider: nothing on the Screen page is typed (#63 round 2). Values are read when the menu opens; each change
  * applies on its own. The ones Gecko reads at start (the dashboard's address, zoom, secure hosts) ask
  * for a restart, as their adb extras always did.
@@ -67,6 +67,8 @@ class CoreSettings(
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
     /** The PIN in front of managing the panel; null leaves its row out. */
     private val pin: PinLock? = null,
+    /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
+    private val wifi: SettingsItem? = null,
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -152,6 +154,8 @@ class CoreSettings(
             SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
             assistLook(),
         )),
+        // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
+        SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, listOfNotNull(wifi)),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),
@@ -603,6 +607,9 @@ class CoreSettings(
         val VOLUME_TITLE: String get() = settingsText("settings.sound.volume")
         val MUTE_TITLE: String get() = settingsText("settings.sound.mute")
         val MUTE_DETAIL: String get() = settingsText("settings.sound.critical")
+        /** The Network page's id and name (#660). */
+        const val NETWORK = "network"
+        val NETWORK_TITLE: String get() = settingsText("settings.wifi.network")
         /** The Appearance page's id (#691). */
         const val APPEARANCE = "appearance"
         val APPEARANCE_TITLE: String get() = settingsText("settings.appearance.title")

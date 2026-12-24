@@ -16,6 +16,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | **Remote** | See this panel's screen, and use it from your browser once someone at the panel has allowed it ([details below](#remote-control)). |
 | **Home Assistant & dashboard, Screen, Sound, Appearance, and each pane** | Every setting from the panel's on-device settings menu, laid out in the same order with live editing. **Sound** sets the master volume for everything the panel plays. Under **Appearance**, pick the color theme for Glassworks overlays: five built-in themes in light and dark, a custom theme you can dial in with your browser's color picker, and, once your dashboard has loaded, a **Home Assistant** theme that uses your dashboard's own colors. A switch below the themes follows Home Assistant's dark mode automatically. The voice overlay and the timers both use the theme. Screen and supported panes also include one-click [Home Assistant blueprints](blueprints.md#adding-one-from-the-manage-page). Each pane page has an on/off toggle in the top right and live status details. |
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
+| **Network** | The Wi-Fi network the panel is on, with **Change** to move it to another one. Behind the panel's code, and the panel goes back to its old network on its own if the new one doesn't work ([details below](#changing-the-panels-wi-fi)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
 | **Backup** | Download this panel's settings as a file, or restore one after reviewing every change ([details below](#back-up-and-restore-settings)). |
 | **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the [settings PIN](#settings-pin) and the actions that need someone at the panel: **Allow setup over the network**, **Close setup over the network** and **Reset the panel** ([details below](#actions-that-need-the-panels-code)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
@@ -74,6 +75,29 @@ Manage renders live values when each page loads rather than streaming updates ov
 
 **Camera stream credentials:** Passwords for the ONVIF/RTSP stream are strictly write-only—once saved, neither the panel nor Manage will ever display the password again. Open the Sign-in dialog to update the username (leaving the password blank keeps the existing one), set a new password, or **Clear** both. Write the password down in your password manager when creating it so you can enter it into Home Assistant's ONVIF integration, Frigate, or UniFi Protect.
 
+### Changing the panel's Wi-Fi
+
+You can move a panel that is already set up to another Wi-Fi network from **Settings → Network** on the panel, or from the **Network** page on Manage. Pick a network from the list of networks nearby (or type a hidden network's name), enter its password, and select **Join**. On Manage, you also enter the 6-digit code the panel shows, the same as the other [actions that need the panel's code](#actions-that-need-the-panels-code).
+
+> [!NOTE]
+> Manage runs over plain HTTP, so someone on your network could read the Wi-Fi password as your browser sends it. To keep it off the network, change Wi-Fi on the panel's screen instead ([what plain HTTP doesn't protect](#what-plain-http-on-a-lan-does-not-protect)).
+
+The panel keeps its current network saved the whole time, so a mistake can't strand it:
+
+1. **The change starts:** The panel leaves its network a couple of seconds after you select **Join**. The Wi-Fi row says where it's going and that it comes back within 2 minutes if the new network doesn't work.
+2. **It stays if it works:** The change counts once the panel is on the new network and can reach Home Assistant over it. It has about a minute and a half for that. If the panel doesn't have a Home Assistant address yet, being on the network is enough.
+3. **It goes back on its own if not:** With a wrong password, a network it can't connect to, or a network where Home Assistant doesn't answer, the panel is on its old network again within 2 minutes of selecting **Join**. The Wi-Fi row then says what happened, in amber.
+4. **A restart doesn't lose the way back:** If the app or the panel restarts in the middle of a change, it finishes the change when it starts again. It keeps the new network only if Home Assistant answers there within a minute, and goes back otherwise.
+5. **If even the old network is gone:** In the rare case the old network doesn't come back either, the row says so, and the panel opens its [setup Wi-Fi](#the-panels-own-wi-fi) once it has been offline for a few minutes, as it does after any new Wi-Fi details.
+
+If someone sends the panel Wi-Fi details over Bluetooth, from Kiln, or from the setup page while a change is under way, that newer network wins: the change stops, and nothing takes the panel off it. If that network doesn't work, the panel goes back to the one it started from.
+
+**Finding the panel afterward:** The Manage page you sent the change from loses the panel while it switches, and the new network can give the panel another address. Open it again with **Visit** on its device page in Home Assistant, which follows the panel to its new address. If the new network doesn't work, the panel comes back to the old one, usually at the same address.
+
+The password goes to Android's Wi-Fi settings and nowhere else: neither surface shows it again, and it never appears in the Log or the diagnostics. Network names stay out of both too. **Copy settings** and the settings API that All panels uses never read or change Wi-Fi.
+
+**Where it's available:** Changing Wi-Fi needs Android to let Glassworks add and select networks itself, and to tell it which network it is on, so it knows the way back. That's the case on the Aqara S1 Plus, on Android 6–9 devices, and on any device where Glassworks is the [device owner](../frames/generic-android/README.md#device-owner), as long as the app has location access. Elsewhere Android only lets apps *suggest* a network, and a suggestion never moves a device off a network that works, so the Network page shows the current connection and says to change Wi-Fi in Android's settings instead.
+
 ## Back up and restore settings
 
 **Backup**, under System, saves the panel's settings to a `.json` file on your computer. Use it before a reset, or to set up another panel the same way.
@@ -119,7 +143,7 @@ Check **Remember this browser for 30 days** to stay signed in across browser res
 
 ### Actions that need the panel's code
 
-Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code.
+Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) from the **Network** page asks for the code the same way.
 
 | Action | What it does |
 |---|---|
@@ -178,6 +202,7 @@ Like most local Home Assistant setups, Manage runs over `http://` because browse
 - Your Manage session cookie (and, for sessions authenticated through Home Assistant, access tokens used by **All panels**) until you sign out
 - Your Home Assistant login exchange or password if Home Assistant itself runs over `http://` (enabling HTTPS and multi-factor authentication on Home Assistant protects your account)
 - A camera stream password typed on Manage (to keep it off the network completely, set it directly on the panel's screen instead)
+- A Wi-Fi password typed on Manage to [change the panel's Wi-Fi](#changing-the-panels-wi-fi) (to keep it off the network completely, change Wi-Fi on the panel's screen instead)
 
 Use Manage only on a trusted home network.
 

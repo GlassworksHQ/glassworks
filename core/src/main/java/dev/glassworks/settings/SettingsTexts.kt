@@ -34,6 +34,7 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
         settingsText("settings.sound.volume") to "Volume",
         settingsText("settings.sound.mute") to "Mute",
     )
+    CoreSettings.NETWORK -> mapOf(settingsText("settings.wifi.title") to "Wi-Fi")
     CoreSettings.APPEARANCE -> mapOf(
         settingsText("settings.appearance.theme") to "Theme",
         settingsText("settings.appearance.follow") to "Follow Home Assistant's dark mode",

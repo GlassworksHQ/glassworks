@@ -8,6 +8,11 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **A way back after a join.** `WifiProvisioner.goBack(to, leave, forget, cb)` takes the device from a network a
+  `connect` joined back to the saved network it was on, forgetting the new one when the join saved it, and reports
+  once it is back. `onNetwork()` reads the saved network the device is on (its name and `netId`), `isSaved(name)` says
+  whether a network is saved (null when it can't tell), and `switchBlock()` says why this app can't move the device between networks and back
+  (`SUGGESTIONS_ONLY`, `NO_LOCATION`), or null when it can. Neither name is logged.
 - **`WifiProvisioner` names every reason it gives and every progress line it reports** (`WRONG_PASSWORD`,
   `TIMED_OUT`, `WAITING_FOR_WIFI`, `PREVIOUS_NETWORK` and the rest), so an app can show them in its own words. The
   words are the same as before.

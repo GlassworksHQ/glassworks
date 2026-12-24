@@ -98,6 +98,20 @@ class WifiProvisionerSaveTest {
         assertTrue("the joined network is saved", shadowOf(wm).wasConfigurationSaved())
     }
 
+    /** The join saved the new network and the old one as switched off: without a save the next restart is on the new one. */
+    @Suppress("DEPRECATION")
+    @Test fun goingBackSavesTheOldNetworksReturn() {
+        locationOn()
+        fun add(name: String) = wm.addNetwork(android.net.wifi.WifiConfiguration().apply { SSID = "\"$name\"" })
+        val home = add("Example Home")
+        val shed = add("Example Shed")
+        joined(shed, "Example Shed")
+        assertFalse("nothing saved yet", shadowOf(wm).wasConfigurationSaved())
+        WifiProvisioner(app, main).goBack(WifiProvisioner.OnNetwork("Example Home", home), "Example Shed", forget = true) { outcomes += it }
+        assertEquals(home, shadowOf(wm).lastEnabledNetwork.first)
+        assertTrue("saved with the new one gone and the old one on", shadowOf(wm).wasConfigurationSaved())
+    }
+
     @Test fun aJoinThatTimesOutDoesntSave() {
         val p = WifiProvisioner(app, main)
         p.start("Example Wi-Fi")

@@ -43,6 +43,9 @@ import dev.glassworks.frame.systemSettings
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.provisioning.ImprovController
+import dev.glassworks.provisioning.SettingsWifiRadio
+import dev.glassworks.provisioning.WifiChangeStore
+import dev.glassworks.net.WifiChange
 import dev.glassworks.provisioning.ImprovSelfAuth
 import dev.glassworks.provisioning.ImprovSerialServer
 import dev.glassworks.device.SecretHandoverServer
@@ -133,6 +136,7 @@ open class KioskService : Service() {
         secretHandover = SecretHandoverServer.create(this).also { it.start() }
         startSetupHotspot()
         watchWifiDriver()
+        startWifiChange()
         Log.i("Glassworks", "KioskService started")
     }
 
@@ -193,6 +197,23 @@ open class KioskService : Service() {
     }
 
     /**
+     * Changing Wi-Fi after setup (#660), on Improv's provisioner (up by now). A change a run of the app left part way
+     * finishes first ([WifiChange.resume]): on the new network with Home Assistant in reach, or back on the old one.
+     */
+    private fun startWifiChange() {
+        val prefs = KioskPrefs(this)
+        val c = WifiChange(
+            radio = SettingsWifiRadio(this, main, haBase = { prefs.haBase }, armHotspot = { glassworks.setupHotspot?.configured() }),
+            store = WifiChangeStore(this),
+            clock = SystemClock::elapsedRealtime,
+            schedule = { delay, run -> val r = Runnable(run); main.postDelayed(r, delay); { main.removeCallbacks(r) } },
+            log = { Log.i(WIFI_TAG, it) },
+        )
+        glassworks.wifiChange = c
+        c.resume()
+    }
+
+    /**
      * Switches Wi-Fi back on when Android failed to load its driver at boot, where the app may ([WifiDriverRecovery]:
      * the lululemon Mirror's stock Android loses that race once the apps are optimized). The broadcast is sticky, so
      * a failure from before the service started counts too.
@@ -223,6 +244,8 @@ open class KioskService : Service() {
     }
 
     override fun onDestroy() {
+        glassworks.wifiChange?.close()
+        glassworks.wifiChange = null
         deferred.forEach { it() } // what hasn't started yet doesn't start after the service
         deferred.clear()
         wifiStates?.let { runCatching { unregisterReceiver(it) } }

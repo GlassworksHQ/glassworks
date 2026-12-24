@@ -139,7 +139,7 @@ class LayoutCardView(
     private fun viewOf(card: CardConfig): View = built.getOrPut(card) { build(card) }
 
     /** The sidebar's dock as the columns were last dealt. */
-    private var dock = ctx.scope.sidebarDock()
+    private var dock = ctx.scope.sidebar.dock()
 
     /** Puts the cards of [cards] in place: the grid's cells, or what the columns are dealt from. */
     private var place: () -> Unit = {}
@@ -356,7 +356,7 @@ class LayoutCardView(
     private fun placeColumns(widthPx: Int) {
         val row = columnRow ?: return
         val w = widthPx / ctx.dp
-        val most = maxCols ?: if (ctx.scope.sidebarOpen()) 3 else 4
+        val most = maxCols ?: if (ctx.scope.sidebar.open()) 3 else 4
         val n = floor(w / columnWidthDp).toInt().coerceAtMost(most).coerceAtLeast(1)
         if (n == placedCols && widthPx == placedAtPx) return
         val cols = List(n) { ArrayList<View>() }
@@ -520,8 +520,8 @@ class LayoutCardView(
             applyOuterBox(MeasureSpec.getSize(widthMeasureSpec) / ctx.dp)
         }
         // The columns follow the sidebar as well (base-column-layout.ts); a grid doesn't. After this pass: it moves views.
-        if (columnMode != null && ctx.scope.sidebarDock() != dock) {
-            dock = ctx.scope.sidebarDock()
+        if (columnMode != null && ctx.scope.sidebar.dock() != dock) {
+            dock = ctx.scope.sidebar.dock()
             ctx.main.post(::showAgain)
         }
         if (columnMode != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {

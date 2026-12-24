@@ -827,6 +827,7 @@ class ManageServer(
         "pending" -> manageText("manage.change.pending")
         "installed" -> manageText("manage.shards.installed")
         "updated" -> manageText("manage.shards.updated")
+        DONE_WIFI -> dev.glassworks.settings.WifiSettings.SWITCHING
         else -> null
     }
 
@@ -846,6 +847,7 @@ class ManageServer(
         val item = ManageApi.find(section, key) ?: return HttpResponse.seeOther("$page?done=gone")
         val what = ManageApi.what(section, key)
         if (item is SettingsItem.SignIn) return changeSignIn(req, s, viewer, page, key, what, item)
+        if (item is SettingsItem.Wifi) return changeWifi(req, s, viewer, id, page, key, what, item)
         // An action only a Home Assistant administrator may run here (removing a shard): never for the panel's code alone.
         if (item is SettingsItem.Action && item.needsHomeAssistant && s.with != SignedInWith.HOME_ASSISTANT) {
             event(ManageUsbDebugging.refusedWithoutHa(who(s), "run $what"))
@@ -930,6 +932,63 @@ class ManageServer(
             danger = item.confirm != null,
             behindHtml = behind.substringAfter("<body>").substringBeforeLast("</body>"))
     }
+
+    /**
+     * The Wi-Fi row (#660). Change opens the sheet and, for an item that [SettingsItem.Wifi.needsCode], shows the panel's
+     * code for this browser at the same time; Join sends the network, its password, the code and the sheet's one-shot
+     * answer. The name's checks come before the code's, so a typo doesn't use the code up; the change starts only with
+     * the right code. The password goes to the item's join and nowhere else: not to the Log, not back into the sheet.
+     * Started, the page says the panel is switching ([WifiSettings.SWITCHING][dev.glassworks.settings.WifiSettings]).
+     */
+    private fun changeWifi(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, section: String, page: String,
+                           key: String, what: String, item: SettingsItem.Wifi): HttpResponse {
+        val purpose = "$PURPOSE_ACTION:$section/$key"
+        val network = req.form["network"]?.takeIf { it.isNotBlank() } ?: req.form["pick"]
+        fun sheet(problem: String?, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"),
+            ManagePages.Dialog.Wifi(key, ask(s.id, section, key, WIFI_JOIN), item.needsCode, problem, network), code = status, mine = s.id)!!
+        fun refused(problem: String, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"), problem = problem, code = status, mine = s.id)!!
+        /** A code for this browser and the sheet with it, or why not. */
+        fun withCode(problem: String?, status: Int): HttpResponse {
+            if (!item.needsCode) return sheet(problem, status)
+            return when (val shown = code.show(purpose, manageText("manage.wifi.codeFor"), s.id)) {
+                is PanelCode.Show.Ok -> sheet(problem, status)
+                is PanelCode.Show.Locked -> sheet(lockedText(), 429)
+                is PanelCode.Show.Busy -> { capped(req, shown); sheet(busyText(shown), 429) }
+                PanelCode.Show.Unavailable -> {
+                    logWifi("${who(s)}: $what refused, the panel can't show a code")
+                    refused(manageText("manage.wifi.noCode"), 503)
+                }
+            }
+        }
+        if (!runCatching { item.open() }.getOrDefault(false)) return refused(SettingsChange.WIFI_BUSY, 409)
+        // Change on the row (no network yet), or a stale answer: the sheet, with the panel's code.
+        if (network == null || !answered(req.form["answer"], s.id, section, key, WIFI_JOIN)) return withCode(null, 200)
+        SettingsChange.wifiProblem(item, network, req.form["password"].orEmpty())?.let { return sheet(it, 422) }
+        if (item.needsCode) when (val c = code.check(purpose, s.id, req.form["code"].orEmpty())) {
+            PanelCode.Check.Ok -> {}
+            is PanelCode.Check.Wrong -> {
+                logWifi("Wrong code typed for $what")
+                return sheet(if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry"), 401)
+            }
+            PanelCode.Check.NoCode -> return sheet(manageText("manage.code.timeout"), 401)
+            is PanelCode.Check.Locked -> return sheet(lockedText(), 429)
+        }
+        val problem = onMain { done -> SettingsChange.wifi(item, network, req.form["password"].orEmpty(), done) }
+        if (problem == PENDING) {
+            logWifi("${who(s)} started a Wi-Fi change (still starting)")
+            return HttpResponse.seeOther("$page?done=pending")
+        }
+        if (problem == null) {
+            logWifi("${who(s)} started a Wi-Fi change")
+            return HttpResponse.seeOther("$page?done=$DONE_WIFI")
+        }
+        logWifi("${who(s)} couldn't start a Wi-Fi change: $problem")
+        // The code was used: another for the next try.
+        return withCode(problem, 422)
+    }
+
+    /** A line for the Log about a Wi-Fi change: never the network's name, since the Log goes into the diagnostics. */
+    private fun logWifi(line: String) = event(line)
 
     /**
      * A sign-in's dialog: a user name and a new password, or Clear. The password is passed on to the item's
@@ -1229,6 +1288,9 @@ class ManageServer(
         const val PURPOSE_REBOOT = "reboot"
         /** A settings action that needs someone at the panel; the code's purpose names its section and key. */
         const val PURPOSE_ACTION = "action"
+        /** A Wi-Fi change's sheet answers this (#660), and its page says so after ([sectionNotice]). */
+        private const val WIFI_JOIN = "join"
+        private const val DONE_WIFI = "wifi"
 
         /** How long a question's answer stays good, and how many may wait at once. */
         private const val ASK_MS = 5 * 60_000L

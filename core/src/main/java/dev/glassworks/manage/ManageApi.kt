@@ -88,7 +88,7 @@ class ManageApi(
         val path = f["path"]
         val item = section?.let { s -> copyItems(s).firstOrNull { if (path != null) it.path == path else it.key == key }?.item }
             ?: return json(req, 404, JSONObject().put("problem", manageText("manage.api.missing")).put("missing", true))
-        if (item is SettingsItem.SignIn || item is SettingsItem.Action) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
+        if (item is SettingsItem.SignIn || item is SettingsItem.Action || item is SettingsItem.Wifi) return json(req, 422, JSONObject().put("problem", manageText("manage.api.local")))
         // The panel's own connection, dashboard choice and relays: never overwritten from another panel's page (#466 panel run).
         if ((item is SettingsItem.Text && item.perPanel) || (item is SettingsItem.Choice && item.perPanel) || (item is SettingsItem.Switch && item.perPanel)) return json(req, 422, JSONObject().put("problem", PER_PANEL))
         val raw = f["value"].orEmpty().trim()
