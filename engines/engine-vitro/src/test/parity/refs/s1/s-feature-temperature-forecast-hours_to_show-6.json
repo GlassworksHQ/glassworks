@@ -2,7 +2,7 @@
  "case": "s-feature-temperature-forecast-hours_to_show-6",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6d25f8ec1dd9e7342e4911ff025a9337c5ad4fc08faac9861d982b74775f2832",
+ "pngSha256": "d6b8fdf88065dbbd1155f17ecc3fc1a213d062f778957c06c7b1ffd61237e36d",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -63,10 +63,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "T",
-   "x": 25.17,
+   "text": "10 AM",
+   "x": 12,
    "y": 97.5,
-   "w": 5.38,
+   "w": 26.08,
    "h": 10,
    "size": 9,
    "weight": 400,
@@ -76,10 +76,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "F",
-   "x": 57.08,
+   "text": "12 PM",
+   "x": 112.69,
    "y": 97.5,
-   "w": 4.98,
+   "w": 25.88,
    "h": 10,
    "size": 9,
    "weight": 400,
@@ -89,62 +89,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "S",
-   "x": 88.63,
+   "text": "2 PM",
+   "x": 213.17,
    "y": 97.5,
-   "w": 5.34,
-   "h": 10,
-   "size": 9,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "S",
-   "x": 120.34,
-   "y": 97.5,
-   "w": 5.34,
-   "h": 10,
-   "size": 9,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "M",
-   "x": 150.8,
-   "y": 97.5,
-   "w": 7.86,
-   "h": 10,
-   "size": 9,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "T",
-   "x": 183.77,
-   "y": 97.5,
-   "w": 5.38,
-   "h": 10,
-   "size": 9,
-   "weight": 400,
-   "color": "rgb(155, 155, 155)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "W",
-   "x": 214.17,
-   "y": 97.5,
-   "w": 8,
+   "w": 20.83,
    "h": 10,
    "size": 9,
    "weight": 400,
@@ -262,68 +210,145 @@
   {
    "request": {
     "type": "weather/subscribe_forecast",
-    "forecast_type": "daily",
+    "forecast_type": "hourly",
     "entity_id": "weather.forecast_home"
    },
    "events": [
     {
-     "type": "daily",
+     "type": "hourly",
      "forecast": [
       {
        "condition": "partlycloudy",
-       "datetime": "2026-11-12T12:00:00-06:00",
-       "temperature": 14.7,
-       "templow": 9.1,
+       "datetime": "2026-11-12T11:00:00-06:00",
+       "temperature": 17.8,
        "precipitation": 0.4,
+       "precipitation_probability": 20
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 19.2,
+       "precipitation": 1.6,
+       "precipitation_probability": 55
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T13:00:00-06:00",
+       "temperature": 18.5,
+       "precipitation": 3.1,
+       "precipitation_probability": 85
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T14:00:00-06:00",
+       "temperature": 17.1,
+       "precipitation": 2,
+       "precipitation_probability": 70
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T15:00:00-06:00",
+       "temperature": 16,
+       "precipitation": 0.5,
+       "precipitation_probability": 30
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T16:00:00-06:00",
+       "temperature": 15.2,
+       "precipitation": 0,
+       "precipitation_probability": 10
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T17:00:00-06:00",
+       "temperature": 16.4,
+       "precipitation": 0,
+       "precipitation_probability": 10
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T18:00:00-06:00",
+       "temperature": 15.2,
+       "precipitation": 0.2,
        "precipitation_probability": 25
       },
       {
        "condition": "rainy",
-       "datetime": "2026-11-13T12:00:00-06:00",
-       "temperature": 12.5,
-       "templow": 8.7,
-       "precipitation": 6.1,
-       "precipitation_probability": 85
+       "datetime": "2026-11-12T19:00:00-06:00",
+       "temperature": 14,
+       "precipitation": 1.4,
+       "precipitation_probability": 75
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T20:00:00-06:00",
+       "temperature": 13.1,
+       "precipitation": 2.8,
+       "precipitation_probability": 90
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T21:00:00-06:00",
+       "temperature": 12.3,
+       "precipitation": 0.9,
+       "precipitation_probability": 65
       },
       {
        "condition": "cloudy",
-       "datetime": "2026-11-14T12:00:00-06:00",
-       "temperature": 11.2,
-       "templow": 6.4,
-       "precipitation": 0.8,
-       "precipitation_probability": 40
+       "datetime": "2026-11-12T22:00:00-06:00",
+       "temperature": 11.5,
+       "precipitation": 0,
+       "precipitation_probability": 20
+      },
+      {
+       "condition": "clear-night",
+       "datetime": "2026-11-12T23:00:00-06:00",
+       "temperature": 10.6,
+       "precipitation": 0,
+       "precipitation_probability": 5
+      },
+      {
+       "condition": "clear-night",
+       "datetime": "2026-11-13T00:00:00-06:00",
+       "temperature": 9.8,
+       "precipitation": 0,
+       "precipitation_probability": 5
+      },
+      {
+       "condition": "clear-night",
+       "datetime": "2026-11-13T03:00:00-06:00",
+       "temperature": 8.5,
+       "precipitation": 0,
+       "precipitation_probability": 10
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T06:00:00-06:00",
+       "temperature": 9.2,
+       "precipitation": 0.1,
+       "precipitation_probability": 15
       },
       {
        "condition": "sunny",
-       "datetime": "2026-11-15T12:00:00-06:00",
-       "temperature": 19.5,
-       "templow": 7.2,
+       "datetime": "2026-11-13T09:00:00-06:00",
+       "temperature": 14.1,
+       "precipitation": 0,
+       "precipitation_probability": 5
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 19.6,
        "precipitation": 0,
        "precipitation_probability": 5
       },
       {
        "condition": "partlycloudy",
-       "datetime": "2026-11-16T12:00:00-06:00",
-       "temperature": 24.3,
-       "templow": 12,
-       "precipitation": 0.1,
-       "precipitation_probability": 15
-      },
-      {
-       "condition": "fog",
-       "datetime": "2026-11-17T12:00:00-06:00",
-       "temperature": 10.8,
-       "templow": 4.9,
-       "precipitation": 2.2,
-       "precipitation_probability": 60
-      },
-      {
-       "condition": "lightning-rainy",
-       "datetime": "2026-11-18T12:00:00-06:00",
-       "temperature": 12,
-       "templow": 5.3,
-       "precipitation": 11.5,
-       "precipitation_probability": 95
+       "datetime": "2026-11-13T15:00:00-06:00",
+       "temperature": 21.2,
+       "precipitation": 0.4,
+       "precipitation_probability": 30
       }
      ]
     }
@@ -333,68 +358,145 @@
   {
    "request": {
     "type": "weather/subscribe_forecast",
-    "forecast_type": "daily",
+    "forecast_type": "hourly",
     "entity_id": "weather.forecast_home"
    },
    "events": [
     {
-     "type": "daily",
+     "type": "hourly",
      "forecast": [
       {
        "condition": "partlycloudy",
-       "datetime": "2026-11-12T12:00:00-06:00",
-       "temperature": 14.7,
-       "templow": 9.1,
+       "datetime": "2026-11-12T11:00:00-06:00",
+       "temperature": 17.8,
        "precipitation": 0.4,
+       "precipitation_probability": 20
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T12:00:00-06:00",
+       "temperature": 19.2,
+       "precipitation": 1.6,
+       "precipitation_probability": 55
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T13:00:00-06:00",
+       "temperature": 18.5,
+       "precipitation": 3.1,
+       "precipitation_probability": 85
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T14:00:00-06:00",
+       "temperature": 17.1,
+       "precipitation": 2,
+       "precipitation_probability": 70
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T15:00:00-06:00",
+       "temperature": 16,
+       "precipitation": 0.5,
+       "precipitation_probability": 30
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T16:00:00-06:00",
+       "temperature": 15.2,
+       "precipitation": 0,
+       "precipitation_probability": 10
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-12T17:00:00-06:00",
+       "temperature": 16.4,
+       "precipitation": 0,
+       "precipitation_probability": 10
+      },
+      {
+       "condition": "cloudy",
+       "datetime": "2026-11-12T18:00:00-06:00",
+       "temperature": 15.2,
+       "precipitation": 0.2,
        "precipitation_probability": 25
       },
       {
        "condition": "rainy",
-       "datetime": "2026-11-13T12:00:00-06:00",
-       "temperature": 12.5,
-       "templow": 8.7,
-       "precipitation": 6.1,
-       "precipitation_probability": 85
+       "datetime": "2026-11-12T19:00:00-06:00",
+       "temperature": 14,
+       "precipitation": 1.4,
+       "precipitation_probability": 75
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T20:00:00-06:00",
+       "temperature": 13.1,
+       "precipitation": 2.8,
+       "precipitation_probability": 90
+      },
+      {
+       "condition": "rainy",
+       "datetime": "2026-11-12T21:00:00-06:00",
+       "temperature": 12.3,
+       "precipitation": 0.9,
+       "precipitation_probability": 65
       },
       {
        "condition": "cloudy",
-       "datetime": "2026-11-14T12:00:00-06:00",
-       "temperature": 11.2,
-       "templow": 6.4,
-       "precipitation": 0.8,
-       "precipitation_probability": 40
+       "datetime": "2026-11-12T22:00:00-06:00",
+       "temperature": 11.5,
+       "precipitation": 0,
+       "precipitation_probability": 20
+      },
+      {
+       "condition": "clear-night",
+       "datetime": "2026-11-12T23:00:00-06:00",
+       "temperature": 10.6,
+       "precipitation": 0,
+       "precipitation_probability": 5
+      },
+      {
+       "condition": "clear-night",
+       "datetime": "2026-11-13T00:00:00-06:00",
+       "temperature": 9.8,
+       "precipitation": 0,
+       "precipitation_probability": 5
+      },
+      {
+       "condition": "clear-night",
+       "datetime": "2026-11-13T03:00:00-06:00",
+       "temperature": 8.5,
+       "precipitation": 0,
+       "precipitation_probability": 10
+      },
+      {
+       "condition": "partlycloudy",
+       "datetime": "2026-11-13T06:00:00-06:00",
+       "temperature": 9.2,
+       "precipitation": 0.1,
+       "precipitation_probability": 15
       },
       {
        "condition": "sunny",
-       "datetime": "2026-11-15T12:00:00-06:00",
-       "temperature": 19.5,
-       "templow": 7.2,
+       "datetime": "2026-11-13T09:00:00-06:00",
+       "temperature": 14.1,
+       "precipitation": 0,
+       "precipitation_probability": 5
+      },
+      {
+       "condition": "sunny",
+       "datetime": "2026-11-13T12:00:00-06:00",
+       "temperature": 19.6,
        "precipitation": 0,
        "precipitation_probability": 5
       },
       {
        "condition": "partlycloudy",
-       "datetime": "2026-11-16T12:00:00-06:00",
-       "temperature": 24.3,
-       "templow": 12,
-       "precipitation": 0.1,
-       "precipitation_probability": 15
-      },
-      {
-       "condition": "fog",
-       "datetime": "2026-11-17T12:00:00-06:00",
-       "temperature": 10.8,
-       "templow": 4.9,
-       "precipitation": 2.2,
-       "precipitation_probability": 60
-      },
-      {
-       "condition": "lightning-rainy",
-       "datetime": "2026-11-18T12:00:00-06:00",
-       "temperature": 12,
-       "templow": 5.3,
-       "precipitation": 11.5,
-       "precipitation_probability": 95
+       "datetime": "2026-11-13T15:00:00-06:00",
+       "temperature": 21.2,
+       "precipitation": 0.4,
+       "precipitation_probability": 30
       }
      ]
     }
