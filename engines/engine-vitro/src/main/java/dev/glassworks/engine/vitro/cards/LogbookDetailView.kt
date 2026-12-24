@@ -351,7 +351,13 @@ internal class LogbookDetailView(
             background = GradientDrawable().apply { cornerRadius = (if (s.run) 8f else 16f) * ctx.dp; setColor(mixed(color, theme.cardBackgroundColor, 0.15f)) }
             // An integration without an icon has its picture.
             val inner = if (name == HaLogbook.PICTURE) BrandBadge(ctx, c?.brandDomain?.let(picture), 18f, 14f) else icon(name, color)
-            addView(inner, LayoutParams(ctx.px(18f), (inner as? BrandBadge)?.heightPx ?: ctx.px(18f), Gravity.CENTER))
+            if (inner !is BrandBadge) return@apply addView(inner, LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
+            // Its half pixels go up, as Gecko rounds them: a centered child's are cut off, which put it a px high and left.
+            fun centered(size: Float) = Math.round((32f * ctx.dp - size) / 2f)
+            addView(inner, LayoutParams(ctx.px(18f), inner.heightPx, Gravity.TOP or Gravity.LEFT).apply {
+                leftMargin = centered(18f * ctx.dp)
+                topMargin = centered(inner.heightAu / GeckoSnap.perPx(ctx.dp).toFloat())
+            })
         }
     }
 

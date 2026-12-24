@@ -46,6 +46,7 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(android.R.string.ok) { _, _ -> selected()?.let(apply) }
         .show()
+    dialog.window?.asksForInput(ctx.context)
     field.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit

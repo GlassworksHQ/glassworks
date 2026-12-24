@@ -18,6 +18,7 @@ import dev.glassworks.engine.DialogInput
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.asksForInput
 import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
+import dev.glassworks.engine.vitro.cards.showLightColorInput
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
 import java.util.concurrent.TimeUnit
@@ -88,6 +89,28 @@ class DialogInputTest {
         tap()
         assertEquals("the next one gets there", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), got)
         dialog.dismiss()
+    }
+
+    /** The color input is Android's own dialog, and has no part in the panel's fullscreen ([keepPanelFullscreen]). */
+    @Test
+    fun theColorInputsTouchesGoByItToo() {
+        val panel = panel()
+        val dialog = showLightColorInput(testContext(panel), 0xFF0000) {}
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, MotionEvent.ACTION_DOWN)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN), panel.touches)
+        dialog.dismiss()
+    }
+
+    @Test
+    fun aWindowAskedTwiceCountsATouchOnce() {
+        val panel = panel()
+        val dialog = Dialog(panel)
+        repeat(2) { dialog.window!!.asksForInput(panel) }
+        touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, MotionEvent.ACTION_DOWN)
+        dialog.window!!.callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB))
+        assertEquals(1, panel.touches.size)
+        assertEquals(1, panel.keys.size)
     }
 
     @Test
