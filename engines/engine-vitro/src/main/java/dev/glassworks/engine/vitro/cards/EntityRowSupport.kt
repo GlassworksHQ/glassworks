@@ -330,6 +330,8 @@ internal object EntityRowSupport {
                 val wraps = widest < full && target < full
                 endView.maxLines = if (wraps) Int.MAX_VALUE else 1
                 endView.maxWidth = if (wraps) target else Int.MAX_VALUE
+                // Lines of 22.4 px whatever font draws them: a Chinese one would grow its own (#4086).
+                if (wraps) endView.ownFontLineHeight()
                 val add = if (wraps) (22.4f * dp * fontScale - endView.paint.getFontMetricsInt(null)).coerceAtLeast(0f) else 0f
                 endView.setLineSpacing(add, 1f)
             }
