@@ -29,23 +29,29 @@ val inter = tasks.register<InterFont>("interFont") {
     files.from(rootProject.file("core/src/main/res/font/inter.ttf"), rootProject.file("LICENSES/OFL-1.1.txt"))
 }
 
-// Each frame's name and screen, from its own data (frames/<id>/design/frame.json), so Studio calls a panel what it's called.
+// The panels Studio offers: the frames whose density is known (below), each with the name and screen its own data gives
+// (frames/<id>/design/frame.json), so Studio calls a panel what it's called.
 abstract class PanelNames : DefaultTask() {
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE) abstract val frames: ConfigurableFileCollection
+    @get:Input abstract val density: MapProperty<String, Int>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun write() {
-        val rows = frames.files.map { groovy.json.JsonSlurper().parse(it) as Map<*, *> }.mapNotNull { frame ->
-            (frame["display"] as? Map<*, *>)?.let { listOf(frame["id"], frame["name"], it["width"], it["height"]).joinToString("\t") }
+        val byId = frames.files.map { groovy.json.JsonSlurper().parse(it) as Map<*, *> }.associateBy { it["id"] }
+        val rows = density.get().map { (id, dpi) ->
+            val frame = byId.getValue(id)
+            val display = frame["display"] as Map<*, *>
+            listOf(id, frame["name"], display["width"], display["height"], dpi).joinToString("\t")
         }
         val to = outputDir.file("dev/glassworks/shard/studio/panels.tsv").get().asFile
         to.parentFile.mkdirs()
-        to.writeText(rows.sorted().joinToString("\n", postfix = "\n"))
+        to.writeText(rows.joinToString("\n", postfix = "\n"))
     }
 }
 val panels = tasks.register<PanelNames>("panelNames") {
     frames.from(rootProject.fileTree("frames") { include("*/design/frame.json") })
+    density.set(linkedMapOf("aqara-s1-plus" to 240, "sonoff-nspanel-pro-gen2" to 160, "lululemon-mirror" to 240))
 }
 androidComponents.onVariants {
     it.sources.resources?.addGeneratedSourceDirectory(inter, InterFont::outputDir)

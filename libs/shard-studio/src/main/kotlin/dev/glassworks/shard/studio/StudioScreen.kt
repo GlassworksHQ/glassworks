@@ -27,13 +27,10 @@ import java.nio.ByteBuffer
 /** A panel's screen to try a shard on: its pixels, and how many there are to a dp. */
 internal class PanelShape(val id: String, val name: String, val width: Int, val height: Int, val dpi: Int) {
     companion object {
-        /** The frames whose density is known, by id. Their names and sizes are the frames' own (panels.tsv, from `frame.json`). */
-        private val DPI = mapOf("aqara-s1-plus" to 240, "sonoff-nspanel-pro-gen2" to 160, "lululemon-mirror" to 240)
-
-        /** Those panels, and two shapes between them. */
+        /** The panels the build lists (panels.tsv: id, name, width, height, dpi), and two shapes between them. */
         val ALL: List<PanelShape> = run {
-            val frames = PanelShape::class.java.getResourceAsStream("panels.tsv")!!.bufferedReader().useLines { rows -> rows.map { it.split('\t') }.associateBy { it[0] } }
-            DPI.map { (id, dpi) -> frames.getValue(id).let { PanelShape(id, it[1], it[2].toInt(), it[3].toInt(), dpi) } } + listOf(
+            val rows = PanelShape::class.java.getResourceAsStream("panels.tsv")!!.bufferedReader().use { it.readLines() }.map { it.split('\t') }
+            rows.map { (id, name, width, height, dpi) -> PanelShape(id, name, width.toInt(), height.toInt(), dpi.toInt()) } + listOf(
                 PanelShape("wide", "Wide, 1280 × 800", 1280, 800, 160),
                 PanelShape("upright", "Upright, 360 × 640 dp", 720, 1280, 320),
             )
