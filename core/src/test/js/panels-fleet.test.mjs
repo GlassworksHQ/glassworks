@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { backupOf, can, fileName, identify, installShard, matrix, options, picture, readHealth, run, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
+import { backupOf, can, fileName, identify, installShard, matrix, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -133,11 +133,17 @@ test('official shards: one row each, with what every panel can do about it; an o
   assert.deepEqual(rows.map((r) => [r.id, r.on.map((x) => [x.panel.name, x.shard.can])]), [['photos', [['A', 'install'], ['B', '']]], ['intercom', [['B', 'update']]]]);
 });
 
+test('what a shard uses shows for each panel that says something else', () => {
+  const on = [['A', 'Network'], ['B', 'Network, microphone'], ['C', 'Network'], ['D', '']].map(([n, uses]) => ({ panel: panel(n), shard: shard('photos', 'install', { uses }) }));
+  assert.deepEqual(same(on, 'uses'), [{ text: 'Network', names: ['A', 'C'] }, { text: 'Network, microphone', names: ['B'] }]);
+  assert.equal(same(on, 'ask').length, 1);
+});
+
 test('installing one sends back the offer the person saw; still going, a lost answer and a refusal are apart', async () => {
   const r = recorder(answer(200, { ok: true }));
   assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), r.fetch), { ok: true });
   assert.equal(r.calls[0].url, 'http://a.local:8099/manage/api/shards');
-  assert.equal(r.calls[0].body, 'id=photos&offer=install+photos');
+  assert.equal(r.calls[0].body, 'id=photos&offer=install+photos&uses=Uses+%C2%B7+Network');
   assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), answer(202, { pending: true })), { pending: true });
   assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), async () => { throw new TypeError('gone'); }), { pending: true });
   assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), answer(409, { problem: 'No space left.' })), { why: 'No space left.' });

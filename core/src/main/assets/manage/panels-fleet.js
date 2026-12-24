@@ -190,19 +190,26 @@ export function takers(row, value) {
 // ------------------------------------------------------------------ official shards
 
 /**
- * The official shards [panels] list, one row each: `{ id, name, about, uses, on: [{ panel, shard }] }`. Each panel says for
+ * The official shards [panels] list, one row each: `{ id, name, about, on: [{ panel, shard }] }`. Each panel says for
  * itself what it can do with one (`can`: install, update, or nothing) and why not (`status`).
  */
 export function shards(panels) {
   const rows = new Map();
   for (const panel of panels.filter(usable)) {
     for (const shard of panel.health?.shards || []) {
-      const row = rows.get(shard.id) ?? { id: shard.id, name: shard.name, about: shard.about, uses: shard.uses, on: [] };
+      const row = rows.get(shard.id) ?? { id: shard.id, name: shard.name, about: shard.about, on: [] };
       row.on.push({ panel, shard });
       rows.set(shard.id, row);
     }
   }
   return [...rows.values()];
+}
+
+/** The different texts [on]'s shards have in [field], each with the names of the panels that say it; none for an empty one. */
+export function same(on, field) {
+  const by = new Map();
+  for (const { panel, shard } of on) if (shard[field]) by.set(shard[field], [...(by.get(shard[field]) || []), panel.name]);
+  return [...by].map(([text, names]) => ({ text, names }));
 }
 
 /** How long an install may take to answer: the panel answers "still going" after 20 s (ManageServer.SAVE_WAIT_MS). */
@@ -213,7 +220,7 @@ export async function installShard(p, access, shard, fetchFn = fetch, ms = SHARD
   if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
   try {
     const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/shards', {
-      method: 'POST', headers: auth(access), body: new URLSearchParams({ id: shard.id, offer: shard.offer }),
+      method: 'POST', headers: auth(access), body: new URLSearchParams({ id: shard.id, offer: shard.offer, uses: shard.uses }),
     }, ms), sleep, stop);
     if (r.status === 200) return { ok: true };
     if (r.status === 202) return { pending: true };
