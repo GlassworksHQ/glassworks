@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.CardModTemplate
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /** How long a changed template may go unanswered before its old style goes, ms. */
@@ -21,7 +22,7 @@ private const val ANSWER_MS = 2_000L
  */
 internal fun VitroCardContext.subscribeCardModTemplate(template: String, config: JSONObject, render: (String) -> Unit): () -> Unit {
     val names = CardModTemplate.named(template) - "browser"
-    if (names.isEmpty()) return subscribeTemplate(template) { main.post { render(it) } }
+    if (names.isEmpty()) return whileShown.subscribeTemplate(template) { main.post { render(it) } }
     var generation = 0
     var sent: String? = null
     var cancel: (() -> Unit)? = null
@@ -51,7 +52,7 @@ internal fun VitroCardContext.subscribeCardModTemplate(template: String, config:
             main.postDelayed(clear, ANSWER_MS)
         }
         val request = JSONObject().put("type", "render_template").put("template", template).put("variables", variables)
-        cancel = subscribeWs(request, { event ->
+        cancel = whileShown.subscribeWs(request, { event ->
             val text = event.opt("result")?.takeUnless { it == JSONObject.NULL }?.toString().orEmpty()
             main.post {
                 if (generation == version) {

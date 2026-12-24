@@ -11,6 +11,7 @@ Checks invariants converted from unstructured agent prose into executable CI gat
   6. Kotlin tests locate source-tree files via RepoFiles rather than hardcoded relative or S1 paths.
   7. Kiln's Next.js API routes do not stream large binary files (downloads go through Refract).
   8. Agent instruction files stay within byte budgets and CLAUDE.md files stay symlinks to AGENTS.md.
+  9. Vitro's source files (engines/engine-vitro*) start with the MPL-2.0 header, or say they are ported from an MIT project.
 
 Exits 1 and lists each violation. Changes nothing.
 """
@@ -238,6 +239,29 @@ def check_agent_docs(root: Path, files: list[str]) -> list[str]:
     return bad
 
 
+MPL_HEADER = """/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+"""
+
+
+def check_vitro_license_headers(root: Path, files: list[str]) -> list[str]:
+    """Vitro is MPL-2.0. A file with code from elsewhere names its license in its first comment instead."""
+    bad: list[str] = []
+    for f in files:
+        if not f.startswith('engines/engine-vitro') or not f.endswith(('.kt', '.java', '.js', '.mjs')):
+            continue
+        if not (root / f).is_file():  # deleted, but not staged yet
+            continue
+        text = (root / f).read_text(encoding='utf-8')
+        if text.startswith(MPL_HEADER):
+            continue
+        first = text[:text.find('*/')] if text.startswith('/*') else ''
+        if not re.search(r'SPDX-License-Identifier: MIT\b|under the MIT license|terms of the Mozilla Public License', first):
+            bad.append(f'license: {f}: no MPL-2.0 header (copy the first three lines of a file next to it)')
+    return bad
+
+
 def run_all(root: Path = ROOT) -> list[str]:
     files = tracked_files(root)
     violations: list[str] = []
@@ -249,6 +273,7 @@ def run_all(root: Path = ROOT) -> list[str]:
     violations.extend(check_kotlin_test_paths(root, files))
     violations.extend(check_kiln_api_no_binary_proxy(root, files))
     violations.extend(check_agent_docs(root, files))
+    violations.extend(check_vitro_license_headers(root, files))
     return violations
 
 

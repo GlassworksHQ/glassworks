@@ -143,7 +143,7 @@ Shards are add-ons a panel owner installs from the Manage page: code from other 
 
 ### Glassworks Pocket (coming in 1.3)
 
-Pocket is a mode of Glassworks for Android for a phone or tablet you carry ([#1878](https://github.com/GlassworksHQ/glassworks/issues/1878)). It shows your Home Assistant dashboard in a regular app. It isn't a panel, so the rules about ESPHome, panes and hardware don't apply to it.
+Pocket is a mode of Glassworks for Android for a phone or tablet you carry. It shows your Home Assistant dashboard in a regular app. It isn't a panel, so the rules about ESPHome, panes and hardware don't apply to it.
 
 - **What still holds:** Home Assistant is the brain, the dashboard is the UI, nothing gets installed in Home Assistant, and there's no Glassworks cloud. Away from home, Pocket uses Home Assistant's own remote address.
 - **It offers Home Assistant nothing:** no ESPHome device, no sensors, no entities.

@@ -1,0 +1,127 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { app, read } from './page.mjs';
+import { JSDOM } from 'jsdom';
+import { setTimeout as delay } from 'node:timers/promises';
+
+test('a directory error can be retried without signing out or requiring a live catalog', async (t) => {
+  const { window } = new JSDOM(read('index.html'), {
+    url: 'https://gather.glassworks.dev/',
+    runScripts: 'outside-only',
+  });
+  t.after(() => window.close());
+  let attempts = 0;
+  window.fetch = async (path) => {
+    if (path === '/checks/index.json') return Response.json({ error: 'Unavailable' }, { status: 503 });
+    assert.equal(path, '/workspace');
+    if (++attempts === 1) return Response.json({ error: 'Session directory unavailable' }, { status: 503 });
+    return Response.json({
+      frames: [{ id: 'example', name: 'Example panel', status: 'alpha' }],
+      rooms: [],
+      login: 'demo',
+      sha: null,
+      fallback: true,
+    });
+  };
+  const el = (id) => window.document.getElementById(id);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  window.eval(app());
+  await delay(0);
+  assert.match(el('error').textContent, /session directory/);
+  el('error').querySelector('button').click();
+  await delay(0);
+  assert.equal(attempts, 2);
+  assert.equal(el('error').textContent, '');
+  assert.equal(el('start').hidden, false);
+  assert.equal(el('name').textContent, 'Example panel');
+  assert.match(el('source').textContent, /Saved catalog/);
+  assert.equal(el('checks').textContent, 'No checks available.');
+
+  // The phone picker opens over the page, then folds away on a choice.
+  assert.equal(el('picked').textContent, 'Example panel');
+  window.scrollTo = () => {};
+  el('pickFrame').click();
+  assert.equal(el('pickFrame').getAttribute('aria-expanded'), 'true');
+  assert.ok(el('start').classList.contains('picking'));
+  el('frames').querySelector('.frame.new').click();
+  assert.equal(el('picked').textContent, 'A new device');
+  assert.equal(el('pickFrame').getAttribute('aria-expanded'), 'false');
+  assert.ok(!el('start').classList.contains('picking'));
+});
+
+test('dashboard uses frame metadata and scopes linked work and files to the selected frame', async (t) => {
+  const { window: w } = new JSDOM(read('index.html'), { url: 'https://example.test/', runScripts: 'outside-only' });
+  t.after(() => w.close());
+  const data = {
+    frames: [
+      {
+        id: 'aqara-s1-plus',
+        name: 'Example panel',
+        image: true,
+        api: 29,
+        display: { width: 1440, height: 720 },
+        status: 'stable',
+      },
+      { id: 'other', name: 'Other panel', status: 'alpha' },
+    ],
+    rooms: [
+      {
+        frame: 'aqara-s1-plus',
+        created: Date.now(),
+        expires: Date.now() + 24 * 60 * 60_000,
+        key: crypto.randomUUID(),
+        pending: true,
+        artifacts: [{ name: 'boot.img', size: 500 }],
+        links: [{ kind: 'pull', number: 42, title: 'Example change' }],
+      },
+    ],
+    local: true,
+  };
+  w.fetch = async (url) => Response.json(url === '/workspace' ? data : []);
+  // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own page script in a test DOM
+  w.eval(app());
+  await delay(0);
+  const el = (id) => w.document.getElementById(id);
+  assert.match(el('specs').textContent, /Android API 29/);
+  assert.match(el('frameWork').textContent, /PR #42/);
+  assert.match(el('frameFiles').querySelector('a').href, /files#/);
+  assert.match(el('directory').textContent, /Review pending/);
+  assert.match(el('directory').textContent, /Ends after 24 h idle/);
+  el('metrics').querySelector('[data-view=files]').click();
+  assert.ok(el('sessionsView').hidden);
+  assert.equal(el('filesView').hidden, false);
+  el('overview').click();
+  assert.equal(el('sessionsView').hidden, false);
+  el('frames').querySelector('button').click();
+  assert.doesNotMatch(el('frameWork').textContent, /PR #42/);
+  assert.doesNotMatch(el('frameFiles').textContent, /boot.img/);
+  assert.ok(el('panelArt').hidden);
+});
+
+test('a remembered owner seat answers an invitation, never a maintainer’s own link', async (t) => {
+  const room = 'a'.repeat(24),
+    seat = room + '1'.repeat(40),
+    link = room + '2'.repeat(40);
+  for (const [path, used] of [
+    ['/#' + link, seat],
+    ['/?session#' + link, link],
+    ['/?files#' + link, link],
+  ]) {
+    const { window } = new JSDOM(read('index.html'), {
+      url: 'https://gather.glassworks.dev' + path,
+      runScripts: 'outside-only',
+    });
+    t.after(() => window.close());
+    window.localStorage.setItem('gather.seats', JSON.stringify({ [room]: { key: seat, at: Date.now() } }));
+    const opened = [];
+    window.WebSocket = class {
+      constructor(url, protocols) {
+        opened.push(protocols[1]);
+      }
+      close() {}
+    };
+    // nosemgrep: javascript_eval_rule-eval-with-expression -- runs this checkout's own built bundle in a test DOM
+    window.eval(app());
+    assert.deepEqual(opened, [used], path);
+  }
+});
