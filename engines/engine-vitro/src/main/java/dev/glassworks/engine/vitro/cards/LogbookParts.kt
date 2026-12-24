@@ -108,7 +108,7 @@ internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users:
     val theme = ctx.theme
     val icon = HaLogbook.causeIcon(c, ctx.haConfig())
     if (icon == HaLogbook.PICTURE) {
-        return (c.brandDomain?.let(brand) ?: View(ctx.context)).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+        return BrandBadge(ctx, c.brandDomain?.let(brand), 20f, 12f)
     }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
@@ -210,7 +210,7 @@ internal class LogbookInlineLine(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY))
+        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((badge as? BrandBadge)?.heightPx ?: px(20f), MeasureSpec.EXACTLY))
         time.measure(unspecified, unspecified)
         chevron.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
         val trailing = (if (badge != null) px(20f) + px(8f) else 0) + time.measuredWidth

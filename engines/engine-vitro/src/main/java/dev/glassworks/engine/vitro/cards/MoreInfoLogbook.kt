@@ -270,7 +270,10 @@ internal class MoreInfoLogbookView(
         lineBox(ctx, primary, 14f, 1.6f)
         line.addView(primary, LayoutParams(0, WRAP_CONTENT, 1f))
         // .trailing: the cause badge and the time chip, 8 px apart, 8 px after the value.
-        cause?.let { c -> line.addView(logbookCauseBadge(ctx, c, users, ::picture), LayoutParams(px(20f), px(20f)).apply { marginStart = px(8f) }) }
+        cause?.let { c ->
+            val badge = logbookCauseBadge(ctx, c, users, ::picture)
+            line.addView(badge, LayoutParams(px(20f), (badge as? BrandBadge)?.heightPx ?: px(20f)).apply { marginStart = px(8f) })
+        }
         val time = LogbookCardView.timeText((e.whenSec * 1000).toLong())
         line.addView(cssText(ctx, 12f, theme.secondaryTextColor).apply {
             text = time

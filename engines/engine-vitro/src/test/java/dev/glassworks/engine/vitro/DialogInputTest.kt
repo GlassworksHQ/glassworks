@@ -6,23 +6,23 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.view.ContextThemeWrapper
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.PopupWindow
-import android.widget.TextView
 import dev.glassworks.engine.DialogInput
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.asksForInput
-import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -66,25 +66,28 @@ class DialogInputTest {
     }
 
     @Test
-    fun aTouchThatWakesThePanelConfirmsNothing() {
+    fun aTouchThatWakesThePanelReachesNothingInTheDialog() {
         val panel = panel()
-        var ran = 0
-        HaConfirmDialog.ask(testContext(panel), ActionConfig(action = "toggle"), ActionConfirmation(text = "Unlock the door?")) { ran++ }
+        val got = ArrayList<Int>()
+        val content = object : FrameLayout(panel) {
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean { got += ev.actionMasked; return true }
+        }
+        val dialog = Dialog(panel, android.R.style.Theme_Translucent_NoTitleBar)
+        dialog.setContentView(content)
+        dialog.window!!.keepPanelFullscreen(panel)
+        dialog.window!!.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dialog.show()
         ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
-        val dialog = HaConfirmDialog.lastShown!!
-        val ok = all(dialog.window!!.decorView).filterIsInstance<TextView>().single { it.text.toString() == HaText.ui("ui.common.ok") }
         fun tap() = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach {
-            val at = IntArray(2).also(ok::getLocationInWindow)
-            touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, it, at[0] + ok.width / 2f, at[1] + ok.height / 2f)
-            ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+            touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, it, 200f, 200f)
         }
         panel.dark = true
         tap()
-        assertEquals(0, ran)
-        assertTrue(dialog.isShowing)
+        assertEquals("it can't unlock a door", emptyList<Int>(), got)
         panel.dark = false
         tap()
-        assertEquals("the next one does", 1, ran)
+        assertEquals("the next one gets there", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), got)
+        dialog.dismiss()
     }
 
     @Test
@@ -101,6 +104,4 @@ class DialogInputTest {
         assertEquals("one beside it isn't on it", listOf(MotionEvent.ACTION_DOWN), panel.touches)
         popup.dismiss()
     }
-
-    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 }

@@ -10,6 +10,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
@@ -79,7 +80,8 @@ class VitroAccessTest {
     @Test
     fun aListIsNoButtonAndNoStopOfItsOwn() {
         val root = LinearLayout(activity)
-        val list = ListView(activity)
+        // One without rows takes no focus at all.
+        val list = ListView(activity).apply { adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, listOf("a", "b")) }
         root.addView(list)
         // Off the screen a view tells nothing about itself.
         activity.setContentView(root)

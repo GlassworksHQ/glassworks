@@ -349,10 +349,9 @@ internal class LogbookDetailView(
         }
         return FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply { cornerRadius = (if (s.run) 8f else 16f) * ctx.dp; setColor(mixed(color, theme.cardBackgroundColor, 0.15f)) }
-            // An integration without an icon has its picture, its place empty until that's read.
-            val inner = if (name == HaLogbook.PICTURE) c?.brandDomain?.let(picture) ?: View(ctx.context) else icon(name, color)
-            inner.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            addView(inner, LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
+            // An integration without an icon has its picture.
+            val inner = if (name == HaLogbook.PICTURE) BrandBadge(ctx, c?.brandDomain?.let(picture), 18f, 14f) else icon(name, color)
+            addView(inner, LayoutParams(ctx.px(18f), (inner as? BrandBadge)?.heightPx ?: ctx.px(18f), Gravity.CENTER))
         }
     }
 
