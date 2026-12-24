@@ -149,7 +149,46 @@ class MushroomClimateAndChipsNativeTest {
         val column = card.getChildAt(0) as ViewGroup
         val header = column.getChildAt(0)
         val controls = column.getChildAt(1)
+        // Verifies the `fill_container: true` layout (header stretches above bottom controls).
+        // Keeping `fill_container: false` at `height: auto` in stacks/grids is tracked in #4234.
         assertTrue("header expands to fill extra height above controls", header.height > controls.height)
         assertEquals(column.height, controls.bottom)
+    }
+
+    @Test
+    fun climateCardAtNarrowWidthShowsModeSwitchWithoutCutTemperature() {
+        val raw = JSONObject(
+            """{"type":"custom:mushroom-climate-card","entity":"climate.hall","show_temperature_control":true,"hvac_modes":["off","heat"],"fill_container":true}""",
+        )
+        put(
+            "climate.hall",
+            "heat",
+            mapOf(
+                "hvac_modes" to listOf("off", "heat"),
+                "min_temp" to 7,
+                "max_temp" to 30,
+                "target_temp_step" to 0.5,
+                "current_temperature" to 19.5,
+                "temperature" to 22,
+                "supported_features" to 385,
+            ),
+        )
+        val card = MushroomClimateCardView(ctx, LovelaceParser.parseCard(raw))
+        activity.setContentView(FrameLayout(activity).apply { addView(card) })
+        idleMainLooper()
+        val narrowW = ctx.px(71f)
+        card.measure(MeasureSpec.makeMeasureSpec(narrowW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, narrowW, card.measuredHeight)
+
+        val column = card.getChildAt(0) as ViewGroup
+        val controls = column.getChildAt(1) as ViewGroup
+        val row = controls.getChildAt(0) as ViewGroup
+        // Index 0 is tempControl (weight 1); switchButtons sit after temp/range/modeRow.
+        val tempControl = row.getChildAt(0)
+        assertEquals("0-px temperature pill is dropped instead of showing a cut number", 0, tempControl.width)
+        val switchButton = (0 until row.childCount)
+            .map { row.getChildAt(it) }
+            .first { it.visibility == View.VISIBLE && it.contentDescription == "HVAC modes" }
+        assertTrue("mode switch button remains visible", switchButton.width > 0 && switchButton.height > 0)
     }
 }
