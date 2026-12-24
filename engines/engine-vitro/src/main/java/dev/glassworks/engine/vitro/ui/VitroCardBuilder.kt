@@ -140,12 +140,20 @@ internal fun VitroView.buildCard(
     // A closed pop-up: no place in the layout, whatever its conditions say ([wrapVisibility]).
     if (card.drawsNothing) return View(context).apply { visibility = GONE }
     // While Clarity opens a view, each card type's own build time ([BuildSplit]).
-    val split = buildSplit ?: return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
-    split.cardStart()
+    val split = buildSplit
+    split?.cardStart()
     try {
-        return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod)
+        val conditions = card.visibility + card.conditionalConditions()
+        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
+        // Hidden, it loads nothing, nor does a card in it: [wrapConditions] opens and closes its gate.
+        val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
+        val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.copy(gate = gate))
+        return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+            it.setTag(R.id.vitro_card_gate, gate)
+            scheduler.made?.add(it)
+        }
     } finally {
-        split.cardEnd(card.type)
+        split?.cardEnd(card.type)
     }
 }
 
@@ -549,10 +557,21 @@ internal fun VitroView.wrapConditions(
 ): View {
     if (conds.isEmpty() && contentShown == null) return view
     var shown: Boolean? = null
+    val gate = view.getTag(R.id.vitro_card_gate) as? CardGate
+    val close = Runnable { gate?.hide() }
+    var asks = gate?.isShown
     // [snap]: no fade (the first attach's catch-up, which would otherwise keep a hidden card's room for the fade).
     fun check(snap: Boolean) {
         val contentMet = contentShown?.invoke() ?: true
-        val visible = contentMet && ctx.holds(conds)
+        val met = ctx.holds(conds)
+        val visible = contentMet && met
+        // Only its conditions count: a card that hides itself ([HidesItself]) needs its answers to know when it shows.
+        // Before it's shown: a card can ask as it sees that it is.
+        if (gate != null && met != asks) {
+            asks = met
+            ctx.main.removeCallbacks(close)
+            if (met) gate.show() else ctx.main.postDelayed(close, CardGate.KEEP_MS)
+        }
         if (visible != shown) {
             shown = visible
             // HA hides a section whose cards are all hidden with no fade of its own.
@@ -573,7 +592,8 @@ internal fun VitroView.wrapConditions(
     onRecheck?.invoke { snap -> check(snap) }
     val refs = LinkedHashSet<String>()
     conds.forEach { it.referencedEntities(refs) }
-    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } }
+    // And its gate goes by the one of the card it's in, as long: a card built again and again leaves nothing behind there.
+    fun subscribe() = refs.map { eid -> store.subscribe(eid) { ctx.main.post(update) } } + listOfNotNull(gate?.tie())
     // Listening from the build, so a card follows its conditions before it's attached (a view built while the page
     // is out of the window). A detach ends it; a card dropped without ever being attached ends it as it's dropped.
     var unsubs = subscribe()
@@ -589,7 +609,7 @@ internal fun VitroView.wrapConditions(
             val first = !attachedBefore
             attachedBefore = true
             // Back after a detach: listen again.
-            val resubscribed = unsubs.isEmpty() && refs.isNotEmpty()
+            val resubscribed = unsubs.isEmpty() && (refs.isNotEmpty() || gate != null)
             if (resubscribed) unsubs = subscribe()
             // Catch up with what changed while detached, or (the clock) may have moved on. The first attach also
             // takes what changed since the build, whose check is still queued, and snaps to it with no fade: a card

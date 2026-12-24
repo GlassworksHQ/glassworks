@@ -33,7 +33,7 @@ internal fun layoutCardLayout(raw: JSONObject): JSONObject {
 internal fun layoutCardShows(ctx: VitroCardContext, child: CardConfig): Boolean {
     val show = child.raw.optJSONObject("view_layout")?.opt("show")
     if (show !is JSONObject) return show != "never"
-    val dock = ctx.scope.sidebarDock()
+    val dock = ctx.scope.sidebar.dock()
     if (show.opt("sidebar") == "shown" && dock == "auto" || show.opt("sidebar") == "hidden" && dock == "docked") return false
     val query = (show.opt("mediaquery") as? String)?.takeIf { it.isNotEmpty() } ?: return true
     return ctx.holds(listOf(VisibilityCondition.Screen(query)))

@@ -65,15 +65,15 @@ data class CardScope(
      * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
      */
     val popUpHashes: Set<String> = emptySet(),
-    /** Whether Home Assistant's sidebar is open beside the view now: layout-card's default column count depends on it. */
-    val sidebarOpen: () -> Boolean = { false },
-    /** Home Assistant's `dockedSidebar`: `docked`, `auto` (the rail) or `always_hidden`. layout-card shows cards by it. */
-    val sidebarDock: () -> String = { "docked" },
+    /** Home Assistant's sidebar beside the view, for layout-card. */
+    val sidebar: SidebarNow = SidebarNow(),
     /**
      * The cards of an open Bubble Card pop-up (its format since 3.2.0) inherit `line-height: normal`, where HA's pages set
      * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
      */
     val normalLines: Boolean = false,
+    /** Whether the card shows, when its conditions or those of a card around it can hide it ([VitroCardContext.whileShown]); null when none can. */
+    val gate: CardGate? = null,
     /** Set for a card in a view beside the page ([IdleBlock]). */
     val beside: Beside? = null,
 ) {
@@ -121,3 +121,10 @@ data class CardScope(
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */
     fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout)
 }
+
+/**
+ * Home Assistant's sidebar as it is now. [open]: whether it's open beside the view, which layout-card's default column count
+ * depends on. [dock]: Home Assistant's `dockedSidebar`, `docked`, `auto` (the rail) or `always_hidden`; layout-card shows
+ * cards by it.
+ */
+class SidebarNow(val open: () -> Boolean = { false }, val dock: () -> String = { "docked" })
