@@ -131,6 +131,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             onPage = host::openInPage
             onPageArea = host::placePage
             capturePage = host::capturePage
+            openBlock = host::openBlock
             onMoreInfo = host::openMoreInfo
             onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
