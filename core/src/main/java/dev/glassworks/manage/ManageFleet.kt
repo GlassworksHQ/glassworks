@@ -5,6 +5,9 @@
 package dev.glassworks.manage
 
 import dev.glassworks.pane.PaneState
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
+import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.web.HttpRequest
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,6 +27,9 @@ class ManageFleet(
     private val host: ManageHost,
     /** The Log. */
     private val log: (String) -> Unit,
+    /** One change, as the settings pages make it: null, why not, or [pending] while it still runs. */
+    private val apply: (SettingsItem, String) -> String? = { _, _ -> null },
+    private val pending: String = "",
     private val now: () -> Long = System::currentTimeMillis,
     private val pictureMs: Long = PanelScreen.WAIT_MS,
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
@@ -55,6 +61,7 @@ class ManageFleet(
         req.path == SCREEN && req.method == "POST" -> picture(if (req.form["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
         req.path == IDENTIFY && req.method == "POST" -> identify(req.form["name"].orEmpty(), who)
         req.path == ACTION && req.method == "POST" -> action(req.form["action"].orEmpty(), who)
+        req.path == SHARDS && req.method == "POST" -> shard(req.form["id"].orEmpty(), req.form["offer"].orEmpty(), who)
         else -> problem(405, manageText("manage.error.notAllowed"))
     }
 
@@ -72,6 +79,7 @@ class ManageFleet(
         o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
         o.put("screen", host.screen != null).put("backup", true)
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
+        o.put("shards", JSONArray(offered(s).map(::shard)))
         return o.put("actions", JSONArray(ACTIONS.filter { it != INSTALL || host.actions.canInstallUpdate }))
     }
 
@@ -124,6 +132,38 @@ class ManageFleet(
         return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
     }
 
+    // ------------------------------------------------------------------ official shards
+
+    /** The official shards this panel's Shards page lists ("Add a shard"); none where it takes no packages. */
+    private fun offered(s: PanelStatus): List<ShardCatalogRows.Card> =
+        if (refusesShardPost("/$SHARDS_PAGE")) emptyList()
+        else (s.sections.firstOrNull { it.id == SHARDS_PAGE }?.items as? ShardCatalogRows)?.cards.orEmpty()
+
+    /** What [card]'s button does now: install it, or update it; null when there's nothing to do, or it can't run here. */
+    private fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
+
+    private fun shard(card: ShardCatalogRows.Card): JSONObject {
+        val offer = offer(card)
+        return JSONObject().put("id", card.id).put("name", card.name).put("about", card.description.text()).put("uses", card.usesLine)
+            .put("status", card.status().orEmpty()).put("working", card.working())
+            .put("can", offer?.copyKey.orEmpty()).put("offer", offer?.title.orEmpty()).put("ask", offer?.confirm?.detail.orEmpty())
+    }
+
+    /**
+     * Installs or updates the official shard [id], as its button on the Shards page does: only a catalog entry, which the
+     * panel fetches itself and checks against the catalog's SHA-256 and Glassworks' key. An upload or a link can't come
+     * this way. [title] is the offer the person saw, with its version: another one now is asked about again.
+     */
+    private fun shard(id: String, title: String, who: String): Answer {
+        val offer = offered(host.status()).firstOrNull { it.id == id }?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"))
+        if (offer.title != title) return problem(409, manageText("manage.shards.changed"))
+        return when (val why = apply(offer, SettingsItem.Action.RUN)) {
+            null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true)) }
+            pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true)) }
+            else -> { log("$who: $title failed: $why"); problem(409, why) }
+        }
+    }
+
     private fun problem(status: Int, why: String, headers: Map<String, String> = emptyMap()) = Answer(status, JSONObject().put("problem", why), headers = headers)
 
     companion object {
@@ -132,7 +172,11 @@ class ManageFleet(
         const val IDENTIFY = "/manage/api/identify"
         const val ACTION = "/manage/api/action"
         const val BACKUP = "/manage/api/backup"
-        private val PATHS = setOf(HEALTH, SCREEN, IDENTIFY, ACTION, BACKUP)
+        const val SHARDS = "${ManageApi.PREFIX}$SHARDS_PAGE"
+        private val PATHS = setOf(HEALTH, SCREEN, IDENTIFY, ACTION, BACKUP, SHARDS)
+
+        /** The Shards page's own copy keys for an official shard's button. */
+        private val OFFERS = setOf("install", "update")
 
         /** Says that the screen is dark now: the picture is what it shows once it wakes. */
         const val ASLEEP = "X-Glassworks-Asleep"

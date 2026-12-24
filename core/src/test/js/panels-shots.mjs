@@ -80,6 +80,12 @@ const health = {
     panes: [{ id: 'camera', title: 'Camera', detail: 'Android refused the camera' }],
     tiles: [{ label: 'Home Assistant', value: 'Connected', detail: 'homeassistant.local', tone: 'ok' }, { label: 'Wi-Fi', value: 'Example Wi-Fi', detail: '−71 dBm · 192.0.2.42', tone: 'ok' }, { label: 'Engine', value: 'Vitro', detail: 'Drawing 12 of 12 cards', tone: 'ok' }, { label: 'Memory', value: '1.6 of 2 GB', detail: 'Free 0.4 GB', tone: 'off' }] },
 };
+/** The official shards each panel lists: Kitchen can install Photos and has Intercom, Bedroom can install or update both. */
+const shard = (id, name, about, can, offer, status) => ({ id, name, about, uses: 'Uses · Network, Home Assistant', can, offer, status, working: false, ask: 'Downloads it from GitHub, checks it, then restarts the app. A shard runs with the same access as Glassworks. Only install shards from people you trust.' });
+const PHOTOS = 'Your photos as the screensaver, from Home Assistant.';
+const INTERCOM = 'Calls between panels and to your door station.';
+health['kitchen-panel.local:8099'].shards = [shard('photos', 'Photos', PHOTOS, 'install', 'Install Photos 1.1.0', ''), shard('intercom', 'Intercom', INTERCOM, '', '', 'Installed · 1.2.0')];
+health['bedroom-panel.local:8099'].shards = [shard('photos', 'Photos', PHOTOS, 'install', 'Install Photos 1.1.0', ''), shard('intercom', 'Intercom', INTERCOM, 'update', 'Update Intercom to 1.2.0', '')];
 let olderBedroom = false;
 /** What each panel was asked to do, in order: `host action`, `host identify name`, `host picture size`. */
 const did = [];
@@ -229,9 +235,14 @@ async function handle(req, res) {
   }
   if (p && u.pathname === '/manage/api/health') return olderBedroom && u.host.startsWith('bedroom') ? send(res, 404, { problem: 'Not found.' }) : send(res, 200, health[u.host]);
   if (p && u.pathname === '/manage/api/backup') return send(res, 200, { glassworks: 'settings-backup', format: 1, saved: '2026-12-24T09:30:00Z', panel: { name: 'Glassworks Panel', version: p.version }, settings: [] });
-  if (p && req.method === 'POST' && ['/manage/api/screen', '/manage/api/identify', '/manage/api/action'].includes(u.pathname)) {
+  if (p && req.method === 'POST' && ['/manage/api/screen', '/manage/api/identify', '/manage/api/action', '/manage/api/shards'].includes(u.pathname)) {
     const f = await form(req);
-    did.push([u.host.split('-')[0], u.pathname.split('/').pop(), f.get('size') ?? f.get('name') ?? f.get('action')].join(' '));
+    did.push([u.host.split('-')[0], u.pathname.split('/').pop(), f.get('size') ?? f.get('name') ?? f.get('action') ?? f.get('offer')].join(' '));
+    if (u.pathname.endsWith('/shards')) {
+      if (u.host.startsWith('bedroom')) return send(res, 409, { problem: 'The panel needs more free space for it.' });
+      Object.assign(health[u.host].shards.find((x) => x.id === f.get('id')), { can: '', offer: '', status: 'Installed · 1.1.0' });
+      return send(res, 200, { ok: true });
+    }
     if (!u.pathname.endsWith('/screen')) return send(res, 200, { ok: true });
     if (pictureHeld) await pictureHeld.promise;
     if (noPicture[u.host]) return send(res, 409, { problem: noPicture[u.host] });
@@ -464,6 +475,21 @@ async function fleet() {
   await js("document.querySelector('.gse .cpa button').click()");
   await until("!document.querySelector('.gse .cpa') && document.querySelector('.gse')?.textContent.includes('Changed.')", 'the agreed change');
   assert.equal(panels['bedroom-panel.local:8099'].sections.find((x) => x.id === 'radio').items[0].value, 'on');
+  // An official shard on both panels: what each can do shows first, one click runs it on the picked ones, and each says how it went.
+  const shardOf = (name) => `[...document.querySelectorAll('#gw-shards .gsr')].find((r) => r.querySelector('b').textContent === '${name}')`;
+  assert.ok((await js(shardOf('Intercom') + '.textContent')).includes('An update is ready for 1 panel.'));
+  did.length = 0;
+  await js(shardOf('Photos') + ".querySelector('.row').click()");
+  assert.ok((await js(shardOf('Photos') + '.textContent')).includes('Only install shards from people you trust.'), 'the trust line shows before the button');
+  assert.equal(await js("document.querySelector('[data-f=\"shard-go\"]').textContent"), 'Install on 2 panels');
+  await js("document.querySelector('#gw-shards').scrollIntoView()");
+  await shot('26-shard');
+  assert.deepEqual(did, [], 'opening it installs nothing');
+  await js("document.querySelector('[data-f=\"shard-go\"]').click()");
+  await until(shardOf('Photos') + ".textContent.includes('Installed. Its app is starting again.') && " + shardOf('Photos') + ".textContent.includes('needs more free space')", 'how it went on each');
+  assert.deepEqual(did.splice(0).sort(), ['bedroom shards Install Photos 1.1.0', 'kitchen shards Install Photos 1.1.0']);
+  await js(shardOf('Intercom') + ".querySelector('.row').click()");
+  assert.equal(await js("document.querySelector('[data-f=\"shard-go\"]').textContent"), 'Update on 1 panel', 'not on the panel that has it');
   // A panel that goes away shows as down within the minute, not as it last was; back again, it's up without a reload.
   Object.assign(panels, JSON.parse(initial));
   await call('Page.navigate', { url: PAGE });

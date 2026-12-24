@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { backupOf, can, fileName, identify, matrix, options, picture, readHealth, run, search, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
+import { backupOf, can, fileName, identify, installShard, matrix, options, picture, readHealth, run, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -123,6 +123,27 @@ test('finding a setting looks at its name, its values and the panels', () => {
   assert.deepEqual(search(rows, '60').map((r) => r.key), ['idle']);
   assert.equal(search(rows, '  ').length, 2);
   assert.equal(search(rows, 'nothing').length, 0);
+});
+
+const shard = (id, can, more = {}) => ({ id, name: id, about: 'About ' + id, uses: 'Uses · Network', status: can ? '' : 'Installed · 1.0.0', can, offer: can ? can + ' ' + id : '', ask: 'It runs as Glassworks does.', working: false, ...more });
+
+test('official shards: one row each, with what every panel can do about it; an older panel lists none', () => {
+  const rows = shards([panel('A', [], { health: health({ shards: [shard('photos', 'install')] }) }), panel('B', [], { health: health({ shards: [shard('photos', ''), shard('intercom', 'update')] }) }),
+    panel('C'), panel('D', [], { trusted: false, health: health({ shards: [shard('photos', 'install')] }) })]);
+  assert.deepEqual(rows.map((r) => [r.id, r.on.map((x) => [x.panel.name, x.shard.can])]), [['photos', [['A', 'install'], ['B', '']]], ['intercom', [['B', 'update']]]]);
+});
+
+test('installing one sends back the offer the person saw; still going, a lost answer and a refusal are apart', async () => {
+  const r = recorder(answer(200, { ok: true }));
+  assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), r.fetch), { ok: true });
+  assert.equal(r.calls[0].url, 'http://a.local:8099/manage/api/shards');
+  assert.equal(r.calls[0].body, 'id=photos&offer=install+photos');
+  assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), answer(202, { pending: true })), { pending: true });
+  assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), async () => { throw new TypeError('gone'); }), { pending: true });
+  assert.deepEqual(await installShard(panel('A'), 'T', shard('photos', 'install'), answer(409, { problem: 'No space left.' })), { why: 'No space left.' });
+  const none = recorder(answer(200, { ok: true }));
+  assert.ok((await installShard(panel('A', [], { trusted: false }), 'T', shard('photos', 'install'), none.fetch)).why);
+  assert.equal(none.calls.length, 0);
 });
 
 test("a backup carries the panel's name in Home Assistant; anything else isn't one", async () => {
