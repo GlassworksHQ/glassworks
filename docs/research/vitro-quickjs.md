@@ -54,8 +54,23 @@ template reach, and how many dashboards would gain?
    | 100 cards | 5.9 to 6.4 ms | 6.1 to 7.2 ms | 13.4 ms |
 
    A template takes 0.011 to 0.013 ms, compiling one 0.13 to 0.17 ms, and starting the engine 1.3 to 4.4 ms. With 100 cards
-   it holds 460 KB. Calls between Kotlin and C aren't in these numbers.
-4. **Limits** (2026-12-23, verified on the S1). Each ran in an engine of its own, with 50 ms and 4 MB.
+   it holds 460 KB. Calls between Java and C aren't in these numbers.
+4. **Calls between Java and QuickJS, on the S1** (2026-12-23, verified). `jnibench` runs the same templates through JNI, built
+   with `-Os`. The states stay in Java, and QuickJS asks for one when a template reads it. Five runs: three on a page standing
+   still, two while it was scrolled.
+
+   | | Page standing still | Being scrolled |
+   |---|---|---|
+   | An empty call | 0.0002 ms | 0.0002 ms |
+   | One template, its text back | 0.0023 to 0.0024 ms | 0.0025 and 0.0030 ms |
+   | The same, with its entity handed over anew | 0.048 to 0.049 ms | 0.050 and 0.066 ms |
+   | 20 cards, one change: half of the runs within | 1.5 to 1.6 ms | 1.7 and 1.8 ms |
+   | 100 cards, one change: half of the runs within | 7.5 to 7.7 ms, slowest 10.2 | 8.1 and 8.3 ms, slowest 23.2 |
+
+   The calls cost next to nothing. What costs is handing over an entity that changed, about 0.046 ms: its JSON is made, copied
+   and read. One call for each card is no faster than one for each template. Opening the engine and compiling 500 templates
+   takes 58 to 65 ms.
+5. **Limits** (2026-12-23, verified on the S1). Each ran in an engine of its own, with 50 ms and 4 MB.
 
    | A template that… | Ends |
    |---|---|
@@ -66,10 +81,10 @@ template reach, and how many dashboards would gain?
    | calls itself forever | after 0.5 to 0.8 ms, "Maximum call stack size exceeded" |
 
    The engine still answers `1 + 1` after each of them.
-5. **What a template can reach** (2026-12-23, verified). With QuickJS's `std` and `os` modules left out, there is no
+6. **What a template can reach** (2026-12-23, verified). With QuickJS's `std` and `os` modules left out, there is no
    `fetch`, timer, file, `require`, `document` or `window`. `import()` gives a promise that comes to nothing. It needs the
    Promise built-in to be there: without it, `import()` leaked and stopped the PC build with a failed assertion.
-6. **What dashboards would gain** (2026-12-23, verified with the site's checker, with #4014 in it). Each template was
+7. **What dashboards would gain** (2026-12-23, verified with the site's checker, with #4014 in it). Each template was
    replaced by a plain value of the kind its option takes, and the checker ran before and after.
 
    | Sample views | |
@@ -91,7 +106,7 @@ template reach, and how many dashboards would gain?
 |---|---|
 | Size | About 353 KB more in the S1's APK. A build with both ARM ABIs grows by twice that |
 | Fit | quickjs-ng is MIT, quickjs-kt Apache-2.0. Both can target Android 6 and 32-bit ARM. A thin layer needs no coroutines |
-| Speed | Fine for 20 cards on the main thread. 100 cards take 6 ms of a 16.7 ms frame, so they'd need another thread or several frames |
+| Speed | Fine for 20 cards on the main thread. 100 cards take 7 to 8 ms of a 16.7 ms frame with the calls from Java, so they'd need another thread or several frames |
 | Safety | Time, memory and reach can be limited. The engine is still C code in the process that holds the Home Assistant token: a memory bug in it would matter more than one in the web view, which has a process of its own |
 | Coverage | All 71 button-card templates. 18 of Bubble Card's 25 pieces don't touch the page |
 | Gain | 2 of 196 views leave the web view |
@@ -113,8 +128,8 @@ engine. Then:
 
 ## How to reproduce
 
-Everything runs on a PC, but for the S1 program, which only computes and prints. It was copied to `/data/local/tmp`, run and
-deleted.
+Everything runs on a PC, but for the two S1 programs, which only compute and print. They were copied to `/data/local/tmp`, run
+and deleted.
 
 1. Unpack quickjs-ng 0.19.0 (SHA-256 of the source archive: `99e20b45dc75293abad3a795957de1a5302e16bdbc707c93550aaf20c9891baf`).
 2. Coverage: put your templates in front of [`cover.js`](../../tools/vitro/quickjs-spike/cover.js), run it with `node` and with
@@ -125,10 +140,14 @@ deleted.
    $ armv7a-linux-androideabi23-clang -O2 -D_GNU_SOURCE -DQUICKJS_NG_BUILD -I<quickjs-ng> -pie -s jsbench.c … -o jsbench -lm
    ```
 
+4. The calls: build [`jnibench.c`](../../tools/vitro/quickjs-spike/jnibench.c) the same way as a shared library, and
+   [`Bench.java`](../../tools/vitro/quickjs-spike/Bench.java) into a jar with `javac` and `d8`. It runs without being installed:
+   ```
+   $ CLASSPATH=/data/local/tmp/bench.jar app_process /data/local/tmp Bench /data/local/tmp/libjnibench.so
+   ```
+
 ## Open questions
 
-- The cost of the calls between Kotlin and C, one for each state a template reads. The next test would be a small JNI build
-  on the S1.
 - Whether both libraries run on Android 6. They were built for it (read), not run there.
 - The memory of a real home's states: `jsbench` read 100 small ones.
 - The sample is 80 dashboards people shared. A fan of button-card may have far more JavaScript.
