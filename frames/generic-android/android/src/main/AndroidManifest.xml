@@ -131,6 +131,14 @@
             android:theme="@style/Theme.Pocket"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation"
             android:windowSoftInputMode="adjustResize" />
+        <!-- What a fresh install asks before anything else (FirstRun): Glassworks Pocket or a wall panel, then Pocket's setup. -->
+        <activity
+            android:name="dev.glassworks.pocket.setup.PocketSetupActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Pocket"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation"
+            android:windowSoftInputMode="adjustResize" />
         <activity-alias
             android:name="dev.glassworks.generic.Pocket"
             android:targetActivity="dev.glassworks.pocket.PocketActivity"

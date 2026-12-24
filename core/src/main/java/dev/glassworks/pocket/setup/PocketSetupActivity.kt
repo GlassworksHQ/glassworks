@@ -1,0 +1,620 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket.setup
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import dev.glassworks.KioskPrefs
+import dev.glassworks.MainActivity
+import dev.glassworks.RestartActivity
+import dev.glassworks.VitroSentinel
+import dev.glassworks.auth.HaTokenClient
+import dev.glassworks.auth.PanelSignIn
+import dev.glassworks.auth.StoredAuth
+import dev.glassworks.auth.TokenResult
+import dev.glassworks.auth.UrlConnectionPoster
+import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageHost
+import dev.glassworks.engine.PagePort
+import dev.glassworks.glassworksRuntime
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.i18n.Language
+import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.PocketActivity
+import dev.glassworks.pocket.PocketMode
+import dev.glassworks.pocket.setup.SetupStage.Pose
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.PlateStack
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import kotlin.system.exitProcess
+
+private val T = Catalog("pocket")
+
+/**
+ * From a fresh install to the dashboard (#1878, docs/design/pocket): how Glassworks is used, which home, who you are and
+ * which dashboard opens. [MainActivity] opens it while [FirstRun] is open. With [ADD_HOME] it starts at the home instead,
+ * and ends with `RESULT_OK` once [SetupHome.save] has it, for an app that's Glassworks Pocket already.
+ *
+ * On a first run each step is kept as it's done ([SetupHome]), so leaving the app, or losing its process, goes on from
+ * there. The sign-in is Home Assistant's own page, as [dev.glassworks.page.PageAuth]'s is, but for the home picked here
+ * and not the one the app may already have.
+ */
+class PocketSetupActivity : Activity() {
+    private enum class Step { CHOOSE, FIND, FOUND, LOST, SIGN, HELLO, PICK, LAUNCH }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "pocket-setup").apply { isDaemon = true } }
+    private val tokens = HaTokenClient(UrlConnectionPoster())
+    private val signIn = PanelSignIn(tokens)
+    private lateinit var stage: SetupStage
+    private lateinit var scenes: SetupScenes
+    private lateinit var sheet: SignInSheet
+
+    private var step = Step.CHOOSE
+    private var adding = false
+    private var visible = false
+
+    /** This activity only opened another one: nothing was made. */
+    private var handedOver = false
+
+    /** Counts the moments: an answer to an earlier one is dropped. */
+    private var turn = 0
+
+    private var search: HaDiscovery? = null
+    private val homes = LinkedHashMap<String, HaDiscovery.Found>()
+    private var searchingSince = 0L
+    private var lost: SetupScenes.Lost? = null
+    private var typed = ""
+
+    private var home: SetupHome? = null
+    private var account: HomeAccount? = null
+    private var pick: SetupScenes.Pick? = null
+    private var page: Page? = null
+    private var loginFailed = false
+
+    private val night get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    private val moves get() = Motion.animatorsOn(this)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        adding = intent?.getBooleanExtra(ADD_HOME, false) == true && PocketMode.on(this)
+        if (!adding && !FirstRun.open(this)) { // an old entry in Recents: the app has long been told what it is
+            handedOver = true
+            startActivity(Intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
+            finish()
+            return
+        }
+        Language.refresh()
+        window.setFormat(PixelFormat.RGBA_8888) // its lights band on an RGB565 surface
+        underTheBars()
+        stage = SetupStage(this)
+        scenes = SetupScenes(this, taps)
+        sheet = SignInSheet(this, night, close = ::closeSignIn, again = ::signInAgain)
+        stage.sheet = sheet
+        setContentView(stage)
+        start()
+    }
+
+    /** Where it was left, or the beginning. */
+    private fun start() {
+        val kept = if (adding || !FirstRun.pocketPicked(this)) null else SetupHome.saved(this)
+        home = kept
+        when {
+            adding -> go(Step.FIND)
+            !FirstRun.pocketPicked(this) -> go(Step.CHOOSE)
+            kept == null -> go(Step.FIND)
+            else -> {
+                homes[kept.url] = HaDiscovery.Found("", kept.url)
+                if (kept.auth != null) go(Step.HELLO) else { go(Step.FOUND); go(Step.SIGN) }
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun underTheBars() {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (android.os.Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        if (android.os.Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        if (!handedOver && step in SEARCHES) look()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        visible = false
+        stopLooking() // nobody is there to read what it finds
+    }
+
+    override fun onDestroy() {
+        if (!handedOver) {
+            turn++
+            handler.removeCallbacksAndMessages(null)
+            stopLooking()
+            closePage()
+            work.shutdown()
+        }
+        super.onDestroy()
+    }
+
+    /** Back, one step. From the first, out of the app, which waits where it is. */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = when (step) {
+        Step.CHOOSE -> { moveTaskToBack(true); Unit }
+        Step.FIND, Step.FOUND -> toBeginning()
+        Step.LOST -> if (homes.isEmpty()) toBeginning() else go(Step.FOUND)
+        Step.SIGN -> closeSignIn()
+        Step.HELLO, Step.PICK -> go(if (homes.isEmpty()) Step.LOST else Step.FOUND)
+        Step.LAUNCH -> Unit
+    }
+
+    private fun toBeginning() {
+        if (adding) {
+            home?.auth?.let(::giveUp)
+            setResult(RESULT_CANCELED)
+            finish()
+            return
+        }
+        FirstRun.pickPocket(this, false)
+        go(Step.CHOOSE)
+    }
+
+    private fun go(to: Step) {
+        step = to
+        turn++
+        if (to != Step.LOST) { lost = null; hideKeyboard() }
+        if (to != Step.SIGN) { sheet.close(); closePage() }
+        if (to !in SEARCHES) stopLooking() else if (visible) look()
+        when (to) {
+            Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)
+            Step.FIND -> {
+                stage.show(scenes.find(), Pose.FIND)
+                searchingSince = SystemClock.uptimeMillis()
+                heard()
+                later(if (onHomeNetwork()) GIVE_UP_MS else AWAY_MS) { showLost(if (onHomeNetwork()) T("pocket.setup.lost.sub") else T("pocket.setup.lost.away")) }
+            }
+            Step.FOUND -> stage.show(scenes.found(homes.values.toList()), Pose.FOUND)
+            Step.LOST -> showLost(null)
+            Step.SIGN -> openSignIn()
+            Step.HELLO -> hello()
+            Step.PICK -> showPick(0)
+            Step.LAUNCH -> Unit // launch() has it
+        }
+        stage.sky.light(if (to >= Step.HELLO) account?.look?.primary ?: Glass.SKY else Glass.SKY, if (to >= Step.HELLO) account?.look?.accent ?: Glass.VIOLET else Glass.VIOLET)
+    }
+
+    /** [block] in [ms], unless something else has come up by then. */
+    private fun later(ms: Long, block: () -> Unit) {
+        val asked = turn
+        handler.postDelayed({ if (turn == asked && !isDestroyed) block() }, ms)
+    }
+
+    /** Runs [ask] off the main thread, and [then] with its answer unless something else has come up. */
+    private fun <R> ask(ask: () -> R, then: (R) -> Unit) {
+        val asked = turn
+        work.execute {
+            val answer = ask()
+            handler.post { if (turn == asked && !isDestroyed) then(answer) }
+        }
+    }
+
+    // ---- what someone taps
+
+    private val taps = object : SetupScenes.Taps {
+        override fun pocket() {
+            FirstRun.pickPocket(this@PocketSetupActivity, true)
+            go(Step.FIND)
+        }
+
+        override fun wallPanel() = beWallPanel()
+        override fun typeAddress() = go(Step.LOST)
+        override fun lookAgain() { homes.clear(); stopLooking(); go(Step.FIND) }
+        override fun use(home: HaDiscovery.Found) = useHome(home, HaDiscovery.SOURCE_MDNS)
+        override fun tryAddress(typed: String) = checkAddress(typed)
+        override fun askAgain() = go(Step.HELLO)
+        override fun skipPreviews() = finishSetup(null)
+        override fun open() = launch()
+    }
+
+    /** The panel's own setup, from its start. Only a process that made Pocket's engine meanwhile has to start again for it. */
+    private fun beWallPanel() {
+        FirstRun.wallPanel(this)
+        if (engineMade) return restart(MainActivity::class.java)
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
+    }
+
+    // ---- the home
+
+    /**
+     * Listens for Home Assistant's own announcement on the network. It needs no permission from Android while the app
+     * targets Android 16 or older; from 17 it takes ACCESS_LOCAL_NETWORK, asked for here
+     * (developer.android.com/privacy-and-security/local-network-permission).
+     */
+    private fun look() {
+        if (search != null) return
+        search = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 4_000), found = { f ->
+            handler.post {
+                if (isDestroyed || search == null) return@post
+                homes[f.url] = f
+                heard()
+            }
+        }) { _, _ -> }.also { it.start() }
+    }
+
+    private fun stopLooking() {
+        search?.stop()
+        search = null
+    }
+
+    /** A home answered, while someone reads the first question, watches the search, or is about to type. */
+    private fun heard() {
+        if (homes.isEmpty()) return
+        when (step) {
+            // A moment to see it happen, and for a second home to answer.
+            Step.FIND -> handler.postDelayed({ if (step == Step.FIND && !isDestroyed && homes.isNotEmpty()) go(Step.FOUND) },
+                maxOf(SECOND_HOME_MS, searchingSince + (if (moves) LOOKS_MS else 0) - SystemClock.uptimeMillis()))
+            // Found after all: unless someone chose to type, or has begun to.
+            Step.LOST -> if (gaveUp && lost?.field?.text.isNullOrBlank()) go(Step.FOUND)
+            else -> Unit
+        }
+    }
+
+    /** [LOST][Step.LOST] because the search ended with nothing, not because someone asked for it. */
+    private var gaveUp = false
+
+    private fun showLost(why: String?) {
+        step = Step.LOST
+        turn++
+        gaveUp = why != null
+        lost = scenes.lost(why, typed).also { stage.show(it.scene, Pose.LOST) }
+    }
+
+    /** At home as far as Android can say: on Wi-Fi, a cable or a VPN, not on the phone network alone. */
+    private fun onHomeNetwork(): Boolean = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN).any(caps::hasTransport)
+    }.getOrDefault(true)
+
+    private fun checkAddress(text: String) {
+        val form = lost ?: return
+        typed = text
+        val candidates = HomeAddress.candidates(text)
+        if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong"))
+        form.checking(true)
+        look()
+        val asked = turn
+        search?.check(candidates) { url ->
+            handler.post {
+                if (turn != asked || isDestroyed) return@post
+                if (url == null) form.says(T("pocket.setup.address.noAnswer", "host" to HomeAddress.shown(candidates.first())))
+                else useHome(HaDiscovery.Found("", url), HaDiscovery.SOURCE_MANUAL)
+            }
+        }
+    }
+
+    private fun useHome(found: HaDiscovery.Found, source: String) {
+        val before = home
+        homes[found.url] = found
+        if (before?.auth != null && before.auth.isFor(found.url)) return go(Step.HELLO) // back from the dashboards, and still signed in
+        account = null
+        if (adding) before?.auth?.let(::giveUp)
+        keep(SetupHome(found.url, source, found.name))
+        go(Step.SIGN)
+    }
+
+    /** What's known so far. False when it couldn't be written. */
+    private fun keep(next: SetupHome): Boolean {
+        home = next
+        return adding || SetupHome.save(this, next)
+    }
+
+    /** Ends a sign-in made here that nobody will use. A first run's is ended by [SetupHome.save], which kept it. */
+    private fun giveUp(auth: StoredAuth) { Thread({ SetupHome.revoke(auth) }, "setup-revoke").apply { isDaemon = true }.start() }
+
+    // ---- who you are
+
+    private fun openSignIn() {
+        val at = home ?: return go(Step.FIND)
+        stage.show(scenes.quiet(T("pocket.setup.signIn")), Pose.SIGN)
+        sheet.open(at.url)
+        // The browser takes the main thread for a moment as it starts: once the sheet is up.
+        later(if (moves) SHEET_MS else 0) { loadLogin(at.url) }
+    }
+
+    private fun loadLogin(url: String) {
+        loginFailed = false
+        sheet.waiting()
+        if (page == null) {
+            engineMade = true
+            page = glassworksRuntime.engine.open(this, loginHost, sheet.color).also { sheet.page(it.view) }
+        }
+        VitroSentinel.setupShown() // no dashboard on this start
+        page?.load(signIn.start(url))
+    }
+
+    private fun signInAgain() {
+        val at = home ?: return
+        closePage() // its process may be the one that went
+        loadLogin(at.url)
+    }
+
+    private fun closeSignIn() {
+        if (step != Step.SIGN) return
+        go(if (homes.isEmpty()) Step.LOST else Step.FOUND)
+    }
+
+    private fun closePage() {
+        sheet.page(null)
+        page?.close()
+        page = null
+    }
+
+    private fun loginProblem(text: String) {
+        if (step != Step.SIGN) return
+        loginFailed = true
+        sheet.failed(text)
+    }
+
+    /** Home Assistant sent the page back with a code: the app takes it, and the page never loads it. */
+    private fun signedIn(url: String) {
+        sheet.finishing()
+        ask({ signIn.finish(url) }) { outcome ->
+            when (outcome) {
+                is PanelSignIn.Outcome.Failed -> {
+                    Log.w(TAG, "Pocket setup: the sign-in failed: ${outcome.reason}")
+                    loginProblem(T("pocket.setup.signIn.failed"))
+                }
+                is PanelSignIn.Outcome.SignedIn -> {
+                    val signed = home?.with(auth = outcome.auth) ?: return@ask
+                    if (!keep(signed)) return@ask loginProblem(T("pocket.setup.signIn.notStored"))
+                    token = outcome.first.accessToken
+                    go(Step.HELLO)
+                }
+            }
+        }
+    }
+
+    /** The access token the sign-in came with, for the first thing asked with it. Only ever in memory. */
+    private var token: String? = null
+
+    private class Asked(val account: HomeAccount?, val signedOut: Boolean = false)
+
+    private fun hello() {
+        val at = home
+        val auth = at?.auth ?: return go(Step.SIGN)
+        account?.let { return greet(it) }
+        stage.show(scenes.waiting(), Pose.HELLO)
+        val first = token
+        token = null
+        val dark = night
+        ask({
+            var signedOut = false
+            val access = first ?: when (val r = tokens.refresh(auth)) {
+                is TokenResult.Ok -> r.accessToken
+                is TokenResult.Error -> { signedOut = r.isRevoked; null }
+            }
+            Asked(access?.let { HomeAccount.ask(at.url, it, dark) }, signedOut)
+        }) { a ->
+            when {
+                a.signedOut -> { keep(SetupHome(at.url, at.source, at.name)); go(Step.SIGN) }
+                a.account == null -> stage.show(scenes.noAnswer(HomeAddress.shown(at.url)), Pose.HELLO)
+                else -> { account = a.account; greet(a.account) }
+            }
+        }
+    }
+
+    private fun greet(who: HomeAccount) {
+        stage.sky.light(who.look.primary, who.look.accent)
+        stage.show(scenes.hello(who, who.homeName.ifEmpty { home?.name.orEmpty() }.ifEmpty { T("pocket.setup.homeAssistant") }), Pose.HELLO)
+        later(HELLO_MS) { if (who.dashboards.size > 1) go(Step.PICK) else launch() }
+    }
+
+    // ---- the dashboard
+
+    private fun showPick(at: Int) {
+        val who = account ?: return go(Step.HELLO)
+        if (!stage.isLaidOut) return
+        val dp = resources.displayMetrics.density
+        val room = stage.height - stage.safe.top - stage.safe.bottom
+        val large = resources.configuration.fontScale.coerceAtLeast(1f)
+        // What the words around it take, more with larger text. A low screen gets a smaller card and scrolls to the rest.
+        val high = if (stage.beside) room - 60 * dp else (room - (70 + 215 * large) * dp).coerceIn(200 * dp, 460 * dp)
+        val wide = (stage.width - stage.safe.left - stage.safe.right).toFloat()
+        val cardW = minOf(high * maxOf(CARD, minOf(1.2f, wide / room)), wide * 0.68f)
+        pick = scenes.pick(who.dashboards, who.look, cardW.toInt(), high.toInt(), wide / dp, at, stage.beside)
+        val made = pick!!
+        stage.show(made.scene, Pose.PICK, beside = made.row.takeIf { stage.beside })
+    }
+
+    /** The chosen dashboard lies down as the last plate of the stack, and unfolds into the app. */
+    private fun launch() {
+        if (step == Step.LAUNCH) return
+        val who = account ?: return
+        val i = pick?.row?.chosen?.coerceAtLeast(0) ?: 0
+        val chosen = who.dashboards[i]
+        val card = pick?.row?.card(i)
+        step = Step.LAUNCH
+        turn++
+        val art = OutlineArt(this, SetupScenes.titleOf(chosen), chosen.outline, who.look)
+        if (!moves) return finishSetup(chosen.path, art)
+        val leaf = DashboardLeaf(this, art)
+        val spot = IntArray(2)
+        val from = IntArray(2)
+        card?.getLocationInWindow(spot)
+        stage.getLocationInWindow(from)
+        stage.addView(leaf, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        stage.show(scenes.quiet(T("pocket.setup.opening", "name" to SetupScenes.titleOf(chosen))), Pose.LAUNCH)
+        leaf.visibility = View.INVISIBLE
+        leaf.onceLaidOut {
+            val (cx, top, side) = stage.topPlate()
+            val x = leaf.left.toFloat()
+            val y = leaf.top.toFloat()
+            val plate = leaf.asPlate(cx - x, top - y, side)
+            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x, spot[1] - from[1] - y, card.width.toFloat(), card.height.toFloat())
+                else leaf.asPlate(cx - x, top - y - side * 1.6f, side)
+            leaf.place = start
+            leaf.visibility = View.VISIBLE
+            if (card == null) { leaf.alpha = 0f; leaf.animate().alpha(1f).setDuration(300).start() }
+            run(leaf, start, plate, 820) {
+                stage.pop()
+                later(POP_MS) {
+                    stage.clear()
+                    leaf.arrive = 0f
+                    run(leaf, plate, leaf.open(), 900, arrives = true) { finishSetup(chosen.path, art) }
+                }
+            }
+        }
+    }
+
+    private fun run(leaf: DashboardLeaf, a: DashboardLeaf.Place, b: DashboardLeaf.Place, ms: Long, arrives: Boolean = false, end: () -> Unit) {
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms
+            interpolator = PlateStack.IN_OUT
+            addUpdateListener {
+                if (arrives) leaf.arrive = it.currentPlayTime.toFloat() / ms
+                leaf.place = a.to(b, it.animatedValue as Float)
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) { leaf.arrive = 1f; leaf.place = b; if (!isDestroyed) end() }
+            })
+            start()
+        }
+    }
+
+    /** Everything is known: it's written down, and the app is Glassworks Pocket from here on. */
+    private fun finishSetup(dashboard: String?, art: OutlineArt? = null) {
+        val done = home?.with(dashboard = dashboard) ?: return
+        SetupHome.save(this, done)
+        if (adding) {
+            setResult(RESULT_OK)
+            finish()
+            return
+        }
+        if (!PocketMode.choose(this, glassworksRuntime, pocket = true)) { // never without an address: it's the one that was saved
+            Log.w(TAG, "Pocket setup: the mode didn't change")
+            return go(Step.FIND)
+        }
+        FirstRun.done(this)
+        engineMade = false
+        // The engine reads the hosts it trusts once. Another home than the one it was made for takes a new process.
+        val started = glassworksRuntime.engine.started
+        if (started != null && started.secureHosts != KioskPrefs(this).secureHosts()) return restart(PocketActivity::class.java)
+        curtain = art
+        startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+    }
+
+    private fun restart(to: Class<out Activity>) = glassworksRuntime.engine.beforeRestart {
+        VitroSentinel.restarting()
+        RestartActivity.start(this, to)
+        finishAffinity()
+        exit()
+    }
+
+    private fun hideKeyboard() {
+        val at = currentFocus ?: return
+        getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(at.windowToken, 0)
+        at.clearFocus()
+    }
+
+    override fun onConfigurationChanged(now: Configuration) {
+        super.onConfigurationChanged(now)
+        if (handedOver || step != Step.PICK) return
+        // The cards are as large as the window lets them be.
+        val at = pick?.row?.chosen ?: 0
+        stage.onceLaidOut { if (step == Step.PICK) showPick(at) }
+    }
+
+    // ---- Home Assistant's login page
+
+    private val loginHost = object : PageHost {
+        override fun redirect(url: String): String? {
+            if (!signIn.isCallback(url, home?.url)) return null
+            handler.post { if (step == Step.SIGN && !isDestroyed) signedIn(url) }
+            return "about:blank"
+        }
+
+        override fun onPageStart(url: String) = Unit
+        override fun onFirstPaint() { if (!loginFailed) sheet.reveal() }
+        override fun onPageStop(success: Boolean) {
+            if (success) later(PAINTED_MS) { if (step == Step.SIGN && !loginFailed) sheet.reveal() }
+            else loginProblem(T("pocket.setup.signIn.noAnswer"))
+        }
+        override fun onLocationChange(url: String?) = Unit
+        override fun onContentGone(killed: Boolean) { handler.post { loginProblem(T("pocket.setup.signIn.noAnswer")) } }
+        override fun onBlocked(reason: String) = sheet.reveal()
+
+        /** A login page needs none of the phone's own things. */
+        override fun trusts(url: String) = false
+        override fun onAndroidPermissions(permissions: List<String>, answer: (Boolean) -> Unit) = answer(false)
+        override fun onConnect(port: PagePort) = Unit
+        override fun onPortMessage(port: PagePort, message: JSONObject) = Unit
+    }
+
+    companion object {
+        private const val TAG = "Glassworks"
+        private const val ADD_HOME = "add_home"
+
+        /** Starts at the home, for an app that's Glassworks Pocket already: `RESULT_OK` once [SetupHome.save] has the new one. */
+        fun addHome(context: Context): Intent = Intent(context, PocketSetupActivity::class.java).putExtra(ADD_HOME, true)
+
+        /** This process has made Pocket's engine, and isn't Pocket yet. */
+        private var engineMade = false
+
+        private var curtain: OutlineArt? = null
+
+        /** The dashboard as the setup left it on the screen, for [PocketActivity] to keep there until its page has drawn. Once. */
+        internal fun takeCurtain(context: Context): View? = curtain?.let { curtain = null; DashboardLeaf(context, it) }
+
+        private val SEARCHES = setOf(Step.CHOOSE, Step.FIND, Step.LOST)
+        private const val TABLET_DP = 600
+
+        /** The search is seen for this long at least, and waits this long for a second home once one has answered. */
+        private const val LOOKS_MS = 1_900L
+        private const val SECOND_HOME_MS = 500L
+        private const val GIVE_UP_MS = 8_000L
+        private const val AWAY_MS = 1_800L
+        private const val SHEET_MS = 680L
+        private const val PAINTED_MS = 1_200L
+        private const val HELLO_MS = 2_300L
+        private const val POP_MS = 420L
+
+        /** A card's width by its height. */
+        private const val CARD = 190f / 372f
+
+        /** Ends this process ([restart]); tests see it instead. */
+        internal var exit: () -> Unit = { exitProcess(0) }
+    }
+}

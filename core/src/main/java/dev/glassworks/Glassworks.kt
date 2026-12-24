@@ -182,6 +182,12 @@ interface Glassworks {
 /** The app's Application: it owns the runtime. */
 interface GlassworksApp {
     val glassworks: Glassworks
+
+    /**
+     * A fresh install of this app may ask whether it's Glassworks Pocket or a wall panel (dev.glassworks.pocket.FirstRun).
+     * Asked before [glassworks] is made, so it must not make it. False for every app that is only a wall panel.
+     */
+    val offersPocket: Boolean get() = false
 }
 
 val Context.glassworks: Glassworks get() = (applicationContext as GlassworksApp).glassworks

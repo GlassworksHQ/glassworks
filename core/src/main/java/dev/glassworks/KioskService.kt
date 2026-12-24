@@ -30,6 +30,7 @@ import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.CaptivePortal
 import dev.glassworks.setup.LanSetup
@@ -91,7 +92,7 @@ open class KioskService : Service() {
             onRefused = { t, e -> Log.w("Glassworks", "foreground service types $t (${KioskForeground.names(t)}) refused", e) },
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
-        pocket = PocketMode.on(this)
+        pocket = PocketMode.on(this) || FirstRun.open(this)
         if (pocket) {
             // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. The foreground first:
             // a service that ends before it, when its start promised it, takes the app down. Android may refuse it to one

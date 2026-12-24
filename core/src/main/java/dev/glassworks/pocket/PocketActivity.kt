@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.KioskPrefs
@@ -37,11 +38,13 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayLook
 import org.json.JSONObject
 import kotlin.system.exitProcess
@@ -68,6 +71,9 @@ class PocketActivity : Activity() {
     private var tip: PocketTip? = null
     private var page: Page? = null
     private var resumed = false
+
+    /** The dashboard's outline, still there from the setup that just opened it, until its page has drawn. */
+    private var curtain: View? = null
 
     /** Someone can see the app: only then does it load anything. */
     private var visible = false
@@ -112,10 +118,12 @@ class PocketActivity : Activity() {
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
+        curtain = PocketSetupActivity.takeCurtain(this)?.also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
         showConnecting(prefs.url)
+        if (curtain != null) handler.postDelayed({ if (curtain != null) bar.show() }, CURTAIN_BAR_MS)
         HaAuth.addListener(authListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
@@ -359,6 +367,7 @@ class PocketActivity : Activity() {
 
     private fun cover(state: LoadingOverlay.State) {
         menu.finish()
+        if (state !is LoadingOverlay.State.Connecting) liftCurtain()
         pageShown = false
         hideBar()
         loading.show(state)
@@ -385,6 +394,14 @@ class PocketActivity : Activity() {
         hideBar()
         if (loading.isShowing) Log.i(TAG, "Pocket: page shown ($why)")
         loading.hide()
+        liftCurtain()
+    }
+
+    /** Away over the page, once what's under it has gone too. */
+    private fun liftCurtain() {
+        val v = curtain ?: return
+        curtain = null
+        v.animate().alpha(0f).setStartDelay(if (Motion.animatorsOn(this)) CURTAIN_WAITS_MS else 0).setDuration(300).withEndAction { root.removeView(v) }.start()
     }
 
     /** The page that said it's drawn failed, went or starts over: what covers the next one stays. */
@@ -513,6 +530,10 @@ class PocketActivity : Activity() {
         private const val MODE_PANEL = "panel"
         private const val REQ_PAGE = 1
         private const val RETRY_MS = 10_000L
+
+        /** The loading screen under the curtain takes this long to go. The bar over it says that a slow start is still one. */
+        private const val CURTAIN_WAITS_MS = 420L
+        private const val CURTAIN_BAR_MS = 1_500L
         private const val SETTLE_MAX_MS = 1_000L
 
         /** Home Assistant's narrow layout, with a menu button and no sidebar beside the page, up to this width. */

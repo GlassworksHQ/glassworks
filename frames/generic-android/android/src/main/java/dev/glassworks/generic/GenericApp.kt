@@ -28,6 +28,7 @@ import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.VitroSentinel
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.update.ReleaseLine
 
 /** Glassworks for generic Android (#23): the core on any Android 8+ device, as its own app. */
@@ -37,12 +38,16 @@ class GenericApp : Application(), GlassworksApp {
     val build = AppBuild(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG, BuildConfig.TEST_BUILD, product = PRODUCT,
         notificationIcon = R.drawable.ic_notification)
 
+    override val offersPocket get() = offersPocket(BuildConfig.APPLICATION_ID)
+
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this)
         Log.i(TAG, "Frame: ${frame.board} (${frame.hardware.manufacturer} ${frame.hardware.model})")
         // Vitro is read once, here: the engine is chosen for the whole process, so a change waits for a restart. While
         // it's on, VitroSentinel turns it off for the next start if it keeps crashing the app just after it starts.
-        runtime(frame, build, vitro = VitroSentinel.vitroAtStart(this))
+        // Setting up Glassworks Pocket is the one time the engine is made before the mode is saved: it goes on into the
+        // dashboard in this same process, on the engine Pocket starts out with.
+        runtime(frame, build, vitro = FirstRun.open(this) || VitroSentinel.vitroAtStart(this))
     }
 
     companion object {
@@ -75,7 +80,7 @@ class GenericApp : Application(), GlassworksApp {
          * The user had Vitro on when the process started ([engine]).
          */
         internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false, applicationId: String = BuildConfig.APPLICATION_ID): GlassworksRuntime =
-            GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(pocketOffered = !legacy(applicationId)), releases = releaseLine(applicationId))
+            GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(pocketOffered = offersPocket(applicationId)), releases = releaseLine(applicationId))
 
         /**
          * The releases this build updates from: the legacy build's own line (#198), its debug build's
@@ -87,6 +92,9 @@ class GenericApp : Application(), GlassworksApp {
             applicationId == PLAY_APPLICATION_ID -> ReleaseLine.GENERIC_ANDROID_PLAY
             else -> ReleaseLine.GENERIC_ANDROID
         }
+
+        /** Every build but the legacy one can be Glassworks Pocket (#1878). */
+        internal fun offersPocket(applicationId: String) = !legacy(applicationId)
 
         private fun legacy(applicationId: String) = applicationId.removeSuffix(".debug") == LEGACY_APPLICATION_ID
 
