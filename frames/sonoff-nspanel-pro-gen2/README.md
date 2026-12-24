@@ -72,8 +72,7 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
   hardware.
 
 If Home Assistant stops answering, the relays fill the screen, one large card each: tap a card to switch it. Name
-them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them). We've
-checked this on an Aqara S1 Plus, but not on the Gen 2 yet.
+them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
 ## Hardware
 

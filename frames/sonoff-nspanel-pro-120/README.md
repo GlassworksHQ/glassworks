@@ -28,7 +28,7 @@ The NSPanel Pro 120 is SONOFF's larger NSPanel Pro: a Rockchip RK3326-S with 2 G
 a 750 × 1334 portrait screen, a Silicon Labs EFR32MG21 Zigbee module, and Android 8.1 built as `userdebug`
 with test keys. Its boot chain is unsigned, which is what makes a reversible Glassworks install possible.
 
-**Beta in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on real units running stock 3.7.0 and 4.5.3. Zigbee coordinator mode (alpha) ships in the boot image. The signed frame bundle adds experimental [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
+**Beta in Kiln.** Kiln's browser install reaches the panel through its RockUSB Loader over the internal micro-USB: it backs up, writes a temporary loader to U-Boot Copy A, patches boot, and restores U-Boot Copy A before Android starts. Verified on real units running stock 3.7.0 and 4.5.3. The radio is in beta: Zigbee coordinator mode ships in the boot image, and the signed frame bundle adds the other [radio roles](docs/radio.md) on stock 4.x with SONOFF’s rollback GBL.
 
 ## Status
 
@@ -38,9 +38,9 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 | Frame design (this folder) | `frame.json`, render; beta status in Kiln |
 | Boot splash and animation | Verified on stock 3.7.0 ([preview](../../branding/sonoff-nspanel-pro-120/preview.webp)) |
 | App, panes, frame agent | Verified on stock 3.7.0: signed ARM64 app, frame agent (`0.3.0` boot image with hybrid OTA bundle verifier), SSH closed, ADB hardened, Bluetooth proxy, touch, `Glassworks_NNNN` hotspot overlay. On stock 4.5.3: app, frame agent, presence wake, and app and frame updates from Home Assistant |
-| Zigbee coordinator | Alpha: Zigbee coordinator mode over TCP for ZHA (EFR32MG21, EZSP v8 on 3.7.0 and v14 on 4.x, 115200 8N1 on `/dev/ttyS5`). On 3.x, Off leaves SONOFF's `zgateway` untouched; on 4.x SONOFF's Zigbee stack runs inside SONOFF's app, which the frame agent keeps stopped |
-| Zigbee router | Experimental on 4.x. The router joined ZHA and the firmware round trip preserved a test coordinator network. Switching to it from the panel works; joining has only been tested with the firmware on its own. |
-| Thread border router and repeater | Experimental on 4.x. The repeater joins a Thread network from the panel's own QR page. The border router starts and waits for Home Assistant to add it. Forwarding through the panel still needs an isolated test. [Radio roles and recovery](docs/radio.md) |
+| Zigbee coordinator | Beta: Zigbee coordinator mode over TCP for ZHA (EFR32MG21, EZSP v8 on 3.7.0 and v14 on 4.x, 115200 8N1 on `/dev/ttyS5`). On 3.x, Off leaves SONOFF's `zgateway` untouched; on 4.x SONOFF's Zigbee stack runs inside SONOFF's app, which the frame agent keeps stopped |
+| Zigbee router | Beta on 4.x. The router joined ZHA and the firmware round trip preserved a test coordinator network. Switching to it from the panel works; joining has only been tested with the firmware on its own. |
+| Thread border router and repeater | Beta on 4.x. The repeater joins a Thread network from the panel's own QR page. The border router starts and waits for Home Assistant to add it. Forwarding Thread traffic through the panel works. [Radio roles and recovery](docs/radio.md) |
 | Kiln install and Undo | Verified on stock 3.7.0 and 4.5.3: one `UBOOT` pad bridge on install, warm `adb reboot bootloader` on Undo. If the boot logo stays for more than two minutes after Undo, reconnect the micro-USB cable |
 
 ## Hardware

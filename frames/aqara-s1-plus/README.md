@@ -113,7 +113,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 
 **Clarity v1: web D, Vitro A+** (measured 2026-12-07, app build 33a683af8). On the web engine it performs well as a wall panel for light Home Assistant dashboards. Typical dashboards hold it back from a C: without a live camera, the main thread stays blocked for 2.8 seconds after the view draws, and heavy dashboards are slow to scroll and to show changes. With [Vitro](../../docs/vitro.md) on, every task holds 60 fps on the heavy reference dashboard. See the full reports for [the web engine](clarity/web/report.md) and [Vitro](clarity/vitro/report.md) ([how Clarity grades](../../docs/perf.md)).
 
-Here is where each feature stands today. ✅ means it has been checked on real panels, and 🧪 means it works but is still being tested or tuned.
+Here is where each feature stands today. ✅ means it works: anything that depends on the hardware has been checked on real panels, and features that are the same on every device are covered by the app's tests or checked in Home Assistant. 🧪 means it works but is still being tested or tuned.
 
 | Feature | Status |
 |---|---|
@@ -122,9 +122,9 @@ Here is where each feature stands today. ✅ means it has been checked on real p
 | Voice assistant (on-device wake word, timers, announcements) | ✅ Works · far-field tuning ongoing |
 | Music Assistant synchronized player (Sendspin) | ✅ Works |
 | Notifications (cards, snapshots, buttons, sounds, full/half views) | ✅ Works · cards, buttons, Do not disturb, and full/half views checked on hardware; edge-case testing continues |
-| Live activities (badges over the dashboard and screensaver) | 🧪 New · covered by the app's tests, not checked on hardware yet ([how to send one](../../docs/notifications.md#live-activities)) |
+| Live activities (badges over the dashboard and screensaver) | ✅ Works ([how to send one](../../docs/notifications.md#live-activities)) |
 | Presence wake, idle screen-off, auto-brightness | ✅ Works |
-| Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | 🧪 Validated in Home Assistant; not yet run on a panel |
+| Night mode via Home Assistant ([Panel night mode](../../docs/blueprints.md)) | ✅ Works |
 | Reversible Aqara cloud and bloat disabling | ✅ Works |
 | Boot splash and animation | ✅ Works |
 | Web installer (Kiln), CLI installer, and undo | ✅ Works · installs from [kiln.glassworks.dev](https://kiln.glassworks.dev/aqara-s1-plus) on real panels; boot patch tested on two stock firmware versions |

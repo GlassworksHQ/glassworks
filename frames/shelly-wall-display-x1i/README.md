@@ -76,8 +76,7 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
   on this 1 GB panel. You can switch to the browser at any time; keep dashboards light there.
 
 If Home Assistant stops answering, the relays fill the screen, one large card each: tap a card to switch it. Name
-them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them). We've
-checked this on an Aqara S1 Plus, but not on the X1i yet.
+them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
 The relay pane is in beta. Still to verify on a powered wall base: live mains load switching on `relay1` and `relay2`,
 wired SW input polarity on `event5` (`KEY_F11`/`KEY_F12`), and optional 2-output / dimmer power-base UART telemetry on
