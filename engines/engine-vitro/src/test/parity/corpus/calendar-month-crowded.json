@@ -100,88 +100,13 @@
      "end": "@D+12 15:30"
     },
     {
-     "summary": "Lesson 0",
-     "start": "@D+14 08:00",
-     "end": "@D+14 08:20"
-    },
-    {
-     "summary": "Lesson 1",
-     "start": "@D+14 08:30",
-     "end": "@D+14 08:50"
-    },
-    {
-     "summary": "Lesson 2",
-     "start": "@D+14 09:00",
-     "end": "@D+14 09:20"
-    },
-    {
-     "summary": "Lesson 3",
-     "start": "@D+14 09:30",
-     "end": "@D+14 09:50"
-    },
-    {
-     "summary": "Lesson 4",
-     "start": "@D+14 10:00",
-     "end": "@D+14 10:20"
-    },
-    {
-     "summary": "Lesson 5",
-     "start": "@D+14 10:30",
-     "end": "@D+14 10:50"
-    },
-    {
-     "summary": "Lesson 6",
-     "start": "@D+14 11:00",
-     "end": "@D+14 11:20"
-    },
-    {
-     "summary": "Lesson 7",
-     "start": "@D+14 11:30",
-     "end": "@D+14 11:50"
-    },
-    {
-     "summary": "Lesson 8",
-     "start": "@D+14 12:00",
-     "end": "@D+14 12:20"
-    },
-    {
-     "summary": "Lesson 9",
-     "start": "@D+14 12:30",
-     "end": "@D+14 12:50"
-    },
-    {
-     "summary": "Lesson 10",
-     "start": "@D+14 13:00",
-     "end": "@D+14 13:20"
-    },
-    {
-     "summary": "Lesson 11",
-     "start": "@D+14 13:30",
-     "end": "@D+14 13:50"
-    },
-    {
-     "summary": "Lesson 12",
-     "start": "@D+14 14:00",
-     "end": "@D+14 14:20"
-    },
-    {
-     "summary": "Lesson 13",
-     "start": "@D+14 14:30",
-     "end": "@D+14 14:50"
-    },
-    {
-     "summary": "Lesson 14",
-     "start": "@D+14 15:00",
-     "end": "@D+14 15:20"
-    },
-    {
-     "summary": "Lesson 15",
-     "start": "@D+14 15:30",
-     "end": "@D+14 15:50"
-    },
-    {
      "summary": "Garden waste",
      "start": "@D+13",
+     "end": "@D+15"
+    },
+    {
+     "summary": "Boiler service",
+     "start": "@D+14",
      "end": "@D+15"
     }
    ]

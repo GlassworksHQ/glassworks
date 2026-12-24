@@ -905,7 +905,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         /** Which events show on each day, where, and the pieces each bar is cut into. */
         private fun placeEvents(colCss: Float) {
             // The desktop link has no 6 px over it: that padding is HA's narrow month's (ha-full-calendar.ts:1046-1048).
-            val link = if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK
+            val link = (if (narrow) NARROW_LINK else if (desktop) LINK - NARROW_LINK_PAD else LINK) + 2f * lineCss
             if (!autoHeight && cols > 1) {
                 bars.forEach { it.runs.clear() }
                 dots.forEach { it.shown = false }
@@ -1246,8 +1246,10 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
         /** `hui-warning` over the calendar, CSS px as HA's page lays it out. */
         private const val WARNING = 56.167f
-        private const val NARROW_LINK = 22f
-        private const val LINK = 26f
+
+        /** A "+N" link without its two borders, whose lines are GeckoView's ([MonthGrid.lineCss]): 21.333 and 25.333 px with them at 1.5x (device run 2026-12-24). */
+        private const val NARROW_LINK = 20f
+        private const val LINK = 24f
 
         /** The 6 px over a "+N" link in HA's narrow month, which [LINK] and [NARROW_LINK] count (ha-full-calendar.ts:1046-1048). */
         private const val NARROW_LINK_PAD = 6f

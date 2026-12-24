@@ -135,8 +135,8 @@ class CalendarNarrowMonthTest {
         val c = month(568, *(lessons("2026-11-24", 7) + lessons("2026-11-26", 17)).toTypedArray())
         val dots = all(c).filter { it.isShown && it.isClickable && it.contentDescription?.endsWith("Lesson") == true }
         fun day(dot: View) = ((dot.left + dot.right) / 2f / ((dot.parent as View).width / 7f)).toInt()
-        assertEquals(mapOf(2 to 7, 4 to 4), dots.groupingBy(::day).eachCount())
-        assertEquals(listOf("+13"), links(c))
+        assertEquals("GeckoView's link is 21.333 px, which leaves room for a fifth", mapOf(2 to 7, 4 to 5), dots.groupingBy(::day).eachCount())
+        assertEquals(listOf("+12"), links(c))
         // Four to a line, 12 px under each other, and a line that isn't full in the middle of its day.
         val tuesday = dots.filter { day(it) == 2 }
         assertEquals(listOf(4, 3), tuesday.groupBy { it.top }.toSortedMap().values.map { it.size })
