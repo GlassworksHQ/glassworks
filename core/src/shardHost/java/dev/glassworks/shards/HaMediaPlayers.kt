@@ -54,7 +54,12 @@ class HaMediaPlayers(
         main.post {
             main.removeCallbacks(lost)
             // A changed entity list makes Home Assistant reconnect: that isn't the music stopping.
-            if (available) players.values.forEach { it.again() } else main.postDelayed(lost, LOST_MS)
+            if (available) {
+                players.values.forEach { it.again() }
+            } else {
+                players.values.forEach { it.pause() }
+                main.postDelayed(lost, LOST_MS)
+            }
         }
     }
 
@@ -120,12 +125,18 @@ class HaMediaPlayers(
             live = true
         }
 
-        /** Asks for everything: Home Assistant is back, or another shard follows it. */
+        /** Asks for everything: Home Assistant is back, or a shard follows it now. */
         fun again() {
+            pause()
+            check.run()
+        }
+
+        /** Nobody answers now: a check that runs says nothing about the player. What's known stays, until [again] or [forget]. */
+        fun pause() {
             live = false
+            answered = null
             main.removeCallbacks(check)
             main.removeCallbacks(unanswered)
-            check.run()
         }
 
         fun forget() {

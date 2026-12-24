@@ -466,7 +466,13 @@ public class ApiServer(
     @Volatile public var onHomeAssistantStates: ((available: Boolean) -> Unit)? = null
 
     @Volatile private var followedHaStates: Set<HomeAssistantStateId> = emptySet()
+    /**
+     * For what follows of Home Assistant's states, and nothing else: whoever holds it sends nothing, closes nothing and calls
+     * nobody. A send that doesn't fit closes its connection, which takes [bluetoothLock], and that one's holders close too.
+     */
     private val haStatesLock = Any()
+    /** The connections that send states, the newest last. Guarded by [haStatesLock]. */
+    private val haStatesFrom = ArrayList<Connection>()
     /** What [onHomeAssistantStates] still has to hear, in the order it happened, and whether a thread is saying it. Guarded by [haStatesLock]. */
     private val haStatesNews = ArrayDeque<Boolean>()
     private var tellingHaStates = false
@@ -479,19 +485,20 @@ public class ApiServer(
      * Only a connection that proved it holds the device's key is asked, or any on a server made without keys.
      */
     public fun followHomeAssistantStates(ids: Set<HomeAssistantStateId>) {
-        synchronized(haStatesLock) {
+        val asks = synchronized(haStatesLock) {
             followedHaStates = ids.toSet()
-            for (c in connections) if (c.subscribedHaStates) c.askForHaStates()
+            haStatesFrom.map { it to it.newHaStates() }
         }
+        for ((c, ask) in asks) if (ask.isNotEmpty()) c.send(ask)
     }
 
     /**
      * Asks again for the current value of each of [ids], which the device follows, in their order. Home Assistant answers
      * in the same order, and leaves out an attribute the entity doesn't have. False when no connection sends states now.
      */
-    public fun requestHomeAssistantStates(ids: List<HomeAssistantStateId>): Boolean = synchronized(haStatesLock) {
-        val c = connections.lastOrNull { it.subscribedHaStates } ?: return false
-        c.send(ids.map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = true).toByteArray()) })
+    public fun requestHomeAssistantStates(ids: List<HomeAssistantStateId>): Boolean {
+        val c = synchronized(haStatesLock) { haStatesFrom.lastOrNull() } ?: return false
+        return c.send(ids.map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = true).toByteArray()) })
     }
 
     /** Calls waiting for Home Assistant's answer, by call id. The oldest goes when there are too many. */
@@ -841,29 +848,30 @@ public class ApiServer(
         @Volatile var pingSent = false
         private val camera = CameraFeed("esphome-camera-$id", cameraStreamMs, ::visibleCameras) { send(listOf(it), wait = true) }
 
-        /** Asks for what the device follows and this connection wasn't asked for yet. Under [haStatesLock]. */
-        fun askForHaStates() {
-            val new = followedHaStates.filter { askedHaStates.add(it) }
-            if (new.isNotEmpty()) send(new.map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = false).toByteArray()) })
-        }
+        /** What asks for all that the device follows and this connection wasn't asked for yet, to [send]. Under [haStatesLock]. */
+        fun newHaStates(): List<Frame> = followedHaStates.filter { askedHaStates.add(it) }
+            .map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = false).toByteArray()) }
 
         /** It offers states. One that's closing already isn't asked: nothing would say later that it's gone. */
         private fun startHaStates() {
-            synchronized(haStatesLock) {
+            val ask = synchronized(haStatesLock) {
                 if (!isOpen || retired || disconnecting.get()) return
                 subscribedHaStates = true
-                askForHaStates()
+                if (this !in haStatesFrom) haStatesFrom += this
                 haStatesNews += true
+                newHaStates()
             }
+            // When it doesn't fit, the connection closes, and that news comes after this one's.
+            if (ask.isNotEmpty()) send(ask)
             tellHaStates()
         }
 
         /** It's closing: no more states from it. */
         private fun endHaStates() {
             synchronized(haStatesLock) {
-                if (!subscribedHaStates) return
                 subscribedHaStates = false
-                if (connections.none { it.subscribedHaStates }) haStatesNews += false
+                if (!haStatesFrom.remove(this)) return
+                if (haStatesFrom.isEmpty()) haStatesNews += false
             }
             tellHaStates()
         }
@@ -987,8 +995,9 @@ public class ApiServer(
         fun requestDisconnect() {
             subscribedStates = false
             subscribedHaServices = false
-            endHaStates()
             askToDisconnect(2_000)
+            // After it, so that it can't offer states again in between ([startHaStates]).
+            endHaStates()
         }
 
         /**

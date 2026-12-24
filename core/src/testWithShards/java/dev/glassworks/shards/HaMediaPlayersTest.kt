@@ -262,6 +262,23 @@ class HaMediaPlayersTest {
         assertEquals(MediaPlayback.PLAYING, heard.last())
     }
 
+    @Test fun `a connection that drops in the middle of a check has its time to come back`() {
+        val host = start()
+        ha.set(kitchen, song)
+        val heard = ArrayList<MediaPlayback>()
+        host.follow(kitchen) { heard += it.playback }
+        pass()
+        ha.slow = true
+        ha.set(kitchen, song + mapOf("media_title" to "Second Song"))
+        pass(HaMediaPlayers.CHECK_MS)
+        ha.drop()
+        pass(HaMediaPlayers.LOST_MS - 1_000)
+        ha.slow = false
+        ha.back()
+        pass()
+        assertEquals(setOf(MediaPlayback.PLAYING), heard.toSet())
+    }
+
     @Test fun `an entity that's gone is unavailable`() {
         val host = start()
         ha.set(kitchen, song)

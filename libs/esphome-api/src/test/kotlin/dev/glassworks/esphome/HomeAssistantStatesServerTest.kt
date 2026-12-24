@@ -121,6 +121,55 @@ class HomeAssistantStatesServerTest {
         assertEquals(false, said.poll(5, TimeUnit.SECONDS))
     }
 
+    /** More to ask for than a connection's queue holds, so it closes. */
+    private val tooMuch = (0 until 10_000).mapTo(LinkedHashSet()) { HomeAssistantStateId("media_player." + "x".repeat(80) + it) }
+
+    @Test fun `a connection that closes while it's asked is gone, and never the last word`() {
+        val server = server()
+        val said = LinkedBlockingQueue<Boolean>()
+        server.onHomeAssistantStates = { said += it }
+        server.followHomeAssistantStates(tooMuch)
+        PlainClient(server.localPort).use { c ->
+            c.send(Msg.SUBSCRIBE_HA_STATES_REQUEST)
+            assertEquals(listOf(true, false), List(2) { said.poll(5, TimeUnit.SECONDS) })
+            assertNull(said.poll(200, TimeUnit.MILLISECONDS))
+            assertFalse(server.requestHomeAssistantStates(listOf(state)))
+        }
+    }
+
+    @Test fun `a listener may wait for another thread that uses the server`() {
+        val server = server()
+        val free = LinkedBlockingQueue<Boolean>()
+        server.onHomeAssistantStates = { available ->
+            if (!available) {
+                val other = Thread { server.followHomeAssistantStates(setOf(state)); server.requestHomeAssistantStates(listOf(state)) }
+                other.isDaemon = true
+                other.start()
+                other.join(3_000)
+                free += !other.isAlive
+            }
+        }
+        PlainClient(server.localPort).use { c ->
+            c.send(Msg.SUBSCRIBE_HA_STATES_REQUEST)
+            c.roundTrip()
+            server.followHomeAssistantStates(tooMuch)
+            assertEquals("no lock is held while it's told", true, free.poll(5, TimeUnit.SECONDS))
+        }
+    }
+
+    @Test fun `several connections that go at once are one end`() {
+        val server = server()
+        val said = LinkedBlockingQueue<Boolean>()
+        repeat(10) {
+            server.onHomeAssistantStates = null
+            val clients = List(4) { PlainClient(server.localPort).apply { send(Msg.SUBSCRIBE_HA_STATES_REQUEST); roundTrip() } }
+            server.onHomeAssistantStates = { said += it }
+            clients.map { c -> Thread { c.close() }.apply { start() } }.forEach { it.join() }
+            assertEquals(false, said.poll(5, TimeUnit.SECONDS))
+            assertNull(said.poll(100, TimeUnit.MILLISECONDS))
+        }
+    }
+
     @Test fun `an action goes to one connection and its answer comes back once`() {
         val server = server()
         val results = LinkedBlockingQueue<HomeAssistantActionResult>()
