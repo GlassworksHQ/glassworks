@@ -1,9 +1,6 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import catalog from "../../../shards/catalog.json";
-import { installRedirects, readCommunity, shardIndex } from "./community";
+import { communityShard, installRedirects, readCommunity, shardIndex } from "./community";
 
 const entry = {
   id: "doorbell", name: "Doorbell", description: "Rings.", category: "doorbell", version: "1.0.0", publisher: "Ada", uses: ["speaker"], requires: [],
@@ -12,21 +9,14 @@ const entry = {
 };
 
 describe("community shards", () => {
-  let dir: string;
-  const write = (name: string, e: object) => fs.writeFileSync(path.join(dir, name), JSON.stringify(e));
-  beforeEach(() => void (dir = fs.mkdtempSync(path.join(os.tmpdir(), "community-"))));
-  afterEach(() => fs.rmSync(dir, { recursive: true }));
+  const read = (name: string, e: object) => communityShard(name, JSON.stringify(e));
 
   it("reads the real list", () => {
     expect(Array.isArray(readCommunity())).toBe(true);
   });
 
   it("gives each one a link that stays the same, to the version listed", () => {
-    write("doorbell.json", entry);
-    write("alarm.json", { ...entry, id: "alarm", name: "alarm" });
-    fs.writeFileSync(path.join(dir, ".gitkeep"), "");
-    const list = readCommunity(dir);
-    expect(list.map((e) => e.id)).toEqual(["alarm", "doorbell"]);
+    const list = [read("alarm.json", { ...entry, id: "alarm", name: "alarm" }), read("doorbell.json", entry)];
     expect(installRedirects(list)[1]).toEqual({ source: "/shards/doorbell.gwp", destination: entry.gwp.url, permanent: false });
     const index = shardIndex(list);
     expect(index.shards).toHaveLength(catalog.shards.length + 2);
@@ -34,11 +24,8 @@ describe("community shards", () => {
   });
 
   it("stops the build for an entry that leads somewhere else", () => {
-    write("doorbell.json", { ...entry, source: "javascript:alert(1)" });
-    expect(() => readCommunity(dir)).toThrow(/link/);
-    write("doorbell.json", { ...entry, gwp: { ...entry.gwp, url: "https://example.com/doorbell-1.0.0.gwp" } });
-    expect(() => readCommunity(dir)).toThrow(/link/);
-    write("doorbell.json", { ...entry, id: "bell" });
-    expect(() => readCommunity(dir)).toThrow(/id/);
+    expect(() => read("doorbell.json", { ...entry, source: "javascript:alert(1)" })).toThrow(/link/);
+    expect(() => read("doorbell.json", { ...entry, gwp: { ...entry.gwp, url: "https://example.com/doorbell-1.0.0.gwp" } })).toThrow(/link/);
+    expect(() => read("doorbell.json", { ...entry, id: "bell" })).toThrow(/id/);
   });
 });

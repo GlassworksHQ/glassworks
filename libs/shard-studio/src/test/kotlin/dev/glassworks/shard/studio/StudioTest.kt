@@ -176,7 +176,7 @@ class StudioTest {
             assertTrue(log().any { "doesn't declare the microphone" in it })
             assertEquals("a page elsewhere can't press anything", 403, request("entity", JSONObject().put("id", "shard_tryit_show"), header = false).first)
             assertEquals(400, request("nothing", JSONObject()).first)
-            for (shape in listOf("nspanel-gen2", "upright")) {
+            for (shape in listOf("sonoff-nspanel-pro-gen2", "upright")) {
                 post("shape", "id" to shape)
                 val picture = picture()
                 assertEquals(state().getInt("width"), picture.width)

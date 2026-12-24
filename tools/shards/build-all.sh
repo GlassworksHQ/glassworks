@@ -43,7 +43,14 @@ for _ in $(seq 1 150); do
   kill -0 "$studio" 2> /dev/null || break
   sleep 1
 done
-curl -sf "$at/" | grep -q '<title>Shard Studio</title>' &&
-  curl -sf -H 'X-Shard-Studio: 1' -d '{"id":"shard_mycard_show"}' "$at/entity" | grep -q '"overlay":true' ||
-  { cat "$work/studio.log"; curl -s "$at/log" || true; echo "::error::Shard Studio didn't show the card template's card"; exit 1; }
+shows_the_card() {
+  curl -sf "$at/" | grep -q '<title>Shard Studio</title>' &&
+    curl -sf -H 'X-Shard-Studio: 1' -d '{"id":"shard_mycard_show"}' "$at/entity" | grep -q '"overlay":true'
+}
+if ! shows_the_card; then
+  cat "$work/studio.log"
+  curl -s "$at/log" || true
+  echo "::error::Shard Studio didn't show the card template's card"
+  exit 1
+fi
 echo "Shard Studio runs the card template"

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { javaVersion } from '../src/doctor.ts';
-import { glassworksApps, ready } from '../src/panel.ts';
+import { about, glassworksApps, ready } from '../src/panel.ts';
 import { entry, type Check } from '../src/submit.ts';
 
 const check: Check = {
@@ -16,6 +16,13 @@ describe('the tools around a shard', () => {
     expect(javaVersion('')).toBe(0);
     expect(ready('List of devices attached\nPANEL-1\tdevice\nPANEL-2\tunauthorized\n192.0.2.7:5555\tdevice\n')).toEqual(['PANEL-1', '192.0.2.7:5555']);
     expect(glassworksApps('package:dev.glassworks.generic_android\npackage:dev.glassworksx.y\n')).toEqual(['dev.glassworks.generic_android']);
+  });
+
+  it("knows a shard's lines in the panel's log", () => {
+    expect(about('I Glassworks.Shards: Shard doorbell started', 'doorbell')).toBe(true);
+    expect(about('W Glassworks.Shards: refused shard doorbell: too new', 'doorbell')).toBe(true);
+    expect(about('I Glassworks.Shards: Shard doorbell2 started', 'doorbell')).toBe(false);
+    expect(about('I doorbell: hello', 'doorbell')).toBe(false);
   });
 
   it('makes an entry from the package and the listing', () => {

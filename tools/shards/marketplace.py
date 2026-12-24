@@ -92,15 +92,22 @@ def check_change(old, new):
         need(semver(new['version']) > semver(old['version']), f'the version listed now is {old["version"]}: an update\'s is higher')
 
 
+def https_only():
+    """Opens https:// and nothing else, wherever a redirect leads: with no handler for them, http: and file: don't open."""
+    opener = urllib.request.OpenerDirector()
+    for handler in (urllib.request.HTTPSHandler, urllib.request.HTTPRedirectHandler, urllib.request.HTTPDefaultErrorHandler, urllib.request.HTTPErrorProcessor,
+                    urllib.request.UnknownHandler):
+        opener.add_handler(handler())
+    return opener
+
+
 def download(url, size, to):
     """At most [size] bytes of [url] into [to]; returns their SHA-256."""
     digest = hashlib.sha256()
     got = 0
     request = urllib.request.Request(url, headers={'User-Agent': 'glassworks-marketplace'})
     try:
-        with urllib.request.urlopen(request, timeout=60) as r, open(to, 'wb') as f:
-            if not r.url.startswith('https://'):
-                raise Problem(f'{url} leads off https')
+        with https_only().open(request, timeout=60) as r, open(to, 'wb') as f:
             while chunk := r.read(1 << 16):
                 got += len(chunk)
                 need(got <= size, f'the package is larger than gwp.size, {size}')

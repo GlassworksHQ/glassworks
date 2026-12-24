@@ -25,18 +25,21 @@ export type CommunityShard = {
 
 const SITE = "https://www.glassworks.dev";
 
-/** Every entry in [dir], by name. Only next.config.ts and the tests name a folder: the bundler can't follow one it's given, and
+/** One entry, from its file's name and text. Throws, and so stops the build, when it isn't that shard's or leads elsewhere. */
+export function communityShard(file: string, text: string): CommunityShard {
+  const e = JSON.parse(text) as CommunityShard;
+  if (`${e.id}.json` !== file) throw new Error(`marketplace/shards/${file}: its id is ${e.id}`);
+  if (!e.source.startsWith("https://github.com/") || !e.gwp.url.startsWith(`${e.source}/releases/download/`)) throw new Error(`marketplace/shards/${file}: a link that isn't its own repository's`);
+  return e;
+}
+
+/** Every entry in [dir], by name. Only next.config.ts names a folder: the bundler can't follow one it's given, and
  * would ship the whole repo with each page, so it's told not to try. The entries ship by outputFileTracingIncludes. */
 export function readCommunity(dir = path.join(process.cwd(), "../marketplace/shards")): CommunityShard[] {
   return fs
     .readdirSync(/* turbopackIgnore: true */ dir)
     .filter((f) => f.endsWith(".json"))
-    .map((f) => {
-      const e = JSON.parse(fs.readFileSync(path.join(/* turbopackIgnore: true */ dir, f), "utf8")) as CommunityShard;
-      if (`${e.id}.json` !== f) throw new Error(`marketplace/shards/${f}: its id is ${e.id}`);
-      if (!e.source.startsWith("https://github.com/") || !e.gwp.url.startsWith(`${e.source}/releases/download/`)) throw new Error(`marketplace/shards/${f}: a link that isn't its own repository's`);
-      return e;
-    })
+    .map((f) => communityShard(f, fs.readFileSync(path.join(/* turbopackIgnore: true */ dir, f), "utf8")))
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
