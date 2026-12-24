@@ -1,0 +1,24 @@
+{
+ "title": "Analog clock: medium, no ticks, border, separator-comma date",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "clock",
+  "clock_style": "analog",
+  "clock_size": "medium",
+  "ticks": "none",
+  "border": true,
+  "date_format": [
+   "weekday-short",
+   "separator-comma",
+   "day-numeric",
+   "month-short"
+  ],
+  "time_zone": "UTC"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

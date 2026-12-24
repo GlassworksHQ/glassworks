@@ -9,6 +9,12 @@ its first line is what Home Assistant's Frame update card shows.
 
 ## [Unreleased]
 
+### Fixed
+- **Computers you approve for ADB in Manage stay approved.** On panels set up before Glassworks 1.1.5, Android's key
+  folder could have the wrong permissions, so an approval could be lost after a restart. The frame agent now repairs
+  the folder each time it saves an approval. A new loader also repairs it at every start, once the panel's boot image
+  is refreshed. (#2336)
+
 ## [1.1.5] - 2026-12-13
 
 **Network ADB can be turned on from Manage → Security, for a time you choose.**
