@@ -2,7 +2,7 @@
  "case": "entities-attribute-link",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "443a0d8e6758db03ec40643b5522518f050f1f6364e8b158e600f0cfb6a32a17",
+ "pngSha256": "2ff222a4465d9257fa2cf292d6d945e6499d2e41901265588f846602013d180d",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 186
+  "height": 340
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 170,
+   "h": 323.56,
    "type": "hui-entities-card"
   }
  ],
@@ -89,9 +89,95 @@
   {
    "slot": 0,
    "clipped": false,
+   "text": "Hyphen",
+   "x": 73,
+   "y": 127.19,
+   "w": 47.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "https://homeassistant.local/living-room-lamp",
+   "x": 232.83,
+   "y": 116,
+   "w": 250.17,
+   "h": 38.39,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(158, 158, 255)",
+   "transform": "none",
+   "breaks": [
+    40
+   ],
+   "lh": 22.4
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Query",
+   "x": 73,
+   "y": 179.97,
+   "w": 36.25,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "https://homeassistant.local/news?page=two",
+   "x": 266.45,
+   "y": 168.78,
+   "w": 216.55,
+   "h": 38.39,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(158, 158, 255)",
+   "transform": "none",
+   "breaks": [
+    33
+   ],
+   "lh": 22.4
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Date",
+   "x": 73,
+   "y": 230.36,
+   "w": 28.8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "https://example.org/2026-11-09/log",
+   "x": 259.23,
+   "y": 230.36,
+   "w": 223.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(158, 158, 255)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
    "text": "Feed",
    "x": 73,
-   "y": 124.8,
+   "y": 278.36,
    "w": 30.33,
    "h": 16,
    "size": 14,
@@ -104,7 +190,7 @@
    "clipped": false,
    "text": "3",
    "x": 475.13,
-   "y": 124.8,
+   "y": 278.36,
    "w": 7.88,
    "h": 16,
    "size": 14,
@@ -119,7 +205,10 @@
    "a": {
     "friendly_name": "Feed",
     "link": "https://homeassistant.local/news",
-    "host": "httpd is up"
+    "host": "httpd is up",
+    "lamp": "https://homeassistant.local/living-room-lamp",
+    "page": "https://homeassistant.local/news?page=two",
+    "log": "https://example.org/2026-11-09/log"
    },
    "lc": 1794498780,
    "lu": 1794498780
