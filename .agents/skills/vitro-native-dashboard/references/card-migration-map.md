@@ -348,7 +348,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `shortcut` — `color`, `description`, `double_tap_action`, `hold_action`, `icon`, `label`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `starting` — no additional keys
 - `statistic` — `collection_key`, `energy_date_selection: true | false`, `entity`, `icon`, `name`, `period`, `stat_type: change | max | mean | min`, `unit`
-- `statistics-graph` — `chart_type: line | bar`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto`, `stat_types`, `title`, `unit`
+- `statistics-graph` — `chart_type: line | bar`, `collection_key`, `days_to_show`, `energy_date_selection: true | false`, `entities`, `expand_legend: true | false`, `fit_y_data: true | false`, `hide_legend: true | false`, `logarithmic_scale: false`, `max_y_axis`, `min_y_axis`, `period: 5minute | hour | day | week | month | auto | ""`, `stat_types`, `title`, `unit`
 - `thermostat` — `entity`, `features`, `name`, `show_current_as_primary: true | false`
 - `tile` — `color`, `double_tap_action`, `entity`, `features`, `features_position: bottom | inline`, `hide_state: true | false`, `hold_action`, `icon`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `name`, `show_entity_picture: true | false`, `state_content`, `tap_action`, `time_format`, `vertical: true | false`
 - `todo-list` — `display_order: none | alpha_asc | alpha_desc | duedate_asc | duedate_desc`, `entity`, `hide_completed: true | false`, `hide_create: true | false`, `hide_section_headers: false`, `item_tap_action: edit | toggle`, `title`
@@ -383,6 +383,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.confirmation.anyOf[2].why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.confirmationText.why` | the dialog's words are text, and an exemption names a user by its ID |
 | `defs.mediaQuery.why` | Vitro reads a width or a height in px and the orientation in a media query |
+| `defs.conditionEntityText.why` | an entity named by its registry ID is one only Home Assistant can look up |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
 | `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
