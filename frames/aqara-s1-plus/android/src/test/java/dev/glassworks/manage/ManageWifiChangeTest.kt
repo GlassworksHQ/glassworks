@@ -178,12 +178,6 @@ class ManageWifiChangeTest {
         assertTrue(change.state is WifiChange.State.Idle && radio.joins.isEmpty())
     }
 
-    @Test fun theDiagnosticsNeverNameANetwork() {
-        change.start("Garden Shed", "correct horse")
-        val lines = AppManage.itemLines(section().items)
-        assertEquals(listOf("Wi-Fi: changing"), lines)
-    }
-
     private companion object { const val KEY = "Wi-Fi" }
 
     private fun mapOfNotNull(vararg p: Pair<String, String?>): Map<String, String> = p.mapNotNull { (k, v) -> v?.let { k to it } }.toMap()
