@@ -376,11 +376,12 @@ class KeystoreSecretsTest {
         // #881), Vitro's camera aspect ratios per HA origin and entity (vitro-camera-ratios, no credentials),
         // what was chosen on its energy cards (vitro_energy), cleanup of legacy
         // panel data by HaPageData, and the shards' store, crash sentinel, update checks and each shard's own settings
-        // (#940), and in the Play build which built-in shards are on (#2483): all through ShardFiles.open.
+        // (#940), and in the Play build which built-in shards are on (#2483): all through ShardFiles.open. The legacy
+        // Browser engine keeps the graphics chip's name and the Android build it asked on (gecko-gpu, #3963).
         // And a Wi-Fi change its way back (wifi_change, #660: network names and an id, never a password).
         assertEquals(
             setOf("SecretFiles.kt", "PaneFiles.kt", "WallBase.kt", "TimerOverlay.kt", "SetupPrefs.kt", "AudioHalo.kt", "HaPageStorage.kt", "IslandPort.kt",
-                "MoreInfoCamera.kt", "EnergyChoices.kt", "HaPageData.kt", "ShardFiles.kt", "SettingsWifi.kt"),
+                "MoreInfoCamera.kt", "EnergyChoices.kt", "HaPageData.kt", "ShardFiles.kt", "GpuPrefs.kt", "SettingsWifi.kt"),
             opens,
         )
         for (literal in SecretFiles.SECRETS.keys) {

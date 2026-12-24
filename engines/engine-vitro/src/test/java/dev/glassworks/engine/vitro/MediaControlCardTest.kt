@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.MediaControlCardView.Control
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -380,6 +381,29 @@ class MediaControlCardTest {
         } finally {
             expected.recycle()
             actual.recycle()
+        }
+    }
+
+    /** In a right-to-left page the song starts at the bar's right: a quarter in from the left is three quarters of it (#3027). */
+    @Test
+    fun theProgressBarSeeksFromTheRightInARightToLeftPage() {
+        val before = HaLocale.current
+        HaLocale.set(before.copy(language = "he"), notify = false)
+        try {
+            val c = card(player("paused", 8321599, mapOf("media_title" to "Song", "media_duration" to 120, "media_position" to 10)))
+            c.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            val bar = progressOf(c)
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP))
+                bar.dispatchTouchEvent(android.view.MotionEvent.obtain(0L, 10L, action, bar.width / 4f, 1f, 0))
+            assertTrue(calls.single(), calls.single().contains("\"seek_position\":90"))
+            // The arrow that points where the song goes on is the left one.
+            calls.clear()
+            for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP))
+                bar.dispatchKeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_DPAD_LEFT))
+            assertTrue(calls.toString(), calls.single().contains("\"seek_position\":91"))
+        } finally {
+            HaLocale.set(before, notify = false)
         }
     }
 

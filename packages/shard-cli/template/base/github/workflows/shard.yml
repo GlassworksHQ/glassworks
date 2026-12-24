@@ -1,0 +1,63 @@
+# Builds, tests and checks the shard on every push. On a v* tag it signs it too, and attaches it to a GitHub release.
+# Signing needs one secret, SHARD_SIGNING_KEY: the text of ~/.gradle/glassworks/shard-signing.key, in an environment named
+# "release" that only v* tags may use (Settings, Environments).
+name: Shard
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2"
+      # Signed with a key made for this run: nobody installs this one.
+      - run: ./gradlew --no-daemon testDebugUnitTest checkShard "-Pglassworks.shard.key=$RUNNER_TEMP/throwaway.key"
+      - run: cat build/reports/shard/check/check.md >> "$GITHUB_STEP_SUMMARY"
+        if: ${{ !cancelled() && hashFiles('build/reports/shard/check/check.md') != '' }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.2"
+      - name: Build and sign
+        env:
+          SHARD_SIGNING_KEY: ${{ secrets.SHARD_SIGNING_KEY }}
+        run: |
+          [ -n "$SHARD_SIGNING_KEY" ] || { echo "::error::SHARD_SIGNING_KEY isn't set in the release environment"; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/shard.key"' EXIT
+          # The file's own three lines, whatever line ends the secret was pasted with.
+          printf '%s\n' "$SHARD_SIGNING_KEY" | tr -d '\r' | sed '/^$/d' > "$RUNNER_TEMP/shard.key"
+          ./gradlew --no-daemon checkShard "-Pglassworks.shard.key=$RUNNER_TEMP/shard.key"
+          file=$(ls build/outputs/shard/*.gwp)
+          [ "${file##*-}" = "${GITHUB_REF_NAME#v}.gwp" ] || { echo "::error::the tag is $GITHUB_REF_NAME, and the shard is $file"; exit 1; }
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" build/outputs/shard/*.gwp --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

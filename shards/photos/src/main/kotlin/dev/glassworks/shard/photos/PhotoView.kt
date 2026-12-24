@@ -3,7 +3,6 @@
 package dev.glassworks.shard.photos
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -12,34 +11,23 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
-import android.graphics.Typeface
-import android.icu.text.DateFormat as Skeleton
 import android.media.ExifInterface
 import android.os.Handler
 import android.os.Looper
-import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.ShardContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-/** Android's explicit clock preference wins. In automatic mode use the panel's locale, even on a US device. */
-internal fun photoTime(context: Context, locale: Locale, now: Date): String {
-    val panel = context.createConfigurationContext(Configuration().apply { setLocale(locale) })
-    val skeleton = if (DateFormat.is24HourFormat(panel)) Skeleton.HOUR24_MINUTE else "hm"
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(now)
-}
-
-/** One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. */
+/**
+ * One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. Without photos
+ * ([PhotoKeys.NONE]) it's a large clock on black, and loads nothing.
+ */
 internal class PhotoView(
     context: Context,
     private val shard: ShardContext,
@@ -55,88 +43,83 @@ internal class PhotoView(
     private val transform = Matrix()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val shade = Paint()
-    private val time = label()
-    private val date = label()
-    private val message = label()
-    private val clock = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(time)
-        addView(date)
-    }
-
-    init {
-        setWillNotDraw(false)
-        addView(clock, LayoutParams(-1, -2, Gravity.BOTTOM))
-        message.gravity = Gravity.CENTER
-        addView(message, LayoutParams(-1, -2, Gravity.CENTER))
-    }
-
-    private fun label() = TextView(context).apply {
+    private val clock = PhotoClock(context) { shard.words.language }
+    private val message = TextView(context).apply {
         setTextColor(Color.WHITE)
         includeFontPadding = false
         setShadowLayer(5f, 0f, 1f, 0x88000000.toInt())
+        gravity = Gravity.CENTER
+    }
+    private var source = PhotoKeys.HA
+    private var night = false
+
+    init {
+        setWillNotDraw(false)
+        addView(clock)
+        addView(message, LayoutParams(-1, -2, Gravity.CENTER))
+        updateNight()
     }
 
-    private var edge = 0
+    private var screenWidth = 0
+    private var screenHeight = 0
 
+    /** Text gets its size here, before its own measure: one changed later, while Android lays out, wouldn't count. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val next = minOf(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-        if (next > 0 && edge != next && !worker.isShutdown) {
-            edge = next
-            prepareLabels()
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0 && (w != screenWidth || h != screenHeight) && !worker.isShutdown) {
+            screenWidth = w
+            screenHeight = h
+            val edge = minOf(w, h)
+            message.setPadding(edge / 14, 0, edge / 14, 0)
+            message.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.046f)
+            updateClock()
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    private fun prepareLabels() {
-        val inset = edge / 14
-        clock.setPadding(inset, 0, inset, inset)
-        time.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        time.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.17f)
-        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.044f)
-        message.setPadding(inset, 0, inset, 0)
-        message.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.046f)
-        updateClock()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0 || worker.isShutdown) return
-        shade.shader = LinearGradient(0f, h - edge * 0.6f, 0f, h.toFloat(), Color.TRANSPARENT, 0xb0000000.toInt(), Shader.TileMode.CLAMP)
-        refresh()
+        shade.shader = LinearGradient(0f, h - minOf(w, h) * 0.6f, 0f, h.toFloat(), Color.TRANSPARENT, 0xb0000000.toInt(), Shader.TileMode.CLAMP)
+        restart()
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            val now = Date()
-            val locale = Locale.forLanguageTag(shard.words.language)
-            time.text = photoTime(context, locale, now)
-            val pattern = DateFormat.getBestDateTimePattern(locale, Skeleton.MONTH_WEEKDAY_DAY)
-            date.text = SimpleDateFormat(pattern, locale).format(now)
-            main.postDelayed(this, 60_000L - now.time % 60_000L)
-        }
-    }
-
+    /** The source, and the clock for it. The clock is all there is without photos, so it always shows then. */
     private fun updateClock() {
-        main.removeCallbacks(tick)
-        clock.visibility = if (shard.prefs.getBoolean(PhotoKeys.CLOCK, true)) VISIBLE else GONE
-        if (clock.visibility == VISIBLE) tick.run()
+        source = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null))
+        val alone = source == PhotoKeys.NONE
+        clock.show(alone || shard.prefs.getBoolean(PhotoKeys.CLOCK, true), alone, screenWidth, screenHeight)
     }
 
+    /** Night mode went on or off. Only colors change: the photo stays, and nothing is loaded again. */
+    fun updateNight() {
+        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false)
+        val color = if (night) NIGHT_TEXT else Color.WHITE
+        clock.color(color)
+        message.setTextColor(color)
+        invalidate()
+    }
+
+    /** Another setting or the language changed. */
     fun refresh() {
         if (width <= 0 || height <= 0 || worker.isShutdown) return
-        cancel()
         updateClock()
+        restart()
+    }
+
+    private fun restart() {
+        cancel()
         message.text = ""
         index = 0
-        load()
+        if (source != PhotoKeys.NONE) load()
     }
 
     private fun load() {
         val w = width
         val h = height
         val request = generation
-        val fromImmich = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null)) == PhotoKeys.IMMICH
+        val fromImmich = source == PhotoKeys.IMMICH
         val folder = shard.prefs.getString(PhotoKeys.FOLDER, "").orEmpty().trim()
         val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
         val album = shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").orEmpty()
@@ -205,9 +188,11 @@ internal class PhotoView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (source == PhotoKeys.NONE) return canvas.drawColor(Color.BLACK)
         canvas.drawColor(0xff101823.toInt())
         photo?.let { canvas.drawBitmap(it, transform, paint) }
-        if (clock.visibility == VISIBLE) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
+        if (night) canvas.drawColor(NIGHT_SHADE)
+        if (clock.shown) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
     }
 
     private fun cancel() {
@@ -220,6 +205,15 @@ internal class PhotoView(
 
     fun close() {
         cancel()
+        clock.stop()
         worker.shutdownNow()
+    }
+
+    private companion object {
+        /** Night mode's text: a dim amber, light enough to read across a dark bedroom. */
+        const val NIGHT_TEXT = 0xffa85c2c.toInt()
+
+        /** What night mode puts over a photo: about a sixth of its light is left. */
+        const val NIGHT_SHADE = 0xd4000000.toInt()
     }
 }

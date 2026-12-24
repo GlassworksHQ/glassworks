@@ -423,6 +423,18 @@ class HomeSummaryCardTest {
         assertTrue(ha.calls.map { it.getString("type") }.toString(), ha.calls.none { it.getString("type").startsWith("energy/") || it.getString("type").startsWith("recorder/") })
     }
 
+    /** #4057: an energy card can name HA's collection for the summary, and pick another period on it. */
+    @Test fun aPeriodPickedOnTheHomeDashboardsCollectionIsNotToday() {
+        val ha = EnergyHa()
+        val vv = renderWith(ha, summary("energy"))
+        val own = vv.session!!.energyCollection(HomeSummaryCardView.ENERGY_COLLECTION_KEY)
+        val today = own.start to own.end
+        vv.session!!.energyCollection("energy_home_dashboard", { "this_year" }).refresh()
+        draw(vv)
+        assertEquals(today, own.start to own.end)
+        assertEquals(today, own.state!!.let { it.start to it.end })
+    }
+
     @Test fun theEnergySummaryReadsItsCollectionOnlyWhileAttached() {
         val ha = EnergyHa()
         val vv = renderWith(ha, summary("energy"), summary("energy"))

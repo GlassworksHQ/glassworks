@@ -5,8 +5,12 @@
   "photos.hint": "Ange en mapp i My media i Home Assistant. Lämna tomt för foton i huvudmappen.",
   "photos.interval": "Tid mellan foton",
   "photos.clock": "Visa klocka",
+  "photos.night": "Nattläge för skärmsläckaren",
+  "photos.nightHint": "Tonar ned foton och visar klockan med varma, dämpade siffror. Home Assistant kan också slå på det.",
   "photos.missing": "Det går inte att läsa in foton från Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "Inga foton, bara en klocka",
+  "photos.noneHint": "En stor klocka på svart skärm. Inget laddas.",
   "photos.immichUrl": "Immich-adress",
   "photos.immichUrlHint": "Till exempel https://photos.example.com",
   "photos.immichKey": "API-nyckel",
@@ -26,5 +30,6 @@
   "photos.errPermission": "API-nyckeln saknar en behörighet. Ge den {permissions}.",
   "photos.errOther": "Immich skickade ett svar som Photos inte kan använda.",
   "photos.missingImmich": "Det går inte att läsa in foton från Immich",
-  "photos.statusHa": "Foton från Home Assistant (My media)"
+  "photos.statusHa": "Foton från Home Assistant (My media)",
+  "photos.statusNone": "En klocka, inga foton"
 }

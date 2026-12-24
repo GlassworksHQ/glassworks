@@ -182,17 +182,34 @@ class KioskPrefs(
         get() = lanSetupOver && System.currentTimeMillis() < lanSetupUntil
 
     /**
-     * Native Lovelace rendering engine (Vitro Beta): off by default, read once at process start. Written with
+     * The app runs as Glassworks Pocket (dev.glassworks.pocket.PocketMode, which alone sets it) and not as a wall panel.
+     * Written with commit(): the app restarts for it. The crash guard's records go with the mode they were made in, since
+     * each has its own [vitroEnabled].
+     */
+    var pocket: Boolean
+        get() = sp.getBoolean(KEY_POCKET, false)
+        internal set(v) {
+            if (v == pocket) return
+            sp.edit().putBoolean(KEY_POCKET, v).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+                .remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
+                .commit()
+        }
+
+    /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own. */
+    private val vitroKey: String get() = if (pocket) KEY_POCKET_VITRO_ENABLED else KEY_VITRO_ENABLED
+
+    /**
+     * Native Lovelace rendering engine (Vitro Beta): off by default on a panel and on in [pocket], read once at process start. Written with
      * commit(): the app restarts for it, and an async write could be lost with the process. Turning it on clears
      * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
      */
     var vitroEnabled: Boolean
-        get() = sp.getBoolean(KEY_VITRO_ENABLED, false)
+        get() = sp.getBoolean(vitroKey, pocket)
         set(v) {
             // Unchanged, nothing changes: MainActivity sets it on every intent that carries `vitro`, the activity's
             // recreate included, and clearing the marker and the strikes there would keep the crash guard from counting.
             if (v == vitroEnabled) return
-            val e = sp.edit().putBoolean(KEY_VITRO_ENABLED, v)
+            val e = sp.edit().putBoolean(vitroKey, v)
             if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT)
                 .remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
             // On or off, the last start's marker goes: it belonged to the setting before this one.
@@ -289,7 +306,7 @@ class KioskPrefs(
     fun turnVitroOffAfterLateCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = true)
 
     private fun turnVitroOff(reason: String, atMs: Long, late: Boolean): Boolean =
-        sp.edit().putBoolean(KEY_VITRO_ENABLED, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+        sp.edit().putBoolean(vitroKey, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_LATE, late)
             .putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
@@ -790,7 +807,9 @@ class KioskPrefs(
         }
 
         const val KEY_URL = "url"
+        private const val KEY_POCKET = "pocket"
         const val KEY_VITRO_ENABLED = "vitro_enabled"
+        private const val KEY_POCKET_VITRO_ENABLED = "pocket_vitro_enabled"
         private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"
         private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"
         private const val KEY_VITRO_OFF_REASON = "vitro_off_reason"
