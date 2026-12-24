@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
@@ -202,7 +203,7 @@ internal class RecorderFilterView(
     private var generation = 0
     private var active = false
     private var checking = false
-    private var brands: TargetPickerBrands? = null
+    private var brands: HaBrandPictures? = null
 
     fun stop() {
         peopleWatches.forEach { it() }
@@ -343,7 +344,7 @@ internal class RecorderFilterView(
             ?: HaLogbook.FALLBACK_DOMAIN_ICONS[domain]
         if (name != null) return icon(name)
         if (active && brands == null) {
-            brands = TargetPickerBrands(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
+            brands = HaBrandPictures(ctx) { adapter.notifyDataSetChanged() }.also { it.start() }
         }
         return brands?.icon(domain) ?: ImageView(context)
     }
