@@ -194,10 +194,13 @@ class TileRowSpillTest {
             var past = 0
             for (y in unlock.top + 1 until unlock.bottom step 3) for (x in unlock.left until unlock.right) {
                 val at = "$name, rtl $rtl: $x, $y of $unlock"
-                if (tiles.any { it.contains(x, y) }) {
+                val tile = tiles.firstOrNull { it.contains(x, y) }
+                if (tile != null) {
                     over++
                     assertEquals(at, listOf("light.toggle"), tap(vitro, x + 0.5f, y + 0.5f))
-                    assertEquals("$at: the tile is on top", bare.getPixel(x, y), drawn.getPixel(x, y))
+                    // What's behind a tile shows past its round corners, 12 px. The tap there is the tile's all the same.
+                    val corner = minOf(x - tile.left, tile.right - 1 - x) < 12 && minOf(y - tile.top, tile.bottom - 1 - y) < 12
+                    if (!corner) assertEquals("$at: the tile is on top", bare.getPixel(x, y), drawn.getPixel(x, y))
                 } else if (!boxOf(own, vitro).contains(x, y)) {
                     past++
                     // A round corner of the button is still the button's.
