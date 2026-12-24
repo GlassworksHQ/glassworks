@@ -1,0 +1,140 @@
+{
+ "case": "clock-analog-small-long-date",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "8619ace4d750fb62e1332ea145dd5cdeca36f011a6d23987e1ad02ea6086e600",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "hui-clock-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "12",
+   "x": 116.18,
+   "y": 15.04,
+   "w": 13.64,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "3",
+   "x": 157.35,
+   "y": 52.8,
+   "w": 6.83,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6",
+   "x": 119.59,
+   "y": 90.57,
+   "w": 6.83,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "9",
+   "x": 81.82,
+   "y": 52.8,
+   "w": 6.83,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": true,
+   "text": "November",
+   "x": 99.5,
+   "y": 70.18,
+   "w": 46.19,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {},
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {},
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {},
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

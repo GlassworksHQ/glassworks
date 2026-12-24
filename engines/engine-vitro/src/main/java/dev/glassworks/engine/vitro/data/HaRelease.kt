@@ -140,4 +140,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** A camera's More Info in the bottom sheet fills the sheet with its player, the picture fitted inside. */
     CAMERA_MORE_INFO_FILL(2026, 12),
+
+    /** The clock and date cards accept `date_format` presets (`short`, `medium`, `long`, `full`, `iso`) and `separator-comma`. */
+    CLOCK_DATE_PRESETS(2026, 12),
 }
