@@ -114,6 +114,9 @@ class CameraTwoWayHandOffTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** The controls have faded and the picture has moved (`transition`, 250 ms at most). */
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+
     /** #2984: four sheets a failed test left open no longer keep the next test's sheet from opening its Talk player. */
     @Test @Config(qualifiers = "w720dp-h1280dp-port-mdpi")
     fun theTeardownFreesTheSlotsOfSheetsAFailedTestLeftOpen() {
@@ -319,6 +322,7 @@ class CameraTwoWayHandOffTest {
         // 20261125.5 shows the controls when whether it's live changes (not the stream type): away and back.
         button.update(CameraStatus(connecting = false, unavailable = true))
         button.update(CameraStatus(CameraStreamKind.WEB_RTC, connecting = false))
+        settle()
         assertEquals("let go: the next status change shows the controls", 1f, button.alpha, 0f)
     }
 
@@ -494,11 +498,15 @@ class CameraTwoWayHandOffTest {
         val button = fadedBadge()
         val manager = activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)
         shadowOf(manager).setEnabled(true)
-        idle()
+        settle()
         assertEquals(1f, button.alpha, 0f)
         button.toggle()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        assertTrue("it fades", button.alpha > 0f && button.alpha < 1f)
+        settle()
         assertEquals(0f, button.alpha, 0f)
         button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        settle()
         assertEquals(1f, button.alpha, 0f)
         assertTrue(button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null))
         idle()
@@ -510,6 +518,7 @@ class CameraTwoWayHandOffTest {
     @Test fun fadedBadgeReappearsOnKeyboardFocus() {
         val button = fadedBadge()
         assertTrue(button.requestFocusFromTouch())
+        settle()
         assertEquals(1f, button.alpha, 0f)
     }
 
@@ -862,6 +871,7 @@ class CameraTwoWayHandOffTest {
                     e.recycle()
                 }
             }
+            settle()
             assertEquals(2f, surface.scaleX, 0.001f)
         }
         zoomLeft()
@@ -926,10 +936,13 @@ class CameraTwoWayHandOffTest {
         assertEquals(1f, full.alpha, 0f)
         tap(600)
         tap(700)
+        assertTrue("it moves there", camera.surface.scaleX < 2f)
+        settle()
         assertEquals(2f, camera.surface.scaleX, 0f)
         assertEquals(1f, full.alpha, 0f)
         tap(1200)
         tap(1300)
+        settle()
         assertEquals(1f, camera.surface.scaleX, 0f)
         assertEquals(1f, full.alpha, 0f)
         camera.sheet.dismiss()
@@ -1056,8 +1069,9 @@ class CameraTwoWayHandOffTest {
         if (zoom) {
             layout()
             val full = requireNotNull(badge(sheet, "Full screen"))
-            assertEquals(40, full.width)
-            assertEquals(40, full.height)
+            // `.control`'s border is around its 40 px.
+            assertEquals(42, full.width)
+            assertEquals(42, full.height)
             assertEquals(952, full.right)
             assertEquals(284, full.bottom) // 8 px over the filled player's bottom (20261125.5)
             assertEquals(1f, full.alpha, 0f)
@@ -1071,17 +1085,20 @@ class CameraTwoWayHandOffTest {
             }
             tap(t)
             tap(t + 100)
+            settle()
             layout()
             assertEquals(2f, surface.scaleX, 0.001f)
             assertEquals(-150f, surface.translationX, 0.001f)
             assertEquals(-90f, surface.translationY, 0.001f)
             requireNotNull(badge(sheet, "Reset zoom")).performClick()
+            settle()
             assertEquals(1f, surface.scaleX, 0.001f)
             pinchAndDrag(frame, t + 500)
             assertEquals(2f, surface.scaleX, 0.001f)
             assertEquals(-240f, surface.translationX, 0.001f)
             assertEquals(-70f, surface.translationY, 0.001f)
             full.performClick()
+            settle()
             assertEquals(1f, surface.scaleX, 0.001f)
             layout()
             assertEquals(480, frame.height)
