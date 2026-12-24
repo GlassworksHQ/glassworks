@@ -270,7 +270,7 @@ class IntercomShardTest {
         prefs.values["camera"] = false
         shard.onEvent(ShardEvent.SettingChanged("camera"))
         waitFor("the camera let go") { !context.camera.isHeld }
-        assertTrue(sipLog.toString(), "camera c2 false" in sipLog)
+        waitFor("c2 told") { "camera c2 false" in sipLog }
         sip.listener(SipEvent.Closed("c2", ""))
         Thread.sleep(200)
 
@@ -278,7 +278,7 @@ class IntercomShardTest {
         callOut("c3")
         shard.onEvent(ShardEvent.ClaimHeld(Claim.Kind.CAMERA, true))
         waitFor("the camera let go") { !context.camera.isHeld }
-        assertTrue(sipLog.toString(), "camera c3 false" in sipLog)
+        waitFor("c3 told") { "camera c3 false" in sipLog }
         sip.listener(SipEvent.Closed("c3", ""))
         Thread.sleep(200)
 
