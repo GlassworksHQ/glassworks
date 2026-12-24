@@ -35,6 +35,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     // Its row's margins lay the container out (below), so its lines keep the box the row gives them.
     override val containerLinesExact: Boolean get() = false
+
     init {
         // `background: none; border: none; box-shadow: none`. The tile container still sits a `--ha-card-border-width`
         // out from the card's edges (`margin: calc(-1 * var(--ha-card-border-width, 1px))`), the border gone or not.
