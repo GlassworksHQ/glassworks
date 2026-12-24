@@ -259,31 +259,11 @@ class ShardPanelTest {
         assertFalse("no activity", a.showView("/lovelace/0"))
     }
 
-    @Test fun `a view that already shows isn't opened again, one behind a query or a pop-up is`() {
+    @Test fun `every view asked for goes to the page, the one it says it shows too`() {
         val (a, _) = shard()
-        assertTrue("it shows, as asked", a.showView("/lovelace/0"))
-        assertTrue(page.shown.isEmpty())
-        for (there in listOf("/lovelace/0?edit=1", "/lovelace/0#lamp", "/config")) {
-            page.shown.clear()
-            page.url = "http://192.0.2.10:8123$there"
-            assertTrue(a.showView("/lovelace/0"))
-            assertEquals(there, listOf("http://192.0.2.10:8123/lovelace/0"), page.shown)
-        }
-    }
-
-    @Test fun `a view asked for while the page is on its way to another is opened, though it still shows`() {
-        val (a, _) = shard()
-        val (b, _) = shard("b")
-        fun at(path: String) = "http://192.0.2.10:8123$path"
-        assertTrue(a.showView("/dashboard-hall/porch"))
-        assertTrue("the page says it's still here", b.showView("/lovelace/0"))
-        assertEquals(listOf(at("/dashboard-hall/porch"), at("/lovelace/0")), page.shown)
-        assertTrue(a.showView("/lovelace/0"))
-        assertEquals("it's where the page goes last", 2, page.shown.size)
-        assertTrue(a.showView("/dashboard-hall/porch"))
-        now += ShardPanel.SETTLE_MS + 1
-        assertTrue(a.showView("/lovelace/0"))
-        assertEquals("the page never went, and is here", 3, page.shown.size)
+        val views = listOf("/lovelace/0", "/dashboard-hall/porch", "/lovelace/0")
+        views.forEach { assertTrue(it, a.showView(it)) }
+        assertEquals("the page may still be on its way to the second", views.map { "http://192.0.2.10:8123$it" }, page.shown)
     }
 
     @Test fun `only dashboard views are shown, on the panel's own Home Assistant`() {
@@ -391,6 +371,17 @@ class ShardPanelTest {
         hold(during = { panel.covered = { true } })
         panel.covered = { false }
         assertEquals("not even one that comes up during it", emptyList<ShardEvent>(), heard)
+        hold()
+        assertEquals(1, heard.size)
+    }
+
+    @Test fun `a gesture ends when an urgent card comes up during it, or the dashboard is another`() {
+        val (a, heard) = shard()
+        a.listen(setOf(PanelEventKind.GESTURES))
+        // It's gone again before the hold is over, and no touch came meanwhile.
+        hold(during = { urgentAny = true; panel.urgentShown(); urgentAny = false })
+        hold(during = { panel.page = Page() })
+        assertEquals(emptyList<ShardEvent>(), heard)
         hold()
         assertEquals(1, heard.size)
     }

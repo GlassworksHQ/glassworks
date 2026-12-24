@@ -139,7 +139,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             root.addView(this, LayoutParams(-1, -1))
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") }, hideMenu)
+            }, { runtime.screen.wake("shard") }, { hideMenu(); shardPanel.urgentShown() })
             shardPanel.page = page
             shardPanel.covered = covered
         }

@@ -249,6 +249,28 @@ class TouchGesturesTest {
         assertEquals(emptyList<String>(), made)
     }
 
+    @Test fun `where a finger lifts or another lands counts, though no move said so`() {
+        repeat(2) {
+            send(MotionEvent.ACTION_DOWN, TOP_RIGHT)
+            pass(60)
+            send(MotionEvent.ACTION_UP, TOP_RIGHT.first - 40 to TOP_RIGHT.second)
+            pass(150)
+        }
+        pass(2_000)
+        val from = listOf(CENTER, CENTER.first + 100 to CENTER.second)
+        send(MotionEvent.ACTION_DOWN, CENTER)
+        send(MotionEvent.ACTION_POINTER_DOWN, listOf(CENTER.first to CENTER.second - 40, from[1]), index = 1)
+        pass(1_500)
+        send(MotionEvent.ACTION_CANCEL, CENTER)
+        assertEquals("neither taps nor a hold", emptyList<String>(), made)
+        send(MotionEvent.ACTION_DOWN, CENTER)
+        send(MotionEvent.ACTION_POINTER_DOWN, from, index = 1)
+        pass(200)
+        send(MotionEvent.ACTION_POINTER_UP, from.map { it.first - 200 to it.second }, index = 1)
+        send(MotionEvent.ACTION_UP, CENTER.first - 200 to CENTER.second)
+        assertEquals(listOf("TwoFingerSwipe(LEFT)"), made)
+    }
+
     @Test fun `corners and swipes fit a small, dense screen`() {
         area = TouchGestures.Area(480, 480, 2f)
         // 80 dp would be a third of this screen: a quarter is the most.

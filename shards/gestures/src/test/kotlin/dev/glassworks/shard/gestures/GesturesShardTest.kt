@@ -147,6 +147,22 @@ class GesturesShardTest {
         }
     }
 
+    @Test fun `two quick flips are two steps, though the dashboard hasn't shown the first yet`() {
+        context.runShard(GesturesShard()) { shard ->
+            context.settingChanged(shard, "two_finger_swipe_left", "next")
+            context.settingChanged(shard, Choices.VIEWS, listOf("/lovelace/a", "/lovelace/b", "/lovelace/c", "/lovelace/d"))
+            context.viewChanged(shard, "/lovelace/a")
+            context.gestureMade(shard, left)
+            context.gestureMade(shard, left)
+            context.viewChanged(shard, "/lovelace/b") // on its way to c
+            context.gestureMade(shard, left)
+            assertEquals(listOf("/lovelace/b", "/lovelace/c", "/lovelace/d"), context.panel.views)
+            context.viewChanged(shard, "/lovelace/a") // the person's own tap
+            context.gestureMade(shard, left)
+            assertEquals("/lovelace/b", context.panel.views.last())
+        }
+    }
+
     @Test fun `a gesture starts Assist or keeps the screen on`() {
         context.runShard(GesturesShard()) { shard ->
             context.settingChanged(shard, "two_finger_hold", "assist")

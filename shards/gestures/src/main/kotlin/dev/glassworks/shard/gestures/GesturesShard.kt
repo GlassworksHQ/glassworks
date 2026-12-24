@@ -35,6 +35,9 @@ class GesturesShard : Shard {
     /** The view the dashboard shows, while something needs to know. Main thread. */
     private var view: String? = null
 
+    /** The views asked for that the dashboard hasn't said it shows yet, oldest first. Main thread. */
+    private val asked = ArrayDeque<String>()
+
     override fun start(context: ShardContext) {
         shard = context
         choices = Choices(context.prefs)
@@ -54,7 +57,7 @@ class GesturesShard : Shard {
     override fun onEvent(event: ShardEvent) {
         when (event) {
             is ShardEvent.GestureMade -> onMain { made(event.gesture) }
-            is ShardEvent.ViewChanged -> onMain { view = event.path; settings() }
+            is ShardEvent.ViewChanged -> onMain { arrived(event.path); settings() }
             is ShardEvent.SettingChanged, is ShardEvent.LanguageChanged -> onMain(::refresh)
             else -> {}
         }
@@ -70,8 +73,8 @@ class GesturesShard : Shard {
         shard.sendEvent(event, id)
         val problem = when (choices.does(id)) {
             Does.EVENT -> null
-            Does.NEXT -> show(Views.next(choices.views(), view, 1), NO_VIEWS)
-            Does.PREVIOUS -> show(Views.next(choices.views(), view, -1), NO_VIEWS)
+            Does.NEXT -> show(Views.next(choices.views(), headedFor(), 1), NO_VIEWS)
+            Does.PREVIOUS -> show(Views.next(choices.views(), headedFor(), -1), NO_VIEWS)
             Does.VIEW -> show(choices.view(id).takeIf { it.isNotEmpty() }, "gestures.noView")
             Does.ASSIST -> if (shard.panel.startVoiceTurn()) null else shard.words("gestures.noAssist")
             Does.AWAKE -> if (shard.panel.wakeScreen()) null else shard.words("gestures.notAwake")
@@ -84,8 +87,25 @@ class GesturesShard : Shard {
     private fun show(path: String?, missing: String): String? = when {
         path == null -> shard.words(missing)
         // Also when it's the last view heard of: the panel doesn't say when the page leaves the dashboards.
-        shard.panel.showView(path) -> null
+        shard.panel.showView(path) -> { ask(path); null }
         else -> shard.words("gestures.cantShow", "path" to path)
+    }
+
+    /** The view the dashboard shows once it's done with what was asked: two quick flips are two steps. */
+    private fun headedFor(): String? = asked.lastOrNull() ?: view
+
+    private fun ask(path: String) {
+        // The view it's at or going to already: the panel has nothing to say of it.
+        if (path == headedFor()) return
+        asked += path
+        if (asked.size > MAX_VIEWS) asked.removeFirst()
+    }
+
+    /** The dashboard shows [path]: one asked for, and so those before it are done, or one the person opened. */
+    private fun arrived(path: String) {
+        view = path
+        val at = asked.indexOf(path)
+        if (at < 0) asked.clear() else repeat(at + 1) { asked.removeFirst() }
     }
 
     /** The settings as they are now, and only the panel's events they need. */
@@ -96,7 +116,7 @@ class GesturesShard : Shard {
             usesViews() -> setOf(PanelEventKind.GESTURES, PanelEventKind.VIEW)
             else -> setOf(PanelEventKind.GESTURES)
         }
-        if (PanelEventKind.VIEW !in kinds) view = null
+        if (PanelEventKind.VIEW !in kinds) { view = null; asked.clear() }
         shard.panel.listen(kinds)
         settings()
     }

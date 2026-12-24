@@ -97,6 +97,7 @@ internal class TouchGestures(
     }
 
     private fun anotherDown(ev: MotionEvent) {
+        move(ev)
         if (fingers.isEmpty()) return
         finishTaps()
         sequence.clear()
@@ -110,6 +111,7 @@ internal class TouchGestures(
         main.postDelayed(held, HOLD_MS)
     }
 
+    /** Where the fingers went. A finger that lands or lifts may say so in the same event, before any other. */
     private fun move(ev: MotionEvent) {
         // Android batches moves: each place the fingers were counts, oldest first, or there and back would look still.
         for (n in 0..ev.historySize) {
@@ -131,14 +133,15 @@ internal class TouchGestures(
     }
 
     private fun firstUp(ev: MotionEvent) {
+        move(ev)
         if (fingers.isEmpty()) return
-        follow(ev)
         val swipe = if (moved && fingers.size == 2 && ev.eventTime - allDownAt <= SWIPE_MS && sideBySide()) swipe() else null
         drop()
         swipe?.let { made(TouchGesture.TwoFingerSwipe(it)) }
     }
 
     private fun up(ev: MotionEvent) {
+        move(ev)
         val at = corner
         val tap = at != null && fingers.size == 1 && !moved && ev.eventTime - downAt <= TAP_MS
         drop()
@@ -198,7 +201,7 @@ internal class TouchGestures(
     }
 
     /** Where the fingers are in [ev], or were at its [sample]th batched move. */
-    private fun follow(ev: MotionEvent, sample: Int = NOW) {
+    private fun follow(ev: MotionEvent, sample: Int) {
         for (f in fingers) {
             val n = ev.findPointerIndex(f.id)
             if (n < 0) continue
