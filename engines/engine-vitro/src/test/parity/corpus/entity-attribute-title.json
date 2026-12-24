@@ -1,0 +1,24 @@
+{
+ "title": "Entity card with a text attribute: its value, and no unit",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "entity",
+  "entity": "media_player.tv",
+  "attribute": "media_title"
+ },
+ "fixture": {
+  "states": {
+   "media_player.tv": {
+    "state": "playing",
+    "last_changed": -900,
+    "attributes": {
+     "friendly_name": "TV",
+     "media_title": "Morning news",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

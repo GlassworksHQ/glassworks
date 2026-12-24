@@ -558,11 +558,26 @@ const gap = (key: string, subject: string) => `${subject}: known gap, ${plain(ha
 const LAYOUT_BREAK = "custom:layout-break";
 const DIVIDER_ROW = "divider";
 
+/** Custom cards Vitro draws as an entities row (EntityRowConfig.CARD_ROWS). */
+const CARD_ROWS = new Set(["custom:mushroom-template-card"]);
+
+/** The cards among an entities card's rows, a conditional row's included, with the row's index. */
+function rowCards(rows: unknown): [number, Obj][] {
+  const out: [number, Obj][] = [];
+  (Array.isArray(rows) ? rows : []).forEach((r, i) => {
+    let row: unknown = r;
+    while (isObj(row) && row.type === "conditional") row = row.row;
+    if (isObj(row) && CARD_ROWS.has(String(row.type))) out.push([i, row]);
+  });
+  return out;
+}
+
 /** The children a container builds, with their index in its `cards:` (`conditional` and `custom:mod-card` use `card:`). */
 function builtChildren(card: Obj, type = cardType(card)): [number, Obj][] {
   let all: [number, Obj][] = [];
   if (CARDS_FIELD.has(type)) all = (Array.isArray(card.cards) ? card.cards : []).filter(isObj).map((c, i) => [i, c] as [number, Obj]);
   else if ((type === "conditional" || type === "custom:mod-card") && isObj(card.card)) all = [[0, card.card]];
+  else if (type === "entities") return rowCards(card.entities);
   if (type === "custom:vertical-stack-in-card") return all.filter(([, c]) => cardType(c) !== DIVIDER_ROW);
   if (type !== "custom:layout-card") return all;
   const layout = optString(card, "layout_type", "masonry-layout").replace(/^custom:/, "");

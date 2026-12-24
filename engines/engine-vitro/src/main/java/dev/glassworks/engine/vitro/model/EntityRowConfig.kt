@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.model
 
 import dev.glassworks.engine.vitro.compat.VitroSupport
+import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaTimestamp
@@ -73,11 +74,20 @@ data class EntityRowConfig(
     val prefix: String? = null,
     /** Text after [attribute]'s value. */
     val suffix: String? = null,
+    /** card-mod hides the row's state box ([hidesStateBox]). */
+    val hidesEnd: Boolean = false,
     /** A glance entity's `show_last_changed`: how long ago its state changed, for the state. */
     val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
         get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isSlider
+
+    /**
+     * The card this row is ([CARD_ROWS]), with its config as written: the entities card adds no color to a custom row, and
+     * without a `hui-card` around it nothing reads its `visibility`.
+     */
+    fun card(): CardConfig? = raw?.takeIf { rowType in CARD_ROWS }
+        ?.let { LovelaceParser.parseCard(JSONObject(it.toString()).apply { remove("visibility") }) }
 
     /** A `custom:slider-entity-row`. */
     val isSlider: Boolean get() = rowType == SLIDER_ROW
@@ -109,6 +119,9 @@ data class EntityRowConfig(
         /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
         const val ERROR_ROW = "error"
         const val SLIDER_ROW = "custom:slider-entity-row"
+
+        /** Custom cards Vitro draws as a row: HA makes the card itself the row (`createRowElement` takes any custom element). */
+        val CARD_ROWS = setOf("custom:mushroom-template-card")
 
         /** The special row types Vitro parses ([parse]); a row Vitro doesn't draw as HA does sends its view to HA's frontend ([WebFallback]). */
         val SPECIAL_TYPES: Set<String> get() = VitroSupport.ENTITIES_ROW_TYPES
@@ -251,6 +264,7 @@ data class EntityRowConfig(
                     if (item.str("attribute") == null) return errorRow("Attribute not specified", item)
                     entityRowConfig(id, item, name, nameSpec, icon, "attribute")
                 }
+                in CARD_ROWS -> EntityRowConfig(entity = item.str("entity").orEmpty(), rowType = type, raw = item)
                 SLIDER_ROW -> item.str("entity")?.let { entityRowConfig(it, item, name, nameSpec, icon, type) }
                     // On a row of its own the card draws the badge itself, with `state_color` alone.
                     ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }
@@ -292,8 +306,21 @@ data class EntityRowConfig(
                 prefix = item.str("prefix"),
                 suffix = item.str("suffix"),
                 lastChanged = truthy(item.opt("show_last_changed")),
+                hidesEnd = hidesStateBox(item),
             )
         }
+
+        /**
+         * A row's `card_mod` with `.text-content:not(.info) { display: none }` on its `hui-generic-entity-row`: the box around
+         * the state ([dev.glassworks.engine.vitro.cards.EntityRowSupport.rowMode] knows which rows have one). The one rule a row's card_mod
+         * is claimed for (`native-options.json`, `rowCardMod`).
+         */
+        private fun hidesStateBox(item: JSONObject): Boolean {
+            val css = item.optJSONObject("card_mod")?.optJSONObject("style")?.optJSONObject("hui-generic-entity-row")?.opt("$") as? String ?: return false
+            return CssSheet.parse(css).sheet?.rules.orEmpty().any { r -> STATE_BOX in r.selectors && r.declarations.any { it.property == "display" && it.value == "none" } }
+        }
+
+        private const val STATE_BOX = ".text-content:not(.info)"
 
         /**
          * HA's `migrateStateColorConfig` + `applyDefaultColor` (`entity-color-config.ts:16-34`):

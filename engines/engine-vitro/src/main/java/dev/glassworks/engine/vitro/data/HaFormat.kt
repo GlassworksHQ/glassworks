@@ -218,6 +218,28 @@ object HaFormat {
         else -> ""
     }
 
+    /**
+     * `formatNumber(value / 100, locale, {style: "percent"})` with up to [digits] decimals: the sign's side, its space and
+     * its shape are the number format's language's own (`Intl`, ICU 78.3), not [blankBeforePercent]'s.
+     */
+    fun formatPercent(value: Double, digits: Int, locale: FrontendLocale = HaLocale.current): String {
+        val n = formatNumber(value, locale, NumberOptions(0, digits))
+        val tag = if (locale.numberFormat == "none") "en-US" else numberLocale(locale) ?: systemTag()
+        val language = tag.substringBefore('-')
+        return when {
+            language == "tr" -> "%$n"
+            language == "eu" -> "%\u00A0$n"
+            language == "fa" -> "$n\u066A"
+            language == "ar" -> "$n\u200E%\u200E"
+            // Swiss German and the Spanish of the Americas have none.
+            tag == "de-CH" || language == "es" && '-' in tag && tag != "es-ES" -> "$n%"
+            language in SPACED_PERCENT -> "$n\u00A0%"
+            else -> "$n%"
+        }
+    }
+
+    private val SPACED_PERCENT = setOf("ca", "cs", "da", "de", "es", "fi", "fr", "gl", "gsw", "hr", "lb", "lt", "mk", "nb", "nn", "no", "ro", "ru", "sk", "sl", "sv")
+
     /** HA's `blankBeforeUnit`: none before "°", the language's before "%", a no-break space (U+00A0) before anything else. */
     fun blankBeforeUnit(unit: String, locale: FrontendLocale? = HaLocale.current): String = when {
         unit == "°" -> ""
