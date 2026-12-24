@@ -148,7 +148,12 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
         val first = collection?.calendar()?.second ?: return
         pick { r, zones -> EnergyRanges.current(r, ctx.now(), zones, first) }
         // The one preset that never has today in it: remembered, the card would start in the past again.
-        if (presets.period(key) == EnergyRanges.Preset.YESTERDAY.key) presets.setPeriod(key, EnergyRanges.Preset.TODAY)
+        if (presets.period(key) == EnergyRanges.Preset.YESTERDAY.key) keep(EnergyRanges.Preset.TODAY)
+    }
+
+    private fun keep(preset: EnergyRanges.Preset) {
+        presets.setPeriod(key, preset)
+        collection?.noteSaved(preset.key)
     }
 
     private fun compare() {
@@ -161,6 +166,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
 
     private fun combine(on: Boolean) {
         presets.setCombine(key, on)
+        collection?.noteSaved(on)
         collection?.setCombineSources(on)
     }
 
@@ -175,7 +181,7 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
             ctx, row.icon, placement, all.map { HaText.ui("ui.components.date-range-picker.ranges." + it.key) }, days,
             onPreset = { i ->
                 pick { _, z -> EnergyRanges.wholeDays(EnergyRanges.preset(all[i], ctx.now(), z, first), z) }
-                presets.setPeriod(key, all[i])
+                keep(all[i])
             },
             onRange = { from, to -> pick { _, z -> EnergyRanges.of(from, to, z) } },
             onClosed = { picker = null },

@@ -41,6 +41,8 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeHacsTypes).toEqual(kotlinSet("HACS_CARD_TYPES"));
     expect(published.energyFollowers).toEqual(kotlinStringMap("ENERGY_FOLLOWERS"));
     expect(published.nativeCoreTypes).toHaveLength(69);
+    expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
+    expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
     expect(published.nativeHacsTypes).toHaveLength(33);
   });
 
@@ -62,6 +64,7 @@ describe("the published compatibility manifest", () => {
     expect(published.noSideBorderTypes).toEqual(kotlinSet("NO_SIDE_BORDER_TYPES"));
     expect(published.stackProperties).toEqual(kotlinSet("STACK_PROPERTIES"));
     expect(published.cardVariables).toEqual(kotlinSet("CARD_VARIABLES"));
+    expect(published.cardVariableReaders).toEqual(kotlinSetMap("CARD_VARIABLE_READERS"));
     expect(published.cascadeProperties).toEqual(kotlinSet("CASCADE_PROPERTIES"));
     expect(published.markdownDisplay).toEqual(kotlinSet("MARKDOWN_DISPLAY"));
     expect(published.pseudoClasses).toEqual(kotlinSet("PSEUDO_CLASSES"));
@@ -602,10 +605,11 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(custom.totals).toEqual({ tier1: 0, tier2: 0, tier3: 1 });
   });
 
-  it("treats a type named like an inherited property as an unknown card", () => {
+  it("treats a type named like an inherited property as one Home Assistant doesn't know, which both draw as an error card", () => {
     const r = auditDashboard(JSON.stringify({ views: [{ cards: [{ type: "constructor" }, { type: "__proto__" }] }] }));
     expect(r.ok).toBe(true);
-    expect(r.totals.tier3).toBe(2);
+    expect(r.totals.tier3).toBe(0);
+    expect(r.isFullyNative).toBe(true);
   });
 
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
@@ -696,13 +700,13 @@ describe("auditDashboard and the cards built from a configuration", () => {
     // Other unsupported options on an original-states view still send it to HA's frontend.
     const withUnsupported = auditDashboard(
       JSON.stringify({
-        views: [{ path: "overview", strategy: { type: "original-states" }, dense_section_placement: true }],
+        views: [{ path: "overview", strategy: { type: "original-states" }, top_margin: true }],
       }),
     );
     expect(withUnsupported.isFullyNative).toBe(false);
     expect(withUnsupported.checkOnPanel).toBe(false);
     expect(withUnsupported.views[0].checkOnPanel).toBe(false);
-    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /dense_section_placement/.test(r)))).toBe(true);
+    expect(withUnsupported.triggers.some((t) => t.reasons.some((r) => /top_margin/.test(r)))).toBe(true);
 
     // Other view strategies (map, custom, non-object) still open in HA's frontend.
     for (const strategy of [{ type: "map" }, { type: "custom:my-strategy" }, "original-states"]) {
@@ -842,6 +846,28 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       ),
     ).toEqual([]);
     expect(native(style("ha-card { font-family: Lobster, cursive }"))).toEqual([]);
+  });
+
+  // CompatCheckerTest.aVariableIsNotedOnACardThatDoesntReadIt, the same cases.
+  it("notes a variable on a card that doesn't read it", () => {
+    const cases: [Record<string, unknown>, string, boolean][] = [
+      [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-title-font-size: 20px", false],
+      [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-title-font-size: 20px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "button", "entity": "light.a"}, "--ha-tile-info-primary-color: red", true],
+      [{"type": "entities", "entities": ["light.a"]}, "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-switch-thumb-border-color: red", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-header-font-family: serif", true],
+      [{"type": "tile", "entity": "light.a"}, "color: red; /* --ha-slider-thumb-color: red; */", false],
+      [{"type": "markdown", "title": "A", "content": "x"}, "--ha-card-header-font-family: serif", false],
+      [{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
+      [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
+    ];
+    for (const [card, css, noted] of cases) {
+      const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
+      expect(notes.length > 0, `${JSON.stringify(card)} with ${css}`).toBe(noted);
+    }
   });
 
   // CompatCheckerTest.markdownTableSheetsWithStructuralSelectorsAreNative: Markdown draws a cut line, so no note.

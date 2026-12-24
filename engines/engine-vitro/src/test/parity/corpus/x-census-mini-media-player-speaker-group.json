@@ -10,7 +10,6 @@
   "media_player.media_player_paused": "paused",
   "media_player.media_player_idle": "idle"
  },
- "route": "island",
  "card": {
   "type": "custom:mini-media-player",
   "entity": "media_player.media_player_playing",

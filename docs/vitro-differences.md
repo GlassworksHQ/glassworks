@@ -20,3 +20,10 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
+
+## Custom cards
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A tap on a disabled "Leave" or "Group all" in mini-media-player | It goes through to the card and opens More Info (read in the source, not tried) | Nothing happens | A disabled button shouldn't open something else | `MmpAddsTest` |
+| "Send" in mini-media-player with an empty text | It sends an empty message (read in the source, not tried) | Nothing is sent | A speaker has nothing to say then | `MmpAddsTest` |

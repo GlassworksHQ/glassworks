@@ -71,6 +71,13 @@
     "starting",
     "iframe"
   ],
+  "haOnlyCoreTypes": [
+    "distribution",
+    "error",
+    "map",
+    "recovery-mode",
+    "timer-list"
+  ],
   "nativeHacsTypes": [
     "custom:mushroom-entity-card",
     "custom:mushroom-light-card",
@@ -241,8 +248,81 @@
     "vertical-stack-card-gap",
     "horizontal-stack-card-gap",
     "stack-card-gap",
-    "grid-card-gap"
+    "grid-card-gap",
+    "ha-card-header-font-family",
+    "ha-switch-background-color",
+    "ha-switch-border-color",
+    "ha-switch-thumb-background-color",
+    "ha-switch-thumb-border-color",
+    "ha-switch-checked-background-color",
+    "ha-switch-checked-border-color",
+    "ha-switch-checked-thumb-background-color",
+    "ha-switch-checked-thumb-border-color",
+    "ha-slider-thumb-color",
+    "ha-heading-card-title-font-size",
+    "ha-heading-card-title-color",
+    "ha-tile-info-primary-font-size",
+    "ha-tile-info-primary-font-weight",
+    "ha-tile-info-primary-line-height",
+    "ha-tile-info-primary-letter-spacing",
+    "ha-tile-info-primary-color",
+    "ha-tile-info-secondary-font-size",
+    "ha-tile-info-secondary-font-weight",
+    "ha-tile-info-secondary-line-height",
+    "ha-tile-info-secondary-letter-spacing",
+    "ha-tile-info-secondary-color"
   ],
+  "cardVariableReaders": {
+    "ha-card-header-font-family": [
+      "alarm-panel",
+      "entities",
+      "glance",
+      "history-graph",
+      "iframe",
+      "logbook",
+      "markdown",
+      "shopping-list",
+      "statistics-graph",
+      "todo-list",
+      "energy-usage-graph",
+      "energy-solar-graph",
+      "energy-gas-graph",
+      "energy-water-graph",
+      "energy-devices-detail-graph",
+      "energy-devices-graph",
+      "power-sources-graph",
+      "energy-distribution",
+      "energy-sources-table",
+      "energy-sankey",
+      "power-sankey",
+      "water-sankey",
+      "gas-sankey",
+      "water-flow-sankey",
+      "gas-flow-sankey",
+      "custom:bar-card",
+      "custom:clock-weather-card"
+    ],
+    "ha-switch-": [
+      "entities"
+    ],
+    "ha-slider-thumb-color": [
+      "entities"
+    ],
+    "ha-heading-card-title-": [
+      "heading"
+    ],
+    "ha-tile-info-": [
+      "tile",
+      "area",
+      "toggle-group",
+      "shortcut",
+      "alert",
+      "home-summary",
+      "updates",
+      "repairs",
+      "discovered-devices"
+    ]
+  },
   "cascadeProperties": [
     "font-size",
     "font-weight",
@@ -1231,6 +1311,10 @@
         "pattern": "^",
         "why": "the dialog's words are text, and an exemption names a user by its ID"
       },
+      "mediaQuery": {
+        "pattern": "^(\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*(,\\s*(([sS][cC][rR][eE][eE][nN]|[aA][lL][lL])\\s+[aA][nN][dD]\\s+)?\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\)(\\s+[aA][nN][dD]\\s+\\(\\s*(([mM][iI][nN]|[mM][aA][xX])-([wW][iI][dD][tT][hH]|[hH][eE][iI][gG][hH][tT])\\s*:\\s*[0-9]+(\\.[0-9]+)?[pP][xX]|[oO][rR][iI][eE][nN][tT][aA][tT][iI][oO][nN]\\s*:\\s*([pP][oO][rR][tT][rR][aA][iI][tT]|[lL][aA][nN][dD][sS][cC][aA][pP][eE]))\\s*\\))*\\s*)*)?$",
+        "why": "Vitro reads a width or a height in px and the orientation in a media query"
+      },
       "visibility": {
         "list": "@condition"
       },
@@ -1245,7 +1329,7 @@
             "keys": {
               "condition": "any",
               "entity": "any",
-              "entity_id": "any",
+              "entity_id": "text",
               "state": "any",
               "state_not": "any",
               "attribute": "any"
@@ -1255,7 +1339,7 @@
             "keys": {
               "condition": "any",
               "entity": "any",
-              "entity_id": "any",
+              "entity_id": "text",
               "above": "any",
               "below": "any",
               "attribute": "any"
@@ -1264,7 +1348,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": "any"
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -1330,72 +1414,51 @@
       },
       "rowEntity": {
         "entity": [
+          "*"
+        ],
+        "except": [
+          "weather"
+        ],
+        "haRows": [
+          "alert",
           "automation",
+          "button",
+          "climate",
+          "cover",
+          "date",
+          "datetime",
+          "event",
           "fan",
+          "group",
+          "humidifier",
           "input_boolean",
+          "input_button",
+          "input_datetime",
+          "input_number",
+          "input_select",
+          "input_text",
           "light",
+          "lock",
+          "media_player",
+          "number",
+          "remote",
+          "scene",
+          "script",
+          "select",
+          "sensor",
           "siren",
           "switch",
-          "alarm_control_panel",
-          "binary_sensor",
-          "calendar",
-          "counter",
-          "plant",
-          "schedule",
-          "sensor",
-          "sun",
-          "todo",
-          "zone",
-          "input_number",
-          "number",
-          "input_select",
-          "select",
-          "script",
-          "scene",
-          "button",
-          "input_button",
-          "lock",
-          "cover",
-          "device_tracker",
-          "person",
-          "group",
-          "remote",
-          "vacuum",
-          "alert",
-          "event",
-          "update",
-          "timer",
-          "climate",
-          "water_heater",
-          "humidifier",
-          "valve",
           "text",
-          "input_text",
-          "date",
           "time",
-          "datetime",
-          "input_datetime",
-          "media_player",
-          "ai_task",
-          "air_quality",
-          "assist_satellite",
-          "camera",
-          "conversation",
-          "geo_location",
-          "image",
-          "infrared",
-          "lawn_mower",
-          "notify",
-          "persistent_notification",
-          "proximity",
-          "radio_frequency",
-          "stt",
-          "tag",
-          "tts",
-          "wake_word"
+          "timer",
+          "update",
+          "vacuum",
+          "valve",
+          "water_heater",
+          "weather"
         ],
         "why": "HA draws this domain's row with its own control or picture",
-        "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
+        "note": "HA draws a weather row with its own picture; Vitro would draw plain state text. A domain HA has no row for gets its simple row (`_domain_not_found`, create-row-element.ts), and so it does here, whatever it is. A Home Assistant newer than `haRows` (2026.12) may have given one a row: the simple row is a fair guess until Vitro follows, and branches.mjs --check compares the list with each new frontend pin. The text, date and time rows are InputRows', media_player's is MediaPlayerRow's. climate, water_heater and humidifier are ClimateRowState's, valve a toggle. The number, select, script, scene, button and lock rows are drawn by EntityRowControls, cover by CoverRowButtons; device_tracker, person, group, remote, vacuum, alert, event, update and timer are drawn by EntityRowSupport / EntitiesCardView."
       },
       "rowSecondaryInfo": {
         "list": "text",
@@ -1884,6 +1947,7 @@
               "entity": "@stateEntity",
               "name": "@name",
               "icon": "@icon",
+              "image": "@imageUrl",
               "show_state": {
                 "values": [
                   true,
@@ -1918,6 +1982,7 @@
               "entity": "@stateEntity",
               "name": "@name",
               "icon": "@icon",
+              "image": "@imageUrl",
               "show_state": {
                 "values": [
                   true,
@@ -2598,6 +2663,65 @@
           "lock-commands": {
             "keys": {
               "type": "any"
+            }
+          },
+          "area-controls": {
+            "keys": {
+              "type": "any",
+              "controls": {
+                "list": {
+                  "anyOf": [
+                    "text",
+                    {
+                      "keys": {
+                        "entity_id": "text"
+                      }
+                    }
+                  ]
+                },
+                "array": true,
+                "why": "HA maps the controls array and cannot map a single string or object"
+              }
+            }
+          },
+          "media-player-source": {
+            "keys": {
+              "type": "any",
+              "sources": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on sources that aren't a list"
+              }
+            }
+          },
+          "media-player-sound-mode": {
+            "keys": {
+              "type": "any",
+              "sound_modes": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on sound_modes that aren't a list"
+              }
+            }
+          },
+          "media-player-volume-buttons": {
+            "keys": {
+              "type": "any",
+              "step": {
+                "range": [
+                  0,
+                  null
+                ],
+                "exclusive": [
+                  "min"
+                ]
+              },
+              "show_mute_button": {
+                "values": [
+                  true,
+                  false
+                ]
+              }
             }
           },
           "media-player-volume-slider": {
@@ -3516,9 +3640,26 @@
         ],
         "why": "Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object)"
       },
-      "aspectRatio": {
+      "aspectRatioText": {
         "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$",
-        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%"
+        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%",
+        "note": "hui-iframe-card's getCardSize throws on a number (`aspect_ratio.replace`)"
+      },
+      "aspectRatio": {
+        "anyOf": [
+          {
+            "pattern": "^(\\d+(\\.\\d*)?|\\.\\d+)(%|[x:](\\d+(\\.\\d*)?|\\.\\d+))?$"
+          },
+          {
+            "range": [
+              null,
+              null
+            ],
+            "numberOnly": true
+          }
+        ],
+        "why": "a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50%",
+        "note": "a number (YAML reads an unquoted 16:9 as one) is no ratio: parseAspectRatio skips anything but a string, here and in 2026.10"
       },
       "elementPosition": {
         "pattern": "^[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)[ \\t\\n\\r\\f]*$",
@@ -3556,6 +3697,63 @@
         ],
         "why": "Vitro parses a CSS color in hex, named color, transparent, comma or space rgb()/hsl(), or hwb()"
       },
+      "elementLayer": {
+        "anyOf": [
+          {
+            "range": [
+              0,
+              999999
+            ],
+            "integer": true
+          },
+          {
+            "values": [
+              "auto"
+            ]
+          }
+        ],
+        "why": "Vitro draws a z-index of 0 or more: a negative one is behind the card in Home Assistant"
+      },
+      "elementFilter": {
+        "pattern": "^[ \\t\\n\\r\\f]*opacity\\([ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)%?[ \\t\\n\\r\\f]*\\)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws an element's opacity() filter only"
+      },
+      "elementFontSize": {
+        "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro reads an element's font size in px or % only"
+      },
+      "elementFontFamily": {
+        "pattern": "^[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])')([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])'))*[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws Roboto, the generic families, and desktop fonts no Android has, which GeckoView draws in the page's own font (checked in the system images of Android 6, 10 and 14, and on an Android 10 emulator)"
+      },
+      "elementFontWeight": {
+        "values": [
+          "normal",
+          "bold",
+          100,
+          200,
+          300,
+          400,
+          500,
+          600,
+          700,
+          800,
+          900,
+          "100",
+          "200",
+          "300",
+          "400",
+          "500",
+          "600",
+          "700",
+          "800",
+          "900"
+        ]
+      },
+      "elementTextShadow": {
+        "pattern": "^[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px)([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px))?([ \\t\\n\\r\\f]+([a-zA-Z]+|#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*[0-9]{1,3}[ \\t\\n\\r\\f]*(,[ \\t\\n\\r\\f]*([01](\\.[0-9]+)?|\\.[0-9]+)[ \\t\\n\\r\\f]*)?\\)))?[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws one text-shadow: two offsets, a blur and a color"
+      },
       "elementStyle": {
         "keys": {
           "left": "@elementPosition",
@@ -3566,11 +3764,19 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top, width, height, opacity and 2D transform"
+        "why": "Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
@@ -3582,14 +3788,24 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "--mdc-icon-size": "@cssPx",
           "color": "text",
+          "--iron-icon-width": "text",
+          "--iron-icon-height": "text",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
         "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
-        "note": "HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
+        "note": "`--iron-icon-*`: ha-icon.ts (frontend 20261125.5) makes an `iron-icon`, which its frontend doesn't define, for an icon of an old-style icon set only; nothing else reads them. HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
@@ -3601,6 +3817,14 @@
               1
             ]
           },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
           "--mdc-icon-size": "@cssPx",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
@@ -3619,13 +3843,31 @@
               1
             ]
           },
-          "font-size": "@cssPx",
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
+          "font-size": "@elementFontSize",
+          "font-family": "@elementFontFamily",
+          "font-weight": "@elementFontWeight",
+          "direction": {
+            "values": [
+              "ltr",
+              "rtl"
+            ]
+          },
+          "background-color": "@cssColorLiteral",
+          "text-shadow": "@elementTextShadow",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state label's left, top, width, height, opacity, font-size, color and 2D transform"
+        "why": "Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
       },
       "pictureGlanceEntity": {
         "anyOf": [
@@ -4313,10 +4555,7 @@
           "screen": {
             "keys": {
               "condition": "any",
-              "media_query": {
-                "pattern": "^\\s*((screen|all)\\s+and\\s+)?\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\)(\\s+and\\s+\\(\\s*(min|max)-width\\s*:\\s*[0-9]+(\\.[0-9]+)?px\\s*\\))*\\s*$",
-                "why": "Vitro reads a minimum and a maximum width in px here"
-              }
+              "media_query": "@mediaQuery"
             }
           },
           "view_columns": {
@@ -6320,6 +6559,69 @@
           "card_margin": "@cssMarginBox",
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
+        }
+      },
+      "serviceName": {
+        "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+        "why": "a service as `domain.name`"
+      },
+      "miniMediaTtsTarget": {
+        "list": {
+          "pattern": "^(all|group|[a-z_]+\\.[a-z0-9_]+)$"
+        }
+      },
+      "miniMediaShortcuts": {
+        "array": true,
+        "list": {
+          "why": "a shortcut needs its `type` and `id`, a script or service as `domain.name`",
+          "anyOf": [
+            {
+              "keys": {
+                "type": {
+                  "values": [
+                    "script",
+                    "service"
+                  ]
+                },
+                "id": "@serviceName",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": {
+                  "keys": {},
+                  "others": "any"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            },
+            {
+              "keys": {
+                "type": {
+                  "pattern": "^(?!(script|service)$)."
+                },
+                "id": "text",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": "any"
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          ]
         }
       }
     },
@@ -8501,7 +8803,7 @@
             "pattern": "^[A-Za-z][A-Za-z0-9+.\\-]*://",
             "why": "a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN)"
           },
-          "aspect_ratio": "@aspectRatio",
+          "aspect_ratio": "@aspectRatioText",
           "title": "text",
           "allow": "text",
           "disable_sandbox": "@bool",
@@ -10246,7 +10548,7 @@
         }
       },
       "custom:bar-card": {
-        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read",
+        "note": "bar-card 3.2.0 (BarCardView, cards/BarCard.kt and cards/BarCardModel.kt, ported from its source at the 3.2.0 tag): the header, the bars in rows of `columns`, horizontal or vertical (`direction: up`), each with its icon, indicator, name, min/max and value inside, outside or off, the value as bar-card keeps it (the state's own digits, `decimal`'s toFixed, `limit_value`, `complementary`, a space before the unit), the last matching severity range's color, icon and `hide`, change animation (`animation.state: on`, throttled for low panel CPU), and a full bar for a state that isn't a number. Parity cases bar-card*. `target`, `width`, `stack` and `entity_row` go to the island. `align`, `title_position`, `padding`, `show_icon`, `rounding` and `entity_config` are bar-card 1.x keys 3.2.0 doesn't read. A `toggle` works on a valve or a button, where bar-card's own old command table sends one that doesn't exist (on purpose, #3758)",
         "keys": {
           "entity": {
             "entity": [
@@ -10337,7 +10639,7 @@
         }
       },
       "custom:mini-media-player": {
-        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, a speaker_group that lists speakers, shortcuts, tts, sound_mode, icon_image, idle_view after, hide.sound_mode false",
+        "note": "mini-media-player 1.16.12 (src/main.ts, src/style.ts, src/model.ts, src/components/mediaControls.js, powerstrip.js, progress.js), measured in HA's frontend by tools/vitro-parity/debug/mini-media-probe.mjs (docs/research/vitro-mini-media-player.md). Its theme variables are MmpTheme's. Not drawn: artwork material (colors from the art), adaptive_color, info scroll, the speakers of a platform other than sonos, media_player and heos, sound_mode, icon_image, idle_view after, hide.sound_mode false",
         "keys": {
           "entity": {
             "entity": [
@@ -10360,43 +10662,125 @@
             "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
           },
           "speaker_group": {
-            "why": "a list of speakers to group isn't drawn yet",
-            "keys": {
-              "platform": "text",
-              "show_group_count": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "supports_master": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "icon": "any",
-              "expanded": {
-                "values": [
-                  false
-                ]
-              },
-              "sync_volume": {
-                "values": [
-                  false
-                ]
-              },
-              "entities": {
-                "list": {
-                  "values": []
+            "why": "speakers to group on sonos, media_player or heos, or only the group's size",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^[a-z_]+$"
+                  },
+                  "show_group_count": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "supports_master": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "icon": "any",
+                  "group_mgmt_entity": {
+                    "entity": [
+                      "media_player"
+                    ]
+                  },
+                  "expanded": {
+                    "values": [
+                      false
+                    ]
+                  },
+                  "sync_volume": {
+                    "values": [
+                      false
+                    ]
+                  },
+                  "entities": {
+                    "list": {
+                      "values": []
+                    },
+                    "array": true
+                  }
                 },
-                "array": true
+                "notNull": [
+                  "entities",
+                  "platform",
+                  "show_group_count"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "sonos",
+                      "media_player",
+                      "heos"
+                    ]
+                  },
+                  "show_group_count": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "supports_master": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "icon": "@icon",
+                  "group_mgmt_entity": {
+                    "entity": [
+                      "media_player"
+                    ]
+                  },
+                  "expanded": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "sync_volume": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "entities": {
+                    "list": {
+                      "keys": {
+                        "entity_id": {
+                          "entity": [
+                            "media_player"
+                          ]
+                        },
+                        "name": "text",
+                        "volume_offset": {
+                          "range": [
+                            -100,
+                            100
+                          ]
+                        }
+                      },
+                      "required": [
+                        "entity_id"
+                      ]
+                    },
+                    "array": true
+                  }
+                },
+                "required": [
+                  "entities"
+                ],
+                "notNull": [
+                  "platform",
+                  "show_group_count",
+                  "supports_master"
+                ]
               }
-            },
-            "notNull": [
-              "entities",
-              "platform",
-              "show_group_count"
             ]
           },
           "artwork": {
@@ -10748,6 +11132,154 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
+          },
+          "shortcuts": {
+            "keys": {
+              "buttons": "@miniMediaShortcuts",
+              "list": "@miniMediaShortcuts",
+              "hide_when_off": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "columns": {
+                "range": [
+                  1,
+                  6
+                ],
+                "integer": true
+              },
+              "column_height": {
+                "range": [
+                  0,
+                  1000
+                ]
+              },
+              "label": "text",
+              "attribute": "text",
+              "align_text": {
+                "values": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              }
+            }
+          },
+          "tts": {
+            "why": "a text field for one of the card's platforms, with a service it can send to",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "alexa",
+                      "sonos",
+                      "ga"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "text",
+                  "volume": {
+                    "range": [
+                      null,
+                      null
+                    ],
+                    "numberOnly": true
+                  },
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "webos"
+                    ]
+                  },
+                  "entity_id": {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  "language": "text",
+                  "type": "text",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "entity_id": {
+                        "entity": [
+                          "*"
+                        ]
+                      }
+                    },
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "service"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "service": "@serviceName",
+                      "message_field": {
+                        "pattern": "."
+                      },
+                      "service_data": {
+                        "keys": {},
+                        "others": "any"
+                      }
+                    },
+                    "others": "any",
+                    "required": [
+                      "service"
+                    ]
+                  }
+                },
+                "required": [
+                  "platform",
+                  "data"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^(?!(alexa|sonos|ga|webos|service)$)[a-z0-9_]+$"
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              }
+            ]
           }
         }
       },
@@ -11140,6 +11672,7 @@
         "layout": "any",
         "dense_section_placement": {
           "values": [
+            true,
             false
           ]
         },

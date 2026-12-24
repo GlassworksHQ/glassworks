@@ -495,11 +495,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
      */
     private fun ensureScene() {
         val b = build ?: return
-        if (width <= 0) return
-        // ECharts lays the chart out at its container's clientWidth and clientHeight, whole CSS px.
-        val w = ECharts.clientSize(boxWidthCss())
+        val (w, h) = sceneSize() ?: return
         if (builtWidth == w && builtHeight == hCss) return
-        val sc = b(w, ECharts.clientSize(hCss))
+        val sc = b(w, h)
         scene = sc
         builtWidth = w
         builtHeight = hCss
@@ -508,6 +506,11 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // ([dev.glassworks.engine.vitro.ui.ViewportCull]) is laid out with the page but not drawn, and rasterizes its
         // labels only once it comes into the band.
     }
+
+    /** The width and height a scene is made for (CSS px), or null before the first layout. */
+    internal fun sceneSize(): Pair<Float, Float>? =
+        // ECharts lays the chart out at its container's clientWidth and clientHeight, whole CSS px.
+        if (width <= 0) null else ECharts.clientSize(boxWidthCss()) to ECharts.clientSize(hCss)
 
     /**
      * Rasterizes every label of [s] for the stretch [sx] by [sy] ([rasterize]), once: again only for another scene or

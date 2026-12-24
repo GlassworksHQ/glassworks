@@ -1,0 +1,53 @@
+{
+ "title": "Tile: media player source, sound mode and volume buttons when off and muted",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "media_player.lounge",
+    "features": [
+     {
+      "type": "media-player-source"
+     },
+     {
+      "type": "media-player-sound-mode"
+     },
+     {
+      "type": "media-player-volume-buttons"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "media_player.lounge": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "is_volume_muted": true,
+     "source_list": [
+      "Demo TV",
+      "Demo Radio",
+      "Demo HDMI",
+      "Demo USB",
+      "Demo Line in"
+     ],
+     "sound_mode_list": [
+      "Demo Stereo",
+      "Demo Sports",
+      "Demo Game",
+      "Demo Cinema",
+      "Demo Music"
+     ],
+     "friendly_name": "Living Room AVR",
+     "supported_features": 88509
+    }
+   }
+  }
+ }
+}

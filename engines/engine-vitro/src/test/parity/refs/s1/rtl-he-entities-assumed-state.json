@@ -2,7 +2,7 @@
  "case": "rtl-he-entities-assumed-state",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "a49525047e5fc64a9e3be5186d9054c73ac65b147ec4143958a80a902465551b",
+ "pngSha256": "dbbb42d4db48f41ff6a02a5cbff8ab2ace62b70d5686bc57612217d159512dad",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -50,10 +50,10 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "RF socket",
-   "x": 365.69,
+   "text": "RF dimmer",
+   "x": 359.19,
    "y": 77.59,
-   "w": 61.31,
+   "w": 67.81,
    "h": 16,
    "size": 14,
    "weight": 400,
@@ -208,7 +208,7 @@
   "switch.rf_socket": {
    "s": "on",
    "a": {
-    "friendly_name": "RF socket",
+    "friendly_name": "RF dimmer",
     "assumed_state": true
    },
    "lc": 1794497580,
@@ -250,7 +250,7 @@
    {
     "ei": "switch.rf_socket",
     "pl": "demo",
-    "en": "RF socket"
+    "en": "RF dimmer"
    },
    {
     "ei": "valve.sprinkler",

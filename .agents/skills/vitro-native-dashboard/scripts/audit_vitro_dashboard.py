@@ -22,6 +22,10 @@ import string
 import sys
 from pathlib import Path
 
+# HA's card types Vitro has no renderer for. Any other type without `custom:` is unknown to HA too, which draws its error
+# card, and so does Vitro (VitroSupport.isUnknownBuiltIn).
+HA_ONLY_CARD_TYPES = {"distribution", "error", "map", "recovery-mode", "timer-list"}
+
 NATIVE_CORE_TYPES = {
     "tile",
     "entities",
@@ -579,8 +583,10 @@ class _Walk:
                 self.fail(path, "not a number in range", why)
         elif "entity" in spec:
             domain = value.split(".", 1)[0].strip() if isinstance(value, str) and "." in value else ""
-            if not domain or not any(d in ("*", domain) for d in spec["entity"]):
+            if not domain or domain in spec.get("except", ()) or not any(d in ("*", domain) for d in spec["entity"]):
                 self.fail(path, f"a `{domain}` entity" if domain and SAFE.match(domain) else "this entity", why)
+            elif re.search(r"\{\{|\{%|\[\[\[", value):
+                self.fail(path, "this entity", why)
         elif "keys" in spec:
             if not isinstance(value, dict):
                 return self.fail(path, "not an object", why)
@@ -2525,6 +2531,9 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
             triggers.append(f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a `{ctype}` card wrapping the built-in `{built_in}` card")
             return
         reasons = ["a custom card with no native renderer"]
+    elif ctype and ctype not in HA_ONLY_CARD_TYPES:
+        counts["tier1"] += 1
+        return
     else:
         # A built-in card Vitro has no renderer for (`map`, the gas and water flows): the island can't draw it, so its view
         # opens in HA's frontend (WebFallback).

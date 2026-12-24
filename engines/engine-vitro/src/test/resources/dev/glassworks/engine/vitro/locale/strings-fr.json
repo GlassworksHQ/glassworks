@@ -137,6 +137,7 @@
  "ui.card.media_player.shuffle_set": "Lecture aléatoire",
  "ui.card.media_player.sound_mode": "Mode sonore",
  "ui.card.media_player.source": "Source",
+ "ui.card.media_player.text_to_speak": "Texte à prononcer",
  "ui.card.media_player.track_position": "Position de lecture",
  "ui.card.media_player.turn_off": "Éteindre",
  "ui.card.media_player.turn_on": "Allumer",
