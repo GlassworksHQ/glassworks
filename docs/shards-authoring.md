@@ -496,7 +496,7 @@ link to your own `.gwp` works too, as [Install](#install) says.
 
 ## API versions
 
-The SDK has an **`apiVersion`**, 1 today. In a running shard, `context.apiVersion` is the panel's (and so is
+The SDK has an **`apiVersion`**, 2 today. Glassworks 1.2 has 1. In a running shard, `context.apiVersion` is the panel's (and so is
 `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the one your shard needs:
 `shard { apiVersion }`, by default the newest the plugin knows.
 
