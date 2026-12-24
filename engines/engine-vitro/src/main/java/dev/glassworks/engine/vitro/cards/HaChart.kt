@@ -513,6 +513,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // labels only once it comes into the band.
     }
 
+    /** How much this chart's canvas is stretched, across and down ([onDraw]). */
+    internal fun stretch(): Pair<Float, Float> = ECharts.canvasStretch(ECharts.clientSize(boxWidthCss()), density) to ECharts.canvasStretch(ECharts.clientSize(hCss), density)
+
     /** The width and height a scene is made for (CSS px), or null before the first layout. */
     internal fun sceneSize(): Pair<Float, Float>? =
         // ECharts lays the chart out at its container's clientWidth and clientHeight, whole CSS px.

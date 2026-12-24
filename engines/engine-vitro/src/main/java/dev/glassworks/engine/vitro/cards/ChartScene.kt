@@ -81,6 +81,8 @@ class ChartScene {
     val fills = ArrayList<Fill>()
     val rects = ArrayList<Rect>()
     val texts = ArrayList<Text>()
+    /** Its lines and areas when they are drawn apart ([ChartStretch]), not in [order]. */
+    val series = ArrayList<Any>()
     /** Draw order: fills, rects and strokes interleaved as added. */
     val order = ArrayList<Any>()
 

@@ -58,7 +58,16 @@ internal class ZoomableChart(
     }
 
     /** Its height without a slider, and its scene for a window, a width and a height, CSS px. */
-    fun draw(heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene) {
+    fun draw(heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene) = drawn(heightCss, scene, null)
+
+    /** The same for a chart whose lines can be drawn apart ([ChartPan]): while fingers move it, they're moved and stretched. */
+    fun draw(heightCss: Float, scene: (ChartZoom, Float, Float, ChartPan?) -> ChartScene) = drawn(heightCss, { z, w, h -> scene(z, w, h, null) }, scene)
+
+    private var apart: ((ChartZoom, Float, Float, ChartPan?) -> ChartScene)? = null
+    private var stretch: ChartStretch? = null
+
+    private fun drawn(heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene, apart: ((ChartZoom, Float, Float, ChartPan?) -> ChartScene)?) {
+        this.apart = apart
         naturalCss = heightCss
         this.scene = scene
         overlay()
@@ -137,7 +146,45 @@ internal class ZoomableChart(
         val draw = scene ?: return
         val z = zoom
         val below = below
+        removeCallbacks(rest)
+        val parts = apart
+        if (parts != null && unsettled && (touched || slider?.pressed == true)) return move(parts, z, below, anew = false)
+        still()
         chart.setSizedScene { w, h -> draw(z, w, (h - below).coerceAtLeast(0f)) }
+    }
+
+    /** A frame with fingers on it: the lines there are, moved and stretched, or anew if they don't do any more. */
+    private fun move(parts: (ChartZoom, Float, Float, ChartPan?) -> ChartScene, z: ChartZoom, below: Float, anew: Boolean) {
+        val over = stretch ?: ChartStretch(ctx).also {
+            stretch = it
+            addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        if (!moving) { moving = true; dev.glassworks.engine.vitro.ui.cardMoves(this, true) }
+        // Not laid out yet: it comes with the slider, in the first frame.
+        val ready = over.height > 0
+        val keep = !anew && over.does(z)
+        val pan = ChartPan(if (keep) null else over.around(z), if (keep) over.axis else null)
+        if (!ready) return chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), null) }
+        chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), pan) }
+        val now = chart.builtScene ?: return
+        if (keep) over.place(now, z) else chart.stretch().let { (sx, sy) -> over.take(now, z, pan.drawn!!, pan.axis, sx, sy) }
+        if (keep) postDelayed(rest, REST_MS)
+    }
+
+    private var moving = false
+
+    /** The fingers rest: the lines as they should be, meanwhile. */
+    private val rest = Runnable {
+        val parts = apart
+        if (parts != null && moving) move(parts, zoom, if (roomy && !grows) ROOM else 0f, anew = true)
+    }
+
+    /** All in one again. */
+    private fun still() {
+        if (!moving) return
+        moving = false
+        stretch?.drop()
+        dev.glassworks.engine.vitro.ui.cardMoves(this, false)
     }
 
     /** Its window has changed since [onSettled] was last told. */
@@ -147,6 +194,7 @@ internal class ZoomableChart(
         if (!unsettled || touched || slider?.pressed == true) return@Runnable
         unsettled = false
         slider?.keepFromBackSwipe()
+        if (moving) redraw()
         onSettled()
     }
 
@@ -167,6 +215,8 @@ internal class ZoomableChart(
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(settle)
+        removeCallbacks(rest)
+        still()
         // A frame it asked for may never come, nor the end of a touch.
         framed = false
         touched = false
@@ -241,6 +291,9 @@ internal class ZoomableChart(
         /** What a timeline grows by: the slider takes 10 px of the 30 under its rows, past the 20 its labels need. */
         internal const val GROWTH = ROOM - (HaTimelineChart.GRID_BOTTOM - 20f)
         private const val FADE_MS = 250L
+
+        /** How long the fingers rest before the lines are drawn as they should be. */
+        private const val REST_MS = 100L
     }
 }
 
