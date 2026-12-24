@@ -27,8 +27,11 @@ class KeyboardCoverTest {
     private val root = activity.window.decorView
     private val told = mutableListOf<Int>()
 
-    /** A view in the window: all of it, or all but [under] px at its bottom. */
-    private fun view(under: Int = 0) = FrameLayout(activity).apply {
+    /** A view in the window: all of it, or all but [under] px at its bottom. [bar]: as high as Android's own bar there, hidden or not. */
+    private fun view(under: Int = 0, bar: Int = 0) = object : FrameLayout(activity) {
+        override fun getRootWindowInsets(): WindowInsets? =
+            if (bar == 0) super.getRootWindowInsets() else @Suppress("DEPRECATION") WindowInsets.Builder().setStableInsets(Insets.of(0, 0, 0, bar)).build()
+    }.apply {
         onKeyboardCovers { told += it }
         activity.addContentView(this, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         ShadowLooper.idleMainLooper()
@@ -75,6 +78,20 @@ class KeyboardCoverTest {
     fun beforeAndroid11OnlyWhatTheKeyboardCoversOfTheViewCounts() {
         view(under = 60).shows(keyboard = 200)
         assertEquals(listOf(140), told)
+    }
+
+    /** The window says whether it's the keyboard or Android's own bar, not the view: this one ends above the notifications' footer. */
+    @Test @Config(sdk = [29])
+    fun beforeAndroid11AViewThatEndsAboveTheWindowsBottomHearsOfASmallOverlap() {
+        val page = view(under = 72, bar = 48)
+        page.shows(keyboard = 48)
+        assertEquals("the bar alone is no keyboard", listOf<Int>(), told)
+        page.shows(keyboard = 112)
+        assertEquals("less than the bar's height, and still the keyboard", listOf(40), told)
+        page.shows(keyboard = 48)
+        assertEquals(listOf(40, 0), told)
+        view(bar = 48).shows(keyboard = 48)
+        assertEquals("a view over the bar", listOf<Int>(), told)
     }
 
     /** A page under the dashboard asks the system nothing, and what opened before it was hidden still ends. */

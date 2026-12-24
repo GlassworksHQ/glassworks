@@ -5,10 +5,14 @@
 package dev.glassworks.engine.conformance
 
 import android.app.Activity
+import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.hideBars
@@ -45,11 +49,13 @@ abstract class KeyboardRoomTest : EngineHarness() {
         return loading
     }
 
-    private fun tap(page: Page, cssY: Int) {
+    private fun tap(view: View, down: Float) {
         val at = IntArray(2)
-        onMain { page.view.getLocationOnScreen(at) }
-        val x = at[0] + page.view.width / 4f
-        val y = at[1] + cssY * activity.resources.displayMetrics.density
+        onMain { view.getLocationOnScreen(at) }
+        tapScreen(at[0] + view.width / 4f, at[1] + down)
+    }
+
+    private fun tapScreen(x: Float, y: Float) {
         val down = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
@@ -59,25 +65,63 @@ abstract class KeyboardRoomTest : EngineHarness() {
         }
     }
 
+    /** Runs [block] with Android's own secure [settings], and puts back what they were: later tests run on the same device. */
+    private fun withSettings(settings: Map<String, String>, block: () -> Unit) {
+        val were = settings.keys.associateWith { shell("settings get secure $it").trim() }
+        try {
+            settings.forEach { (k, v) -> shell("settings put secure $k $v") }
+            block()
+        } finally {
+            were.forEach { (k, v) -> shell(if (v == "null") "settings delete secure $k" else "settings put secure $k $v") }
+        }
+    }
+
+    /** Whether this device brings up a keyboard at all: for a plain field of Android's own, over the page and gone again. */
+    private fun hasAKeyboard(): Boolean {
+        lateinit var field: EditText
+        onMain { field = EditText(activity).also { activity.addContentView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 200)) } }
+        SystemClock.sleep(1_000)
+        tap(field, 100f)
+        val shows = keyboardShows()
+        if (shows) {
+            shell("input keyevent 4")
+            await("the plain field's keyboard goes") { !keyboardUp() }
+        }
+        onMain { (field.parent as ViewGroup).removeView(field) }
+        return shows
+    }
+
+    /** Where on the screen Android says the window stops being visible: the keyboard's top. Asked here, not through the app's reader. */
+    private fun visibleBottom(): Int {
+        val visible = Rect()
+        onMain { activity.window.decorView.getWindowVisibleDisplayFrame(visible) }
+        return visible.bottom
+    }
+
+    private fun keyboardUp() = "mInputShown=true" in shell("dumpsys input_method")
+
     /** Whether Android has its keyboard up. It comes a moment after the field has the focus. */
     private fun keyboardShows(): Boolean {
         val until = SystemClock.uptimeMillis() + KEYBOARD_MS
         while (SystemClock.uptimeMillis() < until) {
-            if ("mInputShown=true" in shell("dumpsys input_method")) return true
+            if (keyboardUp()) return true
             SystemClock.sleep(500)
         }
         return false
     }
 
-    /** Left out where Android itself brings no keyboard up: that's the emulator's, not the page's. All else fails the test. */
+    /** Left out only where Android itself brings no keyboard up, for its own field either. All else fails the test. */
     @Test fun aFieldAtThePagesBottomShowsAboveTheKeyboard() {
         assumeFalse("not tried with the legacy GeckoView yet", Subjects.legacyGecko)
         // An emulator has a keyboard of its own, and Android's hint about full screen takes the first tap.
-        shell("settings put secure show_ime_with_hard_keyboard 1")
-        shell("settings put secure immersive_mode_confirmations confirmed")
+        withSettings(mapOf("show_ime_with_hard_keyboard" to "1", "immersive_mode_confirmations" to "confirmed")) { typesInThePage() }
+    }
+
+    private fun typesInThePage() {
         val page = open()
         activity = page.view.context as Activity
         behindTheBars()
+        assumeTrue("this device has no on-screen keyboard", hasAKeyboard())
         load(page, "${ha.origin}${FakeHomeAssistant.KEYBOARD_PAGE}")
         await("the page says its sizes") { said() != null }
         // Vitro keeps its own view over a page that opens, and a touch is that view's until it goes.
@@ -85,14 +129,22 @@ abstract class KeyboardRoomTest : EngineHarness() {
         SystemClock.sleep(1_000)
         val before = said()!!
         val window = page.view.height
+        val density = activity.resources.displayMetrics.density
+        val at = IntArray(2)
+        onMain { page.view.getLocationOnScreen(at) }
+        val all = visibleBottom()
         repeat(2) { time ->
-            tap(page, (before.top + before.bottom) / 2)
+            tap(page.view, (before.top + before.bottom) / 2 * density)
             await("time $time: the tap reaches the field, ${ha.pages.takeLast(3)}") { said()!!.focused }
-            assumeTrue("Android shows no keyboard here", keyboardShows())
+            assertTrue("time $time: the field has the focus, and the page asks for no keyboard", keyboardShows())
             await("time $time: the page is laid out above the keyboard, ${ha.pages.takeLast(3)}") { said()!!.height < before.height * 9 / 10 }
             SystemClock.sleep(500)
             val open = said()!!
-            assertTrue("the field shows: ${open.top} to ${open.bottom} of ${open.height}", open.top >= 0 && open.bottom <= open.height)
+            val keyboard = visibleBottom()
+            assertTrue("the keyboard takes some of the window: $keyboard of $all", keyboard < all)
+            // The page says whole CSS px: one of them is the difference rounding makes.
+            val field = at[1] + open.bottom * density
+            assertTrue("the field ends at $field, above the keyboard at $keyboard: ${open.top} to ${open.bottom} of ${open.height}", open.top >= 0 && field <= keyboard + density)
             assertEquals("the page's view keeps its size", window, page.view.height)
             shell("input keyevent 4")
             await("time $time: as it was, ${ha.pages.takeLast(3)}") { said()!!.height == before.height }

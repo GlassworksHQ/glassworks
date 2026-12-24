@@ -55,16 +55,19 @@ private fun View.hearInsets(tell: (Int) -> Unit) {
 private fun View.watchVisibleFrame(tell: (Int) -> Unit, open: () -> Boolean) {
     val visible = Rect()
     val at = IntArray(2)
+    val inWindow = IntArray(2)
     val listener = ViewTreeObserver.OnGlobalLayoutListener {
         // Asking is a call to the system: not for a view nobody sees.
         if (!isShown && !open()) return@OnGlobalLayoutListener
         getWindowVisibleDisplayFrame(visible)
         if (visible.isEmpty) return@OnGlobalLayoutListener
         getLocationOnScreen(at)
-        val covered = (at[1] + height - visible.bottom).coerceIn(0, height)
-        // Android's own bar at the bottom is no keyboard.
+        getLocationInWindow(inWindow)
+        // The window says whether there's a keyboard: Android's own bar at its bottom is none. What it covers is the view's own.
+        val hidden = at[1] - inWindow[1] + rootView.height - visible.bottom
         @Suppress("DEPRECATION")
-        tell(if (covered > (rootWindowInsets?.stableInsetBottom ?: 0)) covered else 0)
+        val keyboard = hidden > (rootWindowInsets?.stableInsetBottom ?: 0)
+        tell(if (keyboard) (at[1] + height - visible.bottom).coerceIn(0, height) else 0)
     }
     if (isAttachedToWindow) viewTreeObserver.addOnGlobalLayoutListener(listener)
     addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
