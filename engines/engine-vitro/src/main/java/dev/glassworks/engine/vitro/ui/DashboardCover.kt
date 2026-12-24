@@ -16,7 +16,8 @@ import dev.glassworks.engine.vitro.cards.HaMotion
  * keeps the cards going too: someone left it open to watch it. Main thread.
  */
 internal class DashboardCover(private val owner: VitroView) {
-    private var covered = false
+    var covered = false
+        private set
 
     /** The native cards wait now. */
     val resting: Boolean get() = covered && !owner.sheetOpen
@@ -24,6 +25,8 @@ internal class DashboardCover(private val owner: VitroView) {
     fun set(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
+        // A menu is a window of its own, over the screensaver, whatever is open under it.
+        if (covered) OpenMenus.follow(owner, onScreen = false)
         // As the screensaver goes everything is there in full, what a time condition shows or hides too: no fade is left to see.
         HaMotion.settled {
             owner.updateCardsHidden()
