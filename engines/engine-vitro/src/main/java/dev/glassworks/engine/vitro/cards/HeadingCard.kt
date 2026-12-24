@@ -358,7 +358,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
         val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
-        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars)
+        val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars, ctx.theme)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
         minimumHeight = (cardMinHeight * ctx.dp).roundToInt()
@@ -378,6 +378,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
         val textColor = (if (isSubtitle) null else ctx.cssVarColor("ha-heading-card-title-color")) ?: (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
+            ?: ctx.cssVarColor(textVar)
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
         // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size. A subtitle has its own.

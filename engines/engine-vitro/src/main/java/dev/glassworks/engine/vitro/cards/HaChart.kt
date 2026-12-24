@@ -212,14 +212,8 @@ object ECharts {
     /** `turnPointsIntoStep(…, 'end')`: each point holds until the next one's x, where the line steps. */
     fun stepEnd(xs: DoubleArray, ys: DoubleArray): Pair<DoubleArray, DoubleArray> {
         if (xs.size < 2) return xs to ys
-        val ox = ArrayList<Double>(xs.size * 2)
-        val oy = ArrayList<Double>(xs.size * 2)
-        for (i in 0 until xs.size - 1) {
-            ox += xs[i]; oy += ys[i]
-            ox += xs[i + 1]; oy += ys[i]
-        }
-        ox += xs.last(); oy += ys.last()
-        return ox.toDoubleArray() to oy.toDoubleArray()
+        // The points at the even places, each one's step to the next after it.
+        return DoubleArray(xs.size * 2 - 1) { xs[(it + 1) / 2] } to DoubleArray(xs.size * 2 - 1) { ys[it / 2] }
     }
 
     /**
@@ -228,29 +222,30 @@ object ECharts {
      */
     internal fun polyline(xs: DoubleArray, ys: DoubleArray, smooth: Double, pen: ChartPen, reverse: Boolean = false, continuePath: Boolean = false) {
         val n = xs.size
-        val idx = if (reverse) (n - 1 downTo 0).toList() else (0 until n).toList()
+        fun gap(k: Int) = (if (reverse) n - 1 - k else k).let { xs[it].isNaN() || ys[it].isNaN() }
         var k = 0
         var first = true
-        while (k < idx.size) {
-            while (k < idx.size && (xs[idx[k]].isNaN() || ys[idx[k]].isNaN())) k++
-            if (k >= idx.size) break
+        while (k < n) {
+            while (k < n && gap(k)) k++
+            if (k >= n) break
             var end = k
-            while (end < idx.size && !xs[idx[end]].isNaN() && !ys[idx[end]].isNaN()) end++
-            segment(xs, ys, idx.subList(k, end), smooth, pen, !(first && continuePath))
+            while (end < n && !gap(end)) end++
+            segment(xs, ys, if (reverse) n - 1 - k else k, if (reverse) -1 else 1, end - k, smooth, pen, !(first && continuePath))
             first = false
             k = end
         }
     }
 
-    private fun segment(xs: DoubleArray, ys: DoubleArray, idx: List<Int>, smooth: Double, pen: ChartPen, move: Boolean) {
+    /** The [count] points from [first] on, a [step] (1 or -1) apart. */
+    private fun segment(xs: DoubleArray, ys: DoubleArray, first: Int, step: Int, count: Int, smooth: Double, pen: ChartPen, move: Boolean) {
         var prevX = 0.0
         var prevY = 0.0
         var cpx0 = 0.0
         var cpy0 = 0.0
         var i = 0
-        while (i < idx.size) {
-            var x = xs[idx[i]]
-            var y = ys[idx[i]]
+        while (i < count) {
+            var x = xs[first + step * i]
+            var y = ys[first + step * i]
             if (i == 0) {
                 if (move) pen.moveTo(x.toFloat(), y.toFloat()) else pen.lineTo(x.toFloat(), y.toFloat())
                 cpx0 = x; cpy0 = y
@@ -260,19 +255,19 @@ object ECharts {
                 if (dx * dx + dy * dy < 0.5) { i++; continue }
                 if (smooth > 0) {
                     var nextI = i + 1
-                    var nextX = if (nextI < idx.size) xs[idx[nextI]] else Double.NaN
-                    var nextY = if (nextI < idx.size) ys[idx[nextI]] else Double.NaN
-                    while (nextX == x && nextY == y && nextI < idx.size) {
+                    var nextX = if (nextI < count) xs[first + step * nextI] else Double.NaN
+                    var nextY = if (nextI < count) ys[first + step * nextI] else Double.NaN
+                    while (nextX == x && nextY == y && nextI < count) {
                         i++; nextI++
-                        nextX = if (nextI < idx.size) xs[idx[nextI]] else Double.NaN
-                        nextY = if (nextI < idx.size) ys[idx[nextI]] else Double.NaN
-                        x = xs[idx[i]]; y = ys[idx[i]]
+                        nextX = if (nextI < count) xs[first + step * nextI] else Double.NaN
+                        nextY = if (nextI < count) ys[first + step * nextI] else Double.NaN
+                        x = xs[first + step * i]; y = ys[first + step * i]
                     }
                     val cpx1: Double
                     val cpy1: Double
                     var nextCpx0 = x
                     var nextCpy0 = y
-                    if (nextI >= idx.size || nextX.isNaN() || nextY.isNaN()) {
+                    if (nextI >= count || nextX.isNaN() || nextY.isNaN()) {
                         cpx1 = x; cpy1 = y
                     } else {
                         var vx = nextX - prevX
@@ -561,8 +556,11 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         fun source(w: Int, h: Int): android.graphics.Bitmap {
             val b = source
             if (b != null && b.width >= w && b.height >= h) return b.also { it.eraseColor(0) }
+            // Its size first: a recycled bitmap has none to ask for.
+            val width = maxOf(w, b?.width ?: 0)
+            val height = maxOf(h, b?.height ?: 0)
             b?.recycle()
-            return android.graphics.Bitmap.createBitmap(maxOf(w, b?.width ?: 0), maxOf(h, b?.height ?: 0), android.graphics.Bitmap.Config.ARGB_8888)
+            return android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
                 .also { source = it }
         }
     }

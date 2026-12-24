@@ -65,6 +65,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
+    /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
+    HISTORY_ZOOM_BAR(2026, 11),
+
     /**
      * `formatEntityName` with no name builds one from the registries: the device and the entity's own name, or the own
      * name alone where the entity has an area of its own. Before, the friendly name.
@@ -134,6 +137,9 @@ enum class HaChange(val year: Int, val month: Int) {
      * doesn't stream.
      */
     CAMERA_STREAM_STATE(2026, 12),
+
+    /** The History panel's zoom bar is seen only while the charts are zoomed or it's held; before, always. */
+    HISTORY_ZOOM_BAR_HIDES(2026, 12),
 
     /** An unavailable camera's picture is HA's camera placeholder, and no picture is asked for until it's back. */
     CAMERA_PLACEHOLDER(2026, 12),

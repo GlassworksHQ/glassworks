@@ -217,6 +217,7 @@ class DeviceParityRun {
             "filter_types", "filter_types_scrolled" -> "ui.components.filter-entity-types.caption"
             "filter_causes" -> "ui.components.logbook.cause_filter.caption"
             "filter_integrations" -> "ui.panel.config.integrations.caption"
+            "zoom" -> ""
             else -> error("Unknown panel action $action")
         }
         fun current(): RecorderPanelView? {
@@ -229,6 +230,10 @@ class DeviceParityRun {
             val done = onMain {
                 val panel = current() ?: return@onMain false
                 if (panel.isLoading) return@onMain false
+                if (action == "zoom") {
+                    val zoom = VitroDump.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.HistoryZoom>().single()
+                    return@onMain zoom.show(40.0, 60.0)
+                }
                 val pane = panel.sourcesPaneView ?: return@onMain false
                 if (!tapped) {
                     val label = dev.glassworks.engine.vitro.data.HaText.ui(key)
@@ -566,6 +571,8 @@ class DeviceParityRun {
                     // aborts via dialogAbortReason, or exhausts the budget (#2226).
                     if (dialogOpen && moreInfoTab != null && n == 0) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
+                    // Never a page whose charts aren't zoomed for a case that zooms them: two such pages would match.
+                    if (panelOpen && d.optBoolean("panelZoomPending")) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
                     if (chromeOpen && d.optInt("chromePending") > 0) {

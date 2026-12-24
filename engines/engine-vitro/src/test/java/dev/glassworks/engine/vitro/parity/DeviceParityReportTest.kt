@@ -680,6 +680,10 @@ class DeviceParityReportTest {
                 "in a case this pull request can affect: remove ${if (v.staleEntry) "the entry" else "${if (v.stale.size == 1) "it" else "them"} from the entry"} (device.sh --prune-known)"
         }
         errors += DeviceKnown.unjudgedFailing(unsettled + covered, affected)
+        errors += PanelWords.unjudged(
+            PanelWords.marked(corpus), PanelWords.planned(dir), judged = cards.filter { it.gates != null }.map { it.case }.toSet(),
+            unsettled = cards.filter { it.unsettled != null }.associate { it.case to it.unsettled!! }, skipped = skipped,
+        )
         val regressions = verdicts.filter { it.value.status == "regression" }
         regressions.forEach { (c, v) -> errors += known.regressionMessage(c, v, knownFile.name) }
         // Printed as well: Gradle shows a failed test's message only in its report, not in CI's log.
