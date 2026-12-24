@@ -253,9 +253,10 @@ class KotlinTest(unittest.TestCase):
         ("HaCodeDialog.kt", "HaCodeDialog"): {"EntityRowControls.kt:EntityRowControls",
                                                "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
                                                "TileCardModeFeatures.kt:buildAlarmModesFeature",
-                                               "TileCardModeFeatures.kt:buildLockCommandsFeature", "VitroEngine.kt:VitroEngine"},
+                                               "TileCardModeFeatures.kt:protectedLock", "VitroEngine.kt:VitroEngine"},
         ("HaConfirmDialog.kt", "HaConfirmDialog"): {"EntityRowControls.kt:EntityRowControls",
                                                      "MushroomAlarmControlPanelCard.kt:MushroomAlarmControlPanelCardView",
+                                                     "TileButtonFeatures.kt:buildButtonFeature",
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
@@ -850,7 +851,7 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
                 f.write('gh() { [[ "$2" == */labels ]] || { echo 0; return; }; printf "%s" "$NOW"; return "$ANSWER"; }\n'
                         'python3() { printf "%s\\n" "$*" >> "$ARGS"; }\n'
                         'timeout() { cat >/dev/null; echo \'{"sizes":[],"seconds":[]}\'; }\n')
-            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args,
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args,
                        GITHUB_OUTPUT=os.path.join(tmp, "out"), GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
             # (labels now, gh's exit code, the event's labels): the flag the selection gets.
             for now, answer, event, flag in [("", "0", "device-full", "--pr-no-full"),
@@ -871,11 +872,11 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             stubs, args, out = (os.path.join(tmp, n) for n in ("stubs.bash", "args", "out"))
             with open(stubs, "w", encoding="utf-8") as f:
-                # A saved set exists (total_count 1), so only the label keeps the shards uncapped.
+                # A stored set exists (WEB_SET), so only the label keeps the shards uncapped.
                 f.write('gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
                         'python3() { :; }\n'
                         'timeout() { cat >/dev/null; printf "%s\\n" "$*" >> "$ARGS"; echo \'{"sizes":[],"seconds":[]}\'; }\n')
-            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_CACHE_KEY="k", ARGS=args, LABELS="",
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args, LABELS="",
                        GITHUB_OUTPUT=out, GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
             for now, fresh in [("area: ci\ndevice-fresh\n", True), ("area: ci\n", False)]:
                 with self.subTest(now=now):
@@ -923,8 +924,10 @@ internal object CustomButtonCardSpec : CardSpec(
 
     def test_island_cards_use_the_island_renderer_but_still_follow_routing_changes(self):
         mushroom = "custom:mushroom-template-card"
-        islands = {"x-census-mushroom-template-cardmod-horizontal-stripe"}
-        cases = {key: self.cases[key] for key in islands | {"mushroom-template-color"}}
+        # No Mushroom template card of the corpus is an island any more: the same card, sent to one.
+        islands = {"mushroom-template-island"}
+        color = self.cases["mushroom-template-color"]
+        cases = {"mushroom-template-color": color, "mushroom-template-island": dict(color, route="island", islands=True)}
         self.assertEqual(A.cases_for_types(cases, {mushroom}), {"mushroom-template-color": [mushroom]})
         self.assertEqual(A.cases_for_types(cases, {A.ISLAND}), {key: ["an island"] for key in islands})
         resource = A.choose([("M", A.ISLAND_RES + "/frontend-watch.js")], cases)

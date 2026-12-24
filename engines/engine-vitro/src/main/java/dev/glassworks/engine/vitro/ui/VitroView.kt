@@ -834,9 +834,9 @@ class VitroView(
         if (inFrontend != null && entityId.substringBefore('.') == "script") {
             val ctx = cardCtx ?: return openNative()
             val request = ++moreInfoRequest
-            dev.glassworks.engine.vitro.cards.EntityRowControls.scriptService(ctx, entityId) { _, service ->
+            dev.glassworks.engine.vitro.cards.ScriptServices.of(ctx, entityId) { _, service ->
                 // Another entity's More Info, a close or a new dashboard since: this answer is stale.
-                if (request != moreInfoRequest) return@scriptService
+                if (request != moreInfoRequest) return@of
                 val shown = dashboard?.views?.getOrNull(currentViewIndex)
                 val reason = dev.glassworks.engine.vitro.cards.MoreInfoScriptPresenter.handOffReason(service)
                 if (reason != null && shown != null) handOff(shown, reason, inFrontend) else openNative()

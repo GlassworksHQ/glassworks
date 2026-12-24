@@ -1106,13 +1106,14 @@ export async function pageProbe(opts, topLevelViewCards) {
     let clamp = 0;
     let clampEll = null;
     let block = null;
+    let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
       const own = !block && es.display !== 'inline' && es.display !== 'contents';
       if (own) block = e;
-      if (lc > 0 && !clamp) {
+      if (lc > 0 && !clamp && !clampBlocked) {
         clamp = lc;
         // A clamped block draws its ellipsis whatever its text-overflow says: at its own content edge.
         const cr = e.getBoundingClientRect();
@@ -1121,6 +1122,9 @@ export async function pageProbe(opts, topLevelViewCards) {
           width: ellipsisWidth(es), slack: 0, rtl: es.direction === 'rtl',
         };
       }
+      // CSS -webkit-line-clamp only clamps lines in the same block formatting context; it does not descend across
+      // flex, grid, table, or inline-block containers (such as <ha-alert>'s shadow .issue-type/.content inside .description).
+      if (/(flex|grid|table|inline-block)/.test(es.display)) clampBlocked = true;
       // `overflow` doesn't apply to a non-replaced inline box, nor to one with no box (`display: contents`): HA's
       // `#states > div > * { overflow: clip visible }` clips a block row host (the number rows') at its padding box,
       // and clips nothing on an inline one (`hui-sensor-entity-row`, the script, scene, lock and select rows, which
@@ -3452,6 +3456,10 @@ export async function chartsInView(r) {
  * bottom, and mini-graph-card is shorter while its spinner stands where the graph will: a point worked out then is on a
  * legend's name or the state once the graph is there. So the page says where the tap goes, and when.
  *
+ * HA's sections view also lays its section out in one 150 px column until its ResizeObserver first reports ([apexSettle]).
+ * A tap before that is lost: the chart is laid out again under it. So nothing is aimed at until the section is [tap]'s
+ * `width`, the one the screen draws (device.mjs; capture.mjs gives none).
+ *
  * `at`: the point, CSS px. `aimed`: a bar or a point of the graph is there (or within `REACH`, less than a finger's).
  * `on`: what is there. `touched`: the card shows a bar's or a point's times, not its state and not a legend name's "Current".
  * `dialog`: a More Info dialog is open, which no tap of a case may do. Runs inside HA's page: self-contained, as [pageProbe].
@@ -3467,6 +3475,11 @@ export function cardTapState(tap) {
     return null;
   };
   const dialog = !!find(document, 'ha-more-info-dialog');
+  const section = tap.width && find(document, 'hui-grid-section');
+  const drawn = section ? section.getBoundingClientRect().width : tap.width;
+  if (tap.width && Math.abs(drawn - tap.width) > 1) {
+    return { at: null, aimed: false, on: `a section ${Math.round(drawn)} px wide, not ${tap.width}`, touched: false, dialog };
+  }
   // Home Assistant's own charts: ECharts' canvas under the tap, and its tooltip once it's taken (#3790), told by a
   // dot in it: the element round its words has no box (`display: contents`). A second tap zooms the chart, so there's only `once`.
   const own = find(document, 'hui-history-graph-card') || find(document, 'hui-statistics-graph-card');

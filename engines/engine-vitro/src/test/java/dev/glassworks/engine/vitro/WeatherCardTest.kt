@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.WeatherCardView
 import dev.glassworks.engine.vitro.cards.WeatherForecastHelpers
 import dev.glassworks.engine.vitro.cards.WeatherIconView
@@ -104,6 +105,13 @@ class WeatherCardTest {
             return GeckoSnap.topIn(t, card) + t.baseline - ascent
         }
         assertEquals(listOf(54, 54, 96, 97), listOf(top("Sunny"), top("14.2"), top("Home"), top("82%")))
+        // A Hebrew state, whose font is taller than the line, is on the same one (#4102).
+        val state = all(card).filterIsInstance<TextView>().first { it.text.toString() == "Sunny" }
+        state.text = "בהיר"
+        card.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(180, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, 486, 180)
+        val (ascent, _) = CssLineBoxSpan.geckoAscentDescent(-state.paint.fontMetrics.ascent, state.paint.fontMetrics.descent, state.textSize)
+        assertEquals(54, GeckoSnap.topIn(state, card) + state.drawnBaseline - ascent)
     }
 
     @Test

@@ -1,0 +1,105 @@
+{
+ "title": "feature:update-actions: update.hallway_display disappears (transition)",
+ "generated": "tools/vitro-parity/transitions.py",
+ "frames": [
+  "s1"
+ ],
+ "transition": {
+  "states": {
+   "update.hallway_display": null
+  },
+  "source": [
+   "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:93 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:108 UNAVAILABLE",
+   "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:159 disabled",
+   "src/panels/lovelace/card-features/hui-update-actions-card-feature.ts:168 disabled"
+  ]
+ },
+ "card": {
+  "type": "tile",
+  "entity": "update.hallway_display",
+  "features": [
+   {
+    "type": "update-actions"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "update.hallway_display": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hallway Display",
+     "title": "Hallway Display",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": null,
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   },
+   "update.router": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Router",
+     "title": "Router",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": "2026.11.0",
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   },
+   "update.doorbell": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Doorbell",
+     "title": "Doorbell",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": null,
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.11.0",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "update.hallway_display",
+    "pl": "demo",
+    "en": "Hallway Display"
+   },
+   {
+    "ei": "update.router",
+    "pl": "demo",
+    "en": "Router"
+   },
+   {
+    "ei": "update.doorbell",
+    "pl": "demo",
+    "en": "Doorbell"
+   }
+  ]
+ }
+}

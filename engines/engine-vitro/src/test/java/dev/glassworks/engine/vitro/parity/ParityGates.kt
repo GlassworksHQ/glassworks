@@ -74,6 +74,13 @@ object ParityGates {
     const val MAX_TEXT_ROWS_CSS = 1.0
 
     /**
+     * The least a run's color stands out from what's behind it, in luma (0..1), for [placeProblems] to read where its ink
+     * is: paler than that, a slider's own shades hide its edges (`s-bubble-light_slider_type-white-temp`: a light gray
+     * name on light blue, 0.04).
+     */
+    const val FAINT_TEXT = 0.1
+
+    /**
      * Named panel/dialog chrome region gates (#2122):
      * - [MAX_CHROME_POS]: maximum position or size offset (CSS px) of a named chrome region relative to its slot.
      * - [MAX_CHROME_COLOR]: maximum YIQ colour distance (0..1) of the mean interior colour of a colour-checked chrome
@@ -383,7 +390,7 @@ object ParityGates {
             if (!local) return Profile(0.0, 0, 0)
             // A tight crop can have more foreground than paper. Local paper
             // then supplies the bounds as well as the weight.
-            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core) }
+            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core, originY = y0) }
                 ?: Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
         }
         val bg = luma(bgColor)
@@ -442,7 +449,7 @@ object ParityGates {
         val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
-        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core) }
+        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core, originY = y0) }
             ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
     }
 
@@ -596,6 +603,31 @@ object ParityGates {
         return worst * 0.5 * steps / window
     }
 
+    /** A run's ink on both sides and how far Vitro's [top] and [bottom] are from the web's, device px from each slot's top. */
+    private class InkRows(val web: Profile, val vitro: Profile, val top: Int, val bottom: Int)
+
+    /**
+     * [p]'s ink rows, or null where there's nothing to compare: no pair, a pair the text gates already fail, more than one
+     * line, other words, or no ink on a side, which [notes] says (#3102).
+     */
+    private fun inkRows(
+        p: TextPair, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
+        notes: MutableList<String>?, webRuns: List<Run>, vitroRuns: List<Run>,
+    ): InkRows? {
+        val v = p.vitro ?: return null
+        if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return null
+        val (pw, pv) = pairedProfiles(p, web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, withColumns = true) ?: return null
+        val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
+        if (inkless.isNotEmpty()) {
+            notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")
+            return null
+        }
+        if (pw == null || pv == null) return null
+        return InkRows(pw, pv, (pv.top - vitroTop) - (pw.top - webTop), (pv.top + pv.height - vitroTop) - (pw.top + pw.height - webTop))
+    }
+
+    private fun signed(n: Int) = if (n > 0) "+$n" else "$n"
+
     /**
      * For a case that gates its texts' rows (its `text_rows`, #3072): each pair of one-line runs with the same visible
      * text whose ink top or bottom, from its slot's top ([webTop], [vitroTop]: px in each image), lies more than
@@ -608,25 +640,62 @@ object ParityGates {
         pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
         notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(),
     ): List<String> = pairs.mapNotNull { p ->
-        val v = p.vitro ?: return@mapNotNull null
-        if (p.problems.isNotEmpty() || p.web.lines != 1 || v.lines != 1 || norm(p.web.visible) != norm(v.visible)) return@mapNotNull null
-        val (pw, pv) = pairedProfiles(p, web, ww, wh, vitro, vw, vh, density, webRuns, vitroRuns, withColumns = true)
-            ?: return@mapNotNull null
-        val inkless = listOfNotNull("the web's".takeIf { pw == null || pw.height == 0 }, "Vitro's".takeIf { pv == null || pv.height == 0 })
-        if (inkless.isNotEmpty()) {
-            notes?.add("rows not measured: “${norm(p.web.visible).take(40)}” has no ink in ${inkless.joinToString(" or ")} box")
-            return@mapNotNull null
-        }
-        if (pw == null || pv == null) return@mapNotNull null
-        val top = (pv.top - vitroTop) - (pw.top - webTop)
-        val bottom = (pv.top + pv.height - vitroTop) - (pw.top + pw.height - webTop)
-        if (max(abs(top), abs(bottom)) <= MAX_TEXT_ROWS_CSS * density) {
-            val distance = horizontalDistance(pw, pv)
+        val rows = inkRows(p, web, ww, wh, webTop, vitro, vw, vh, vitroTop, density, notes, webRuns, vitroRuns) ?: return@mapNotNull null
+        if (max(abs(rows.top), abs(rows.bottom)) <= MAX_TEXT_ROWS_CSS * density) {
+            val distance = horizontalDistance(rows.web, rows.vitro)
             if (distance <= MAX_TEXT_ROWS_CSS * density) return@mapNotNull null
             return@mapNotNull "different horizontal ink distribution: “${norm(p.web.visible).take(40)}” peak local shift ${(distance * 10).roundToInt() / 10.0} device px"
         }
-        fun signed(n: Int) = if (n > 0) "+$n" else "$n"
-        "drawn on other rows: “${norm(p.web.visible).take(40)}” ink top ${signed(top)}, bottom ${signed(bottom)} device px against the web's"
+        "drawn on other rows: “${norm(p.web.visible).take(40)}” ink top ${signed(rows.top)}, bottom ${signed(rows.bottom)} device px against the web's"
+    }
+
+    /**
+     * For every case (#3998): each pair of one-line runs with the same visible text that Vitro draws off the web's place,
+     * its ink's top and bottom both more than [MAX_TEXT_ROWS_CSS] up or both down, and each whose top is in place, and whose
+     * bottom is more than that short with its letters as much shorter: their tails cut off. An edge alone that's off any other way is most
+     * often another text's ink or a shape behind it, so only a `text_rows` case fails for that ([rowProblems]).
+     *
+     * Not judged, as [notes] says: a run too close in color to what's behind it to read ([FAINT_TEXT]), and the cut of a
+     * run that another one's box overlaps, whose ink may be the other's, or that is cut at its side, where the last
+     * letter's stem may show on one side only (a "42" sliced through its "4").
+     */
+    fun placeProblems(
+        pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
+        notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(),
+    ): List<String> = pairs.mapNotNull { p ->
+        val rows = inkRows(p, web, ww, wh, webTop, vitro, vw, vh, vitroTop, density, null, webRuns, vitroRuns) ?: return@mapNotNull null
+        val limit = MAX_TEXT_ROWS_CSS * density
+        val off = (rows.top > limit && rows.bottom > limit) || (rows.top < -limit && rows.bottom < -limit)
+        val cut = abs(rows.top) <= limit && rows.bottom < -limit && rows.web.height - rows.vitro.height > limit
+        if (!off && !cut) return@mapNotNull null
+        val name = "“${norm(p.web.visible).take(40)}”"
+        if (faint(p.web, web, ww, wh) || p.vitro?.let { faint(it, vitro, vw, vh) } == true) {
+            notes?.add("place not judged: $name is too close in color to what's behind it")
+            return@mapNotNull null
+        }
+        if (off) return@mapNotNull "drawn off its place: $name ink top ${signed(rows.top)}, bottom ${signed(rows.bottom)} device px against the web's"
+        if (neighbourBoxes(p.web, webRuns).isNotEmpty() || p.vitro?.let { neighbourBoxes(it, vitroRuns) }.orEmpty().isNotEmpty()) {
+            notes?.add("cut not judged: another text lies over $name")
+            return@mapNotNull null
+        }
+        if (norm(p.web.visible) != norm(p.web.text)) {
+            notes?.add("cut not judged: $name is cut at its side")
+            return@mapNotNull null
+        }
+        "cut off at the bottom: $name ends ${-rows.bottom} device px above the web's"
+    }
+
+    /** Whether [run]'s color is within [FAINT_TEXT] of what's behind it in its box. One whose color isn't known is read as it is. */
+    private fun faint(run: Run, px: IntArray, w: Int, h: Int): Boolean {
+        val color = run.color ?: return false
+        val box = run.weighBox ?: run.box ?: return false
+        val xs = max(0, box[0]) until min(w, box[0] + box[2])
+        val ys = max(0, box[1]) until min(h, box[1] + box[3])
+        if (xs.isEmpty() || ys.isEmpty()) return false
+        val inBox = IntArray(xs.count() * ys.count())
+        var k = 0
+        for (y in ys) for (x in xs) inBox[k++] = px[y * w + x]
+        return abs(luma(color) - luma(background(inBox))) / 255.0 < FAINT_TEXT
     }
 
     /**
@@ -755,8 +824,11 @@ object ParityGates {
      * Vitro shows nothing like it.
      * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
      * there is present, with nothing more to compare.
+     * [webAt] and [vitroAt] are the card's corner (x, y px) on each side, which a text shown twice is placed from: its
+     * nearest other is its own. A tapped chart's value box repeats the legend's names, and Vitro draws that box on its
+     * canvas, so from each side's first text Vitro's legend was nearest the web's box (#3998).
      */
-    fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList()): List<TextPair> {
+    fun matchTexts(web: List<Run>, vitro: List<Run>, described: List<String> = emptyList(), webAt: IntArray? = null, vitroAt: IntArray? = null): List<TextPair> {
         // What of each Vitro run no web run has claimed yet: a web run takes its own occurrence, so one Vitro run never
         // stands for two identical web runs, and what's left at the end is text Vitro shows and the web doesn't. A claimed
         // character becomes a space, so what's left keeps the run's own offsets (for [TextPair.extra]).
@@ -849,10 +921,12 @@ object ParityGates {
             }
             return TextPair(wr, null, if (onEdge(wr, "")) emptyList() else listOf("not in Vitro: “${wv.take(60)}”"))
         }
-        val webX0 = web.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
-        val webY0 = web.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
-        val vitroX0 = vitro.mapNotNull { it.box?.get(0) }.minOrNull() ?: 0
-        val vitroY0 = vitro.mapNotNull { it.box?.get(1) }.minOrNull() ?: 0
+        fun first(runs: List<Run>, i: Int) = runs.mapNotNull { it.box?.get(i) }.minOrNull() ?: 0
+        val known = webAt != null && vitroAt != null
+        val webX0 = if (known) webAt[0] else first(web, 0)
+        val webY0 = if (known) webAt[1] else first(web, 1)
+        val vitroX0 = if (known) vitroAt[0] else first(vitro, 0)
+        val vitroY0 = if (known) vitroAt[1] else first(vitro, 1)
         fun exactCost(w: Run, v: Run): Int {
             val wb = w.box; val vb = v.box
             val pos = if (wb != null && vb != null) {

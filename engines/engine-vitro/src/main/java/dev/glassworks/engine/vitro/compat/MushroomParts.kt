@@ -24,6 +24,9 @@ internal object MushroomParts {
         else -> null
     }
 
+    /** Whether a card of [type] is Mushroom's own card with its content in it: not a title, chips or an empty space. */
+    fun isCard(type: String): Boolean = type != TITLE_CARD && of(type) != null
+
     private val BRACKETS = Regex("""\[[^\]]*\]""")
     private val GROUP = Regex("""\([^()]*\)""")
     private val NAME = Regex("""(::?|[.#])?([a-zA-Z_][\w-]*)""")

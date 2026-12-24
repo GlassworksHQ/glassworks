@@ -109,22 +109,23 @@ private fun TileCardView.tileContentCssAndLaid(
     if (container.childCount > 1) {
         val featH = ctx.px(FEATURE_HEIGHT_CSS)
         val featGap = ctx.px(FEATURE_GAP_CSS)
-        var shown = 0
+        // One that draws nothing leaves its gap, over the next one or at the end ([FeatureColumn.syncRows]).
+        var gaps = 0
         for (i in 1 until container.childCount) {
             val c = container.getChildAt(i)
-            if (c.visibility == View.GONE) continue
             val lp = c.layoutParams as? ViewGroup.MarginLayoutParams ?: return null
-            if (c.measuredHeight != featH || lp.topMargin != 0 || lp.bottomMargin != featGap) return null
-            laidPx += c.measuredHeight + lp.bottomMargin
-            shown++
+            featuresCss += FEATURE_GAP_CSS
+            if (c.visibility == View.GONE) {
+                gaps += featGap
+                continue
+            }
+            if (c.measuredHeight != featH || lp.topMargin != gaps || lp.bottomMargin != featGap) return null
+            laidPx += lp.topMargin + c.measuredHeight + lp.bottomMargin
+            featuresCss += FEATURE_HEIGHT_CSS
+            gaps = 0
         }
-        if (shown > 0) {
-            featuresCss = shown * (FEATURE_HEIGHT_CSS + FEATURE_GAP_CSS)
-        } else {
-            if (container.paddingBottom != featGap) return null
-            laidPx += container.paddingBottom
-            featuresCss = FEATURE_GAP_CSS
-        }
+        if (container.paddingBottom != gaps) return null
+        laidPx += gaps
     }
     return (infoCss + featuresCss) to laidPx
 }
@@ -166,7 +167,7 @@ internal fun TileCardView.tileExactHeightPx(
     // CSS height: snapped top + bottom borders less ha-tile-container's `-1 * var(--ha-card-border-width, 1px)`
     // margins on both ends, plus vertical padding and content (153.2 at 1.5x, 178.4 at 1.75x, 230.8 at 2.25x,
     // 268.6 at 2.625x; 54 * dp when borderless inside vertical-stack-in-card).
-    val borderNet = containerMarginPx + (drawnBorderBottomPx - ctx.theme.cardBorderWidthDp * dp)
+    val borderNet = containerMarginPx + (laidBorderBottomPx - cardTheme.cardBorderWidthDp * dp)
     return borderNet + (padCss + contentCss) * dp
 }
 

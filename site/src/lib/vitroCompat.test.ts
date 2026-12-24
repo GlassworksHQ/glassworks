@@ -907,6 +907,13 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
       [{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.a"}]}, "--ha-tile-info-primary-color: red", false],
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
     ];
     for (const [card, css, noted] of cases) {
       const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
@@ -1016,9 +1023,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "**Humidity**", card_mod: { style: stripe } })).toEqual([]);
     expect(native({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-top-width: 2px; border-style: solid none; }" } })).toEqual([]);
     noted({ type: "entities", entities: ["light.a"], card_mod: { style: "ha-card { border-left: 4px dashed red }" } }, "only solid borders");
-    // Laid out from the card's outer edge: the tile notes it, a Mushroom card keeps its island.
+    // Mushroom's cards draw them too (#4013), but its title card has no card of its own.
+    for (const type of ["entity", "template", "light"]) expect(native({ type: `custom:mushroom-${type}-card`, entity: "light.a", card_mod: { style: stripe } })).toEqual([]);
+    island({ type: "custom:mushroom-title-card", title: "Hi", card_mod: { style: "ha-card { border-left: 4px solid red !important; }" } }, "`border-left: 4px solid");
+    // The tile, laid out from its outer edge, notes it.
     noted(style(stripe), "`border-left: 4px solid");
-    island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: { style: stripe } }, "`border-left: 4px solid");
   });
 
   it("keeps a built-in card native for its card_mod and notes what it would have fallen back for", () => {

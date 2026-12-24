@@ -54,7 +54,7 @@ import dev.glassworks.engine.vitro.model.truthyText
  */
 class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     /** How far inside the card's painted border its container starts, less than 0 past it: its margin is the CSS border's. */
-    internal val containerOverPx: Float get() = drawnBorderPx - ctx.theme.cardBorderWidthDp * ctx.dp
+    internal val containerOverPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     private val raw = config.raw
     private val areaId = raw.optString("area", "")
@@ -71,7 +71,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val tileColor: Int = raw.truthyText("color")?.let { c ->
         HaStateColor.cssColor(ctx, c)
     } ?: ctx.theme.stateIconColor
-    private val ratio = PictureCardView.parseAspectRatio(raw.opt("aspect_ratio") as? String)
+    private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
     private val headerIcon = MdiIconView(ctx.context)
@@ -174,7 +174,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             // ha-tile-container subtracts the CSS border variable from both ends of its row,
             // not the painted border. At 1.5x the two margins total 3 device px. Snap the row
             // and header ends separately so the row overlaps the bottom of the picture.
-            val margin = ctx.theme.cardBorderWidthDp * ctx.dp
+            val margin = cardTheme.cardBorderWidthDp * ctx.dp
             val over = margin.roundToInt()
             (col.layoutParams as LayoutParams).bottomMargin = -over
             (tileRowView.layoutParams as LinearLayout.LayoutParams).topMargin = over - (2 * margin).roundToInt()

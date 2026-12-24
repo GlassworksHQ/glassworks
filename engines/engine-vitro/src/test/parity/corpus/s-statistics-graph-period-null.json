@@ -21,6 +21,7 @@
   "period": null
  },
  "fixture": {
+  "oracle_patch": "#2440",
   "states": {
    "sensor.living_room_temperature": {
     "state": "19.72",

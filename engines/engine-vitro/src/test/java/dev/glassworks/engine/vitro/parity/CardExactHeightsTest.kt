@@ -10,6 +10,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import org.json.JSONObject
@@ -245,6 +246,29 @@ class CardExactHeightsTest {
         val header = field<Any>(drawn, "header")
         assertTrue("its header follows the width here", field<Float>(header, "heightPerPx") > 0f)
         assertEquals(fresh, after, 0.001)
+    }
+
+    /**
+     * An alert or a shortcut card is as tall as a tile: 56 CSS px less what ha-tile-container's margin takes over the border
+     * drawn, 83 device px at 1.5x. In a stack each one a px too tall put the cards under it a px lower (#4141).
+     */
+    @Test fun anAlertAndAShortcutInAStackAreAsTallAsATile() {
+        val activity = screen()
+        entity("cover.blinds", "open", "friendly_name" to "Blinds")
+        val ctx = context(activity)
+        val alert = { dev.glassworks.engine.vitro.cards.AlertCardView(ctx, config("""{"type":"alert","entity":"cover.blinds"}""")) }
+        val shortcut = dev.glassworks.engine.vitro.cards.ShortcutCardView(ctx, config("""{"type":"shortcut","label":"Lights"}"""))
+        val date = dev.glassworks.engine.vitro.cards.DateCardView(ctx, config("""{"type":"date"}"""))
+        val tile = dev.glassworks.engine.vitro.cards.TileCardView(ctx, config("""{"type":"tile","entity":"cover.blinds"}"""))
+        val stack = dev.glassworks.engine.vitro.ui.ExactStackColumn(activity).apply {
+            for (v in listOf(alert(), shortcut, date, alert(), tile)) addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }.at(activity, 486)
+        // 6 px of padding, a 24 px line and the borders: 54 device px and the two drawn ones.
+        assertEquals(listOf(0, 83, 166, 222, 305), (0 until stack.childCount).map { stack.getChildAt(it).top })
+        assertEquals(83 * 4 + 56.0, exact(stack), 0.01)
+        val vertical = dev.glassworks.engine.vitro.cards.AlertCardView(ctx, config("""{"type":"alert","entity":"cover.blinds","vertical":true}""")).at(activity, 486)
+        // 10 + 36 + 10 + 22.4 + 14.4 + 10 CSS px, less the same 1 px.
+        assertEquals(102.8 * 1.5 - 1, exact(vertical), 0.01)
     }
 
     @Test fun aLightsNameLineFollowsTheThemesTextSize() {

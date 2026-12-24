@@ -3,7 +3,7 @@
   "kind": "full",
   "name": "SONOFF NSPanel Pro (Gen 2)",
   "brand": "SONOFF",
-  "status": "alpha",
+  "status": "beta",
   "summary": "A 4-inch 480×480 square wall panel with 2 GB RAM, 32 GB storage, two built-in mains relays, and an on-board EFR32MG24 Zigbee and Thread radio on Android 11.",
   "tagline": "2 GB Android 11, dual relays, Zigbee & Thread.",
   "kiln": "/sonoff-nspanel-pro-gen2",
@@ -99,30 +99,30 @@
   },
   "panes": {
     "assist": {
-      "support": "alpha"
+      "support": "beta"
     },
     "timers": {
-      "support": "alpha"
+      "support": "beta"
     },
     "sendspin": {
-      "support": "alpha"
+      "support": "beta"
     },
     "notifications": {
-      "support": "alpha"
+      "support": "beta"
     },
     "bluetooth-proxy": {
-      "support": "alpha",
+      "support": "beta",
       "note": "Runs on the built-in AIC8800 Bluetooth LE adapter."
     },
     "diagnostics": {
-      "support": "alpha"
+      "support": "beta"
     },
     "relay": {
-      "support": "alpha",
+      "support": "beta",
       "note": "Two built-in mains relays exposed as Switch entities in Home Assistant."
     },
     "radio": {
-      "support": "alpha",
+      "support": "beta",
       "note": "On-board EFR32MG24A420 radio supporting all five single-protocol roles: Off, Zigbee coordinator over TCP (port 6638, behind a per-IP firewall), Zigbee router (repeater), Thread border router (OTBR REST :8081), and Thread router. Automatically restores EmberZNet 8.0.2.0 Zigbee NCP firmware on Off and before Kiln Undo."
     },
     "wall-base": {
