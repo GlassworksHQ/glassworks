@@ -136,11 +136,12 @@ const MUSHROOM_CARDS = [
 ];
 /** Tile features extracted from home-assistant/frontend. */
 const TILE_FEATURES = [
-  "alarm-modes", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
+  "alarm-modes", "area-controls", "climate-fan-modes", "climate-hvac-modes", "climate-preset-modes", "climate-swing-horizontal-modes",
   "climate-swing-modes", "cover-open-close", "cover-position", "cover-position-favorite", "cover-tilt",
   "cover-tilt-favorite", "cover-tilt-position", "fan-direction", "fan-oscillate", "fan-preset-modes", "fan-speed",
   "humidifier-modes", "humidifier-toggle",
   "light-brightness", "light-color", "light-color-temp", "lock-commands", "media-player-playback",
+  "media-player-sound-mode", "media-player-source", "media-player-volume-buttons",
   "media-player-volume-slider", "numeric-input", "select-options", "target-humidity", "target-temperature",
   "toggle", "vacuum-commands", "valve-open-close", "valve-position", "valve-position-favorite",
 ];
