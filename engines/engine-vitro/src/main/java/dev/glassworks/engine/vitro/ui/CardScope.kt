@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
@@ -76,8 +77,12 @@ data class CardScope(
     /** Set for a card in a view beside the page ([IdleBlock]). */
     val beside: Beside? = null,
 ) {
-    /** A view beside the page. [opens] hears before one of its cards opens something on the page; null when nobody can use them. */
-    class Beside(val opens: ((what: Opens) -> Unit)?)
+    /**
+     * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
+     * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
+     * can use them.
+     */
+    class Beside(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?)
 
     /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
     enum class Opens { ADDRESS, MORE_INFO, ASSIST }

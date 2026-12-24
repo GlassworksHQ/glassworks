@@ -157,7 +157,7 @@
   "settings.saverView.web": "Einige ihrer Karten funktionieren nur auf der Seite von Home Assistant. Wähle eine Ansicht ohne sie.",
   "settings.saverView.offline": "Home Assistant hat nicht geantwortet. Das Panel versucht es erneut.",
   "settings.saverView.picks": "Eine ihrer Karten sucht sich ihre Entitäten selbst, zum Beispiel auto-entities oder eine Bereichskarte. Wähle eine Ansicht ohne solche Karten.",
-  "settings.saverView.generated": "Home Assistant stellt dieses Dashboard selbst zusammen, daher gibt es keine Karten zum Auslesen. Wähle eins, das du erstellt hast.",
+  "settings.saverView.generated": "Home Assistant stellt diese Ansicht selbst zusammen, daher gibt es keine Karten zum Auslesen. Wähle eine, die du erstellt hast.",
   "settings.saverView.otherDashboard": "Diese Adresse gehört zu einem anderen Dashboard. Wähle zuerst dieses Dashboard.",
   "settings.saverView.noView": "Diese Adresse enthält keine Ansicht. Öffne die Ansicht in Home Assistant und kopiere ihre Adresse, oder lass das Feld für die erste Ansicht leer.",
   "settings.screen.idle": "Bei Inaktivität ausschalten",

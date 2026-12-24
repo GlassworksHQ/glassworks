@@ -91,7 +91,6 @@ internal class IdleView(private val prefs: KioskPrefs, private val page: PanelEx
         const val DRIFT_MS = 60_000L
         private val DRIFT = listOf(0f to 0f, 4f to 0f, 4f to 4f, 0f to 4f, -4f to 4f, -4f to 0f, -4f to -4f, 0f to -4f, 4f to -4f)
 
-        /** The room a block keeps round its cards ([dev.glassworks.engine.Page.openBlock]'s view). */
-        const val INSET_DP = 24
+        const val INSET_DP = SaverView.INSET_DP
     }
 }

@@ -157,7 +157,7 @@
   "settings.saverView.web": "Alguns dos cartões só funcionam na página do Home Assistant. Escolha uma visualização sem eles.",
   "settings.saverView.offline": "O Home Assistant não respondeu. O painel vai tentar de novo.",
   "settings.saverView.picks": "Um dos cartões encontra as entidades sozinho, como o auto-entities ou um cartão de área. Escolha uma visualização sem ele.",
-  "settings.saverView.generated": "O Home Assistant monta este dashboard sozinho, então não há cartões para ler. Escolha um que você criou.",
+  "settings.saverView.generated": "O Home Assistant monta esta visualização sozinho, então não há cartões para ler. Escolha uma que você criou.",
   "settings.saverView.otherDashboard": "Este endereço é de outro dashboard. Escolha primeiro esse dashboard.",
   "settings.saverView.noView": "Este endereço não tem uma visualização. Abra a visualização no Home Assistant e copie o endereço, ou deixe em branco para a primeira.",
   "settings.screen.idle": "Desligar após inatividade",

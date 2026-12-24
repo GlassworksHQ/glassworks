@@ -157,7 +157,7 @@
   "settings.saverView.web": "Certaines de ses cartes ne fonctionnent que sur la page de Home Assistant. Choisissez une vue sans ces cartes.",
   "settings.saverView.offline": "Home Assistant n’a pas répondu. Le panneau va réessayer.",
   "settings.saverView.picks": "Une de ses cartes choisit elle-même ses entités, comme auto-entities ou une carte de pièce. Choisissez une vue sans cette carte.",
-  "settings.saverView.generated": "Home Assistant compose lui-même ce tableau de bord : il n’y a pas de cartes à lire. Choisissez-en un que vous avez créé.",
+  "settings.saverView.generated": "Home Assistant compose lui-même cette vue : il n’y a pas de cartes à lire. Choisissez-en une que vous avez créée.",
   "settings.saverView.otherDashboard": "Cette adresse est celle d’un autre tableau de bord. Choisissez d’abord ce tableau de bord.",
   "settings.saverView.noView": "Cette adresse ne contient pas de vue. Ouvrez la vue dans Home Assistant et copiez son adresse, ou laissez vide pour la première.",
   "settings.screen.idle": "Éteindre en cas d’inactivité",

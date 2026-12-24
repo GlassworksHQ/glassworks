@@ -39,6 +39,7 @@ export const GLOBAL_INPUTS = [
   'tools/vitro-parity/cards.json',
   'tools/vitro-parity/oracle_patches.py',
   'tools/vitro-parity/draw-ci.sh',
+  'tools/vitro-parity/sdk-pins.txt',
   'tools/vitro-parity/device.mjs',
   'tools/vitro-parity/lib/batches.mjs',
   'tools/vitro-parity/lib/localestrings.mjs',

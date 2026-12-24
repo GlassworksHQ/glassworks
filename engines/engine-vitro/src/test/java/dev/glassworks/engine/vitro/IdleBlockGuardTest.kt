@@ -114,6 +114,9 @@ class IdleBlockGuardTest {
             wait("an answer") { times > 0 }
             later(500)
         }
+
+        /** What the block itself holds, to wait for what it did with an answer. */
+        fun <T> field(name: String): T = org.robolectric.util.ReflectionHelpers.getField(handle, name)
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -201,6 +204,7 @@ class IdleBlockGuardTest {
         val connections = server.sockets.size
         server.dropConnection()
         wait("back") { server.sockets.size > connections && server.sockets.last().received.any { it.optString("type") == "subscribe_entities" } }
+        wait("sure again") { !over.field<Boolean>("doubted") }
         later(60_000)
         assertTrue("the same view", over.shown === before)
         assertEquals(1, over.times)
@@ -233,8 +237,7 @@ class IdleBlockGuardTest {
         wait("the new version waits") { server.commands("subscribe_entities").any { "sensor.attic" in it.toString() } }
         server.dashboardConfigs += "idle" to idle(lamp, garden)
         changed("lovelace_updated", JSONObject().put("url_path", "idle"))
-        later(700)
-        Thread.sleep(50)
+        wait("the new version is dropped") { over.field<Any?>("coming") == null }
         later(5_000)
         assertTrue("the same view", over.shown === before)
         val store = ((page.view as ViewGroup).getChildAt(0) as dev.glassworks.engine.vitro.ui.VitroView).store
@@ -275,6 +278,17 @@ class IdleBlockGuardTest {
         changed("panels_updated")
         wait("it goes") { over.shown == null }
         assertEquals(ViewProblem.MISSING, over.problem)
+    }
+
+    /** Home Assistant is there, but doesn't say who may open what after it changed: nobody knows that this panel still may. */
+    @Test
+    fun anAnswerThatNeverComesTakesItAway() {
+        val over = Over()
+        assertNotNull(over.shown)
+        server.holdPanels = true
+        changed("panels_updated")
+        wait("it goes") { over.shown == null }
+        assertEquals(ViewProblem.OFFLINE, over.problem)
     }
 
     // ---- And only what Home Assistant shows

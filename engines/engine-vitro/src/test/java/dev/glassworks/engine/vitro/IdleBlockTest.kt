@@ -57,6 +57,8 @@ class IdleBlockTest {
         {"title": "Auto", "path": "auto", "cards": [{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}]},
         {"title": "Pinned", "path": "pinned", "cards": [{"type": "entities", "entities": ["sensor.garden"]},
             {"type": "entities", "entities": ["sensor.garden"], "card_mod": {"style": "ha-card { position: fixed; right: 24px; bottom: 24px; width: 160px; }"}}]},
+        {"title": "Pinned panel", "path": "pinned-panel", "type": "panel", "cards": [{"type": "entities", "entities": ["sensor.garden"], "card_mod": {"style": "ha-card { position: fixed; right: 24px; bottom: 24px; width: 160px; }"}}]},
+        {"title": "Themed", "path": "themed", "cards": [{"type": "entities", "theme": "night", "entities": ["sensor.garden"]}]},
         {"title": "Made up", "path": "made-up", "strategy": {"type": "original-states"}}]}"""
 
     /** Every view of it hidden from the panel's user. */
@@ -216,6 +218,7 @@ class IdleBlockTest {
     fun aPinnedCardIsLeftOut() {
         ready()
         assertEquals(1, all(open("pinned", dashboard = "others").view!!).count { it is EntitiesCardView })
+        assertEquals("in a panel view too", 0, all(open("pinned-panel", dashboard = "others").view!!).count { it is EntitiesCardView })
     }
 
     /** The second line behind the frame's: a card that acts anyway reaches nothing. */
@@ -261,9 +264,13 @@ class IdleBlockTest {
     @Test
     fun closedBeforeTheAnswerNothingComes() {
         ready()
+        val before = server.commands("lovelace/config").size
+        server.holdTypes += "lovelace/config"
         val a = ask("glance")
+        awaitCondition("it's asked", tick = { later(50) }) { server.commands("lovelace/config").size > before }
         a.handle.close()
-        repeat(20) { later(200); Thread.sleep(10) }
+        server.release("lovelace/config")
+        assertNotNull("a later one is answered, so the first has been", open("glance").view)
         assertEquals(0, a.times)
     }
 
@@ -274,6 +281,8 @@ class IdleBlockTest {
             all(a.view!!).filterIsInstance<CardSurface>().first(), "ctx").theme.cardBackgroundColor
         assertEquals(Color.TRANSPARENT, surface(open("glance")))
         assertFalse(surface(open("glance", clear = false)) == Color.TRANSPARENT)
+        assertEquals("a card with a theme of its own", Color.TRANSPARENT, surface(open("themed", dashboard = "others")))
+        assertFalse(surface(open("themed", dashboard = "others", clear = false)) == Color.TRANSPARENT)
     }
 
     /** Read from across a room, on whatever photo comes: the brightest one there is. */

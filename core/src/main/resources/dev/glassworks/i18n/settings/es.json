@@ -157,7 +157,7 @@
   "settings.saverView.web": "Algunas de sus tarjetas solo funcionan en la página de Home Assistant. Elige una vista sin ellas.",
   "settings.saverView.offline": "Home Assistant no respondió. El panel lo intentará de nuevo.",
   "settings.saverView.picks": "Una de sus tarjetas busca sus entidades por sí misma, como auto-entities o una tarjeta de área. Elige una vista sin ella.",
-  "settings.saverView.generated": "Home Assistant genera este panel de control por sí mismo, así que no hay tarjetas que leer. Elige uno que hayas creado.",
+  "settings.saverView.generated": "Home Assistant genera esta vista por sí mismo, así que no hay tarjetas que leer. Elige una que hayas creado.",
   "settings.saverView.otherDashboard": "Esta dirección es de otro panel de control. Elige primero ese panel de control.",
   "settings.saverView.noView": "Esta dirección no incluye ninguna vista. Abre la vista en Home Assistant y copia su dirección, o déjalo en blanco para la primera.",
   "settings.screen.idle": "Apagar la pantalla cuando el panel esté inactivo",
