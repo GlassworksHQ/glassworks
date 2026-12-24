@@ -37,6 +37,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
 | A single-line GitHub alert (`> [!NOTE] Hello`) in a to-do item's description | Drops the whole paragraph and shows an empty alert box (read in `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`) | Keeps `"Hello"` as the alert's text | Dropping the user's words into an empty alert loses content | #3774, `TodoDescriptionTest` |
+| A tap just above or below a name in a chart's legend, on its value, or between two entries | Nothing: the name is a button only as high as its letters (read in the source, not tried) | The name's own tap, usually More Info, over the whole height of the row. The space between two entries is split between them | A finger needs more room than a mouse: the letters are 2 mm high on a small panel | #4220, `ChartLegendTest` |
 
 ## Tile features
 
