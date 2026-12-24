@@ -165,6 +165,15 @@ interface Page {
     fun setCovered(covered: Boolean) {}
 
     /**
+     * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why
+     * not. On the main thread, never after the block closed. [done] is called again when that changes: with a new view to
+     * put in the last one's place (it was edited), or with null (it was deleted, the user may not open it any more, Home
+     * Assistant is gone). After [ViewProblem.OFFLINE] ask again with a new block. Closing what this returns ends the
+     * block; take its view off the screen too. Null, and [done] never called, when the engine draws no cards itself.
+     */
+    fun openBlock(block: ViewBlock, done: (view: View?, problem: ViewProblem?) -> Unit): AutoCloseable? = null
+
+    /**
      * Ends the page for good: its content (scripts, timers, sockets) stops and the engine frees what it held. Its
      * view lets go of the engine's session and the session closes, so an activity that is destroyed (a recreate for a
      * new locale or font scale) leaves no live session holding it. The [view] stays where it is, empty. Every call

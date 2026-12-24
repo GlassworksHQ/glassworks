@@ -8,7 +8,7 @@ import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
-import { TITLE_CARD, drawsTitle, findsNothing, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
+import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
@@ -40,7 +40,7 @@ const CARD_FONT_PROPERTIES = new Set<string>(manifest.cardFontProperties);
 const CARD_SIDE_BORDER_PROPERTIES = new Set<string>(manifest.cardSideBorderProperties);
 const NO_SIDE_BORDER_TYPES = new Set<string>(manifest.noSideBorderTypes);
 /** VitroSupport.drawsSideBorders: the cards whose content sits inside their border (including custom:mod-card). */
-const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card";
+const drawsSideBorders = (type: string) => (CORE.has(type) && !NO_SIDE_BORDER_TYPES.has(type)) || type === "custom:mod-card" || isMushroomCard(type);
 const STACK_PROPERTIES = new Set<string>(manifest.stackProperties);
 const CARD_VARIABLES = new Set<string>(manifest.cardVariables);
 const CARD_VARIABLE_READERS: Record<string, string[]> = manifest.cardVariableReaders;

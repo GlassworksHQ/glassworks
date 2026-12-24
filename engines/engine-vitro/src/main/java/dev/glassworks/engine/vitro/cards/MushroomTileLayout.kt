@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
+import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
@@ -32,6 +34,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import android.view.View.GONE
@@ -136,7 +139,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
         addView(badgeText, LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.CENTER))
     }
-    val avatarFrame = FrameLayout(ctx.context).apply {
+    val avatarFrame = MirrorFrameLayout(ctx.context).apply {
         clipChildren = false
         clipToPadding = false
         addView(avatar, LayoutParams(shapeSize, shapeSize, Gravity.CENTER))
@@ -193,7 +196,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     val gap = ctx.px(4f)
     // `.content:has(.multiline)`: 10 px above and below, which one line's 56 px have room for.
     val linesPad = if (multiline) ctx.px(10f) else 0
-    val row = LinearLayout(ctx.context).apply {
+    val row = MirrorLinearLayout(ctx.context).apply {
         orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL or Gravity.TOP else Gravity.CENTER_VERTICAL
         clipChildren = false
@@ -365,7 +368,7 @@ internal fun TileCardView.buildMushroomTemplate() {
             val area = if (raw.isNull("area")) null else raw.opt("area")?.toString()
             val user = ctx.haUser().optString("name", "")
             val sent = withTemplateCardVariables(tpl, entityId, area, user, templateCardConfigVariable(raw))
-            renewing { ctx.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
+            renewing { ctx.whileShown.subscribeTemplate(sent) { rendered -> ctx.main.post { apply(rendered.trim()) } } }
         } else {
             apply(tpl)
         }

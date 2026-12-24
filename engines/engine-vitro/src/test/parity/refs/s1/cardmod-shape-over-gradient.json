@@ -2,7 +2,7 @@
  "case": "cardmod-shape-over-gradient",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9ae6f5ea9a3bc674592709cf1617eec42ef912fa61c8408fe543f82208866c1b",
+ "pngSha256": "a5034a0fa5adfeb1c52d044ea28fd74486afffd7d6c858bfdcd2a0ea112dd625",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,19 +18,26 @@
   "x": 0,
   "y": 0,
   "width": 960,
-  "height": 559
+  "height": 490
  },
  "docSize": {
   "width": 960,
-  "height": 559
+  "height": 490
  },
  "slots": [
   {
-   "x": 234,
+   "x": 8,
    "y": 8,
-   "w": 492,
-   "h": 542.61,
+   "w": 468,
+   "h": 473.8,
    "type": "hui-vertical-stack-card"
+  },
+  {
+   "x": 484,
+   "y": 8,
+   "w": 468,
+   "h": 56,
+   "type": "mushroom-light-card"
   }
  ],
  "texts": [
@@ -104,7 +111,7 @@
    "clipped": false,
    "text": "Den speaker",
    "x": 73,
-   "y": 306.41,
+   "y": 301.59,
    "w": 77.02,
    "h": 16,
    "size": 14,
@@ -117,7 +124,7 @@
    "clipped": false,
    "text": "Evening Tide",
    "x": 73,
-   "y": 327.41,
+   "y": 322.59,
    "w": 78.86,
    "h": 16,
    "size": 14,
@@ -130,7 +137,7 @@
    "clipped": false,
    "text": "The Placeholder Trio",
    "x": 162.39,
-   "y": 327.41,
+   "y": 322.59,
    "w": 127.84,
    "h": 16,
    "size": 14,
@@ -143,7 +150,7 @@
    "clipped": false,
    "text": "Desk lamp",
    "x": 56,
-   "y": 435.22,
+   "y": 430.41,
    "w": 66.8,
    "h": 16,
    "size": 14,
@@ -156,7 +163,7 @@
    "clipped": false,
    "text": "On",
    "x": 56,
-   "y": 454.61,
+   "y": 449.8,
    "w": 15.67,
    "h": 14,
    "size": 12,
@@ -165,11 +172,11 @@
    "transform": "none"
   },
   {
-   "slot": 0,
+   "slot": 1,
    "clipped": false,
    "text": "Desk lamp",
    "x": 56,
-   "y": 498.61,
+   "y": 12,
    "w": 66.8,
    "h": 16,
    "size": 14,
@@ -178,11 +185,11 @@
    "transform": "none"
   },
   {
-   "slot": 0,
+   "slot": 1,
    "clipped": false,
    "text": "On",
    "x": 56,
-   "y": 517.61,
+   "y": 31,
    "w": 15.67,
    "h": 14,
    "size": 12,

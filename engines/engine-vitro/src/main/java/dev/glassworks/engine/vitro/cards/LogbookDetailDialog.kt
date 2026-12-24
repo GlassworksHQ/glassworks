@@ -176,6 +176,7 @@ internal class LogbookDetails(private val ctx: VitroCardContext, private val lea
         private set
 
     fun show(entry: LogbookEntry, users: HaLogbook.Users) {
+        if (ctx.scope.lookOnly) return // its own window, over the screensaver
         close()
         shown = LogbookDetailDialog(ctx, entry, users, leaving).also { it.show() }
     }

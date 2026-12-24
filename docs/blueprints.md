@@ -5,7 +5,7 @@ Some panel features—such as dimming screens at night, ringing panels when some
 A blueprint is simply a YAML template imported into Home Assistant's own config folder through Home Assistant's built-in import dialog. Nothing extra is installed in Home Assistant, and the panel never writes to your Home Assistant server. You can edit or delete any imported blueprint anytime under **Settings → Automations & scenes → Blueprints**.
 
 > [!NOTE]
-> **Feature status:** All five blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* has been verified against Home Assistant. Full end-to-end testing on wall panels is ongoing.
+> **Feature status:** All five blueprints pass Home Assistant's blueprint validation checks, and *Panel night mode* has also been run in Home Assistant. End-to-end testing of the other four is ongoing.
 
 ## The blueprints
 

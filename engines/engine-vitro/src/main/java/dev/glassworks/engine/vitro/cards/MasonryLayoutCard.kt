@@ -54,7 +54,7 @@ internal class MasonryLayoutCard(
 
     // A sidebar that opens or closes changes the card's width.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val open = ctx.scope.sidebarOpen()
+        val open = ctx.scope.sidebar.open()
         if (open != placedOpen) place(open)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }

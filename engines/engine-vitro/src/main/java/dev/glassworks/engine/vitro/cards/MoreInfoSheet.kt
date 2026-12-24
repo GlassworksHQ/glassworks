@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -658,6 +659,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return ctx.px(height)
         }
         override val dialogWidthPx get() = if (!wide || fillWindow || panel.fullscreen) 0f else exactWidthPx
+        override val dialogEndFraction get() = dialogWidthPx.let { if (it == 0f) 0f else ExactOrigin.fraction((viewportDp.first * ctx.dp + if (pageRtl()) -it else it) / 2.0) }
         override val bottomSheet get() = !wide
 
         val sheet: MoreInfoSheet get() = this@MoreInfoSheet

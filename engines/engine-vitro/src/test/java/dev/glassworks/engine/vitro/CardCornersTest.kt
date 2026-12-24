@@ -22,12 +22,14 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardGate
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -146,6 +148,18 @@ class CardCornersTest {
         assertEquals(listOf(true, false, false), page.corners().map { it.first })
         answers.getValue(style)("ha-card { }")
         assertEquals(listOf(false, false, false), page.corners().map { it.first })
+    }
+
+    @Test
+    fun aCardThatConditionsCanHideTakesThemToo() {
+        val style = "ha-card { --ha-tile-icon-border-radius: {{ r }}px; }"
+        val conditions = JSONArray().put(JSONObject().put("condition", "state").put("entity", "light.desk").put("state", "on"))
+        val page = page(tile(style).put("visibility", conditions))
+        assertEquals(listOf(false), page.corners().map { it.first })
+        answers.getValue(style)("ha-card { --ha-tile-icon-border-radius: 0px; }")
+        assertEquals(listOf(true), page.corners().map { it.first })
+        val parent = testContext(activity, store).scope
+        assertSame("the gate's scope is the one it's in, but for the gate", parent.corners, parent.withGate(CardGate(null, shown = true)).corners)
     }
 
     private fun template(options: String) = """{"type":"custom:mushroom-template-card","primary":"Desk",$options}"""

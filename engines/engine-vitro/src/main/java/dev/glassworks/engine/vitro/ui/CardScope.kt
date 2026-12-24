@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.cards.CardCorners
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -65,20 +66,38 @@ data class CardScope(
      * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
      */
     val popUpHashes: Set<String> = emptySet(),
-    /** Whether Home Assistant's sidebar is open beside the view now: layout-card's default column count depends on it. */
-    val sidebarOpen: () -> Boolean = { false },
-    /** Home Assistant's `dockedSidebar`: `docked`, `auto` (the rail) or `always_hidden`. layout-card shows cards by it. */
-    val sidebarDock: () -> String = { "docked" },
+    /** Home Assistant's sidebar beside the view, for layout-card. */
+    val sidebar: SidebarNow = SidebarNow(),
     /**
      * The cards of an open Bubble Card pop-up (its format since 3.2.0) inherit `line-height: normal`, where HA's pages set
      * 1.6. It shows in cards whose text sets none itself: Markdown and glance.
      */
     val normalLines: Boolean = false,
+    /** Whether the card shows, when its conditions or those of a card around it can hide it ([VitroCardContext.whileShown]); null when none can. */
+    val gate: CardGate? = null,
+    /** Set for a card in a view beside the page ([IdleBlock]). */
+    val beside: Beside? = null,
 ) {
+    /**
+     * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
+     * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
+     * can use them.
+     */
+    class Beside(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?)
+
+    /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
+    enum class Opens { ADDRESS, MORE_INFO, ASSIST }
+
+    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    val lookOnly: Boolean get() = beside != null && beside.opens == null
+
+    /** [act], once [Beside.opens] heard. */
+    fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
+
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
 
-    /** The corners set for the card's icon and features. A copy for another card or theme reads its own; one for a font is the same card. */
+    /** The corners set for the card's icon and features. A copy for another card or theme reads its own; one for a font or a gate is the same. */
     internal var corners = CardCorners()
         private set
 
@@ -101,9 +120,19 @@ data class CardScope(
         return null
     }
 
+    /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).also { it.corners = corners }
+
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme)
 
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */
     fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout)
 }
+
+/**
+ * Home Assistant's sidebar as it is now. [open]: whether it's open beside the view, which layout-card's default column count
+ * depends on. [dock]: Home Assistant's `dockedSidebar`, `docked`, `auto` (the rail) or `always_hidden`; layout-card shows
+ * cards by it.
+ */
+class SidebarNow(val open: () -> Boolean = { false }, val dock: () -> String = { "docked" })

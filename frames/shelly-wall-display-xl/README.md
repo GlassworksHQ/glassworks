@@ -93,8 +93,6 @@ What works today:
 - **Vitro, the native dashboard renderer** (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)). Beta · off
   by default; turns itself off if the app keeps crashing right after it starts.
 
-Still to confirm: wired wall-switch polarity (`event5` open vs. closed).
-
 Shelly's own launcher, Stargate, keeps working until it is disabled, and a Glassworks install is meant to
 leave it installed so it can be turned back on.
 
@@ -174,9 +172,8 @@ go back to how they were. The button keeps its own job if another button is in R
 linked to the relay (a relay with smart bulbs behind it should stay on).
 
 The relay toggle (`0` on, `1` off), bezel button order (`KEY_F1` top through `KEY_F4` bottom), radar keys
-(`KEY_F5` approach, `KEY_F6` clear), and button LEDs (`gpio147`–`150`, active-high top-to-bottom) are all
-verified live on a panel. Only the wired wall switch's (`event5`) closed vs. open key remains to be confirmed
-with a physical switch attached.
+(`KEY_F5` approach, `KEY_F6` clear), button LEDs (`gpio147`–`150`, active-high top-to-bottom), and the wired wall
+switch on `event5` (`KEY_F11` closed, `KEY_F12` open) are all verified live on a panel.
 
 ## The app and the root side
 

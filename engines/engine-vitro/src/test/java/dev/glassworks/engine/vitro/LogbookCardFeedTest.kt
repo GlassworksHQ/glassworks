@@ -165,6 +165,22 @@ class LogbookCardFeedTest {
         assertTrue(texts(c).toString(), today !in texts(c) && texts(c).any { "Yesterday" in it })
     }
 
+    /** The minute that comes while the card is hidden for a moment isn't its last: "Today" is still right after midnight. */
+    @Test fun aCardHiddenForAMomentAsTheMinuteComesKeepsCountingThem() {
+        val c = shown()
+        send(row(60), first = true)
+        val today = texts(c).first { "·" in it }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(58))
+        c.visibility = View.GONE
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        c.visibility = View.VISIBLE
+        idle()
+        now += 86_400_000
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+        idle()
+        assertTrue(texts(c).toString(), today !in texts(c) && texts(c).any { "Yesterday" in it })
+    }
+
     @Test fun aScrollPutsTheDateIntoWordsOnceADay() {
         val c = shown(options = """, "hours_to_show": 72""")
         send((400 downTo 1).map { row(it * 300) }, first = true)
@@ -217,7 +233,7 @@ class LogbookCardFeedTest {
         send(row(60), first = true)
         val before = subs.size
         c.visibility = View.GONE
-        idle()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(dev.glassworks.engine.vitro.ui.CardGate.KEEP_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         c.visibility = View.VISIBLE
         idle()
         assertEquals("asked again", before + 1, subs.size)
