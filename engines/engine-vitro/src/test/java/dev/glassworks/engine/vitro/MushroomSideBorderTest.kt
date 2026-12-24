@@ -193,6 +193,21 @@ class MushroomSideBorderTest {
         }
     }
 
+    /**
+     * GeckoView at 1.5x (`cardmod-border-missing-variable`): the initial 3 px is painted 5 device px wide and laid out at 4.5,
+     * where a written 3 px, and `medium`, are 4.
+     */
+    @Test @Config(qualifiers = "hdpi") fun aWidthSetBackToItsInitialIsPaintedWider() {
+        val at = name(card("template", ""))
+        fun left(css: String) = card("template", "ha-card { $css }").let { it.drawnBorderSides[0] to name(it).left - at.left }
+        assertEquals("4.5 px less the 1.5 of the variable", 5 to 3, left("border-left: 4px solid red; border-left-width: var(--nope);"))
+        assertEquals(4 to 3, left("border-left: 4px solid red; border-left-width: 3px;"))
+        assertEquals(4 to 3, left("border-left: solid red;"))
+        assertEquals("all round", 5 to 3, left("border-width: var(--nope);"))
+        val right = card("template", "ha-card { border-right: 4px solid red; border-right-width: var(--nope); }")
+        assertEquals("the text ends 4 px sooner than with 1 px", at.right - 4, name(right).right)
+    }
+
     /** A variable that holds a `calc()`, which no checker sees: Home Assistant's own width, in the side's color. */
     @Test fun aWidthVitroCantReadIsHomeAssistantsOwn() {
         val c = card("entity", "ha-card { --w: calc(2px + 2px); border-left: var(--w) solid red; border-radius: 0; }")

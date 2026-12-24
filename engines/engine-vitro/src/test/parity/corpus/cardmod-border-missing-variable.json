@@ -8,52 +8,58 @@
   "type": "vertical-stack",
   "cards": [
    {
-    "type": "custom:mushroom-entity-card",
-    "entity": "switch.pump",
+    "type": "custom:mushroom-template-card",
+    "primary": "No border",
+    "secondary": "On",
+    "icon": "mdi:water-pump",
     "card_mod": {
      "style": "ha-card { border: 2px solid var(--not-there); }"
-    },
-    "name": "No border"
+    }
    },
    {
-    "type": "custom:mushroom-entity-card",
-    "entity": "switch.pump",
+    "type": "custom:mushroom-template-card",
+    "primary": "In the text's color",
+    "secondary": "On",
+    "icon": "mdi:water-pump",
     "card_mod": {
      "style": "ha-card { border-color: var(--not-there); }"
-    },
-    "name": "In the text's color"
+    }
    },
    {
-    "type": "custom:mushroom-entity-card",
-    "entity": "switch.pump",
+    "type": "custom:mushroom-template-card",
+    "primary": "Medium all round",
+    "secondary": "On",
+    "icon": "mdi:water-pump",
     "card_mod": {
      "style": "ha-card { border-width: var(--not-there); }"
-    },
-    "name": "Medium all round"
+    }
    },
    {
-    "type": "custom:mushroom-entity-card",
-    "entity": "switch.pump",
+    "type": "custom:mushroom-template-card",
+    "primary": "Medium on the left",
+    "secondary": "On",
+    "icon": "mdi:water-pump",
     "card_mod": {
      "style": "ha-card { border-left: 4px solid red; border-left-width: var(--not-there); }"
-    },
-    "name": "Medium on the left"
+    }
    },
    {
-    "type": "custom:mushroom-entity-card",
-    "entity": "switch.pump",
+    "type": "custom:mushroom-template-card",
+    "primary": "3 px on the left",
+    "secondary": "On",
+    "icon": "mdi:water-pump",
     "card_mod": {
      "style": "ha-card { border-left: 4px solid red; border-left-width: 3px; }"
-    },
-    "name": "3 px on the left"
+    }
    },
    {
-    "type": "custom:mushroom-entity-card",
-    "entity": "switch.pump",
+    "type": "custom:mushroom-template-card",
+    "primary": "No width on the left",
+    "secondary": "On",
+    "icon": "mdi:water-pump",
     "card_mod": {
      "style": "ha-card { border-left: solid red; }"
-    },
-    "name": "No width on the left"
+    }
    },
    {
     "type": "entities",

@@ -132,6 +132,8 @@ data class CardModBorderSide(
     val style: String? = null,
     /** The color, `currentcolor` already the card's text color; null too for a color Vitro can't read. */
     val color: Int? = null,
+    /** [widthDp] is the initial 3 px a missing variable leaves, which GeckoView lays out and paints another way than a written one ([sideBorders]). */
+    val initialWidth: Boolean = false,
 )
 
 /** The four sides of a card's border as its card_mod sets them, in CSS order: top, right, bottom, left. */
@@ -1354,6 +1356,9 @@ object ThemeResolver {
         }
     }
 
+    /** The width a side has whose variable doesn't exist. */
+    private val INITIAL_WIDTH = Any()
+
     /** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px). */
     private fun borderWidthTokenDp(token: String): Float? = when (token) {
         "thin" -> 1f
@@ -1414,7 +1419,7 @@ object ThemeResolver {
                 if ("var(" !in raw) continue
                 val only = listOf("-width", "-style", "-color").indexOfFirst(name::endsWith)
                 for (s in if (side >= 0) listOf(side) else (0..3).toList()) for (part in if (only >= 0) listOf(only) else listOf(0, 1, 2)) {
-                    put(part, s, when (part) { 0 -> 3f; 1 -> "none"; else -> currentColor }, k)
+                    put(part, s, when (part) { 0 -> INITIAL_WIDTH; 1 -> "none"; else -> currentColor }, k)
                 }
                 continue
             }
@@ -1461,9 +1466,10 @@ object ThemeResolver {
             }
         }
         fun side(s: Int) = CardModBorderSide(
-            widthDp = win[0][s] as Float?,
+            widthDp = if (win[0][s] === INITIAL_WIDTH) 3f else win[0][s] as Float?,
             style = win[1][s] as String?,
             color = win[2][s] as Int?,
+            initialWidth = win[0][s] === INITIAL_WIDTH,
         )
         return CardModBorderSides(side(0), side(1), side(2), side(3))
     }
