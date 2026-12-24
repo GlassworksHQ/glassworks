@@ -78,6 +78,28 @@ With that fixed, the same 50 rounds, read after a garbage collection:
 
 The S1's 20 MB is graphics memory for the photos: it's the same without the view, and with it the growth stops after ten rounds.
 
+**6. A whole night of it** (2026-12-23 to 24, verified, both panels). Every ten minutes the view opened and closed five times, then memory was read after a garbage collection. The screen was off, so nothing was drawn. From the third reading to 07:20:
+
+| | S1 Plus | Shelly XL |
+|---|---:|---:|
+| Memory | 92.6 to 94.4 MB | 112.3 to 113.4 MB |
+| Its Java part | 17.3 to 18.6 MB | 21.3 to 22.5 MB |
+| Views held | 245 to 245 | 224 to 224 |
+
+The Java part grew by about 0.15 MB an hour and never leveled off. The first suspect was the test app, which puts off a small callback each second until the screen draws. Two heap dumps on the XL, 100 openings apart, showed that was the smaller share. Exactly 100 more view configs were held, with their cards and JSON, 3.5 KB an opening. The page remembers for each view whether it needs Home Assistant's frontend, keyed by the config object, and lets go of them only with a new dashboard. The view over the screensaver is read anew each time, so its answers were never found again and never let go. It now takes its answer back out (#4154). At 100 openings a day it would have cost about 0.35 MB a day.
+
+Live Java bytes on the XL, in one process, after four garbage collections each (2026-12-24, verified, before the fix). The test app's own callbacks are part of each change:
+
+| Step | Change | Its callbacks |
+|---|---:|---:|
+| 100 openings with the view | +349,856 | about 11 KB |
+| 100 openings of the photos alone | -22,456 | about 10 KB |
+| 30 minutes with the photos up | +39,416 | about 35 KB |
+
+So neither the photos nor time adds anything of ours.
+
+One opening of the S1's 270 wasn't ready within four seconds. The made-up Home Assistant on the PC was probably slow to answer, which isn't proven.
+
 ## Result
 
 - Build the view, for native cards only, and let the dashboard rest whenever a screensaver covers it.
@@ -89,5 +111,5 @@ The measurements used a trial build that isn't in the repo. In Glassworks itself
 
 ## Open questions
 
-- How memory behaves over a whole night of opening and closing.
+- Whether memory stays level over a whole night with the last fix. Unit tests cover the fix itself.
 - Web cards and live cameras on the dashboard under the photos keep running, since a page may be playing sound. What they cost there hasn't been measured.
