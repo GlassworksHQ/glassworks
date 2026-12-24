@@ -324,7 +324,7 @@ class ZoomableChartTest {
     }
 
     /** One finger on [v] from [from], 15 px a step for [steps] steps, [degrees] off straight down; still down at the end. */
-    private fun go(v: View, degrees: Double, steps: Int = 6, from: Pair<Float, Float> = 240f to 60f): Pair<Float, Float> {
+    private fun go(v: View, degrees: Double, steps: Int = 6, from: Pair<Float, Float> = 240f to 100f): Pair<Float, Float> {
         fun at(i: Int) = (from.first + 15 * i * kotlin.math.sin(Math.toRadians(degrees)).toFloat()) to (from.second + 15 * i * kotlin.math.cos(Math.toRadians(degrees)).toFloat())
         touch(v, MotionEvent.ACTION_DOWN, from, after = 1_000)
         for (i in 1..steps) { touch(v, MotionEvent.ACTION_MOVE, at(i)); idle() }
@@ -366,9 +366,9 @@ class ZoomableChartTest {
         scroll.scrollTo(0, 0)
         // Once it's the chart's it stays so, also up and down.
         val (x, _) = go(line.chart, 90.0, steps = 2)
-        for (i in 1..8) { touch(line.chart, MotionEvent.ACTION_MOVE, x to 60f + 10 * i); idle() }
+        for (i in 1..8) { touch(line.chart, MotionEvent.ACTION_MOVE, x to 100f - 8 * i); idle() }
         assertNotNull(box())
-        touch(line.chart, MotionEvent.ACTION_UP, x to 140f)
+        touch(line.chart, MotionEvent.ACTION_UP, x to 36f)
         assertEquals(0, scroll.scrollY)
     }
 

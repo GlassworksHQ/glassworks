@@ -280,7 +280,8 @@ class EnergyChartsTest {
             val at = SystemClock.uptimeMillis()
             val y = 60 * ctx.dp
             fun send(action: Int, x: Float) { MotionEvent.obtain(at, at, action, x, y, 0).let { chart.dispatchTouchEvent(it); it.recycle() }; idle() }
-            val xs = (4..16).map { chart.width * it / 20f }
+            // Over the two hours that have something, a day being 24 of them.
+            val xs = (21..35 step 2).map { chart.width * it / 100f }
             send(MotionEvent.ACTION_DOWN, xs[0])
             val said = xs.drop(1).map { send(MotionEvent.ACTION_MOVE, it); tip() }
             send(MotionEvent.ACTION_UP, xs.last())
@@ -289,6 +290,7 @@ class EnergyChartsTest {
         val usage = show(card("energy-usage-graph"))
         val said = drag(usage)
         assertTrue("$said", said.filterNotNull().distinct().size >= 2)
+        assertTrue("$said", said.last() != null)
         assertEquals("it stays as the finger lifts", said.last(), tip())
         ChartTips.close()
         devices = JSONArray().put(JSONObject().put("stat_consumption", "sensor.car"))
