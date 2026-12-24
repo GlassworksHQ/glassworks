@@ -364,4 +364,96 @@ class ToggleCommandsTest {
             }
         }
     }
+
+    /** #3755: ha-entity-toggle lights up the On button for 2 s after a press while state is unknown, then reverts. */
+    @Test
+    fun pressingOnWhileUnknownLightsUpOnButtonForTwoSecondsAndConfirmationCancelDoesNot() {
+        val (active, plain) = ctx.theme.primaryColor to ctx.theme.primaryTextColor
+        fun colors(card: View): List<Int?> =
+            all(card).filterIsInstance<EntityTogglePair>().single().let(::all).filterIsInstance<MdiIconView>().map { it.tintColor }
+
+        put("switch.rf", "unknown")
+        val card = card("\"switch.rf\"")
+        assertEquals("unknown starts with neither button lit", listOf(plain, plain), colors(card))
+
+        calls.clear()
+        press(card, "Turn It on")
+        assertEquals(listOf("switch.turn_on switch.rf"), calls)
+        assertEquals("on button lights up right after press", listOf(plain, active), colors(card))
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        assertEquals("stays lit before 2 s elapse", listOf(plain, active), colors(card))
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals("reverts after 2 s when no state came", listOf(plain, plain), colors(card))
+
+        // Pressing Off while optimistically lit clears On immediately without lighting Off (state is still unknown).
+        press(card, "Turn It on")
+        assertEquals(listOf(plain, active), colors(card))
+        press(card, "Turn It off")
+        assertEquals("off clears optimistic on and stays unlit while unknown", listOf(plain, plain), colors(card))
+
+        // Assumed state (valve: no local state flip in callOptimistic): pressing On switches highlight from Off to On, then reverts after 2 s.
+        put("valve.rf", "closed", "assumed_state" to true)
+        val valveCard = card("\"valve.rf\"")
+        assertEquals(listOf(active, plain), colors(valveCard))
+        press(valveCard, "Turn It on")
+        assertEquals("assumed_state closed -> open lights On optimistically", listOf(plain, active), colors(valveCard))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_500))
+        assertEquals("assumed_state stays lit before 2 s", listOf(plain, active), colors(valveCard))
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        assertEquals("assumed_state reverts to Off after 2 s without a new state", listOf(active, plain), colors(valveCard))
+
+        // Row with tap_action confirmation: cancelling confirmation must not send a call or light the On button,
+        // and the 250 ms early-touch guard on the confirmation dialog still blocks premature touches on OK.
+        put("switch.rf", "unknown")
+        val confirmedCard = card("""{"entity": "switch.rf", "tap_action": {"action": "toggle", "confirmation": true}}""")
+        calls.clear()
+        val row = all(confirmedCard).filterIsInstance<EntityRowView>().single()
+        row.performClick()
+        idle()
+        val confirmDialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown!!
+        val confirmView = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView!!
+        assertTrue("confirmation dialog opened", confirmDialog.isShowing)
+        val now = android.os.SystemClock.uptimeMillis()
+        val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        val up = android.view.MotionEvent.obtain(now, now + 10, android.view.MotionEvent.ACTION_UP, 10f, 10f, 0)
+        confirmView.confirmButton.dispatchTouchEvent(down)
+        confirmView.confirmButton.dispatchTouchEvent(up)
+        down.recycle()
+        up.recycle()
+        idle()
+        assertTrue("early touch (< 250 ms) on confirmation OK leaves dialog open", confirmDialog.isShowing)
+        assertEquals("early touch (< 250 ms) on confirmation OK sends nothing", emptyList<String>(), calls)
+        assertEquals("early touch on confirmation OK does not light On button", listOf(plain, plain), colors(confirmedCard))
+        confirmView.dismissButton.performClick()
+        idle()
+        assertEquals("cancelled confirmation sends nothing", emptyList<String>(), calls)
+        assertEquals("cancelled confirmation does not light On button", listOf(plain, plain), colors(confirmedCard))
+
+        // Row with double_tap_action (250 ms double-tap wait): a double tap within 250 ms runs double_tap_action
+        // instead of tap_action toggle and does not light the On button.
+        put("switch.rf", "unknown")
+        val doubleTapCard = card("""{"entity": "switch.rf", "tap_action": {"action": "toggle"}, "double_tap_action": {"action": "more-info"}}""")
+        calls.clear()
+        opened.clear()
+        val dtRow = all(doubleTapCard).filterIsInstance<EntityRowView>().single()
+        val t0 = android.os.SystemClock.uptimeMillis()
+        fun tapRow(at: Long) {
+            val d = android.view.MotionEvent.obtain(at, at, android.view.MotionEvent.ACTION_DOWN, 20f, 20f, 0)
+            val u = android.view.MotionEvent.obtain(at, at + 10, android.view.MotionEvent.ACTION_UP, 20f, 20f, 0)
+            dtRow.dispatchTouchEvent(d)
+            dtRow.dispatchTouchEvent(u)
+            d.recycle()
+            u.recycle()
+            idle()
+        }
+        tapRow(t0)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        tapRow(t0 + 100)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        assertEquals("double tap opened more-info", listOf("switch.rf"), opened)
+        assertEquals("double tap suppressed toggle tap_action", emptyList<String>(), calls)
+        assertEquals("double tap did not light On button", listOf(plain, plain), colors(doubleTapCard))
+    }
 }

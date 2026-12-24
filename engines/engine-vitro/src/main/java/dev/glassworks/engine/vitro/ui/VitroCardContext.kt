@@ -16,7 +16,6 @@ import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.camera.CameraPlayers
-import dev.glassworks.engine.vitro.cards.LockRequests
 import dev.glassworks.engine.vitro.cards.ToggleCommands
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
@@ -115,7 +114,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         pageStorage: () -> JSONObject? = { null },
         showToast: (HaToast) -> Unit = {},
         navigateReplace: (path: String) -> Unit = navigate,
-        moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean = { _, _, _ -> false },
+        replaceMoreInfo: (entityId: String) -> Unit = openMoreInfo,
     ) : this(
         VitroSession(
             haBase = haBase,
@@ -127,6 +126,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             callWs = callWs,
             navigate = navigate,
             openMoreInfo = openMoreInfo,
+            replaceMoreInfo = replaceMoreInfo,
             fetchHistory = fetchHistory,
             fetchHistoryUntil = fetchHistoryUntil,
             fetchStateHistory = fetchStateHistory,
@@ -160,7 +160,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             pageStorage = pageStorage,
             showToast = showToast,
             navigateReplace = navigateReplace,
-            moreInfoInFrontend = moreInfoInFrontend,
         ),
         CardScope(context = context, theme = theme, build = ViewBuildTag(resources)),
     )
@@ -189,19 +188,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val store: EntityStore get() = session.store
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
-    val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit = { domain, service, data, target ->
-        LockRequests.called(store, domain, data, target)
-        session.callService(domain, service, data, target)
-    }
+    val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit get() = session.callService
 
     /**
      * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
      * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
      */
-    fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) {
-        LockRequests.called(store, domain, data, target)
+    fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
         session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
-    }
 
     /** [VitroSession.callServiceWithOutcome] the same way. */
     internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
@@ -211,6 +205,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val navigate: (path: String) -> Unit get() = session.navigate
     val openMoreInfo: (entityId: String) -> Unit get() = session.openMoreInfo
+    val replaceMoreInfo: (entityId: String) -> Unit get() = session.replaceMoreInfo
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
@@ -248,7 +243,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val pageStorage: () -> JSONObject? get() = session.pageStorage
     val showToast: (HaToast) -> Unit get() = session.showToast
     val navigateReplace: (path: String) -> Unit get() = session.navigateReplace
-    val moreInfoInFrontend: (entityId: String, view: String?, reason: String) -> Boolean get() = session.moreInfoInFrontend
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
 

@@ -98,11 +98,8 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     internal fun textAt(now: Date): String {
         val tz = zone()
         parts?.let { return it.format(now, dev.glassworks.engine.vitro.data.HaLocale.current.language, tz) }
-        // HA's own `weekday: long, day: numeric, month: long` in the user's language (HaIntl's data); a card with its
-        // own `time_zone` formats the same fields in that zone.
-        if (configuredZone.isEmpty()) {
-            dev.glassworks.engine.vitro.data.HaFormat.formatDateWeekdayDay(now.time).takeIf { it.isNotEmpty() }?.let { return it }
-        }
+        // HA's own `weekday: long, day: numeric, month: long` in the user's language (HaIntl's data), in [tz].
+        dev.glassworks.engine.vitro.data.HaFormat.formatDateWeekdayDay(now.time, tz = tz).takeIf { it.isNotEmpty() }?.let { return it }
         return weekdayMonthDay(now, tz)
     }
 
