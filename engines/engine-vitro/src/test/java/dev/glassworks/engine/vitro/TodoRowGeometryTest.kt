@@ -13,6 +13,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.TodoHeaderRow
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemRow
@@ -196,6 +198,29 @@ class TodoRowGeometryTest {
             assertEquals(697, list.measuredHeight)
             assertEquals(697.2, ExactHeight.of(list, list.measuredHeight), 0.01)
         }
+    }
+
+    /**
+     * The device run's `ha2611-todo-list-markdown` (324 CSS px at 1.5x): GeckoView's boxes for each line, down from the
+     * card's top, as the run read them on the emulator (#4008).
+     */
+    @Test fun novemberDescriptionsSitWhereGeckoViewSnapsThem() {
+        val list = card(dark = true, version = "2026.11.3")
+        list.setItemsForTest(listOf(
+            TodoItem("1", "Order filters", false, description = "Ask for the **F7** ones: [spec](https://homeassistant.local/filters)"),
+            TodoItem("2", "Pack for the lake", false, description = "- Towels\n- Sunscreen\n- *Games*"),
+            TodoItem("3", "Paint the shed", false, due = "2030-01-15", description = "Sand it.\n\nPaint it.\n\nLet it dry.\n\nPaint again."),
+            TodoItem("4", "Call the plumber", false, description = "About the kitchen tap, mornings only"),
+        ))
+        relayout(list, 486)
+        fun box(start: String): Int {
+            val t = descendants(list).filterIsInstance<TextView>().first { it.visibility == View.VISIBLE && it.text.toString().trimStart().startsWith(start) }
+            val fm = t.paint.fontMetrics
+            return GeckoSnap.topIn(t, list) + t.baseline - CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, t.textSize)[0]
+        }
+        val gecko = linkedMapOf("Order" to 106, "Pack" to 193, "Towels" to 246, "Sunscreen" to 278, "Games" to 311, "Paint the" to 382,
+            "Sand" to 416, "Paint it" to 447, "Call" to 564, "About" to 597)
+        assertEquals(gecko.toString(), gecko.keys.associateWith(::box).toString())
     }
 
     @Test fun theAddFieldAndWrappedRowsMoveTheExactBottom() {

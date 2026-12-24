@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.View
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import kotlin.math.roundToInt
 
@@ -19,7 +21,17 @@ internal fun TileCardView.snapMushroomTileIcon(icon: View, badge: View?, title: 
     val dp = cardContext.dp
     val row = (title.parent as View).parent as View
     val top = GeckoSnap.topIn(row, this) + (row.height - (36 + gap + primary + secondary) * dp) / 2f
+    // The disc at the px nearest its exact top, a half down the page, and each line's baseline from its own (#4001).
+    ((icon.parent as View).parent as? View)?.let { disc -> disc.offsetTopAndBottom(top.roundToInt() - GeckoSnap.topIn(disc, this)) }
     snapMushroomIcon(icon, badge, dp, top)
+    val labels = title.parent as View
+    fun line(text: View, y: Float, height: Int) {
+        if (height == 0 || text !is TextView || (text as? GeckoCutText)?.lineBoxShiftPx ?: 0 != 0) return
+        val baseline = GeckoSnap.au(y, dp) + GeckoSnap.baselineInLine(text.paint, GeckoSnap.au(height * dp, dp), dp)
+        text.baselineAt(GeckoSnap.snap(baseline, dp) - GeckoSnap.topIn(labels, this))
+    }
+    line(title, top + (36 + gap) * dp, primary)
+    line(state, top + (36 + gap + primary) * dp, secondary)
 }
 
 /** Snap each child from the CSS box before rounding the disc. At hdpi its top can

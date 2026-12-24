@@ -219,8 +219,7 @@ class LayoutCardView(
                     (rawPadding != null && parsedPadding == null) ||
                     (rawCardMargin != null && parsedCardMargin == null) ||
                     (rawGap != null && !PX_GAPS.matches(rawGap)) ||
-                    parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true ||
-                    parsedMargin?.hasNegative == true || parsedCardMargin?.hasNegative == true
+                    parsedCardMargin?.hasNegative == true
                 ) {
                     exactModelled = false
                 }
@@ -262,9 +261,7 @@ class LayoutCardView(
                     (rawPadding != null && parsedPadding == null) ||
                     (rawColMargin != null && parsedColMargin == null) ||
                     (rawColMargin == null && rawThemeMargin != null && parsedThemeMargin == null) ||
-                    parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true ||
-                    activeColMargin?.hasPercent == true ||
-                    parsedMargin?.hasNegative == true || activeColMargin?.hasNegative == true
+                    activeColMargin?.hasPercent == true || activeColMargin?.hasNegative == true
                 ) {
                     exactModelled = false
                 }
@@ -311,6 +308,8 @@ class LayoutCardView(
         hasVerticalLayoutMargin = m[0] != 0f || m[2] != 0f
         outerPadTopDp = m[0] + p[0]
         outerPadBottomDp = m[2] + p[2]
+        // Its height is exact but with a `%` above or below, or a margin more negative than the padding inside it (#4023).
+        if (listOfNotNull(outerMarginBox, outerPaddingBox).any { it.hasVerticalPercent } || outerPadTopDp < 0f || outerPadBottomDp < 0f) exactModelled = false
         setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
     }
 

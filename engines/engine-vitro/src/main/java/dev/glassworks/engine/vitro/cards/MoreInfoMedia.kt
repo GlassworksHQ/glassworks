@@ -62,9 +62,21 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             // A theme font can replace the fallback after the sheet opens.
-            title.layoutParams.height = marqueeHeight(title)
-            artist.layoutParams.height = marqueeHeight(artist)
+            title.layoutParams.height = marqueeLine(title).first.roundToInt()
+            artist.layoutParams.height = marqueeLine(artist).first.roundToInt()
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // Each baseline snapped once, from the lines' exact heights one under the other (#4006).
+            var y = 8f * ctx.dp
+            for (text in listOf(title, artist)) {
+                if (text.visibility != VISIBLE) continue
+                val (height, baseline) = marqueeLine(text)
+                text.baselineAt((y + baseline).roundToInt())
+                y += height + 4f * ctx.dp
+            }
         }
     }
     private val position = MediaPosition(ctx) { call("media_seek", "seek_position", it) }
@@ -132,12 +144,12 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
 
     // ha-marquee-text puts a normal-height inline block at vertical-align: middle. Its center
     // is half an x-height above the parent's baseline. The line must contain both boxes.
-    private fun marqueeHeight(text: android.widget.TextView): Int {
+    private fun marqueeLine(text: android.widget.TextView): Pair<Float, Float> {
         val fm = text.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)
         val xHeight = GeckoMiddleIcon.xHeight(text.paint)
         val shift = above - (line + xHeight) / 2f
-        return (line + kotlin.math.abs(shift)).roundToInt()
+        return line + kotlin.math.abs(shift) to above + shift.coerceAtLeast(0f)
     }
 
     private fun marquee(size: Float, color: Int, weight: Int) = cssText(ctx, size, color, weight).apply {

@@ -263,8 +263,10 @@ object ButtonCardCss {
         if ("var(" in lv) return null
         val ok = when (name) {
             "color", "background-color", "border-color" -> colorLike(v)
-            "background" -> colorLike(v) || lv == "none" || backgroundOk(lv)
-            "background-image" -> lv == "none" || backgroundOk(lv)
+            "background" -> colorLike(v) || lv == "none" || backgroundOk(lv) || part == "card" && ButtonCardPicture.url(v) != null
+            "background-image" -> lv == "none" || backgroundOk(lv) || part == "card" && ButtonCardPicture.url(v) != null
+            "background-size" -> ButtonCardPicture.size(v) != null
+            "background-repeat" -> ButtonCardPicture.repeat(v) != null
             "opacity" -> lv.removeSuffix("%").toFloatOrNull() != null
             "font-size" -> length(lv) != null || lv in FONT_SIZE_WORDS
             "font-weight" -> lv in FONT_WEIGHTS || lv.toIntOrNull()?.let { it in 1..1000 } == true
@@ -302,8 +304,17 @@ object ButtonCardCss {
         }
         // The property, never its value: a value is the dashboard's text (an address with a signature, a CSS escape that
         // hides one), and diagnostics go to logcat and the HUD.
-        return if (ok) null else "`${propertyName(name)}` to a value Vitro doesn't draw natively"
+        return if (ok) null else notDrawn(name)
     }
+
+    /** Whether a card whose styles are [decls], in any of its states, may lay a gradient out by `background-size` or `background-repeat`. */
+    fun placesGradient(decls: List<Decl>): Boolean {
+        val lower = decls.map { it.name.lowercase(Locale.ROOT) to it.value.lowercase(Locale.ROOT) }
+        return lower.any { (n, _) -> n == "background-size" || n == "background-repeat" } && lower.any { (n, v) -> (n == "background" || n == "background-image") && ("gradient(" in v || "var(" in v) }
+    }
+
+    /** Why a value of [name] isn't drawn. */
+    fun notDrawn(name: String): String = "`${propertyName(name)}` to a value Vitro doesn't draw natively"
 
     private val PROPERTY_NAME = Regex("""^-?[a-z][a-z-]{0,39}$""")
 
