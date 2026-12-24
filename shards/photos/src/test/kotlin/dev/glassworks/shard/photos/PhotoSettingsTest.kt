@@ -48,11 +48,11 @@ class PhotoSettingsTest {
         assertEquals("photos.statusNone" to ShardStatus.State.OK, photoStatus(words, PhotoKeys.NONE, null))
     }
 
-    @Test fun `night mode is off, and a switch in Home Assistant with every source`() {
+    @Test fun `night mode is there and off with every source`() {
         for (source in listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE)) {
             val night = photoSettings(words, source, null).filterIsInstance<Setting.Switch>().single { it.key == PhotoKeys.NIGHT }
             assertFalse(source, night.default)
-            assertEquals(source, SettingEntity.ENABLED, night.entity)
+            assertEquals("its entity is the shard's own, with an English name", SettingEntity.NONE, night.entity)
         }
     }
 

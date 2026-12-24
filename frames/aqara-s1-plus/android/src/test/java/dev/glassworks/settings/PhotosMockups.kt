@@ -61,7 +61,7 @@ class PhotosMockups {
         val rows = ArrayList<Setting>()
         val immich = state != State.HA && state != State.NONE
         rows += Setting.Choice("source", w("photos.source"), "", listOf(Setting.Option("ha", w("photos.ha")), Setting.Option("immich", w("photos.immich")), Setting.Option("none", w("photos.none"))), "ha", SettingEntity.NONE)
-        val night = Setting.Switch("night", w("photos.night"), w("photos.nightHint"), false, SettingEntity.ENABLED)
+        val night = Setting.Switch("night", w("photos.night"), w("photos.nightHint"), false, SettingEntity.NONE)
         if (state == State.NONE) return rows + Setting.Note(w("photos.noneHint")) + night
         if (immich) {
             rows += Setting.Text("immich_url", w("photos.immichUrl"), w("photos.immichUrlHint"), "", SettingEntity.NONE)
