@@ -53,7 +53,9 @@ class ManageRemote(
     fun sweep() { live() }
 
     /** [sweep] every few seconds for as long as [c] lasts: one such round for each control. */
-    private fun watch(c: Control) = later(CHECK_MS) { synchronized(this) { if (live() === c) watch(c) } }
+    private fun watch(c: Control) {
+        later(CHECK_MS) { synchronized(this) { if (live() === c) watch(c) } }
+    }
 
     /** Whether [session] is in control now. */
     @Synchronized
