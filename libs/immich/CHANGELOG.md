@@ -8,4 +8,4 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
-- **An Immich client (developer preview).** Server version, albums, an album's images and their server-side previews, with an API key holding `album.read`, `asset.read` and `asset.view`; Immich 2.0.0 and later (#940). Not published yet.
+- **An Immich client (developer preview).** Server version, albums, an album's images and their server-side previews, its videos, with an API key holding `album.read`, `asset.read` and `asset.view`; Immich 2.0.0 and later (#940). Not published yet.

@@ -4,6 +4,8 @@
   "photos.folder": "Folder",
   "photos.hint": "Wpisz nazwę folderu w My media w Home Assistant. Zostaw pole puste, żeby pokazać zdjęcia z folderu głównego.",
   "photos.interval": "Zmieniaj zdjęcie co",
+  "photos.videos": "Odtwarzaj filmy",
+  "photos.videosHint": "Filmy z albumu są odtwarzane bez dźwięku, każdy do 30 sekund.",
   "photos.clock": "Pokaż zegar",
   "photos.night": "Tryb nocny wygaszacza ekranu",
   "photos.nightHint": "Przyciemnia zdjęcia i pokazuje zegar ciepłymi, przygaszonymi cyframi. Może go też przełączać Home Assistant.",

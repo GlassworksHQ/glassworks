@@ -18,7 +18,7 @@ public fun interface ImmichHttp {
      *
      * @property method `GET` or `POST`.
      * @property url The whole URL, the API's root and the path.
-     * @property headers Sent as given: `x-api-key`, `accept`, `content-type`.
+     * @property headers Sent as given: `x-api-key`, `accept`, `content-type`, `range`.
      * @property body JSON, or null for none.
      */
     public class Request(

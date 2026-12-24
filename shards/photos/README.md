@@ -25,7 +25,7 @@ Photos works with Immich 2.0.0 and later.
 1. **Make an API key in Immich:** **Account Settings → API Keys → New API Key**. Give it only these permissions:
    - `album.read`, for the list of albums;
    - `asset.read`, for the images in an album;
-   - `asset.view`, for each image's preview.
+   - `asset.view`, for each image's preview, and for videos.
 2. **Enter the address** of your Immich server, as you open it in a browser:
    - `https://photos.example.com` works anywhere, with or without a trailing `/` or `/api`, and with a port or a path
      if Immich is behind a reverse proxy;
@@ -39,7 +39,20 @@ Photos works with Immich 2.0.0 and later.
 Photos is light on the panel. It lists the album at most every 15 minutes, and sooner only while the album is empty.
 It fetches one image at a time and makes no more than 12 calls to Immich a minute. It downloads only Immich's
 **preview** of each photo, the JPEG Immich resizes on the server, never the original, and caps each at 20 MiB. It
-follows no redirects. Videos in the album are skipped.
+follows no redirects.
+
+#### Videos
+
+Turn on **Play videos** to mix the album's videos in with its photos, in the album's order. It's off to start with, and
+videos are skipped then.
+
+- A video plays without sound, fills the screen and is cropped as photos are. After 30 seconds, or sooner if it ends, the
+  next picture comes. The clock, night mode and a dashboard view stay on top.
+- Photos plays the copy Immich makes for browsers, and reads it from the server as it plays. Nothing is saved on the panel.
+- If the panel can't play a video, or its server is too slow, you see a still from it instead. That includes videos
+  larger than 1920×1080 that Immich hasn't converted. To get smaller copies, open **Administration → Settings → Video
+  Transcoding** in Immich.
+- The API key needs nothing new.
 
 ### No photos, just a clock
 
@@ -70,7 +83,7 @@ night. For a clock that stays on all night, leave out the panel's **Idle timeout
 
 ## How it works
 
-The host calls the factory only while the panel is idle. Touch, presence, voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock and worker when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels.
+The host calls the factory only while the panel is idle. Touch, presence, voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock and worker when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels, and only one video plays at a time, with Android's own player.
 
 The clock moves a little each minute, as it draws the new time, so bright digits don't stay in one place all night.
 
@@ -80,6 +93,6 @@ The Immich source uses [`libs/immich`](../../libs/immich/README.md), packed into
 
 - **1.2.0:** **No photos, just a clock**, a large clock on a black screen. The clock moves a little each minute.
   **Screensaver night mode** dims the photos and warms the clock. It's a switch in Home Assistant, and can
-  turn on by itself in a dark room.
+  turn on by itself in a dark room. **Play videos** plays the videos of an Immich album.
 - **1.1.0:** Immich albums. **This panel** is gone. It read photos pushed with `adb` into the app's own folder, which
   Android deletes when the app is uninstalled. A panel that had it chosen shows Home Assistant's My media instead.

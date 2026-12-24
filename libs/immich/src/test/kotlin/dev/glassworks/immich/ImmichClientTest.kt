@@ -137,6 +137,42 @@ class ImmichClientTest {
         refused(ImmichException.Reason.TOO_LARGE) { client().preview("6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f60", ByteArrayOutputStream()) }
     }
 
+    @Test fun `an album's photos and videos come together, in its order`() {
+        val c = ImmichClient(server, "k3y-abc") { r ->
+            sent += r
+            if ("\"page\":1" in String(r.body!!)) ok("search-page-1.json")() else ok("search-page-2.json")()
+        }
+        val assets = c.albumAssets("9d3e7b51-2c4a-4f6e-8b1d-0a1b2c3d4e5f")
+        assertEquals(listOf("6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f60" to false, "7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071" to true,
+            "8b3e4c1a-5d0f-4e3a-9c99-3d4e5f607182" to false), assets.map { it.id to it.video })
+        assertFalse("no filter by type", String(sent[0].body!!).contains("type"))
+    }
+
+    @Test fun `a video opens at any byte, and says its whole size`() {
+        val path = "GET /assets/7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071/video/playback"
+        var closed = 0
+        fun answer(status: Int, vararg headers: Pair<String, String>) {
+            answers[path] = { ImmichHttp.Response(status, mapOf(*headers), ByteArrayInputStream(ByteArray(10))) { closed++ } }
+        }
+        val id = "7a2d3b0f-4c9e-4d2f-8b88-2c3d4e5f6071"
+        answer(206, "content-range" to "bytes 500-509/510", "content-length" to "10")
+        client().video(id, from = 500).use { assertEquals(510L, it.length); assertEquals(10, it.body.readBytes().size) }
+        assertEquals("bytes=500-", sent.last().headers["range"])
+        assertEquals("k3y-abc", sent.last().headers["x-api-key"])
+        assertEquals("closed with the video", 1, closed)
+        answer(206, "content-range" to "bytes 0-9/*")
+        assertEquals("a size it doesn't know", -1L, client().video(id).length)
+        answer(200, "content-length" to "10")
+        assertEquals("the whole video, from its start", 10L, client().video(id).length)
+        closed = 0
+        refused(ImmichException.Reason.BAD_RESPONSE) { client().video(id, from = 500) }
+        answer(302, "location" to "https://elsewhere.example.net/")
+        refused(ImmichException.Reason.REDIRECTED) { client().video(id) }
+        answer(403)
+        refused(ImmichException.Reason.MISSING_PERMISSION) { client().video(id) }
+        assertEquals("a refused answer is closed", 3, closed)
+    }
+
     @Test fun `only an Immich id goes into a path`() {
         for (bad in listOf("../server/version", "abc", "6f1c2a9e-3b8d-4c1e-9a77-1b2c3d4e5f60/../x")) {
             try {
