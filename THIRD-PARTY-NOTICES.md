@@ -263,7 +263,7 @@ carry it.
 - **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
   ticks, the labels that make way for others, step and smooth lines, bars, a donut and its labels, clipping and
   sampling). Apache-2.0 (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the
-  version Home Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `TimeAxis.kt`, `HistoryCharts.kt`,
+  version Home Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `TimeAxis.kt`, `TimeLabels.kt`, `HistoryCharts.kt`,
   `StatisticsChartData.kt`, `EnergyChart.kt` and `EnergyDevicesChart.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under Apache-2.0; each
   file says which sources it follows. ECharts itself isn't in the app. Its time axis' levels (`src/scale/Time.ts`) were
