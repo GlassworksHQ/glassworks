@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import org.json.JSONObject
 
@@ -24,7 +25,7 @@ internal fun CardConfig.fillsPanel(): Boolean = when {
     type == "horizontal-stack" || type == "grid" -> true
     type == "conditional" -> childCards.firstOrNull()?.fillsPanel() == true
     type == "entity-filter" -> EntityFilterConfig.innerCard(this).fillsPanel()
-    type == "custom:auto-entities" -> (raw.optJSONObject("card")?.optString("type").orEmpty().ifEmpty { "entities" })
+    type == "custom:auto-entities" -> (raw.optJSONObject("card")?.truthyText("type") ?: "entities")
         .let { LovelaceParser.parseCard(JSONObject().put("type", it)) }.fillsPanel()
     // An empty state in it centers its text in the view.
     type == "vertical-stack" -> hasPanelEmptyState()
