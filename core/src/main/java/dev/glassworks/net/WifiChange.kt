@@ -224,7 +224,8 @@ class WifiChange(
         when {
             now?.name == s.target -> { state = s.copy(joined = true); onChange(); check(mine) }
             // Back on the old one already (the join had failed, or never started): forget what it saved, and say so.
-            now?.id == s.previous.id -> back(mine, Why.INTERRUPTED)
+            // By name: Android numbers its saved networks again when it restarts.
+            now?.name == s.previous.name -> back(mine, Why.INTERRUPTED)
             else -> later(mine, checkEveryMs) { resumed(mine) }
         }
     }

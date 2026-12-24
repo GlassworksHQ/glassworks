@@ -325,6 +325,14 @@ class WifiChangeTest {
         assertEquals(State.Idle(Last.Back("Garden Shed", home.name, Why.INTERRUPTED)), c.state)
     }
 
+    /** Android numbers its saved networks again at a reboot. */
+    @Test fun aRebootThatRenumberedTheNetworksKnowsTheOldOneByName() {
+        store.saved = WifiChange.Pending("Garden Shed", home, forget = true)
+        radio.on = Network(home.name, 0)
+        c.resume()
+        assertEquals("at once, not after a minute", State.Idle(Last.Back("Garden Shed", home.name, Why.INTERRUPTED)), c.state)
+    }
+
     @Test fun aRestartOfflineWaitsAMinuteThenGoesBack() {
         store.saved = WifiChange.Pending("Garden Shed", home, forget = false)
         radio.on = null

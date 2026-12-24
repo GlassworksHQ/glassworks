@@ -124,6 +124,13 @@ class WifiProvisionerGoBackTest {
         assertTrue(got.toString(), got is WifiProvisioner.Outcome.Connected && (got as WifiProvisioner.Outcome.Connected).ssid == "Brightside Home")
     }
 
+    /** Android numbers its saved networks again at a reboot, so a change picked up after one may hold another network's id. */
+    @Test fun afterARebootTheOldNetworkIsFoundByName() {
+        p.goBack(WifiProvisioner.OnNetwork("Brightside Home", shed), "Garden Shed", forget = true) {}
+        assertEquals("the new one is forgotten, whatever its id is now", listOf("Brightside Home"), saved())
+        assertEquals(home to true, shadowOf(wm).lastEnabledNetwork.let { it.first to it.second })
+    }
+
     @Test fun aNetworkSavedBeforeTheChangeStaysSaved() {
         p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), "Garden Shed", forget = false) {}
         assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
