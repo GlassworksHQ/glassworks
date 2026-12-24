@@ -315,7 +315,7 @@ object VitroSupport {
         "custom:mushroom-cover-card", "custom:mushroom-person-card", "custom:mushroom-template-card",
         "custom:mushroom-media-player-card", "custom:mushroom-lock-card", "custom:mushroom-alarm-control-panel-card",
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
-        "custom:mushroom-select-card",
+        "custom:mushroom-select-card", "custom:mushroom-climate-card",
     )
 
     // ---------------------------------------------------------------------------------------------------------

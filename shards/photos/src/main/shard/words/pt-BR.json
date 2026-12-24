@@ -5,8 +5,12 @@
   "photos.hint": "Digite uma pasta de My media no Home Assistant. Deixe em branco para ver as fotos da pasta principal.",
   "photos.interval": "Trocar de foto a cada",
   "photos.clock": "Mostrar relógio",
+  "photos.night": "Modo noturno do protetor de tela",
+  "photos.nightHint": "Escurece as fotos e mostra o relógio com dígitos quentes e suaves. O Home Assistant também pode ativá-lo.",
   "photos.missing": "Não foi possível carregar as fotos do Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "Sem fotos, só um relógio",
+  "photos.noneHint": "Um relógio grande em uma tela preta. Não carrega nada.",
   "photos.immichUrl": "Endereço do Immich",
   "photos.immichUrlHint": "Por exemplo, https://photos.example.com",
   "photos.immichKey": "Chave de API",
@@ -26,5 +30,6 @@
   "photos.errPermission": "Falta uma permissão na chave de API. Dê a ela {permissions}.",
   "photos.errOther": "O Immich enviou uma resposta que o Photos não consegue usar.",
   "photos.missingImmich": "Não foi possível carregar as fotos do Immich",
-  "photos.statusHa": "Fotos do Home Assistant (My media)"
+  "photos.statusHa": "Fotos do Home Assistant (My media)",
+  "photos.statusNone": "Um relógio, sem fotos"
 }

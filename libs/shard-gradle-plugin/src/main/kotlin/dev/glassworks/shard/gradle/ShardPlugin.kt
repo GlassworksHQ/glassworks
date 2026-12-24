@@ -14,6 +14,7 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.result.ResolvedComponentResult
 import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.attributes.Attribute
+import org.gradle.api.attributes.Usage
 import org.gradle.api.file.FileCollection
 import java.io.File
 
@@ -39,6 +40,8 @@ public class ShardPlugin : Plugin<Project> {
         ext.apiVersion.convention(ShardManifest.API_VERSION)
         ext.minApp.convention(DEFAULT_MIN_APP)
         ext.uses.convention(emptyList())
+        ext.requires.convention(emptyList())
+        ext.accept.convention(emptyList())
         ext.icon.convention(project.layout.projectDirectory.file("src/main/shard/icon.svg"))
         ext.words.convention(project.layout.projectDirectory.dir("src/main/shard/words"))
         ext.assets.convention(project.layout.projectDirectory.dir("src/main/shard/assets"))
@@ -61,13 +64,18 @@ public class ShardPlugin : Plugin<Project> {
             c.defaultDependencies { it.add(project.dependencies.create("com.android.tools:r8:$D8_VERSION")) }
         }
 
+        val studio = tool(project, STUDIO_CONFIGURATION, "Shard Studio, which the shardStudio task runs") { "dev.glassworks:shard-studio:$STUDIO_VERSION" }
+        val compiler = tool(project, STUDIO_COMPILER_CONFIGURATION, "The Kotlin compiler Shard Studio reloads with") {
+            "org.jetbrains.kotlin:kotlin-compiler-embeddable:${KotlinFloor.version() ?: STUDIO_KOTLIN_VERSION}"
+        }
+
         // Kotlin no newer than the stdlib a panel provides (KotlinFloor).
         if (KotlinFloor.available()) KotlinFloor.apply(project)
 
         var android = false
         project.pluginManager.withPlugin("com.android.library") {
             android = true
-            configure(project, ext, d8)
+            configure(project, ext, d8, studio, compiler)
         }
         project.afterEvaluate {
             if (!android) {
@@ -78,7 +86,16 @@ public class ShardPlugin : Plugin<Project> {
         }
     }
 
-    private fun configure(project: Project, ext: ShardExtension, d8: Configuration) {
+    /** A configuration for a tool the plugin runs, which a build may point at another version. */
+    private fun tool(project: Project, name: String, what: String, default: () -> String): Configuration = project.configurations.create(name) { c ->
+        c.isCanBeConsumed = false
+        c.isCanBeResolved = true
+        c.description = what
+        c.attributes { it.attribute(Usage.USAGE_ATTRIBUTE, project.objects.named(Usage::class.java, Usage.JAVA_RUNTIME)) }
+        c.defaultDependencies { it.add(project.dependencies.create(default())) }
+    }
+
+    private fun configure(project: Project, ext: ShardExtension, d8: Configuration, studio: Configuration, compiler: Configuration) {
         val components = project.extensions.getByType(LibraryAndroidComponentsExtension::class.java)
         components.onVariants(components.selector().withBuildType("release")) { variant ->
             val minSdk = variant.minSdk.apiLevel
@@ -127,6 +144,42 @@ public class ShardPlugin : Plugin<Project> {
                 t.output.set(project.layout.buildDirectory.file(ext.id.zip(ext.version) { id, v -> "$outDir/$id-$v.gwp" }))
             }
             project.tasks.named("assemble") { it.dependsOn(task) }
+
+            val check = project.tasks.register(if (plain) CHECK_TASK else "check${variant.name.replaceFirstChar { it.uppercase() }}Shard", CheckShard::class.java) { t ->
+                t.group = GROUP
+                t.description = "Checks the package: what it uses against what it declares, and which panels it runs on."
+                t.shard.set(task.flatMap { it.output })
+                t.requires.set(ext.requires)
+                t.accept.set(ext.accept)
+                t.report.set(project.layout.buildDirectory.dir("reports/shard/${if (plain) "" else variant.name + "-"}check"))
+            }
+            project.tasks.named("check") { it.dependsOn(check) }
+
+            if (plain) project.tasks.register(STUDIO_TASK, ShardStudio::class.java) { t ->
+                t.group = GROUP
+                t.description = "Runs the shard on a simulated panel in your browser, and reloads it when you save."
+                t.shardId.set(ext.id)
+                t.shardName.set(ext.name)
+                t.shardVersion.set(ext.version)
+                t.mainClass.set(ext.main)
+                t.uses.set(ext.uses)
+                variant.sources.kotlin?.let { t.sources.from(it.static) }
+                variant.sources.java?.let { t.sources.from(it.static) }
+                t.words.set(ext.words)
+                t.assetsDir.set(ext.assets)
+                t.icon.set(ext.icon)
+                t.libraries.from(view(variant.runtimeConfiguration, "android-classes-jar", provided = false))
+                t.compileClasspath.from(view(variant.compileConfiguration, "android-classes-jar", provided = true), components.sdkComponents.bootClasspath)
+                // An AAR's classes come without the other files beside them, Studio's page and typeface among them.
+                for (type in listOf("android-classes-jar", "android-java-res")) {
+                    t.studio.from(studio.incoming.artifactView { v -> v.attributes { it.attribute(ARTIFACT_TYPE, type) }.lenient(type == "android-java-res") }.files)
+                }
+                t.androidJar.from(components.sdkComponents.bootClasspath)
+                t.compiler.from(compiler)
+                t.projectDir.set(project.layout.projectDirectory)
+                t.workDir.set(project.layout.buildDirectory.dir("shard-studio"))
+                t.port.convention(project.providers.gradleProperty(PORT_PROPERTY).map { it.toInt() }.orElse(DEFAULT_PORT))
+            }
         }
     }
 
@@ -160,6 +213,36 @@ public class ShardPlugin : Plugin<Project> {
          * call what this version has.
          */
         public const val KOTLIN_API_VERSION: String = "2.1"
+
+        /** The group the shard tasks are listed under. */
+        public const val GROUP: String = "shard"
+
+        /** The task that checks the package ([CheckShard]). `check` runs it. */
+        public const val CHECK_TASK: String = "checkShard"
+
+        /** The task that runs Shard Studio ([ShardStudio]). */
+        public const val STUDIO_TASK: String = "shardStudio"
+
+        /** The Gradle property that sets Studio's port. */
+        public const val PORT_PROPERTY: String = "glassworks.studio.port"
+
+        /** Studio's port unless [PORT_PROPERTY] says another. The next free one is used when it's taken. */
+        public const val DEFAULT_PORT: Int = 4747
+
+        /** The configuration Shard Studio is resolved from. */
+        public const val STUDIO_CONFIGURATION: String = "shardStudioRuntime"
+
+        /** The configuration Studio's Kotlin compiler is resolved from: the build's own version. */
+        public const val STUDIO_COMPILER_CONFIGURATION: String = "shardStudioCompiler"
+
+        /** The Kotlin Studio compiles with when the build doesn't say its own: the one AGP 9.3 brings. */
+        public const val STUDIO_KOTLIN_VERSION: String = "2.2.10"
+
+        /** The Shard Studio released with this plugin. */
+        internal val STUDIO_VERSION: String by lazy {
+            checkNotNull(ShardPlugin::class.java.getResourceAsStream("/dev/glassworks/shard/gradle/studio.version")) { "the plugin was built without Studio's version" }
+                .use { it.readBytes().toString(Charsets.UTF_8).trim() }
+        }
 
         /** The configuration D8 is resolved from. */
         public const val D8_CONFIGURATION: String = "shardD8"

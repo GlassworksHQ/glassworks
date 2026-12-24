@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.gecko
 
+import android.content.Context
+import dev.glassworks.engine.gecko.legacy.GpuPrefs
 import dev.glassworks.engine.gecko.legacy.Lockdown
 import dev.glassworks.engine.gecko.legacy.MemoryPressure
 
@@ -18,6 +20,9 @@ internal object GeckoVariant {
     const val LOCKED_DOWN = true
 
     fun guard(logTag: String): PageGuard? = Lockdown(logTag)
+
+    /** Prefs for this panel's own graphics chip ([GpuPrefs], #3963): none on nearly every one. */
+    fun devicePrefs(context: Context, logTag: String): Map<String, Any> = GpuPrefs(logTag).forThisDevice(context)
 
     /** The runtime is up, on the main thread: Gecko hears of low memory for as long as it lasts ([MemoryPressure], #684). */
     fun runtimeStarted(logTag: String) = MemoryPressure.forThisProcess(logTag).start()

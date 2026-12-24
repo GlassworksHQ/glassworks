@@ -75,7 +75,7 @@ class GenericApp : Application(), GlassworksApp {
          * The user had Vitro on when the process started ([engine]).
          */
         internal fun runtime(frame: Frame, build: AppBuild, vitro: Boolean = false, applicationId: String = BuildConfig.APPLICATION_ID): GlassworksRuntime =
-            GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(), releases = releaseLine(applicationId))
+            GlassworksRuntime(frame, build, engine(build, applicationId, vitro = vitro), GenericParts(pocketOffered = !legacy(applicationId)), releases = releaseLine(applicationId))
 
         /**
          * The releases this build updates from: the legacy build's own line (#198), its debug build's

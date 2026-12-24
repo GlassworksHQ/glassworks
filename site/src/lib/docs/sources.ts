@@ -121,6 +121,8 @@ function load(): Source[] {
     if (readme) add({ file: readme, url: `/docs/panes/${id}`, section: "developers" });
   }
   add({ file: "docs/shards-authoring.md", url: "/docs/shards", section: "developers", label: "Writing a shard" });
+  add({ file: "docs/shards/studio.md", url: "/docs/shards/studio", section: "developers", label: "Shard Studio" });
+  add({ file: "docs/shards/checks.md", url: "/docs/shards/checks", section: "developers", label: "Shard checks" });
   for (const [dir, list] of [["libs", dirs("libs")], ["kiln/packages", dirs("kiln/packages")], ["packages", dirs("packages")]] as const) {
     for (const name of list) add({ file: `${dir}/${name}/README.md`, url: `/docs/libraries/${name}`, section: "developers" });
   }
