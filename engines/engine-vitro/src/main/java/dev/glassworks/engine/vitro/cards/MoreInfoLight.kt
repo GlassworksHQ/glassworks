@@ -625,7 +625,7 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             colors = favorites
             removeAllViews()
             favorites.forEachIndexed { i, f ->
-                val rgb = rgbOf(f)
+                val rgb = favoriteRgb(f)
                 addView(View(ctx.context).apply {
                     val light = luminosity(rgb) > 0.8
                     background = GradientDrawable().apply {
@@ -676,30 +676,6 @@ internal class FavoriteColorsView(private val ctx: VitroCardContext) : ViewGroup
             val x = x0 + col * (size + gap)
             val y = row * (size + gap)
             getChildAt(i).layout(x, y, x + size, y + size)
-        }
-    }
-
-    private companion object {
-        /** `ha-favorite-color-button`'s color: a temperature through `temperature2rgb`, else its RGB (or HS). */
-        fun rgbOf(f: JSONObject): Int {
-            f.optJSONArray("rgb_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
-            f.optJSONArray("rgbw_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
-            f.optJSONArray("rgbww_color")?.let { return Color.rgb(it.optInt(0), it.optInt(1), it.optInt(2)) }
-            f.optJSONArray("hs_color")?.let { return LightColor.hsvToArgb(it.optDouble(0).toFloat(), (it.optDouble(1) / 100).toFloat(), 1f) }
-            if (f.has("color_temp_kelvin")) {
-                val (r, g, b) = HaColorTempBarView.temperatureToRgb(f.optDouble("color_temp_kelvin"))
-                return Color.rgb(r, g, b)
-            }
-            return Color.WHITE
-        }
-
-        /** HA's `luminosity` (relative luminance, sRGB). */
-        fun luminosity(c: Int): Double {
-            fun ch(v: Int): Double {
-                val x = v / 255.0
-                return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
-            }
-            return 0.2126 * ch(Color.red(c)) + 0.7152 * ch(Color.green(c)) + 0.0722 * ch(Color.blue(c))
         }
     }
 }
