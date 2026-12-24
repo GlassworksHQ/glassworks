@@ -1,0 +1,131 @@
+{
+ "title": "Hebrew profile (right to left): a timer's actions and presets",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features": [
+     {
+      "type": "timer-actions",
+      "actions": [
+       "finish",
+       "cancel",
+       "pause",
+       "start"
+      ]
+     },
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.oven",
+    "features": [
+     {
+      "type": "timer-actions"
+     },
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "timer-presets"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "timer.tea",
+    "features_position": "inline",
+    "features": [
+     {
+      "type": "timer-presets",
+      "style": "dropdown"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "timer.tea": {
+    "state": "paused",
+    "last_changed": "-10m",
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "0:03:00",
+     "remaining": "0:02:30",
+     "friendly_name": "Tea"
+    }
+   },
+   "timer.oven": {
+    "state": "idle",
+    "last_changed": "-10m",
+    "attributes": {
+     "restore": false,
+     "editable": true,
+     "duration": "1:00:00",
+     "friendly_name": "Oven"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "timer.tea",
+    "pl": "timer",
+    "en": "Tea",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300
+      ]
+     }
+    }
+   },
+   {
+    "ei": "timer.oven",
+    "pl": "timer",
+    "en": "Oven",
+    "op": {
+     "timer": {
+      "presets": [
+       45,
+       60,
+       300,
+       600,
+       900,
+       1800,
+       3600,
+       5400,
+       7200
+      ]
+     }
+    }
+   }
+  ]
+ }
+}

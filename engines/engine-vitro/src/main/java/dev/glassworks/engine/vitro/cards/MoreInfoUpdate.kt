@@ -585,7 +585,9 @@ internal object VacuumEase {
  * `ha-spinner` / webawesome's spinner: a [sizeDp] ring, its track in `--divider-color` (a button's: its label color at
  * 10 %), the indicator arc in `--primary-color` (a button's: its label color) turning once every [periodMs].
  */
-internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: Float, private val small: Boolean = false) : View(ctx.context) {
+internal class HaSpinner(
+    private val ctx: VitroCardContext, private val sizeDp: Float, private val small: Boolean = false, internal val strokeDp: Float = if (small) 2f else 4f,
+) : View(ctx.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -594,7 +596,6 @@ internal class HaSpinner(private val ctx: VitroCardContext, private val sizeDp: 
         set(v) { field = v; invalidate() }
     private val start = SystemClock.uptimeMillis()
     private val periodMs = if (small) 2000L else 3500L
-    internal val strokeDp = if (small) 2f else 4f
     private val oval = RectF()
 
     /** Stands still once nobody is there ([Attention]) and turns again with the next touch: for one that may show all day. */

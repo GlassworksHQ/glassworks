@@ -399,48 +399,12 @@ internal object EntityRowControls {
     private fun runScript(ctx: VitroCardContext, row: EntityRowConfig) {
         val name = row.entity.substringAfter('.')
         val home = HaConfirmDialog.home
-        scriptServices(ctx, name) { services ->
-            if (home != HaConfirmDialog.home) return@scriptServices
-            if (services == null || hasFields(action(services, name))) ctx.openMoreInfo(row.entity)
+        ScriptServices.read(ctx, name) { services ->
+            if (home != HaConfirmDialog.home) return@read
+            if (services == null || ScriptServices.hasFields(ScriptServices.action(services, name))) ctx.openMoreInfo(row.entity)
             else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
-        }
-    }
-
-    internal fun hasFields(service: JSONObject?): Boolean = (service?.optJSONObject("fields")?.length() ?: 0) > 0
-
-    private fun action(services: JSONObject?, name: String) = services?.optJSONObject("script")?.optJSONObject(name)
-
-    /**
-     * `get_services` answers by entity store (one per page), kept a minute. Only a "has fields" answer is taken from
-     * it: a script reload can add fields, so "no fields", which runs the script directly, is always asked afresh.
-     */
-    private val servicesCache = java.util.WeakHashMap<dev.glassworks.engine.vitro.data.EntityStore, Pair<Long, JSONObject>>()
-    private const val SERVICES_TTL_MS = 60_000L
-
-    /** more-info-script uses the registry's unique_id for both the form and Run, even after an entity rename. */
-    internal fun scriptService(ctx: VitroCardContext, entityId: String, answer: (String, JSONObject?) -> Unit) {
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, entry, error ->
-            ctx.main.post {
-                val name = (entry as? JSONObject)?.text("unique_id") ?: entityId.substringAfter('.')
-                // Only a missing entry lets us use the object id. A failed lookup could target another script.
-                if (!ok && error?.text("code") != "not_found") answer(name, null)
-                else scriptServices(ctx, name) { answer(name, action(it, name)) }
-            }
-        }
-    }
-
-    private fun scriptServices(ctx: VitroCardContext, name: String, answer: (JSONObject?) -> Unit) {
-        val cached = synchronized(servicesCache) { servicesCache[ctx.store] }
-        if (cached != null && System.currentTimeMillis() - cached.first < SERVICES_TTL_MS && hasFields(action(cached.second, name))) {
-            answer(cached.second)
-            return
-        }
-        ctx.callWs(JSONObject().put("type", "get_services")) { ok, result, _ ->
-            val services = (result as? JSONObject)?.takeIf { ok }
-            if (services != null) synchronized(servicesCache) { servicesCache[ctx.store] = System.currentTimeMillis() to services }
-            ctx.main.post { answer(services) }
         }
     }
 
@@ -452,7 +416,9 @@ internal object EntityRowControls {
     private fun lockControl(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control =
         singleButton(ctx, row, name, rowContentWidth, { s -> lockLabel(if (s?.state == "locked") "unlock" else "lock") }, guardTap = true) { s ->
             val service = if (s.state == "locked") "unlock" else "lock"
-            val send = { code: String? ->
+            val request = LockRequests.next(ctx.store, row.entity)
+            fun send(code: String?) {
+                if (!request.last) return
                 val data = JSONObject().put("entity_id", row.entity)
                 if (code != null) data.put("code", code)
                 ctx.callService("lock", service, data, null)
@@ -466,7 +432,7 @@ internal object EntityRowControls {
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
                     ctx.main.post {
                         // Another Home Assistant or sign-in since: the press was for the last one's lock.
-                        if (home == HaConfirmDialog.home) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                        if (home == HaConfirmDialog.home && request.last) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
                     }
                 }
             }

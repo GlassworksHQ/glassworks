@@ -8,6 +8,7 @@ import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -63,7 +64,6 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     // ha-state-control-lock-toggle's `ha-control-switch`, `_isOn` its local state until the next state.
     private val toggle = HaControlSwitchView(ctx, "mdi:lock", "mdi:lock-open-variant")
     private var isOn = false
-    private var action = 0L
 
     // Its two buttons while the state is `unknown`.
     private val unknownButtons = LinearLayout(ctx.context).apply {
@@ -95,6 +95,7 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     private val openDoneIcon = MdiIconView(ctx.context)
     private val openDoneText = cssText(ctx, 14f, successColor(), Inter.MEDIUM)
     private var buttonState = ButtonState.NORMAL
+    private var askedAt = 0L
     private val buttonReset = Runnable { setButtonState(ButtonState.NORMAL) }
 
     // A jammed lock's `ha-control-button-group`: Unlock and Lock, 60 px tall, at most 400 px wide.
@@ -182,15 +183,18 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         unlockButton.setOnGuardedClick { if (it.isEnabled) requestToggle(false) }
         jammedUnlock.setOnGuardedClick { if (it.isEnabled) call("unlock") }
         jammedLock.setOnGuardedClick { if (it.isEnabled) call("lock") }
-        // `_open`: the first tap arms it for 5 s ("Really open?"); a second sends `open` and shows "Done" for 2 s.
+        // `_open`: the first tap arms it for 5 s ("Really open?"); a second sends `open` and shows "Done" for 2 s. Not as HA's:
+        // the second counts once the question could be read ([READ_MS]), and "Done" waits for the call to go out.
         openButton.setOnGuardedClick {
             if (!openButton.isEnabled) return@setOnGuardedClick
             if (buttonState != ButtonState.CONFIRM) {
+                askedAt = SystemClock.uptimeMillis()
                 setButtonState(ButtonState.CONFIRM, CONFIRM_MS)
                 return@setOnGuardedClick
             }
-            call("open")
-            setButtonState(ButtonState.DONE, DONE_MS)
+            if (SystemClock.uptimeMillis() - askedAt < READ_MS) return@setOnGuardedClick
+            setButtonState(ButtonState.NORMAL)
+            call("open", onSent = { setButtonState(ButtonState.DONE, DONE_MS) })
         }
     }
 
@@ -205,24 +209,26 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
     /**
      * `callProtectedLockService`: the registry entry's `options.lock.default_code` first; a lock with a `code_format`
      * and no default code asks for its code (`showEnterCodeDialog`, titled and submitted with the service's name), then
-     * `lock.<service>` with it. [onCancel] runs on prompt cancellation or an explicit refusal. A lost
+     * `lock.<service>` with it. [onSent] runs once that went out, [onCancel] on prompt cancellation or an explicit refusal. A lost
      * response leaves the switch where it is until HA delivers the state.
      */
-    private fun call(service: String, onCancel: () -> Unit = {}) {
+    private fun call(service: String, onSent: () -> Unit = {}, onCancel: () -> Unit = {}) {
         val s = ctx.store[entityId] ?: return
         if (released || s.state == "unavailable") return
         // Already sent services can overlap as in HA. A delayed lookup or prompt must never send an older
-        // action after a later tap or after this sheet has been replaced.
-        val request = ++action
-        fun current() = !released && request == action && ctx.store[entityId]?.let { it.state != "unavailable" } == true
+        // action after a later tap, here or on a card ([LockRequests]), or after this sheet has been replaced.
+        val request = LockRequests.next(ctx.store, entityId)
+        fun current() = !released && request.last && ctx.store[entityId]?.let { it.state != "unavailable" } == true
         fun cancel() { if (current()) onCancel() }
         fun send(code: String?) {
             if (!current()) return
             val data = JSONObject().put("entity_id", entityId)
             if (code != null) data.put("code", code)
+            val connected = ctx.haConnected()
             ctx.callServiceWithOutcome("lock", service, data, null) { outcome ->
                 if (outcome == ServiceCallOutcome.REFUSED) cancel()
             }
+            if (connected) onSent()
         }
         if ((s.attributes["code_format"] as? String).isNullOrEmpty()) {
             send(null)
@@ -363,6 +369,9 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
         const val OPEN = 1
         const val CONFIRM_MS = 5_000L
         const val DONE_MS = 2_000L
+
+        /** How long "Really open?" has to be there before a tap answers it: a fast double tap on "Open door" doesn't open it. */
+        const val READ_MS = 500L
 
         /** `canOpen`: not unavailable, and (assumed state, or neither open nor opening, unlocking or locking). */
         fun canOpen(s: EntityState): Boolean {

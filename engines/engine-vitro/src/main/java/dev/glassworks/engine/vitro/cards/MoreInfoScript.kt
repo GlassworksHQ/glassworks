@@ -35,7 +35,7 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
 
     fun handOffReason(service: JSONObject?): String? = when {
         service == null -> "Script action unavailable"
-        EntityRowControls.hasFields(service) -> "More Info of a script with fields"
+        ScriptServices.hasFields(service) -> "More Info of a script with fields"
         service.text("description") != null -> "Script with a Markdown description"
         else -> null
     }
@@ -77,8 +77,8 @@ internal object MoreInfoScriptPresenter : MoreInfoPresenter {
             if (!canRun(ctx.store[entityId])) return@setOnGuardedClick
             // A reload may have added a form since the dialog opened.
             val epoch = runEpoch
-            EntityRowControls.scriptService(ctx, entityId) { name, service ->
-                if (epoch != runEpoch || host.isDismissed || !canRun(ctx.store[entityId])) return@scriptService
+            ScriptServices.of(ctx, entityId) { name, service ->
+                if (epoch != runEpoch || host.isDismissed || !canRun(ctx.store[entityId])) return@of
                 val reason = handOffReason(service)
                 if (reason != null) host.inFrontend(entityId, "info", reason)
                 else ctx.callService("script", name, null, null)

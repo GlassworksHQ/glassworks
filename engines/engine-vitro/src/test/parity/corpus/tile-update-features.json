@@ -1,0 +1,116 @@
+{
+ "title": "Tile: an update's features: ready, skipped and up to date",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "update.hallway_display",
+    "features": [
+     {
+      "type": "update-actions"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "update.router",
+    "features": [
+     {
+      "type": "update-actions"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "update.doorbell",
+    "features": [
+     {
+      "type": "update-actions"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "update.hallway_display": {
+    "state": "on",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hallway Display",
+     "title": "Hallway Display",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": null,
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   },
+   "update.router": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Router",
+     "title": "Router",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": "2026.11.0",
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.10.1",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   },
+   "update.doorbell": {
+    "state": "off",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Doorbell",
+     "title": "Doorbell",
+     "auto_update": false,
+     "display_precision": 0,
+     "in_progress": false,
+     "update_percentage": null,
+     "skipped_version": null,
+     "release_summary": null,
+     "release_url": null,
+     "entity_picture": null,
+     "installed_version": "2026.11.0",
+     "latest_version": "2026.11.0",
+     "supported_features": 5
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "update.hallway_display",
+    "pl": "demo",
+    "en": "Hallway Display"
+   },
+   {
+    "ei": "update.router",
+    "pl": "demo",
+    "en": "Router"
+   },
+   {
+    "ei": "update.doorbell",
+    "pl": "demo",
+    "en": "Doorbell"
+   }
+  ]
+ }
+}

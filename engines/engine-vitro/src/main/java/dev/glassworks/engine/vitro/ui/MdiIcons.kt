@@ -238,6 +238,7 @@ object MdiIcons {
             "date" -> "mdi:calendar"
             "time" -> "mdi:clock"
             "timer" -> "mdi:timer-outline"
+            "counter" -> "mdi:counter"
             "calendar" -> when (st) { "off" -> "mdi:calendar-blank"; "on" -> "mdi:calendar-check"; else -> "mdi:calendar" }
             "alarm_control_panel" -> when (st) {
                 "armed_away" -> "mdi:shield-lock"

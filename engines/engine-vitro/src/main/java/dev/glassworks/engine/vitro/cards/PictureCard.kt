@@ -151,9 +151,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
 
     /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. */
-    private val configuredAspect: Float? = parseAspectRatioOrNull(config.raw.opt("aspect_ratio"))
+    private val configuredAspect: Float? = PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
-    private val aspect: Float = configuredAspect ?: DEFAULT_ASPECT
+    private val aspect: Float = configuredAspect ?: PictureAspect.DEFAULT
     /** `state_filter`: a CSS filter per state. */
     private val stateFilters: JSONObject? = config.raw.optJSONObject("state_filter")
     /**
@@ -596,9 +596,16 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         super.layoutCard(changed, left, top, right, bottom)
         captionsOnTheirLine(ctx.dp, caption, stateCaption)
         for (v in arrayOf(img, streamHost, placeholder)) {
-            if (v != null && v.parent === this && v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
+            if (v == null || v.parent !== this) continue
+            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight) else pictureEnd?.let(v::endAt)
         }
     }
+
+    /** Where a picture that ends above its card's bottom does, px in the card, from its exact shape and place (#4104); null with no exact width. */
+    private val pictureEnd: Int?
+        get() = ExactOrigin.exactWidthOf(this)?.let {
+            ExactOrigin.snap(ExactOrigin.ofY(this), paddingTop + (it - paddingLeft - paddingRight).toDouble() / (slotAspect ?: imageAspect ?: aspect))
+        }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -706,34 +713,11 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun glanceTapAction(entry: EntityRowConfig, dialog: Boolean): ActionConfig =
             entry.tapAction ?: ActionConfig(if (dialog) "more-info" else "toggle")
 
-        const val DEFAULT_ASPECT = 16f / 9f
         /**
          * hui-image's STATES_OFF (`src/common/const.ts`, HA 2026.11 and 2026.12): the states its default grey filter
          * applies to. A person who is away (`not_home`) isn't one: their picture keeps its colors.
          */
         internal val STATES_OFF = setOf("closed", "locked", "off")
-
-        private val ASPECT_PERCENT = Regex("""^\s*(\d+(?:\.\d*)?|\.\d+)\s*%\s*$""")
-        private val ASPECT_RATIO = Regex("""^\s*(\d+(?:\.\d*)?|\.\d+)\s*(?:[x:]\s*(\d+(?:\.\d*)?|\.\d+)\s*)?$""")
-
-        /**
-         * HA's `parseAspectRatio` (`src/common/util/parse-aspect-ratio.ts`), returning `w / h` or null when [raw] isn't
-         * a string matching HA's pattern (YAML loads an unquoted `16:9` as the base-60 number 969) or has a non-positive side.
-         */
-        fun parseAspectRatioOrNull(raw: Any?): Float? {
-            val s = raw as? String ?: return null
-            val pct = ASPECT_PERCENT.matchEntire(s)
-            if (pct != null) {
-                val h = pct.groupValues[1].toFloatOrNull() ?: return null
-                return (100f / h).takeIf { it.isFinite() && h > 0f }
-            }
-            val ratio = ASPECT_RATIO.matchEntire(s) ?: return null
-            val w = ratio.groupValues[1].toFloatOrNull() ?: return null
-            val h = ratio.groupValues[2].takeIf { it.isNotEmpty() }?.toFloatOrNull() ?: 1f
-            return (w / h).takeIf { it.isFinite() && w > 0f && h > 0f }
-        }
-
-        fun parseAspectRatio(raw: String?): Float = parseAspectRatioOrNull(raw) ?: DEFAULT_ASPECT
 
         /** HA's `computeImageUrl` (`src/data/image.ts`): `/api/image_proxy/<id>?token=<tok>&state=<state>`, or null without token. */
         internal fun imageEntityProxyUrl(entityId: String, s: EntityState?): String? {
