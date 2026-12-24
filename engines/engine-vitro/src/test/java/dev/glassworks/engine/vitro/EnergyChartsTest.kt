@@ -635,6 +635,31 @@ class EnergyChartsTest {
         assertTrue("and the sun is hidden", "sun" !in at(c, 1).orEmpty().lowercase() && "solar" !in at(c, 1).orEmpty().lowercase())
     }
 
+    /** What was being made for a card that left the screen is dropped with it; back on screen it's asked for again. */
+    @Test
+    fun aPowerChartTakenAwayWhileItsMadeDrawsOnceItsBack() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val busy = java.util.concurrent.CountDownLatch(1)
+        GraphWork.run(ctx.main, { busy.await() }) {}
+        val c = card("power-sources-graph")
+        val box = android.widget.FrameLayout(activity)
+        activity.setContentView(box)
+        fun add() = box.addView(c, ViewGroup.LayoutParams(ctx.px(480f), ViewGroup.LayoutParams.WRAP_CONTENT))
+        add()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertNull("still being made", chart(c).builtScene)
+        box.removeView(c)
+        shadowOf(Looper.getMainLooper()).idle()
+        busy.countDown()
+        idle()
+        assertNull("nothing is drawn on a card that's gone", chart(c).builtScene)
+        add()
+        idle()
+        assertTrue("it's there again: ${texts(c)}", chart(c).builtScene != null && "400 W" in texts(c))
+    }
+
     @Test
     fun thePowerChartSaysNothingOfAComparison() {
         sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
