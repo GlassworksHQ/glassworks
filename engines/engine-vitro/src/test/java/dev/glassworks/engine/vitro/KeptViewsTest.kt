@@ -245,6 +245,13 @@ class KeptViewsTest {
         vv.keptViews.stop()
         minutes(40)
         assertEquals("nothing looks any more", setOf(0, 1), vv.kept)
+        // Nor does a drop that was only waiting for a quiet moment as the page ended, or a signal that comes too late.
+        val other = page()
+        other.go("long"); other.go("lights"); other.go("home")
+        other.mainHandler.post { other.keptViews.lowMemory(TRIM_MEMORY_RUNNING_LOW); other.keptViews.stop() }
+        minutes(40)
+        other.trim(TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(setOf(0, 1, 2), other.kept)
     }
 
     @Test

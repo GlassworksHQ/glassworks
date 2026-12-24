@@ -28,7 +28,7 @@ internal interface Draft {
  *
  * One view at a time while the main thread is idle, and never under a finger, a sheet, the keyboard or a build. Its cards
  * leave the page a few at a time ([takeApart]): a heavy view's in one go took 137 ms on the Shelly XL. A dropped view is
- * built again as it opens, scrolled to where it was. What a card remembers by itself (an opened expander, a
+ * built again as it opens, scrolled to where it was. What a card remembers by itself (a swipe-card's page, a
  * hidden legend entry) starts over, as it does after a change of theme. Main thread.
  */
 internal class KeptViews(private val owner: VitroView) {
@@ -41,6 +41,7 @@ internal class KeptViews(private val owner: VitroView) {
     private var visited = -1
     private var low = false
     private var waiting = false
+    private var stopped = false
     private val look = Runnable { look() }
 
     /** Dropped trees with cards still on them, hidden. */
@@ -65,8 +66,9 @@ internal class KeptViews(private val owner: VitroView) {
         look()
     }
 
-    /** The page is gone: nothing waits for it. */
+    /** The page is gone for good: nothing waits for it, and nothing starts to. */
     fun stop() {
+        stopped = true
         owner.mainHandler.removeCallbacks(look)
         owner.mainHandler.removeCallbacks(takeApart)
         apart.forEach(::releaseBuildListeners)
@@ -113,6 +115,7 @@ internal class KeptViews(private val owner: VitroView) {
 
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
+        if (stopped) return
         val next = owner.viewCache.keys.filter { it != current && it != home() }.map { it to dueIn(it) }.minByOrNull { it.second }
         if (next == null || next.second > 0) low = false
         if (next == null || next.second == Long.MAX_VALUE) return
@@ -123,7 +126,7 @@ internal class KeptViews(private val owner: VitroView) {
                 waiting = true
                 Looper.myQueue().addIdleHandler {
                     waiting = false
-                    if (!busy() && next.first != current && next.first in owner.viewCache) drop(next.first)
+                    if (!stopped && !busy() && next.first != current && next.first in owner.viewCache) drop(next.first)
                     look()
                     false
                 }
