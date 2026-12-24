@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoUnderline
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.UnderlinesAll
+import kotlin.math.ceil
 
 /**
  * `ha-attribute-value`'s `<a>` for an address: its text underlined, in the browser's own link color. It's a look alone: the
@@ -36,6 +37,7 @@ internal object AttributeLink {
         val now = view.transformationMethod as? LineBreaks
         val text = view.text.toString()
         val lines = if (width > 0 && view.underlineAll) broken(text, width) { a, b -> view.paint.measureText(text, a, b) } else text
+        view.widestLine = if (lines == text) 0 else lines.split('\n').maxOf { ceil(view.paint.measureText(it)).toInt() }
         if (lines == text) { if (now != null) view.transformationMethod = null }
         else if (now?.of != text || now.lines != lines) view.transformationMethod = LineBreaks(text, lines)
     }

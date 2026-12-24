@@ -46,6 +46,20 @@ open class GeckoUnderlineText(context: Context) : TextView(context), UnderlinesA
             invalidate()
         }
 
+    /** The widest of the lines it's broken into, px (0: not broken): a piece too long for the room runs past it in one, as in CSS. */
+    internal var widestLine = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val least = widestLine + compoundPaddingLeft + compoundPaddingRight
+        val narrow = widestLine > 0 && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(widthMeasureSpec) < least
+        super.onMeasure(if (narrow) MeasureSpec.makeMeasureSpec(least, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         GeckoUnderline.draw(this, canvas)
