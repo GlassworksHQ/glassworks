@@ -246,6 +246,7 @@ internal class ChartZoomSlider(
         moved = false
         if (tapped != 0L && ev.eventTime - tapped < DOUBLE_PRESS_MS) {
             tapped = 0
+            // `_handleTrackPointerDown`: the press ends here and holds nothing, so a bar that hides goes at once.
             return onReset()
         }
         // A finger is wider than a handle: the nearer one within reach, else the pill they're on.

@@ -550,6 +550,8 @@ async function panelAction(page, action, search) {
     await page.locator('ha-panel-history .zoom-bar').waitFor();
     // The charts' own animation to the new axes.
     await page.waitForTimeout(1500);
+    const shown = await page.locator('ha-panel-history ha-chart-base').evaluateAll((els) => els.map((el) => el._zoomRange));
+    if (!shown.length || shown.some((r) => r?.[0] !== 40 || r?.[1] !== 60)) throw new Error(`HA's charts aren't zoomed: ${JSON.stringify(shown)}`);
     return;
   }
   const filterTag = {

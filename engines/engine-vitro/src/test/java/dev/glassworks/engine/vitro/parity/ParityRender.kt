@@ -1146,8 +1146,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                     case.panelSearch?.let { picker.type(it); settle(view, ref, w, h) }
                 }
                 if (case.panelAction == "zoom") {
-                    ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.HistoryZoom>().single().show(40.0, 60.0)
+                    val zoom = ParityViews.all(panel).filterIsInstance<dev.glassworks.engine.vitro.panels.HistoryZoom>().single()
+                    zoom.show(40.0, 60.0)
                     settle(view, ref, w, h)
+                    // Two pages that aren't zoomed would match too. Collecting templates (no reference yet) may have no charts.
+                    check(ref == null || zoom.zoom == dev.glassworks.engine.vitro.cards.ChartZoom(40.0, 60.0)) { "${case.id}: the charts aren't zoomed: ${zoom.zoom}" }
                 }
                 // Template collection has no HA snapshot yet. Filters have no templates and need HA metadata.
                 val filterKey = when (case.panelAction) {

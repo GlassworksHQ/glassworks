@@ -239,6 +239,47 @@ class HistoryZoomTest {
         assertTrue("and the next ones: ${p.values()}", p.reaches(60.0))
     }
 
+    /** Home Assistant's page draws new data during a scroll too. Here that's new charts, under a page that stays put. */
+    @Test fun newDataDuringAScrollMovesNothing() {
+        val p = Panel("2026.12.0")
+        val c = p.charts[0]
+        p.send(c, MotionEvent.ACTION_DOWN, 400f to 300f, after = 1000)
+        for (i in 1..5) p.send(p.zoomer, MotionEvent.ACTION_MOVE, 400f to 400f - 30 * i)
+        val at = p.scroll.scrollY
+        val tall = p.scroll.getChildAt(0).height
+        assertTrue("$at", at > 50)
+        p.answer(30.0)
+        assertNotSame("drawn while the finger scrolls", c, p.charts[0])
+        assertEquals("the page is where it was", at, p.scroll.scrollY)
+        assertEquals("and as tall", tall, p.scroll.getChildAt(0).height)
+        p.send(p.zoomer, MotionEvent.ACTION_MOVE, 400f to 200f)
+        assertEquals("the finger still scrolls it", at + 50, p.scroll.scrollY)
+        p.send(p.zoomer, MotionEvent.ACTION_UP, 400f to 200f)
+    }
+
+    /** `ha-chart-zoom-slider`'s `_handleTrackPointerDown`: "The press ends here". */
+    @Test fun theSecondTapOnTheSliderHoldsNothing() {
+        val p = Panel("2026.12.0")
+        p.pinch()
+        p.lift()
+        p.settle()
+        val s = p.slider
+        val x = s.width / 2f
+        p.send(s, MotionEvent.ACTION_DOWN, x to 12f, after = 1000)
+        p.send(s, MotionEvent.ACTION_UP, x to 12f)
+        p.send(s, MotionEvent.ACTION_DOWN, x to 12f, after = 100)
+        p.settle()
+        assertEquals(ChartZoom.WHOLE, p.zoomer.zoom)
+        assertEquals("its bar goes at once", null, p.bar)
+        p.answer(30.0)
+        assertTrue("${p.values()}", p.reaches(30.0))
+        p.send(p.view, MotionEvent.ACTION_MOVE, 700f to 700f)
+        p.send(p.view, MotionEvent.ACTION_UP, 700f to 700f)
+        p.settle()
+        assertEquals("the rest of the press does nothing", ChartZoom.WHOLE, p.zoomer.zoom)
+        assertEquals(null, p.bar)
+    }
+
     @Test fun aFingerOnTheSliderWhenTheRangeChangesHoldsNothingBack() {
         for (lifted in listOf(true, false)) {
             val p = Panel("2026.12.0")

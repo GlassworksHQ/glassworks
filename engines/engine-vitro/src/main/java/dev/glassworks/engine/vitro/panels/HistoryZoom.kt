@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
  *
  * A gesture redraws the charts on screen, at most once a frame, from the points they have; the others once it ends. New
  * data that comes meanwhile waits for that too ([afterTouch]), as it makes new charts, and the finger would lose its own.
+ * Once the page has taken the finger, to scroll, there's no chart to lose, and new data is drawn as it comes.
  */
 @SuppressLint("ViewConstructor")
 internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll: View, private val wide: Boolean) : FrameLayout(ctx.context) {

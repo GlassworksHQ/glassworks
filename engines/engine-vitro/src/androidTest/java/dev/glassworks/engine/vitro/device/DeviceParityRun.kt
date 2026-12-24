@@ -569,6 +569,8 @@ class DeviceParityRun {
                     // aborts via dialogAbortReason, or exhausts the budget (#2226).
                     if (dialogOpen && moreInfoTab != null && n == 0) continue
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
+                    // Never a page whose charts aren't zoomed for a case that zooms them: two such pages would match.
+                    if (panelOpen && d.optBoolean("panelZoomPending")) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
                     if (chromeOpen && d.optInt("chromePending") > 0) {
