@@ -131,7 +131,7 @@ class PhotoViewTest {
             context.prefs.edit().putString(PhotoKeys.SOURCE, PhotoKeys.NONE).commit()
             for (zone in listOf("UTC", "America/New_York", "Asia/Tokyo")) {
                 java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(zone))
-                val view = PhotoView(app, context, media, ImmichSource())
+                val view = PhotoView(app, context, media, ImmichSource(), RoomLight(app) {})
                 lay(view, 480, 480)
                 clock(view).draw(java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 22); set(java.util.Calendar.MINUTE, 47) }.time)
                 lay(view, 480, 480)
