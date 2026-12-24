@@ -171,12 +171,23 @@ class TimerThemeTest {
         val white = 0xffffffff.toInt()
         assertFalse(ThemedBackdrop.textReads(Themes.Palette(black, black, 0xff787878.toInt())))
         assertFalse(ThemedBackdrop.textReads(Themes.Palette(white, white, 0xff757575.toInt())))
+        val red = 0xffff0000.toInt()
+        val green = 0xff00ff00.toInt()
+        assertFalse("darkest partway into the light", ThemedBackdrop.textReads(Themes.Palette(green, green, red)))
         val grays = listOf(black, white).flatMap { l -> (0..255 step 3).map { Themes.Palette(l, l, (0xff shl 24) or (it * 0x010101)) } }
+        fun colors(vararg levels: Int) = levels.flatMap { r -> levels.flatMap { g -> levels.map { b -> Color.rgb(r, g, b) } } }
+        val colored = colors(0, 255).flatMap { a -> colors(0, 255).flatMap { b -> colors(0, 128, 255).map { Themes.Palette(a, b, it) } } }
         val bitmap = Bitmap.createBitmap(48, 24, Bitmap.Config.ARGB_8888)
-        for (p in (named + grays).filter(ThemedBackdrop::textReads)) {
+        val pixels = IntArray(48 * 24)
+        for (p in (named + grays + colored).filter(ThemedBackdrop::textReads)) {
             ThemedBackdrop(p).apply { setBounds(0, 0, 48, 24) }.draw(Canvas(bitmap))
-            val worst = (0 until 48 * 24).minOf { Themes.contrast(p.ink, bitmap.getPixel(it % 48, it / 48)) }
-            assertTrue("${Themes.hex(p.a)} on ${Themes.hex(p.ground)}: $worst", worst >= 4.45) // 4.5, less a dithered step
+            bitmap.getPixels(pixels, 0, 48, 0, 0, 48, 24)
+            val l = OverlayLook(p)
+            val middle = pixels.toList().subList(48 * 9, 48 * 15) // the "Critical" label's height
+            for ((what, c, on) in listOf(Triple("title", p.ink, pixels.toList()), Triple("message", l.groundColors.mu, pixels.toList()), Triple("Critical", l.groundRose, middle))) {
+                val worst = on.distinct().minOf { Themes.contrast(c, it) }
+                assertTrue("$what, ${Themes.hex(p.a)} and ${Themes.hex(p.b)} on ${Themes.hex(p.ground)}: $worst", worst >= 4.4) // 4.5, less a dithered step
+            }
         }
     }
 
