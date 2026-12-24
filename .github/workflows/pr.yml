@@ -1438,8 +1438,8 @@ jobs:
         run: python3 -m unittest discover -s tools/release/test -v
       - name: The official shard catalog against the repo (#2483)
         run: python3 tools/release/check_shard_catalog.py
-      # The SDK reference against the KDoc it's made from (#941).
-      - name: The shard SDK reference is current
+      # The marketplace's checks, and the SDK reference against the KDoc it's made from (#941).
+      - name: Shard tools, and the SDK reference is current
         run: python3 -m unittest discover -s tools/shards/test -v && python3 tools/shards/sdk_reference.py --check
       - name: API 23 report tool
         run: python3 -m unittest discover -s tools/legacy/test -v

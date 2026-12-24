@@ -1,6 +1,6 @@
 # What a shard is checked for
 
-`./gradlew checkShard` (or `npx @glassworks/shard check`) opens the package you built and reads its code, without running it. The marketplace (#941) will run the same checks on every submission.
+`./gradlew checkShard` (or `npx @glassworks/shard check`) opens the package you built and reads its code, without running it. The [marketplace](marketplace.md) runs the same checks on every submission.
 
 **The checks find mistakes, not malice.** A shard has the same access as Glassworks, and code that means to hide what it does can. Passing means the manifest matches what the code plainly does. It doesn't mean anyone reviewed the shard.
 

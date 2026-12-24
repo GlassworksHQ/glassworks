@@ -242,7 +242,7 @@ RULES = {
     # shard catalog, each shard's icon and the app's own line for it.
     'site': Rule('site', when=(
         'site', 'packages', 'frames', 'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
-        'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json',
+        'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json', 'marketplace/shards',
         'shards/*/src/main/shard/icon.svg', 'core/src/main/resources/dev/glassworks/i18n/shards') + SITE_VITRO_COMPAT, on_delete=True),
 }
 

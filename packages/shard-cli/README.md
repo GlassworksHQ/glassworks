@@ -32,7 +32,7 @@ missing.
 | `test` | The shard's tests |
 | `check` | [What a panel and the marketplace check](../../docs/shards/checks.md) |
 | `install` | Onto a panel that runs a debug build of Glassworks, over adb. It waits until the shard has started |
-| `submit` | Its marketplace entry (#941), as a pull request. `--dry-run` only shows it |
+| `submit` | Its [marketplace](../../docs/shards/marketplace.md) entry, as a pull request. `--dry-run` only shows it |
 | `doctor` | Whether this computer has what it takes |
 
 `dev`, `test`, `check` and `install` run the project's own Gradle build, which works without this tool. Anything after
