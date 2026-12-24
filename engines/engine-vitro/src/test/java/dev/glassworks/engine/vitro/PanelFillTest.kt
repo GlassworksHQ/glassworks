@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -49,11 +50,17 @@ class PanelFillTest {
         putLocal(EntityState("media_player.a", "playing", mapOf("friendly_name" to "Speaker", "supported_features" to 16385, "media_title" to "Song")))
     }
 
+    /** What taps asked for: More Info of an entity, or a service. */
+    private val asked = ArrayList<String>()
+
     private fun panel(card: String, height: Int = 480, check: (PanelScrollView) -> Unit) {
         Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
             val view = VitroView(activity.get(), store, 0xFF000000.toInt()).apply {
                 holdFirstBuildForStatesMs = 0
-                useTestSession(accessToken = { FakeHaServer.TOKEN })
+                useTestSession(
+                    accessToken = { FakeHaServer.TOKEN }, openMoreInfo = { asked += "more $it" },
+                    callService = { domain, service, _, _ -> asked += "$domain.$service" },
+                )
                 setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"panel","cards":[$card]}]}""")), null)
             }
             ShadowLooper.idleMainLooper()
@@ -114,6 +121,32 @@ class PanelFillTest {
             val lowest = ParityViews.all(scroll).filterIsInstance<MdiIconView>().filter { it.visibility == View.VISIBLE && it.height > 0 }.maxOf { scroll.at(it).bottom }
             assertTrue("its buttons at the bottom: $lowest", lowest > 440)
         }
+    }
+
+    /**
+     * The room a filled card has under its content belongs to the card where HA's `ha-card` or its tile's background takes the
+     * action (tile, button, entity, gauge), and to nothing where only a part of the card does (the light's bulb, rows).
+     */
+    @Test
+    fun aTapOnTheEmptyPartIsTheCards() {
+        fun tapped(card: String): List<String> {
+            asked.clear()
+            panel(card) { scroll ->
+                val at = android.os.SystemClock.uptimeMillis()
+                for ((k, action) in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).withIndex()) {
+                    MotionEvent.obtain(at, at + 40 * k, action, 30f, 470f, 0).also(scroll::dispatchTouchEvent).recycle()
+                    ShadowLooper.idleMainLooper()
+                }
+                ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+            }
+            return asked.toList()
+        }
+        assertEquals(listOf("more light.a"), tapped("""{"type":"tile","entity":"light.a"}"""))
+        assertEquals(listOf("more sensor.a"), tapped("""{"type":"entity","entity":"sensor.a"}"""))
+        assertEquals(listOf("more sensor.a"), tapped("""{"type":"gauge","entity":"sensor.a"}"""))
+        assertEquals("a button's tap toggles", 1, tapped("""{"type":"button","entity":"light.a","icon_height":"60px"}""").size)
+        assertEquals("only the bulb takes one", emptyList<String>(), tapped("""{"type":"light","entity":"light.a"}"""))
+        assertEquals("only the rows do", emptyList<String>(), tapped("""{"type":"entities","entities":["light.a"]}"""))
     }
 
     /** A height card_mod sets counts only with `!important`: without it the card's own `height: 100%` wins (card-mod's style comes first). */
