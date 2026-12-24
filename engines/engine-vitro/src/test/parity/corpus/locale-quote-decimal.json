@@ -1,0 +1,43 @@
+{
+ "title": "Entities rows with the apostrophe number format",
+ "frames": [
+  "s1"
+ ],
+ "panel_words": {
+  "issue": 3975,
+  "why": "Chromium 141 separates thousands with a curly apostrophe, GeckoView with a plain one",
+  "differs": [
+   "number.group"
+  ],
+  "texts": [
+   "1'234.5 W"
+  ]
+ },
+ "card": {
+  "type": "entities",
+  "entities": [
+   "sensor.a"
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "en",
+    "number_format": "quote_decimal",
+    "time_format": "24"
+   }
+  },
+  "states": {
+   "sensor.a": {
+    "state": "1234.5",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Power"
+    }
+   }
+  }
+ }
+}

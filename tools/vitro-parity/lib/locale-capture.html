@@ -1,11 +1,12 @@
 <!doctype html>
 <meta charset="utf-8">
 <script type="module">
-import { captureCurrency, captureWholeCurrencies } from '/localecurrency.mjs';
+import { captureTable } from '/localecapture.mjs';
+import { captureWholeCurrencies } from '/localecurrency.mjs';
 const tags = await (await fetch('/tags.json')).json();
 const res = { '': captureWholeCurrencies() };
 for (const tag of tags) {
-  try { res[tag] = captureCurrency(tag); } catch (e) { res[tag] = { error: String(e) }; }
+  try { res[tag] = captureTable(tag); } catch (e) { res[tag] = { error: String(e) }; }
 }
 await fetch('/done', { method: 'POST', body: JSON.stringify(res) });
 </script>

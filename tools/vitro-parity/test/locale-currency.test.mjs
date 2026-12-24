@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { captureCurrency, captureWholeCurrencies, patchCurrencyTable } from '../lib/localecurrency.mjs';
+import { captureCurrency, captureWholeCurrencies } from '../lib/localecurrency.mjs';
 
 const LOCALE = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/locale');
 const NBSP = '\u00a0';
@@ -35,17 +35,8 @@ test('captureWholeCurrencies lists the currencies without cents', () => {
   assert.ok(whole.includes('JPY') && !whole.includes('EUR'));
 });
 
-test('patchCurrencyTable puts currency after number and changes nothing else', () => {
-  const table = { tag: 'en', number: { decimal: '.' }, plural: 'o', currency: { t: ['old'] } };
-  const out = patchCurrencyTable(table, { t: ['new'], sym: {} });
-  assert.deepEqual(Object.keys(out), ['tag', 'number', 'currency', 'plural']);
-  assert.deepEqual(out.currency.t, ['new']);
-  assert.deepEqual(out.number, table.number);
-});
-
 test('every committed table has its currency', () => {
-  const { tags, currencyFirefox, wholeCurrencies } = JSON.parse(readFileSync(join(LOCALE, 'languages.json'), 'utf8'));
-  assert.ok(currencyFirefox, 'run locale-data.mjs --currency-firefox');
+  const { tags, wholeCurrencies } = JSON.parse(readFileSync(join(LOCALE, 'languages.json'), 'utf8'));
   assert.ok(wholeCurrencies.includes('JPY') && !wholeCurrencies.includes('USD') && !wholeCurrencies.includes('KWD'));
   for (const tag of tags) {
     const { currency } = JSON.parse(readFileSync(join(LOCALE, `${tag}.json`), 'utf8'));
