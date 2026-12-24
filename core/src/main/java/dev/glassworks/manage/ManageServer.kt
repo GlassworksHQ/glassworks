@@ -587,7 +587,7 @@ class ManageServer(
     private fun stillAdministrator(s: Session): String? {
         val now = monoMs()
         if (confirmed[s.id]?.let { now < it.againAt } == true) return null
-        val k = kept[s.id]?.takeIf { !moved(it) } ?: return manageText("manage.remote.again")
+        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
         if (!haCalls.tryAcquire()) return unsure(s, now)
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
