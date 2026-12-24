@@ -251,7 +251,7 @@ class GlassworksRuntime(
 
     override fun pinLock(context: Context): PinLock = synchronized(this) {
         pin ?: KioskPrefs(context.applicationContext).let { prefs ->
-            PinLock(prefs.rawFile, wayBack = { prefs.haBase?.let { HaSignIn.isLocal(it) } == true }, log = { Log.i(TAG, it) })
+            PinLock(prefs.rawFile, wayBack = { prefs.haBase?.let { HaSignIn.isLocal(it) } == true }, home = { prefs.settingBase }, log = { Log.i(TAG, it) })
         }.also { pin = it }
     }
 

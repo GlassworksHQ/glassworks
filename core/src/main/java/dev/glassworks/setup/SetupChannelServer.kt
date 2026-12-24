@@ -53,24 +53,27 @@ object SetupChannelServer {
 
     /**
      * Makes a channel per connection, over the panes' steps as setup takes them (Glassworks.setupSteps). [mayChange]
-     * is the LAN's pairing gate; over USB every request may run. Public for tests.
+     * is the LAN's pairing gate, [wifiOnly] its limit while a PIN is set; over USB every request may run. Public for tests.
      */
-    fun channels(context: Context, runtime: Glassworks, backend: SetupChannel.Backend): (mayChange: () -> Boolean) -> SetupChannel {
+    fun channels(
+        context: Context, runtime: Glassworks, backend: SetupChannel.Backend, wifiOnly: () -> Boolean = { false },
+    ): (mayChange: () -> Boolean) -> SetupChannel {
         val steps = runtime.setupSteps(context)
         val panes = runtime.panesStep(context)
-        return { mayChange -> SetupChannel(backend, steps, { Log.i(TAG, it) }, mayChange, panes) }
+        return { mayChange -> SetupChannel(backend, steps, { Log.i(TAG, it) }, mayChange, wifiOnly, panes) }
     }
 
     /**
      * The setup channel's loop for the LAN's WebSocket (dev.glassworks.setup.LanSetup): the same channel as USB's,
-     * gated by the browser's pairing.
+     * gated by the browser's pairing, and by the settings PIN (KioskPrefs.lanSetupLimited).
      */
     fun lan(context: Context, runtime: Glassworks): (InputStream, OutputStream, () -> Boolean) -> Unit {
         // Wi-Fi on this page is the hotspot's case: a panel on a network skips the step.
         val app = context.applicationContext
+        val prefs = KioskPrefs(app)
         return { input, output, mayChange ->
             val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
-            channels(app, runtime, backend)(mayChange).serve(input, output)
+            channels(app, runtime, backend, prefs::lanSetupLimited)(mayChange).serve(input, output)
         }
     }
 

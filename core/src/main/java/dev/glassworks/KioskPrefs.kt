@@ -125,8 +125,11 @@ class KioskPrefs(
      * Home Assistant button or the installer's USB op re-arm it (dev.glassworks.setup.LanSetup, #34). 0 = not armed.
      */
     var lanSetupUntil: Long
-        get() = sp.getLong("lan_setup_until", 0L)
+        get() = open("lan_setup_until")
         private set(v) = sp.edit().putLong("lan_setup_until", v).apply()
+
+    /** [key]'s end, or 0 once it isn't one from the last half hour: a clock that starts years ago opens no old window again. */
+    private fun open(key: String): Long = sp.getLong(key, 0L).takeIf { it - System.currentTimeMillis() <= dev.glassworks.setup.LanSetup.ARM_MS } ?: 0L
 
     /**
      * Pairing over the LAN closes until it's re-armed: Home Assistant adopted the panel, or a PIN is set
@@ -139,14 +142,26 @@ class KioskPrefs(
     val lanPairingOpen: Boolean
         get() = !lanSetupOver || System.currentTimeMillis() < lanSetupUntil
 
-    /** Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. */
-    fun armLanSetup() {
+    /**
+     * Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. [settings]: from the panel's own settings
+     * or its Manage page, which a PIN guards, so the setup page may change them all ([lanSetupLimited]).
+     */
+    fun armLanSetup(settings: Boolean = false) {
         lanSetupUntil = System.currentTimeMillis() + dev.glassworks.setup.LanSetup.ARM_MS
+        if (settings) sp.edit().putLong("lan_setup_settings_until", lanSetupUntil).apply()
     }
+
+    /**
+     * The setup page over the network changes nothing but Wi-Fi now: a PIN is set, and nobody past it allowed more. Its code
+     * is on the panel's screen, so anyone there could otherwise change the panel, its Home Assistant included.
+     */
+    val lanSetupLimited: Boolean
+        get() = sp.contains(dev.glassworks.settings.PinLock.PIN) && System.currentTimeMillis() >= open("lan_setup_settings_until")
 
     /** Ends a re-arm now: pairing over the LAN is closed again once Home Assistant has the panel. */
     fun closeLanSetup() {
         lanSetupUntil = 0L
+        sp.edit().remove("lan_setup_settings_until").apply()
     }
 
     /** A Home Assistant administrator may control this panel from its Manage page ([dev.glassworks.manage.ManageRemote]). Off until someone at the panel says so. */

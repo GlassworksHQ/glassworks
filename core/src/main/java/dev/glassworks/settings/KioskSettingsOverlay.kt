@@ -272,7 +272,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun askPin(m: Model) {
         val l = lock ?: return
         menu.visibility = View.GONE
-        pad.ask(l, overview?.address?.invoke(), opened = {
+        pad.ask(l, overview?.address?.invoke(), l.trustsHome(), opened = {
             locked = false
             closePad()
             draw(reload?.invoke() ?: m, opens = true)
@@ -323,7 +323,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun back() {
         when {
             locked -> hide()
-            pad.isOpen -> closePad()
+            pad.isOpen -> if (!pad.busy) closePad()
             sheet.isOpen -> sheet.close()
             natives.values.any { it.back() } -> {}
             narrow == true && !listUp -> toList()

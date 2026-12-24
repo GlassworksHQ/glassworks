@@ -158,7 +158,7 @@ open class AppManage(
 
     val server = ManageServer(
         host = host,
-        haBase = { prefs.haBase },
+        address = { prefs.haBase },
         setUp = ::setUp,
         sessions = SessionStore(File(dir, "sessions.json"), pin = { runtime.pinLock(app).id }),
         code = runtime.panelCode,

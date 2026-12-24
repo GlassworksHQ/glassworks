@@ -171,7 +171,9 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 - **The dashboard is never locked.** The PIN is about managing the panel, not using it.
 - **On a panel without touch**, such as the lululemon Mirror, there's no menu to lock, so the PIN only covers signing in to Manage with the code.
 
-**If you forget it,** sign in to Manage with Home Assistant as an administrator. That sign-in never asks for the PIN, and it can change the PIN or turn it off without the current one. That's also why a panel needs a Home Assistant on your local network before it takes a PIN. A browser signed in with the panel's code has to give the current PIN first. On the panel, being in the menu is enough. A [reset](#actions-that-need-the-panels-code) clears the PIN.
+**If you forget it,** sign in to Manage with Home Assistant as an administrator. That sign-in never asks for the PIN, and it can change the PIN or turn it off without the current one. That's also why a panel needs a Home Assistant on your local network before it takes a PIN, and why its address has to stay on your network while there is one. A browser signed in with the panel's code has to give the current PIN first. On the panel, being in the menu is enough. A [reset](#actions-that-need-the-panels-code) clears the PIN.
+
+**It counts for one Home Assistant.** The PIN remembers the address it was set with. If that address changes any other way than in the panel's settings or on Manage, for example because Home Assistant got a new one from your router, its administrators can't sign in to Manage until the old address is back, or someone who knows the PIN sets it again. Otherwise, anyone who could point the panel at a Home Assistant of their own could turn the PIN off. Giving Home Assistant a fixed address or using its `homeassistant.local` name avoids this.
 
 **Wrong tries are limited.** After five in a row, the next try waits 30 seconds, then 1 minute, 5 minutes and 15 minutes. The panel and Manage share one count, and restarting the app or the panel, or changing its clock, doesn't shorten the wait. The right PIN clears it.
 
@@ -179,8 +181,9 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 
 **What it doesn't do:** it keeps people from changing the panel's settings. It doesn't stop someone with adb access or the hardware in their hands. It also doesn't cover:
 
-- **The setup screen**, which comes back when the panel loses its Wi-Fi or Home Assistant and is how you get it working again. While that screen's setup Wi-Fi is on, the setup page takes the panel's code alone.
-- **Setup over the network while someone allowed it** ([Set up over the network](#set-up-over-the-network)). With a PIN set, it stays closed until you allow it, even if Home Assistant hasn't added the panel yet.
+- **The setup screen**, which comes back when the panel loses its Wi-Fi or Home Assistant and is how you get it working again. While that screen's setup Wi-Fi is on, the setup page takes the panel's code alone, but it can only change the Wi-Fi.
+- **Setup over the network while someone allowed it** ([Set up over the network](#set-up-over-the-network)). With a PIN set, it stays closed until you allow it, even if Home Assistant hasn't added the panel yet. Allowed in the panel's settings or on Manage, the setup page can change everything for those 30 minutes. Allowed with the button in Home Assistant, it can only change the Wi-Fi.
+- **A network someone else runs.** Whoever moves the panel to their own Wi-Fi, with a server there that pretends to be your Home Assistant at the same address, can get past the PIN. An `https://` address with a real certificate prevents that.
 
 The panel stores only a salted, slow hash of the PIN. The PIN is never in the Log, diagnostics, a backup, Copy settings or the settings API. The Log does say when it was set, changed or turned off, and by whom.
 

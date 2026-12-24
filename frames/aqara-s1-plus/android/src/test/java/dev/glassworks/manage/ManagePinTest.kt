@@ -32,8 +32,8 @@ class ManagePinTest {
     private val app = RuntimeEnvironment.getApplication()
     private var uptime = 1_000_000L
     private val log = ArrayList<String>()
-    private val lock = PinLock(app.getSharedPreferences("kiosk", Context.MODE_PRIVATE), log = { log += it }, elapsed = { uptime })
-    private val f = ManageFixture(pin = lock)
+    private val lock = PinLock(app.getSharedPreferences("kiosk", Context.MODE_PRIVATE), home = { f.haBase }, log = { log += it }, elapsed = { uptime })
+    private val f: ManageFixture by lazy { ManageFixture(pin = lock) }
 
     init {
         f.statusFn = { f.status.copy(sections = f.status.sections + security()) }
@@ -247,6 +247,27 @@ class ManagePinTest {
         assertFalse(lock.isSet)
         assertEquals("The settings PIN was changed by Alex", log[log.size - 2])
         assertEquals("The settings PIN was turned off by Alex", log.last())
+    }
+
+    /** Someone pointed the panel at a Home Assistant of their own (the setup page, or one that announces itself): it opens nothing. */
+    @Test fun anotherHomeAssistantGetsNobodyAroundThePin() {
+        val before = admin()
+        lock.set("2580")
+        val home = f.haBase
+        f.haBase = "http://192.0.2.66:8123"
+        val page = f.Browser().get("/").text()
+        assertFalse("no Home Assistant sign-in is offered", page.contains("Continue with Home Assistant"))
+        assertTrue("and it says why", page.contains("the one this panel&#39;s PIN was set with") || page.contains("the one this panel's PIN was set with"))
+        assertFalse(f.Browser().also { runCatching { it.signInWithHa() } }.signedIn())
+        assertFalse(before.signedIn())
+        val api = mapOf("authorization" to "Bearer ACCESS", "origin" to "http://192.0.2.41:8099")
+        assertTrue(f.Browser().get(ManageApi.SETTINGS, api).status >= 400)
+        assertTrue("nothing was asked of it", f.userChecks.none { "192.0.2.66" in it })
+        assertTrue("the PIN is still the owner's", lock.isSet && lock.check("2580") == PinLock.Check.Ok)
+        val code = f.Browser().also { it.code(); it.pin("2580") }
+        assertTrue("the code and the PIN still sign in", code.signedIn())
+        f.haBase = home
+        assertTrue(admin().signedIn())
     }
 
     @Test fun aBadPinSaysWhy() {

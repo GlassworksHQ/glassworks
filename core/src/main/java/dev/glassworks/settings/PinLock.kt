@@ -21,6 +21,9 @@ import javax.crypto.spec.PBEKeySpec
  * Home Assistant administrator may [set] or [clear] it without knowing it, which is the way back when it's forgotten: a
  * caller checks who asks, this class doesn't.
  *
+ * That goes for the Home Assistant the PIN was set with only ([trustsHome]). Another address can come from the setup page,
+ * or from anything on the network that says it is Home Assistant, and its administrators are whoever made it.
+ *
  * Stored: a salted PBKDF2 hash, never the PIN, which is in no message or log line either. [check] and [set] take a
  * noticeable part of a second and write to disk, so they stay off the main thread. The rest is quick. Thread-safe.
  */
@@ -28,6 +31,8 @@ class PinLock(
     private val store: SharedPreferences,
     /** Someone could still get in without the PIN (Home Assistant's administrators, on the Manage page). None, no PIN. */
     private val wayBack: () -> Boolean = { true },
+    /** The panel's Home Assistant, as its setting names it: the PIN remembers which one it was set with ([trustsHome]). */
+    private val home: () -> String? = { null },
     /** A line for the Log. Never gets a PIN. */
     private val log: (String) -> Unit = {},
     /** Time since the device started, asleep too: a changed clock neither shortens a wait nor stretches it. */
@@ -87,7 +92,7 @@ class PinLock(
         val salt = ByteArray(16).also(SecureRandom()::nextBytes)
         val rounds = rounds(salt)
         val record = listOf(rounds.toString(), encode(salt), encode(hash(pin, salt, rounds))).joinToString(":")
-        if (!store.edit().putString(PIN, record).remove(TRIES).remove(TRIED_AT).commit()) return settingsText("settings.pin.notSaved")
+        if (!store.edit().putString(PIN, record).putString(HOME, home()).remove(TRIES).remove(TRIED_AT).commit()) return settingsText("settings.pin.notSaved")
         log("The settings PIN was ${if (had) "changed" else "set"} by ${by ?: "someone at the panel"}")
         return null
     }
@@ -96,9 +101,18 @@ class PinLock(
     @Synchronized
     fun clear(by: String? = null): String? {
         if (!isSet) return null
-        if (!store.edit().remove(PIN).remove(TRIES).remove(TRIED_AT).commit()) return settingsText("settings.pin.notSaved")
+        if (!store.edit().remove(PIN).remove(HOME).remove(TRIES).remove(TRIED_AT).commit()) return settingsText("settings.pin.notSaved")
         log("The settings PIN was turned off by ${by ?: "someone at the panel"}")
         return null
+    }
+
+    /** Whether the panel's Home Assistant is the one the PIN was set with, or none is set: only then its administrators get in without it. */
+    fun trustsHome(): Boolean = !isSet || store.getString(HOME, null) == home()
+
+    /** Someone past the PIN changed the panel's Home Assistant address: that one counts from now on. */
+    @Synchronized
+    fun trustHome() {
+        if (isSet) store.edit().putString(HOME, home()).commit()
     }
 
     private fun decode(s: String): Record? = runCatching {
@@ -109,6 +123,7 @@ class PinLock(
     companion object {
         /** In `kiosk.xml`, so a factory reset clears them ([dev.glassworks.KioskPrefs.resetSettings]). */
         const val PIN = "manage_pin"
+        private const val HOME = "manage_pin_home"
         private const val TRIES = "manage_pin_tries"
         private const val TRIED_AT = "manage_pin_tried_at"
 
