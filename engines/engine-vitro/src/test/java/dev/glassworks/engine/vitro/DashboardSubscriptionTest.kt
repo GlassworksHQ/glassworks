@@ -134,6 +134,25 @@ class DashboardSubscriptionTest {
         assertTrue(server.received.drop(before).none { it.optString("type") == "subscribe_entities" })
     }
 
+    /** A panel can have little memory: what names no entity must not bring every state of the home. */
+    @Test
+    fun aDashboardWhoseCardsNameNoEntityAsksForNone() {
+        for (card in listOf(
+            """{"type": "markdown", "content": "Hello"}""",
+            // A condition Home Assistant turns down names none either.
+            """{"type": "markdown", "content": "Hello", "visibility": [{"condition": "state", "entity_id": "light.lounge_lamp", "entity": "light.x", "state": "on"}]}""",
+        )) {
+            server.received.clear()
+            server.dashboardConfig = JSONObject("""{"views": [{"title": "Living", "path": "living", "cards": [$card]}]}""")
+            val page = readyPage()
+            awaitMain("built") { vitroView(page).currentViewBuilt }
+            awaitMain("the panels") { server.commands("lovelace/config").isNotEmpty() }
+            idle()
+            assertEquals(card, emptyList<String>(), subs().map { it.toString() })
+            host.portMessages.clear()
+        }
+    }
+
     @Test
     fun aConfigChangeSubscribesOnlyItsNewIds() {
         val page = readyPage()

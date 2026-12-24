@@ -75,6 +75,8 @@ class ConditionsLikeHaTest {
 
     @Test fun everyConditionShowsOrHidesTheCardAsInHomeAssistant() {
         TimeZone.setDefault(TimeZone.getTimeZone(home.getString("zone")))
+        // It keeps the device's zone once it has been asked for, by another test maybe.
+        HaLocale.reset()
         val cases = home.getJSONArray("cases").let { a -> (0 until a.length()).map(a::getJSONObject) }
         val left = ArrayList<String>()
         val differ = ArrayList<String>()

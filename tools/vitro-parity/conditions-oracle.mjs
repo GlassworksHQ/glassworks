@@ -3,8 +3,9 @@
 // Asks Home Assistant's own code whether a card shows under a visibility condition, in each release Vitro supports, and
 // writes the answers into Vitro's fixture (`ConditionsLikeHaTest`). The page's half is the frontend's TypeScript as it is
 // (Apache-2.0: `common/condition/*`, `ConditionEvaluatorController`, `validate-condition.ts`), run by node with its types
-// stripped. Core's half (`subscribe_condition`) is the real handler of the `homeassistant` package, run by
-// conditions_oracle.py. Neither is kept in this repo: RELEASES names each by its version, commit and hash.
+// stripped, straight from git. Core's half (`subscribe_condition`) is the real handler of the `homeassistant` package, run by
+// conditions_oracle.py. Neither is kept in this repo: RELEASES names each by its version and
+// git commit, which is the hash of all that's in it.
 //
 // Each condition is asked six ways ([WAYS]): alone, under a `not`, and next to one that holds or doesn't, checked by core
 // or by the page, since HA sends what core can check there as one group and an error fails all of it.
@@ -15,8 +16,8 @@
 //
 // Stood in for, because their modules pull in the frontend's UI: STUBS below. The window is 1024 by 600, the user "robin".
 //
-// What it touches: downloads the files in FILES from raw.githubusercontent.com into ~/.cache/glassworks-perf/conditions
-// (each release's checked against its hash), and reads and writes
+// What it touches: fetches the three commits into a bare git repository, ~/.cache/glassworks-perf/conditions/frontend.git
+// (only the files it reads), and reads and writes
 // engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/conditions/like-ha.json. No Home Assistant runs.
 //
 // It needs each release's `homeassistant` in a virtual environment of its own (Python 3.14):
@@ -25,36 +26,38 @@
 //
 //   node tools/vitro-parity/conditions-oracle.mjs                 # write the fixture's answers
 //   node tools/vitro-parity/conditions-oracle.mjs --check         # exit 1 when one differs
-//   node tools/vitro-parity/conditions-oracle.mjs --random 7      # 4,000 made-up conditions, the 7th set of them
-// The last writes them to the system's temporary folder and says where: with `GW_VITRO_CONDITIONS=<that file>`
-// ConditionsLikeHaTest compares Vitro with those instead.
-import crypto from "node:crypto";
-import fs from "node:fs";
+//   node tools/vitro-parity/conditions-oracle.mjs --random 7 > /tmp/random.json   # 4,000 made-up ones, the 7th set
+// With `GW_VITRO_CONDITIONS=/tmp/random.json` ConditionsLikeHaTest compares Vitro with those instead.
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { registerHooks } from "node:module";
-import { pathToFileURL } from "node:url";
 import { mock } from "node:test";
 import { REPO, readFixture, under, writeFixture } from "./lib/hasource.mjs";
 import { randomConditions } from "./lib/randomconditions.mjs";
 
 const REL = "conditions/like-ha.json";
+/** Where git keeps the frontend's commits, and the environments of core are. */
 const CACHE = path.join(process.env.GW_PERF_CACHE || path.join(os.homedir(), ".cache", "glassworks-perf"), "conditions");
 const RELEASES = [
-  { ha: "2026.10", core: "2026.10.4", frontend: "20260930.5", commit: "901c0a61ad44c7f52f50a986f6b5a81371f97a0a", sha256: "228723d201578857d3195ab6bc80723e1a70e982eae1a15c0cea688c1bee593f" },
-  { ha: "2026.11", core: "2026.11.3", frontend: "20261028.8", commit: "1ea5f1ab4f487eee3e4042099d3bc8806e0c68fa", sha256: "dd9a72ff419de4760e14803827da81088fdaa561346af5ff140d5080913fa317" },
-  { ha: "2026.12", core: "2026.12.2", frontend: "20261125.6", commit: "048ba8c7e7369839031161fcb7c42347f867dbe3", sha256: "027802c45c145addc4ffd312630d0c56cf3e17af92ed0a4bb3d2b002628c7f80" },
+  { ha: "2026.10", core: "2026.10.4", frontend: "20260930.5", commit: "901c0a61ad44c7f52f50a986f6b5a81371f97a0a" },
+  { ha: "2026.11", core: "2026.11.3", frontend: "20261028.8", commit: "1ea5f1ab4f487eee3e4042099d3bc8806e0c68fa" },
+  { ha: "2026.12", core: "2026.12.2", frontend: "20261125.6", commit: "048ba8c7e7369839031161fcb7c42347f867dbe3" },
 ];
-const FILES = [
-  "src/common/array/ensure-array.ts", "src/common/condition/evaluate-locally.ts", "src/common/condition/extract.ts",
-  "src/common/condition/listeners.ts", "src/common/condition/sanitize.ts", "src/common/condition/split.ts",
-  "src/common/condition/time-calculator.ts", "src/common/condition/translate.ts",
-  "src/common/controllers/condition-evaluator-controller.ts", "src/common/datetime/check_time.ts",
-  "src/common/datetime/weekday.ts", "src/common/entity/valid_entity_id.ts", "src/panels/lovelace/common/validate-condition.ts",
-];
-/** 2026.10's page keeps an entry that isn't a condition: it has no sanitize.ts. */
-const ABSENT = { "2026.10": ["src/common/condition/sanitize.ts"] };
+/**
+ * What this script calls of the page's code, as a module of its own for each release. 2026.10 has no sanitize.ts: its page
+ * keeps an entry that isn't a condition.
+ */
+const ENTRY = `export { ConditionEvaluatorController } from "./src/common/controllers/condition-evaluator-controller";
+export { evaluateConditionsLocally } from "./src/common/condition/evaluate-locally";
+export { addEntityToCondition } from "./src/panels/lovelace/common/validate-condition";
+`;
+const SANITIZE = 'export { dropInvalidConditions } from "./src/common/condition/sanitize";';
+const PAGES = {
+  "2026.10": () => import("ha://2026.10/entry"),
+  "2026.11": () => import("ha://2026.11/entry"),
+  "2026.12": () => import("ha://2026.12/entry"),
+};
 const STUBS = {
   "data/automation": `export const CONDITION_ROW_CONFIG_KEYS = ["alias", "note", "enabled"];
     export const pickRowConfig = (row, keys) => Object.fromEntries(keys.filter((k) => k in row).map((k) => [k, row[k]]));
@@ -81,34 +84,34 @@ const WAYS = [
   (c) => [not(c, not(HOLDS.pages))],
 ];
 
-/** [release]'s files, downloaded once and checked: the folder they're in. */
-async function frontend(release) {
-  const root = under(CACHE, release.frontend);
-  const hash = crypto.createHash("sha256");
-  for (const f of FILES.filter((name) => !ABSENT[release.ha]?.includes(name))) {
-    const at = under(root, f);
-    // eslint-disable-next-line security/detect-non-literal-fs-filename -- under() keeps the path in the cache
-    if (!fs.existsSync(at)) { // nosemgrep
-      const r = await fetch(`https://raw.githubusercontent.com/home-assistant/frontend/${release.commit}/${f}`);
-      if (!r.ok) throw new Error(`${release.frontend} ${f}: ${r.status}`);
-      fs.mkdirSync(path.dirname(at), { recursive: true }); // eslint-disable-line security/detect-non-literal-fs-filename -- as above // nosemgrep
-      fs.writeFileSync(at, await r.text()); // eslint-disable-line security/detect-non-literal-fs-filename -- as above // nosemgrep
-    }
-    hash.update(`${f}\n`).update(fs.readFileSync(at)); // eslint-disable-line security/detect-non-literal-fs-filename -- as above // nosemgrep
+const GIT_DIR = under(CACHE, "frontend.git");
+const git = (...args) => execFileSync("git", ["--git-dir", GIT_DIR, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 1 << 26 });
+
+/** Fetches the releases' commits that aren't there yet. */
+function fetchCommits() {
+  execFileSync("git", ["init", "-q", "--bare", GIT_DIR]);
+  const have = git("rev-list", "--all").split("\n");
+  const missing = RELEASES.filter((r) => !have.includes(r.commit));
+  for (const { ha, commit } of missing) {
+    git("fetch", "-q", "--depth", "1", "--filter=blob:none", "https://github.com/home-assistant/frontend", `${commit}:refs/heads/ha-${ha}`);
   }
-  const sha256 = hash.digest("hex");
-  if (sha256 !== release.sha256) throw new Error(`the files of ${release.frontend} have the hash ${sha256}, not ${release.sha256}`);
-  return root;
 }
 
+// `ha://<release>/<path>`: a file of that release's commit. Everything else it asks for is stood in for or this tool's own.
 registerHooks({
   resolve(spec, ctx, next) {
     for (const [name, code] of Object.entries(STUBS)) if (spec.endsWith(name)) return { url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true };
     if (spec === "date-fns" || spec === "@date-fns/tz") return next(spec, { ...ctx, parentURL: import.meta.url });
-    if (spec.startsWith(".") && ctx.parentURL?.startsWith(pathToFileURL(CACHE).href)) {
-      return { url: `${new URL(spec, ctx.parentURL).href}.ts`, shortCircuit: true, format: "module-typescript" };
-    }
+    if (spec.startsWith("ha://")) return { url: spec, shortCircuit: true };
+    if (spec.startsWith(".") && ctx.parentURL?.startsWith("ha://")) return { url: `${new URL(spec, ctx.parentURL).href}.ts`, shortCircuit: true };
     return next(spec, ctx);
+  },
+  load(url, ctx, next) {
+    if (!url.startsWith("ha://")) return next(url, ctx);
+    const { host, pathname } = new URL(url);
+    const release = RELEASES.find((r) => r.ha === host);
+    const source = pathname === "/entry" ? ENTRY + (host === "2026.10" ? "" : SANITIZE) : git("show", `${release.commit}:${pathname.slice(1)}`);
+    return { format: "module-typescript", source, shortCircuit: true };
   },
 });
 
@@ -118,16 +121,13 @@ globalThis.matchMedia = (query) => ({
     .every(([, side, axis, px]) => (side === "min" ? 1 : -1) * ({ width: 1024, height: 600 }[axis] - px) >= 0)),
 });
 
-// eslint-disable-next-line no-unsanitized/method -- one of FILES, kept in the cache by under()
-const importFrom = (root, file) => import(pathToFileURL(under(root, file)).href); // nosemgrep
+/** How a page breaks on what isn't a condition, or isn't a list of them: `null in …`, `(a mapping).map`, `for (… of a mapping)`. */
+const BREAKS = /Cannot use 'in' operator|\.(map|every) is not a function|is not iterable/;
+const breaks = (e) => { if (!(e instanceof TypeError && BREAKS.test(e.message))) throw e; };
 
 /** Whether [release]'s page shows each of [asked] (a card's whole `visibility`): once to hear what it asks core, once with core's answers. */
 async function answers(release, fx, asked) {
-  const root = await frontend(release);
-  const { ConditionEvaluatorController } = await importFrom(root, "src/common/controllers/condition-evaluator-controller.ts");
-  const { evaluateConditionsLocally } = await importFrom(root, "src/common/condition/evaluate-locally.ts");
-  const { addEntityToCondition } = await importFrom(root, "src/panels/lovelace/common/validate-condition.ts");
-  const sanitize = ABSENT[release.ha] ? null : await importFrom(root, "src/common/condition/sanitize.ts");
+  const { ConditionEvaluatorController, evaluateConditionsLocally, addEntityToCondition, dropInvalidConditions } = await PAGES[release.ha]();
   const requests = new Map();
   let replies = null;
   const connection = {
@@ -149,17 +149,21 @@ async function answers(release, fx, asked) {
     let result = "unknown";
     let controller;
     try {
-      const conditions = sanitize ? sanitize.dropInvalidConditions(visibility) : visibility;
+      const conditions = dropInvalidConditions ? dropInvalidConditions(visibility) : visibility;
       const context = { entity_id: host };
       controller = new ConditionEvaluatorController({ addController() {}, requestUpdate() {} }, { resubscribeDelay: 0, onResult: (r) => { result = r; } });
+      // It subscribes from a timer. 2026.10's breaks there on an entry that isn't a condition, and never hears from core.
+      const subscribe = controller._subscribe;
+      controller._subscribe = function subscribeOrBreak() { try { subscribe.call(this); } catch (e) { breaks(e); } };
       controller.hostConnected();
       controller.observe(host ? conditions.map((c) => addEntityToCondition(c, host)) : conditions, hass, () => context);
       await new Promise((r) => { setTimeout(r, 0); });
       await new Promise((r) => { setImmediate(r); });
       if (conditions.length === 0) return true;
       return result === "unknown" ? evaluateConditionsLocally(conditions, hass, context) === true : result === "visible";
-    } catch {
-      return null; // the page throws, and never puts the card in
+    } catch (e) {
+      breaks(e);
+      return null; // the page never puts the card in
     } finally {
       controller?.hostDisconnected();
     }
@@ -174,31 +178,23 @@ async function answers(release, fx, asked) {
   return all();
 }
 
-// 2026.10's page throws from its timer on an entry that isn't a condition, and never hears from core: `shows` then finds no
-// result, and its own check throws too.
-process.on("uncaughtException", (e) => { if (!/Cannot use 'in' operator/.test(e.message)) { console.error(e); process.exit(1); } });
-
 const letter = (shown) => (shown === null ? "x" : shown ? "y" : "n");
 const random = process.argv.includes("--random") ? Number(process.argv[process.argv.indexOf("--random") + 1]) : null;
 const fx = readFixture(REL);
 if (random !== null) fx.cases = randomConditions(4000, random, Object.keys(fx.states)).map((condition) => ({ condition }));
+fetchCommits();
 mock.timers.enable({ apis: ["Date"], now: Date.parse(fx.now) });
 const asked = fx.cases.flatMap(({ condition, visibility, host }) => (visibility === undefined ? WAYS.map((way) => ({ visibility: way(condition), host })) : [{ visibility, host }]));
-const cases = fx.cases.map(({ shown, ...c }) => ({ ...c, shown: {} })); // eslint-disable-line no-unused-vars
+const cases = fx.cases.map((c) => ({ ...c, shown: {} }));
 for (const release of RELEASES) {
   const shown = await answers(release, fx, asked);
   let at = 0;
   for (const c of cases) c.shown[release.ha] = Array.from({ length: c.visibility === undefined ? WAYS.length : 1 }, () => letter(shown[at++])).join("");
 }
 fx.releases = Object.fromEntries(RELEASES.map((r) => [r.ha, `core ${r.core}, frontend ${r.frontend}`]));
-const { cases: _, ...head } = fx;
+const head = { ...fx };
+delete head.cases;
 const text = `${JSON.stringify(head, null, 1).slice(0, -2)},\n "cases": [\n${cases.map((c) => `  ${JSON.stringify(c)}`).join(",\n")}\n ]\n}\n`;
-if (random === null) {
-  writeFixture(REL, text, "Home Assistant's own code");
-} else {
-  const out = path.join(os.tmpdir(), "vitro-conditions-random.json");
-  fs.writeFileSync(out, text);
-  console.log(out);
-}
-console.log(`${cases.length} conditions, ${asked.length} answers from each of ${RELEASES.length} releases`);
-process.exit(0);
+if (random === null) writeFixture(REL, text, "Home Assistant's own code");
+else process.stdout.write(text);
+console.error(`${cases.length} conditions, ${asked.length} answers from each of ${RELEASES.length} releases`);
