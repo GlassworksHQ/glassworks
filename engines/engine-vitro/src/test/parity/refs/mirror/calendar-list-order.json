@@ -1,0 +1,573 @@
+{
+ "case": "calendar-list-order",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "88c040ca1a807043c7258e51dcc6723357240fbbb5dcaf1b22f08c79c63e98a2",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 648
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 632,
+   "type": "hui-calendar-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Nov 12 – 18, 2026",
+   "x": 17,
+   "y": 17.08,
+   "w": 192.2,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today",
+   "x": 30,
+   "y": 69.95,
+   "w": 37.25,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Thursday",
+   "x": 21,
+   "y": 116.95,
+   "w": 66.03,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 12, 2026",
+   "x": 340.59,
+   "y": 116.95,
+   "w": 138.41,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "12:00 AM - 12:00 AM",
+   "x": 21,
+   "y": 160.8,
+   "w": 105.3,
+   "h": 36,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    17
+   ],
+   "lh": 20
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "Night shift",
+   "x": 169.5,
+   "y": 170.8,
+   "w": 64.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "All-day",
+   "x": 21,
+   "y": 224.8,
+   "w": 41.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "All day long",
+   "x": 169.5,
+   "y": 224.8,
+   "w": 71.86,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Friday",
+   "x": 21,
+   "y": 264.8,
+   "w": 43.13,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "November 13, 2026",
+   "x": 340.59,
+   "y": 264.8,
+   "w": 138.41,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "9:00 AM - 10:00 AM",
+   "x": 21,
+   "y": 308.64,
+   "w": 97.44,
+   "h": 36,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 20
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "Apple picking",
+   "x": 169.5,
+   "y": 318.64,
+   "w": 83.78,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "9:00 AM - 10:00 AM",
+   "x": 21,
+   "y": 372.64,
+   "w": 97.44,
+   "h": 36,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 20
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "apple pie",
+   "x": 169.5,
+   "y": 382.64,
+   "w": 56.28,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "9:00 AM - 10:00 AM",
+   "x": 21,
+   "y": 436.64,
+   "w": 97.44,
+   "h": 36,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 20
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "Ärzte",
+   "x": 169.5,
+   "y": 446.64,
+   "w": 32.81,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "9:00 AM - 10:00 AM",
+   "x": 21,
+   "y": 500.64,
+   "w": 97.44,
+   "h": 36,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 20
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "banana bread",
+   "x": 169.5,
+   "y": 510.64,
+   "w": 85.02,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "9:00 AM - 10:00 AM",
+   "x": 21,
+   "y": 564.64,
+   "w": 97.44,
+   "h": 36,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none",
+   "breaks": [
+    16
+   ],
+   "lh": 20
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 516
+   },
+   "text": "Room 10",
+   "x": 169.5,
+   "y": 574.64,
+   "w": 56.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "calendar.family": {
+   "s": "on",
+   "a": {
+    "message": "Autumn break",
+    "all_day": true,
+    "start_time": "2026-11-12 00:00:00",
+    "end_time": "2026-11-13 00:00:00",
+    "location": "",
+    "description": "",
+    "friendly_name": "Family"
+   },
+   "lc": 1794488280,
+   "lu": 1794488280
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "calendar"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "calendar": {
+     "_": {
+      "default": "mdi:calendar",
+      "state": {
+       "off": "mdi:calendar-blank",
+       "on": "mdi:calendar-check"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.calendar.entity_component._.state.off": "Off",
+    "component.calendar.entity_component._.state.on": "On",
+    "component.calendar.entity_component._.state_attributes.all_day.name": "All day",
+    "component.calendar.entity_component._.state_attributes.all_day.state.false": "No",
+    "component.calendar.entity_component._.state_attributes.all_day.state.true": "Yes",
+    "component.calendar.entity_component._.state_attributes.description.name": "Description",
+    "component.calendar.entity_component._.state_attributes.end_time.name": "End time",
+    "component.calendar.entity_component._.state_attributes.location.name": "Location",
+    "component.calendar.entity_component._.state_attributes.message.name": "Message",
+    "component.calendar.entity_component._.state_attributes.start_time.name": "Start time"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "calendar/event/subscribe",
+    "entity_id": "calendar.family",
+    "start": "2026-11-12T06:00:00.000Z",
+    "end": "2026-11-19T06:00:00.000Z"
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "description": null,
+       "location": null,
+       "all_day": true,
+       "summary": "All day long",
+       "start": "2026-11-12",
+       "end": "2026-11-13"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Night shift",
+       "start": "2026-11-12T00:00:00-06:00",
+       "end": "2026-11-13T00:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Zoo trip",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "banana bread",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Room 2",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Apple picking",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Ärzte",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Room 10",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "apple pie",
+       "start": "2026-11-13T09:00:00-06:00",
+       "end": "2026-11-13T10:00:00-06:00"
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}
