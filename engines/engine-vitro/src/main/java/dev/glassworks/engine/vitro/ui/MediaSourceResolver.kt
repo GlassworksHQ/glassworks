@@ -187,10 +187,10 @@ internal object MediaSourceResolver {
         mediaId: String,
         fullColor: Boolean = false,
         snapshot: SnapshotFetch? = null,
-        done: (Bitmap?) -> Unit,
+        done: (LoadedPicture) -> Unit,
     ) {
         if (SvgFallback.reason(mediaId) != null) {
-            ctx.main.post { done(null) }
+            ctx.main.post { done(LoadedPicture(null)) }
             return
         }
         val epoch = ctx.haConnectionEpoch()
@@ -207,12 +207,12 @@ internal object MediaSourceResolver {
         val load = ImageLoads.start("image", mediaId)
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
-        val deliver: (Bitmap?) -> Unit = { bmp ->
+        val deliver: (LoadedPicture?) -> Unit = { got ->
             ctx.main.post {
                 try {
-                    if (generation == VitroImageCache.generation) done(bmp) else {
-                        if (snapshot != null) bmp?.recycle()
-                        done(null)
+                    if (got != null && generation == VitroImageCache.generation) done(got) else {
+                        if (snapshot != null) got?.bitmap?.recycle()
+                        done(LoadedPicture(null))
                     }
                 } finally {
                     ImageLoads.end(load)
@@ -228,12 +228,15 @@ internal object MediaSourceResolver {
                 }
             }
             if (hit != null) {
-                deliver(hit)
+                deliver(LoadedPicture(hit))
                 return
             }
         }
-        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image") { decoded ->
+        var answered = true
+        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }) { decoded ->
             val got = decoded?.bitmap
+            // Resolving its address takes the connection, so without one nothing answered.
+            val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected())
             if (cacheable) {
                 val waiters = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                     if (got != null && ctx.haConnectionEpoch() == epoch) {
@@ -241,9 +244,9 @@ internal object MediaSourceResolver {
                     }
                     VitroCardContext.IMAGES_IN_FLIGHT.finish(key)
                 }
-                waiters.forEach { it(got) }
+                waiters.forEach { it(end) }
             } else {
-                deliver(got)
+                deliver(end)
             }
         }
     }
@@ -259,10 +262,11 @@ internal object MediaSourceResolver {
         maxDim: Int,
         fullColor: Boolean = true,
         kind: String = "backdrop",
+        noAnswer: () -> Unit = {},
         done: (DecodedBitmap?) -> Unit,
     ) {
         if (!isMediaSource(rawImage)) {
-            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, done = done)
+            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, done = done)
             return
         }
         val eid = imageEntityId(rawImage)
@@ -289,6 +293,7 @@ internal object MediaSourceResolver {
                     fullColor = fullColor,
                     kind = kind,
                     onAuthFailure = retryOnAuth,
+                    noAnswer = noAnswer,
                     done = done,
                 )
             }
@@ -304,6 +309,7 @@ internal object MediaSourceResolver {
         fullColor: Boolean,
         kind: String,
         onAuthFailure: (() -> Unit)?,
+        noAnswer: () -> Unit,
         done: (DecodedBitmap?) -> Unit,
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -361,6 +367,7 @@ internal object MediaSourceResolver {
                     naturalSizeOut = natural,
                     diagnosticUrl = diagnosticLabel,
                     onHttpStatus = { code -> if (code == 401 || code == 403) authFailed = true },
+                    noAnswer = noAnswer,
                 ) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 requeued = true
