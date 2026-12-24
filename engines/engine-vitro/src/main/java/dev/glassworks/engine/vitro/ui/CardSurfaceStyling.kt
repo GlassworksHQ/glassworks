@@ -103,6 +103,31 @@ internal fun buildSeamlessSurface(
 }
 
 /**
+ * Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. In a cell with a
+ * height, a stack of a section keeps all of it (`:host { height: 100% }`) with its padding and border, [chrome] px, on top:
+ * the margin moves it down, and it runs past the cell. Null for any other card, which the margin makes smaller.
+ */
+internal class MarginCardFrame(context: android.content.Context, val inner: View, private val chrome: Int? = null) : FrameLayout(context) {
+    init {
+        if (chrome != null) { clipChildren = false; clipToPadding = false }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (chrome == null || MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY || childCount == 0) return
+        val width = (measuredWidth - paddingLeft - paddingRight).coerceAtLeast(0)
+        getChildAt(0).measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(measuredHeight + chrome, MeasureSpec.EXACTLY))
+    }
+}
+
+/** [MarginCardFrame]'s `chrome` for [card] in [ctx], from its card_mod [mod]. */
+internal fun stackChromePx(card: dev.glassworks.engine.vitro.model.CardConfig, mod: CardModStyle, ctx: VitroCardContext): Int? {
+    if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return null
+    val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
+    return pad + 2 * CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp)
+}
+
+/**
  * A stack's own box from its card_mod `:host { }`: its padding, and a fill, a border and corners where it sets them. A stack
  * has none of its own, whatever the theme gives a card.
  */

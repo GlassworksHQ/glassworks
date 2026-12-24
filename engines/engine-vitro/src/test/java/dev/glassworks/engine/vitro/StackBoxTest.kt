@@ -13,6 +13,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MarginCardFrame
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.applyStackBox
 import org.junit.Assert.assertEquals
@@ -59,5 +60,21 @@ class StackBoxTest {
         assertEquals(listOf(0, 0, 0, 0), paddings(none))
         assertNull(none.background)
         assertNull("a border of none", box(":host { border: none; }").background)
+    }
+
+    /** Device parity run, `x-census-horizontal-stack-cardmod-mushroom-nav`: 16 px of margin, and the cell's height over 10 px of its own. */
+    @Test fun aSectionsStackKeepsItsCellsHeightUnderItsMargin() {
+        fun frame(chrome: Int?): Pair<MarginCardFrame, View> {
+            val stack = View(activity)
+            val f = MarginCardFrame(activity, stack, chrome).apply { setPadding(0, 16, 0, 0); addView(stack) }
+            f.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(128, View.MeasureSpec.EXACTLY))
+            f.layout(0, 0, f.measuredWidth, f.measuredHeight)
+            return f to stack
+        }
+        val (f, stack) = frame(10)
+        assertEquals(128, f.height)
+        assertEquals(listOf(16, 16 + 138), listOf(stack.top, stack.bottom))
+        assertEquals("nothing cuts it", false, f.clipChildren || f.clipToPadding)
+        assertEquals("another card gets what the margin leaves", listOf(16, 128), frame(null).second.let { listOf(it.top, it.bottom) })
     }
 }
