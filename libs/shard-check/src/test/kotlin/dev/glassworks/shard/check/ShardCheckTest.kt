@@ -5,6 +5,7 @@ package dev.glassworks.shard.check
 import dev.glassworks.shard.check.Compatibility.Verdict
 import dev.glassworks.shard.check.Finding.Level
 import dev.glassworks.shard.check.fixtures.*
+import dev.glassworks.shard.format.ShardManifest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -53,7 +54,14 @@ class ShardCheckTest {
         // take() is Claim's, called on a ShardCamera.
         assertClean(Packages.report(InheritedCall::class, Quiet::class, uses = listOf("camera")))
         assertFinds(Level.ERROR, "packs-provided", Packages.report(Quiet::class, dev.glassworks.shard.Shard::class))
-        assertFinds(Level.WARNING, "newer-sdk", Packages.report(Quiet::class, apiVersion = 2))
+        assertFinds(Level.WARNING, "newer-sdk", Packages.report(Quiet::class, apiVersion = ShardManifest.API_VERSION + 1))
+    }
+
+    @Test fun `a shard for an older panel can't call what a newer SDK added`() {
+        val old = Packages.report(FillsTheScreen::class, Quiet::class)
+        assertFinds(Level.ERROR, "sdk-version", old)
+        assertClean(Packages.report(FillsTheScreen::class, Quiet::class, apiVersion = 2))
+        for (version in 1..ShardManifest.API_VERSION) assertTrue("SDK $version is known", SdkApi.of(version) != null)
     }
 
     @Test fun `storage, secrets and addresses from the author's home are caught, and secrets never quoted`() {
