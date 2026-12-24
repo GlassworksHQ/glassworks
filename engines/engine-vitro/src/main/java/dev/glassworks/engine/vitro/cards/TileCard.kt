@@ -527,7 +527,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // The content's `gap`: 10 px, or 2 px with a fixed info height.
             when {
                 tileVertical -> bottomMargin = ctx.px(if (fixedInfo) 2f else 10f)
-                vertical -> bottomMargin = ctx.px(8f)
+                vertical -> bottomMargin = pad // mushroom-state-item's `gap: var(--spacing)`
                 else -> marginEnd = ctx.px(10f)
             }
         })
