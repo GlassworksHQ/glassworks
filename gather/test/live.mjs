@@ -20,7 +20,11 @@ const stop = () => {
   rmSync(store, { recursive: true, force: true });
 };
 process.on('exit', stop);
-const ready = () => fetch('http://127.0.0.1:' + port + '/health').then((r) => r.ok, () => false);
+const ready = () =>
+  fetch('http://127.0.0.1:' + port + '/health').then(
+    (r) => r.ok,
+    () => false,
+  );
 for (let i = 0; !(await ready()); i++) {
   if (i > 120 || worker.exitCode !== null) throw Error('The local Worker did not start.');
   await delay(250);

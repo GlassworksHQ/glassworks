@@ -20,8 +20,17 @@ function tab(t, url = origin) {
   t.after(() => window.close());
   window.AbortController = AbortController;
   Object.defineProperty(window.crypto, 'subtle', { value: crypto.subtle });
-  window.fetch = (path, opts) => fetch(origin + path, { ...opts, headers: { ...opts?.headers, origin } });
-  Object.assign(window, { TextEncoder, TextDecoder, ReadableStream, WritableStream, TransformStream, AbortSignal });
+  window.fetch = (path, opts) => fetch(new URL(path, origin), { ...opts, headers: { ...opts?.headers, origin } });
+  Object.assign(window, {
+    Response,
+    Blob,
+    TextEncoder,
+    TextDecoder,
+    ReadableStream,
+    WritableStream,
+    TransformStream,
+    AbortSignal,
+  });
   window.loadBench = () => {
     window.eval(
       read('bench/device.js').replace(/export\s*\{\s*(\w+) as attachGather\s*\};?/, 'window.attachGather=$1;'),
