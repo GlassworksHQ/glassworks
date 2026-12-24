@@ -216,18 +216,21 @@ internal object ImageBody {
         }
     }
 
+    private val largeLock = Any()
+
     /**
      * [decode] with [options]. Android shrinks a JPEG by averaging, but a PNG or a WebP by skipping pixels, which leaves edges
-     * ragged. One asked for at a small size ([maxDim]) takes its last half by averaging instead: decoded twice as large first.
+     * ragged. One asked for at a small size ([maxDim]) takes its last half by averaging instead: decoded twice as large first,
+     * under 1440 px long, and one at a time, so a page of them never holds more than one that large.
      */
     private fun smoothly(bounds: BitmapFactory.Options, options: BitmapFactory.Options, maxDim: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
         val sample = options.inSampleSize
         if (sample < 2 || maxDim >= VitroCardContext.MAX_IMAGE_DIM || bounds.outMimeType == "image/jpeg") return decode(options)
         options.inSampleSize = sample / 2
-        val large = decode(options) ?: return null
-        val half = Bitmap.createScaledBitmap(large, max(1, large.width / 2), max(1, large.height / 2), true)
-        if (half !== large) large.recycle()
-        return half
+        return synchronized(largeLock) {
+            val large = decode(options) ?: return null
+            Bitmap.createScaledBitmap(large, max(1, large.width / 2), max(1, large.height / 2), true).also { if (it !== large) large.recycle() }
+        }
     }
 
     /**
