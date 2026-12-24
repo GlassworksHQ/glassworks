@@ -96,6 +96,20 @@ class MushroomSideBorderTest {
         }
     }
 
+    /** A feature beside the info takes half of what's inside the border, not half of the card. */
+    @Test fun anInlineFeatureTakesHalfOfWhatsInside() {
+        val feature = """, "features_position": "inline", "features": [{"type": "light-brightness"}]"""
+        fun slot(css: String): Rect = (card("template", css, extra = feature) as TileCardView).let { c ->
+            val s = c.inlineFeatures!!
+            Rect(0, 0, s.width, s.height).also { c.offsetDescendantRectToMyCoords(s, it) }
+        }
+        val plain = slot("")
+        val left = slot("ha-card { border-left: 7px solid red; }") // 6 px more than the others
+        assertEquals("half of the 6 px", listOf(plain.left + 3, plain.right), listOf(left.left, left.right))
+        val right = slot("ha-card { border-right: 7px solid red; }")
+        assertEquals(listOf(plain.left - 3, plain.right - 6), listOf(right.left, right.right))
+    }
+
     @Test fun theTopAndBottomMoveItToo() {
         for (type in listOf("template", "entity", "light")) {
             val at = name(card(type, "", height = 80))

@@ -30,6 +30,9 @@ internal fun CardSurface.placeColumnInSides(column: View, over: Float) {
     if (apart) placeInBorder(column, over) else setMargins(column, 0, 0, 0, 0)
 }
 
+/** The left and the right border's width over the top's, px: the middle of what's inside them is half their difference off. */
+internal val CardSurface.borderEndsPastTopPx: Pair<Int, Int> get() = borderPastTopPx(LEFT) to borderPastTopPx(RIGHT)
+
 /** The left and right borders' width over the top's, px: what a line between them is narrower by. */
 internal fun CardSurface.borderAcrossPastTopPx(): Int = borderPastTopPx(LEFT) + borderPastTopPx(RIGHT)
 

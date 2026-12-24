@@ -376,8 +376,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // Snap the two edges separately. The negative margins extend equally past the card
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
-                val far = cardW - ((tileContainer?.layoutParams as? MarginLayoutParams)?.rightMargin ?: 0)
-                val start = Math.round(cardW / 2f + (colGap / 2f + 12f) * ctx.dp)
+                val far = cardW - ((tileContainer?.layoutParams as? MarginLayoutParams)?.rightMargin ?: borderEndsPastTopPx.second)
+                val start = Math.round((cardW + borderEndsPastTopPx.first - borderEndsPastTopPx.second) / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
             }
