@@ -205,6 +205,13 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             ProfileLanguage(value?.takeUnless { it.isNull("language") }?.optString("language")?.trim()?.takeIf { it.isNotEmpty() })
         }
 
+    /** What Home Assistant calls itself (`location_name`), or null when it didn't answer or has no name. */
+    fun homeName(haBase: String, accessToken: String): String? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            ask(ws, 1, JSONObject().put("type", "get_config"))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+                ?.optString("location_name")?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() }
+        }
+
     /**
      * [body] on a websocket signed in with [token]; null when HA didn't answer. When HA refuses the token itself, the
      * answer is [refusedMeans] (a token HA no longer takes is as good as deleted), else null.
@@ -246,7 +253,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         /** An entity id as Home Assistant makes them: `domain.object_id`. */
         val ENTITY_ID = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
 
-        /** The longest name an entity picker shows. */
+        /** The longest name an entity picker or a home shows. */
         const val MAX_NAME = 120
     }
 }
