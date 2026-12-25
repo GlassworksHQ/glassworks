@@ -734,7 +734,8 @@ class SetupOverlay(
     private fun bind(m: Model, stepChanged: Boolean) {
         if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
         moment = moment(m)
-        val now = "${shown()}/$moment"
+        // A moment is a scene of its own: the step under it may change while it's up.
+        val now = moment?.name ?: shown()
         val changed = now != scene
         if (changed && scene != null) letGo()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).

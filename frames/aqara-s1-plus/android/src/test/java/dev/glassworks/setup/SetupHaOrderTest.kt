@@ -11,6 +11,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.setup.SetupEyes.texts
+import dev.glassworks.ui.Mockup
 
 /**
  * Sign in comes before Add it, in every state, on a touch frame and on one without, and the screen shows the step that is
@@ -72,6 +73,22 @@ class SetupHaOrderTest {
         assertEquals(texts(s).toString(), true, "Connected to Example-WiFi" in texts(s))
         SetupEyes.tap(s, "Continue")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
+    }
+
+    /** The page shows its login behind "There it is", so Sign in comes first after all: the scene stays as it is. */
+    @Test fun aStepThatChangesUnderAMomentDoesntDrawItAnew() {
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
+        a.setContentView(s, android.view.ViewGroup.LayoutParams(-1, -1))
+        s.page = { SetupOverlay.PageState.LOADING }
+        val m = s.model!!
+        s.render(m.copy(step = SetupFlow.HA, done = m.done + SetupFlow.SIGNIN))
+        Mockup.idle()
+        fun seen(text: String) = SetupEyes.up(Mockup.label(s, text)).fold(1f) { k, v -> k * v.alpha }
+        s.render(m)
+        assertEquals("it comes in once", 1f, seen("There it is"), 0f)
+        SetupEyes.button(s, "That's my home").performClick()
+        assertEquals("another scene does come in", 0f, seen("Scan to sign in"), 0f)
     }
 
     /** Android makes the screen again when Glassworks becomes the home screen: it's in the home's light, not the brand's. */
