@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -18,28 +19,38 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import kotlin.math.ceil
 
 /**
  * `ha-yaml-editor` as one that only reads has it: the lines' numbers, the text beside them, which moves sideways where it's
- * wider than the page, and in the bar over them its button to copy it all ([onCopy]). Left to right in every language.
+ * wider than the page, and in the bar over them its button to copy it all ([onCopy]). Left to right in every language. Only what's
+ * near the screen is there ([show], [PieceColumn]).
  */
 @SuppressLint("ViewConstructor")
-internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) : LinearLayout(ctx.context), GroupedRows, Grows {
+internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) : LinearLayout(ctx.context), GroupedRows {
     private val theme = ctx.theme
-    private val numbers = FractionalColumn(ctx.context)
-    private val lines = FractionalColumn(ctx.context)
-    private val digits = mono("9", theme.secondaryTextColor).paint.measureText("9")
     private var pieces: List<YamlLines.Piece> = emptyList()
-    override val end get() = this
-    override val more: Boolean get() = lines.childCount < pieces.size
+    private val rowPx = SIZE * TALL * ctx.dp * theme.fontScale
+    internal val numbers = PieceColumn(ctx.context, rowPx) { i ->
+        mono(pieces[i].numbers, theme.secondaryTextColor).apply { gravity = Gravity.RIGHT; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    }
+    internal val lines = PieceColumn(ctx.context, rowPx) { i -> mono(pieces[i].text, theme.primaryTextColor) }
+    private val digit: Float
+
+    /** `.cm-foldGutter`, whose marks aren't here (docs/vitro-differences.md): as wide as one, in the font that has it, and 1 px each side. */
+    private val fold: Float
 
     init {
+        val paint = mono("9", theme.secondaryTextColor).paint
+        digit = paint.measureText("9")
+        fold = paint.measureText("\u203a") + 2f * ctx.dp
         orientation = VERTICAL
         layoutDirection = LAYOUT_DIRECTION_LTR
         val corner = 4f * ctx.dp
@@ -60,50 +71,53 @@ internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) 
             }, FrameLayout.LayoutParams(ctx.px(48f), MATCH_PARENT, Gravity.RIGHT))
         }, LayoutParams(MATCH_PARENT, ctx.px(28f)))
         val edge = theme.secondaryTextColor
+        numbers.setBackgroundColor(gutter)
         addView(LinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
-            addView(FrameLayout(ctx.context).apply {
-                setBackgroundColor(gutter)
-                numbers.setPadding(ctx.px(5f), ctx.px(16f), ctx.px(3f), 0)
-                // Between the numbers and the line at their right: where Home Assistant's editor folds, and 1 px.
-                addView(numbers, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = ctx.px(FOLD + 2f) })
-                addView(View(ctx.context).apply { setBackgroundColor(edge) }, FrameLayout.LayoutParams(line, MATCH_PARENT, Gravity.RIGHT))
-            }, LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+            addView(numbers, LayoutParams(0, MATCH_PARENT))
+            addView(View(ctx.context).apply { setBackgroundColor(edge) }, LayoutParams(line, MATCH_PARENT))
             addView(LinearLayout(ctx.context).apply {
                 orientation = VERTICAL
                 addView(View(ctx.context).apply { setBackgroundColor(edge) }, LayoutParams(MATCH_PARENT, line))
                 addView(HorizontalScrollView(ctx.context).apply {
                     isHorizontalScrollBarEnabled = false
                     isFillViewport = true
-                    lines.setPadding(ctx.px(6f), ctx.px(16f), ctx.px(2f), ctx.px(16f))
                     addView(lines, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LayoutParams(0, WRAP_CONTENT, 1f))
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        lines.before = 6f * ctx.dp
+        lines.after = 2f * ctx.dp
+        for (column in listOf(numbers, lines)) { column.over = 16f * ctx.dp; column.under = 16f * ctx.dp }
     }
 
     /** A color the theme gives the editor alone (codemirror.ts, `haTheme`). */
     private fun own(name: String): Int? = theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
 
-    /** The same text again leaves what's there; a new one keeps as many pieces as were shown. */
+    /** The same text again leaves what's there, and of a new one the pieces that are the same. */
     fun set(new: List<YamlLines.Piece>) {
         if (new == pieces) return
-        val shown = lines.childCount.coerceIn(1, new.size)
-        val same = minOf(pieces.zip(new).takeWhile { (a, b) -> a == b }.size, shown)
+        val same = pieces.zip(new).takeWhile { (a, b) -> a == b }.size
         pieces = new
-        for (column in listOf(numbers, lines)) if (column.childCount > same) column.removeViews(same, column.childCount - same)
-        val last = new.lastOrNull { p -> p.numbers.any { it != '\n' } }?.numbers?.trimEnd('\n')?.substringAfterLast('\n').orEmpty()
-        numbers.minimumWidth = maxOf(ctx.px(20f), kotlin.math.ceil(digits * maxOf(last.length, 2)).toInt() + ctx.px(8f))
-        while (lines.childCount < shown) grow()
+        val rows = new.map { it.rows }
+        // `.cm-lineNumbers`: 5 px, the longest number, 3 px, at least 20 px in all; then where Home Assistant's editor folds, and 1 px.
+        val number = digit * new.maxOf { it.widestNumber }
+        val column = maxOf(20f * ctx.dp, 8f * ctx.dp + number)
+        numbers.before = column - 3f * ctx.dp - ceil(number)
+        numbers.set(rows, ceil(number).toInt(), same) { false }
+        val gutter = Math.round(column + fold + 2f * ctx.dp) - line
+        if (numbers.layoutParams.width != gutter) numbers.layoutParams = numbers.layoutParams.apply { width = gutter }
+        lines.set(rows, ceil(digit * new.maxOf { it.widest }).toInt(), same) { !new[it].plain }
     }
 
-    override fun grow() {
-        val p = pieces.getOrNull(lines.childCount) ?: return
-        numbers.line(SIZE, mono(p.numbers, theme.secondaryTextColor).apply { gravity = Gravity.RIGHT; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, tall = TALL)
-        lines.line(SIZE, mono(p.text, theme.primaryTextColor), tall = TALL)
+    /** What's near the screen, from [from] to [to] in its own px. */
+    fun show(from: Int, to: Int) {
+        val bar = ctx.px(28f)
+        numbers.show(from - bar, to - bar)
+        lines.show(from - bar - line, to - bar - line)
     }
 
-    private fun mono(words: CharSequence, color: Int): TextView = cssText(ctx, SIZE, color).apply {
+    private fun mono(words: CharSequence, color: Int): TextView = cssText(ctx, SIZE, color, view = PieceText(ctx.context)).apply {
         cssTypeface = Typeface.MONOSPACE
         textDirection = TEXT_DIRECTION_LTR
         gravity = Gravity.LEFT
@@ -112,11 +126,18 @@ internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) 
         lineBox(ctx, this, SIZE, TALL, gecko = true)
     }
 
-    private companion object {
-        const val SIZE = 14f
-        const val TALL = 1.4f
+    private class PieceText(context: Context) : GeckoCutText(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            measured += lineCount
+        }
+    }
 
-        /** `.cm-foldGutter`, whose marks aren't here (docs/vitro-differences.md). */
-        const val FOLD = 10.4f
+    companion object {
+        private const val SIZE = 14f
+        private const val TALL = 1.4f
+
+        /** Tests: how many lines were laid out, each time they were. */
+        internal var measured = 0
     }
 }

@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.View
@@ -119,6 +120,15 @@ class MoreInfoDetailsTest {
     private fun details(sheet: View) = all(sheet).filterIsInstance<MoreInfoDetailsView>().single()
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotEmpty() }
     private fun button(sheet: View, words: String) = all(sheet).single { it.isClickable && it.contentDescription == words }
+    private fun yaml(sheet: View) = all(sheet).filterIsInstance<YamlView>().single()
+    private fun pieces(column: ViewGroup) = (0 until column.childCount).map { column.getChildAt(it) as TextView }.sortedBy { it.top }
+    private fun scroll(sheet: View, y: Int) = all(sheet).filterIsInstance<ScrollView>().single().let {
+        it.scrollTo(0, y)
+        // Android tells it with the next frame, which nothing draws here.
+        ReflectionHelpers.callInstanceMethod<Unit>(it.viewTreeObserver, "dispatchOnScrollChanged")
+        idle()
+        it
+    }
     private fun braces(sheet: View) { button(sheet, HaText.ui("ui.dialogs.more_info_control.toggle_yaml_mode")).performClick(); idle() }
 
     @Test fun theListsAreHomeAssistants() {
@@ -147,12 +157,13 @@ class MoreInfoDetailsTest {
         for (dark in listOf(true, false)) {
             val sheet = open(desk, dark = dark)
             braces(sheet)
-            val columns = all(details(sheet)).filterIsInstance<TextView>().filter { '\n' in it.text }
-            val (numbers, lines) = columns.map { it.text }
+            val yaml = yaml(sheet)
+            val numbers = pieces(yaml.numbers).joinToString("\n") { it.text }
+            val lines = pieces(yaml.lines).foldIndexed(SpannableStringBuilder()) { i, all, piece -> if (i > 0) all.append('\n'); all.append(piece.text) }
             val want = colors.getJSONArray(if (dark) "dark" else "light")
             assertTrue("${want.length()}", want.length() > 30)
-            val plainColor = columns[1].currentTextColor
-            val text = lines as Spanned
+            val plainColor = pieces(yaml.lines).first().currentTextColor
+            val text: Spanned = lines
             var at = 0
             for (i in 0 until want.length()) {
                 val runs = want.getJSONArray(i)
@@ -167,7 +178,7 @@ class MoreInfoDetailsTest {
                 }
                 assertEquals("line ${i + 1} ends", '\n', text[at++])
             }
-            assertEquals("a number for each line, the empty last one too", (1..text.count { it == '\n' } + 1).joinToString("\n"), numbers.toString())
+            assertEquals("a number for each line, the empty last one too", (1..text.count { it == '\n' } + 1).joinToString("\n"), numbers)
             braces(sheet)
             assertEquals("and back", "Entity", texts(details(sheet)).first())
         }
@@ -313,23 +324,57 @@ class MoreInfoDetailsTest {
         fun laidOut() = all(details(sheet)).filterIsInstance<TextView>().sumOf { it.lineCount }
         val first = laidOut()
         assertTrue("$first", first in 100..500)
-        braces(sheet)
-        work()
-        val yaml = laidOut()
-        assertTrue("$yaml", yaml in 200..900)
-        val scroll = all(sheet).filterIsInstance<ScrollView>().single()
-        repeat(4) {
-            scroll.scrollTo(0, scroll.getChildAt(0).height)
-            // Android tells it with the next frame, which nothing draws here.
-            ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
-            idle()
-        }
-        assertTrue("${laidOut()}", laidOut() > yaml + 400)
+        repeat(4) { scroll(sheet, Int.MAX_VALUE / 2) }
+        assertTrue("${laidOut()}", laidOut() > first + 300)
         // The next state leaves the page where it was.
-        val at = scroll.scrollY
+        val at = all(sheet).filterIsInstance<ScrollView>().single().scrollY
         store.putLocal(store["light.desk"]!!.let { it.copy(attributes = it.attributes + ("more" to 1)) })
         idle(); work()
-        assertEquals(at, scroll.scrollY)
+        assertEquals(at, all(sheet).filterIsInstance<ScrollView>().single().scrollY)
+    }
+
+    /** 3,000 lines of YAML, scrolled through 100 at a time: the 15th step costs no more than the second did (#4425). */
+    @Test fun scrollingALongYamlCostsTheSameEverywhere() {
+        val sheet = open(mapOf("forecast" to List(1_000) { mapOf("hour" to it, "price" to it / 7.0, "note" to "n") }))
+        work()
+        braces(sheet)
+        work()
+        val step = Math.round(100 * 19.6f * activity.resources.displayMetrics.density)
+        val costs = (1..15).map { i ->
+            val before = YamlView.measured
+            scroll(sheet, i * step)
+            YamlView.measured - before
+        }
+        assertTrue("$costs", costs[1] > 0)
+        for (cost in costs.drop(2)) assertTrue("$costs", cost <= 2 * costs[1])
+    }
+
+    /** What's on the page of it is what's near the screen, at its place, wherever one scrolls to and back. */
+    @Test fun aLongYamlHoldsOnlyWhatsNearTheScreen() {
+        val sheet = open(mapOf("forecast" to List(1_000) { mapOf("hour" to it, "price" to it / 7.0, "note" to "n") }))
+        work()
+        braces(sheet)
+        work()
+        val yaml = yaml(sheet)
+        val whole = MoreInfoDetails.yaml(store["light.desk"]!!).split('\n')
+        val row = 19.6f * activity.resources.displayMetrics.density
+        val height = yaml.height
+        for (y in listOf(0, 20_000, 60_000, Int.MAX_VALUE / 2, 40_000, 0)) {
+            val shown = scroll(sheet, y)
+            assertEquals("the page is as long as all of it from the start", height, yaml.height)
+            assertFalse("and isn't laid out again", details(sheet).isLayoutRequested)
+            val lines = pieces(yaml.lines)
+            assertTrue("${lines.size}", lines.sumOf { it.lineCount } in 20..200)
+            for ((piece, numbers) in lines.zip(pieces(yaml.numbers))) {
+                val first = Math.round((piece.top - 16 * activity.resources.displayMetrics.density) / row)
+                assertEquals(whole.subList(first, minOf(first + piece.lineCount, whole.size)).joinToString("\n"), piece.text.toString())
+                assertEquals("${first + 1}", numbers.text.toString().substringBefore('\n'))
+                assertEquals(piece.top to piece.height, numbers.top to numbers.height)
+            }
+            val at = android.graphics.Rect().also { shown.offsetDescendantRectToMyCoords(yaml.lines, it) }
+            assertTrue("no gap over the screen at $y", at.top + lines.first().top <= maxOf(shown.scrollY, at.top + lines.first().top.takeIf { it < 100 }.let { it ?: 0 }))
+            assertTrue("nor under it", at.top + lines.last().bottom >= minOf(shown.scrollY + shown.height, at.top + yaml.lines.height - Math.round(17 * activity.resources.displayMetrics.density)))
+        }
     }
 
     /** An entity that changes faster than the worker writes: only what's still wanted when its turn comes is written. */
@@ -360,7 +405,7 @@ class MoreInfoDetailsTest {
         assertEquals(line, pieces.joinToString(""))
         assertTrue(pieces.all { it.length <= 2 * TextPieces.CHARS })
         val yaml = YamlLines.pieces("a: $line\nb: 1\n", YamlLines.Colors(ThemeResolver.resolve(ThemeCatalog(), true)))
-        assertTrue(yaml.all { p -> p.text.split('\n').let { l -> l.size <= TextPieces.LINES && l.all { it.length <= YamlLines.WIDE } } })
+        assertTrue(yaml.all { p -> p.text.split('\n').let { l -> l.size <= YamlLines.LINES && l.all { it.length <= YamlLines.WIDE } } })
         assertEquals("one number for all of it", listOf("1", "2", "3"), yaml.flatMap { it.numbers.split('\n') }.filter { it.isNotEmpty() })
     }
 
@@ -411,7 +456,8 @@ class MoreInfoDetailsTest {
         val value = all.single { it.text.toString() == "light.desk" }
         assertTrue("the label is at the right", x(label) > x(value))
         braces(sheet)
-        val (numbers, lines) = all(details(sheet)).filterIsInstance<TextView>().filter { '\n' in it.text }
+        val yaml = yaml(sheet)
+        val (numbers, lines) = pieces(yaml.numbers).first() to pieces(yaml.lines).first()
         assertTrue("the numbers are at the left", x(numbers) < x(lines))
         assertEquals("and so does a line start", 0f, lines.layout.getLineLeft(0), 1f)
     }
