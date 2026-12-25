@@ -255,7 +255,7 @@ internal class LayoutCardAreaGrid(
             val colShift: Int = 0,
         )
 
-        private val REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
+        private val REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
         private val LINE_INT = Regex("""^(-?[1-9][0-9]*)$""")
         private val LINE_SPAN = Regex("""^span\s+([1-9][0-9]*)$""", RegexOption.IGNORE_CASE)
         private val PX_VAL = Regex("""^([0-9]+(?:\.[0-9]+)?)px$""", RegexOption.IGNORE_CASE)

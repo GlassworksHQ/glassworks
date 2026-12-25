@@ -324,7 +324,7 @@ function expandColumnTokens(raw: unknown): string[] {
   };
   const out: string[] = [];
   for (const tok of split(raw.trim())) {
-    const m = /^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$/.exec(tok);
+    const m = /^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$/.exec(tok);
     if (m) {
       const n = Math.min(24, Math.max(1, Number(m[1])));
       const inner = split(m[2].trim());

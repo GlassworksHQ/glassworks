@@ -153,7 +153,7 @@ object NativeOptions {
         }.reasons.toList()
 
     private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
-    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
+    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
 
     private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
         if (layout == null || cards == null || cards.length() == 0) return null

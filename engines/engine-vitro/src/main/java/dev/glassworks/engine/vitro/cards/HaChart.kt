@@ -443,6 +443,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** The scene last built for this chart's size, or null before its first layout (tests). */
     internal val builtScene: ChartScene? get() = scene
     private var builtWidth = -1f
+    private var builtBoxWidth = Float.NaN
     private var builtHeight = Float.NaN
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -485,6 +486,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     fun setSizedScene(builder: (widthCss: Float, heightCss: Float) -> ChartScene) {
         build = builder
         builtWidth = -1f
+        builtBoxWidth = Float.NaN
         ensureScene()
         invalidate()
     }
@@ -502,10 +504,12 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     private fun ensureScene() {
         val b = build ?: return
         val (w, h) = sceneSize() ?: return
-        if (builtWidth == w && builtHeight == hCss) return
+        val boxW = boxWidthCss()
+        if (builtWidth == w && builtBoxWidth == boxW && builtHeight == hCss) return
         val sc = b(w, h)
         scene = sc
         builtWidth = w
+        builtBoxWidth = boxW
         builtHeight = hCss
         contentDescription = sc.said ?: sc.texts.joinToString(", ") { it.text }.takeIf { it.isNotEmpty() }
         // The stretched labels wait for the scene's first draw ([onDraw]): a chart in a card the viewport leaves out

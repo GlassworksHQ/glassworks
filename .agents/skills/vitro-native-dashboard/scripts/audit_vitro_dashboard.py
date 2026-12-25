@@ -864,7 +864,7 @@ def confirmation_notes(card: dict) -> list[str]:
 _GRID_LAYOUT_TYPES = {"grid-layout", "custom:grid-layout", "grid", "custom:grid"}
 _QUOTED_AREA_ROW = re.compile(r'"([^"]*)"|\'([^\']*)\'')
 _AREA_WS = re.compile(r"[ \t\r\n\f]+")
-_AREA_REPEAT = re.compile(r"^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$")
+_AREA_REPEAT = re.compile(r"^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$")
 
 
 def _parse_area_info(raw) -> tuple[int, set[str]] | None:
