@@ -91,6 +91,7 @@ class PocketModeTest {
         KioskPrefs(app).auth = null
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
+        dev.glassworks.testing.FakeAndroidKeyStore.uninstall() // only one test has it, and signs in with it
     }
 
     /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */
@@ -1150,7 +1151,7 @@ class PocketModeTest {
             assertTrue("still Pocket", KioskPrefs(app).pocket)
             assertEquals("That didn't work. Try again.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
         } finally {
-            dev.glassworks.testing.FakeAndroidKeyStore.uninstall()
+            dev.glassworks.testing.FakeAndroidKeyStore.down = false
         }
     }
 
