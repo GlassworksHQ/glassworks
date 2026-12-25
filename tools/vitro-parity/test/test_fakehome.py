@@ -368,8 +368,38 @@ class Home(unittest.TestCase):
         out = call({"type": "render_template", "template": "{{ states('sensor.h') }} W"})
         self.assertEqual(out[0]["success"], True)
         self.assertEqual(out[1]["event"]["result"], "5 W")
-        bad = call({"type": "render_template", "template": "{{ 1 / 0 }}", "report_errors": True})
-        self.assertFalse(bad[0]["success"])
+
+    def test_a_templates_answer_is_trimmed_before_it_is_read(self):
+        # A block template leaves its line breaks and indents around the answer; core strips them, so an icon is a name.
+        self.case({"states": {"input_boolean.demo": {"state": "off", "attributes": {}}}})
+        icon = "{% if is_state('input_boolean.demo', 'on') %}\n  mdi:restart-alert\n{% else %}\n  mdi:calendar-clock\n{% endif %}\n"
+        self.assertEqual(call({"type": "render_template", "template": icon})[1]["event"]["result"], "mdi:calendar-clock")
+        self.assertEqual(H.render_template("\n  plain text \n"), "plain text")
+        self.assertEqual(H.render_template("{{ 'two  words' }}\n\n"), "two  words")
+
+    def test_an_answer_written_as_a_python_value_is_that_value(self):
+        # Core's _parse_result: what literal_eval reads, but for strings, complex and scientific numbers.
+        for text, value in (("\n 5 \n", 5), ("5.50", 5.5), ("-3", -3), (".5", 0.5), ("True", True), ("None", None), ("[1, 'a']", [1, "a"]),
+                            ("{'a': 1}", {"a": 1}), ("", ""), ("047", "047"), ("1e3", "1e3"), ("1_000", "1_000"), ("'on'", "'on'"), ("on", "on")):
+            got = H.render_template("{{ x }}", {"x": text})
+            self.assertEqual((got, type(got)), (value, type(value)), text)
+        # A text with no template in it stays one.
+        self.assertEqual(H.render_template(" 42 "), "42")
+
+    def test_a_template_that_fails_is_accepted_and_told_only_to_who_asked(self):
+        self.case({"states": {"sensor.demo_prices": {"state": "20.43", "attributes": {"today": 35.7}}}})
+        # Python's own error, not one of jinja's: a number where the template expects a list.
+        length = "{% set today = state_attr('sensor.demo_prices', 'today') %}{{ today | length if today else 'N/A' }}"
+        for template in (length, "{{ 1 / 0 }}", "{{ nope("):
+            for strict in (False, True):
+                msg = {"type": "render_template", "template": template, "strict": strict}
+                self.assertEqual(call(dict(msg, report_errors=False)), [{"id": 1, "type": "result", "success": True, "result": None, "no_event": True}])
+                ack, told = call(dict(msg, report_errors=True))
+                self.assertTrue(ack["success"])
+                self.assertNotIn("no_event", ack)
+                self.assertEqual(told["event"]["level"], "ERROR")
+        self.assertEqual(call({"type": "render_template", "template": length, "report_errors": True})[1]["event"]["error"],
+                         "TypeError: object of type 'float' has no len()")
 
     def test_accepted_strict_template_can_have_no_first_event(self):
         req = {"type": "render_template", "template": "Hi {{ area }}", "strict": True}
@@ -377,7 +407,7 @@ class Home(unittest.TestCase):
         # `no_event` is for the recorder: HA's own answer doesn't say so, and its page ignores the key.
         self.assertEqual(ack, {"id": 1, "type": "result", "success": True, "result": None, "no_event": True})
         self.assertNotIn("no_event", call(dict(req, strict=False))[0])
-        self.assertEqual(call(dict(req, strict=False))[1]["event"]["result"], "Hi ")
+        self.assertEqual(call(dict(req, strict=False))[1]["event"]["result"], "Hi")
         self.assertEqual(call(dict(req, variables={"area": "Hall"}))[1]["event"]["result"], "Hi Hall")
 
     def test_ha_core_texts_and_icons(self):
