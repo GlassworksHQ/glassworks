@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -42,6 +43,14 @@ import java.time.Duration
 @Config(sdk = [34], qualifiers = "w480dp-h800dp-mdpi")
 class TileSideBorderTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    /** A dashboard left in an open activity goes on ticking in the tests after this one. */
+    @After fun close() {
+        activity.setContentView(View(activity))
+        activity.finish()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     private val store = EntityStore().apply {
         putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp", "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 128)))
         putLocal(EntityState("lock.a", "unlocked", mapOf("friendly_name" to "Lamp")))

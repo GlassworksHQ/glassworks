@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -98,7 +99,8 @@ internal object HaCodeDialog {
 
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
-     * it; [submitText] names Submit (HA's `ui.common.submit` when null).
+     * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
+     * ([OpenWindows.spot]), when something was looked up first.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -106,14 +108,18 @@ internal object HaCodeDialog {
         title: String,
         submitText: String? = title,
         onCancel: () -> Unit = {},
+        over: Any? = OpenWindows.spot(ctx.context),
         onCode: (String) -> Unit,
     ) {
+        if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
         var settled = false
         lateinit var dialog: Dialog
         var view: EnterCodeView? = null
+        var unwatch: () -> Unit = {}
         fun settle(code: String?) {
             if (settled) return
             settled = true
+            unwatch()
             // The code lives only until it is answered: the field forgets it, whoever still holds the view.
             view?.forgetCode()
             if (code != null) onCode(code) else onCancel()
@@ -128,7 +134,7 @@ internal object HaCodeDialog {
             // What TalkBack says it's for, as it opens and with its title gone (`makeRoom`), on every Android version.
             dialog.setTitle(title)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
-            dialog.setOnDismissListener { content.forgetCode() }
+            dialog.setOnDismissListener { content.forgetCode(); unwatch() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
                 val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
@@ -145,6 +151,8 @@ internal object HaCodeDialog {
             dialog.show()
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })
+            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)
     }

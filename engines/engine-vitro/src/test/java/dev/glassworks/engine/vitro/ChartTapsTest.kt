@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.TimelineState
 import dev.glassworks.engine.vitro.cards.TimelineWords
 import dev.glassworks.engine.vitro.cards.nearestTime
+import dev.glassworks.engine.vitro.cards.onTapAt
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -110,7 +111,7 @@ class ChartTapsTest {
         val u = LineUnit(unit, of.toMutableList())
         val spec = stateHistoryLineSpec(ctx, u, now - hours * hour, now, 600.0, emptyMap(), emptyMap(), names, null, null, null, false).first
         val scene = HaLineChart.scene(spec, 600f, ctx)
-        return HistoryLineWords(ctx, u, spec, showNames = names).at(scene, scene.xOf(now - hoursAgo * hour), 100f)
+        return HistoryLineWords(ctx, u, spec).at(scene, scene.xOf(now - hoursAgo * hour), 100f)
     }
 
     @Test fun aLineChartSaysEverySeriesAtTheNearestPoint() {
@@ -181,6 +182,32 @@ class ChartTapsTest {
         val other = t.tip.parts[0].rows[2].color!!
         assertEquals(other, t.marks.lift(other))
         assertEquals("0x4269d0 as ECharts lifts it", 0x7F4873E4, ChartScene().apply { lit = setOf(0xFF4269D0.toInt()) }.lift(0x7F4269D0))
+    }
+
+    /** A week with a value a minute: ECharts has only the points the chart has room for (`downSampleLineData`). */
+    @Test fun aLongHistorySaysADrawnPointAndTheOthersTheirLastValueBeforeIt() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val minutes = 7 * 24 * 60
+        val busy = LineEntity("sensor.in", "Inside", (minutes downTo 1).map { LineState((it % 50).toString(), now - it * 60_000.0) })
+        // Every value its own, so a wrong one shows.
+        val rare = LineEntity("sensor.out", "Outside", (minutes / 7 downTo 1).map { LineState(it.toString(), now - it * 7 * 60_000.0 + 1_000) })
+        val u = LineUnit("°C", mutableListOf(busy, rare))
+        val spec = stateHistoryLineSpec(ctx, u, now - minutes * 60_000L, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val scene = HaLineChart.scene(spec, 600f, ctx)
+        val drawn = spec.lines.flatMap { it.xs.toList() }.toSet()
+        assertTrue("${drawn.size} of $minutes", drawn.size < minutes / 2)
+        for (part in 1..9) {
+            val x = scene.plot!!.left + scene.plot!!.width() * part / 10
+            val tapped = HistoryLineWords(ctx, u, spec).at(scene, x, 100f)!!
+            val time = drawn.minByOrNull { kotlin.math.abs(it - scene.timeAt(x)) }!!
+            val lines = said(tapped)!!.lines()
+            assertEquals(spaced(dev.glassworks.engine.vitro.data.HaFormat.formatDateTimeWithSeconds(time.toLong())), lines[0])
+            for ((entity, line) in listOf(busy, rare).zip(lines.drop(1))) {
+                val last = entity.states.last { it.lastChanged <= time }
+                assertEquals("${entity.name} at $time", "${entity.name}: ${last.state} °C", line.replace(",", ""))
+            }
+        }
     }
 
     @Test fun nothingIsSaidOutsideThePlot() {
@@ -349,7 +376,9 @@ class ChartTapsTest {
     }
 
     /** A finger on [chart] at [x] and [y]; [last] is how the touch ends. */
-    private fun tap(chart: ChartView, x: Float, y: Float, last: Int = MotionEvent.ACTION_UP) {
+    private fun tap(chart: ChartView, x: Float, y: Float, last: Int = MotionEvent.ACTION_UP, soon: Boolean = false) {
+        // Not the second of two, which zooms.
+        if (!soon) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
         val at = android.os.SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, last)) MotionEvent.obtain(at, at + 20, action, x, y, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
         idle()
@@ -587,19 +616,41 @@ class ChartTapsTest {
         assertEquals(1, charts(card)[1].over?.strokes?.size)
     }
 
-    @Test fun moreInfosNewChartsKeepTheBox() {
+    @Test fun talkBackDoesntTapWhereAFingerLiftedOffTheChart() {
+        val chart = ChartView(activity, 1f)
+        activity.setContentView(FrameLayout(activity).also { it.addView(chart, FrameLayout.LayoutParams(400, 200)) })
+        idle()
+        val at = ArrayList<Float>()
+        chart.onTapAt { x, _ -> at += x }
+        tap(chart, 100f, 50f)
+        assertEquals("a finger's", listOf(100f), at)
+        // It goes off the chart and lifts there: no click.
+        val down = android.os.SystemClock.uptimeMillis()
+        for ((action, y) in listOf(MotionEvent.ACTION_DOWN to 50f, MotionEvent.ACTION_MOVE to 900f, MotionEvent.ACTION_UP to 900f)) {
+            MotionEvent.obtain(down, down + 20, action, 100f, y, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
+        }
+        idle()
+        assertEquals(1, at.size)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        chart.performClick()
+        assertTrue("TalkBack's: $at", at.size == 2 && at[1].isNaN())
+    }
+
+    @Test fun moreInfosNewDataKeepsTheBox() {
         sensor("sensor.in", "Inside")
         val view = MoreInfoHistoryView(ctx, "sensor.in", {})
         show(view)
         send(true, "sensor.in" to listOf(4.0 to "20", 2.0 to "21"))
         waitFor { charts(view).isNotEmpty() }
-        val before = charts(view).single()
-        tap(before, before.builtScene!!.xOf(now - 2.0 * hour), 60f)
+        val chart = charts(view).single()
+        tap(chart, chart.builtScene!!.xOf(now - 2.0 * hour), 60f)
         assertTrue(showing()!!, showing()!!.endsWith("21 °C"))
+        val before = chart.builtScene
         send(false, "sensor.in" to listOf(1.0 to "23"))
-        waitFor { charts(view).single() !== before }
+        waitFor { chart.builtScene !== before }
+        assertEquals("drawn in place", chart, charts(view).single())
         assertTrue(showing()!!, showing()!!.startsWith("December 10, 2025 at 8:00:00 AM"))
-        assertEquals("on the new one", 1, charts(view).single().over!!.strokes.size)
+        assertEquals(1, chart.over!!.strokes.size)
         view.stop()
         assertNull(showing())
     }
@@ -622,7 +673,7 @@ class ChartTapsTest {
             val x = chart.builtScene!!.xOf(now - 2.0 * hour)
             tap(chart, x, 60f)
             assertEquals(v, "December 10, 2025 at 8:00:00 AM\nInside: 21 °C", showing())
-            tap(chart, x, 60f)
+            tap(chart, x, 60f, soon = true)
             assertTrue(v, all(p).filterIsInstance<HistoryZoom>().single().zoom.isZoomed)
             assertNull(v, showing())
         }

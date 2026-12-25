@@ -27,6 +27,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -49,7 +50,11 @@ class ToggleCommandsTest {
     private val opened = ArrayList<String>()
     private val ctx = testContext(activity, session = testSession(store = store, callService = { d, s, data, _ -> calls += "$d.$s ${data?.opt("entity_id")}" }, openMoreInfo = { opened += it }))
 
+    /** A question another test in this process left open: this one's wouldn't be asked, and the old one would answer for it. */
+    @Before fun noQuestionOpen() = dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
+
     @After fun reset() {
+        dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
         EntityRowView.enabled = true
         HaLocale.set(FrontendLocale(), notify = false)
     }
@@ -411,11 +416,12 @@ class ToggleCommandsTest {
         calls.clear()
         val row = all(confirmedCard).filterIsInstance<EntityRowView>().single()
         row.performClick()
+        // The dialog is up now. Its opening draws frames, and each moves the clock: after idle() a touch would hardly be early.
+        val now = android.os.SystemClock.uptimeMillis()
         idle()
         val confirmDialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown!!
         val confirmView = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView!!
         assertTrue("confirmation dialog opened", confirmDialog.isShowing)
-        val now = android.os.SystemClock.uptimeMillis()
         val down = android.view.MotionEvent.obtain(now, now, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
         val up = android.view.MotionEvent.obtain(now, now + 10, android.view.MotionEvent.ACTION_UP, 10f, 10f, 0)
         confirmView.confirmButton.dispatchTouchEvent(down)
