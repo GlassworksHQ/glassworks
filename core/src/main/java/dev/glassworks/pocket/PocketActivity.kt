@@ -443,7 +443,7 @@ class PocketActivity : Activity() {
         HomeSwipe(root.parent as ViewGroup, listOf(root, loading), beside = { step ->
             val all = prefs.homes?.all.orEmpty()
             val here = all.indexOfFirst { it.id == prefs.homeId }
-            if (all.size < 2 || here < 0 || finder != null || menu.isOpen) null
+            if (all.size < 2 || here < 0 || finderFrame != null || menu.isOpen) null
             else all[(here + step).mod(all.size)].let { it to all.names().getValue(it.id) }
         }, open = { changeHome { HaAuth.openHome(it.id) } }, all = { findHome(HomeFinder.Why.OTHERS) })
     }
