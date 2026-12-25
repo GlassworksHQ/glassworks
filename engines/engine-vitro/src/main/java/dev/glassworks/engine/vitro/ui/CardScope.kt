@@ -7,8 +7,10 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.cards.CardCorners
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import org.json.JSONObject
 
 /**
  * The view build a card was made in: what the session's per-view hooks ([VitroSession.watchAllEntities],
@@ -95,6 +97,9 @@ data class CardScope(
 
     /** What decides about a tap while the card is [lookOnly]; null when it takes none. */
     internal val taps: SaverTaps? get() = beside?.taps
+
+    /** Whether the card, while [lookOnly], may send this. */
+    internal fun sends(domain: String, data: JSONObject?, target: JSONObject?, store: EntityStore): Boolean = taps?.sends(domain, data, target, store) == true
 
     /** How long − and + wait for another press before they send, [ms] on a dashboard. Over the screensaver the next touch may close the card: at once. */
     fun pressWait(ms: Long): Long = if (lookOnly) 0L else ms

@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -233,7 +234,7 @@ internal class TodoReorder(
 
 /** A row's drag handle. Without a finger: "Move up" and "Move down" for TalkBack, Alt and an arrow on a keyboard. */
 @SuppressLint("ViewConstructor")
-internal class TodoHandle(context: Context, val uid: String) : FrameLayout(context) {
+internal class TodoHandle(context: Context, val uid: String) : FrameLayout(context), DragControl {
     var touched: (MotionEvent) -> Unit = {}
     var stepped: (Int) -> Boolean = { false }
 

@@ -189,22 +189,19 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit
-        get() = if (scope.lookOnly) { domain, service, data, target -> if (sends(domain, data, target)) session.callService(domain, service, data, target) }
+        get() = if (scope.lookOnly) { domain, service, data, target -> if (scope.sends(domain, data, target, store)) session.callService(domain, service, data, target) }
         else session.callService
-
-    /** Whether a card over the screensaver may send this ([SaverTaps]). */
-    private fun sends(domain: String, data: JSONObject?, target: JSONObject?): Boolean = scope.taps?.sends(domain, data, target, store) == true
 
     /**
      * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
      * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
      */
     fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
-        if (scope.lookOnly && !sends(domain, data, target)) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
+        if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
 
     /** [VitroSession.callServiceWithOutcome] the same way. */
     internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
-        if (scope.lookOnly && !sends(domain, data, target)) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+        if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
