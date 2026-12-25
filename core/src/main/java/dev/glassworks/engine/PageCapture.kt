@@ -23,8 +23,9 @@ import android.widget.FrameLayout
 object PageCapture {
     const val TAG = "Glassworks.ViewCapture"
 
+    /** [page]'s picture, or null: also while something [ShowsPrivate] is on it, or came up as the picture was taken. */
     fun capture(page: Page?, done: (Bitmap?) -> Unit) {
-        if (page == null) return done(null)
+        if (page == null || ShowsPrivate.on(page.view)) return done(null)
         val measure = Log.isLoggable(TAG, Log.DEBUG)
         val pssBefore = if (measure) Debug.getPss() else 0L
         val asked = SystemClock.elapsedRealtime()
@@ -34,6 +35,7 @@ object PageCapture {
                 val picture = b?.let { "${it.width}x${it.height}, ${it.byteCount / 1024} KB" } ?: "no picture"
                 Log.d(TAG, "capture: $ms ms, $picture, PSS $pssBefore -> ${Debug.getPss()} KB")
             }
+            if (b != null && ShowsPrivate.on(page.view)) { b.recycle(); return@capture done(null) }
             done(b)
         }
     }

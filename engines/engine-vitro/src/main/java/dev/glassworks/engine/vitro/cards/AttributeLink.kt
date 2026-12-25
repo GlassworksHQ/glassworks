@@ -62,6 +62,13 @@ internal object AttributeLink {
         return out.append(text, line, text.length).toString()
     }
 
+    /** [view]'s text as a link, whatever it holds: a piece of a long address isn't one by itself. */
+    fun link(view: TextView, theme: ResolvedTheme): TextView {
+        (view as? LinkCutText)?.underlineAll = true
+        view.setTextColor(color(theme.dark))
+        return view
+    }
+
     /** [view], a [LinkCutText] or [GeckoUnderlineText], drawn as a link while [value] is an address, else in the primary text color. */
     fun style(view: TextView, value: Any?, theme: ResolvedTheme) {
         val link = AttributeValues.isLink(value)

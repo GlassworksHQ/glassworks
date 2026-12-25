@@ -225,6 +225,8 @@
   "settings.shards.official": "Von Glassworks",
   "settings.shards.on": "Ein",
   "settings.shards.onHint": "Läuft. Beim Ausschalten startet Glassworks neu.",
+  "settings.shards.saver": "Wann er startet und mehr, auf der Seite „{screen}“",
+  "settings.shards.saverUnused": "Nicht in Verwendung. Wähle ihn auf der Seite „{screen}“ aus.",
   "settings.shards.paused": "Glassworks hat die eingeschalteten Shards pausiert, weil es zweimal hintereinander nicht starten konnte. {why} Schalte sie einzeln wieder ein, wenn du so weit bist.",
   "settings.shards.publisher": "Herausgeber",
   "settings.shards.publisherClaims": "{publisher} · Schlüssel {fingerprint} · nicht von Glassworks signiert",

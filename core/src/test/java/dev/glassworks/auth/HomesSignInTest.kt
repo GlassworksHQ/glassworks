@@ -657,7 +657,7 @@ class HomesSignInTest {
             "fetching Lovelace dashboards failed: Failed to connect to ${x.base}",
             "Signed in for ${x.base}",
             "Fetched 0 Lovelace dashboard(s) from ${x.base}",
-            "getExternalAuth from http://192.0.2.66/ refused (not the signed-in Home Assistant)",
+            "getExternalAuth from http://192.0.2.66 refused (not the signed-in Home Assistant)",
             "dashboard list from http://192.0.2.66/ ignored (not the Home Assistant in use)",
             "theme from http://192.0.2.66/ ignored (not the Home Assistant in use)",
         ), log())
