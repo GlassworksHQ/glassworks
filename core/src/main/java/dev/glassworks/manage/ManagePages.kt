@@ -27,6 +27,7 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +83,10 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
+    /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
+    fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
+        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
+
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
         PageShell.document(name, "", """<meta http-equiv="refresh" content="0;url=${esc(to)}"><noscript></noscript>""").inPanelLanguage()
@@ -98,7 +103,7 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
         return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
-<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
+<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
             (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
@@ -475,7 +480,11 @@ ${foot(viewer)}"""
                     sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
-                is SettingsItem.SignIn -> {
+                is SettingsItem.SignIn -> if (item.digits != null) {
+                    val set = runCatching { item.isSet() }.getOrDefault(false)
+                    sheet(item.title, manageText("manage.pin.about"), ManagePin.fields(set, askCurrent = set && !v.homeAssistant), manageText("manage.edit.save"), d.problem,
+                        more = if (set) ManagePin.off() else "")
+                } else {
                     val set = runCatching { item.isSet() }.getOrDefault(false)
                     // A secret alone (an API key) has no user name field, and its password field takes the focus.
                     val user = if (!item.askUser) "" else
@@ -611,6 +620,9 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
     }
 
+    /** Backup, its cards made by [ManageBackup]. */
+    fun backup(s: PanelStatus, v: Viewer, main: String): String = frame(s, "/$BACKUP", manageText("manage.nav.backup"), v, main)
+
     /**
      * All panels (#466): every panel in Home Assistant, each with Manage, and Copy settings. The browser fills
      * both in ([PANELS_SCRIPT]) with its own Home Assistant sign-in at [ha], this panel's local Home Assistant
@@ -633,6 +645,22 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         return frame(s, PANELS, manageText("manage.nav.panels"), v, main, css = PANELS_CSS)
     }
 
+    /**
+     * This panel's screen ([ManageRemote]): a picture on request, and control of it where Security allows that. [shown]:
+     * the app has a screen to show. Only for a browser signed in with Home Assistant; the rest get the reason.
+     */
+    fun remote(s: PanelStatus, v: Viewer, shown: Boolean, allowed: Boolean): String {
+        val lead = REMOTE.fill("head", "title" to manageText("manage.nav.remote"), "intro" to manageText("manage.remote.intro"))
+        val body = when {
+            !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
+            !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script")) +
+                if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
+                    "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))
+        }
+        return frame(s, ManageRemote.PATH, manageText("manage.nav.remote"), v, lead + body + REMOTE.fill("style"))
+    }
+
     fun notFound(s: PanelStatus, v: Viewer): String =
         frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
@@ -650,6 +678,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     private fun day(ms: Long) = fmt("d MMM").format(Date(ms))
 
+    /** A day with its year, as the panel's language writes it. */
+    fun date(ms: Long): String =
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }.format(Date(ms))
+
     private fun ago(ms: Long): String {
         val m = (clock() - ms).coerceAtLeast(0) / 60_000
         return when {
@@ -663,14 +695,19 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     }
 
     companion object {
+        private val REMOTE = Fragments("/dev/glassworks/manage/remote.html")
+
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
-        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
+        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), BACKUP to manageText("manage.nav.backup"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
 
         /** The Wi-Fi row's and sheet's markup (#660). */
         private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
+
+        /** Backup's id: the settings as a file, only on this page ([ManageBackup]). */
+        const val BACKUP = "backup"
 
         /** All panels (#466), after the Overview in the nav. */
         const val PANELS = "/panels"
@@ -684,15 +721,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         val FINDING: String get() = manageText("manage.panels.find")
         val NEEDS_SCRIPT: String get() = manageText("manage.panels.script")
 
-        /** All panels' own: the copy card's pickers and rows. */
-        val PANELS_CSS = """
-.lh .lk{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lh .lk:hover{color:var(--fg)}.row .pill{white-space:nowrap}.pill.sm:disabled{opacity:.45;cursor:not-allowed}
-.cph{display:flex;align-items:flex-end;gap:16px;padding:16px 0;border-bottom:1px solid var(--edge)}.cph label{flex:1;display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px}
-.cph .arrow{color:var(--faint);font-size:22px;padding-bottom:12px}.cph select.fld{font-size:16px;padding:11px 14px}
-label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:var(--sky);flex:none}.row.cp.bad span{color:var(--rose)}
-.cpa{margin:14px 0;padding:14px 18px;border-radius:16px;border:1px solid rgba(251,113,133,.45)}.cpa b{font-weight:500}.cpa p{color:var(--muted);margin:6px 0;font-size:15px}
-.cpf{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0 12px;color:var(--muted);font-size:15px}
-@media (max-width:900px){.cph{flex-direction:column;align-items:stretch}.cph .arrow{display:none}.cpf{flex-direction:column;align-items:stretch}}"""
+        /** All panels' own styles, in a file among the app's resources. Read on first use. */
+        val PANELS_CSS: String by lazy {
+            ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/panels.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
+        }
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */

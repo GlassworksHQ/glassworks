@@ -27,6 +27,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatWarmup
@@ -309,6 +310,7 @@ class VitroEngine(
          * permissions and ports always go through; a crashed content process only while the page is in front.
          */
         private val fallbackHost = object : PageHost {
+            override fun onTyped() = host.onTyped()
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
                     handBack.loading = true
@@ -323,10 +325,7 @@ class VitroEngine(
                 if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
-            override fun onFirstPaint() {
-                trip.firstPaint()
-                if (fallbackInFront()) host.onFirstPaint()
-            }
+            override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
@@ -361,6 +360,7 @@ class VitroEngine(
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
+            override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
             override fun redirect(url: String): String? = host.redirect(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()

@@ -94,7 +94,7 @@ class ManageShardsTest {
 
     private fun token(page: String): String = Regex("""name="t" value="([0-9a-f]+)"""").find(page)!!.groupValues[1]
 
-    @Test fun catalogCardsRequireAnAdministratorConfirmationAndThePanelCode() {
+    @Test fun catalogCardsRequireAnAdministratorAndConfirmationButNoPanelCode() {
         val b = admin()
         val url = OfficialCatalog.url("hello", "1.0.0")
         val bytes = gwp()
@@ -120,11 +120,10 @@ class ManageShardsTest {
         val request = form + ("csrf" to b.csrf())
         val question = b.post("/settings", request)
         assertTrue(question.text().contains("Install and enable Hello?"))
-        val asked = b.post("/settings", request + ("answer" to question.answer()!!))
-        assertTrue(asked.text().contains("Enter the code shown on the panel"))
-        assertTrue(fetched.isEmpty())
-        val code = f.shown.last()!!.code
-        assertEquals(303, b.post("/settings", request + mapOf("answer" to asked.answer()!!, "code" to code)).status)
+        assertTrue("nothing before the answer", fetched.isEmpty())
+        val shown = f.shown.size
+        assertEquals(303, b.post("/settings", request + ("answer" to question.answer()!!)).status)
+        assertEquals("the pinned hash and key are the trust: the panel shows no code", shown, f.shown.size)
         assertEquals(setOf("hello"), host.store.enabledIds())
         assertEquals(1, restarts)
     }

@@ -38,6 +38,13 @@ class HaDiscovery(
         const val SOURCE_ESPHOME = "esphome"
         const val SOURCE_MANUAL = "manual"
         private const val BROWSE_MS = 60_000L
+
+        /**
+         * One Home Assistant's addresses in the order to try: [known], which the panel uses, first while it is one of them. Its
+         * name may not resolve for a moment, and another address for the same one counts as another Home Assistant for a
+         * settings PIN ([dev.glassworks.settings.PinLock.trustsHome]).
+         */
+        internal fun inOrder(found: List<String>, known: String?): List<String> = found.sortedBy { it != known }
     }
 
     private val ctx = context.applicationContext
@@ -167,7 +174,7 @@ class HaDiscovery(
         if (prefs.haUrlSource == SOURCE_MANUAL) return
         val cands = HaUrls.candidates(si.attributes ?: emptyMap(), si.host, si.port)
         Log.i(TAG, "resolved ${si.serviceName}: candidates $cands")
-        for (c in cands) {
+        for (c in inOrder(cands, prefs.haUrl.takeIf { prefs.haUrlSource == SOURCE_MDNS })) {
             if (probe(c)) { store(c, SOURCE_MDNS); return }
         }
     }

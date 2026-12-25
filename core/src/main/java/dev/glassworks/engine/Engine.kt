@@ -263,6 +263,9 @@ interface PageHost {
     /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
     fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean = false
 
+    /** Somebody typed in the page: never what, and not what its own scripts write ([countTyping]). Main thread. */
+    fun onTyped() {}
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
