@@ -8,12 +8,12 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.AppBuild
 import dev.glassworks.Glassworks
 import dev.glassworks.KioskPrefs
 import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.platform.AppBuild
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.ui.Mockup
@@ -32,8 +32,8 @@ class SaverRowMenuTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs = KioskPrefs(app)
     private val real = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
-    private val runtime = object : Glassworks by real {
-        override val extensions = object : PanelExtensions by real.extensions!! {
+    private val runtime: Glassworks = object : Glassworks by real {
+        override val extensions: PanelExtensions = object : PanelExtensions by real.extensions!! {
             override fun screensavers() = listOf("photos" to "Photos")
             override fun settings() = listOf(SettingsSection("shard_photos", "Photos", listOf(SettingsItem.Note { "Its own" })))
         }
