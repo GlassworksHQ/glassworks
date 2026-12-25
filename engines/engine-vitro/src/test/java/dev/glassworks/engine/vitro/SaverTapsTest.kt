@@ -159,8 +159,13 @@ class SaverTapsTest {
 
     @Test
     fun aLockAndAGarageDoorNeverMoveFromHere() {
-        val unlock = """{"action": "perform-action", "perform_action": "homeassistant.toggle", "target": {"entity_id": "group.doors"}}"""
-        for (card in listOf(tile("lock.door"), tile("cover.garage"), tile("light.desk", unlock))) {
+        fun toggles(target: String, service: String = "homeassistant.toggle") = tile("light.desk", """{"action": "perform-action", "perform_action": "$service", "target": $target}""")
+        for (card in listOf(
+            tile("lock.door"), tile("cover.garage"), tile("group.doors"),
+            // Only the action names these: the view doesn't follow them.
+            toggles("""{"entity_id": "group.doors"}"""), toggles("""{"entity_id": ["light.desk", "cover.garage"]}"""),
+            toggles("""{"entity_id": "cover.garage"}""", "cover.open_cover"), toggles("""{"area_id": "hall"}"""), toggles("""{"entity_id": "all"}""", "cover.open_cover"),
+        )) {
             tap(at(card<dev.glassworks.engine.vitro.cards.TileCardView>(card)))
             assertEquals(card, 1, wakes)
             assertEquals(card, emptyList<String>(), calls())

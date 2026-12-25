@@ -59,7 +59,7 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
 
     /** Whether a card may send this from here. If not, the screensaver closes. */
     fun sends(domain: String, data: JSONObject?, target: JSONObject?, store: EntityStore): Boolean {
-        acted = !guarded(domain, ids(data) + ids(target), store)
+        acted = !guarded(domain, listOfNotNull(data, target), store)
         if (!acted) wake()
         return acted
     }
@@ -78,15 +78,23 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
             else -> emptyList()
         }
 
-        private fun guarded(domain: String, ids: List<String>, store: EntityStore): Boolean {
-            // By area, floor or label there's no saying which covers open.
-            if (domain in GUARDED || domain == "cover" && ids.isEmpty()) return true
+        /** Services that move whatever they're given, a door too. */
+        private val ANYTHING = setOf("cover", "homeassistant")
+        private val PLACES = listOf("area_id", "device_id", "floor_id", "label_id")
+
+        private fun guarded(domain: String, to: List<JSONObject>, store: EntityStore): Boolean {
+            if (domain in GUARDED) return true
+            val ids = to.flatMap(::ids)
+            // By area or label, or for `all`, there's no saying what moves.
+            if (domain in ANYTHING && (ids.isEmpty() || ids.any { '.' !in it } || to.any { t -> PLACES.any(t::has) })) return true
             return ids.any { id -> guarded(id, store) || members(id, store).any { guarded(it, store) } }
         }
 
+        /** What only an action names isn't followed, so the store may not have it: a cover or a group nothing is known of counts as a door. */
         private fun guarded(id: String, store: EntityStore): Boolean = when (id.substringBefore('.')) {
             in GUARDED -> true
-            "cover" -> store[id]?.attributes?.get("device_class") in DOORS
+            "cover" -> store[id].let { it == null || it.attributes["device_class"] in DOORS }
+            "group" -> store[id] == null
             else -> false
         }
 
