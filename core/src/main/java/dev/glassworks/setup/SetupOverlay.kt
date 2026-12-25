@@ -473,7 +473,8 @@ class SetupOverlay(
         turning?.cancel()
         sky.turnTo(light)
         relight(this)
-        if (!moves()) { stage.turnTo(light); sky.mix = 1f; return }
+        // The sky is the whole screen, 1.6 s long: a slow panel turns its light while the plate's landing has the eye.
+        if (slow || !moves()) { stage.turnTo(light); sky.mix = 1f; return }
         // The plates' light is made anew a few times on the way, not for every frame.
         var step = -1
         turning = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -498,6 +499,9 @@ class SetupOverlay(
         when (v) { is ChoiceTile -> v.relight(); is SetupCode -> v.relight() }
         if (v is ViewGroup) for (i in 0 until v.childCount) relight(v.getChildAt(i))
     }
+
+    /** A slow panel ([Motion.slow]). Tests set it. */
+    var slow = Motion.slow(context)
 
     /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
     private fun moves() = isShown && isAttachedToWindow && width > 0 && Motion.animatorsOn(context)
@@ -729,7 +733,7 @@ class SetupOverlay(
 
     /** The step on screen stays behind as a picture and fades. */
     private fun letGo() {
-        if (!moves() || column.width <= 0) return
+        if (slow || !moves() || column.width <= 0) return
         val b = runCatching { Bitmap.createBitmap(column.width, column.height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
         column.draw(Canvas(b))
         leaving.setImageBitmap(b)
@@ -775,7 +779,7 @@ class SetupOverlay(
             else -> 2
         }
         stage.show(plates, land = true)
-        stage.rings = isShowing && shown() == SetupFlow.WIFI && !m.wifi.online
+        stage.rings = !slow && isShowing && shown() == SetupFlow.WIFI && !m.wifi.online
     }
 
     /** What the panes that ask for themselves are on their step now, before it's applied ([SetupHost.picked]). */
