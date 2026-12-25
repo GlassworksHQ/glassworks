@@ -1376,11 +1376,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     // ---- hidden settings gesture (doesn't consume the touch)
 
     private val screenPicture by lazy {
-        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = blackout::cover, private = ::showsPrivate)
+        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = blackout::cover, private = ::ownPrivate)
     }
 
     /** What proves someone stands at the panel is on screen: its menu, setup, a QR code. Never in a picture of it. */
-    private fun showsPrivate() =
+    private fun showsPrivate() = ownPrivate() || dev.glassworks.engine.ShowsPrivate.on(root)
+
+    /** The panel's own screens for the person in front of it. */
+    private fun ownPrivate() =
         // Home Assistant's login page, where someone types their name and password: setup's, or after a sign-out.
         (usePanelLogin && !HaAuth.signedIn) || FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase) ||
             // On screen, not only open: each of them fades out after it's closed, and shows all it had until then.
@@ -1392,7 +1395,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** A browser's touches ([dev.glassworks.manage.ManageRemote]), on this activity's layers. */
-    private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = ::refusesRemote) }
+    private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = { refusesRemote() }) }
 
     private val remoteHands = object : dev.glassworks.manage.AppScreen.Hands {
         override fun release() = remoteTouch.release()
@@ -1410,21 +1413,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 // A list or a dialog of a card's own is in front, in a window no touch here reaches: Back closes it, as at the panel.
                 return dev.glassworks.platform.AppWindows.back(window.decorView) { closed -> done(if (closed) null else manageText("manage.remote.covered")) }
             }
-            refusesRemote()?.let { return done(it) }
+            refusesRemote(key)?.let { return done(it) }
             glassworks.screen.userActivity()
             if (key == dev.glassworks.manage.PanelScreen.Key.BACK) onBackPressed() else goHome()
             done(null)
         }
     }
 
-    /** Why a browser's touch does nothing now, or null: the panel's own screens are for the person in front of it. */
-    private fun refusesRemote(): String? = when {
-        !runtime.panelScreen.inControl -> manageText("manage.remote.ended")
-        showsPrivate() -> manageText("manage.remote.private")
-        !screenLit() -> manageText("manage.remote.dark")
-        !resumed || !hasWindowFocus() -> manageText("manage.remote.covered")
-        else -> null
-    }
+    /** Why a browser's touch or [key] does nothing now, or null: the panel's own screens are for the person in front of it. */
+    private fun refusesRemote(key: dev.glassworks.manage.PanelScreen.Key? = null): String? = dev.glassworks.manage.RemoteView(
+        inControl = runtime.panelScreen.inControl, ownPrivate = ownPrivate(), pagePrivate = dev.glassworks.engine.ShowsPrivate.on(root),
+        lit = screenLit(), front = resumed && hasWindowFocus(),
+    ).refuses(key)
 
     private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
