@@ -57,6 +57,17 @@ internal class LayerPool(context: Context) {
     }
 
     /**
+     * [card] is drawn anew in every frame for now ([moves]), or not any more: a layer would only add a detour, as all of it is
+     * drawn into it each time (#4221). It keeps its share of the budget meanwhile. False when it's no card of this view's.
+     */
+    fun moves(card: View, moves: Boolean): Boolean {
+        if (!moves) return again(card)
+        layerChecks[card]?.get() ?: return false
+        if (card.layerType == View.LAYER_TYPE_HARDWARE) card.setLayerType(View.LAYER_TYPE_NONE, null)
+        return true
+    }
+
+    /**
      * The view under [root] (its tree, or its pinned cards) is seen again, or isn't any more: another view is shown, the
      * screensaver covers it or the screen is off ([updateCardsHidden]). A hidden panel view holds no layer ([PanelLayers]);
      * those that had one get it back first. The other views keep theirs: giving them back made a masonry view's slowest

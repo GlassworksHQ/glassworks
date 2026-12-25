@@ -118,6 +118,16 @@ internal fun VitroView.cardSpillChanged(surface: View) {
     }
 }
 
+/** Something in the card [inside] is part of moves with a finger ([moves]), or stopped: see [LayerPool.moves]. */
+internal fun cardMoves(inside: View, moves: Boolean) {
+    val view = generateSequence(inside.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
+    var v: View? = inside
+    while (v != null && v !== view) {
+        if (view.layerPool.moves(v, moves)) return
+        v = v.parent as? View
+    }
+}
+
 /** HA stretches these panel hosts around an empty state. A mod-card keeps its own content height. */
 internal fun CardConfig.hasPanelEmptyState(): Boolean = when (type) {
     "empty-state" -> true
