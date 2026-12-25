@@ -173,6 +173,7 @@ class ScreenPolicyTest {
             screen.saverShowing = { showing }
             screen.onIdle = idle
             screen.onBlackout = { if (!it) lit += if (showing) "screensaver" else "dashboard" }
+            lit.clear() // it says how it is as it's set
         }
     }
 
