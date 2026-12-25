@@ -20,7 +20,10 @@ import dev.glassworks.frame.nodeName
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.HaUrls
 import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeProof
 import dev.glassworks.pocket.HomesMove
+import dev.glassworks.pocket.Where
+import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
@@ -33,6 +36,9 @@ import dev.glassworks.setup.LanSetup
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 private val T = Catalog("auth")
@@ -60,6 +66,9 @@ object HaAuth {
 
     /** How long a refused home's token isn't sent again by itself ([homeRefused]). */
     private const val REFUSED_WAIT_MS = 60_000L
+
+    /** How long someone waits for [checkAddress] at most. */
+    private const val CHECK_MS = 20_000L
     private val clock: () -> Long = android.os.SystemClock::elapsedRealtime
 
     /** The Manage log reads it as "Setup" (S1Manage.logSource). */
@@ -379,59 +388,142 @@ object HaAuth {
     fun ensureHomeName() {
         val home = home() ?: return
         val auth = prefs.homes?.signIn(home) ?: return
-        if (!named.add(home)) return
+        if (named.put(home, auth.refreshToken) == auth.refreshToken) return
         accessToken(force = false, home) { a ->
             Thread({
-                val facts = (a as? Access.Ok)?.let { homeFactsClient(auth.haBase, it.accessToken) }
-                if (facts == null) named -= home else prefs.homes?.change(home, facts::learntBy)
+                val token = (a as? Access.Ok)?.accessToken
+                val facts = token?.let { homeFactsClient(auth.haBase, it) }
+                if (facts == null) named.remove(home, auth.refreshToken) else {
+                    heard[home] = auth.refreshToken
+                    // Under one lock with the check: a sign-in that replaced this one hears nothing of what this one was told.
+                    if (synchronized(homeLock) { signedInAs(home, auth) && prefs.homes?.change(home, facts::learntBy) == true }) checkOther(home, auth, token)
+                }
+                main.post { askedListeners.forEach { runCatching(it) } }
             }, "ha-home-name").apply { isDaemon = true }.start()
         }
     }
 
-    /** The homes asked for their name in this process ([ensureHomeName]). */
-    private val named = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** The homes asked for their name in this process ([ensureHomeName]), each with the sign-in it was asked with. */
+    private val named = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** As [ensureHomeName] for [home], also when it was asked before: what someone typed is gone, and what it says counts again. */
+    /** The ones that have answered. */
+    private val heard = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** Whether the home [home]'s Home Assistant has said in this process what it knows of itself. */
+    fun heardFrom(home: String): Boolean = prefs.homes?.signIn(home)?.let { heard[home] == it.refreshToken } == true
+
+    private val askedListeners = CopyOnWriteArrayList<() -> Unit>()
+
+    /** Hears on the main thread each time a home was asked about itself, also when nothing was new. */
+    fun addAskedListener(l: () -> Unit) { askedListeners += l }
+    fun removeAskedListener(l: () -> Unit) { askedListeners -= l }
+
+    /** As [ensureHomeName] for [home], also when it was asked before: someone looks at it, or what they typed is gone. */
     fun askAgain(home: String) { named -= home; ensureHomeName() }
+
+    private fun signedInAs(home: String, auth: StoredAuth) = prefs.homes?.signIn(home)?.refreshToken == auth.refreshToken
+
+    /** The home's second address has to be the same Home Assistant's, whoever named it: one it reports may be another one's by now. */
+    private fun checkOther(home: String, auth: StoredAuth, token: String) {
+        val homes = prefs.homes ?: return
+        val h = homes.get(home) ?: return
+        val other = h.other ?: return
+        val end = clock() + CHECK_MS
+        val same = when (compare(auth, auth.haBase, { token }, if (h.where == Where.AWAY) Where.AT_HOME else Where.AWAY, listOf(other.url), end) { signedInAs(home, auth) }) {
+            is Checked.Same -> true
+            is Checked.NoAnswer, is Checked.CantAsk -> return // nobody there now, or not from here
+            else -> false
+        }
+        synchronized(homeLock) {
+            if (!signedInAs(home, auth)) return
+            homes.change(home) { now ->
+                val o = now.other?.takeIf { it.url == other.url } ?: return@change now
+                now.copy(other = if (same) o.copy(checked = true) else o.takeIf { it.source != HomeFacts.SOURCE }?.copy(checked = false))
+            }
+        }
+    }
 
     /** Asks Home Assistant what it says of itself; replaceable in tests. */
     @Volatile internal var homeFactsClient: (base: String, token: String) -> HomeFacts? = dashboardGateway::homeFacts
+
+    /** Asks Home Assistant for what tells it from others ([HomeProof]); replaceable in tests. */
+    @Volatile internal var homeProofClient: (base: String, token: String) -> HomeProof? = dashboardGateway::homeProof
 
     /** What came of asking at an address someone typed for a home they have ([checkAddress]). */
     sealed interface Checked {
         /** The same Home Assistant answers at [url]. */
         data class Same(val url: String) : Checked
-        /** One that doesn't know the home's sign-in. */
+        /** One that isn't the home's. */
         data object Another : Checked
         data object NoAnswer : Checked
+        /** The account may only be used on the home's own network. */
+        data object HomeOnly : Checked
+        /** The same one at [url], which takes this sign-in only at [host], where it was made ([HomeFacts.boundTo]). */
+        data class Bound(val url: String, val host: String) : Checked
+        /** A Home Assistant answers at [url], and the home's own doesn't where the app has it: nothing to tell it by. */
+        data class CantAsk(val url: String) : Checked
     }
 
     /**
-     * Pocket: whether the home [id]'s Home Assistant answers at one of [urls], the first that does. Only its own knows the
-     * home's sign-in, so that's what it's asked. Someone typed the address, and that sends the sign-in there: nothing else
-     * may call this. A refusal changes nothing here. [done] runs on the main thread.
+     * Pocket: whether the open home [id]'s Home Assistant answers at one of [urls], the first that does, as its address
+     * [where]. No sign-in goes there, whoever it is ([HomeProof]). [done] runs once, on the main thread, and not after what
+     * this returns was called: someone went back.
      */
-    fun checkAddress(id: String, urls: List<String>, done: (Checked) -> Unit) = apart {
-        val url = urls.firstOrNull { val (status, body) = http.get("$it/manifest.json", 32 * 1024); HaUrls.looksLikeHaManifest(status, body) }
-        val auth = prefs.homes?.signIn(id)
-        val checked = when {
-            url == null -> Checked.NoAnswer
-            auth == null -> if (prefs.homes?.signInsReadable == true) Checked.Same(url) else Checked.NoAnswer // nobody is signed in: nothing to tell it by
-            else -> when (val r = tokens.refresh(auth.copy(haBase = url))) {
-                is TokenResult.Ok -> Checked.Same(url)
-                is TokenResult.Error -> if (r.isRevoked || r.code == "invalid_request" && r.httpStatus == 400) Checked.Another else Checked.NoAnswer
-            }
+    fun checkAddress(id: String, where: Where, urls: List<String>, done: (Checked) -> Unit): () -> Unit {
+        val over = AtomicBoolean()
+        val end = clock() + CHECK_MS
+        fun say(c: Checked) { if (over.compareAndSet(false, true)) done(c) }
+        val late = Runnable { say(Checked.NoAnswer) }
+        main.postDelayed(late, CHECK_MS)
+        apart {
+            val auth = prefs.homes?.signIn(id)
+            val found = if (auth == null) Checked.NoAnswer else runCatching {
+                compare(auth, prefs.homes?.get(id)?.let { prefs.homes?.reach(it) } ?: auth.haBase, { token(id, end) }, where, urls, end) { !over.get() && signedInAs(id, auth) }
+            }.getOrElse { Checked.NoAnswer }
+            main.post { main.removeCallbacks(late); say(found) }
         }
-        main.post { done(checked) }
+        return { over.set(true); main.removeCallbacks(late) }
+    }
+
+    /** An access token for the home [id] while it's the open one, by [end]. Blocks. */
+    private fun token(id: String, end: Long): String? {
+        val got = LinkedBlockingQueue<Access>()
+        accessToken(force = false, id) { got += it }
+        return (got.poll((end - clock()).coerceAtLeast(0), TimeUnit.MILLISECONDS) as? Access.Ok)?.accessToken
+    }
+
+    /**
+     * Which of [urls] is the Home Assistant that [base] is, signed in to as [auth]: it has to take the link that one made, and
+     * say the same of itself. [going] is asked right before anything goes out. Blocks, until [end] at most.
+     */
+    private fun compare(auth: StoredAuth, base: String, token: () -> String?, where: Where, urls: List<String>, end: Long, going: () -> Boolean): Checked {
+        fun left() = (end - clock()).toInt()
+        fun on() = left() > 0 && going()
+        val there = urls.filter { on() && http.getWithin("$it/manifest.json", 32 * 1024, left()).let { (status, body) -> HaUrls.looksLikeHaManifest(status, body) } }
+        if (there.isEmpty() || !on()) return Checked.NoAnswer
+        val proof = token()?.takeIf { on() }?.let { homeProofClient(base, it) } ?: return Checked.CantAsk(there.first())
+        if (where == Where.AWAY && proof.localOnly) return Checked.HomeOnly
+        var answered = false
+        for (url in there) {
+            if (!on()) return Checked.NoAnswer
+            val (status, body) = http.getWithin(url + proof.path, 1024 * 1024, left())
+            if (status == 200 && HomeProof.mark(body) == proof.mark) {
+                val bound = HomeFacts.boundTo(auth.clientId)
+                return if (bound == null || bound == url) Checked.Same(url) else Checked.Bound(url, TypedAddress.shown(bound))
+            }
+            if (status > 0) answered = true
+        }
+        return if (answered) Checked.Another else Checked.NoAnswer
     }
 
     /**
      * Pocket: the home [id]'s Home Assistant has another address now, [url], which [checkAddress] found to be the same one.
-     * Its sign-in goes along. As with [openHome], close the page first when it's open. False when it couldn't be saved.
+     * Its sign-in goes along, or [signIn] takes its place, which someone made there. As with [openHome], close the page first
+     * when it's open. False when it couldn't be saved.
      */
-    fun moveHome(id: String, url: String): Boolean = synchronized(homeLock) {
+    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, plain: Boolean = false): Boolean = synchronized(homeLock) {
         val homes = prefs.homes ?: return false
-        homes.move(id, url, HaDiscovery.SOURCE_MANUAL).also { if (it && home() == id) homeChanged() }
+        homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, plain).also { if (it && home() == id) homeChanged() }
     }
 
     /**

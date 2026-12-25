@@ -71,7 +71,7 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
 
     interface Actions {
         /** Home Assistant answers at [address], learnt from [source] (`HaDiscovery.SOURCE_*`), and calls itself [name] if it said. */
-        fun add(address: String, source: String, name: String?)
+        fun add(address: String, source: String, name: String?, plain: Boolean)
         fun open(id: String)
         /** This is the house whose sign-in was refused: that sign-in is over. */
         fun signInAgain()
@@ -188,14 +188,14 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
     }
 
     /** One Home Assistant was picked. A home at that address may be the same one, or another house's: only a person knows. */
-    private fun picked(address: String, source: String, name: String?) {
+    private fun picked(address: String, source: String, name: String?, plain: Boolean = false) {
         val same = homes.filter { FrontendUrls.sameOrigin(it.base, address) }
-        if (same.isEmpty()) return actions.add(address, source, name)
+        if (same.isEmpty()) return actions.add(address, source, name, plain)
         go {
             title(T("pocket.homes.already"))
             says(T("pocket.homes.already.body"))
             same.forEach(::home)
-            body.addView(row(T("pocket.homes.already.add"), "") { actions.add(address, source, name) })
+            body.addView(row(T("pocket.homes.already.add"), "") { actions.add(address, source, name, plain) })
         }
     }
 
@@ -239,7 +239,7 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
                     if (!address.isAttachedToWindow) return@post // gone back meanwhile
                     if (url == null) say(T("pocket.homes.noAnswer")) else {
                         context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
-                        picked(url, HaDiscovery.SOURCE_MANUAL, null)
+                        picked(url, HaDiscovery.SOURCE_MANUAL, null, plain = typed.trim().startsWith("http://", ignoreCase = true))
                     }
                 }
             }

@@ -53,7 +53,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         private set
 
     /** A new page, for the home that's open now. */
-    fun pageOpened() { home = prefs.homeId }
+    fun pageOpened() { home = prefs.homeId; movedTo = null }
 
     /** The page's home is still the open one: what it says may be kept. */
     val current: Boolean get() = home == null || home == prefs.homeId
@@ -71,8 +71,18 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     fun externalize(url: String): String =
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
+    /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
+    @Volatile private var movedTo: String? = null
+    @Volatile private var movedPlain = false
+
+    /** The Home Assistant whose login page may be up. */
+    val loginBase: String? get() = movedTo ?: prefs.haBase
+
     /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
-    fun loginPage(): String? = prefs.haBase?.let(signIn::start)
+    fun loginPage(): String? = loginBase?.let(signIn::start)
+
+    /** [loginPage] at [url], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
+    fun loginPageAt(url: String, plain: Boolean): String { movedTo = url; movedPlain = plain; return signIn.start(url) }
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
@@ -80,7 +90,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      */
     fun redirect(url: String): String? {
         // Home Assistant sending the app's own sign-in back: the app takes the code, the page never loads it.
-        if (signIn.isCallback(url, prefs.haBase)) {
+        if (signIn.isCallback(url, loginBase)) {
             finish(url)
             return "about:blank"
         }
@@ -110,19 +120,24 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      */
     private fun finish(url: String) {
         val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
-        host.post { if (host.alive && stillUp(home)) trade(url, home) }
+        val movedTo = movedTo
+        host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo) }
     }
 
     /** The sign-in is [home]'s, whichever is open by the time it's there. */
-    private fun trade(url: String, home: String?) {
+    private fun trade(url: String, home: String?, movedTo: String?) {
         host.signInFinishing(url)
         Thread({
             val failed = when (val o = signIn.finish(url)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes
-                    if (homes == null || home == null) prefs.auth = o.auth else homes.keepSignIn(home, o.auth)
-                    null
+                    when {
+                        homes == null || home == null -> { prefs.auth = o.auth; null }
+                        movedTo == null -> { homes.keepSignIn(home, o.auth); null }
+                        HaAuth.moveHome(home, movedTo, o.auth, movedPlain) -> null
+                        else -> "address_not_saved"
+                    }
                 } catch (e: SignInNotStored) {
                     e.message
                 }

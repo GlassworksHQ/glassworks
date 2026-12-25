@@ -161,6 +161,7 @@ class PocketActivity : Activity() {
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
         Homes.addListener(homesChanged)
+        HaAuth.addAskedListener(homesChanged)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
     }
@@ -239,7 +240,7 @@ class PocketActivity : Activity() {
         val p = page ?: return
         handler.removeCallbacks(retry)
         failed = false
-        val login = if (HaAuth.signedIn) null else auth.loginPage()
+        val login = if (HaAuth.signedIn && auth.loginBase == prefs.haBase) null else auth.loginPage()
         if (login != null) {
             VitroSentinel.setupShown() // no dashboard on this start
             p.load(login)
@@ -305,6 +306,7 @@ class PocketActivity : Activity() {
             HaAuth.removeListener(authListener)
             HaAuth.removeRefusedListener(refusedListener)
             Homes.removeListener(homesChanged)
+            HaAuth.removeAskedListener(homesChanged)
             handler.removeCallbacksAndMessages(null)
             hush?.end()
             hush = null
@@ -332,6 +334,7 @@ class PocketActivity : Activity() {
         }
         addresses?.let { if (!it.back()) closeFinder(); return }
         if (menu.back() || leaveLogin()) return
+        if (HaAuth.signedIn && auth.loginBase != prefs.haBase) return changeHome {} // nobody signed in there: back to the home as it is
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
     }
@@ -419,8 +422,8 @@ class PocketActivity : Activity() {
             override fun signInAgain() = HaAuth.signInAgain { toast(T("pocket.notDone")) } // its login page comes as it's signed out
             override fun close() = closeFinder()
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
-            override fun add(address: String, source: String, name: String?) {
-                val home = prefs.homes?.add(address, source, name)
+            override fun add(address: String, source: String, name: String?, plain: Boolean) {
+                val home = prefs.homes?.add(address, source, name, plain = plain)
                 if (home == null) toast(T("pocket.homes.notSaved")) else changeHome { HaAuth.openHome(home.id) }
             }
         })
@@ -442,18 +445,30 @@ class PocketActivity : Activity() {
     private var addresses: HomeAddresses? = null
     private val homesChanged: () -> Unit = { addresses?.changed() }
 
+    /** The open home's Home Assistant is somewhere else now, at [url]: its login page there. The home stays as it is until someone signs in. */
+    private fun signInThere(url: String, plain: Boolean) {
+        closeFinder()
+        newPage()
+        failed = false
+        handler.removeCallbacks(retry)
+        showConnecting(url)
+        page?.load(auth.loginPageAt(url, plain))
+    }
+
     private fun showAddresses() {
         val id = prefs.homeId ?: return
         closeFinder()
         menu.finish()
-        HaAuth.ensureHomeName()
+        HaAuth.askAgain(id) // someone may have just set one there
         val look = OverlayLook(NIGHT)
         val view = HomeAddresses(this, look, { prefs.homes?.get(id) }, object : HomeAddresses.Actions {
-            override fun check(urls: List<String>, done: (HaAuth.Checked) -> Unit) = HaAuth.checkAddress(id, urls, done)
-            override fun set(where: HomeAddresses.Where, url: String) {
+            override fun check(where: Where, urls: List<String>, done: (HaAuth.Checked) -> Unit) = HaAuth.checkAddress(id, where, urls, done)
+            override fun signInThere(url: String, plain: Boolean) = this@PocketActivity.signInThere(url, plain)
+            override fun heard() = HaAuth.heardFrom(id)
+            override fun set(where: Where, url: String, plain: Boolean) {
                 val home = prefs.homes?.get(id) ?: return
-                if ((if (where == HomeAddresses.Where.AT_HOME) home.atHome else home.away) != home.base) save { it.copy(other = HomeAddress(url, HaDiscovery.SOURCE_MANUAL)) }
-                else changeHome { if (!HaAuth.moveHome(id, url)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
+                if (where != home.where) save { it.copy(other = HomeAddress(url, HaDiscovery.SOURCE_MANUAL, checked = true, plain = plain)) }
+                else changeHome { if (!HaAuth.moveHome(id, url, plain = plain)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
             }
             override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
@@ -579,7 +594,7 @@ class PocketActivity : Activity() {
             val left = MainActivity.LAUNCH_FALLBACK_MS - (SystemClock.uptimeMillis() - loadedAt)
             if (frontendLoading && left > 0) { handler.postDelayed(this, left); return }
             page?.post(JSONObject().put("type", "revealLaunch"))
-            reveal("timeout", shown = !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
+            reveal("timeout", shown = !FrontendUrls.isAuthorizePage(currentUrl, auth.loginBase))
         }
     }
     private var currentUrl: String? = null
@@ -678,7 +693,7 @@ class PocketActivity : Activity() {
             failed = false
             frontendLoading = false
             if (!url.startsWith("http")) return
-            if (auth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, prefs.haBase)) return
+            if (auth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, auth.loginBase)) return
             if (pageShown && !loading.isShowing) {
                 handler.removeCallbacks(showBar)
                 handler.postDelayed(showBar, MainActivity.LOADING_BAR_DELAY_MS)

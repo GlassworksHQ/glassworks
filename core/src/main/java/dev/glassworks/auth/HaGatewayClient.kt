@@ -11,6 +11,7 @@ import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
 import dev.glassworks.manage.WhoIs
 import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeProof
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -212,6 +213,16 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             fun result(id: Int, type: String) = ask(ws, id, JSONObject().put("type", type))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
             val config = result(1, "get_config") ?: return@signedIn null
             HomeFacts.of(config, cloud = result(2, "cloud/status"))
+        }
+
+    /** What tells this Home Assistant from any other ([HomeProof]), or null when it didn't answer. */
+    fun homeProof(haBase: String, accessToken: String): HomeProof? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            fun result(id: Int, msg: JSONObject) = ask(ws, id, msg)?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            val config = result(1, JSONObject().put("type", "get_config")) ?: return@signedIn null
+            val signed = result(2, JSONObject().put("type", "auth/sign_path").put("path", HomeProof.CONFIG).put("expires", HomeProof.SECONDS))
+            val path = signed?.optString("path")?.takeIf { it.startsWith(HomeProof.CONFIG + "?") } ?: return@signedIn null
+            HomeProof(HomeProof.mark(config) ?: return@signedIn null, path, localOnly = !config.has("external_url"))
         }
 
     /**

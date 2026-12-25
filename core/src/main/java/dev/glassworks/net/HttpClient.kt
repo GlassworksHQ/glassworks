@@ -11,6 +11,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URISyntaxException
 import javax.net.ssl.HttpsURLConnection
@@ -36,7 +37,8 @@ class HttpClient(
 
     /**
      * Throws [IOException] when Home Assistant can't be reached or the answer isn't HTTP. Blocking. The body is read
-     * only when [bodyIf] accepts the status; else the answer has an empty one and the connection closes.
+     * only when [bodyIf] accepts the status; else the answer has an empty one and the connection closes. [withinMs]: the
+     * whole answer has to be there by then, however it trickles in; 0 is no such limit.
      */
     @Throws(IOException::class)
     fun request(
@@ -46,7 +48,9 @@ class HttpClient(
         body: ByteArray? = null,
         maxBytes: Int = 64 * 1024,
         bodyIf: (status: Int) -> Boolean = { true },
+        withinMs: Int = 0,
     ): Response {
+        val end = System.nanoTime() + withinMs * 1_000_000L
         val uri = try { URI(url) } catch (e: URISyntaxException) { throw IOException("not a URL: ${e.message}") }
         val tls = when (uri.scheme?.lowercase()) {
             "http" -> false
@@ -75,7 +79,8 @@ class HttpClient(
                 if (body != null) write(body)
                 flush()
             }
-            return read(BufferedInputStream(socket.getInputStream()), method, maxBytes, bodyIf)
+            val answer = socket.getInputStream()
+            return read(BufferedInputStream(if (withinMs > 0) Timed(answer, socket, readTimeoutMs, end) else answer), method, maxBytes, bodyIf)
         } finally {
             runCatching { socket.close() }
             runCatching { plain.close() }
@@ -142,6 +147,18 @@ class HttpClient(
                 if (sb.length > 16 * 1024) throw IOException("a header line is too long")
             }
         }
+    }
+
+    /** [input] until [end], in System.nanoTime. */
+    private class Timed(private val input: InputStream, private val socket: Socket, private val readMs: Int, private val end: Long) : InputStream() {
+        private fun wait() {
+            val left = (end - System.nanoTime()) / 1_000_000
+            if (left <= 0) throw SocketTimeoutException("the answer took too long")
+            socket.soTimeout = minOf(left, readMs.toLong()).toInt()
+        }
+
+        override fun read(): Int { wait(); return input.read() }
+        override fun read(b: ByteArray, off: Int, len: Int): Int { wait(); return input.read(b, off, len) }
     }
 
     /** The first [length] bytes of [input]; ending sooner is an error. */
