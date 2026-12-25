@@ -6,18 +6,26 @@ package dev.glassworks.discovery
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.os.Looper
 import dev.glassworks.auth.HttpPoster
 import dev.glassworks.esphome.android.EspHomeMdns
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowLog
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
@@ -66,6 +74,36 @@ class NsdOffMainTest {
         d.onApiHello("Home Assistant 2026.12.0", java.net.InetAddress.getByName("192.0.2.10"))
         d.findAgain()
         d.stop()
+    }
+
+    /** Android's mDNS client that finds one service, and answers about it only when told to: after the search was stopped. */
+    @Implements(NsdManager::class)
+    class LateNsd {
+        @Implementation protected fun discoverServices(type: String, protocol: Int, listener: NsdManager.DiscoveryListener) {
+            listener.onServiceFound(NsdServiceInfo().apply { serviceName = "Maple Street"; serviceType = type })
+        }
+        @Implementation protected fun resolveService(info: NsdServiceInfo, listener: NsdManager.ResolveListener) { resolving += info to listener }
+        @Implementation protected fun stopServiceDiscovery(listener: NsdManager.DiscoveryListener) = Unit
+        companion object { val resolving = LinkedBlockingQueue<Pair<NsdServiceInfo, NsdManager.ResolveListener>>() }
+    }
+
+    @Test
+    @Config(shadows = [LateNsd::class])
+    fun anAddressThatComesAfterItWasStoppedIsDropped() {
+        LateNsd.resolving.clear()
+        val nsd = Shadow.newInstanceOf(NsdManager::class.java)
+        val ctx = object : ContextWrapper(RuntimeEnvironment.getApplication()) {
+            override fun getApplicationContext(): Context = this
+            override fun getSystemService(name: String): Any? = if (name == Context.NSD_SERVICE) nsd else super.getSystemService(name)
+        }
+        ShadowLog.clear()
+        val d = HaDiscovery(ctx, noHttp, found = {}) { _, _ -> }
+        d.start()
+        val (info, listener) = LateNsd.resolving.poll(5, TimeUnit.SECONDS)!!
+        d.stop()
+        listener.onServiceResolved(info) // on Android's own thread: what this throws ends the app
+        listener.onResolveFailed(info, 0)
+        assertFalse("a phone's log names no home", ShadowLog.getLogs().any { "Maple" in it.msg })
     }
 
     @Test

@@ -14,15 +14,17 @@ class HomeAddressTest {
 
     @Test fun aNameOrAnAddressAtHomeGetsHomeAssistantsPort() {
         assertEquals(listOf("http://homeassistant.local:8123", "https://homeassistant.local:8123", "http://homeassistant.local"), tried("homeassistant.local"))
-        assertEquals("http://192.0.2.10:8123", tried(" 192.0.2.10 ").first())
-        assertEquals(listOf("http://192.0.2.10:8124", "https://192.0.2.10:8124"), tried("192.0.2.10:8124"))
+        assertEquals("http://192.168.1.20:8123", tried(" 192.168.1.20 ").first())
+        assertEquals(listOf("http://10.0.0.5:8124", "https://10.0.0.5:8124"), tried("10.0.0.5:8124"))
         assertEquals("http://homeassistant:8123", tried("homeassistant").first())
     }
 
     @Test fun aNameOnTheInternetIsNeverTriedInTheOpen() {
         assertEquals(listOf("https://home.example.com", "https://home.example.com:8123"), tried("home.example.com"))
         assertEquals(listOf("https://home.example.com:4443"), tried("home.example.com:4443"))
-        assertTrue(tried("home.example.com/lovelace/0").all { it.startsWith("https://") })
+        for (t in listOf("home.example.com/lovelace/0", "203.0.113.5", "203.0.113.5:8123", "[2001:db8::1]")) {
+            assertTrue(t, tried(t).isNotEmpty() && tried(t).all { it.startsWith("https://") })
+        }
         assertEquals("unless someone typed it", listOf("http://home.example.com", "http://home.example.com:8123"), tried("http://home.example.com"))
     }
 
@@ -36,8 +38,14 @@ class HomeAddressTest {
     }
 
     @Test fun atHome() {
-        assertTrue(listOf("192.0.2.10", "ha.lan", "homeassistant", "[2001:db8::1]").all(HomeAddress::atHome))
-        assertFalse(HomeAddress.atHome("home.example.com"))
+        for (h in listOf("192.168.1.20", "10.0.0.5", "172.16.0.1", "169.254.1.1", "100.64.0.1", "127.0.0.1", "[fd00::1]", "[fe80::1]", "[::1]", "ha.lan", "homeassistant")) {
+            assertTrue(h, HomeAddress.atHome(h))
+        }
+        for (h in listOf("home.example.com", "192.0.2.10", "198.51.100.7", "203.0.113.5", "172.32.0.1", "100.128.0.1", "[2001:db8::1]", "[::ffff:203.0.113.5]")) {
+            assertFalse(h, HomeAddress.atHome(h))
+        }
+        assertTrue(HomeAddress.localName("http://homeassistant.local:8123"))
+        assertFalse(HomeAddress.localName("https://local.example.com"))
         assertEquals("homeassistant.local", HomeAddress.shown("http://homeassistant.local:8123"))
     }
 }

@@ -6,6 +6,7 @@ package dev.glassworks.pocket.setup
 
 import dev.glassworks.auth.OAuth
 import dev.glassworks.discovery.HaUrls
+import java.net.InetAddress
 import java.net.URI
 
 /** The address someone types for their Home Assistant, and where it may answer. Pure. */
@@ -15,7 +16,7 @@ internal object HomeAddress {
 
     /**
      * The addresses to try for [typed], in order, or none when it can't be one. Home Assistant's own port, 8123, is
-     * tried where none was given. A bare name out on the internet is tried over https alone: over plain http anyone on
+     * tried where none was given. A bare name or address out on the internet is tried over https alone: over plain http anyone on
      * the way could read the password, so that takes typing "http://".
      */
     fun candidates(typed: String): List<String> {
@@ -37,9 +38,21 @@ internal object HomeAddress {
         return all.mapNotNull(OAuth::origin).distinct()
     }
 
-    /** A name or an address that only means something on the home's own network. */
-    fun atHome(host: String): Boolean =
-        IPV4.matches(host) || host.startsWith("[") || '.' !in host || HOME_NAMES.any { host.endsWith(it, ignoreCase = true) }
+    /** A name or an address that only means something on the home's own network, or on a VPN into it. */
+    fun atHome(host: String): Boolean {
+        if (IPV4.matches(host) || host.startsWith("[")) {
+            // A literal: Java reads it and asks no DNS server.
+            val at = runCatching { InetAddress.getByName(host.removeSurrounding("[", "]")) }.getOrNull() ?: return false
+            val b = at.address.map { it.toInt() and 0xff }
+            return at.isLoopbackAddress || at.isLinkLocalAddress || at.isSiteLocalAddress ||
+                (b.size == 4 && b[0] == 100 && b[1] in 64..127) || // carrier-grade NAT's range, which Tailscale uses too
+                (b.size == 16 && b[0] and 0xfe == 0xfc) // unique local
+        }
+        return '.' !in host || HOME_NAMES.any { host.endsWith(it, ignoreCase = true) }
+    }
+
+    /** Only a network's own mDNS knows it, which Android asks from 12 on ([dev.glassworks.platform.PlatformApi.resolvesLocalNames]). */
+    fun localName(url: String): Boolean = shown(url).endsWith(".local", ignoreCase = true)
 
     /** [url] as someone would say it: "homeassistant.local". */
     fun shown(url: String): String = runCatching { URI(url).host }.getOrNull().orEmpty().ifEmpty { url }

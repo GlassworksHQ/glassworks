@@ -112,10 +112,13 @@ class HaDiscovery(
         later { done(urls.firstOrNull(::probe)) }
     }
 
+    /** For the log: a home's name and address stay out of it on a phone, where someone sends the log with a bug report. */
+    private fun said(what: Any?): String = if (found == null) what.toString() else "…"
+
     private fun probe(url: String): Boolean {
         val (status, body) = http.get("$url/manifest.json", 32 * 1024)
         val ok = HaUrls.looksLikeHaManifest(status, body)
-        Log.i(TAG, "probe $url/manifest.json -> $status ${if (ok) "(Home Assistant)" else ""}")
+        Log.i(TAG, "probe ${said("$url/manifest.json")} -> $status ${if (ok) "(Home Assistant)" else ""}")
         return ok
     }
 
@@ -139,7 +142,7 @@ class HaDiscovery(
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
             override fun onServiceFound(info: NsdServiceInfo) {
-                Log.i(TAG, "found ${info.serviceName}")
+                Log.i(TAG, "found ${said(info.serviceName)}")
                 later { resolve(info, 0) }
             }
         }
@@ -170,7 +173,7 @@ class HaDiscovery(
                 override fun onResolveFailed(si: NsdServiceInfo, errorCode: Int) {
                     // Only one resolve may run at a time on Android 10 (FAILURE_ALREADY_ACTIVE = 3).
                     if (attempt < 5) later(1_000) { resolve(info, attempt + 1) }
-                    else Log.w(TAG, "resolve ${si.serviceName} failed ($errorCode)")
+                    else Log.w(TAG, "resolve ${said(si.serviceName)} failed ($errorCode)")
                 }
 
                 override fun onServiceResolved(si: NsdServiceInfo) {
@@ -185,7 +188,7 @@ class HaDiscovery(
     private fun onResolved(si: NsdServiceInfo) {
         if (found == null && prefs.haUrlSource == SOURCE_MANUAL) return
         val cands = HaUrls.candidates(si.attributes ?: emptyMap(), si.host, si.port)
-        Log.i(TAG, "resolved ${si.serviceName}: candidates $cands")
+        Log.i(TAG, "resolved ${said(si.serviceName)}: candidates ${said(cands)}")
         for (c in cands) {
             if (!probe(c)) continue
             if (found != null) found.invoke(HaUrls.found(si.attributes ?: emptyMap(), si.serviceName, c)) else store(c, SOURCE_MDNS)

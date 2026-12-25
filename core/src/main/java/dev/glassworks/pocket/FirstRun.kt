@@ -5,6 +5,7 @@
 package dev.glassworks.pocket
 
 import android.Manifest
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -26,7 +27,7 @@ import dev.glassworks.setup.SetupState
 
 /**
  * Whether this install still has to ask "How will you use Glassworks?" (#1878): once, on a fresh install of an app that
- * offers Glassworks Pocket ([GlassworksApp.offersPocket]), opened by hand on an ordinary phone or tablet. Every other
+ * can be Glassworks Pocket ([GlassworksApp.pocket]), opened by hand on an ordinary phone or tablet. Every other
  * start goes where it always went. It's looked at once per install and written down ([SetupPrefs.firstRun]), so a panel
  * never meets the question later, whatever changes on it. In doubt it isn't asked: a panel that stops for a question
  * nobody is there to answer is worse than a phone that has to find Pocket in the settings.
@@ -46,7 +47,7 @@ object FirstRun {
     /** Answered, or never to be asked. */
     private const val SETTLED = "settled"
 
-    /** What decides it. Each is true for a reason not to ask, but the first two. */
+    /** What decides it. Each is true for a reason not to ask, but the first two and the last. */
     internal class Facts(
         /** The app can be Glassworks Pocket: GitHub's and Google Play's build of the generic app, not the legacy one. */
         val offered: Boolean,
@@ -62,10 +63,15 @@ object FirstRun {
         val setUp: Boolean,
         /** Kiln or another tool over adb set it up, or it already is the home screen or the device's admin. */
         val prepared: Boolean,
+        /**
+         * Pocket's launcher entry is on, which only picking Pocket does: someone cleared the app's storage on a phone that
+         * was Pocket. Android keeps the entry through that. So the app's updates say nothing here: it was no panel.
+         */
+        val wasPocket: Boolean,
     )
 
     internal fun asks(f: Facts): Boolean =
-        f.offered && f.touch && !f.recognized && !f.updated && !f.ranBefore && !f.setUp && !f.prepared
+        f.offered && f.touch && !f.recognized && (!f.updated || f.wasPocket) && !f.ranBefore && !f.setUp && !f.prepared
 
     /**
      * The wall panel's activity was started with [intent]: true when the question, or Pocket's setup, comes up instead.
@@ -95,9 +101,10 @@ object FirstRun {
         return asks
     }
 
-    /** Glassworks Pocket was picked ([picked]), or taken back, while [open]. */
+    /** Glassworks Pocket was picked ([picked]), or taken back. Nothing once it's settled: a screen left open doesn't undo that. */
     fun pickPocket(context: Context, picked: Boolean) {
-        SetupPrefs(context).firstRun = if (picked) POCKET else ASKING
+        val saved = SetupPrefs(context)
+        if (saved.firstRun != SETTLED) saved.firstRun = if (picked) POCKET else ASKING
     }
 
     /** Pocket was picked and its setup isn't done: it goes on where it was left. */
@@ -117,9 +124,16 @@ object FirstRun {
         // Only what Pocket's setup wrote: before the question was asked, or once the app is Pocket, it isn't its to remove.
         if (saved.firstRun != null && !KioskPrefs(context).pocket) SetupHome.forget(context)
         saved.firstRun = SETTLED
+        // Its storage was cleared, and now it's a panel: the panel's own entry back, which is also how it's the home screen.
+        parts(context)?.takeIf { !KioskPrefs(context).pocket && pocketEntryOn(context, it) }?.let { PocketMode.syncEntries(context, it) }
     }
 
-    private fun offered(context: Context) = (context.applicationContext as? GlassworksApp)?.offersPocket == true
+    private fun parts(context: Context): PocketParts? = (context.applicationContext as? GlassworksApp)?.pocket
+
+    private fun offered(context: Context) = parts(context) != null
+
+    private fun pocketEntryOn(context: Context, parts: PocketParts): Boolean =
+        context.packageManager.getComponentEnabledSetting(ComponentName(context.packageName, parts.pocketEntry)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
 
     private fun facts(context: Context): Facts {
         val kiosk = KioskPrefs(context)
@@ -133,8 +147,9 @@ object FirstRun {
             ranBefore = kiosk.deviceStepsMigrated || setup.thisDeviceMigrated || setup.dashboardMigrated,
             setUp = kiosk.hasAuth || SetupState.setUpBefore(kiosk.haBase != null, kiosk.haSeen, kiosk.apiEncryption, kiosk.haSetupSkipped),
             prepared = prepared(context),
+            wasPocket = parts(context)?.let { pocketEntryOn(context, it) } == true,
         ).also {
-            Log.i(TAG, "First run: touch=${it.touch} recognized=${it.recognized} updated=${it.updated} ranBefore=${it.ranBefore} setUp=${it.setUp} prepared=${it.prepared}")
+            Log.i(TAG, "First run: touch=${it.touch} recognized=${it.recognized} updated=${it.updated} ranBefore=${it.ranBefore} setUp=${it.setUp} prepared=${it.prepared} wasPocket=${it.wasPocket}")
         }
     }
 

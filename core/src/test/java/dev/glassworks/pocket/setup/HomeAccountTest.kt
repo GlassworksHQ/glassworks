@@ -4,7 +4,6 @@
 
 package dev.glassworks.pocket.setup
 
-import dev.glassworks.auth.HaSocket
 import dev.glassworks.pocket.setup.DashboardOutline.About
 import dev.glassworks.pocket.setup.DashboardOutline.Kind
 import org.json.JSONArray
@@ -18,24 +17,6 @@ import org.junit.Test
 
 /** What the setup asks Home Assistant for once someone is signed in, and what it makes of the answers. */
 class HomeAccountTest {
-    /** Answers each request by its type, as Home Assistant does. What isn't in [answers] is refused. */
-    private class Ha(private val answers: Map<String, Any?>, private val auth: String = "auth_ok") : HaSocket {
-        val asked = ArrayList<JSONObject>()
-        private val out = ArrayDeque(listOf("""{"type":"auth_required"}"""))
-        var closed = false
-        override fun send(text: String) {
-            val m = JSONObject(text)
-            if (m.optString("type") == "auth") { out += """{"type":"$auth"}"""; return }
-            asked += m
-            val key = listOfNotNull(m.optString("type"), (m.opt("key") ?: m.opt("url_path"))?.takeIf { it != JSONObject.NULL }).joinToString(" ")
-            out += """{"id":7000,"type":"event","event":{}}""" // something else in between
-            val a = answers[key]
-            out += JSONObject().put("id", m.getInt("id")).put("type", "result").put("success", a != null).put("result", a ?: JSONObject.NULL).toString()
-        }
-        override fun receive(): String? = out.removeFirstOrNull()
-        override fun close() { closed = true }
-    }
-
     private fun panel(title: String, admin: Boolean = false, kind: String = "lovelace", show: Boolean = true) =
         JSONObject().put("title", title).put("component_name", kind).put("require_admin", admin).put("show_in_sidebar", show)
 
@@ -49,10 +30,10 @@ class HomeAccountTest {
         "lovelace/config upstairs" to JSONObject("""{"views":[{"cards":[{"type":"light","entity":"light.bedside"}]},{"title":"Two"}]}"""),
     ) + more
 
-    private fun ask(ha: Ha) = HomeAccount.ask("http://192.0.2.10:8123", "made-up", night = true) { ha }
+    private fun ask(ha: HaAnswers) = HomeAccount.ask("http://192.0.2.10:8123", "made-up", night = true) { ha }
 
     @Test fun theDefaultComesFirstAndTheRestByName() {
-        val ha = Ha(answers())
+        val ha = HaAnswers(answers())
         val a = ask(ha)!!
         assertEquals("Alex", a.firstName)
         assertEquals("Maple Street", a.homeName)
@@ -66,29 +47,29 @@ class HomeAccountTest {
     }
 
     @Test fun aDefaultSomeoneChoseIsNotThereTwice() {
-        val a = ask(Ha(answers("frontend/get_user_data core" to JSONObject().put("value", JSONObject().put("default_panel", "upstairs")))))!!
+        val a = ask(HaAnswers(answers("frontend/get_user_data core" to JSONObject().put("value", JSONObject().put("default_panel", "upstairs")))))!!
         assertEquals("by its own path: the bare address is the Overview to Vitro", listOf("upstairs", "attic"), a.dashboards.map { it.path })
         assertEquals("Upstairs", a.dashboards[0].title)
     }
 
     @Test fun homeAssistantsOwnHomeOpensWhereNobodyChose() {
         val own = JSONObject(panels.toString()).put("home", panel("home", kind = "home"))
-        fun paths(p: JSONObject) = ask(Ha(answers("get_panels" to p)))!!.dashboards.map { it.path to it.at }
+        fun paths(p: JSONObject) = ask(HaAnswers(answers("get_panels" to p)))!!.dashboards.map { it.path to it.at }
         assertEquals(listOf(null to "home", "attic" to "attic", "upstairs" to "upstairs"), paths(own))
         own.getJSONObject("lovelace").put("config", JSONObject().put("mode", "storage"))
         assertEquals("the Overview is one more once it's someone's own", listOf(null to "home", "lovelace" to "lovelace"), paths(own).take(2))
     }
 
     @Test fun anAdministratorSeesTheirsToo() {
-        val a = ask(Ha(answers("auth/current_user" to JSONObject().put("name", "Alex").put("is_admin", true))))!!
+        val a = ask(HaAnswers(answers("auth/current_user" to JSONObject().put("name", "Alex").put("is_admin", true))))!!
         assertTrue("garage" in a.dashboards.map { it.path })
     }
 
     @Test fun aHomeAssistantThatSaysLittleStillOpens() {
-        val a = ask(Ha(mapOf("auth/current_user" to JSONObject())))!!
+        val a = ask(HaAnswers(mapOf("auth/current_user" to JSONObject())))!!
         assertEquals("", a.firstName)
         assertEquals(1, a.dashboards.size)
-        assertNull(ask(Ha(answers(), auth = "auth_invalid")))
+        assertNull(ask(HaAnswers(answers(), auth = "auth_invalid")))
         assertNull(HomeAccount.ask("http://192.0.2.10:8123", "made-up", night = true) { throw java.io.IOException("gone") })
     }
 
