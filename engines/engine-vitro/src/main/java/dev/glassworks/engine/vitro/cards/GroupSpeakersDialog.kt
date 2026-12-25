@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
+import dev.glassworks.engine.vitro.data.VacuumAreas
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -158,12 +159,13 @@ internal object GroupSpeakersDialog {
 
         /** [done] once Home Assistant has done it. What it refuses is in the dialog, which stays open; nothing more once it's closed. */
         private fun call(service: String, id: String, data: JSONObject, done: () -> Unit) =
-            ctx.callServiceWithError("media_player", service, data, JSONObject().put("entity_id", id)) { outcome, refused ->
-                if (released) return@callServiceWithError
-                if (outcome == ServiceCallOutcome.ACCEPTED) return@callServiceWithError done()
-                val lost = outcome == ServiceCallOutcome.UNKNOWN
-                say(if (lost) HaText.ui("ui.notification_toast.connection_lost") else refused?.optString("message")?.ifEmpty { null } ?: "Unknown error, see supervisor logs")
-                apply.setState(enabled = true, loading = false)
+            ctx.session.callServiceWithError("media_player", service, data, JSONObject().put("entity_id", id)) { outcome, refused ->
+                ctx.main.post {
+                    if (released) return@post
+                    if (outcome == ServiceCallOutcome.ACCEPTED) return@post done()
+                    say(if (outcome == ServiceCallOutcome.UNKNOWN) HaText.ui("ui.notification_toast.connection_lost") else VacuumAreas.errorMessage(refused) ?: "Unknown error, see supervisor logs")
+                    apply.setState(enabled = true, loading = false)
+                }
             }
 
         private fun say(words: String?) {

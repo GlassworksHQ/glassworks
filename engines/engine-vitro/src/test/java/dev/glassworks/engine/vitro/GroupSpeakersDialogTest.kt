@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIcons
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
@@ -62,8 +63,10 @@ class GroupSpeakersDialogTest {
     )
 
     @Before fun home() {
+        MdiIcons.init(activity)
+        MdiIcons.catalogSize()
         val entities = listOf(
-            entity("media_player.kitchen", "sonos", "Kitchen", "a1", "kitchen"), entity("media_player.bath", "sonos", "Bath speaker", "a2", "bath"),
+            entity("media_player.kitchen", "sonos", "Kitchen", "a1", "kitchen"), entity("media_player.bath", "sonos", "Bath speaker", "a2", "bath").put("np", "device"),
             entity("media_player.den", "sonos", null, "a3", null), entity("media_player.tv", "cast", "TV", null, null),
             entity("media_player.old", "sonos", "Old one", null, null), entity("media_player.gone", "sonos", "Gone", null, null), entity("sensor.kitchen", "sonos", "Level", null, null),
         )
@@ -113,7 +116,7 @@ class GroupSpeakersDialogTest {
         assertEquals("on as the group is", listOf("kitchen", "bath"), d.on())
         assertFalse("this one stays in it", d.rows.getValue("media_player.kitchen").switch.isEnabled)
         assertEquals(listOf("Kitchen", "Bath speaker", "Den speaker"), d.rows.values.map { it.name.text.toString() })
-        assertEquals(listOf("Kitchen ▸ One SL", "Bathroom ▸ Move", ""), d.rows.values.map { it.place.text.toString() })
+        assertEquals(listOf("Kitchen", "Bathroom ▸ Move", ""), d.rows.values.map { it.place.text.toString() })
         assertEquals("a name without a place is alone", View.GONE, d.rows.getValue("media_player.den").place.visibility)
         assertEquals("the dashboard may not show them", setOf("kitchen", "bath", "den", "old", "gone").map { "media_player.$it" }.toSet(), followed.single())
     }
@@ -201,20 +204,25 @@ class GroupSpeakersDialogTest {
         assertEquals("but was on, so it's in the call", """media_player.join media_player.kitchen ["media_player.bath","media_player.elsewhere"]""", calls.single())
     }
 
+    private fun join(on: View): View {
+        val named = all(on).filter { it.contentDescription != null }
+        return named.singleOrNull { it.hasOnClickListeners() && it.contentDescription.toString() == HaText.ui("ui.card.media_player.join") } ?: error("no Join in ${named.map { it.contentDescription }}")
+    }
+
     @Test fun moreInfoAndTheMediaCardOpenIt() {
-        val sheet = MoreInfoSheet(testContext(activity, store, session = session)) {}
+        val sheet = MoreInfoSheet(testContext(activity, store, session = session, viewIndex = -1)) {}
         activity.setContentView(sheet)
         sheet.show("media_player.kitchen")
         idle()
         val card = MediaControlCardView(testContext(activity, store, session = session), LovelaceParser.parseCard(JSONObject("""{"type":"media-control","entity":"media_player.kitchen"}""")))
-        all(sheet).single { it.isClickable && it.contentDescription == HaText.ui("ui.card.media_player.join") }.performClick()
+        join(sheet).performClick()
         idle()
         assertTrue(isOpen)
         GroupSpeakersDialog.lastView!!.cancel.performClick()
         idle()
         activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(700, ViewGroup.LayoutParams.WRAP_CONTENT)) })
         idle()
-        all(card).single { it.isClickable && it.contentDescription == HaText.ui("ui.card.media_player.join") }.performClick()
+        join(card).performClick()
         idle()
         assertTrue(isOpen)
         assertEquals("no way round by More Info", emptyList<String>(), opened)

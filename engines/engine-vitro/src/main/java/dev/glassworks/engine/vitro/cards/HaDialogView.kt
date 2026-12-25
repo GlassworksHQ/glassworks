@@ -80,7 +80,7 @@ internal open class HaDialogView(
         panel.contentDescription = title
         panel.addView(header(title, action), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         if (action != null) {
-            val edge = theme.vars["mdc-dialog-scroll-divider-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: 0x1F000000
+            val edge = theme.vars["mdc-dialog-scroll-divider-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
             panel.addView(View(ctx.context).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, CardSurface.borderPx(1f, ctx.dp)))
         }
     }
