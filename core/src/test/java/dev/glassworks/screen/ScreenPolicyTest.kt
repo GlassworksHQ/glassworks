@@ -33,6 +33,9 @@ import java.time.Duration
 class ScreenPolicyTest {
     private val context: Context = RuntimeEnvironment.getApplication()
 
+    /** Android counts its boots from 7 on, and a test hold is only taken up in its own (Robolectric starts without a count). */
+    @org.junit.Before fun aBootThatCounts() = bootCount(7)
+
     private class Settings(
         autoBrightness: Boolean = true,
         manualBrightness: Float = -1f,
@@ -1411,6 +1414,25 @@ class ScreenPolicyTest {
         assertEquals(emptyList<String?>(), changes)
         assertEquals("test hold dropped: it is over, or another boot's", testHoldLog().last())
         after.stop()
+    }
+
+    /** Two boots nobody knew are no proof they are the same: such a hold isn't taken up. Android 6 has no count, and its limits do. */
+    @Test fun anUnknownBootIsNeverTakenForAnother() {
+        bootCount(null)
+        val now = android.os.SystemClock.elapsedRealtime()
+        holdFile.writeText("${now + 600_000} -1 $FAKE")
+        val screen = policy()
+        screen.start(context)
+        advance(2_000)
+        assertFalse(screen.testHeld)
+        assertEquals(null, screen.testDashboard)
+        assertFalse(holdFile.exists())
+        screen.stop()
+
+        holdFile.writeText("${now + 600_000} -1 $FAKE")
+        assertEquals(FAKE, TestHoldFile(holdFile).read(now, TestHoldFile.NO_BOOT, 3_600_000, countsBoots = false)?.dashboard)
+        assertEquals(null, TestHoldFile(holdFile).read(now, TestHoldFile.NO_BOOT, 3_600_000, countsBoots = true))
+        assertFalse(holdFile.exists())
     }
 
     /** The runner's next hold comes before the boot is known, as in #1609's log: it holds the screen, and the dashboard still waits. */

@@ -601,7 +601,7 @@ class ScreenPolicy(
         if (testHeld && kept == null) return
         val file = testHoldFile(c)
         val now = SystemClock.elapsedRealtime()
-        val saved = file.read(now, boot(c), TEST_HOLD_MAX_S * 1000L)
+        val saved = file.read(now, boot(c), TEST_HOLD_MAX_S * 1000L, TestHold.countsBoots)
         if (saved == null) {
             keptHold = file.unproven(now, TEST_HOLD_MAX_S * 1000L)
             if (kept == null && keptHold != null) Log.i(logTag, "test hold kept: Android doesn't say which boot this is, asking again")

@@ -15,9 +15,12 @@ object TestHold {
      * policy starts: what the web engine starts with (the legacy engine holds pages to its origin, #198).
      */
     fun dashboard(context: Context): String? =
-        file(context).read(SystemClock.elapsedRealtime(), boot(context), ScreenPolicy.TEST_HOLD_MAX_S * 1000L)?.dashboard
+        file(context).read(SystemClock.elapsedRealtime(), boot(context), ScreenPolicy.TEST_HOLD_MAX_S * 1000L, countsBoots)?.dashboard
 
     internal fun file(context: Context) = TestHoldFile(File(context.applicationContext.noBackupFilesDir, "test_hold"))
+
+    /** Whether this Android counts its boots at all: from Android 7 on. */
+    internal val countsBoots: Boolean get() = android.os.Build.VERSION.SDK_INT >= 24
 
     /**
      * Which boot this is: a hold saved in another boot is not this one's. Android 7 added the count

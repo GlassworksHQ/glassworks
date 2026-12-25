@@ -20,15 +20,15 @@ internal class TestHoldFile(private val file: File) {
     data class Saved(val end: Long, val boot: Long, val dashboard: String?)
 
     /**
-     * The hold, if it is from this boot, not over, and no further than [maxMs] ahead (an Android without a
-     * boot count, [NO_BOOT] both then and now, can't tell boots apart; a reboot resets elapsedRealtime, so an
-     * old end would look far ahead). Anything else is deleted, but for one whose boot Android doesn't say now
-     * ([unproven]): it isn't given, and it stays.
+     * The hold, if it is from this boot, not over, and no further than [maxMs] ahead. An Android that doesn't
+     * count its boots ([countsBoots] false) can't tell them apart, so there [NO_BOOT] then and now will do: a reboot
+     * resets elapsedRealtime, so an old end would look far ahead. Anywhere else two unknown boots prove nothing.
+     * Anything else is deleted, but for one whose boot Android doesn't say now ([unproven]): it isn't given, and it stays.
      */
-    fun read(now: Long, boot: Long, maxMs: Long): Saved? {
+    fun read(now: Long, boot: Long, maxMs: Long, countsBoots: Boolean): Saved? {
         val saved = parse(now, maxMs)
-        if (saved?.boot == boot) return saved
-        if (saved == null || boot != NO_BOOT) clear()
+        if (saved != null && saved.boot == boot && (boot != NO_BOOT || !countsBoots)) return saved
+        if (saved == null || boot != NO_BOOT || saved.boot == NO_BOOT) clear()
         return null
     }
 
