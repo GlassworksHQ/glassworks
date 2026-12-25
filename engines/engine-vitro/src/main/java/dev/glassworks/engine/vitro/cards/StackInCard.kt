@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -30,17 +31,25 @@ open class StackInCardView(
     protected val config: CardConfig,
     build: CardBuilder,
     horizontal: Boolean = config.raw.optString("mode", "vertical") == "horizontal",
-) : CardSurface(ctx) {
+) : CardSurface(ctx), ExactHeight {
     private val keep = config.raw.optJSONObject("keep") ?: JSONObject()
 
     /** The built child cards, in order. */
     val children: List<View>
     private val stack: LinearLayout
 
+    // A child whose content overflows its slot (a big heading in a 1-row Markdown card) paints past it, as in the browser;
+    // only the card's own rounded outline clips.
+    private val column = ExactStackColumn(ctx.context)
+
+    /** Its title's and its cards' exact heights, and its own insets round them, as [VerticalStackInCardView]'s. */
+    override val exactHeightPx: Float
+        get() = (ExactHeight.of(column, column.measuredHeight) + measuredHeight - column.measuredHeight).toFloat()
+
+    override val mainHeightPx: Int
+        get() = ExactHeight.mainOf(column, column.measuredHeight).let { if (it == column.measuredHeight) -1 else it + measuredHeight - column.measuredHeight }
+
     init {
-        // A child whose content overflows its slot (a big heading in a 1-row Markdown card) paints past it, as in
-        // the browser; only the card's own rounded outline clips.
-        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         // `<ha-card header=${title}>` (stack-in-card.ts:98).
         config.title?.takeIf { it.isNotEmpty() }?.let { column.addView(haCardHeader(ctx, it), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         // stack-in-card 0.2.0 wraps the cards in a plain vertical/horizontal stack; `keep.margin` turns on
