@@ -6,13 +6,19 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
 import dev.glassworks.engine.vitro.cards.BubbleColors
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardShape
+import dev.glassworks.engine.vitro.ui.HaDropdown
+import dev.glassworks.engine.vitro.ui.SidebarTabsView
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.withCardShape
 import dev.glassworks.engine.vitro.ui.withoutCardSurface
@@ -25,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Home Assistant has two colors for a card: `--ha-card-background` is a card's own surface, and `--card-background-color`
@@ -32,6 +39,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SolidCardColorTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
@@ -65,6 +73,18 @@ class SolidCardColorTest {
         // `var(--card-background-color)` is Home Assistant's own where the theme sets a card's surface alone.
         check("the surface alone", 0x4D78A0DC, 0xFF1C1C1C, theme("ha-card-background" to "rgba(120, 160, 220, 0.3)"))
         check("in light mode", 0x4D78A0DC, 0xFFFFFFFF, theme("ha-card-background" to "rgba(120, 160, 220, 0.3)", dark = false))
+    }
+
+    @Test
+    fun aMenuAndAViewsTabsAreDrawnSolid() {
+        val glass = theme("card-background-color" to "#27231e", "ha-card-background" to "rgba(120, 160, 220, 0.3)")
+        val menu = HaDropdown(View(activity), glass) {}
+        assertEquals("ha-dropdown.ts", 0xFF27231E.toInt(), (menu.surface.background as GradientDrawable).color!!.defaultColor)
+        val tabs = SidebarTabsView(testContext(activity, theme = glass), "Rooms", "Now", false) {}
+        tabs.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.AT_MOST))
+        tabs.layout(0, 0, tabs.measuredWidth, tabs.measuredHeight)
+        val drawn = Bitmap.createBitmap(tabs.width, tabs.height, Bitmap.Config.ARGB_8888).also { tabs.draw(Canvas(it)) }
+        assertEquals("hui-sections-view.ts `.sidebar-tabs`", 0xFF27231E.toInt(), drawn.getPixel(tabs.width / 2, 2))
     }
 
     @Test

@@ -1,5 +1,5 @@
 {
- "title": "A touched history graph in a theme with see-through cards: its tooltip is solid",
+ "title": "A touched history graph in a theme with see-through cards: its tooltip is solid (#4305)",
  "card": {
   "type": "history-graph",
   "title": "Pressure",

@@ -1,5 +1,5 @@
 {
- "title": "A gauge in a theme with see-through cards: the line round its needle is solid",
+ "title": "A gauge in a theme with see-through cards: the line round its needle is solid (#4305)",
  "card": {
   "type": "gauge",
   "entity": "sensor.printer_black_ink",
