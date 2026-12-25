@@ -12,8 +12,6 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -22,6 +20,7 @@ import android.graphics.drawable.Drawable
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -76,6 +75,26 @@ class CssBackgroundDrawable(
         return (1..most).minByOrNull { n -> abs(n * size - (n * size).roundToInt()) / n + n * 1e-6f } ?: 1
     }
 
+    /**
+     * [nx] by [ny] times [cell] in a picture of [bw] by [bh], as GeckoView does: a pixel is the cell's its middle is in, and shows what's at
+     * that very spot, between the cell's own pixels too. So a line thinner than a pixel is fainter in some cells and gone in none.
+     */
+    private fun cells(cell: Bitmap, nx: Int, ny: Int, bw: Int, bh: Int): Bitmap {
+        val one = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(one)
+        val from = BitmapShader(cell, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).also { it.shader = from }
+        val cw = bw / nx.toFloat()
+        val ch = bh / ny.toFloat()
+        fun first(at: Float) = ceil(at - 0.5f - NUDGE)
+        for (row in 0 until ny) for (col in 0 until nx) {
+            from.setLocalMatrix(Matrix().apply { setTranslate(col * cw, row * ch) })
+            canvas.drawRect(first(col * cw), first(row * ch), first((col + 1) * cw), first((row + 1) * ch), paint)
+        }
+        cell.recycle()
+        return one
+    }
+
     /** [layer] in its own size: once where it stands, or drawn once into a small picture that repeats. */
     private fun tiled(layer: CssBackground.Layer, tile: CssBackground.Tile, w: Float, h: Float): Fill? {
         val place = ViewImageBackground("", 0, size = tile.size, alignX = tile.alignX, alignY = tile.alignY)
@@ -99,19 +118,12 @@ class CssBackgroundDrawable(
         val bw = (tw * nx).roundToInt().coerceAtLeast(1)
         val bh = (th * ny).roundToInt().coerceAtLeast(1)
         if (bw.toLong() * bh > MAX_TILE_PX) return null
+        // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
         val own = Matrix().also(shader::getLocalMatrix)
-        val one = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(one)
-        // As GeckoView does: a cell that starts inside a pixel has its share of it, so a line thinner than a pixel is fainter and never
-        // gone. Two cells' shares of one pixel add up.
-        val paint = Paint(Paint.DITHER_FLAG or Paint.ANTI_ALIAS_FLAG).also { it.shader = shader; it.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
-        val cw = bw / nx.toFloat()
-        val ch = bh / ny.toFloat()
-        for (row in 0 until ny) for (col in 0 until nx) {
-            // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
-            shader.setLocalMatrix(Matrix(own).apply { postTranslate(col * cw - NUDGE, row * ch - NUDGE) })
-            canvas.drawRect(col * cw, row * ch, (col + 1) * cw, (row + 1) * ch, paint)
-        }
+        shader.setLocalMatrix(own.apply { postTranslate(-NUDGE, -NUDGE) })
+        val cell = Bitmap.createBitmap(if (nx == 1) bw else ceil(tw).toInt(), if (ny == 1) bh else ceil(th).toInt(), Bitmap.Config.ARGB_8888)
+        Canvas(cell).drawPaint(Paint(Paint.DITHER_FLAG).also { it.shader = shader })
+        val one = if (nx == 1 && ny == 1) cell else cells(cell, nx, ny, bw, bh)
         fun mode(repeat: Boolean) = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
         return Fill(BitmapShader(one, mode(tile.repeatX), mode(tile.repeatY)).apply { setLocalMatrix(Matrix().apply { setTranslate(x.roundToInt().toFloat(), y.roundToInt().toFloat()) }) }, only)
     }

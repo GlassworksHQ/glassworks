@@ -94,12 +94,14 @@ class BackgroundLayersTest {
         }
     }
 
-    /** A cell that starts inside a pixel has its share of it, as in GeckoView: with whole pixels, each fifth of these lines was gone. */
+    /** With each cell drawn on whole pixels, every fifth of these lines was gone. */
     @Test fun aLineThinnerThanAPixelIsFainterAndNotGone() {
         val b = drawn("linear-gradient(#ff0000 0.6px, transparent 0.6px) 0 0 / 6.6px 6.6px, #000000", 20, 1000, 1.5f)
         fun red(y: Int) = b.getPixel(10, y) shr 16 and 0xFF
         for (n in 0 until 100) assertTrue("line $n", (0..1).maxOf { red((n * 9.9f + 0.001f).toInt() + it) } > 60)
-        assertEquals("GeckoView's 104: it starts at 39.6", 104f, red(39).toFloat(), 4f)
+        for ((y, geckoView) in listOf(0 to 255, 9 to 0, 10 to 231, 20 to 207, 30 to 183, 40 to 151, 49 to 255, 50 to 127, 59 to 255, 60 to 104)) {
+            assertEquals("row $y", geckoView.toFloat(), red(y).toFloat(), 6f)
+        }
     }
 
     /** Where two cells share a pixel, nothing behind them shows. */
