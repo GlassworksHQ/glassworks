@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -206,13 +207,17 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
             "border-color", "border-radius", "box-shadow", "opacity")
+        // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
+        val asWritten = cardDecls.values.joinToString(";") { it.value }
+        val page = if ("var(" !in asWritten) cardVars
+            else ThemeResolver.withPageVars(asWritten, CardModUnset.declaredVars(asWritten, cardVars, ctx.theme), ctx.theme)
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
-            val v = ThemeResolver.resolveValue(d.value, cardVars, 0).trim()
+            val v = CardModUnset.computed(n, d.value, page, knowsAll = true)?.trim() ?: continue
             if (n in ButtonCardPicture.UNDER && ButtonCardPicture.url(v) != null) { cardCss.append(ButtonCardPicture.UNDER[n]); continue }
             // `border-style: none` takes the theme's border off; `solid` keeps it.
-            if (n == "border-style") { if (v == "none" || v == "hidden") cardCss.append("border-width: 0;"); continue }
+            if (n == "border-style") { if (v == "none" || v == "hidden" || v == "unset") cardCss.append("border-width: 0;"); continue }
             cardCss.append("$n: $v${if (d.important) " !important" else ""};")
         }
         surface.picture.want(ButtonCardPicture.of(cardDecls.values) { ThemeResolver.resolveValue(it.value, cardVars, 0) })
@@ -221,8 +226,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // Card box: height, padding, transform, animation, display.
         cardHeight = cardDecls["height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0), auto = true) }?.takeIf { !it.isAuto }
         cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
-        cardPadding = cardDecls["padding"]?.let { css.box(ThemeResolver.resolveValue(it.value, cardVars, 0)) } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
-        cardPadding = sides(cardPadding, cardDecls, "padding", cardVars)
+        cardPadding = cardDecls["padding"]?.let { CardModUnset.computed("padding", it.value, page, knowsAll = true)?.let { v -> css.box(v) } } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
+        cardPadding = sides(cardPadding, cardDecls, "padding", page, complete = true)
         translate = cardDecls["transform"]?.let { css.translate(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
         surface.visibility = if (cardDecls["display"]?.value?.trim() == "none") GONE else VISIBLE
         cardAnimator = animate(surface, cardDecls["animation"]?.value, cardAnimator)
@@ -451,18 +456,19 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         lp.isText = isText
     }
 
-    private fun sides(base: List<ButtonCardCss.Length>, decls: Map<String, ButtonCardCss.Decl>, prop: String, vars: Map<String, String>, auto: Boolean = false): List<ButtonCardCss.Length> {
+    private fun sides(base: List<ButtonCardCss.Length>, decls: Map<String, ButtonCardCss.Decl>, prop: String, vars: Map<String, String>, auto: Boolean = false, complete: Boolean = false): List<ButtonCardCss.Length> {
+        fun value(d: ButtonCardCss.Decl) = if (complete) CardModUnset.computed(d.name, d.value, vars, knowsAll = true).orEmpty() else ThemeResolver.resolveValue(d.value, vars, 0)
         // In declaration order, as the browser applies them: a later shorthand resets every side, a later longhand
         // only its own.
         var out = base.toMutableList()
         val sideNames = listOf("top", "right", "bottom", "left").map { "$prop-$it" }
         for (d in decls.values) {
             if (d.name == prop) {
-                css.box(ThemeResolver.resolveValue(d.value, vars, 0), auto)?.let { out = it.toMutableList() }
+                css.box(value(d), auto)?.let { out = it.toMutableList() }
                 continue
             }
             val i = sideNames.indexOf(d.name)
-            if (i >= 0) css.length(ThemeResolver.resolveValue(d.value, vars, 0), auto)?.let { out[i] = it }
+            if (i >= 0) css.length(value(d), auto)?.let { out[i] = it }
         }
         return out
     }

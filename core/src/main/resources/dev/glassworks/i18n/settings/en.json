@@ -266,6 +266,8 @@
   "settings.shards.official": "From Glassworks",
   "settings.shards.on": "On",
   "settings.shards.onHint": "Running. Turning it off restarts Glassworks.",
+  "settings.shards.saver": "When it starts and more, on the {screen} page",
+  "settings.shards.saverUnused": "Not in use. Choose it on the {screen} page.",
   "settings.shards.paused": "Glassworks paused the shards that were on because it failed to start twice in a row. {why} Turn each one back on when you're ready.",
   "settings.shards.publisher": "Publisher",
   "settings.shards.publisherClaims": "{publisher} · key {fingerprint} · not signed by Glassworks",

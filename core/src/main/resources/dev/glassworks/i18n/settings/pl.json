@@ -228,6 +228,8 @@
   "settings.shards.official": "Od Glassworks",
   "settings.shards.on": "Włączony",
   "settings.shards.onHint": "Działa. Wyłączenie uruchomi Glassworks ponownie.",
+  "settings.shards.saver": "Kiedy się uruchamia i nie tylko, na stronie {screen}",
+  "settings.shards.saverUnused": "Nieużywany. Wybierz go na stronie {screen}.",
   "settings.shards.paused": "Glassworks wstrzymał włączone shardy, bo dwa razy z rzędu nie udało mu się uruchomić. {why} Włączaj je z powrotem po kolei, kiedy chcesz.",
   "settings.shards.publisher": "Wydawca",
   "settings.shards.publisherClaims": "{publisher} · klucz {fingerprint} · niepodpisany przez Glassworks",

@@ -62,6 +62,8 @@ class CameraHub(
     private val maxPixels: Int = MAX_PIXELS,
     /** The frame's word on how the sensor sits ([dev.glassworks.frame.Frame.cameraSensorDegrees]), over Android's. */
     private val frameSensorDegrees: Int? = null,
+    /** What earlier starts of the app found out about the cameras; null remembers nothing. */
+    memory: CameraMemory? = null,
     private val log: (String) -> Unit = { Log.i(TAG, it) },
 ) : FrameSource, StillCamera, EncoderInput, CameraFacts {
     private val app = context.applicationContext
@@ -132,6 +134,10 @@ class CameraHub(
      */
     private var streamFloor = 0
     private val connect = ConnectBackoff()
+    private val never = NeverWorked(memory)
+    override val neverWorked: Boolean get() = never.sure
+    /** The cameras Android says somebody else has now: a try to open one of those says nothing about the camera. */
+    private val taken = HashSet<String>()
     /** A camera that failed to open or failed while open isn't tried again before this ([ConnectBackoff]). */
     private var connectAt = 0L
     /** Waiting for another app to free this camera (any camera, for [ANY_CAMERA]), else null: its freeing ends the wait. */
@@ -165,12 +171,24 @@ class CameraHub(
      * entity's thread), never the hub's. The camera stays open [LINGER_MS] after, so a card that asks
      * every few seconds doesn't reopen it each time.
      */
-    override fun jpeg(): ByteArray? {
+    override fun jpeg(): ByteArray? = jpeg { true }
+
+    /**
+     * [allowed] is asked on the hub's thread, where [idle] runs too: a request that comes after privacy went on is
+     * refused here, and one from before is dropped by the [idle] that follows. None opens the camera after it.
+     */
+    override fun jpeg(allowed: () -> Boolean): ByteArray? {
         val w = Waiter(CountDownLatch(1))
-        var epoch = 0
-        handler.post { epoch = stillEpoch; waiters += w; settle() }
+        var epoch = REFUSED
+        handler.post {
+            if (!allowed()) { w.latch.countDown(); return@post }
+            epoch = stillEpoch
+            waiters += w
+            settle()
+        }
         w.latch.await(STILL_WAIT_MS, TimeUnit.MILLISECONDS)
         handler.post {
+            if (epoch == REFUSED) return@post
             waiters -= w
             if (epoch == stillEpoch) lingerUntil = SystemClock.elapsedRealtime() + LINGER_MS
             handler.postDelayed(::settle, LINGER_MS + 50)
@@ -247,14 +265,16 @@ class CameraHub(
     private fun openCamera() {
         val id = try { pickCamera() } catch (e: Exception) {
             val reason = e.javaClass.simpleName
-            fail("no camera: $reason") { cameraText("camera.problem.none", "reason" to reason) }
+            fail("no camera: $reason", counts = false) { cameraText("camera.problem.none", "reason" to reason) }
             return
         } ?: run {
-            fail("this device has no camera", waitFor = ANY_CAMERA) { cameraText("camera.problem.noCamera") }
+            fail("this device has no camera", waitFor = ANY_CAMERA, counts = false) { cameraText("camera.problem.noCamera") }
             return
         }
         opening = true
         openId = id
+        val elsewhere = id in taken
+        never.trying(id)
         try {
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
@@ -268,14 +288,15 @@ class CameraHub(
                     opening = false
                     camera.close(); forget(camera)
                     if (released) { thread.quitSafely(); return }
-                    fail("another app took the camera", waitFor = id) { cameraText("camera.problem.taken") }
+                    fail("another app took the camera", waitFor = id, counts = false) { cameraText("camera.problem.taken") }
                 }
                 override fun onError(camera: CameraDevice, error: Int) {
                     opening = false
                     camera.close(); forget(camera)
                     if (released) { thread.quitSafely(); return }
                     val inUse = error == ERROR_CAMERA_IN_USE || error == ERROR_MAX_CAMERAS_IN_USE
-                    fail(if (inUse) "another app has the camera (error $error)" else "camera error $error", waitFor = id.takeIf { inUse }) {
+                    fail(if (inUse) "another app has the camera (error $error)" else "camera error $error", waitFor = id.takeIf { inUse },
+                        counts = error == ERROR_CAMERA_DEVICE && !elsewhere && encoder == null) {
                         if (inUse) cameraText("camera.problem.busy", "error" to error)
                         else cameraText("camera.problem.error", "error" to error)
                     }
@@ -283,13 +304,13 @@ class CameraHub(
             }, handler)
         } catch (e: SecurityException) {
             opening = false
-            fail("Android hasn't allowed the camera") { cameraText("camera.problem.denied") }
+            fail("Android hasn't allowed the camera", counts = false) { cameraText("camera.problem.denied") }
         } catch (e: CameraAccessException) {
             opening = false
             val inUse = e.reason == CameraAccessException.CAMERA_IN_USE || e.reason == CameraAccessException.MAX_CAMERAS_IN_USE ||
                 e.reason == CameraAccessException.CAMERA_DISCONNECTED
             val reason = e.reason
-            fail("camera unavailable ($reason)", waitFor = id.takeIf { inUse }) {
+            fail("camera unavailable ($reason)", waitFor = id.takeIf { inUse }, counts = !inUse && !elsewhere && reason != CameraAccessException.CAMERA_DISABLED) {
                 cameraText("camera.problem.unavailable", "reason" to reason)
             }
         }
@@ -343,8 +364,8 @@ class CameraHub(
 
     /** Runs on the hub's thread, as [openId] changes. */
     private val availability = object : CameraManager.AvailabilityCallback() {
-        override fun onCameraAvailable(cameraId: String) { changed(cameraId); freed(cameraId) }
-        override fun onCameraUnavailable(cameraId: String) = changed(cameraId)
+        override fun onCameraAvailable(cameraId: String) { taken -= cameraId; changed(cameraId); freed(cameraId) }
+        override fun onCameraUnavailable(cameraId: String) { if (cameraId != openId) taken += cameraId; changed(cameraId) }
 
         private fun changed(cameraId: String) { if (cameraId != openId) sizes.drop() }
 
@@ -488,14 +509,14 @@ class CameraHub(
                         watchSilence(gen, deadline.nextCheck(SystemClock.elapsedRealtime()))
                     } catch (e: Exception) {
                         val reason = e.javaClass.simpleName
-                        fail("camera session failed: $reason") { cameraText("camera.problem.session", "reason" to reason) }
+                        fail("camera session failed: $reason", counts = encoder == null && sessionBlamesCamera(e)) { cameraText("camera.problem.session", "reason" to reason) }
                     }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
                     if (gen != generation) return
                     configuring = false
                     val count = targets.size
-                    fail("the camera refused the session ($count outputs)") {
+                    fail("the camera refused the session ($count outputs)", counts = encoder == null) {
                         cameraText("camera.problem.refused", "count" to count)
                     }
                 }
@@ -503,7 +524,7 @@ class CameraHub(
         } catch (e: Exception) {
             configuring = false
             val reason = e.javaClass.simpleName
-            fail("camera session failed: $reason") { cameraText("camera.problem.session", "reason" to reason) }
+            fail("camera session failed: $reason", counts = encoder == null && sessionBlamesCamera(e)) { cameraText("camera.problem.session", "reason" to reason) }
         }
     }
 
@@ -534,6 +555,7 @@ class CameraHub(
         deadline.frame(now)
         reopen.reset()
         connect.reset()
+        never.works()
         val due = sinks.filter { now - it.lastMs >= (1000f / it.fps).toLong() }
         if (due.isNotEmpty()) {
             val frame = try { luma() } catch (e: IllegalStateException) { null }
@@ -661,8 +683,10 @@ class CameraHub(
     /**
      * Tells presence the camera is gone, answers waiting stills, and tries again after [ConnectBackoff]'s wait while it
      * is still wanted. [waitFor]: the camera another app holds ([ANY_CAMERA]: none was there), whose freeing ends the wait.
+     * [counts]: it speaks against the camera itself ([NeverWorked]), and isn't another app's, Android's or a permission's
+     * doing, nor the stream's: a camera that refuses the encoder may still give pictures.
      */
-    private fun fail(why: String, waitFor: String? = null, display: () -> String) {
+    private fun fail(why: String, waitFor: String? = null, counts: Boolean, display: () -> String) {
         log("camera: $why")
         sizes.drop()
         closeCamera()
@@ -670,12 +694,21 @@ class CameraHub(
         yuvSinks.filter { it.on }.forEach { guarded { it.sink.lost() } }
         waiters.forEach { it.latch.countDown() }
         waiters.clear()
+        if (counts) never.failed(SystemClock.elapsedRealtime())
         val wait = connect.failed(SystemClock.elapsedRealtime())
         connectAt = SystemClock.elapsedRealtime() + wait
         freeFor = waitFor
         log("camera: try ${connect.attempt} failed; next in ${wait / 1000} s${if (waitFor != null) " or once the camera is free" else ""}")
         handler.postDelayed(::settle, wait)
     }
+
+    /**
+     * Whether [e], from an open camera's session, says something about the camera. Android's own errors don't, whatever
+     * their reason: once its camera service dies, a session throws CAMERA_ERROR before onError tells the two apart
+     * (AOSP CameraDeviceImpl.checkIfCameraClosedOrInError). Nor does a camera closed meanwhile.
+     */
+    private fun sessionBlamesCamera(e: Exception): Boolean =
+        e !is CameraAccessException && e !is SecurityException && e !is IllegalStateException
 
     private fun forget(camera: CameraDevice) {
         if (device === camera) { device = null; session = null }
@@ -720,6 +753,9 @@ class CameraHub(
         const val DETACH_WAIT_MS = 1_000L
         const val SIZES_UNREADABLE = "The panel couldn't read the camera's sizes"
         const val NO_CAMERA = "The panel has no camera now"
+
+        /** The epoch of a still that never got in: [stillEpoch] only goes up from 0. */
+        private const val REFUSED = -1
 
         /** [fail]'s waitFor when there was no camera: any camera that appears ends the wait. */
         private const val ANY_CAMERA = "*"

@@ -228,6 +228,8 @@
   "settings.shards.official": "De Glassworks",
   "settings.shards.on": "Activé",
   "settings.shards.onHint": "En cours d’exécution. Le désactiver redémarre Glassworks.",
+  "settings.shards.saver": "Quand il démarre et plus encore, sur la page {screen}",
+  "settings.shards.saverUnused": "Non utilisé. Choisis-le sur la page {screen}.",
   "settings.shards.paused": "Glassworks a mis en pause les shards activés, car il a échoué à démarrer deux fois de suite. {why} Réactive-les un par un quand tu veux.",
   "settings.shards.publisher": "Éditeur",
   "settings.shards.publisherClaims": "{publisher} · clé {fingerprint} · non signé par Glassworks",

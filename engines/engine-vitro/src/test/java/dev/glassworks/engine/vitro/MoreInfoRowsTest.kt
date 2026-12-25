@@ -46,7 +46,7 @@ class MoreInfoRowsTest {
         for (domain in listOf("light", "camera", "automation", "sensor")) {
             val r = rows(everything(domain), hidden = true)
             assertFalse(r.settings)
-            assertEquals(domain, listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" }), r.groups.flatten())
+            assertEquals(domain, listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" }, Row.DETAILS), r.groups.flatten())
         }
     }
 
