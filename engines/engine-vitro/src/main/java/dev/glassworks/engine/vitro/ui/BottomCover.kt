@@ -20,7 +20,8 @@ import dev.glassworks.engine.vitro.panels.nativePanel
  * What the app draws over the page's bottom edge and takes touches on: the audio tab, while music plays (#3996), in the
  * window's px ([dev.glassworks.engine.Page.setBottomCover]). A page gets room at its end to scroll its last row clear of
  * it ([EndRoom]), and what floats or is pinned at the bottom moves up only where the tab is really over it ([liftOf]).
- * Nothing moves under a finger or while something scrolls: [apply] gets the change once both are over. Main thread.
+ * Nothing moves under a finger or while something scrolls: [apply] gets the change once both are over. What scrolls by
+ * itself all the time, such as a long title, holds it up for [MOST_MS] at most. Main thread.
  */
 internal class BottomCover(private val root: View, private val apply: (Rect?) -> Unit) {
     /** As the page has it now: [next], once nothing moves. */
@@ -29,6 +30,9 @@ internal class BottomCover(private val root: View, private val apply: (Rect?) ->
     private var next: Rect? = null
     private var touched = false
     private var movedAt = -QUIET_MS
+
+    /** Since when a change waits with no finger down. */
+    private var since = 0L
     private val later = Runnable(::settle)
 
     init {
@@ -40,6 +44,7 @@ internal class BottomCover(private val root: View, private val apply: (Rect?) ->
     }
 
     fun set(area: Rect?) {
+        if (next == this.area) since = SystemClock.uptimeMillis() // else one waits already
         next = area?.let(::Rect)
         settle()
     }
@@ -49,13 +54,14 @@ internal class BottomCover(private val root: View, private val apply: (Rect?) ->
         touched = ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL
         if (touched) return
         movedAt = SystemClock.uptimeMillis() // a fling starts now, and only the next frame says so
+        since = movedAt
         settle()
     }
 
     private fun settle() {
         root.removeCallbacks(later)
         if (next == area || touched) return
-        val wait = movedAt + QUIET_MS - SystemClock.uptimeMillis()
+        val wait = minOf(movedAt + QUIET_MS, since + MOST_MS) - SystemClock.uptimeMillis()
         if (wait > 0) {
             root.postDelayed(later, wait)
             return
@@ -67,6 +73,9 @@ internal class BottomCover(private val root: View, private val apply: (Rect?) ->
     companion object {
         /** A page that hasn't scrolled for this long stands still. */
         private const val QUIET_MS = 150L
+
+        /** Longer than any fling. */
+        private const val MOST_MS = 5_000L
 
         /** How far [v] has to move up from where it's laid out to be clear of [area], px: 0 where [area] isn't over it, or it would leave the page's top. */
         fun liftOf(v: View, area: Rect?): Int {

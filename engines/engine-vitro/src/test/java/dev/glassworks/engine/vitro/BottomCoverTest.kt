@@ -337,6 +337,28 @@ class BottomCoverTest {
         assertEquals(h - 56, bottom(footer))
     }
 
+    @Test fun aTitleThatAlwaysRunsHoldsItUpForFiveSecondsAtMost() {
+        show(sections(40).put("footer", JSONObject().put("card", tile(1))))
+        val footer = find<ViewFooterLayout>()
+        fun runs(ms: Int) = repeat(ms / 100) { idle(100); scrolled() }
+        runs(1000)
+        vv.bottomCover.set(area(w / 2))
+        runs(4500)
+        assertEquals("it might be a fling", h - 24, bottom(footer))
+        runs(1000)
+        assertEquals(h - 56, bottom(footer))
+        // The five seconds start once the finger is gone.
+        touch(MotionEvent.ACTION_DOWN)
+        vv.bottomCover.set(null)
+        runs(8000)
+        assertEquals(h - 56, bottom(footer))
+        touch(MotionEvent.ACTION_UP)
+        runs(4500)
+        assertEquals(h - 56, bottom(footer))
+        runs(1000)
+        assertEquals(h - 24, bottom(footer))
+    }
+
     @Test fun withoutTheTabNothingIsMeasuredOrMoved() {
         show(sections(40).put("footer", JSONObject().put("card", tile(1))))
         idle(500)
