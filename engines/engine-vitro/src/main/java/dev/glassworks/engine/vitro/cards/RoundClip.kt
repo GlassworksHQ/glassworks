@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewOutlineProvider
+import dev.glassworks.platform.Platform
 
 /**
  * Keeps all that [view] draws inside round corners: `overflow: hidden` with a `border-radius`.
@@ -29,6 +30,9 @@ internal class RoundClip(private val view: View) {
     private val radii = FloatArray(8)
     private var radius = Float.NaN
     private var above = 0f
+
+    /** Null from Android 9 on: the change of the graphics code that draws shapes' shadows also adds round clips up. */
+    private val nested = if (Platform.hasHardwareShapeShadows) null else NestedOutline(view)
 
     private val outline = object : ViewOutlineProvider() {
         override fun getOutline(view: View, outline: Outline) {
@@ -76,7 +80,7 @@ internal class RoundClip(private val view: View) {
     }
 
     /** Whether the outline does it, for a view with corners of [r] px. */
-    private fun outlines(canvas: Canvas, r: Float) = canvas.isHardwareAccelerated && !NestedOutline.meetsOne(view, r)
+    private fun outlines(canvas: Canvas, r: Float) = canvas.isHardwareAccelerated && nested?.meetsOne(r) != true
 
     /** No clip any more. */
     fun off() {

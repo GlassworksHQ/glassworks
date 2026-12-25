@@ -14,12 +14,22 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.BarFillView
+import dev.glassworks.engine.vitro.cards.BarGauge
 import dev.glassworks.engine.vitro.cards.CssCorners
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.RoundClip
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,8 +38,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 /** What keeps a slider's or a bar's drawing in its round corners: the view's outline on a panel, a path on a software canvas. */
 @RunWith(RobolectricTestRunner::class)
@@ -182,6 +194,55 @@ class RoundClipTest {
         assertFalse("in a card", pathIn(slider, surface = HaCardDrawable()))
         assertTrue("in the card's corner", pathIn(Rect(0, 60, 200, 100), surface = HaCardDrawable()))
         assertTrue("in another box", pathIn(slider))
+    }
+
+    /** Nothing draws the bar again as the box around it changes: it asks for that itself. */
+    @Config(sdk = [27])
+    @Test fun aPlaceThatChangesIsNoticed() {
+        val v = Filled { r, c -> r.clip(c, 8f) }
+        val box = FrameLayout(activity).apply { background = GradientDrawable().apply { cornerRadius = 30f }; clipToOutline = true }
+        box.addView(v, FrameLayout.LayoutParams(200, 40).apply { topMargin = 32 })
+        activity.setContentView(FrameLayout(activity).apply { addView(box, FrameLayout.LayoutParams(200, 104)) })
+        fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+        fun path(): Boolean { idle(); return PanelCanvas(bitmap()).also(v::draw).paths == 1 }
+        assertFalse("between the corners", path())
+        box.layoutParams = box.layoutParams.apply { height = 72 }
+        idle()
+        assertTrue("the box is shorter: it asks to be drawn", v.isDirty)
+        assertTrue("and is in the corner", path())
+        box.layoutParams = box.layoutParams.apply { height = 140 }
+        assertFalse("clear of it again", path())
+    }
+
+    /** What the panel with Android 8.1 was measured with: in cards with Home Assistant's corners, none of these takes a path. */
+    @Config(sdk = [27])
+    @Test fun slidersAndGraphsInCardsTakeNoPath() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.a", "on", mapOf("supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 120)))
+        store.putLocal(EntityState("sensor.a", "42", mapOf("unit_of_measurement" to "%", "state_class" to "measurement")))
+        val cards = listOf(
+            """{"type": "tile", "entity": "light.a", "features": [{"type": "light-brightness"}]}""",
+            """{"type": "tile", "entity": "sensor.a", "features": [{"type": "trend-graph"}]}""",
+            """{"type": "tile", "entity": "sensor.a", "features": [{"type": "bar-gauge"}]}""",
+            """{"type": "custom:bar-card", "entity": "sensor.a"}""",
+        )
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [${cards.joinToString()}]}]}""")), null)
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 600)) })
+        repeat(3) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)) }
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        val slider = all(vv).filterIsInstance<HaHorizontalSliderView>().single()
+        val bar = all(vv).filterIsInstance<BarFillView>().single()
+        val gauge = all(vv).filterIsInstance<BarGauge>().single()
+        for (v in listOf(slider, bar, gauge)) {
+            val canvas = PanelCanvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888))
+            v.draw(canvas)
+            assertEquals(v.javaClass.simpleName, 0, canvas.paths)
+            assertTrue(v.javaClass.simpleName, v.clipToOutline)
+        }
     }
 
     @Test fun aNewerAndroidKeepsBoth() = assertFalse(pathIn(Rect(0, 60, 200, 100)))

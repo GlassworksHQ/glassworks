@@ -121,7 +121,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * ([ScrollPath.contentClip]).
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
-    private var outlineClip: Boolean = false
+    internal var outlineClip: Boolean = false
+        private set
         set(v) {
             field = v
             applyOutlineClip()
@@ -870,7 +871,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
-        if (theme !== cardTheme) requestLayout()
+        if (theme !== cardTheme || mod.borderRadiusDp != previous.borderRadiusDp) requestLayout()
         cardTheme = theme
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
             mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null || shaped
