@@ -30,6 +30,8 @@ class HaYamlTest {
             val got = HaYaml.dump(plain(c.get("value")), schema)
             if (want != got) wrong += "$schema of ${c.get("value").toString().take(120)}:\n  js-yaml ${JSONObject.quote(want).take(300)}\n  here    ${JSONObject.quote(got).take(300)}"
         }
+        // The case file's JSON has no -0.
+        if (HaYaml.dump(listOf(-0.0)) != "- -0.0\n") wrong += "-0"
         assertEquals("${wrong.size} differ:\n${wrong.take(12).joinToString("\n")}", 0, wrong.size)
     }
 

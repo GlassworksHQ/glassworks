@@ -104,7 +104,7 @@ internal object HaYaml {
 
         private fun plain(s: String): Boolean = s.isNotEmpty() && s != "=" && isPlainLine(s) && !readsAsOther(s)
 
-        private fun readsAsOther(s: String): Boolean = s in WORDS || s == "<<" || INT_11.matches(s) || FLOAT_11.matches(s) || isTimestamp(s) ||
+        private fun readsAsOther(s: String): Boolean = s in WORDS || s == "<<" || INT_11.matches(s) || FLOAT_11.matches(s) && s.any { it in '0'..'9' || it.isLetter() } || isTimestamp(s) ||
             schema == Schema.DUMP && (INT_12.matches(s) || FLOAT_12.matches(s) && isFiniteOrNamed(s))
 
         /** `|` or `>`, how much it's indented if its text starts with a space, and what its last line breaks are. */
