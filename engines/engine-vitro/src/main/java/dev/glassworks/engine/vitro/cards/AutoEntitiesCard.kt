@@ -43,7 +43,8 @@ private val T = Catalog("vitro")
  * `group`, `integration`, and the `not` / `or` / `and` combinators. Values are exact, `*` globs, `/regex/`, or a
  * comparison (`< 5`, `>= 20`, `!= off`, `== on`). A rule with a key Vitro can't evaluate (`area`, `device`, `label`,
  * `template`, …) matches nothing, so an include never widens to everything. Nor does one with `entity`, a key
- * auto-entities itself doesn't know (`RULES[rule]?.(…) ?? (() => false)`): there `not` makes it match everything.
+ * auto-entities itself doesn't know (`RULES[rule]?.(…) ?? (() => false)`), and there `not` makes it match everything.
+ * That is inside `not`, `or` and `and`: in an entry's own keys the card refuses it ([AutoEntitiesConfig.unknownRule]).
  *
  * As auto-entities 1.16.1 does (`src/main.ts`, `src/filter.ts`, `src/match.ts`): each include rule walks every
  * entity in the order HA's frontend holds them in `hass.states` ([EntityStore.ordered]), so its matches come in that
@@ -770,7 +771,7 @@ internal object AutoEntitiesCardSpec : CardSpec(
     build = { AutoEntitiesCardView(ctx, card, childBuilder) },
     masonry = MasonrySize.Live { autoEntitiesSize() },
     // auto-entities 1.16.1.
-    configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else null },
+    configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else AutoEntitiesConfig.unknownRule(raw) },
     optionCheck = {
         if (AutoEntitiesConfig.hasUnsafeRegex(raw)) reasons += T("vitro.fallback.autoEntitiesNestedRegex")
         if (AutoEntitiesConfig.hasDynamicOptions(raw)) reasons += T("vitro.fallback.autoEntitiesDynamicOptions")

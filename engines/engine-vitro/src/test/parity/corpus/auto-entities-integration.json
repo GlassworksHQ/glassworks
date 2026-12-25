@@ -1,5 +1,5 @@
 {
- "title": "auto-entities: an integration's entities, an exclude with a key auto-entities doesn't know, and a word as the sort",
+ "title": "auto-entities: an integration's entities, a rule auto-entities doesn't know inside not, and a word as the sort",
  "frames": [
   "s1"
  ],
@@ -13,13 +13,13 @@
   "filter": {
    "include": [
     {
-     "integration": "esphome"
+     "integration": "esphome",
+     "not": {
+      "entity": "switch.pond_pump"
+     }
     }
    ],
    "exclude": [
-    {
-     "entity": "switch.pond_pump"
-    },
     {
      "integration": "mqtt"
     }

@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -458,13 +459,18 @@ class AutoEntitiesParityEdgeCasesTest {
     }
 
     @Test
-    fun aRuleAutoEntitiesDoesntKnowNeverMatches() {
+    fun aRuleAutoEntitiesDoesntKnowIsRefusedInAnEntryAndNeverMatchesDeeper() {
+        fun error(filter: String) = HaConfigErrors.of("custom:auto-entities", JSONObject("""{"filter":$filter}"""))
+        assertEquals("Unknown rule \"entity\" in exclude filter 1", error("""{"include":[{"domain":"light"}],"exclude":[{"state":"off"},{"entity":"light.a"}]}"""))
+        assertEquals("include comes first", "Unknown rule \"entity\" in include filter 0", error("""{"include":[{"domain":"light","entity":"light.a"}],"exclude":[{"entity":"light.b"}]}"""))
+        assertEquals("Unknown rule \"entity 2\" in include filter 0", error("""{"include":[{"entity 2":"light.a"}]}"""))
+        // A rule it knows, drawn here or not, a second one of a kind, a row, and one deeper in are all fine.
+        assertNull(error("""{"include":[{"area":"kitchen"},{"state 1":"> 1","state 2":"< 5"},{"type":"section","entity":"x"},{"or":[{"entity":"light.a"}]}]}"""))
+
         val st = store(EntityState("light.a", "on", emptyMap()), EntityState("light.b", "on", emptyMap()))
-        assertEquals("excludes nothing", listOf("light.a", "light.b"), both("""{"filter":{"include":[{"domain":"light"}],"exclude":[{"entity":"light.a"}]}}""", st))
-        assertEquals("finds nothing", emptyList<String>(), both("""{"filter":{"include":[{"entity":"light.a"}]}}""", st))
-        assertEquals("nor with one it knows", emptyList<String>(), both("""{"filter":{"include":[{"domain":"light","entity":"light.a"}]}}""", st))
-        assertEquals("and its `not` is everything", listOf("light.a", "light.b"), both("""{"filter":{"include":[{"not":{"entity":"light.a"}}]}}""", st))
+        assertEquals("its `not` is everything", listOf("light.a", "light.b"), both("""{"filter":{"include":[{"not":{"entity":"light.a"}}]}}""", st))
         assertEquals(listOf("light.b"), both("""{"filter":{"include":[{"or":[{"entity":"light.a"},{"entity_id":"light.b"}]}]}}""", st))
+        assertEquals("nor with one it knows", emptyList<String>(), both("""{"filter":{"include":[{"or":[{"domain":"light","entity":"light.a"}]}]}}""", st))
     }
 
     @Test
