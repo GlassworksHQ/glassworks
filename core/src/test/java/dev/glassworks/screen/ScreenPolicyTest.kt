@@ -329,10 +329,12 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
-    /** The display is off, and a tick comes before the activity pauses: it takes the screensaver down, so the black comes first. */
-    @Test fun aTickAsTheDisplayGoesOffCoversTheDashboardFirst() {
-        val presence = FakeSource()
-        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+    /**
+     * The display goes off [afterMs] into an idle panel, and ticks come before the activity pauses. They take the screensaver
+     * down, so the black comes first: [then] is what else happens in between.
+     */
+    private fun goesOffBeforeThePause(afterMs: Long, then: (ScreenPolicy) -> Unit = {}) {
+        val screen = policy(FakeSource(), settings = Settings().apply { approachKeepsSaver = true })
         val saver = Kept(screen)
         val seen = mutableListOf<String>()
         var dark = false
@@ -340,14 +342,43 @@ class ScreenPolicyTest {
         screen.onDarkPage = { dark = it; frame() }
         screen.start(context)
         try {
-            advance(130_000)
+            advance(afterMs)
             assertTrue(saver.showing)
             seen.clear()
             screen.onIdle = { saver.idle(it); frame() }
             shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            then(screen)
             advance(3_000)
             assertTrue(seen.isNotEmpty() && dark)
             assertFalse("$seen", "dashboard" in seen)
+            power(false)
+            assertTrue(dark)
+            power(true)
+            assertFalse(dark)
+        } finally { screen.stop() }
+    }
+
+    @Test fun aTickAsTheDisplayGoesOffCoversTheDashboardFirst() = goesOffBeforeThePause(130_000)
+
+    /** The power key, with the panel still held on. */
+    @Test fun aTickAfterThePowerKeyCoversTheDashboardFirst() = goesOffBeforeThePause(70_000)
+
+    @Test fun aTickAfterLateWordOfAWakeCoversTheDashboardFirst() = goesOffBeforeThePause(130_000) {
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Someone comes between the two: a panel that took itself for lit wouldn't wake for them. */
+    @Test fun lateWordOfAWakeDoesNotCountADarkDisplayAsLit() {
+        val screen = policy(FakeSource())
+        screen.start(context)
+        try {
+            power(false)
+            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(screen.screenOn)
+            power(true)
+            assertTrue(screen.screenOn)
         } finally { screen.stop() }
     }
 

@@ -806,8 +806,8 @@ class ScreenPolicy(
                     // Waiting for Android's timeout, unless something came up that wants the panel.
                     pm.isInteractive && nextFindsSaver && holds.isEmpty() && stays.isEmpty() && !testHeld -> raiseSaver()
                     else -> {
-                        // Off by Android's timeout a moment ago, and the activity hasn't paused yet: the black first.
-                        if (!keepOn) darkenPage()
+                        // Off a moment ago, and the activity hasn't paused yet: the black first.
+                        darkenPage()
                         onIdle?.invoke(0)
                     }
                 }
@@ -837,6 +837,9 @@ class ScreenPolicy(
                 notifyChanged()
                 return
             }
+            // Android holds a sleep's broadcast back until the wake's before it is through: that one can come with the
+            // display off again. Taken for lit, it would drop the black and not wake for who walks up next.
+            if (!pm.isInteractive) return
             // A real system SCREEN_OFF followed by SCREEN_ON wakes even out of blackout; a stray
             // SCREEN_ON with no preceding SCREEN_OFF leaves an active blackout intact.
             val wasSystemOff = systemScreenOff
@@ -848,8 +851,6 @@ class ScreenPolicy(
             screenOn = !blackout
             if (!arriving) {
                 lastActivity = SystemClock.elapsedRealtime()
-                // Android holds a sleep's broadcast back until the wake's before it is through: that one can come with
-                // the display off again, and without the black the dashboard would be its last frame.
                 pageInFront()
             }
             setKeepOn(true)
