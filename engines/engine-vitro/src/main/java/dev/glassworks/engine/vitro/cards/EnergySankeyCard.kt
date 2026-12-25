@@ -232,7 +232,7 @@ class EnergySankeyCardView internal constructor(ctx: VitroCardContext, private v
             return
         }
         val shown = raw.opt("show_values") == true
-        chart.setSizedScene { w, h -> SankeyChart(sankey, vertical, ::written, shown, w, h).also { drawn = it }.scene(ctx).apply { straight = live } }
+        chart.setSizedScene { w, h -> SankeyChart(sankey, vertical, ::written, shown, w, h, chart.boxWidthCss()).also { drawn = it }.scene(ctx).apply { straight = live } }
     }
 
     private fun written(v: Double): String {

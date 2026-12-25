@@ -26,7 +26,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -39,6 +38,7 @@ import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.TypingField
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GroupedRail
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -678,7 +678,7 @@ class SetupOverlay(
         addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(spotWaitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    private val urlField = EditText(context).apply {
+    private val urlField = TypingField(context).apply {
         textSize = 18f
         typeface = Inter.typeface(context, Inter.REGULAR, 18f)
         setTextColor(TX)

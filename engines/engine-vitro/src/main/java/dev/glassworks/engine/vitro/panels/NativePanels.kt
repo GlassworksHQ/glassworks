@@ -69,7 +69,7 @@ internal object NativePanels {
     ): Boolean {
         if (!HistoryQuery.isHistory(url) && !HistoryQuery.isLogbook(url)) return false
         if (origin == null || OAuth.origin(url) != origin || view.session?.haBase?.let(OAuth::origin) != origin) return false
-        val w = widthCss.takeIf { it > 0f } ?: view.resources.displayMetrics.let { it.widthPixels / it.density }
+        val w = widthCss.takeIf { it > 0f } ?: view.viewport.widthCss
         val now = dev.glassworks.engine.vitro.VitroClock.now()
         val initial = HistoryQuery.of(url, now)
         if (initial.foreignDate || initial.targets.keys.any { it != "entity_id" }) return false

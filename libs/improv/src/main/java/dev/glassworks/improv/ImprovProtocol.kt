@@ -192,7 +192,7 @@ public enum class ImprovError(
 
 internal sealed class RpcCommand {
     data class WifiSettings(val ssid: String, val password: String) : RpcCommand() {
-        override fun toString(): String = "WifiSettings(<${ssid.length} char name>, <${password.length} char password>)" // no network name in a log
+        override fun toString(): String = "WifiSettings(<redacted>)" // neither the name nor the password in a log, nor how long they are
     }
     object Identify : RpcCommand()
     object DeviceInfo : RpcCommand()

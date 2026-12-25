@@ -1,0 +1,15 @@
+<!-- The Manage page's Backup (ManageBackup). Each fragment starts at its @name line; {{key}} takes an escaped value,
+     {{key_html}} markup made by ManageBackup. No words here: every text comes from the catalogs. -->
+<!--@head--><h1 class="ph">{{title}}</h1><p class="sub">{{intro}}</p>
+<!--@error--><p class="err" role="alert">{{text}}</p>
+<!--@start--><section class="card list"><div class="lh"><b>{{save}}</b></div><div class="row"><div><b>{{file}}</b><span>{{count}}</span></div><a class="pill sm primary" href="{{href}}" download>{{download}}</a></div><div class="row static note"><span>{{without}}</span></div></section><section class="card list"><div class="lh"><b>{{restore}}</b></div><form class="row bku" method="post" action="{{action}}" enctype="multipart/form-data"><div><b>{{choose}}</b><input type="file" name="{{field}}" accept=".json,application/json" required aria-label="{{choose}}"></div><button class="pill sm primary" type="submit">{{review}}</button></form><div class="row static note"><span>{{first}}</span></div></section>
+<!--@done--><div class="notice" role="status"><i class="dot ok"></i>{{text}}</div>
+<!--@restart--><div class="banner"><i class="dot work"></i><span>{{text}}</span><form method="post" action="/action/restart"><input type="hidden" name="csrf" value="{{csrf}}"><button class="pill primary" type="submit">{{label}}</button></form></div>
+<!--@card--><section class="card list"><div class="lh"><b>{{title}}</b><span>{{side}}</span></div>{{rows_html}}</section>
+<!--@pick--><label class="row bkp"><input type="checkbox" name="r{{id}}" value="1"{{checked}}><div><b>{{label}}</b><span>{{change}}</span>{{ask_html}}</div></label>
+<!--@ask--><span class="fix">{{title}} {{detail}}</span><input type="hidden" name="a{{id}}" value="{{answer}}">
+<!--@line--><div class="row static quiet"><div><b>{{label}}</b><span>{{text}}</span></div></div>
+<!--@note--><div class="row static note"><span>{{text}}</span></div>
+<!--@review--><form class="bkr" method="post" action="{{action}}"><input type="hidden" name="csrf" value="{{csrf}}"><input type="hidden" name="t" value="{{token}}">{{body_html}}<div class="dbtns"><button class="pill" type="submit" formaction="{{cancel}}">{{leave}}</button>{{submit_html}}</div></form>
+<!--@submit--><button class="pill primary" type="submit">{{label}}</button>
+<!--@style--><style>.row.bku{flex-wrap:wrap;row-gap:10px}.row.bku>div{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:8px}.row.bku input{font:inherit;font-size:15px;max-width:100%;min-width:0}.bkr{margin:0}.bkr .dbtns{margin-top:0}label.row.bkp{cursor:pointer}.row.bkp input[type=checkbox]{width:20px;height:20px;accent-color:var(--sky);flex:none}</style>

@@ -37,7 +37,7 @@ class ChartZoomTouchTest {
         private var down = 0L
 
         init {
-            val touch = ChartZoomTouch(chart, pans, { 100f to 800f }, { zoom }, { zoom = it }, { ends++ })
+            val touch = ChartZoomTouch(chart, { pans }, { 100f to 800f }, { zoom }, { zoom = it }, { ends++ })
             chart.setOnTouchListener { _, ev -> touch.onTouch(ev) }
             val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             page.addView(chart, LinearLayout.LayoutParams(1000, 400))

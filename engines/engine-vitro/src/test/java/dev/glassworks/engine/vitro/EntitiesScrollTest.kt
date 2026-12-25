@@ -281,8 +281,6 @@ class EntitiesScrollTest {
         val card = """{"type":"entities","entities":[$SIX]}"""
         fun outers(mod: String) = listOf(
             """{"type":"horizontal-stack",$mod,"cards":[$card,{"type":"markdown","content":"Beside"}]}""",
-            """{"type":"vertical-stack",$mod,"cards":[$card]}""",
-            """{"type":"grid","columns":1,"square":false,$mod,"cards":[$card]}""",
             """{"type":"custom:auto-entities",$mod,"card":{"type":"entities"},"filter":{"include":[{"domain":"switch"}]}}""",
         )
         for (outer in outers(mod("200px !important")) + outers(mod("25% !important"))) {
@@ -299,6 +297,29 @@ class EntitiesScrollTest {
             val vv = view(outer, "panel")
             assertEquals(outer, 0, vv.all<EntitiesScroll>().size)
             assertTrue(outer, vv.at(vv.rows.last()).bottom <= vv.at(vv.card).bottom)
+        }
+    }
+
+    /** Measured there too: in a vertical stack and a grid card the cards keep their own heights, and the page scrolls. */
+    @Test
+    fun aPanelsVerticalStackKeepsItsCardsWhateverItsHeight() {
+        val card = """{"type":"entities","entities":[$SIX]}"""
+        val cards = "$card,$card,$card,{\"type\":\"markdown\",\"content\":\"The last one\"}"
+        for (height in listOf("100% !important", "200px !important")) {
+            val mod = """"card_mod":{"style":":host { height: $height; }"}"""
+            for (outer in listOf(
+                """{"type":"vertical-stack",$mod,"cards":[$cards]}""",
+                """{"type":"grid","columns":1,"square":false,$mod,"cards":[$cards]}""",
+                """{"type":"horizontal-stack",$mod,"cards":[{"type":"vertical-stack","cards":[$cards]}]}""",
+            )) {
+                val vv = view(outer, "panel")
+                assertEquals(outer, 0, vv.all<EntitiesScroll>().size)
+                assertEquals(outer, listOf(314, 314, 314), vv.all<EntitiesCardView>().map { it.height })
+                val page = vv.all<ScrollView>().first()
+                page.scrollTo(0, 100_000)
+                val last = vv.at(vv.all<TextView>().single { it.text.toString() == "The last one" })
+                assertTrue("$outer: the page scrolls to the last card: $last", page.scrollY > 0 && last.height() > 10 && last.bottom <= 800)
+            }
         }
     }
 

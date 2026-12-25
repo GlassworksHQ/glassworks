@@ -30,6 +30,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import android.widget.FrameLayout
 
 /**
  * The dashboard's header and content on an edge-to-edge display with a safe area (#2957), as hui-root.ts and
@@ -81,7 +82,8 @@ class SafeAreaContentTest {
             val vv = VitroView(activity.get(), store, 0)
             vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
             vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", hideSidebar))
-            activity.get().setContentView(vv)
+            // Laid out by Android at the size it's measured at below.
+            activity.get().setContentView(FrameLayout(activity.get()).apply { addView(vv, FrameLayout.LayoutParams(width, 640)) })
             if (insets != null && !insetsAfter) vv.dispatchApplyWindowInsets(insets)
             vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), "v")
             if (insets != null && insetsAfter) vv.dispatchApplyWindowInsets(insets)

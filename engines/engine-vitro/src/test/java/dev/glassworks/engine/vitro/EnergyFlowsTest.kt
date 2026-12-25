@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
@@ -52,6 +51,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Instant
+import dev.glassworks.engine.vitro.ui.HostViewport
 
 /** HA's energy sources table, grid balance and flows as a person uses them: what they say, and what a tap on them does. */
 @RunWith(RobolectricTestRunner::class)
@@ -487,6 +487,43 @@ class EnergyFlowsTest {
         }
     }
 
+    /**
+     * Near HA's 1 px wrap margin in `fit-label-font-size.ts`, GeckoView's canvas shapes each glyph to
+     * `AppUnitsPerDevPixel` (40 at 1.5x): "Lights and everything else" (138.64 px unrounded, 138.75 px at 1/40) steps
+     * past the 138.67 px check room so HA keeps 12 px and wraps the space onto the next line in the 139.67 px draw
+     * box (#4192), while `"\u200E3.1\u00A0kWh"` (64.00 px at 1/40 vs 64.02 at 1/60) still stays on one line in a 64 px
+     * vertical node box.
+     */
+    @Test
+    fun aSankeyLabelAtTheOnePixelWrapEdgeFollowsGeckoAppUnits() {
+        val au = dev.glassworks.engine.vitro.ui.GeckoTextCut.appUnitsPerDevPx(1.5f)
+        assertEquals(40, au)
+        val text = "Lights and everything else upstairs"
+        val beside = 1048f / 6f - 35f // 139.6667 CSS px (6-column panel sankey at 1080 CSS px)
+        val size = dev.glassworks.engine.vitro.cards.ZrText.fit(text, 12f, beside, 150f, au)
+        assertEquals("keeps 12 px instead of shrinking to ~11.75 px", 12f, size, 0.01f)
+        val lines = dev.glassworks.engine.vitro.cards.ZrText.wrap(text, beside.toDouble()) {
+            dev.glassworks.engine.vitro.cards.ZrText.charWidth(it, size, au)
+        }
+        assertEquals(listOf("Lights and everything else", " upstairs"), lines)
+        val value = "\u200E3.1\u00A0kWh"
+        assertEquals(
+            "vertical node value fits its 64 px room at 1/40 instead of breaking off 'h'",
+            listOf(value),
+            dev.glassworks.engine.vitro.cards.ZrText.wrap(value, 64.0) { dev.glassworks.engine.vitro.cards.ZrText.charWidth(it, 12f, au) },
+        )
+        // w324/s-energy-sankey-combine_sources-false: ResizeObserver contentRect.width is 436 / 1.5 = 290.6667 CSS px
+        // (whereas clientWidth rounds up to 291, where 13.5 px lets "Low tariff" stay on one line at 1/40).
+        val narrow = 436f / 1.5f / 6f - 35f // 13.4444 CSS px
+        val narrowSize = dev.glassworks.engine.vitro.cards.ZrText.fit("Low tariff exported", 12f, narrow, 60f, au)
+        assertEquals(
+            listOf("Low ", "tariff ", "exported"),
+            dev.glassworks.engine.vitro.cards.ZrText.wrap("Low tariff exported", narrow.toDouble()) {
+                dev.glassworks.engine.vitro.cards.ZrText.charWidth(it, narrowSize, au)
+            },
+        )
+    }
+
     /** Twenty-five readings in two seconds: the first and the last are drawn, and nothing else until something changes. */
     @Test
     fun busySensorsDrawThePowerFlowEveryTwoSeconds() {
@@ -572,14 +609,16 @@ class EnergyFlowsTest {
     /** `layout: auto` follows HA's `mobileSizeQuery`, 450 px wide or 500 high, as the window changes (#3831). */
     @Test
     fun aFlowTurnsWithTheWindow() {
-        fun window(w: Int, h: Int) = Configuration(activity.resources.configuration).apply { screenWidthDp = w; screenHeightDp = h }
         for (type in listOf("energy-sankey", "power-sankey")) {
+            val page = HostViewport(activity.resources).also { ctx.session.viewport = it }
             val c = show(card(type))
             fun tall() = Math.round(c.height / ctx.dp)
             /** Whether the flow is drawn again in a window that size. */
             fun turns(w: Int, h: Int, card: View = c): Boolean {
                 val before = chart(card).builtScene
-                card.dispatchConfigurationChanged(window(w, h))
+                page.roots.clear()
+                page.roots += card
+                page.resized(ctx.px(w.toFloat()), ctx.px(h.toFloat()))
                 idle()
                 return chart(card).builtScene !== before
             }

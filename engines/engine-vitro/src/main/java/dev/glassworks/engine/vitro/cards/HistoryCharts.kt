@@ -114,6 +114,12 @@ class LineChartSpec(
     fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis) = LineChartSpec(
         lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
     )
+
+    /** This without the lines the legend has [hidden]: the value axis fits what's left. A climate's fills have no entry, and stay. */
+    internal fun without(hidden: Set<String>) = if (hidden.isEmpty()) this else LineChartSpec(
+        lines.filter { it.history?.id !in hidden }, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval,
+        labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
+    )
 }
 
 object HaLineChart {

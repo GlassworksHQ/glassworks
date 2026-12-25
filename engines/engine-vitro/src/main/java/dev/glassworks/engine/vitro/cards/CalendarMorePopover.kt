@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import java.util.TimeZone
 import kotlin.math.ceil
@@ -146,8 +148,8 @@ internal class CalendarMorePopover(
     ) {
         val rtl = pageRtl(cardHost)
         val dp = ctx.dp
-        val screenW = cardHost.rootView.width.takeIf { it > 0 } ?: ctx.context.resources.displayMetrics.widthPixels
-        val screenH = cardHost.rootView.height.takeIf { it > 0 } ?: ctx.context.resources.displayMetrics.heightPixels
+        val screenW = cardHost.rootView.width.takeIf { it > 0 } ?: ctx.context.resources.displayWidthPx
+        val screenH = cardHost.rootView.height.takeIf { it > 0 } ?: ctx.context.resources.displayHeightPx
         shownColors = colors
         shownCell = Rect(cellRect)
         shownAlignTop = alignTop

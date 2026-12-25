@@ -324,7 +324,8 @@ sealed interface SettingsItem {
      * new one to change it. Never in a log, an entity, the diagnostics or a response. `save` gets the user
      * name and the new password, or null for the password to keep the stored one; or null for Clear.
      * [SettingsChange.signIn] checks it first. [askUser] false: a secret alone (an API key), with no user name
-     * field; `save` then gets "" for the user name.
+     * field; `save` then gets "" for the user name. [digits]: a PIN of that many digits, which the panel takes on its own
+     * keypad; only the panel's own settings have one, and no list of settings to copy or save names it.
      */
     class SignIn(
         val title: String,
@@ -332,7 +333,29 @@ sealed interface SettingsItem {
         val user: () -> String? = { null },
         val shown: (Boolean) -> String = { if (it) T("pane.sign_in.set") else T("pane.sign_in.not_set") },
         val askUser: Boolean = true,
+        val digits: IntRange? = null,
         val save: (Pair<String, String?>?, done: (String?) -> Unit) -> Unit,
+    ) : SettingsItem
+
+    /**
+     * The panel's Wi-Fi network, and a way to change it (#660): the core's Network page has the one. The row shows
+     * [detail] (the network now, a change under way, how the last one ended), amber when [problem]; its button
+     * ([label]) opens a sheet with [hint], the networks [nearby] to pick from, a typed name, and a password. [open]:
+     * false while a change is under way, and the row then opens nothing. [needsCode] as an [Action]'s: a surface away
+     * from the panel asks for the code the panel shows first. The password is write-only, as a [SignIn]'s: never shown
+     * again, logged, or sent back into a page. `join` gets the name and the password after [SettingsChange.wifi]'s
+     * checks, and calls `done` with null once the change is under way, else why not.
+     */
+    class Wifi(
+        val title: String,
+        val detail: () -> String,
+        val hint: String,
+        val label: String,
+        val problem: () -> Boolean = { false },
+        val nearby: () -> List<String> = { emptyList() },
+        val open: () -> Boolean = { true },
+        val needsCode: Boolean = true,
+        val join: (network: String, password: String, done: (String?) -> Unit) -> Unit,
     ) : SettingsItem
 
     /** Opens something else: another app's settings, the licences, or another section ([Link.section]). */

@@ -86,7 +86,7 @@ class ManageOnlyTest {
 
     @Test fun onlyWhatThisPanelsManagePageHas() {
         val none = onlyOnManage(adb = false, networkAdb = false, installs = false, reboot = false).map { it.title }
-        assertEquals(listOf("All panels", "Search the log", "Download diagnostics", "Signed-in browsers"), none)
+        assertEquals(listOf("All panels", "Back up and restore settings", "Search the log", "Download diagnostics", "Signed-in browsers"), none)
         assertTrue("each opens a page: http://<address><path>", onlyOnManage(adb = true, networkAdb = true, installs = true, reboot = true).all { it.path.startsWith("/") })
         val o = page(open(), "screen")
         assertFalse("nothing is missing from Screen", "Only on the Manage page" in texts(o))

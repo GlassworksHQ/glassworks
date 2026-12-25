@@ -113,6 +113,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         content.addView(legendBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         legend.origin = ::legendFrom
         legend.onLabel = { id -> ctx.openMoreInfo(id.substringBeforeLast('-').takeIf { ctx.store[it] != null } ?: id) }
+        legend.onToggle = ::toggle
         legend.expanded = config.raw.optBoolean("expand_legend", false)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -244,8 +245,9 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         info.visibility = VISIBLE
     }
 
-    /** An empty chart, with nothing left of the last one's zoom or data. */
+    /** An empty chart, with nothing left of the last one's zoom, data or hidden entries. */
     private fun newChart() {
+        hidden = HiddenSeries()
         chartBox.removeAllViews()
         host = ZoomableChart(ctx).also(chartBox::addView)
         taps.begin()
@@ -344,9 +346,27 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         preparedWidth = w
         val gen = ++prepareGeneration
         val dp = ctx.dp
-        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp) }) { out ->
+        val hide = hidden.ids
+        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, hide) }) { out ->
             if (gen == prepareGeneration && input === lastInput) apply(out)
         }
+    }
+
+    /** The entries the legend has hidden: new statistics keep them, a new chart doesn't. */
+    private var hidden = HiddenSeries()
+    private var legendItems: List<LegendItem> = emptyList()
+
+    private fun showLegend() {
+        legend.hidden = hidden.ids
+        legend.setItems(legendItems)
+    }
+
+    /** The circle changes at once, the chart as soon as it's prepared without the entry, or with it. */
+    private fun toggle(id: String, solo: Boolean) {
+        hidden.toggle(id, solo, legendItems)
+        showLegend()
+        preparedWidth = Float.NaN
+        prepare()
     }
 
     private fun apply(out: StatisticsChartData.Prepared) {
@@ -357,7 +377,8 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         }
         chartBox.visibility = VISIBLE
         info.visibility = GONE
-        legend.setItems(out.legend)
+        legendItems = out.legend
+        showLegend()
         if (out.empty && input?.picked == null) {
             // Statistics whose rows hold none of the types asked for: HA draws the chart anyway, with blank axes and
             // its legend's empty list (still 12 px of padding unless `hide_legend`).
