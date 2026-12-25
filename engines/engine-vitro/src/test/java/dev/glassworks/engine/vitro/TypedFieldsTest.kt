@@ -440,11 +440,12 @@ class TypedFieldsTest {
     /** The other of two equal cards wasn't there yet: nobody could say the text's own card isn't the one that's gone. */
     @Test
     fun aTextDoesNotGoToATwinThatWasNotBuiltYet() {
-        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        // More than fits on the first screen, in the columns of a page 1440 px wide.
+        val long = (1..160).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
         val vv = page(TODO)
         vv.slowly()
         vv.setDashboard(config("$TODO,$long,$TODO"), "home")
-        assertTrue(vv.scheduler.building != null)
+        assertTrue("not all of it in one turn", vv.scheduler.building != null)
         vv.fields.single().type("Milk")
         vv.setDashboard(config("$long,$TODO"), "home")
         settle(vv)

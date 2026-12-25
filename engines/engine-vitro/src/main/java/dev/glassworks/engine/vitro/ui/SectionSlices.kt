@@ -156,7 +156,7 @@ internal fun VitroView.sectionSlices(
     val sectionTop = IntArray(sections.size)
     shown.forEachIndexed { n, i -> sectionTop[i] = outerTops[outerCells[n].first] }
 
-    val viewportPx = if (height > 0) height else resources.displayMetrics.heightPixels
+    val viewportPx = viewport.heightPx
     val cut = viewportPx * FIRST_SCREEN_SHARE
     return sections.mapIndexed { i, sec ->
         val n = sec.cards.size
