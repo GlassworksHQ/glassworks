@@ -282,8 +282,13 @@ public class WifiProvisioner(
         var ok = true
         if (!stays) {
             ok = forgetNew(before, saved)
-            // Not counted: Android refuses this for a network another app saved, and then it refused to switch it off too.
-            if (before.name !in before.off) for (id in split(before, saved).second) runCatching { wm.enableNetwork(id, false) }
+            // Switched off first, also where the way back had nothing to do since the device was back by itself: Android
+            // prefers the network that was selected last for hours, and only switching it off ends that. Not counted:
+            // Android refuses both for a network another app saved.
+            for (id in split(before, saved).second) {
+                runCatching { wm.disableNetwork(id) }
+                if (before.name !in before.off) runCatching { wm.enableNetwork(id, false) }
+            }
         } else {
             // A way back that ended on this network after all had switched it off.
             for (c in saved) if (named(c, before.name)) runCatching { wm.enableNetwork(c.networkId, false) }
