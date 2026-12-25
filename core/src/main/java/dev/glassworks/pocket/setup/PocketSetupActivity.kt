@@ -481,7 +481,7 @@ class PocketSetupActivity : Activity() {
             val x = leaf.left.toFloat()
             val y = leaf.top.toFloat()
             val plate = leaf.asPlate(cx - x, top - y, side)
-            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x, spot[1] - from[1] - y, card.width.toFloat(), card.height.toFloat())
+            val start = if (card != null) leaf.inCard(spot[0] - from[0] - x, spot[1] - from[1] - y, card.width.toFloat(), card.height.toFloat(), card.radius)
                 else leaf.asPlate(cx - x, top - y - side * 1.6f, side)
             leaf.place = start
             leaf.visibility = View.VISIBLE

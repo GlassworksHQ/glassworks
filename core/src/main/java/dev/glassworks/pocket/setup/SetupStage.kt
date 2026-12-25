@@ -249,7 +249,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
             when (child) {
                 sheet -> { val x = safe.left + (areaW - w) / 2; val y = height - h - if (keyboard > 0) keyboard + safe.bottom else 0; child.layout(x, y, x + w, y + h) }
                 is SetupScene -> { val x = if (beside) width - safe.right - w else safe.left + (areaW - w) / 2; child.layout(x, safe.top, x + w, safe.top + h) }
-                aside -> { val y = safe.top + (areaH - h) / 2; child.layout(safe.left, y, safe.left + w, y + h) }
+                aside -> { val y = safe.top + (areaH - h) / 2; child.layout(safe.left, y, safe.left + w, y + h); child.clipBounds = Rect(0, -h, w, 2 * h) }
                 is DashboardLeaf -> child.layout(safe.left, safe.top, safe.left + w, safe.top + h)
                 else -> child.layout(0, 0, w, h)
             }

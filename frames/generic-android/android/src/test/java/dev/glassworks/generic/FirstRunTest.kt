@@ -6,6 +6,7 @@ package dev.glassworks.generic
 
 import android.Manifest
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -73,7 +74,10 @@ class FirstRunTest {
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app)) // kept for the process
         KioskPrefs(app).auth = null
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true)
+        shadowOf(roles).addAvailableRole(RoleManager.ROLE_HOME) // held by the phone's own launcher
     }
+
+    private val roles get() = app.getSystemService(RoleManager::class.java)
 
     @After fun tearDown() {
         open.reversed().forEach { runCatching { it.pause().stop().destroy() } }
@@ -137,6 +141,11 @@ class FirstRunTest {
 
     @Test fun kilnsGrantIsEnough() {
         shadowOf(app).grantPermissions(Manifest.permission.WRITE_SECURE_SETTINGS) // opened by hand before Kiln got to starting it
+        assertFalse(tapIcon())
+    }
+
+    @Test fun theHomeScreenNeverIs() {
+        shadowOf(roles).addHeldRole(RoleManager.ROLE_HOME)
         assertFalse(tapIcon())
     }
 

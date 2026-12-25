@@ -126,7 +126,7 @@ internal class OutlineArt(context: Context, private val title: String, private v
                 path.cubicTo(p.w * .78f, base - 12f, p.w * .87f, base - 10f, p.w, base - 24f)
                 line.color = color
                 c.drawPath(path, line)
-                path.lineTo(p.w, p.h - 14f); path.lineTo(p.w - 14f, p.h); path.lineTo(14f, p.h); path.lineTo(0f, p.h - 14f); path.close()
+                closeRound(p)
                 fill.color = OverlayLook.withAlpha(color, 0.14f)
                 c.drawPath(path, fill)
             }
@@ -144,8 +144,8 @@ internal class OutlineArt(context: Context, private val title: String, private v
             Kind.PICTURE -> {
                 path.reset()
                 path.moveTo(0f, p.h * .78f); path.lineTo(p.w * .3f, p.h * .45f); path.lineTo(p.w * .52f, p.h * .7f)
-                path.lineTo(p.w * .7f, p.h * .52f); path.lineTo(p.w, p.h * .8f); path.lineTo(p.w, p.h - 14f); path.lineTo(p.w - 14f, p.h); path.lineTo(14f, p.h); path.lineTo(0f, p.h - 14f)
-                path.close()
+                path.lineTo(p.w * .7f, p.h * .52f); path.lineTo(p.w, p.h * .8f)
+                closeRound(p)
                 fill.color = soft
                 c.drawPath(path, fill)
                 c.drawCircle(p.w * .78f, p.h * .27f, 11f, fill)
@@ -157,6 +157,11 @@ internal class OutlineArt(context: Context, private val title: String, private v
                 bar(c, 14f, 54f, p.w * .6f, 8f, soft)
             }
         }
+    }
+
+    /** Down the right side of the card and back along its bottom, with its corners. */
+    private fun closeRound(p: Placed) = path.run {
+        lineTo(p.w, p.h - 14f); quadTo(p.w, p.h, p.w - 14f, p.h); lineTo(14f, p.h); quadTo(0f, p.h, 0f, p.h - 14f); close()
     }
 
     private fun name(c: Canvas, s: String, x: Float, y: Float, w: Float) =

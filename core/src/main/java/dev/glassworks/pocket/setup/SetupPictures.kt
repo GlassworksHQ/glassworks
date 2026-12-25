@@ -178,6 +178,9 @@ internal class DashboardCard(context: Context, private val art: OutlineArt, priv
     private val clip = Path()
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
+    /** A wide one shows more, smaller: a phone's round corners would cut into it. */
+    val radius get() = (if (width > height) 13f else 24f) * dp
+
     var chosen = false
         set(v) {
             if (field == v) return
@@ -195,14 +198,14 @@ internal class DashboardCard(context: Context, private val art: OutlineArt, priv
         scaleX = SMALL; scaleY = SMALL; alpha = FADED
         isFocusable = true
         outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, RADIUS_DP * dp)
+            override fun getOutline(v: View, o: android.graphics.Outline) = o.setRoundRect(0, 0, v.width, v.height, radius)
         }
         elevation = 10 * dp
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         clip.reset()
-        clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), RADIUS_DP * dp, RADIUS_DP * dp, Path.Direction.CW)
+        clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Path.Direction.CW)
     }
 
     override fun onDraw(c: Canvas) {
@@ -215,11 +218,10 @@ internal class DashboardCard(context: Context, private val art: OutlineArt, priv
         val w = (if (chosen) 2.5f else 1f) * dp
         rim.strokeWidth = w
         rim.color = if (chosen) Glass.TX else OverlayLook.withAlpha(Glass.TX, 0.14f)
-        c.drawRoundRect(w / 2, w / 2, width - w / 2, height - w / 2, RADIUS_DP * dp, RADIUS_DP * dp, rim)
+        c.drawRoundRect(w / 2, w / 2, width - w / 2, height - w / 2, radius, radius, rim)
     }
 
     companion object {
-        const val RADIUS_DP = 24f
         private const val SMALL = 0.93f
         private const val FADED = 0.6f
     }
@@ -270,7 +272,7 @@ internal class CardRow(context: Context, private val cards: List<DashboardCard>,
     }
 
     /** Where card [i] is within this view, for the way it opens. */
-    fun card(i: Int): View = cards[i]
+    fun card(i: Int): DashboardCard = cards[i]
 
     private fun settleOn(i: Int) {
         val at = i.coerceIn(cards.indices)
@@ -333,10 +335,10 @@ internal class DashboardLeaf(context: Context, private val art: OutlineArt) : Vi
 
     private val wide get() = width / dp
 
-    /** In a card at [x], [y], [w] by [h] px. */
-    fun inCard(x: Float, y: Float, w: Float, h: Float): Place {
+    /** In a card at [x], [y], [w] by [h] px, with its corners. */
+    fun inCard(x: Float, y: Float, w: Float, h: Float, radius: Float): Place {
         val k = w / wide
-        return Place(floatArrayOf(k, 0f, 0f, k, x, y), h / k, DashboardCard.RADIUS_DP * dp / k, DashboardCard.RADIUS_DP * dp / k, 0f)
+        return Place(floatArrayOf(k, 0f, 0f, k, x, y), h / k, radius / k, radius / k, 0f)
     }
 
     /** As the plate whose top corner is at [cx], [top] px, [side] px along each edge. */
