@@ -119,6 +119,12 @@ class DeviceParityRun {
     /** The cards the web probe has at a whole px on this screen, which Vitro then starts from the same one ([WholeTops]). */
     private var webTops = WholeTops.Web.NONE
 
+    /** The app's Zoom this start draws at (a case's `zoom`, #4239), 0 for automatic. */
+    private var zoom = 0f
+
+    /** Device pixels to a CSS px of the dashboard, on both sides. */
+    private fun cssPx(activity: ParityActivity): Float = if (zoom > 0f) zoom else activity.resources.displayMetrics.density
+
     @Test
     fun drawBatches() {
         val args = InstrumentationRegistry.getArguments()
@@ -134,7 +140,8 @@ class DeviceParityRun {
         val origin = plan.getString("origin")
         haOrigin = origin
 
-        val settings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 0f, remoteDebugging = false, dashboard = "$origin/${plan.getString("dashboard")}")
+        zoom = plan.optDouble("zoom", 0.0).toFloat()
+        val settings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = zoom, remoteDebugging = false, dashboard = "$origin/${plan.getString("dashboard")}")
         val gecko = GeckoEngine(
             settings = { settings },
             extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
@@ -324,7 +331,7 @@ class DeviceParityRun {
                 SystemClock.sleep(100)
             }
             if (!resized) {
-                val density = activity.resources.displayMetrics.density
+                val density = cssPx(activity)
                 val msg = "viewport stayed ${actualW}x${actualH} instead of ${wantW}x${wantH} after 5 s"
                 Log.e(TAG, "$id $engine: $msg")
                 val empty = JSONObject().put("slots", org.json.JSONArray()).put("texts", org.json.JSONArray())
@@ -396,6 +403,8 @@ class DeviceParityRun {
                 activity.nightMode(dark)
                 impl.open(activity, host, if (dark) Color.BLACK else Color.WHITE).also {
                     opened = it
+                    // A zoomed dashboard has resources of its own. Android tells them of the panel's night mode, but not of this one.
+                    if (zoom > 0f) VitroDump.all(it.view).map { v -> v.context.resources }.distinct().forEach { own -> activity.nightMode(dark, own) }
                     activity.root.addView(it.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
                 }
             }
@@ -421,7 +430,7 @@ class DeviceParityRun {
                 { dev.glassworks.engine.vitro.data.HaFrontend.appliedApp() },
                 SystemClock::elapsedRealtime, SystemClock::sleep, STRINGS_WAIT_MS,
             )?.also { Log.w(TAG, "$id: $it") } else null
-            val density = activity.resources.displayMetrics.density
+            val density = cssPx(activity)
             fun pinClock() {
                 runCatching { http("POST", "$control/clock", ByteArray(0)) }
             }
@@ -726,7 +735,11 @@ class DeviceParityRun {
                 val dialogOpenedAt = SystemClock.elapsedRealtime()
                 if (engine == "vitro") onMain {
                     val vv = VitroDump.vitroView(page.view)
-                    if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
+                    if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else {
+                        // HA's page has its sidebar, and an administrator so the dialog's gear and menu (#2473).
+                        vv.header.sidebarInView = { true }
+                        vv.openMoreInfo(moreInfo)
+                    }
                 }
                 if (engine == "vitro" && batch.optBoolean("moreInfoLightColor")) {
                     val deadline = SystemClock.elapsedRealtime() + 10_000
@@ -843,7 +856,11 @@ class DeviceParityRun {
                     ready = awaitReady(1, otherSlots = null)
                 }
                 if (engine == "vitro" && ready && (actionDialog == "code-number" || actionDialog == "code-text")) {
-                    onMain { VitroDump.holdCodeDialogKeyboardDown() }
+                    val down = KeyboardDown.await(
+                        keyboardUp = { KeyboardDown.shown(shell("dumpsys input_method")) }, hold = { onMain { VitroDump.holdCodeDialogKeyboardDown() } },
+                        place = { onMain { VitroDump.codeDialogPlace() } },
+                    )
+                    if (!down) Log.w(TAG, "$id: the code dialog's keyboard didn't stay down, or the dialog never came to rest")
                 }
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: action dialog '$actionDialog' didn't open")
             }
@@ -1473,6 +1490,10 @@ class DeviceParityRun {
         if (IslandComposite.slotPartlyComposited(b.width, b.height, r, islands.map { it.rect }, inset, pixels)) return true
         return islands.any { IslandComposite.reachSeam(b.width, b.height, it.rect, it.reach, inset, pixels) }
     }
+
+    /** What [command] prints, run as adb's shell. */
+    private fun shell(command: String): String =
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
 
     private fun screenshot(): Bitmap {
         val b = instrumentation.uiAutomation.takeScreenshot() ?: throw IllegalStateException("no screenshot")

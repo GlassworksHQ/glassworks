@@ -43,6 +43,8 @@ class VitroSession(
     callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, _ -> callService(domain, service, data, target) },
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+    /** Which connection [callWs] sends on now: never equal to an earlier one ([dev.glassworks.engine.vitro.data.ClientRequests.connection]). */
+    val connection: () -> Any? = { null },
     val navigate: (path: String) -> Unit,
     val openMoreInfo: (entityId: String) -> Unit,
     /** [openMoreInfo] from a dialog over the page, not from the sheet: the sheet there now is no step back from it. */
@@ -243,6 +245,9 @@ class VitroSession(
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
+    /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
+    internal var viewport: HostViewport? = null
+
     /** Calls a service. A lock's takes back an earlier request for it that still waits ([LockRequests.called]). */
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit = { domain, service, data, target ->
         LockRequests.called(store, domain, data, target)
@@ -265,6 +270,8 @@ class VitroSession(
     internal val id: Long = nextSessionId.incrementAndGet()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
+    /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this page's icons with ([followIcons]). */
+    internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true

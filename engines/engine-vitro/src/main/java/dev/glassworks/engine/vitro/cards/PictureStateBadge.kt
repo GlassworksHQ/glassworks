@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -350,7 +351,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private fun drawIcon(canvas: Canvas, name: String, cx: Float, cy: Float, color: Int) {
         val side = ICON * dp
         fill.color = color
-        canvas.drawPath(MdiIcons.placed(MdiIcons.pathFor(name), side / 24f, cx - side / 2f, cy - side / 2f), fill)
+        val glyph = MdiIcons.pathFor(name)
+        if (glyph.isEmpty) IconSets.await(this, name)
+        canvas.drawPath(MdiIcons.placed(glyph, side / 24f, cx - side / 2f, cy - side / 2f), fill)
     }
 
     override fun onDetachedFromWindow() {

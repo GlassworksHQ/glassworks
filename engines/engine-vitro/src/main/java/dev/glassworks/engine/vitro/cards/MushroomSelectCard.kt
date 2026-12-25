@@ -77,7 +77,9 @@ private fun mushroomRgbVar(ctx: VitroCardContext, name: String, default: Int): I
  * current option in a dropdown pill (`ha-control-select-menu`); picking another calls `select_option` on the entity's
  * own domain. Every option the card reads is drawn: the layouts (default, `horizontal` with the dropdown taking the
  * row's other half, `vertical`), the infos and the icon type ([MushroomAppearance]), `icon_color` (the shape, as
- * `computeRgbColor` gives it) and `fill_container`, which only fills a slot taller than the card, as Vitro's cards do.
+ * `computeRgbColor` gives it) and `fill_container` (`MushroomShellCardView` keeps its own height beside a taller
+ * card in stacks and grids, including stacks inside a section, unless `fill_container: true`, directly inside a
+ * sections grid, or given a non-`auto` `card_mod` `height`).
  */
 class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
     /**
@@ -97,8 +99,7 @@ class MushroomSelectCardView(ctx: VitroCardContext, config: CardConfig) : Mushro
         gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
     }
     private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
-    private val dropdown = object : HaSelectMenuBox(ctx.context, GradientDrawable().apply {
-        cornerRadius = ctx.px(12f).toFloat()
+    private val dropdown = object : HaSelectMenuBox(ctx.context, CornerShape(ctx.dp) { sizes.controlCorners }.apply {
         val menuColor = ctx.theme.color("disabled-color")
         setColor(CardSurface.withAlpha(menuColor, 0.2f))
     }) {

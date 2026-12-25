@@ -22,6 +22,7 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -66,7 +67,14 @@ internal class NowPlayingView(
         orientation = LinearLayout.VERTICAL
         listOf(source, title, artist).forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) }
     }
-    private val bar = SeekBar(context).apply {
+    /** The last of a touch on [bar] was a cancel: the panel went black, or another view took it. */
+    private var cutOff = false
+    private val bar = object : SeekBar(context) {
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            cutOff = event.actionMasked == MotionEvent.ACTION_CANCEL
+            return super.onTouchEvent(event)
+        }
+    }.apply {
         max = STEPS
         splitTrack = false
         background = null
@@ -120,7 +128,8 @@ internal class NowPlayingView(
             override fun onStartTrackingTouch(bar: SeekBar) { dragging = true }
             override fun onStopTrackingTouch(bar: SeekBar) {
                 dragging = false
-                position(bar.progress)?.let(::moveTo)
+                // A SeekBar says so for a cancel as well: the song stays where it is.
+                if (cutOff) progress() else position(bar.progress)?.let(::moveTo)
             }
         })
         // A song runs from left to right in every language, as its buttons do.

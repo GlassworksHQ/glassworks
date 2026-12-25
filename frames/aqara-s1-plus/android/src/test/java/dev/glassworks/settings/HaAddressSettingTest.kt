@@ -7,6 +7,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,7 +26,7 @@ class HaAddressSettingTest {
     private val app = RuntimeEnvironment.getApplication()
     private val prefs get() = KioskPrefs(app)
 
-    private fun addressItem(): SettingsItem.Text {
+    private fun addressItem(pin: PinLock? = null, local: (String) -> Boolean = { true }, answers: (String) -> Boolean = { true }): SettingsItem.Text {
         val core = CoreSettings(
             prefs = prefs,
             version = "1.0.0",
@@ -33,6 +34,8 @@ class HaAddressSettingTest {
             deviceSettings = null,
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             hardware = MenuFixture.S1_HARDWARE,
+            pin = pin,
+            homeProblem = { PinLock.homeProblem(it, local, answers) },
         )
         return core.sections().getValue(SettingsPlace.DASHBOARD).items
             .filterIsInstance<SettingsItem.Text>()
@@ -43,6 +46,66 @@ class HaAddressSettingTest {
         var result: String? = "unset"
         SettingsChange.change(item, input) { result = it }
         return result
+    }
+
+    /** Home Assistant's administrators are the way back from a forgotten PIN, so its address stays one they can sign in through. */
+    @Test
+    fun withAPinTheAddressStaysOnTheNetworkAndTheOneSavedHereCounts() {
+        prefs.urlSetting = "http://homeassistant.local:8123"
+        val pin = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE), home = { prefs.haBase })
+        assertNull(pin.set("2580"))
+        val item = addressItem(pin, local = { "example.com" !in it })
+        fun saved(input: String): String? {
+            val answer = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<String>>()
+            SettingsChange.change(item, input) { answer += java.util.Optional.ofNullable(it) }
+            return answer.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!.orElse(null)
+        }
+        assertTrue(saved("https://ha.example.com")!!.startsWith("With a settings PIN"))
+        assertEquals("http://homeassistant.local:8123", prefs.urlSetting)
+        assertNull(saved("192.0.2.20/lovelace/0"))
+        assertEquals("http://192.0.2.20:8123/lovelace/0", prefs.urlSetting)
+        assertTrue("changed past the PIN", pin.trustsHome())
+        prefs.urlSetting = "http://192.0.2.66:8123"
+        assertFalse("changed any other way", pin.trustsHome())
+        assertNull(saved("192.0.2.20"))
+        // Back to finding it automatically: only to one that was found, on the network.
+        assertTrue("none found yet", saved("")!!.startsWith("With a settings PIN"))
+        prefs.setHaUrl("https://ha.example.com", "mdns")
+        assertTrue("one that's away", saved("auto")!!.startsWith("With a settings PIN"))
+        assertEquals("http://192.0.2.20:8123", prefs.urlSetting)
+        prefs.setHaUrl("http://192.0.2.10:8123", "mdns")
+        assertNull(saved(""))
+        assertTrue(prefs.urlSetting.equals(KioskPrefs.AUTO, ignoreCase = true) && pin.trustsHome())
+        assertNull(pin.clear())
+        assertNull(saved("https://ha.example.com"))
+    }
+
+    /**
+     * The router gave Home Assistant a new address, and the panel still has the old one as found: a PIN that went with it
+     * would shut the administrators out for good once the panel finds the new one.
+     */
+    @Test
+    fun aPinNeverGoesWithAnAddressNothingAnswersAt() {
+        prefs.urlSetting = "http://192.0.2.20:8123"
+        prefs.setHaUrl("http://192.0.2.10:8123", "mdns")
+        val pin = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE), home = { prefs.haBase })
+        assertNull(pin.set("2580"))
+        val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
+        val item = addressItem(pin) { asked += it; it == "http://192.0.2.30:8123" }
+        fun saved(input: String): String? {
+            val answer = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<String>>()
+            SettingsChange.change(item, input) { answer += java.util.Optional.ofNullable(it) }
+            return answer.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!.orElse(null)
+        }
+        assertTrue(saved("auto")!!.contains("has to answer"))
+        assertEquals("the one it would use is asked", listOf("http://192.0.2.10:8123"), asked)
+        assertEquals("nothing changed", "http://192.0.2.20:8123", prefs.urlSetting)
+        assertTrue(pin.trustsHome())
+        prefs.setHaUrl("http://192.0.2.30:8123", "mdns")
+        assertNull(saved("auto"))
+        assertTrue(pin.trustsHome())
+        prefs.setHaUrl("http://192.0.2.66:8123", "mdns")
+        assertFalse("another one found later", pin.trustsHome())
     }
 
     @Test

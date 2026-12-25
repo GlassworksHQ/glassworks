@@ -1697,9 +1697,13 @@ class VitroEngineTest {
     @Test
     fun restartReconnectsToTheCurrentAddress() {
         val page = readyPage()
+        val session = vitroView(page).session!!
+        val before = session.connection()
+        assertTrue("the same while it lasts", before != null && before == session.connection())
         page.restart()
         awaitMain("second connection") { server.commands("auth").size == 2 }
         assertEquals(2, server.connectUrls.size)
+        assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
     @Test

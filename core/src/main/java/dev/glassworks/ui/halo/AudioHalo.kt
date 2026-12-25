@@ -319,6 +319,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         visibility = if (c == null) GONE else VISIBLE
         val showTab = c != null && touch && !done && tabPlace() != null
         tab.visibility = if (showTab) VISIBLE else GONE
+        publishTab()
         if (showTab) {
             placeTab()
             tab.contentDescription = T("ui.halo.tab", "title" to c!!.title)
@@ -920,6 +921,14 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         placeTab() // the tab's place depends on the width
+        publishTab()
+    }
+
+    /** Tells the page where the tab takes touches ([EdgeLights.cover]). Timer done hides it for a moment: its place stays. */
+    private fun publishTab() {
+        val l = lights ?: return
+        val place = if (content != null && touch && width > 0) tabPlace() else null
+        l.cover(owner, place?.let { RectF(dp(it.center - it.width / 2f), height - dp(HaloMath.TOUCH_H_DP), dp(it.center + it.width / 2f), height.toFloat()) })
     }
 
     override fun onAttachedToWindow() {

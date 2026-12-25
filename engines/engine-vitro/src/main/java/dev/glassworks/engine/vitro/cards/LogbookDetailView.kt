@@ -43,7 +43,12 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 import kotlin.math.min
@@ -64,9 +69,9 @@ internal class LogbookDetailView(
     private val picture: (String) -> View?,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
-    internal val wide = resources.configuration.let { it.screenWidthDp > 870 && it.screenHeightDp > 500 }
+    internal val wide = resources.let { it.displayWidthDp > 870 && it.displayHeightDp > 500 }
     private val scrim = MoreInfoScrim(theme.vars, wide)
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
     private var fade: ValueAnimator? = null
     internal val panel = CappedColumn(ctx)
     private val content = FractionalColumn(ctx.context)
@@ -87,7 +92,7 @@ internal class LogbookDetailView(
         isClickable = true
         setOnClickListener { onClose() }
         VitroAccess.notAControl(this)
-        val radius = (if (wide) 24f else 20f) * ctx.dp
+        val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp
         panel.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
@@ -108,7 +113,7 @@ internal class LogbookDetailView(
         }
         if (wide) {
             panel.capBelow = ctx.px(80f)
-            addView(panel, LayoutParams(min(ctx.px(580f), (resources.displayMetrics.widthPixels * 0.95f).toInt()), WRAP_CONTENT, Gravity.CENTER))
+            addView(panel, LayoutParams(min(ctx.px(580f), (resources.displayWidthPx * 0.95f).toInt()), WRAP_CONTENT, Gravity.CENTER))
         } else {
             panel.capFraction = 0.9f
             panel.capBelow = ctx.px(48f)
@@ -188,7 +193,7 @@ internal class LogbookDetailView(
     private fun header(): View = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        val side = ctx.px(if (resources.configuration.let { it.screenWidthDp >= 450 && it.screenHeightDp >= 500 }) 8f else 4f)
+        val side = ctx.px(if (resources.let { it.displayWidthDp >= 450 && it.displayHeightDp >= 500 }) 8f else 4f)
         setPadding(side, ctx.px(10f), side, ctx.px(10f))
         minimumHeight = ctx.px(68f)
         addView(FrameLayout(ctx.context).apply {
@@ -348,7 +353,7 @@ internal class LogbookDetailView(
             else -> s.row?.icon ?: "mdi:puzzle"
         }
         return FrameLayout(ctx.context).apply {
-            background = GradientDrawable().apply { cornerRadius = (if (s.run) 8f else 16f) * ctx.dp; setColor(mixed(color, theme.cardBackgroundColor, 0.15f)) }
+            background = GradientDrawable().apply { cornerRadius = (if (s.run) 8f else 16f) * ctx.dp; setColor(mixed(color, theme.plainCardColor, 0.15f)) }
             // An integration without an icon has its picture.
             val inner = if (name == HaLogbook.PICTURE) BrandBadge(ctx, c?.brandDomain?.let(picture), 18f, 14f) else icon(name, color)
             if (inner !is BrandBadge) return@apply addView(inner, LayoutParams(ctx.px(18f), ctx.px(18f), Gravity.CENTER))
@@ -392,7 +397,7 @@ internal class LogbookDetailView(
             panel.scaleX = ENTER_SCALE
             panel.scaleY = ENTER_SCALE
         } else {
-            panel.translationY = resources.displayMetrics.heightPixels.toFloat()
+            panel.translationY = resources.displayHeightPx.toFloat()
         }
         panel.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f).setDuration(ENTER_MS).setInterpolator(HaMotion.decelerate()).start()
         fadeScrim(255, ENTER_MS)

@@ -3,6 +3,7 @@ package dev.glassworks.manage
 import android.app.Application
 import dev.glassworks.pane.PaneState
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.pane.keyed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -86,6 +87,20 @@ class ManagePaneSwitchesTest {
             problem = { problem }, nearby = { listOf("Garden Shed") }, open = { open }) { _, _, d -> d(null) }
         assertEquals(listOf("Wi-Fi: idle", "Wi-Fi: changing", "Wi-Fi: idle, failed"),
             manage.itemLines(listOf(item(open = true, problem = false), item(open = false, problem = false), item(open = true, problem = true))))
+    }
+
+    @Test fun diagnosticsCountTheSavedNetworksWithoutTheirNames() {
+        val saved = dev.glassworks.pane.SettingsItem.Group("Other saved networks", listOf(
+            dev.glassworks.pane.SettingsItem.Action("Garden Shed", { "" }, "Forget") { it(null) })).keyed(dev.glassworks.settings.WifiSettings.SAVED)
+        assertEquals(listOf("Other saved networks: 1"), manage.itemLines(listOf(saved)))
+    }
+
+    /** The Overview's tile names the network; the file people post doesn't. */
+    @Test fun diagnosticsNeverNameTheNetworkThePanelIsOn() {
+        val tile = AppManage.wifiTile(dev.glassworks.platform.WifiLink("Brightside Home", -52, 144, "192.0.2.40"))
+        assertEquals("Brightside Home", tile.value)
+        assertEquals("Wi-Fi: Connected (−52 dBm · 192.0.2.40)", AppManage.tileLine(tile))
+        assertEquals("Memory: 1.5 of 4 GB (Free)", AppManage.tileLine(Tile("Memory", "1.5 of 4 GB", "Free", null)))
     }
 
     /** About's star line is an ask, not a setting: the diagnostics file leaves it out (its address would break the indent). */

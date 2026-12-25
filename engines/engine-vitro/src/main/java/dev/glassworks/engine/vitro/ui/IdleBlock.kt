@@ -244,6 +244,8 @@ internal class IdleBlock(
         val h = VitroView(own, page.store, Color.TRANSPARENT)
         own.view = WeakReference(h)
         h.removeAllViews() // the header, sidebar and toasts: only the cards go in
+        h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
+        page.viewport.roots += h
         h.session = session
         // Setting it said that sheets open over the block: they open over the page.
         session.stateDraws.sheetOpen = { page.sheetOpen }
@@ -282,7 +284,8 @@ internal class IdleBlock(
     }
 
     /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
-    private fun VitroView.layOut(view: ViewConfig, ctx: VitroCardContext): View {
+    private fun VitroView.layOut(config: ViewConfig, ctx: VitroCardContext): View {
+        val view = ViewMedia(viewport).of(config)
         fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
         val only = view.cards.firstOrNull()
         return when {
@@ -319,6 +322,7 @@ internal class IdleBlock(
         OpenWindows.letGo(it.host)
         it.cards.forEach(::releaseBuildListeners)
         releaseBuildListeners(it.host)
+        page.viewport.roots -= it.host
         it.host.cancelPendingBuilds()
         WebFonts.removeListener(it.host.fontListener)
         it.host.session = null
@@ -367,11 +371,13 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
         "secondary-text-color" to css(ink.quiet),
     ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
     cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
+    cardBackgroundLayers = null,
     cardBorderColor = Color.TRANSPARENT,
     cardBorderWidthDp = 0f,
     cardElevationDp = 0f,
     primaryTextColor = ink.text,
     secondaryTextColor = ink.quiet,
+    solidCardColor = ink.ground ?: Color.TRANSPARENT,
 )
 
 private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

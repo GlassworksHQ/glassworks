@@ -75,26 +75,40 @@ internal class MoreInfoSheetHeader(
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
     private val headerActions = object : FrameLayout(ctx.context) {
         // `.header-action-items { min-width: 8px }`: with no button in it, it still keeps the titles that far from the side.
-        override fun getSuggestedMinimumWidth(): Int = if (childCount == 0 && historyButton.visibility != View.VISIBLE) this@MoreInfoSheetHeader.ctx.px(8f) else 0
-    }
-    private var cameraMenu: CameraSnapshotMenu? = null
-
-    fun setCamera(id: String?) {
-        cameraMenu?.let {
-            it.close()
-            setAction(null)
-        }
-        cameraMenu = id?.let { CameraSnapshotMenu(ctx, it) }
-        cameraMenu?.let { menu ->
-            setAction(iconButton(MdiIconView(ctx.context), "mdi:dots-vertical").apply {
-                contentDescription = HaText.ui("ui.common.menu")
-                setOnGuardedClick { menu.show(it) }
-            })
-        }
+        override fun getSuggestedMinimumWidth(): Int =
+            if (childCount == 0 && listOf(historyButton, settingsButton, menuButton).none { it.visibility == View.VISIBLE }) this@MoreInfoSheetHeader.ctx.px(8f) else 0
     }
 
-    fun updateCamera(state: EntityState?) {
-        cameraMenu?.update(state)
+    var onSettings: () -> Unit = {}
+    var onMenu: (anchor: View) -> Unit = {}
+
+    /** An administrator's gear, beside History. */
+    private val settingsButton: FrameLayout = iconButton(MdiIconView(ctx.context), "mdi:cog-outline").apply {
+        contentDescription = HaText.ui("ui.dialogs.more_info_control.settings")
+        visibility = View.GONE
+        setOnGuardedClick { onSettings() }
+    }
+
+    private val menuButton: FrameLayout = iconButton(MdiIconView(ctx.context), "mdi:dots-vertical").apply {
+        contentDescription = HaText.ui("ui.common.menu")
+        visibility = View.GONE
+        setOnGuardedClick { onMenu(it) }
+    }
+
+    private var hasSettings = false
+    private var hasMenu = false
+    private var ownView = true
+
+    /** What the entity has ([MoreInfoActions]): only the dialog's main view shows them (`isDefaultView`). */
+    fun offer(settings: Boolean, menu: Boolean) {
+        hasSettings = settings
+        hasMenu = menu
+        placeActions()
+    }
+
+    private fun placeActions() {
+        settingsButton.visibility = if (hasSettings && ownView) View.VISIBLE else View.GONE
+        menuButton.visibility = if (hasMenu && ownView) View.VISIBLE else View.GONE
     }
 
     fun resize(wide: Boolean) = bar.applySides(wide)
@@ -137,6 +151,8 @@ internal class MoreInfoSheetHeader(
         val actionsLp = LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f))
         if (rtl) {
             addView(headerActions, actionsLp)
+            addView(menuButton, LinearLayout.LayoutParams(historyLp))
+            addView(settingsButton, LinearLayout.LayoutParams(historyLp))
             addView(historyButton, historyLp)
             addView(titles, titleLp)
             addView(closeButton, closeLp)
@@ -144,6 +160,8 @@ internal class MoreInfoSheetHeader(
             addView(closeButton, closeLp)
             addView(titles, titleLp)
             addView(historyButton, historyLp)
+            addView(settingsButton, LinearLayout.LayoutParams(historyLp))
+            addView(menuButton, LinearLayout.LayoutParams(historyLp))
             addView(headerActions, actionsLp)
         }
     }
@@ -151,6 +169,8 @@ internal class MoreInfoSheetHeader(
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
     fun showBack(rtl: Boolean) {
         historyButton.visibility = View.GONE
+        ownView = false
+        placeActions()
         // `ha-icon-button-prev`: a chevron pointing back (right in a right-to-left layout).
         closeIcon.setIcon(if (rtl) "mdi:chevron-right" else "mdi:chevron-left", theme.primaryTextColor)
         closeButton.contentDescription = HaText.ui("ui.dialogs.more_info_control.back_to_info")
@@ -162,8 +182,12 @@ internal class MoreInfoSheetHeader(
             val history = historyButton.visibility
             showBack(pageRtl(bar))
             historyButton.visibility = history
+            ownView = true
+            placeActions()
             return
         }
+        ownView = true
+        placeActions()
         closeIcon.setIcon("mdi:close", theme.primaryTextColor)
         closeButton.contentDescription = HaText.ui("ui.common.close")
     }

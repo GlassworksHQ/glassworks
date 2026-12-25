@@ -313,7 +313,7 @@ class VitroRawConfigReadRatchetTest {
             "cards/HistoryGraphCard.kt" to 2,
             "cards/HomeAdminCards.kt" to 3,
             "cards/HomeSummaryCard.kt" to 1,
-            "cards/LayoutCard.kt" to 8,
+            "cards/LayoutCard.kt" to 5,
             "cards/LegacyWeatherCard.kt" to 5,
             "cards/MarkdownCard.kt" to 2,
             "cards/MiniGraphCard.kt" to 1,

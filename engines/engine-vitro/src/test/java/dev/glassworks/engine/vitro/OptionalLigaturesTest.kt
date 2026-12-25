@@ -8,8 +8,17 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Typeface
 import android.text.TextPaint
+import android.util.TypedValue
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.LogbookValueText
+import dev.glassworks.engine.vitro.cards.TodoText
+import dev.glassworks.engine.vitro.cards.cssBlockText
+import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.cssWrap
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.NO_OPTIONAL_LIGATURES
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
@@ -26,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.ceil
 
 /**
  * CSS turns a text's optional ligatures off under any letter spacing (cssFontFeatures), and Android 10's minikin
@@ -112,6 +122,46 @@ class OptionalLigaturesTest {
         v.text = "Living Room Light"
         v.setCssLetterSpacing(0.007f)
         assertEquals(NO_OPTIONAL_LIGATURES, v.fontFeatureSettings)
+    }
+
+    /** GeckoView's lines are as wide as their letters, so "Main Office" takes two where it fits on one with "ffi" joined (#3509). */
+    @Test fun aTextThatWrapsBreaksWhereItsLettersApartDo() {
+        val ctx = testContext(activity)
+        val wrapping = mapOf(
+            "GeckoWrapText" to GeckoWrapText(activity),
+            "a block" to cssBlockText(ctx, 14f, 0),
+            "a label that wraps" to cssText(ctx, 14f, 0).apply { cssWrap() },
+            "a to-do item" to TodoText(activity).apply { cssWrap() },
+            "a logbook value" to LogbookValueText(activity).apply { cssWrap() },
+        )
+        for ((what, v) in wrapping) {
+            v.cssTypeface = VitroFonts.system(400)
+            v.setTextSize(TypedValue.COMPLEX_UNIT_PX, 60f)
+            v.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) // a second text asks for them
+            fun wide(features: String?) = TextPaint(v.paint).apply { fontFeatureSettings = features }.measureText("Main Office")
+            val box = ceil(wide(null)).toInt()
+            assertTrue("$what: the letters apart need more than $box", wide(NO_OPTIONAL_LIGATURES) > box + 1)
+            fun lines(text: String): Int {
+                v.text = text
+                v.measure(View.MeasureSpec.makeMeasureSpec(box, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                return v.layout.lineCount
+            }
+            assertEquals(what, 2, lines("Main Office"))
+            assertEquals("$what: nothing to join", 1, lines("Main Desk"))
+            assertNull("$what: so nothing Android 10 would shape again each time", v.fontFeatureSettings)
+        }
+    }
+
+    /** A clamped text shows less than it has: the letters it measures with are the whole text's all along. */
+    @Test fun aCutTextKeepsTheLettersOfAllOfIt() {
+        val v = GeckoWrapText(activity).apply { cssTypeface = VitroFonts.system(400); clampLines = 1; text = "Living room and the office" }
+        repeat(2) {
+            v.measure(View.MeasureSpec.makeMeasureSpec(60, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertFalse("cut before the pair: ${v.text}", "f" in v.text)
+            assertEquals(NO_OPTIONAL_LIGATURES, v.fontFeatureSettings)
+        }
+        v.setCssLetterSpacing(0f)
+        assertEquals("no spacing changes nothing", NO_OPTIONAL_LIGATURES, v.fontFeatureSettings)
     }
 
     @Test fun anUnspacedLineSetAsASpacedOneDoesTheSame() {

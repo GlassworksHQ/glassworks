@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.GridTemplateAreas
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
@@ -37,7 +39,8 @@ private val T = Catalog("vitro")
  * - `{"keys": {"key": spec}, "required": ["key"]}`: an object; a key the spec doesn't list isn't drawn, and neither is
  *   an object without a `required` key. A null value counts as absent, except for a key `"notNull": ["key"]` names:
  *   HA reads that one's null as a value of its own (`{default, ...config}` keeps it), so it isn't drawn. `"others": spec` checks every key it doesn't
- *   list instead (a card a container holds, whose own keys its own spec checks).
+ *   list instead (a card a container holds, whose own keys its own spec checks), and with `"names": spec` each such key
+ *   passes that one itself (the media queries of layout-card's grid); reasons call it `*`.
  * - `{"list": spec}`: a list whose items each pass `spec` (a single value that isn't a list is checked as one item).
  *   With `"array": true` a single value isn't drawn: the card itself expects a list (bar-card's `severity.forEach`).
  * - `{"anyOf": [spec, ...]}`: passes when one of them does.
@@ -94,6 +97,8 @@ object NativeOptions {
     private val defs: JSONObject get() = schema.getJSONObject("defs")
     private val common: JSONObject get() = schema.getJSONObject("common")
 
+    private val autoGridWidthCards: Set<String> by lazy { keySet(schema.optJSONArray("autoGridWidthCards")).orEmpty() }
+
     /** The card types with a declaration. */
     val declaredTypes: Set<String> get() = schema.getJSONObject("cards").keys().asSequence().toSet()
 
@@ -104,7 +109,13 @@ object NativeOptions {
     fun cardReasons(type: String, raw: JSONObject): List<String> {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
-        return Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons.toList()
+        val reasons = Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons
+        if (reasons.isEmpty() && type == "custom:layout-card" && raw.text("layout_type") in GRID_LAYOUT_TYPES) {
+            val l = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } as? JSONObject
+                ?: raw.optJSONObject("layout_options")
+            autoGridColumnGap(l, raw.optJSONArray("cards"))?.let { (path, def) -> reasons += gapReason(type, path, def) }
+        }
+        return reasons.toList()
     }
 
     /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
@@ -136,7 +147,78 @@ object NativeOptions {
         Walk("the view", viewReads).apply {
             check(raw, schema.get("view"), "", null)
             check(raw, schema.get("viewLayout"), "", null)
+            if (reasons.isEmpty() && raw.text("type") == "custom:grid-layout") {
+                autoGridColumnGap(raw.optJSONObject("layout"), raw.optJSONArray("cards"))?.let { (path, def) -> check("", "@$def", path, null) }
+            }
         }.reasons.toList()
+
+    private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
+    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
+
+    private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
+        if (layout == null || cards == null || cards.length() == 0) return null
+        val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
+        if (cardObjs.isEmpty()) return null
+        val layouts = ArrayList<JSONObject>().apply {
+            add(layout)
+            layout.optJSONObject("mediaquery")?.let { mq ->
+                for (k in mq.keys()) {
+                    val over = mq.optJSONObject(k) ?: continue
+                    val merged = JSONObject(layout.toString())
+                    for (ok in over.keys()) if (ok.startsWith("grid") || ok == "place-items" || ok == "place-content") merged.put(ok, over.get(ok))
+                    add(merged)
+                }
+            }
+        }
+        for (eff in layouts) {
+            val areas = GridTemplateAreas.parse(eff.text("grid-template-areas"))
+            val colTokens = expandColumnTokens(eff.text("grid-template-columns").orEmpty())
+            val areaCols = areas?.firstOrNull()?.size ?: 0
+            val totalCols = maxOf(colTokens.size, areaCols)
+            val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
+            if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
+                return "layout.grid-template-columns" to "layoutCardAutoCard"
+            }
+            val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
+            for (c in cardObjs) {
+                val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
+                val t = ga.trim()
+                if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
+                    return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
+                }
+            }
+        }
+        return null
+    }
+
+    private fun isAutoGridMeasurable(card: JSONObject): Boolean {
+        val type = card.text("type") ?: "entities"
+        if (type !in autoGridWidthCards) return false
+        return when (type) {
+            "entities" -> card.isNull("header") && card.isNull("footer")
+            "custom:auto-entities" -> {
+                val inner = card.optJSONObject("card")
+                inner == null || ((inner.text("type") ?: "entities") == "entities" && inner.isNull("header") && inner.isNull("footer"))
+            }
+            "horizontal-stack" -> {
+                card.text("title") == null && (card.optJSONArray("cards")?.let { arr ->
+                    (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let(::isAutoGridMeasurable) ?: true }
+                } ?: true)
+            }
+            else -> true
+        }
+    }
+
+    private fun expandColumnTokens(raw: String): List<String> =
+        GridTemplateAreas.splitTopLevel(raw).flatMap { tok ->
+            val m = AREA_REPEAT.find(tok)
+            if (m != null) {
+                val inner = GridTemplateAreas.splitTopLevel(m.groupValues[2])
+                List(m.groupValues[1].toInt().coerceIn(1, 24)) { inner }.flatten()
+            } else {
+                listOf(tok)
+            }
+        }
 
     /**
      * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads
@@ -169,6 +251,9 @@ object NativeOptions {
                 else -> error("native-options.json: unknown spec $spec at $path")
             }
         }
+
+        /** Whether [value] passes [spec], which says why not if it doesn't. */
+        private fun passes(value: Any, spec: Any, path: String): Boolean = reasons.size.let { check(value, spec, path, null); it == reasons.size }
 
         private fun checkObject(value: Any, spec: JSONObject, path: String, extra: JSONObject?) {
             val why = spec.optString("why", "").ifEmpty { null }
@@ -217,6 +302,7 @@ object NativeOptions {
                         }
                     }
                     val notNull = spec.optJSONArray("notNull")
+                    val names = spec.opt("names")
                     for (k in obj.keys()) {
                         if (obj.isNull(k)) {
                             if (notNull != null && (0 until notNull.length()).any { notNull.optString(it) == k }) {
@@ -225,7 +311,9 @@ object NativeOptions {
                             continue
                         }
                         val sub = keys.opt(k) ?: extra?.opt(k) ?: spec.opt("others")
-                        val at = if (path.isEmpty()) k else "$path.$k"
+                        val named = names != null && !keys.has(k)
+                        val at = if (named) "$path.*" else if (path.isEmpty()) k else "$path.$k"
+                        if (named && !passes(k, names!!, at)) continue
                         // A top-level key HA never reads: HA ignores it, and so does Vitro.
                         if (sub == null && path.isEmpty() && read != null && k !in read) continue
                         if (sub == null && ignored?.has(path, k) == true) continue

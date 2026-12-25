@@ -121,10 +121,9 @@ One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's devic
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
 free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws on API 29 emulators, every
 card at four card widths on one canvas, in shards that each build, draw and compare on their own, behind the `changes`
-job like every PR job. Draft pull requests skip the device parity run (`vitro-parity-select`, `vitro-parity-apk` and
-`vitro-parity`) while still running unit tests, generated host parity, and every required check; `changes` notes the
-skip in its job summary. Marking a draft PR ready for review (`ready_for_review`) triggers a fresh run that includes
-the device parity run, or you can run it on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
+job like every PR job. A draft pull request runs only `scripts`, and `app` is red on it so that nobody merges it by
+mistake. Marking it ready for review (`ready_for_review`) starts the full run, the device parity run included, or you can
+run everything on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
 cases its change can affect and a smoke set, in as few shards as they need,
 or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)). A shared change on a PR also runs its directly
@@ -268,6 +267,7 @@ run, a manual run) save them, and a PR only reads them.
 | `robolectric-<version>-<jars>` | Robolectric's Android jars (`~/.m2/repository/org/robolectric`), in each `app-tests` shard | Robolectric's version, then the jars it holds; a run restores the newest for its version | Robolectric fetches them from Maven Central while the tests run, outside Gradle's caches, and a failed fetch fails the whole test class: 6 of the 13 red `app` runs on 2026-11-18 and 19 |
 | `web-pictures-<global hash>`, an artifact and not a cache entry | Content-addressed `web.png` and `web.json` renders from the device parity run's GeckoView side (`tools/vitro-parity/lib/webcache.mjs`) | The global render hash (pinned Home Assistant frontends, community cards, fake server, batching and probe scripts, parity extension, GeckoView build file, and `DeviceParityRun.kt`). Each screen inside the cache is keyed by its own inputs and the emulator image's build rather than its batch id (normalizing synthetic batch ids out of `view.title`, `view.path`, and `chrome_dashboard.views[].path`), and packed screens group by card type (`batchGroup` in `lib/batches.mjs`) so adding or editing a case rarely shifts unrelated screens or misses their cached renders | GeckoView takes roughly two-thirds of every shard's draw time, and most screens do not change between PRs. Nightly and full manual runs on main redraw `web` fresh and store the merged set through `vitro-parity-web-cache` for two days. A set counts when that job succeeded, whatever else is red in the run (`lib/webset.mjs`). If the job fails, **Re-run failed jobs** stores the set within a day. PR runs download it, check its hash and skip GeckoView on matching screens (never for handoff, live-clock, or talk-camera screens); when that fails they draw every screen. It was a cache entry until one that no run read was evicted within an hour |
 | `vitro-parity-sdk-<os>-android-29-x86_64-<hash>` | The parity emulator and its API 29 x86_64 system image (`$ANDROID_HOME/emulator` and `$ANDROID_HOME/system-images/android-29/default/x86_64`) | The runner OS and `tools/vitro-parity/sdk-install.sh` and `tools/vitro-parity/sdk-pins.txt`, which names both builds. Saved once by shard 0 on non-PR runs when missing | Avoids downloading the emulator and system image on every shard; `draw-ci.sh` falls back to `sdk-install.sh` when either `package.xml` is missing |
+| `boot-fonts-<hash>` | The font of the boot branding, in `branding` | `branding/boot/formats.py`, which pins it by SHA-256 | It comes from `raw.githubusercontent.com`, which answered 503 for longer than curl's five retries on 2026-12-25 |
 
 Clarity's own cache (`~/.cache/glassworks-perf`) isn't kept between runs: its tests make the camera streams
 there, and a restored copy would change what they check.

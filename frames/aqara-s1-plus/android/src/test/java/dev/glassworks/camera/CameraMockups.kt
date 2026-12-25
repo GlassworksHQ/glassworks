@@ -266,7 +266,7 @@ class CameraMockups {
         dashboard("camera-08b-no-dot-android-13", api = 33)
         setupShot("camera-09-setup-panes", SetupFlow.PANES)
         setupShot("camera-10-setup-camera-asks", "camera")
-        setupShot("camera-11-setup-camera-refused", "camera") { s -> Mockup.label(s, "Allow the camera").let { if (!it.performClick()) (it.parent as View).performClick() } }
+        setupShot("camera-11-setup-camera-refused", "camera") { s -> Mockup.label(s, "Allow camera access").let { if (!it.performClick()) (it.parent as View).performClick() } }
         setupShot("camera-12-setup-camera-allowed", "camera", allowed = true)
         // The tablet run on 28c157d: Sign in after the camera's step opened from the rail and continued.
         CameraSetupLeakTest().run {

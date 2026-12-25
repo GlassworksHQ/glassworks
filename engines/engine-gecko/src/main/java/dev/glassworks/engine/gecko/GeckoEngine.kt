@@ -196,7 +196,8 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
-        override val view = GeckoView(activity).apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
+        override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
+            .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         override var canGoBack = false
@@ -587,7 +588,7 @@ internal fun geckoPrefs(
         p["fission.autostart"] = false
         p["layers.gpu-process.enabled"] = false
     }
-    if (s.zoom > 0f) p["layout.css.devPixelsPerPx"] = s.zoom.toString()
+    if (s.densityDpi > 0) p["layout.css.devPixelsPerPx"] = (s.densityDpi / 160f).toString()
     guardPrefs?.let(p::putAll)
     p.putAll(extraPrefs)
     return p

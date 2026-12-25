@@ -1,0 +1,86 @@
+{
+ "title": "Every card with a theme's gradient that lets the page through (#4297)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "primary-background-color": "#3a1d5c",
+  "card-background-color": "#0c0a2a",
+  "ha-card-border-radius": "20px",
+  "ha-card-border-width": "2px",
+  "ha-card-border-color": "rgba(0, 240, 255, 0.5)",
+  "ha-card-box-shadow": "none",
+  "ha-card-background": "linear-gradient(135deg, rgba(255,255,255,0.25), rgba(255,255,255,0.02))"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     }
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.shelf"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

@@ -41,6 +41,7 @@ class SettingsWifiRadio(
         return when (runCatching { p.switchBlock() }.getOrDefault(WifiProvisioner.SwitchBlock.NO_LOCATION)) {
             null -> null
             WifiProvisioner.SwitchBlock.SUGGESTIONS_ONLY -> WifiChange.Block.SUGGESTIONS_ONLY
+            WifiProvisioner.SwitchBlock.NO_OVERLAY -> WifiChange.Block.NO_OVERLAY
             WifiProvisioner.SwitchBlock.NO_LOCATION -> WifiChange.Block.NO_LOCATION
         }
     }
@@ -61,6 +62,17 @@ class SettingsWifiRadio(
         return list
     }
 
+    override fun saved(): List<String> = p?.savedElsewhere().orEmpty()
+
+    override fun forget(name: String): WifiChange.Forgot = when (p?.forget(name)) {
+        WifiProvisioner.Forgot.DONE -> WifiChange.Forgot.DONE
+        WifiProvisioner.Forgot.UNTIL_RESTART -> WifiChange.Forgot.UNTIL_RESTART
+        WifiProvisioner.Forgot.REFUSED -> WifiChange.Forgot.REFUSED
+        WifiProvisioner.Forgot.IN_USE -> WifiChange.Forgot.IN_USE
+        WifiProvisioner.Forgot.BUSY -> WifiChange.Forgot.BUSY
+        WifiProvisioner.Forgot.UNKNOWN, null -> WifiChange.Forgot.UNKNOWN
+    }
+
     override fun inRange(name: String): Boolean {
         val p = p ?: return false
         val seen = runCatching { p.scan() }.getOrDefault(emptyList()).any { it.ssid == name }
@@ -71,17 +83,18 @@ class SettingsWifiRadio(
     override fun boot(): String? = bootId()
 
     override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) {
-        if (!ImprovController.joinFromSettings(name, password) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+        if (!ImprovController.joinFromSettings(name, password) { done(joined(it, secured = password.isNotEmpty())) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
     }
 
     override fun useSaved(to: WifiChange.Network, done: (WifiChange.Joined) -> Unit) {
         val at = WifiProvisioner.OnNetwork(to.name, to.id, to.security)
-        if (!ImprovController.useSavedFromSettings(at) { done(joined(it)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
+        val secured = before(to.name)?.kept.orEmpty().any { it != "OPEN" && it != "OWE" }
+        if (!ImprovController.useSavedFromSettings(at) { done(joined(it, secured)) }) done(WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION))
     }
 
-    private fun joined(o: WifiProvisioner.Outcome): WifiChange.Joined = when (o) {
+    private fun joined(o: WifiProvisioner.Outcome, secured: Boolean): WifiChange.Joined = when (o) {
         is WifiProvisioner.Outcome.Connected -> WifiChange.Joined.Ok
-        is WifiProvisioner.Outcome.Failed -> joined(o.reason)
+        is WifiProvisioner.Outcome.Failed -> joined(o.reason, secured)
     }
 
     override fun cancel() { p?.cancel() }
@@ -138,12 +151,14 @@ class SettingsWifiRadio(
         )
         private const val CONNECT_MS = 4_000
 
-        /** The provisioner's failure reasons as a change's [WifiChange.Joined]. */
-        fun joined(reason: String): WifiChange.Joined = when {
+        /** The provisioner's failure reasons as a change's [WifiChange.Joined]; [secured]: the network has a password. */
+        fun joined(reason: String, secured: Boolean): WifiChange.Joined = when {
             reason == "superseded" -> WifiChange.Joined.Superseded
             reason == "cancelled" -> WifiChange.Joined.Failed(WifiChange.Why.TIMED_OUT)
             // An authentication failure, a password Android refuses, or one that doesn't fit the network's security.
             reason in PASSWORDS -> WifiChange.Joined.Failed(WifiChange.Why.PASSWORD)
+            reason == WifiProvisioner.KEPT_PASSWORD -> WifiChange.Joined.Failed(WifiChange.Why.KEPT_PASSWORD)
+            reason == WifiProvisioner.TIMED_OUT && secured -> WifiChange.Joined.Failed(WifiChange.Why.MAYBE_PASSWORD)
             else -> WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION)
         }
     }
