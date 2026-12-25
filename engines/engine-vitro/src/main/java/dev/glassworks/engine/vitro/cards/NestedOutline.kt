@@ -26,16 +26,18 @@ internal object NestedOutline {
     fun meetsOne(view: View, radius: Float): Boolean {
         if (Platform.hasHardwareShapeShadows) return false // Android 9 and later: the same change of the graphics code
         part.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        // Whether it can be scrolled to another place in what comes next, without a new draw.
+        var across = false
         var down = false
         var v = view
         while (true) {
             val p = v.parent as? ViewGroup ?: return false
             part.offset(v.left - p.scrollX + v.translationX, v.top - p.scrollY + v.translationY)
-            if (p.canScrollHorizontally(1) || p.canScrollHorizontally(-1)) return true // it can come to any corner, without a new draw
+            across = across || p.canScrollHorizontally(1) || p.canScrollHorizontally(-1)
             down = down || p.canScrollVertically(1) || p.canScrollVertically(-1)
             val r = if (p.clipToOutline) OutlineClip.clipRadius(p) else 0f
             box.set(0f, 0f, p.width.toFloat(), p.height.toFloat())
-            if (r > 0f && !(if (down) clearOfSides(r) else OutlineClip.holds(box, r, part, radius))) return true
+            if (r > 0f && (across || !(if (down) clearOfSides(r) else OutlineClip.holds(box, r, part, radius)))) return true
             v = p
         }
     }

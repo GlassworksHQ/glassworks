@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.RoundClip
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -145,10 +146,10 @@ class RoundClipTest {
     }
 
     /** Whether a bar with corners of 8 px, laid out at [at] in a 200 x 100 box that clips to corners of 30, takes a path. */
-    private fun pathIn(at: Rect, scrolled: Boolean = false): Boolean {
+    private fun pathIn(at: Rect, scrolled: Boolean = false, surface: GradientDrawable = GradientDrawable()): Boolean {
         val v = Filled { r, c -> r.clip(c, 8f) }
         val outer = FrameLayout(activity).apply {
-            background = GradientDrawable().apply { cornerRadius = 30f }
+            background = surface.apply { cornerRadius = 30f }
             clipToOutline = true
         }
         val inner = if (scrolled) ScrollView(activity).also(outer::addView) else outer
@@ -172,6 +173,15 @@ class RoundClipTest {
         assertFalse("clear of the arc", pathIn(Rect(12, 48, 188, 88)))
         assertTrue("scrolled, it comes to the corner", pathIn(Rect(4, 32, 196, 168), scrolled = true))
         assertFalse("scrolled, clear of both sides", pathIn(Rect(30, 32, 170, 168), scrolled = true))
+    }
+
+    /** Android 6 doesn't tell an outline's radius: a card's surface does, so a slider in a card stays quick there. */
+    @Config(sdk = [23])
+    @Test fun android6KnowsTheCornersOfACard() {
+        val slider = Rect(12, 48, 188, 88)
+        assertFalse("in a card", pathIn(slider, surface = HaCardDrawable()))
+        assertTrue("in the card's corner", pathIn(Rect(0, 60, 200, 100), surface = HaCardDrawable()))
+        assertTrue("in another box", pathIn(slider))
     }
 
     @Test fun aNewerAndroidKeepsBoth() = assertFalse(pathIn(Rect(0, 60, 200, 100)))
