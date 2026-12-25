@@ -215,20 +215,19 @@ class KioskPrefs(
 
     /**
      * The app runs as Glassworks Pocket (dev.glassworks.pocket.PocketMode, which alone sets it, through [HomesMove]) and not as a wall panel.
-     * The crash guard's records go with the mode they were made in, since each has its own [vitroEnabled].
+     * Written with commit(): the app restarts for it. When that couldn't be saved, it stays what it was. The crash guard's
+     * records go with the mode they were made in, since each has its own [vitroEnabled].
      */
-    val pocket: Boolean get() = sp.getBoolean(KEY_POCKET, false)
-
-    /** Sets [pocket], with commit(): the app restarts for it. False when that couldn't be saved, and the mode is what it was. */
-    internal fun savePocket(v: Boolean): Boolean {
-        if (v == pocket) return true
-        val saved = sp.edit().putBoolean(KEY_POCKET, v).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
-            .remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
-            .commit()
-        // Android keeps what it couldn't write in memory: this process would go on in a mode the next one doesn't know.
-        if (!saved) sp.edit().putBoolean(KEY_POCKET, !v).commit()
-        return saved
-    }
+    var pocket: Boolean
+        get() = sp.getBoolean(KEY_POCKET, false)
+        internal set(v) {
+            if (v == pocket) return
+            val saved = sp.edit().putBoolean(KEY_POCKET, v).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+                .remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
+                .commit()
+            // Android keeps what it couldn't write in memory: this process would go on in a mode the next one doesn't know.
+            if (!saved) sp.edit().putBoolean(KEY_POCKET, !v).commit()
+        }
 
     /** Pocket has said once where its settings are ([dev.glassworks.pocket.PocketTip]). */
     var pocketTipShown: Boolean
