@@ -47,6 +47,7 @@ import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.PocketParts
+import dev.glassworks.welcome.WelcomeSeen
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import dev.glassworks.update.ReleaseLine
@@ -178,6 +179,7 @@ class SetupFlowTest {
         adder.set(null, null)
         declined.set(null, null)
         PocketSetupActivity.exit = { ends++ }
+        WelcomeSeen.seen(app) // but for the tests about it
         PocketSetupActivity.http = { http }
         PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
         SetupHome.revoke = { ended += it }
@@ -244,6 +246,141 @@ class SetupFlowTest {
         return "$at/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(URI(login).rawQuery).getValue("state"))}"
     }
     private fun logIn(at: String) { assertEquals("about:blank", engine.host.redirect(callback(at))); idle() }
+
+    // ---- "Welcome to Glassworks"
+
+    /** The app's first start: nobody has seen or answered anything. */
+    private fun firstStart(saved: android.os.Bundle? = null) {
+        assertTrue(FirstRun.open(app))
+        controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
+        controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        if (saved == null) controller.setup() else controller.setup(saved)
+        idle(200)
+    }
+    private fun unseen() { app.getSharedPreferences("setup", 0).edit().remove(WelcomeSeen.KEY).commit() }
+    private fun welcomes() = views(activity.window.decorView).filterIsInstance<dev.glassworks.welcome.WelcomeScene>().any { it.isShown }
+    private fun wifi(on: Boolean) {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = org.robolectric.shadows.ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(if (on) android.net.NetworkCapabilities.TRANSPORT_WIFI else android.net.NetworkCapabilities.TRANSPORT_CELLULAR)
+        cm.allNetworks.forEach { shadowOf(cm).setNetworkCapabilities(it, caps) }
+    }
+
+    @Test fun theWelcomeIsTheFirstPageAndLeadsToTheQuestion() {
+        wifi(true)
+        unseen()
+        firstStart()
+        assertTrue(welcomes())
+        assertFalse("nothing under it yet", "How will you use Glassworks?" in texts())
+        assertTrue("with animations off its words are there at once", "Get started" in texts())
+        assertFalse("not again", WelcomeSeen.due(app) { false })
+        tap("Get started")
+        assertFalse(welcomes())
+        assertTrue(texts().toString(), "How will you use Glassworks?" in texts())
+        tap("Glassworks Pocket")
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        back()
+        assertTrue("How will you use Glassworks?" in texts())
+        back()
+        assertTrue("out of the app, not to the welcome", shadowOf(activity).isTaskMovedToBack)
+    }
+
+    @Test fun itsNotShownAgainAfterAndroidEndedTheApp() {
+        unseen()
+        firstStart()
+        controller.pause().stop().destroy()
+        firstStart()
+        assertFalse(welcomes())
+        assertTrue("How will you use Glassworks?" in texts())
+    }
+
+    @Test fun aWallPanelPickedAfterItHasNoneOfItsOwn() {
+        unseen()
+        firstStart()
+        tap("Get started"); tap("Wall panel")
+        assertFalse("the panel's setup asks the same", WelcomeSeen.due(app) { false })
+    }
+
+    @Test fun withoutWiFiTheSearchIsLeftOut() {
+        wifi(false)
+        firstStart()
+        tap("Glassworks Pocket")
+        assertTrue(texts().toString(), "Where's your home?" in texts() && texts().any { it.startsWith("You're not on Wi-Fi.") })
+    }
+
+    /** Moving: the question is laid out under it first, and comes in once, where it stands. */
+    @Test fun theMarkGoesToWhereTheQuestionHasItsPlates() {
+        animated = true
+        unseen()
+        firstStart()
+        assertTrue(welcomes())
+        until("its words", ms = 100) { views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Get started" && it.alpha == 1f } }
+        tap("Get started")
+        until("the question", ms = 50) { !welcomes() }
+        val scenes = views(activity.window.decorView).filterIsInstance<SetupScene>()
+        assertEquals("one scene, the question", listOf("How will you use Glassworks?"), scenes.map { it.title })
+        assertEquals(1f, scenes.single().alpha, 0f)
+        val plates = views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.PlateStack>().last { it.isShown }
+        assertEquals(1f, plates.alpha, 0f)
+    }
+
+    /** "Get started" is about where the question has its last answer, which is for good. */
+    @Test fun aSecondTapOnGetStartedAnswersNothing() {
+        animated = true
+        unseen()
+        firstStart()
+        val decor = activity.window.decorView
+        until("its words", ms = 100) { views(decor).filterIsInstance<TextView>().any { it.text.toString() == "Get started" && it.alpha == 1f } }
+        tap("Get started")
+        idle(200)
+        assertTrue("on its way", welcomes())
+        val scene = views(decor).filterIsInstance<SetupScene>().single()
+        fun touch() {
+            val at = IntArray(2)
+            val answer = views(scene).filterIsInstance<TextView>().single { it.text.toString() == "Wall panel" }.also { it.getLocationInWindow(at) }
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+                val e = android.view.MotionEvent.obtain(0, 0, action, at[0] + answer.width / 2f, at[1] + answer.height / 2f, 0)
+                decor.dispatchTouchEvent(e); e.recycle()
+            }
+            idle(100)
+        }
+        touch()
+        assertTrue("still a fresh install", FirstRun.open(app))
+        assertEquals(emptyList<String?>(), started())
+        until("the question", ms = 50) { !welcomes() }
+        assertEquals("TalkBack reads it now", View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, scene.importantForAccessibility)
+        touch()
+        assertEquals("and a finger reaches it", listOf(dev.glassworks.MainActivity::class.java.name), started())
+    }
+
+    /** Turned as the mark is on its way, and before that. */
+    @Test fun aTurnedPhoneLaysItOutAgain() {
+        animated = true
+        unseen()
+        firstStart()
+        val decor = activity.window.decorView
+        fun turn() {
+            val (w, h) = decor.height to decor.width
+            decor.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, w, h)
+        }
+        turn(); idle(100)
+        val scene = views(decor).filterIsInstance<dev.glassworks.welcome.WelcomeScene>().single()
+        assertEquals(listOf(decor.width, decor.height), listOf(scene.width, scene.height))
+        until("its words", ms = 100) { views(decor).filterIsInstance<TextView>().any { it.text.toString() == "Get started" && it.alpha == 1f } }
+        tap("Get started")
+        turn(); idle(300)
+        assertFalse(welcomes())
+        assertEquals(listOf(1f), views(decor).filterIsInstance<SetupScene>().map { it.alpha })
+    }
+
+    @Test fun oneMoreHomeHasNoWelcome() {
+        pocket()
+        unseen()
+        add()
+        assertFalse(welcomes())
+        assertTrue("Looking for your home" in texts())
+    }
 
     // ---- the sign-in
 
@@ -331,6 +468,14 @@ class SetupFlowTest {
         assertEquals(listOf("https://www.home-assistant.io/docs/locked_out/"), started())
         assertFalse(engine.host.opensWindow("javascript:alert(1)"))
         assertEquals(emptyList<String?>(), started())
+    }
+
+    /** TalkBack says what it is: "Try again, button". */
+    @Test fun theSheetsTryAgainIsAButton() {
+        open(); type(three)
+        engine.host.onPageStop(false); idle()
+        val again = views(activity.window.decorView).filterIsInstance<TextView>().last { it.isShown && it.text.toString() == "Try again" }
+        assertEquals("android.widget.Button", again.createAccessibilityNodeInfo().className)
     }
 
     // ---- another home

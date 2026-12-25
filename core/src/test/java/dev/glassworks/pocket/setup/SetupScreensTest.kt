@@ -79,8 +79,8 @@ class SetupScreensTest {
     private fun field(name: String) = PocketSetupActivity::class.java.getDeclaredField(name).apply { isAccessible = true }
     private fun go(step: String) {
         val type = field("step").type
-        PocketSetupActivity::class.java.getDeclaredMethod("go", type).apply { isAccessible = true }
-            .invoke(activity, type.enumConstants!!.first { it.toString() == step })
+        PocketSetupActivity::class.java.getDeclaredMethod("go", type, String::class.java).apply { isAccessible = true }
+            .invoke(activity, type.enumConstants!!.first { it.toString() == step }, null)
     }
 
     private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
@@ -134,6 +134,7 @@ class SetupScreensTest {
     private fun walk(kind: String, launch: Boolean = false) {
         this.kind = kind
         assertTrue(FirstRun.open(app))
+        dev.glassworks.welcome.WelcomeSeen.seen(app)
         controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
         controller.get().setTheme(android.R.style.Theme_Material_NoActionBar) // the app's manifest has it
         activity = controller.setup().get()

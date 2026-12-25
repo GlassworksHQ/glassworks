@@ -115,6 +115,7 @@ class FirstRunTest {
     }
 
     private fun setup(): PocketSetupActivity {
+        dev.glassworks.welcome.WelcomeSeen.seen(app)
         val c = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java)).setup()
         open += c
         idle()
