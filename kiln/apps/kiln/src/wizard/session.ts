@@ -111,18 +111,19 @@ export class Session extends StandardSession {
 
   private async runRestartToLoader(picked: Promise<PanelShell>): Promise<void> {
     let panel: PanelShell | undefined;
+    const stillOpen = () => !this.closed;
     try {
       panel = await picked;
-      if (this.closed) return;
+      if (!stillOpen()) return;
       if (!panel.rebootToLoader) {
         throw new Error(t('connect.adbLoader.unsupported'));
       }
       await panel.rebootToLoader();
-      if (!this.closed) {
+      if (stillOpen()) {
         this.dispatch({ type: 'loader-restart', state: { phase: 'ok' } });
       }
     } catch (e) {
-      if (this.closed) return;
+      if (!stillOpen()) return;
       const message = notPicked(e) ? t('connect.adbLoader.noPanel') : (e instanceof Error ? e.message : String(e));
       this.dispatch({ type: 'loader-restart', state: { phase: 'err', message } });
     } finally {

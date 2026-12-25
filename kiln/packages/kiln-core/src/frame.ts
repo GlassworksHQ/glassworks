@@ -272,11 +272,13 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
         need(m.note, `${p}note.`, ['title', 'body']);
         if (m.note.link !== undefined) need(m.note.link, `${p}note.link.`, ['text', 'href']);
       }
-      if (m.showRecovery !== undefined && typeof m.showRecovery !== 'boolean') {
+      const showRecovery: unknown = m.showRecovery;
+      if (showRecovery !== undefined && typeof showRecovery !== 'boolean') {
         throw new Error(`installer.json words.${p}showRecovery: must be boolean`);
       }
-      if (m.action !== undefined && m.action !== 'adb-loader') {
-        throw new Error(`installer.json words.${p}action: unknown action ${String(m.action)}`);
+      const action: unknown = m.action;
+      if (action !== undefined && action !== 'adb-loader') {
+        throw new Error(`installer.json words.${p}action: unknown action ${String(action)}`);
       }
     }
   }
