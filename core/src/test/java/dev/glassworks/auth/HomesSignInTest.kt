@@ -273,9 +273,10 @@ class HomesSignInTest {
         var wait = false
         override fun post(block: () -> Unit) { if (wait) later += block else block() }
         override val alive = true
-        override fun stopWaiting(reason: String) {}
-        override fun signInFinishing(url: String) {}
-        override fun signInFailed(loginPage: String?) {}
+        val said = CopyOnWriteArrayList<String>()
+        override fun stopWaiting(reason: String) { said += reason }
+        override fun signInFinishing(url: String) { said += "finishing" }
+        override fun signInFailed(loginPage: String?) { said += "failed" }
         override fun state() = JSONObject()
         override fun config() = JSONObject()
         override val keepsPageStorage = true
@@ -316,6 +317,25 @@ class HomesSignInTest {
         assertEquals(x.signIn("two"), homes.signIn(b))
         assertEquals(x.signIn("two"), prefs.auth)
         assertTrue(homes.get(added.id)!!.used)
+    }
+
+    @Test fun whatFailsLateForOneHomeSaysNothingOverTheNextOnesPage() {
+        val (_, b) = two()
+        val around = Around()
+        val auth = PageAuth(prefs, around).apply { pageOpened() }
+        val state = OAuth.parseQuery(auth.loginPage()!!.substringAfter('?'))["state"]
+        x.slow = "code"
+        x.ended += "code"
+        auth.redirect("${x.base}${PanelSignIn.CALLBACK}?code=code&state=$state")
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        val replies = LinkedBlockingQueue<JSONObject>()
+        auth.accessToken("${x.base}/lovelace/0", topLevel = true, force = true) { replies += it }
+        HaAuth.openHome(b)
+        auth.pageOpened()
+        x.go.countDown()
+        replies.poll(10, TimeUnit.SECONDS)
+        Thread.sleep(300)
+        assertEquals("no login page, and no uncovering", listOf("finishing"), around.said.toList())
     }
 
     @Test fun thePagesColorsAndStorageStayWithItsHome() {

@@ -12,7 +12,7 @@ import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.theme.Themes
-import java.lang.reflect.InvocationTargetException
+import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -241,7 +241,7 @@ class HomesTest {
         private fun <T : Any> wrap(type: Class<T>, real: T, before: (String) -> Unit = {}, answer: (String, Any?) -> Any?): T =
             Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, m, args ->
                 before(m.name)
-                answer(m.name, try { m.invoke(real, *(args ?: emptyArray())) } catch (e: InvocationTargetException) { throw e.targetException })
+                answer(m.name, MethodHandles.lookup().unreflect(m).bindTo(real).invokeWithArguments(args?.asList().orEmpty()))
             } as T
     }
 

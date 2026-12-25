@@ -48,7 +48,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      * Pocket's home the page was opened for ([KioskPrefs.homeId]), null on a wall panel: whose tokens it gets, and whose a
      * sign-in on it is. The activity says when it opens a page ([pageOpened]).
      */
-    var home: String? = null
+    @Volatile var home: String? = null
         private set
 
     /** A new page, for the home that's open now. */
@@ -127,7 +127,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                 return@Thread
             }
             Log.w(TAG, "Sign-in on this panel failed: $failed")
-            host.post { if (host.alive) host.signInFailed(loginPage()) }
+            host.post { if (host.alive && home == this.home) host.signInFailed(loginPage()) }
         }, "panel-signin").apply { isDaemon = true }.start()
     }
 
@@ -146,7 +146,8 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             reply(JSONObject().put("success", false))
             return
         }
-        HaAuth.accessToken(force, home) { a ->
+        val asked = home
+        HaAuth.accessToken(force, asked) { a ->
             val r = when (a) {
                 is HaAuth.Access.Ok -> JSONObject().put("success", true)
                     .put("access_token", a.accessToken)
@@ -155,8 +156,9 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                     .put("expires_in", a.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
                 is HaAuth.Access.Failed -> {
                     Log.w(TAG, "getExternalAuth failed: ${a.reason}")
-                    redirectGuard.onExternalAuthFailed()
-                    host.post { host.stopWaiting("external auth failed: ${a.reason}") }
+                    // Not over the next home's page, which is on its way: this one is closed.
+                    if (asked == home) redirectGuard.onExternalAuthFailed()
+                    host.post { if (asked == home) host.stopWaiting("external auth failed: ${a.reason}") }
                     JSONObject().put("success", false)
                 }
             }
