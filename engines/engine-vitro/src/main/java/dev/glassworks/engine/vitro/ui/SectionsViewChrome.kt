@@ -756,5 +756,17 @@ internal class SectionsViewLayout(
         f.translationY = (renderedTop - flowTop).toFloat()
     }
 
+    /** The footer's card as it sticks to the screen by itself, and how far it moves up from under what covers it; null while it doesn't. */
+    fun footerLifted(): Lifted? {
+        val f = footer?.takeIf { footerShown() } ?: return null
+        val scroller = parent as? View ?: return null
+        val by = stickyGap(f, f.card, rowGap) - rowGap
+        if (by <= 0) return null
+        val at = IntArray(2).also(scroller::getLocationInWindow)
+        val x = at[0] + left + f.left + f.card.left
+        val y = at[1] + scroller.height - rowGap - f.height + f.card.top
+        return Lifted(android.graphics.Rect(x, y, x + f.card.width, y + f.card.height), by)
+    }
+
     private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px.coerceAtLeast(0), MeasureSpec.EXACTLY)
 }

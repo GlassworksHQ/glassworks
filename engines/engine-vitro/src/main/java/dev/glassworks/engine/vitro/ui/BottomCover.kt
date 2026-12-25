@@ -95,8 +95,59 @@ internal fun VitroView.applyBottomCover(area: Rect?) {
     nativePanel?.applyBottomCover(area)
 }
 
-/** A view's pinned cards (card-mod `position: fixed`) and its sidebar's tabs: each moves up from under [cover], alone. */
-internal class PinnedFrame(context: Context, private val cover: () -> Rect?) : FrameLayout(context) {
+/** Something at [box] (the window's px) that moves up by [by] px. */
+internal class Lifted(val box: Rect, val by: Int)
+
+/** How far each of a page's pinned cards moves up from under what covers the bottom edge. No views here. */
+internal object PinnedLifts {
+    /**
+     * [boxes]: where the cards stand by themselves (null: not shown), in a page that starts at [top], under [area]. One
+     * that moves up takes along by as much what it would run into, and what lies on it. Where one of those has no room
+     * over it, none of them moves. [footer], the view's own, moves whatever is over it.
+     */
+    fun of(boxes: List<Rect?>, area: Rect, top: Int, footer: Lifted? = null): IntArray {
+        val stay = HashSet<Int>()
+        while (true) {
+            val by = IntArray(boxes.size)
+            val from = IntArray(boxes.size) { it }
+            val open = ArrayDeque<Int>()
+            for ((i, box) in boxes.withIndex()) {
+                if (box == null || i in stay || !Rect.intersects(box, area) || box.top - top < box.bottom - area.top) continue
+                by[i] = box.bottom - area.top
+                open += i
+            }
+            /** What [box], moving up by [px], pushes. False when something in its way can't move. */
+            fun push(box: Rect, px: Int, root: Int): Boolean {
+                val way = Rect(box.left, box.top - px, box.right, box.bottom)
+                for ((j, other) in boxes.withIndex()) {
+                    if (other == null || other === box || by[j] >= px || !Rect.intersects(way, other)) continue
+                    if (other.top - top < px) {
+                        // Already one over the other, such as a button on a pinned background as tall as the page.
+                        if (root == FOOTER || Rect.intersects(box, other)) continue
+                        return false
+                    }
+                    by[j] = px
+                    from[j] = root
+                    open += j
+                }
+                return true
+            }
+            footer?.let { push(it.box, it.by, FOOTER) }
+            var stuck: Int? = null
+            while (stuck == null && open.isNotEmpty()) {
+                val i = open.removeFirst()
+                if (!push(boxes[i]!!, by[i], from[i])) stuck = from[i]
+            }
+            if (stuck == null) return by
+            stay += stuck
+        }
+    }
+
+    private const val FOOTER = -1
+}
+
+/** A view's pinned cards (card-mod `position: fixed`) and its sidebar's tabs: they move up from under [cover] ([PinnedLifts]). */
+internal class PinnedFrame(context: Context, private val cover: () -> Rect?, private val footer: () -> Lifted?) : FrameLayout(context) {
     private val lifted = HashMap<View, Int>()
 
     init {
@@ -107,7 +158,22 @@ internal class PinnedFrame(context: Context, private val cover: () -> Rect?) : F
     fun lift() {
         val area = cover()
         if (area == null && lifted.isEmpty()) return
-        for (i in 0 until childCount) getChildAt(i).let { lifted[it] = BottomCover.lift(it, area, lifted[it] ?: 0) }
+        val at = IntArray(2).also(::getLocationInWindow)
+        val now = area?.let {
+            val boxes = (0 until childCount).map { i ->
+                getChildAt(i).takeIf { c -> c.visibility == VISIBLE && c.width > 0 && c.height > 0 }
+                    ?.run { Rect(at[0] + left, at[1] + top, at[0] + right, at[1] + bottom) }
+            }
+            PinnedLifts.of(boxes, it, at[1], footer())
+        }
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            val by = now?.get(i) ?: 0
+            val was = lifted[v] ?: 0
+            // Whatever else moves it is left alone.
+            if (by != was) v.translationY += (was - by).toFloat()
+            lifted[v] = by
+        }
         if (area == null) lifted.clear()
     }
 
@@ -121,6 +187,10 @@ internal class PinnedFrame(context: Context, private val cover: () -> Rect?) : F
         lifted.remove(child)
     }
 }
+
+/** The footer of the sections view in [tree], where it moves up now. */
+internal fun footerLiftedIn(tree: View): Lifted? =
+    (((tree as? SubviewFrame)?.scroll ?: tree as? ScrollView)?.getChildAt(0) as? SectionsViewLayout)?.footerLifted()
 
 /**
  * The room at the end of what [scroller] scrolls, for as much of its bottom as is covered: its bottom padding, on top of

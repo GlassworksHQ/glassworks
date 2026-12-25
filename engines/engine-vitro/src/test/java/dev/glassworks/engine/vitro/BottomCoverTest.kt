@@ -20,7 +20,9 @@ import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.Lifted
 import dev.glassworks.engine.vitro.ui.PinnedFrame
+import dev.glassworks.engine.vitro.ui.PinnedLifts
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.SidebarTabsView
 import dev.glassworks.engine.vitro.ui.ViewFooterLayout
@@ -232,6 +234,46 @@ class BottomCoverTest {
         assertEquals(h - 56, bottom(pin()))
         tab()
         assertEquals("and moves back as the tab does", h - 16, bottom(pin()))
+    }
+
+    @Test fun pinnedCardsAboveOneAnotherMoveTogether() {
+        // 56 px tall: from 408 to 464, from 344 to 400, and one beside them.
+        show(masonry(1).apply {
+            getJSONArray("cards").put(pinned("bottom: 16px; left: 380px; width: 200px")).put(pinned("bottom: 80px; left: 380px; width: 200px"))
+                .put(pinned("bottom: 80px; left: 16px; width: 200px"))
+        })
+        fun ends() = find<PinnedFrame>().let { f -> (0 until f.childCount).map { bottom(f.getChildAt(it)) } }
+        val were = ends()
+        assertEquals(listOf(h - 16, h - 80, h - 80), were)
+        tab()
+        assertEquals("by the same 40 px, the one beside them not", listOf(h - 56, h - 120, h - 80), ends())
+        cover(null)
+        assertEquals(were, ends())
+        // Over a footer that moves up by 32 px.
+        show(sections(1).put("footer", JSONObject().put("card", tile(1))).apply {
+            getJSONArray("sections").getJSONObject(0).getJSONArray("cards").put(pinned("bottom: 100px; left: 380px; width: 200px"))
+        })
+        tab()
+        assertEquals(h - 56 to h - 132, bottom(find<ViewFooterLayout>()) to bottom(pin()))
+        cover(null)
+        assertEquals(h - 100, bottom(pin()))
+    }
+
+    @Test fun whatAPinnedCardWouldRunIntoGoesAlongOrNoneOfThemDoes() {
+        val area = Rect(380, 424, 580, 480)
+        fun by(vararg boxes: Rect, footer: Lifted? = null) = PinnedLifts.of(boxes.toList(), area, 0, footer).toList()
+        val low = Rect(400, 400, 560, 470)
+        assertEquals("alone", listOf(46), by(low))
+        assertEquals("three on top of each other, in any order", listOf(46, 46, 46), by(Rect(400, 200, 560, 280), low, Rect(400, 290, 560, 390)))
+        assertEquals("one far enough above stays", listOf(46, 0), by(low, Rect(400, 200, 560, 350)))
+        assertEquals("no room over the upper one", listOf(0, 0), by(low, Rect(400, 10, 560, 390)))
+        assertEquals("nor over the third", listOf(0, 0, 0), by(low, Rect(400, 290, 560, 390), Rect(400, 0, 560, 280)))
+        assertEquals("another one under the tab still moves", listOf(0, 0, 36), by(Rect(400, 400, 460, 470), Rect(400, 10, 460, 390), Rect(500, 420, 560, 460)))
+        assertEquals("what lies on it goes along", listOf(46, 46), by(low, Rect(420, 410, 440, 420)))
+        assertEquals("a background as tall as the page doesn't", listOf(0, 46), by(Rect(300, 0, 700, 480), low))
+        assertEquals("the larger of two pushes", listOf(46, 26, 46), by(Rect(380, 400, 470, 470), Rect(480, 400, 580, 450), Rect(380, 330, 580, 395)))
+        assertEquals("a hidden one", listOf(0, 46), PinnedLifts.of(listOf(null, low), area, 0).toList())
+        assertEquals("over a footer", listOf(32), by(Rect(0, 300, 100, 390), footer = Lifted(Rect(0, 400, 960, 456), 32)))
     }
 
     @Test fun aPinnedCardAsTallAsTheScreenStays() {
