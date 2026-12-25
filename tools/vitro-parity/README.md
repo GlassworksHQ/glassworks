@@ -384,10 +384,10 @@ A case over its threshold is a **known drift** if `baseline.json` lists it and i
 A calendar once drew every event in magenta where Home Assistant's are green and red, and every check on structure passed. So the host also fails a case like this:
 
 ```
-s1/calendar-month: a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), nearest in Home Assistant #4269d0, Δ0.41 > 0.10
+s1/calendar-month: a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), where Home Assistant has #00c853; its nearest is #1c1c1c, Δ0.48 > 0.10
 ```
 
-It takes every 3 px square of one flat color and asks how far the nearest color is on the other side, within 12 px of the same place, both ways (`StrayColor`). The place is in CSS px from the picture's top left. The picture in the report has it framed, and CI uploads that picture for a case that fails.
+It takes every 3 px square of one flat color and asks how far the nearest color is on the other side, within 12 px of the same place, both ways (`StrayColor`). The nearest is often just the background, so the message also says what the other side has at that very place. The place is in CSS px from the picture's top left. The picture in the report has it framed, and CI uploads that picture for a case that fails.
 
 What to do:
 

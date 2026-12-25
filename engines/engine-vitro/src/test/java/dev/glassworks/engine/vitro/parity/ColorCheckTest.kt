@@ -115,7 +115,7 @@ class ColorCheckTest {
         for (ci in listOf(true, false)) {
             val r = run(vitroWrong = true, onCi = ci)
             assertEquals(ParityStatus.REGRESSION, r.status)
-            assertTrue(r.reasons.first(), Regex("a color Home Assistant doesn't have there: Vitro #ff00ff at \\(\\d+, \\d+\\), nearest in Home Assistant #[0-9a-f]{6}, Δ0\\.\\d\\d > 0\\.10").matches(r.reasons.first()))
+            assertTrue(r.reasons.first(), Regex("a color Home Assistant doesn't have there: Vitro #ff00ff at \\(\\d+, \\d+\\), where Home Assistant has #[0-9a-f]{6}(; its nearest is #[0-9a-f]{6})?, Δ0\\.\\d\\d > 0\\.10").matches(r.reasons.first()))
             assertEquals(ColorCheck.HINT, r.reasons.last())
             assertNotNull("with its picture", r.image)
             assertEquals("no baseline update takes it in", listOf(r), fatalResults(listOf(r), acceptDrift = true))
@@ -127,6 +127,15 @@ class ColorCheckTest {
         val r = run(haWrong = true)
         assertEquals(ParityStatus.REGRESSION, r.status)
         assertTrue(r.reasons.first(), r.reasons.first().startsWith("a color Vitro doesn't have there: Home Assistant #ff00ff at ("))
+    }
+
+    @Test
+    fun theMessageNamesWhatIsThereAndTheNearest() {
+        val at = Rect(212, 96, 215, 99)
+        assertEquals("a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), where Home Assistant has #00c853; its nearest is #1c1c1c, Δ0.48 > 0.10",
+            ColorCheck.describe(StrayColor.Found(0.48, at, Color.MAGENTA, Color.rgb(0x1C, 0x1C, 0x1C), Color.rgb(0, 0xC8, 0x53), ofFirst = false)))
+        assertEquals("a color Vitro doesn't have there: Home Assistant #4269d0 at (212, 96), where Vitro has #1c1c1c, Δ0.30 > 0.10",
+            ColorCheck.describe(StrayColor.Found(0.3, at, blue, Color.rgb(0x1C, 0x1C, 0x1C))))
     }
 
     @Test

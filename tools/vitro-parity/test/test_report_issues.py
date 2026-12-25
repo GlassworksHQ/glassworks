@@ -150,8 +150,8 @@ class FamilyTest(unittest.TestCase):
         self.assertEqual(self.fams([host("tile-a", pixel=0.9, region=0.9)]), {})
 
     def test_a_color_one_side_lacks_is_the_hosts_one_finding_about_looks(self):
-        what = "a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), nearest in Home Assistant #4269d0, Δ0.41 > 0.10"
-        r = dict(host("tile-a"), stray=0.41, strayColor=what)
+        what = "a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), where Home Assistant has #00c853; its nearest is #1c1c1c, Δ0.48 > 0.10"
+        r = dict(host("tile-a"), stray=0.48, strayColor=what)
         self.assertEqual(self.fams([r]), {"host · native · tile · stray · clear": ["s1/tile-a"]})
         self.assertEqual(R.host_checks(r, {})[1]["stray"], what)
         # The number alone is in every result: only a color that failed is named.

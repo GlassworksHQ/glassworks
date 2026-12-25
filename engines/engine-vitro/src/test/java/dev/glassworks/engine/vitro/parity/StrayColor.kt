@@ -26,9 +26,10 @@ import kotlin.math.sqrt
 object StrayColor {
     /**
      * The worst fill: how far its [color] is from the [nearest] one the other side has near it, where it is ([at], null when
-     * nothing is further off than what counts as the same), and whether it's the first picture's.
+     * nothing is further off than what counts as the same), what the other side [has] at that place, and whether the fill is
+     * the first picture's.
      */
-    data class Found(val delta: Double, val at: Rect? = null, val color: Int = 0, val nearest: Int = 0, val ofFirst: Boolean = true)
+    data class Found(val delta: Double, val at: Rect? = null, val color: Int = 0, val nearest: Int = 0, val has: Int = nearest, val ofFirst: Boolean = true)
 
     /** The most a color may lie from its nearest on the other side ([ColorCheck] on the host, the `stray` check in the app). */
     const val LIMIT = 0.10
@@ -80,7 +81,7 @@ object StrayColor {
         }
         val r = at ?: return Found(floor)
         val color = own[r.top * across + r.left]
-        return Found(sqrt(worst), r, color, nearestColor(color, otherPx, w, other, across, down, hidden, r.left, r.top))
+        return Found(sqrt(worst), r, color, nearestColor(color, otherPx, w, other, across, down, hidden, r.left, r.top), other[r.top * across + r.left])
     }
 
     /**

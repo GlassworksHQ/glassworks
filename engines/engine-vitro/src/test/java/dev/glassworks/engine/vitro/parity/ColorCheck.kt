@@ -37,11 +37,11 @@ internal class ColorCheck(private val known: DeviceParityReportTest.DeviceKnown?
         fun of(corpus: String, root: File): ColorCheck =
             ColorCheck(if (corpus == "committed") DeviceParityReportTest.DeviceKnown(File(root, "device-known.json")) else null)
 
-        /** “a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), nearest in Home Assistant #4269d0, Δ0.41 > 0.10”. */
+        /** “a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), where Home Assistant has #00c853; its nearest is #1c1c1c, Δ0.48 > 0.10”. */
         fun describe(f: StrayColor.Found): String {
             val (one, other) = if (f.ofFirst) "Home Assistant" to "Vitro" else "Vitro" to "Home Assistant"
-            return "a color $other doesn't have there: $one ${hex(f.color)} at (${f.at?.left}, ${f.at?.top}), nearest in $other ${hex(f.nearest)}, " +
-                "Δ${num2(f.delta)} > ${num2(StrayColor.LIMIT)}"
+            return "a color $other doesn't have there: $one ${hex(f.color)} at (${f.at?.left}, ${f.at?.top}), where $other has ${hex(f.has)}" +
+                (if (f.nearest == f.has) "" else "; its nearest is ${hex(f.nearest)}") + ", Δ${num2(f.delta)} > ${num2(StrayColor.LIMIT)}"
         }
 
         private fun hex(c: Int) = "#%06x".format(c and 0xFFFFFF)
