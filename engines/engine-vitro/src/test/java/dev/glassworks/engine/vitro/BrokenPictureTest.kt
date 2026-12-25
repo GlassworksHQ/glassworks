@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -27,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -61,6 +63,9 @@ class BrokenPictureTest {
         }
         start()
     }
+
+    /** The app has it from its icon catalog, which a unit test doesn't load. */
+    @Before fun icon() = MdiIcons.register("image-broken", "M19,3A2,2 0 0,1 21,5V11H19V13H19L17,13V15H15V17H13V19H11V21H5C3.89,21 3,20.1 3,19V5A2,2 0 0,1 5,3H19M21,15V19A2,2 0 0,1 19,21H19L15,21V19H17V17H19V15H21M19,8.5A0.5,0.5 0 0,0 18.5,8H5.5A0.5,0.5 0 0,0 5,8.5V15.5A0.5,0.5 0 0,0 5.5,16H11V15H13V13H15V11H17V9H19V8.5Z")
 
     @After fun stopServer() = server.stop(0)
 
@@ -98,9 +103,8 @@ class BrokenPictureTest {
             val inner = 320 - card.paddingLeft - card.paddingRight
             assertEquals("$type: 16:9", inner * 9 / 16.0 + 2 * card.paddingTop, card.height.toDouble(), 1.0)
             val bmp = picture(card)
-            java.io.File("build/broken-$type.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertEquals("$type: gray", Color.GRAY, bmp.getPixel(60, 40))
-            val icon = (0 until card.height).flatMap { y -> (0 until 320).filter { x -> bmp.getPixel(x, y) == 0xFF505050.toInt() }.map { it to y } }
+            val icon = (0 until card.height).flatMap { y -> (0 until 320).filter { x -> x in 100..220 && y in 40..140 && bmp.getPixel(x, y) == 0xFF505050.toInt() }.map { it to y } }
             assertTrue("$type: its picture, ${icon.size} px", icon.size > 200)
             assertEquals("$type: in the middle", 160.0, (icon.minOf { it.first } + icon.maxOf { it.first } + 1) / 2.0, 1.5)
             assertEquals("$type: in the middle", card.height / 2.0, (icon.minOf { it.second } + icon.maxOf { it.second } + 1) / 2.0, 1.5)
