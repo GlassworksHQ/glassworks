@@ -12,6 +12,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.View
+import dev.glassworks.engine.vitro.ui.BoxShadows
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -32,7 +34,8 @@ import kotlin.math.roundToInt
  * | Border | `border-neutral-normal` (neutral 60, 50) | `border-primary-loud` (primary 40) |
  * | Thumb and its border | `on-neutral-normal` (neutral 40, 60) | `on-primary-normal` (primary 40, 60) |
  *
- * The thumb casts `--ha-box-shadow-s`. Before, the switch drew `--primary-color` for the thumb and border and an 18 %
+ * The thumb casts `--ha-switch-thumb-box-shadow`, else `--ha-box-shadow-s`. In a row a theme also sets its size
+ * (`--ha-entity-toggle-switch-width`, `-size` and `-thumb-size`). Before, the switch drew `--primary-color` for the thumb and border and an 18 %
  * wash of it for the track, which on the device run's toggle rows was a darker thumb on a lighter track than HA's.
  */
 internal class HaSwitchView(
@@ -40,7 +43,25 @@ internal class HaSwitchView(
     private val endAlignedCard: View? = null,
     /** `ha-switch`'s own size, 48 x 24 with an 18 px thumb, where a card of its own has one; else an `ha-entity-toggle`'s. */
     private val full: Boolean = false,
+    /** `hui-entities-toggle`'s, in a card's header: as large as a row's, and not a theme's to size. */
+    header: Boolean = false,
 ) : View(ctx.context) {
+    private val sized = !full && !header
+
+    /** The track's width and height and the thumb's, CSS px. */
+    val widthCss = sizeOf("ha-entity-toggle-switch-width", if (full) 48f else 38f)
+    private val heightCss = sizeOf("ha-entity-toggle-switch-size", if (full) 24f else 20f)
+    private val thumbCss = sizeOf("ha-entity-toggle-switch-thumb-size", if (full) 18f else 14f)
+
+    private fun sizeOf(name: String, own: Float): Float = (if (sized) ctx.cssVarSize(name) else null) ?: own
+
+    private val casts: List<Cast> = castShadows()
+
+    /** Whether the thumb or its shadow runs out of the view: nothing round it clips it then. */
+    private val spills = thumbCss > heightCss ||
+        casts.any { it.reach + maxOf(abs(it.dx), abs(it.dy)) > heightCss / 2f + SPILL_FROM }
+    private val spill = CardSpill(this)
+
     private var endTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     /**
@@ -113,12 +134,18 @@ internal class HaSwitchView(
         animator?.cancel()
         animator = null
         progress = if (on) 1f else 0f
+        spill.unspill()
         super.onDetachedFromWindow()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (spills) spill.spill()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured).
-        setMeasuredDimension(ctx.px(if (full) 48f else 38f), ctx.px(if (full) 24f else 20f))
+        // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured). As tall as the taller of the two.
+        setMeasuredDimension(ctx.px(widthCss), ctx.px(maxOf(heightCss, thumbCss)))
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -133,21 +160,24 @@ internal class HaSwitchView(
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val h = height.toFloat()
-        val dark = ctx.theme.dark
+        val h = minOf(height, ctx.px(heightCss)).toFloat()
+        val trackTop = floor((height - h) / 2f)
         val p = progress
         val c = colors()
         fill.color = HaMotion.lerpColor(c.offTrack, c.onTrack, p)
         stroke.color = HaMotion.lerpColor(c.offBorder, c.onBorder, p)
         thumb.color = HaMotion.lerpColor(c.offThumb, c.onThumb, p)
         // `background-clip: border-box`: the fill runs under the border, which is the ring between the two rounded rects.
-        rect.set(0f, 0f, w, h)
+        rect.set(0f, trackTop, w, trackTop + h)
         val radius = h / 2f
         canvas.drawRoundRect(rect, radius, radius, fill)
-        innerRect.set(borderPx, borderPx, w - borderPx, h - borderPx)
+        innerRect.set(borderPx, trackTop + borderPx, w - borderPx, trackTop + h - borderPx)
         // Android 10 on: Skia draws the ring analytically. An even-odd path is rasterized into a mask on the RenderThread
         // instead, and one made again at every draw is a new path to its mask cache each time.
-        if (Platform.hasDoubleRoundRect) {
+        if (h <= 2f * borderPx) {
+            // Nothing but its border.
+            canvas.drawRoundRect(rect, radius, radius, stroke)
+        } else if (Platform.hasDoubleRoundRect) {
             Api29.ring(canvas, rect, radius, innerRect, radius - borderPx, stroke)
         } else {
             ring.rewind()
@@ -156,17 +186,18 @@ internal class HaSwitchView(
             ring.addRoundRect(innerRect, radius - borderPx, radius - borderPx, android.graphics.Path.Direction.CW)
             canvas.drawPath(ring, stroke)
         }
-        val thumbR = ctx.dp * if (full) 9f else 7f
+        val thumbR = ctx.dp * thumbCss / 2f
         val room = (h - 2f * thumbR) / 2f
-        val top = room + restY
+        val top = trackTop + room + restY
         val snapped = p <= 0f || p >= 1f
         // Web Awesome's thumb runs to the inline end: the left in a right-to-left page ([pageRtl]).
         val rtl = pageRtl(this)
         val left = if (snapped && endAlignedCard != null) {
-            // Web Awesome centers the 14 px thumb and translates it by ±9 px. Its nearest edge
-            // is 3 px (on) or 21 px (off) from the row end. Anchor there before snapping: the
-            // measured track can be narrower than 38 CSS px, and in RTL the end is on the left.
-            val fromEnd = endTrimPx + (if (p >= 1f) 3f else 21f) * ctx.dp
+            // Web Awesome centers the thumb and translates it by half of what the track is wider than tall:
+            // ±9 px, so its nearest edge is 3 px (on) or 21 px (off) from the row end. Anchor there before snapping:
+            // the measured track can be narrower than its CSS width, and in RTL the end is on the left.
+            val inset = (heightCss - thumbCss) / 2f
+            val fromEnd = endTrimPx + (if (p >= 1f) inset else widthCss - inset - thumbCss) * ctx.dp
             if (rtl) fromEnd else w - fromEnd - 2f * thumbR
         } else {
             HaMotion.lerp(room, w - room - 2f * thumbR, if (rtl) 1f - p else p) + restX
@@ -179,31 +210,25 @@ internal class HaSwitchView(
         // with a stop every half sigma, which draws on every canvas (a blur mask filter isn't drawn by Android 8's
         // hardware canvas). Checked against the device run's strip (2026-12-02): below the thumb the track's green
         // channel 46 reads 22, 28 and 35 in the three rows under it, and the model gives 21, 28 and 35.
-        // The stops depend on the layer and the theme only, so a slide's frames (each a new place for the thumb) make
-        // only the gradient again, at its new center.
-        if (stopsDark != dark) {
-            stopsDark = dark
-            val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
-            for (i in layers.indices) {
-                val (colors, positions) = shadowStops(thumbR, layers[i].first / 2f * ctx.dp, layers[i].second)
-                stopColors[i] = colors
-                stopPositions[i] = positions
-                shadowKeys[i] = Float.NaN
+        // The stops depend on the layer only, so a slide's frames (each a new place for the thumb) make only the gradient
+        // again, at its new center.
+        for (i in casts.indices) {
+            val cast = casts[i]
+            val x = cx + cast.dx * ctx.dp
+            val y = cy + cast.dy * ctx.dp
+            val outer = cast.reach * ctx.dp
+            if (cast.radius <= 0f) continue
+            if (cast.colors == null) {
+                // No blur: a disc.
+                shadows[i].color = cast.color
+            } else {
+                val key = x * 31f + y * 7f
+                if (shadowKeys[i] != key) {
+                    shadowKeys[i] = key
+                    shadows[i].shader = android.graphics.RadialGradient(x, y, outer, cast.colors, cast.positions, android.graphics.Shader.TileMode.CLAMP)
+                }
             }
-            stopsMade++
-        }
-        val layers = if (dark) SHADOW_DARK else SHADOW_LIGHT
-        for (i in layers.indices) {
-            val sigma = layers[i].first / 2f * ctx.dp
-            val outer = thumbR + SHADOW_SIGMAS * sigma
-            val key = cx * 31f + cy * 7f + (if (dark) 0.5f else 0f)
-            if (shadowKeys[i] != key) {
-                shadowKeys[i] = key
-                shadows[i].shader = android.graphics.RadialGradient(
-                    cx, cy + ctx.dp, outer, stopColors[i]!!, stopPositions[i], android.graphics.Shader.TileMode.CLAMP,
-                )
-            }
-            canvas.drawCircle(cx, cy + ctx.dp, outer, shadows[i])
+            canvas.drawCircle(x, y, outer, shadows[i])
         }
         canvas.drawCircle(cx, cy, thumbR, thumb)
         // The thumb's own 1 px border, over its edge: the thumb's color unless a theme sets one of the two.
@@ -217,17 +242,32 @@ internal class HaSwitchView(
 
     private val thumbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
-    private val shadows = Array(2) { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
-    private val shadowKeys = FloatArray(2) { Float.NaN }
+    private val shadows = casts.map { Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL } }
+    private val shadowKeys = FloatArray(casts.size) { Float.NaN }
 
-    /** Each shadow layer's gradient stops ([shadowStops]) for the theme [stopsDark] says, made once per theme. */
-    private val stopColors = arrayOfNulls<IntArray>(2)
-    private val stopPositions = arrayOfNulls<FloatArray>(2)
-    private var stopsDark: Boolean? = null
+    /** One layer of the thumb's shadow: a disc of [radius] blurred by [sigma], both CSS px, as its gradient's stops ([shadowStops]). */
+    private class Cast(val dx: Float, val dy: Float, val radius: Float, sigma: Float, val color: Int, alpha: Float, dp: Float) {
+        /** How far from its middle it's drawn, CSS px. */
+        val reach = radius + SHADOW_SIGMAS * sigma
+        val colors: IntArray?
+        val positions: FloatArray?
 
-    /** How many times the shadow's stops were made (tests: once per theme, not per frame). */
-    internal var stopsMade = 0
-        private set
+        init {
+            val stops = if (sigma > 0f && radius > 0f) shadowStops(radius * dp, sigma * dp, alpha, color) else null
+            colors = stops?.first
+            positions = stops?.second
+        }
+    }
+
+    /** `--ha-switch-thumb-box-shadow`'s layers, the lowest first; `--ha-box-shadow-s`'s where nothing sets it, or only a browser reads it. */
+    private fun castShadows(): List<Cast> {
+        val r = thumbCss / 2f
+        val css = ctx.cssVar(SHADOW)
+        val own = css?.takeUnless { "var(" in it }?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor) }
+        if (own == null && css != null && "var(" !in css) UnreadCss.note(SHADOW, css)
+        if (own != null) return own.asReversed().map { Cast(it.dx, it.dy, (r + it.spread).coerceAtLeast(0f), it.blur / 2f, it.color, Color.alpha(it.color) / 255f, ctx.dp) }
+        return (if (ctx.theme.dark) SHADOW_DARK else SHADOW_LIGHT).map { (blur, alpha) -> Cast(0f, 1f, r, blur / 2f, Color.BLACK, alpha, ctx.dp) }
+    }
 
     private object Api29 {
         fun ring(canvas: Canvas, outer: RectF, r: Float, inner: RectF, ri: Float, paint: Paint) =
@@ -263,7 +303,11 @@ internal class HaSwitchView(
     private companion object {
         val SHADOW_DARK = listOf(2f to 0.4f, 3f to 0.5f)
         val SHADOW_LIGHT = listOf(2f to 0.08f, 3f to 0.12f)
+        const val SHADOW = "ha-switch-thumb-box-shadow"
         const val SLIDE_MS = 180L
+
+        /** A shadow's faint last px outside the track shows on none of HA's own sizes, CSS px. */
+        const val SPILL_FROM = 3f
         const val DISABLED_OPACITY = 0.3f
 
         /** A blurred shadow is drawn out to this many standard deviations past the thumb's edge (the tail beyond is 0.1%). */
@@ -272,10 +316,10 @@ internal class HaSwitchView(
         /**
          * The radial gradient of a disc of radius [radius] blurred by a Gaussian of [sigma] (both px) at [alpha]: a stop
          * every half sigma from 3 sigma inside the edge to 3 sigma outside it, each `alpha x Phi((radius - d) / sigma)`.
-         * The colors are black with that alpha, the positions shares of the gradient's outer radius
+         * The colors are [color] with that alpha, the positions shares of the gradient's outer radius
          * (`radius + SHADOW_SIGMAS x sigma`). Where the inside would reach the center, the first stop is the center.
          */
-        internal fun shadowStops(radius: Float, sigma: Float, alpha: Float): Pair<IntArray, FloatArray> {
+        internal fun shadowStops(radius: Float, sigma: Float, alpha: Float, color: Int = Color.BLACK): Pair<IntArray, FloatArray> {
             val outer = radius + SHADOW_SIGMAS * sigma
             val colors = ArrayList<Int>()
             val positions = ArrayList<Float>()
@@ -285,19 +329,19 @@ internal class HaSwitchView(
                 if (d >= 0f) {
                     val share = (d / outer).coerceIn(0f, 1f)
                     // The first stop sits at the center when the blur reaches it, with the alpha it has there.
-                    if (positions.isEmpty() && share > 0f) { colors += alphaBlack(alpha * normalCdf(-t)); positions += 0f }
-                    colors += alphaBlack(alpha * normalCdf(-t))
+                    if (positions.isEmpty() && share > 0f) { colors += faded(color, alpha * normalCdf(-t)); positions += 0f }
+                    colors += faded(color, alpha * normalCdf(-t))
                     positions += share
                 }
                 t += 0.5f
             }
             // The last stop is exactly the outer edge, fully clear.
-            colors[colors.size - 1] = android.graphics.Color.TRANSPARENT
+            colors[colors.size - 1] = faded(color, 0f)
             positions[positions.size - 1] = 1f
             return colors.toIntArray() to positions.toFloatArray()
         }
 
-        private fun alphaBlack(a: Float): Int = android.graphics.Color.argb((a * 255f).roundToInt().coerceIn(0, 255), 0, 0, 0)
+        private fun faded(c: Int, a: Float): Int = Color.argb((a * 255f).roundToInt().coerceIn(0, 255), Color.red(c), Color.green(c), Color.blue(c))
 
         /** The standard normal distribution's CDF (Abramowitz and Stegun 7.1.26, error under 1.5e-7). */
         internal fun normalCdf(z: Float): Float {

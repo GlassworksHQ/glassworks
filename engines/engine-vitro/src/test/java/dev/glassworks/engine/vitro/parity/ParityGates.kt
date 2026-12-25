@@ -74,6 +74,12 @@ object ParityGates {
     const val MAX_TEXT_ROWS_CSS = 1.0
 
     /**
+     * How far a run's ink may lie from the web's sideways, device px ([placeProblems]). Two is where Android's whole px and
+     * the page's fractions add up in a few cards, and barely seen; more is a text in the wrong place.
+     */
+    const val MAX_TEXT_SIDEWAYS_PX = 2
+
+    /**
      * The least a run's color stands out from what's behind it, in luma (0..1), for [placeProblems] to read where its ink
      * is: paler than that, a slider's own shades hide its edges (`s-bubble-light_slider_type-white-temp`: a light gray
      * name on light blue, 0.04).
@@ -270,6 +276,8 @@ object ParityGates {
         val mass: Double, val width: Int, val height: Int, val top: Int = -1, val columns: List<Double> = emptyList(),
         private val weightWidth: Double = width.toDouble(), val localWeight: Double? = null, val unjudged: String? = null,
         val cores: Cores? = null,
+        /** Its first ink column in the image, px; -1 where that isn't known (over a picture or a gradient). */
+        val left: Int = -1,
     ) {
         val local: Boolean get() = localWeight != null || unjudged != null
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
@@ -446,7 +454,7 @@ object ParityGates {
         val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
         // Keep the luma silhouette when the crop has a patch of flat paper.
         // Honour neighbour ownership even when a ramp needs locally measured bounds.
-        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth)
+        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth, left = minX)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
         return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core, originY = y0) }
@@ -654,6 +662,8 @@ object ParityGates {
      * its ink's top and bottom both more than [MAX_TEXT_ROWS_CSS] up or both down, and each whose top is in place, and whose
      * bottom is more than that short with its letters as much shorter: their tails cut off. An edge alone that's off any other way is most
      * often another text's ink or a shape behind it, so only a `text_rows` case fails for that ([rowProblems]).
+     * With [lefts], the slots' left edges in the web's and Vitro's image, also each whose ink's left and right are both more than
+     * [MAX_TEXT_SIDEWAYS_PX] off the same way: its words are all there and as wide, and stand somewhere else.
      *
      * Not judged, as [notes] says: a run too close in color to what's behind it to read ([FAINT_TEXT]), and the cut of a
      * run that another one's box overlaps, whose ink may be the other's, or that is cut at its side, where the last
@@ -661,27 +671,33 @@ object ParityGates {
      */
     fun placeProblems(
         pairs: List<TextPair>, web: IntArray, ww: Int, wh: Int, webTop: Int, vitro: IntArray, vw: Int, vh: Int, vitroTop: Int, density: Float,
-        notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(),
+        notes: MutableList<String>? = null, webRuns: List<Run> = emptyList(), vitroRuns: List<Run> = emptyList(), lefts: Pair<Int, Int>? = null,
     ): List<String> = pairs.mapNotNull { p ->
         val rows = inkRows(p, web, ww, wh, webTop, vitro, vw, vh, vitroTop, density, null, webRuns, vitroRuns) ?: return@mapNotNull null
         val limit = MAX_TEXT_ROWS_CSS * density
         val off = (rows.top > limit && rows.bottom > limit) || (rows.top < -limit && rows.bottom < -limit)
         val cut = abs(rows.top) <= limit && rows.bottom < -limit && rows.web.height - rows.vitro.height > limit
-        if (!off && !cut) return@mapNotNull null
+        val sideways = lefts?.takeIf { rows.web.left >= 0 && rows.vitro.left >= 0 }?.let { (webLeft, vitroLeft) ->
+            val left = (rows.vitro.left - vitroLeft) - (rows.web.left - webLeft)
+            (left to left + rows.vitro.width - rows.web.width).takeIf { (l, r) -> min(l, r) > MAX_TEXT_SIDEWAYS_PX || max(l, r) < -MAX_TEXT_SIDEWAYS_PX }
+        }
+        if (!off && !cut && sideways == null) return@mapNotNull null
         val name = "“${norm(p.web.visible).take(40)}”"
         if (faint(p.web, web, ww, wh) || p.vitro?.let { faint(it, vitro, vw, vh) } == true) {
             notes?.add("place not judged: $name is too close in color to what's behind it")
             return@mapNotNull null
         }
         if (off) return@mapNotNull "drawn off its place: $name ink top ${signed(rows.top)}, bottom ${signed(rows.bottom)} device px against the web's"
+        val what = if (cut) "cut" else "place"
         if (neighbourBoxes(p.web, webRuns).isNotEmpty() || p.vitro?.let { neighbourBoxes(it, vitroRuns) }.orEmpty().isNotEmpty()) {
-            notes?.add("cut not judged: another text lies over $name")
+            notes?.add("$what not judged: another text lies over $name")
             return@mapNotNull null
         }
         if (norm(p.web.visible) != norm(p.web.text)) {
-            notes?.add("cut not judged: $name is cut at its side")
+            notes?.add("$what not judged: $name is cut at its side")
             return@mapNotNull null
         }
+        if (!cut && sideways != null) return@mapNotNull "drawn off its place: $name ink left ${signed(sideways.first)}, right ${signed(sideways.second)} device px against the web's"
         "cut off at the bottom: $name ends ${-rows.bottom} device px above the web's"
     }
 

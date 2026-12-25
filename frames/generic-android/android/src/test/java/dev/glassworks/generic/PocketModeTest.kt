@@ -419,4 +419,135 @@ class PocketModeTest {
         idle()
         assertEquals("$base/dashboard-phone/0?external_auth=1", loads().last())
     }
+
+    // ---- the settings and the Home Assistant app, in Home Assistant's sidebar
+
+    private fun texts(a: Activity) = views(a.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun tap(a: Activity, text: String) {
+        val v = views(a.window.decorView).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == text }
+        assertTrue(text, generateSequence<android.view.View>(v) { it.parent as? android.view.View }.first { it.hasOnClickListeners() }.performClick())
+        idle()
+    }
+
+    /** Home Assistant's own row for the app's settings, tapped on [url]'s page. */
+    private fun settings(url: String = "$base/lovelace/0", topLevel: Boolean = true): GeckoShadows.FakePort {
+        val port = GeckoShadows.FakePort(url, topLevel)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "settings"), port)
+        idle()
+        return port
+    }
+
+    @Test fun itsSettingsOpenFromHomeAssistantsPageAndBackClosesThemFirst() {
+        val a = pocket()
+        val port = settings()
+        assertTrue(port.posted.single { it.optString("type") == "config" }.getJSONObject("config").getBoolean("settingsScreen"))
+        assertTrue(texts(a).toString(), "Opens with" in texts(a))
+        assertFalse("no app to open", "Home Assistant app" in texts(a))
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle()
+        assertFalse("Opens with" in texts(a))
+        assertFalse("still in the app", shadowOf(a).isTaskMovedToBack)
+    }
+
+    @Test fun noOtherPageOpensTheSettings() {
+        val a = pocket()
+        settings(url = "http://192.0.2.66/")
+        settings(topLevel = false)
+        assertFalse("Opens with" in texts(a))
+    }
+
+    @Test fun pickingADashboardOpensItAndKeepsIt() {
+        val a = pocket()
+        dev.glassworks.dashboard.Dashboards.report(listOf(dev.glassworks.dashboard.Dashboard("garden", "Garden")))
+        settings()
+        tap(a, "Opens with")
+        tap(a, "Garden")
+        assertEquals("$base/garden", KioskPrefs(app).urlSetting)
+        assertEquals("$base/garden?external_auth=1", loads().last())
+        assertFalse("the settings are gone", "Opens with" in texts(a))
+        dev.glassworks.dashboard.Dashboards.clear()
+    }
+
+    @Test fun signingOutAndTheWallPanelAskFirst() {
+        val a = pocket()
+        settings()
+        tap(a, "Use as a wall panel")
+        assertTrue("still Pocket", KioskPrefs(app).pocket)
+        tap(a, "Not now")
+        assertTrue(KioskPrefs(app).pocket)
+        assertFalse("Switch" in texts(a))
+        tap(a, "Sign out")
+        assertNotNull("still signed in", KioskPrefs(app).auth)
+        tap(a, "Use as a wall panel")
+        assertTrue("Switch" in texts(a)) // tapping it ends the process
+    }
+
+    @Test fun theHomeAssistantAppOpensOnTheSamePageOnTopOfItsOwnStart() {
+        val id = "io.homeassistant.companion.android"
+        val main = ComponentName(id, "Launch")
+        shadowOf(app.packageManager).run {
+            addActivityIfNotPresent(main)
+            addIntentFilterForActivity(main, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        }
+        val a = pocket()
+        session.navigationDelegate!!.onLocationChange(session, "$base/lovelace/kitchen?external_auth=1", emptyList(), false)
+        settings()
+        tap(a, "Home Assistant app")
+        val both = listOf(shadowOf(a).nextStartedActivity, shadowOf(a).nextStartedActivity)
+        assertEquals(both.toString(), listOf(id, id), both.map { it.`package` ?: it.component?.packageName })
+        assertTrue(both.toString(), both.any { it.action == Intent.ACTION_MAIN && it.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0 })
+        assertEquals("the page without the app's own flag", listOf("homeassistant://navigate/lovelace/kitchen"), both.mapNotNull { it.dataString })
+    }
+
+    @Test fun theTipLeavesWhenSomeoneReachesForTheMenuItPointsAt() {
+        val a = pocket()
+        KioskPrefs(app).pocketTipShown.let { assertFalse("the browser's menu isn't Vitro's: no tip", it) }
+        val root = (a.findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0) as android.view.ViewGroup
+        val tips = { views(root).filter { it.javaClass.simpleName == "PocketTip" } }
+        PocketActivity::class.java.getDeclaredMethod("addTip").apply { isAccessible = true }.invoke(a)
+        assertEquals(1, tips().size)
+        fun touch(y: Float) = a.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 20f, y, 0))
+        touch(400f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertEquals("the page works meanwhile", 1, tips().size)
+        touch(20f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertEquals(0, tips().size)
+    }
+
+    @Test fun theSettingsStayOpenAfterThePhoneWasTurnedWhileTheyWereClosed() {
+        val a = pocket()
+        fun wait() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        fun turn(qualifiers: String): Int {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            opened!!.configurationChange(app.resources.configuration)
+            wait()
+            return a.window.decorView.width
+        }
+        val upright = turn("+port")
+        settings()
+        wait()
+        @Suppress("DEPRECATION") a.onBackPressed()
+        wait()
+        assertTrue("the window turned", turn("+land") != upright)
+        settings()
+        wait()
+        assertTrue("Opens with" in texts(a))
+        turn("+port")
+        assertFalse("turned while open: closed, its sidebar may be another", "Opens with" in texts(a))
+    }
+
+    @Test fun theSettingsLeaveWithThePageUnderThem() {
+        val a = pocket()
+        settings()
+        assertEquals("no focus behind them", android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS, loading(a).descendantFocusability)
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, loading(a).importantForAccessibility)
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        session.progressDelegate!!.onPageStop(session, false)
+        idle()
+        assertFalse("Opens with" in texts(a))
+        assertEquals("the loading screen is read out", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, loading(a).importantForAccessibility)
+        assertEquals(android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS, loading(a).descendantFocusability)
+    }
 }
