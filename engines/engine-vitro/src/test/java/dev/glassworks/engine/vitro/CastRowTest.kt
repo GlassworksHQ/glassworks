@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.SpecialRows
+import dev.glassworks.engine.vitro.cards.FractionalHeight
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
@@ -90,7 +91,9 @@ class CastRowTest {
         val name = text(narrow, "Home Assistant Cast")
         assertTrue("the name keeps its share", name.width in 60..130)
         assertTrue(name.right <= why.left)
-        assertTrue("two lines of 22.4 px", why.height in 44..46)
+        // Two lines of 22.4 px, unrounded, as the card stacks its rows; one is the icon's box.
+        assertEquals(44.8f, (why.parent as FractionalHeight).fractionalHeight(), 0.05f)
+        assertEquals(22.4f, (text(card("""{"type": "cast", "icon": null}"""), "Cast API unavailable").parent as FractionalHeight).fractionalHeight(), 0.05f)
     }
 
     @Test fun onAVeryNarrowRowNameAndTextRunPastItsEnd() {

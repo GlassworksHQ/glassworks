@@ -185,11 +185,14 @@ internal object SpecialRows {
 
         private fun exactHeight(): Float? = exactHeightAu()?.let { it.toFloat() / GeckoSnap.perPx(ctx.dp) }
 
-        /** The row's height in app units: the icon's 8 px padding round its line box ([haIconLineAu]). */
+        /** The icon's box in app units: its 8 px padding round its line box ([haIconLineAu]). */
+        private fun iconAu(paint: android.graphics.Paint): Int = GeckoSnap.au(16f * ctx.dp, ctx.dp) + lineAuOf(parts(paint))
+
+        /** The row's height in app units: its icon's box, or the lines of its [end] where those are taller. */
         private fun exactHeightAu(): Int? {
-            val paint = strut?.paint
-            if (!iconShown || paint == null) return null
-            return GeckoSnap.au(16f * ctx.dp, ctx.dp) + lineAuOf(parts(paint))
+            val paint = strut?.paint ?: return null
+            val lines = end?.let { GeckoSnap.lineAu(it.paint, ctx.dp) * it.lineCount.coerceAtLeast(1) }
+            return if (iconShown) kotlin.math.max(iconAu(paint), lines ?: 0) else lines
         }
 
         /** [haIconParts] for the strut's font as it was last read: the column reads it several times a pass. */
@@ -225,7 +228,7 @@ internal object SpecialRows {
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 if (c.visibility == GONE || c.height == 0) continue
-                if (c is TextView) {
+                if (c is TextView && c.lineCount <= 1) {
                     val baseline = GeckoSnap.centeredBaseline(rowAu, h, GeckoSnap.lineAu(c.paint, dp), c.paint, dp) - top
                     if (c.background != null) {
                         c.offsetTopAndBottom(GeckoSnap.snap(rowAu + (h - GeckoSnap.au(c.height.toFloat(), dp)) / 2, dp) - top - c.top)
@@ -235,7 +238,7 @@ internal object SpecialRows {
                 }
                 val want = if (c === icon) {
                     val paint = strut?.paint ?: continue
-                    GeckoSnap.snap(rowAu + GeckoSnap.au(8f * dp, dp) + offsetAuOf(parts(paint)), dp) - top
+                    GeckoSnap.snap(rowAu + (h - iconAu(paint)) / 2 + GeckoSnap.au(8f * dp, dp) + offsetAuOf(parts(paint)), dp) - top
                 } else {
                     GeckoSnap.snap(rowAu + (h - GeckoSnap.au(c.height.toFloat(), dp)) / 2, dp) - top
                 }
@@ -496,7 +499,7 @@ internal object SpecialRows {
             val line = 14f * 1.6f * ctx.dp * ctx.theme.fontScale
             val above = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, textSize, line) }
             text = android.text.SpannableString(castMessage(ctx.haBase)).apply {
-                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, snapsBaselines = true), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             }
         }
         layout.addView(why, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
