@@ -84,18 +84,26 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
             is String -> from.split(',').map(::plain)
             is JSONArray -> (0 until from.length()).map { plain(from.opt(it).toString()) }
             is List<*> -> from.map { plain(it.toString()) }
+            is JSONObject -> from.keys().asSequence().map(::plain).toList()
             else -> emptyList()
         }
 
-        /** Services that move whatever they're given, a door too. */
+        /** Services that move whatever they're given, a door too: without an entity there's no saying what. */
         private val ANYTHING = setOf("cover", "homeassistant")
+
+        /** Services for one kind of thing, none of them a door: these may go to a whole room. */
+        private val ROOMWIDE = setOf(
+            "automation", "button", "climate", "fan", "humidifier", "input_boolean", "input_button", "input_number", "input_select", "light",
+            "media_player", "number", "remote", "scene", "script", "select", "switch", "timer", "vacuum", "water_heater",
+        )
         private val PLACES = listOf("area_id", "device_id", "floor_id", "label_id")
 
         private fun guarded(domain: String, to: List<JSONObject>, store: EntityStore): Boolean {
             if (domain in GUARDED) return true
-            val ids = to.flatMap { ids(it.opt("entity_id")) }
-            // By area or label, or for `all`, there's no saying what moves.
-            if (domain in ANYTHING && (ids.isEmpty() || ids.any { '.' !in it } || to.any { t -> PLACES.any(t::has) })) return true
+            // `scene.apply` names what it sets by the keys of `entities`.
+            val ids = to.flatMap { ids(it.opt("entity_id")) + ids(it.opt("entities")) }
+            if (domain in ANYTHING && (ids.isEmpty() || ids.any { '.' !in it })) return true
+            if (domain !in ROOMWIDE && to.any { t -> PLACES.any(t::has) }) return true
             // A group's members too, and those of a group in it.
             val seen = LinkedHashSet(ids)
             val next = ArrayDeque(seen)
@@ -110,7 +118,7 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
         /** What only an action names isn't followed, so the store may not have it: a group nothing is known of counts as a door, and so does a cover that doesn't say what it is. */
         private fun guarded(id: String, store: EntityStore): Boolean = when (id.substringBefore('.')) {
             in GUARDED -> true
-            "cover" -> store[id]?.deviceClass.let { it == null || it in DOORS }
+            "cover" -> store[id]?.deviceClass.let { it == null || plain(it) in DOORS }
             "group" -> store[id] == null
             else -> false
         }

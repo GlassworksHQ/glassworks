@@ -163,11 +163,14 @@ class SaverTapsTest {
     @Test
     fun aLockAndAGarageDoorNeverMoveFromHere() {
         fun toggles(target: String, service: String = "homeassistant.toggle") = tile("light.desk", """{"action": "perform-action", "perform_action": "$service", "target": $target}""")
+        fun applies(entities: String) = tile("light.desk", """{"action": "perform-action", "perform_action": "scene.apply", "data": {"entities": $entities}}""")
         for (card in listOf(
             tile("lock.door"), tile("cover.garage"), tile("group.doors"), tile("cover.unknown"),
             // Only the action names these: the view doesn't follow them.
             toggles("""{"entity_id": "group.doors"}"""), toggles("""{"entity_id": ["light.desk", "cover.garage"]}"""),
             toggles("""{"entity_id": "cover.garage"}""", "cover.open_cover"), toggles("""{"area_id": "hall"}"""), toggles("""{"entity_id": "all"}""", "cover.open_cover"),
+            applies("""{"lock.door": "unlocked"}"""), applies("""{"light.desk": "on", " Cover.garage": {"state": "open"}}"""),
+            toggles("""{"device_id": "abc"}""", "zwave_js.set_value"),
             // As Home Assistant reads them.
             toggles("""{"area_id": "hall"}""", "Lock.unlock"), toggles("""{"entity_id": [" LOCK.door"]}"""), toggles("""{"entity_id": "Cover.garage"}""", " Cover.open_cover"),
         )) {
@@ -228,6 +231,24 @@ class SaverTapsTest {
         handle!!.close()
         later(2_000)
         assertEquals(emptyList<String>(), calls())
+        assertEquals(0, wakes)
+    }
+
+    /** On a dashboard − and + wait for another press. Here the next touch may close the card. */
+    @Test
+    fun aThermostatsButtonsSendAtOnce() {
+        entity("climate.hall", "heat", """{"friendly_name": "Hall", "temperature": 20, "current_temperature": 19, "min_temp": 7, "max_temp": 35, "target_temp_step": 0.5, "hvac_modes": ["heat", "off"], "supported_features": 1}""")
+        val view = show("""{"type": "tile", "entity": "climate.hall", "features": [{"type": "target-temperature"}]}""")
+        val plus = all(view).filter { it.isClickable && it.hasOnClickListeners() && takes(at(it)) }.last()
+        tap(at(plus))
+        assertEquals(listOf("climate.set_temperature"), calls())
+        assertEquals(0, wakes)
+    }
+
+    @Test
+    fun aLightInAWholeRoomMayGoOff() {
+        tap(at(card<dev.glassworks.engine.vitro.cards.TileCardView>(tile("light.desk", """{"action": "perform-action", "perform_action": "light.turn_off", "target": {"area_id": "hall"}}"""))))
+        assertEquals(listOf("light.turn_off"), calls())
         assertEquals(0, wakes)
     }
 

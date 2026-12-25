@@ -292,7 +292,7 @@ internal class ThermostatDialView(
     private var boundHigh: Double? = null
 
     /** What − and + set and HA wasn't told yet. */
-    private val steps = DialSteps(ctx.main, ::sendSteps)
+    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS), ::sendSteps)
 
     /** The target as drawn on the ring; eases towards [target] when it changes from a nudge or from HA. */
     private var shownTarget: Double? = null

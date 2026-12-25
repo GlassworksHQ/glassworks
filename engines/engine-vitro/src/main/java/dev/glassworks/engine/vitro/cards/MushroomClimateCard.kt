@@ -189,7 +189,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         fun press(v: Double) {
             value = v
             ctx.main.removeCallbacks(due)
-            val wait = mushroomInputWait(ctx, config.raw)
+            val wait = ctx.scope.pressWait(mushroomInputWait(ctx, config.raw))
             if (wait == 0L) flush() else ctx.main.postDelayed(due, wait)
             eid?.let { render(ctx.store[it]) }
         }

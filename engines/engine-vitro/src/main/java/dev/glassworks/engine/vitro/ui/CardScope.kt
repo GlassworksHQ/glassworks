@@ -94,6 +94,9 @@ data class CardScope(
     /** What decides about a tap while the card is [lookOnly]; null when it takes none. */
     internal val taps: SaverTaps? get() = beside?.taps
 
+    /** How long − and + wait for another press before they send, [ms] on a dashboard. Over the screensaver the next touch may close the card: at once. */
+    fun pressWait(ms: Long): Long = if (lookOnly) 0L else ms
+
     /** For what only the dashboard can show, while the card is [lookOnly]: the screensaver closes. */
     internal val wakes: (String) -> Unit get() = { _ -> taps?.wake() }
 

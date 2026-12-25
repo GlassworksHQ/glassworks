@@ -89,6 +89,10 @@ internal class IdleBlockFrame(
                 super.dispatchTouchEvent(ev)
                 taps.ended()
             }
+            MotionEvent.ACTION_POINTER_DOWN -> if (tapping) {
+                letGo(ev)
+                taps.wake()
+            }
             else -> if (tapping) letGo(ev)
         }
         return true
