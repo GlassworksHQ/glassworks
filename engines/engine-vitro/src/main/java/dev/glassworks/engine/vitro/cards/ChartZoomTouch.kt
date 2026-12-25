@@ -47,6 +47,9 @@ internal class ChartZoomTouch(
     private var pans = false
     private var along: ChartDrag? = null
 
+    /** This touch has shown the box, which goes if the touch is taken away, whatever its fingers do by then. */
+    private var boxed = false
+
     /** The finger that came first (`isPrimary`). */
     private var first = 0
     private var downX = 0f
@@ -78,6 +81,7 @@ internal class ChartZoomTouch(
                 held = false
                 pans = pansNow()
                 along = drag?.takeIf { it.on() }
+                boxed = false
                 first = ev.getPointerId(0)
                 downX = ev.x
                 downY = ev.y
@@ -98,7 +102,7 @@ internal class ChartZoomTouch(
                 end()
             }
             MotionEvent.ACTION_CANCEL -> {
-                if (mode == Mode.DRAG) along?.lost?.invoke()
+                if (boxed) along?.lost?.invoke()
                 end()
             }
         }
@@ -113,7 +117,7 @@ internal class ChartZoomTouch(
                 along?.takeIf { hypot(dx, dy) > slop && ChartDrag.sideways(dx, dy) }?.let {
                     mode = Mode.DRAG
                     hold()
-                    return it.at(ev.x, ev.y)
+                    return take(ev.x, ev.y)
                 }
                 if (dx <= slop && dy <= slop) return
                 if (pans && zoom().isZoomed && dx > dy * SIDEWAYS) {
@@ -131,7 +135,7 @@ internal class ChartZoomTouch(
                 if (width > 0f) change(zoom().panned(((ev.x - lastX) / width).toDouble()))
                 lastX = ev.x
             }
-            Mode.DRAG -> ev.findPointerIndex(first).let { if (it >= 0) along?.at?.invoke(ev.getX(it), ev.getY(it)) }
+            Mode.DRAG -> ev.findPointerIndex(first).let { if (it >= 0) take(ev.getX(it), ev.getY(it)) }
             Mode.PINCH -> {
                 val now = spread(ev)
                 val (left, width) = plot()
@@ -144,6 +148,11 @@ internal class ChartZoomTouch(
             }
             Mode.NONE, Mode.SPENT -> Unit
         }
+    }
+
+    private fun take(x: Float, y: Float) {
+        boxed = true
+        along?.at?.invoke(x, y)
     }
 
     private fun tap(ev: MotionEvent) {
