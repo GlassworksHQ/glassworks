@@ -2051,6 +2051,12 @@ export function moreInfoDialog(opts) {
       const player = sr.querySelector('ha-camera-player');
       const box = player?.shadowRoot?.querySelector('.viewport')?.getBoundingClientRect();
       if (!box?.width) return null;
+      // The fake's stream is silent, and the mute button comes with a sound (#2347).
+      if (!player._status?.hasAudio) {
+        player._status = { ...player._status, hasAudio: true };
+        window.__gwCameraTalkAt = nowMs();
+        return null;
+      }
       if (player._zoom?.scale !== 2) {
         player._doubleClick({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
         window.__gwCameraTalkAt = nowMs();
