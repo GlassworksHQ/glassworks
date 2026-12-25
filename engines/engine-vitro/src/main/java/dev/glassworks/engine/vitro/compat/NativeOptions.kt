@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
@@ -108,7 +109,7 @@ object NativeOptions {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
         val reasons = Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons
-        if (reasons.isEmpty() && type == "custom:layout-card" && raw.optString("layout_type", "") in GRID_LAYOUT_TYPES) {
+        if (reasons.isEmpty() && type == "custom:layout-card" && raw.text("layout_type") in GRID_LAYOUT_TYPES) {
             val l = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } as? JSONObject
                 ?: raw.optJSONObject("layout_options")
             autoGridColumnGap(l, raw.optJSONArray("cards"))?.let { (path, def) -> reasons += gapReason(type, path, def) }
@@ -145,7 +146,7 @@ object NativeOptions {
         Walk("the view", viewReads).apply {
             check(raw, schema.get("view"), "", null)
             check(raw, schema.get("viewLayout"), "", null)
-            if (reasons.isEmpty() && raw.optString("type", "") == "custom:grid-layout") {
+            if (reasons.isEmpty() && raw.text("type") == "custom:grid-layout") {
                 autoGridColumnGap(raw.optJSONObject("layout"), raw.optJSONArray("cards"))?.let { (path, def) -> check("", "@$def", path, null) }
             }
         }.reasons.toList()
@@ -169,8 +170,8 @@ object NativeOptions {
             }
         }
         for (eff in layouts) {
-            val areas = dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.parseAreas(eff.optString("grid-template-areas", ""))
-            val colTokens = expandColumnTokens(eff.optString("grid-template-columns", ""))
+            val areas = dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.parseAreas(eff.text("grid-template-areas"))
+            val colTokens = expandColumnTokens(eff.text("grid-template-columns").orEmpty())
             val areaCols = areas?.firstOrNull()?.size ?: 0
             val totalCols = maxOf(colTokens.size, areaCols)
             val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
@@ -190,16 +191,16 @@ object NativeOptions {
     }
 
     private fun isAutoGridMeasurable(card: JSONObject): Boolean {
-        val type = card.optString("type", "").ifEmpty { "entities" }
+        val type = card.text("type") ?: "entities"
         if (type !in autoGridWidthCards) return false
         return when (type) {
             "entities" -> card.isNull("header") && card.isNull("footer")
             "custom:auto-entities" -> {
                 val inner = card.optJSONObject("card")
-                inner == null || (inner.optString("type", "").ifEmpty { "entities" } == "entities" && inner.isNull("header") && inner.isNull("footer"))
+                inner == null || ((inner.text("type") ?: "entities") == "entities" && inner.isNull("header") && inner.isNull("footer"))
             }
             "horizontal-stack" -> {
-                card.optString("title", "").isEmpty() && (card.optJSONArray("cards")?.let { arr ->
+                card.text("title") == null && (card.optJSONArray("cards")?.let { arr ->
                     (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let(::isAutoGridMeasurable) ?: true }
                 } ?: true)
             }
