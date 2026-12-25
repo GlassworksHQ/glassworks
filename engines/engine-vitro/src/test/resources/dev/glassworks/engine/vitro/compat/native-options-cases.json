@@ -1160,6 +1160,26 @@
       ] } },
     { "what": "#3371: mini-media-player non-positive scale goes to island", "route": "island",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "scale": 0 } },
+    { "what": "mini-media-player primitive idle_view values (true/false/null/string/number) are no-ops and stay native", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": true },
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": false },
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": null },
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": "on" },
+        { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": 5 }
+      ] } },
+    { "what": "mini-media-player array idle_view goes to island", "route": "island",
+      "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": [] } },
+    { "what": "mini-media-player idle_view.after goes to island", "route": "island",
+      "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": { "after": 5 } } },
+    { "what": "mushroom-template-card without features ignores ha-card font-weight (including vertical, multiline_secondary, badge_text)", "route": "native",
+      "card": { "type": "vertical-stack", "cards": [
+        { "type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "Check", "card_mod": { "style": "ha-card { font-weight: 600; }" } },
+        { "type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "Line 1\nLine 2", "vertical": true, "multiline_secondary": true, "icon": "mdi:alert", "badge_text": "!", "card_mod": { "style": "ha-card { font-weight: bold; }" } },
+        { "type": "custom:mushroom-template-card", "primary": "Empty features", "features": [], "card_mod": { "style": "ha-card { font-weight: 600; }" } }
+      ] } },
+    { "what": "mushroom-template-card with features still falls back for ha-card font-weight", "route": "island",
+      "card": { "type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp", "features": [{ "type": "toggle" }], "card_mod": { "style": "ha-card { font-weight: 600; }" } } },
     { "what": "B5: mini-media-player with material artwork", "route": "island",
       "card": { "type": "custom:mini-media-player", "entity": "media_player.kitchen", "artwork": "material" } },
     { "what": "B5: mini-media-player with an icon from a custom icon pack", "route": "island",
