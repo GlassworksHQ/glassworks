@@ -374,6 +374,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         // HA's language may have changed since the text was set.
         direct()
         if (!clip && memoHit(widthMeasureSpec)) {
+            if (memoGecko && centredWidth > 0) return measureCentred(limit(widthMeasureSpec)!!, heightMeasureSpec)
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             if (memoGecko) keepWholeWidth(memoWants, limit(widthMeasureSpec), widthMeasureSpec, heightMeasureSpec)
             return
@@ -570,6 +571,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
      */
     private fun measureCut(box: Float?, limit: Int?, widthMeasureSpec: Int, heightMeasureSpec: Int): Int {
         apply(box, limit)
+        if (centredWidth > 0) {
+            measureCentred(limit!!, heightMeasureSpec)
+            return -1
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return -1
         val inner = GeckoCutTransforms.cutInner(transformationMethod)
@@ -577,6 +582,18 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         val wants = ceil(Layout.getDesiredWidth(whole, paint).toDouble()).toInt() + compoundPaddingLeft + compoundPaddingRight
         keepWholeWidth(wants, limit, widthMeasureSpec, heightMeasureSpec)
         return wants
+    }
+
+    /**
+     * How wide a centered line's layout is where the whole text fits [exactBox] and not the view's whole px, else 0. On an
+     * unbounded line, as any other cut's, its middle would be the middle of 2^20 px, far out of the view (#4293).
+     */
+    private var centredWidth = 0
+
+    /** Lays the line out [centredWidth] px wide in a view of [width] px: up to a px more than it has. */
+    private fun measureCentred(width: Int, heightMeasureSpec: Int) {
+        super.onMeasure(MeasureSpec.makeMeasureSpec(centredWidth, MeasureSpec.EXACTLY), heightMeasureSpec)
+        setMeasuredDimension(width, measuredHeight)
     }
 
     /** [measureCut]'s width: the whole text's ([wants]) up to [limit], never under what TextView measured. */
@@ -627,6 +644,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     /** Shows the whole text again through [inner], with its END ellipsis back, as it was set. */
     private fun uncut(inner: TransformationMethod?) {
         gecko = false
+        centredWidth = 0
         if (rtlEllipsis) gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
         transformationMethod = inner
         ellipsize = TextUtils.TruncateAt.END
@@ -721,7 +739,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         val fits = !rtl.isNullOrEmpty() && !rtlEllipsis && limit != null &&
             Layout.getDesiredWidth(transformationMethod?.getTransformation(text, this) ?: text, paint) <=
                 limit - compoundPaddingLeft - compoundPaddingRight
-        setHorizontallyScrolling(!fits)
+        val pads = compoundPaddingLeft + compoundPaddingRight
+        centredWidth = if (keep == GeckoTextCut.WHOLE && rtl == null && box != null && limit != null && box > limit - pads &&
+            GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) ceil(box).toInt() + pads else 0
+        setHorizontallyScrolling(!fits && centredWidth == 0)
     }
 
     /**
