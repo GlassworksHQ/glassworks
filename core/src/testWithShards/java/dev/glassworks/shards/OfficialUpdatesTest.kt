@@ -290,7 +290,7 @@ class OfficialUpdatesTest {
         p.device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
         assertEquals(0, catalogReads)
         val older = p.device
-        p.start()
+        p.device = p.updates.connect(PanelExtensions.UpdatesLink({ published++ }, { relisted++ }, { checks++ }, { busy }, { restarts++ }))
         older.stop()
         relisted = 0
         p.store.install(gwp("1.0.0").inputStream())

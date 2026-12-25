@@ -170,7 +170,7 @@ class OfficialUpdates(
      * or null: drafts, betas and releases without its package don't count.
      */
     private fun copy(r: GithubRelease, id: String): Pair<String, String>? {
-        val v = r.tag.removePrefix("shards/$id/v").takeIf { it != r.tag && SEMVER.matches(it) } ?: return null
+        val v = r.tag.removePrefix(OfficialCatalog.tag(id, "")).takeIf { it != r.tag && SEMVER.matches(it) } ?: return null
         val name = "$id-$v.gwp"
         if (r.draft || r.prerelease) return null
         val asset = r.assets.firstOrNull { it.name == name && Releases.isReleaseDownload(it.url, r.tag, name) } ?: return null
@@ -287,7 +287,7 @@ class OfficialUpdates(
             latestVersion = e?.version ?: m.version,
             title = m.name,
             releaseSummary = Releases.summary(release?.body.orEmpty(), status),
-            releaseUrl = "https://github.com/${Releases.REPO}/releases/tag/${OfficialCatalog.tag(m.id, e?.version ?: m.version)}",
+            releaseUrl = "https://github.com/" + Releases.REPO + "/releases/tag/" + OfficialCatalog.tag(m.id, e?.version ?: m.version),
         )
     }
 
