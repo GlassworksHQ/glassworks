@@ -1,0 +1,93 @@
+package dev.glassworks.setup
+
+import android.content.Context
+import android.os.Looper
+import android.view.ViewGroup
+import dev.glassworks.PanelExtensions
+import dev.glassworks.camera.CameraDefinition
+import dev.glassworks.frame.Frame
+import dev.glassworks.improv.ImprovState
+import dev.glassworks.pane.PaneChoice
+import dev.glassworks.radio.FixedReadout
+import dev.glassworks.radio.RadioMode
+import dev.glassworks.radio.radioDefinition
+import dev.glassworks.s1.PanePrefs
+import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.SetupLight
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.SilentUpdatesStep
+import java.time.Duration
+import org.robolectric.Shadows.shadowOf
+
+/** Setup on a screen of one shape, walked through every scene with a made-up home: its pictures and its tests. */
+internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, private val each: (name: String, s: SetupOverlay) -> Unit) {
+    private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Maple Street")
+    private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)
+    private val light = SetupLight.of("#fbbf6b", "#2dd4bf")
+    private val a = Mockup.activity()
+    private val f = frame(a)
+    private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { false }).apply { switch.on = true }
+    private val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.OFF, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"))
+    private val panes = listOf(
+        SetupPane(PaneChoice("Voice", "Assist and timers", on = { true }, apply = { null }, icon = "mdi:microphone"), emptyList()),
+        SetupPane(PaneChoice("Music", "Play on this panel", on = { true }, apply = { null }, icon = "mdi:music"), emptyList()),
+        SetupPane(PaneChoice("Bluetooth proxy", "For BLE sensors", on = { false }, apply = { null }, icon = "mdi:bluetooth"), emptyList()),
+        SetupPane(camera.setupChoice!!, camera.setupSteps, "camera"),
+        SetupPane(radio.setupChoice, radio.setupSteps, "radio"),
+    )
+    private val dashboards = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
+    private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
+    private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
+    private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", emptyList()), PanelExtensions.Offer("intercom", "Intercom", "", emptyList())) }, { _, _ -> })
+    private val own = listOf(ShardsStep(shards, { false }, {}), device, dashboards)
+    val overlay get() = s
+
+    /** Runs right after a scene is drawn for, before anything has moved. */
+    var watch: () -> Unit = {}
+    private val s = SetupOverlay(a, f, panes, own, shards = shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
+    private val flow = SetupFlow.ids(true, listOf("camera", "radio"), own.map { it.id })
+    private val bluetooth = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZATION_REQUIRED))
+    private val spot = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Ready, null)
+
+    private fun at(step: String, wifi: WifiSetupStatus.Snapshot = online, haUrl: String? = "http://homeassistant.local:8123") = SetupOverlay.Model(
+        step = step, done = flow.takeWhile { it != step }.toSet(), wifi = wifi, haUrl = haUrl, haSource = "mdns",
+        panelIp = "192.0.2.10", signedIn = flow.indexOf(step) > flow.indexOf(SetupFlow.SIGNIN), improv = bluetooth, hotspot = spot,
+    )
+
+    private fun save(name: String) {
+        Mockup.idle()
+        Mockup.layout(s, w, h)
+        each(name, s)
+    }
+
+    private fun show(name: String, m: SetupOverlay.Model) { s.render(m); watch(); save(name) }
+
+    fun all() {
+        show("01-wifi", at(SetupFlow.WIFI, wifi = offline, haUrl = null))
+        show("02-wifi-joining", at(SetupFlow.WIFI, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTING, "Maple Street"), haUrl = null))
+        show("03-find", at(SetupFlow.SIGNIN, haUrl = null))
+        show("04-found", at(SetupFlow.SIGNIN))
+        SetupEyes.tap(s, "That's my home")
+        save("05-signin")
+        // Signed in: the second plate lands, and it says hi until its time is over.
+        s.greet("Alex Rivera", light)
+        s.render(at(SetupFlow.HA))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_800))
+        Mockup.layout(s, w, h)
+        each("06-hello", s)
+        Mockup.idle()
+        save("07-add")
+        show("08-panes", at(SetupFlow.PANES))
+        show("09-camera", at("camera"))
+        show("10-radio", at("radio"))
+        show("10b-shards", at(ShardsStep.ID))
+        SetupEyes.tap(s, "Photos")
+        save("10c-shards-picked")
+        show("11-device", at(ThisDeviceStep.ID))
+        show("12-engine", at("dashboard"))
+        SetupEyes.tap(s, "Continue")
+        save("13-dashboard")
+        s.finish(holdMs = 60_000) {}
+        save("14-opening")
+    }
+}
