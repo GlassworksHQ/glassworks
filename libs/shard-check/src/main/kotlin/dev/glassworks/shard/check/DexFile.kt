@@ -7,6 +7,9 @@ import java.io.IOException
 /** A method a dex file names: [owner] and [descriptor] in JVM form, `Ljava/net/URL;` and `(I)V`. */
 internal data class MethodRef(val owner: String, val name: String, val descriptor: String)
 
+/** A field a dex file names: [owner] in JVM form. */
+internal data class FieldRef(val owner: String, val name: String)
+
 /** A class a dex file defines. */
 internal class DexClass(
     val name: String,
@@ -17,13 +20,14 @@ internal class DexClass(
 )
 
 /**
- * What a `classes.dex` defines and names, from its tables alone: the classes it has, and every type, method and string its
- * code can mention. Nothing in it is run. A file that points outside itself throws [IOException], and so does one whose
+ * What a `classes.dex` defines and names, from its tables alone: the classes it has, and every type, method, field and string
+ * its code can mention. Nothing in it is run. A file that points outside itself throws [IOException], and so does one whose
  * tables point at the same bytes again and again, which would take more memory than it's worth.
  */
 internal class DexFile(private val dex: ByteArray) {
     val strings: List<String>
     val types: List<String>
+    val fields: List<FieldRef>
     val methods: List<MethodRef>
     val classes: List<DexClass>
 
@@ -45,6 +49,7 @@ internal class DexFile(private val dex: ByteArray) {
                 spend(takes.sumOf { it.length.toLong() } + gives.length)
                 "(${takes.joinToString("")})$gives"
             }
+            fields = table(0x50, 8) { at -> FieldRef(types[u16(at)], strings[u32(at + 4)]) }
             methods = table(0x58, 8) { at -> MethodRef(types[u16(at)], strings[u32(at + 4)], protos[u16(at + 2)]) }
             classes = table(0x60, 32) { at ->
                 val name = types[u32(at)]

@@ -20,6 +20,7 @@ publish the matching section below as the release notes.
 - **Assets.** `ShardContext.assets`, a `ShardAssets` to list and open the files a shard ships in its package's `assets/` folder: images, sounds and data, up to 16 MB (#2490).
 - **The camera.** `ShardContext.camera`, a `ShardCamera` claim: take it, `analyze` its YUV frames (`CameraAnalyzer`, `CameraFrame`, `CameraPlane`) at a size the panel chooses, and release it. Only shards that declare `camera` can take it, on a panel with a camera, while Android allows it and the camera pane's privacy is off; the pane's own uses share the same frames. `Claim.Kind.CAMERA` in `ShardEvent.ClaimHeld` (#2493).
 - **Richer settings.** `Setting.EntityPicker` (one of Home Assistant's entities, or several), `Setting.TextList`, `Setting.Color`, `Setting.TimeOfDay` and `Setting.ShownWhen`; `Setting.list(prefs, key)` reads a list value and never throws; `SettingsHost.progress` and `finished` show a button's work on its row (#2491).
+- **Touch gestures, `apiVersion` 2.** `PanelEventKind.GESTURES` and `ShardEvent.GestureMade` with a `TouchGesture`: `CornerTaps`, `CornerHold`, `CornerSequence`, `FingerHold` or `TwoFingerSwipe`. The panel recognizes finished gestures and passes on every touch as before. A control that answers a gesture doesn't count toward its limit a minute (#3919).
 - **Consumer keep rules.** An app that shrinks with R8 keeps the SDK's public API, which shards link against by name (#2287).
 
 ### Changed

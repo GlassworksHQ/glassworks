@@ -273,7 +273,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val row = labels.parent as View
         val dp = ctx.dp
         val below = container.height - row.height
-        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
+        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below - borderPastTopPx(BORDER_BOTTOM)).toFloat(), dp)
         val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
         val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
         val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
@@ -647,7 +647,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         isClickable = cardInteractive
         if (cardInteractive) {
             setGuardedClickListener { ctx.performAction(tapAction, entityId) }
-            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            applyCardRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(tileColor(entityId?.let { ctx.store[it] })) }
         }
         bindHoldAction(holdAction, entityId)
         bindDoubleTapAction(if (cardInteractive) actions.doubleTap else null, entityId)

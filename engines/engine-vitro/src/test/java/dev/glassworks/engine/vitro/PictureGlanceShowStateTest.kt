@@ -76,6 +76,22 @@ class PictureGlanceShowStateTest {
         .map { it.text.toString() }
 
     @Test
+    fun aBarTallerThanItsCardKeepsItsStateLine() {
+        val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk"))) }
+        val json = """{"type": "picture-glance", "title": "A", "image": "/local/a.png", "aspect_ratio": "3:1", "show_state": true, "entities": ["light.desk"]}"""
+        val card = PictureCardView(makeCtx(store), LovelaceParser.parseCard(JSONObject(json)))
+        layout(card, w = 120)
+        val bar = allViews(card).filterIsInstance<GlanceBar>().single()
+        val state = allViews(card).filterIsInstance<TextView>().single { it.text.toString() == "On" }
+        assertTrue("the card is lower than the bar: ${card.height} and ${bar.height}", card.height < bar.height)
+        assertEquals("the bar ends with the card", card.height - card.paddingBottom, bar.bottom)
+        var bottom = state.bottom
+        var v = state.parent as View
+        while (v !== bar) { bottom += v.top; v = v.parent as View }
+        assertTrue("the state is in the bar: $bottom of ${bar.height}", bottom <= bar.height)
+    }
+
+    @Test
     fun cardLevelShowStateShowsFormattedStateEvenWhenEntitySetsFalse() {
         val store = EntityStore().apply {
             putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))

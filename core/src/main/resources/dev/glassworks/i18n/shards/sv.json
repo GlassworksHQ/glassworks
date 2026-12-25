@@ -3,6 +3,7 @@
   "shards.add.busy": "En annan shard installeras just nu. Försök igen om en stund.",
   "shards.add.cantRun": "Kan inte köras på den här panelen",
   "shards.add.configure": "Konfigurera {name}",
+  "shards.add.description.gestures": "Pekgester som meddelar Home Assistant, byter vy eller startar Assist.",
   "shards.add.description.intercom": "Gör panelen till en porttelefon: paneler ringer varandra utan någon server att sätta upp, och en SIP-dörrstation kan också ringa den.",
   "shards.add.description.nowplaying": "Visar i helskärm vad en mediaspelare spelar, med omslag, uppspelningsknappar och låttext.",
   "shards.add.description.photos": "En helskärmsklocka över bilder från Mina medier i Home Assistant eller ett Immich-album, som panelens skärmsläckare.",

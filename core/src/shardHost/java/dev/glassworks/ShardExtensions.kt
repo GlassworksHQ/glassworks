@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.esphome.DeviceIdentity
@@ -24,6 +25,7 @@ import dev.glassworks.shards.ShardPane
 import dev.glassworks.shards.ShardPanel
 import dev.glassworks.shards.ShardServices
 import dev.glassworks.shards.ShardVolume
+import dev.glassworks.shards.TouchGestures
 import dev.glassworks.shards.WakeTouch
 
 /**
@@ -66,7 +68,10 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                     list.map { it.urlPath }
                 },
                 microphoneHeld = { microphone?.holding?.holder != null },
-                urgentFromAnother = overlays::urgentShowing,
+                urgentFromAnother = { id -> overlays.urgentShowing(id) },
+                urgentShowing = { overlays.urgentShowing() },
+                fullScreenShowing = { fullScreens.showing },
+                cardAt = { x, y -> overlays.cardAt(x, y) },
             ).also { panel = it }
         }
     }
@@ -152,11 +157,16 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             root.addView(this, LayoutParams(-1, -1))
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") }, hideMenu)
+            }, { runtime.screen.wake("shard") }, { hideMenu(); shardPanel.cameInFront() })
             shardPanel.page = page
             shardPanel.covered = covered
             fullScreens.attach(root) {
-                if (fullScreens.showing) display?.leave() else display?.resume()
+                if (fullScreens.showing) {
+                    display?.leave()
+                    shardPanel.cameInFront()
+                } else {
+                    display?.resume()
+                }
                 cover()
             }
         }
@@ -189,6 +199,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override fun back() = overlays.back() || fullScreens.back()
         override fun languageChanged() { overlays.languageChanged() }
         override fun locationChanged(url: String?) = shardPanel.locationChanged(url)
+        override fun touched(ev: MotionEvent, dashboard: Boolean) = shardPanel.touched(ev, area, dashboard)
+        private val area = { TouchGestures.Area(root.width, root.height, resources.displayMetrics.density) }
 
         override fun detach() {
             overlays.detach(this)

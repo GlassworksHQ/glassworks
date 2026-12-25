@@ -130,9 +130,10 @@ internal fun TileCardView.layoutFeatureTracks(features: TileFeatureViews) {
     if (container.childCount < 2) return
     val margin = FEATURE_SIDE_PAD_CSS.toDouble() * ctx.dp + containerMarginPx
     val cardWidth = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
-    val inset = paddingLeft + margin
+    val (moreLeft, moreRight) = borderEndsPastTopPx
+    val inset = paddingLeft + margin + moreLeft
     val start = trackOrigin() + inset - container.left
-    val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
+    val track = (cardWidth - paddingRight - margin - moreRight - inset).coerceAtLeast(0.0)
     for (i in 1 until container.childCount) {
         val row = container.getChildAt(i)
         if (row.visibility == GONE || (row !is TileLightColor && row !is CoverTiltPositionSlider && row !is CoverRow)) continue

@@ -4,9 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.ui.drawnBorderPx
-import android.graphics.drawable.GradientDrawable
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -41,6 +38,9 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     private val alerts = HomeSummaries.alertEntities(raw.optJSONArray("alert_entities"))
     private val label = HomeSummaries.label(summary) { HaText.ui(it) }
 
+    /** The `alerts` summary's; null in any other. */
+    private var wash: AlertWash? = null
+
     init {
         val color = HaStateColor.cssColor(ctx, HomeSummaries.COLORS[summary]) ?: ctx.theme.secondaryTextColor
         // A summary HA doesn't know (none set) has no icon (`HOME_SUMMARIES_ICONS[summary]` is undefined): its place stays.
@@ -48,13 +48,12 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         if (icon != null) paintIcon(icon, color, withDisc = false) else iconView.visibility = INVISIBLE
         if (summary == "alerts") {
             // `ha-card.alert::before { inset: 0; background-color: var(--ha-alert-color); opacity: 0.3 }`.
-            val border = ctx.theme.drawnBorderPx(ctx.dp)
-            val wash = GradientDrawable().apply {
-                cornerRadius = (ctx.theme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
-                setColor(color)
+            wash = AlertWash(ctx.context).also {
+                it.color = color
+                it.alpha = 0.3f
+                addView(it, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }
-            addView(View(ctx.context).apply { background = wash; alpha = 0.3f; isClickable = false; isFocusable = false }, 0,
-                LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { setMargins(border, border, border, border) })
+            shapeWash()
         }
         val tap = ActionConfig.parse(raw.actionOf("tap_action"), "none")
         val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
@@ -74,6 +73,10 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         // Its first call is the card's first render, after the subscription above.
         observe(EntityStore.DISPLAY_KEY) { render() }
     }
+
+    private fun shapeWash() = wash?.fitInside(drawnBorderSides, cardTheme.cardBorderRadiusDp * ctx.dp) ?: Unit
+
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = shapeWash()
 
     /**
      * Whether a change to [entityId] can change what [HomeSummaries.state] says: the entities it reads, no others (a
