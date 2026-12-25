@@ -109,8 +109,8 @@ class SolidCardColorTest {
         assertEquals("ff104276", days(solid))
         assertEquals("the row's tint alone, as ever", listOf("ffff0000"), weekdays(solid))
         val glass = "ha-card-background" to "rgba(120, 160, 220, 0.3)"
-        // 1 - 0.7 x 0.7 = 0.51.
-        assertEquals("8278a0dc", days(glass))
+        // 0.3 is 77 of 255, and two of them let (178 / 255)² through: 131 of 255.
+        assertEquals("8378a0dc", days(glass))
         assertEquals(listOf("4d78a0dc", "ffff0000"), weekdays(glass))
         assertEquals("nothing for no color", "0", days("ha-card-background" to "transparent").trimStart('0').ifEmpty { "0" })
     }
