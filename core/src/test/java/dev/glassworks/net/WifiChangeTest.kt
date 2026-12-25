@@ -75,6 +75,10 @@ class WifiChangeTest {
             done(if (targetUp) Joined.Ok else Joined.Failed(Why.NO_CONNECTION))
         }
         override fun cancel() { cancels++ }
+        var forgot = WifiChange.Forgot.DONE
+        val forgets = ArrayList<String>()
+        override fun saved() = saved.filter { it != on?.name }
+        override fun forget(name: String): WifiChange.Forgot { forgets += name; if (forgot == WifiChange.Forgot.DONE) saved -= name; return forgot }
         /** How long the way back takes; 0 answers at once. */
         var backMs = 0L
         override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) {
@@ -1028,5 +1032,70 @@ class WifiChangeTest {
             assertFalse("$secret in: $l", l.contains(secret))
         }
         assertFalse("the saved change never prints a name", pending.toString().contains("Garden"))
+    }
+
+    @Test fun theOtherSavedNetworksCanBeForgotten() {
+        radio.saved += "Attic"
+        assertEquals("not the one it is on", listOf("Attic"), c.saved())
+        assertEquals(WifiChange.Forgot.DONE, c.forget("Attic"))
+        assertTrue(c.saved().isEmpty())
+        assertTrue("no name in the log", logs.none { "Attic" in it })
+    }
+
+    @Test fun noneIsForgottenWhileAChangeIsntSettled() {
+        radio.saved += "Attic"
+        startAndJoin()
+        assertTrue("none offered", c.saved().isEmpty())
+        assertEquals(WifiChange.Forgot.BUSY, c.forget("Attic"))
+        radio.backOk = false
+        radio.on = null
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        assertTrue("stuck: over, but still looking for a network", c.state is State.Idle)
+        assertEquals(WifiChange.Forgot.BUSY, c.forget(home.name))
+        assertTrue(radio.forgets.isEmpty())
+    }
+
+    @Test fun aDeviceThatCantSwitchOffersNoneToForget() {
+        radio.saved += "Attic"
+        radio.block = WifiChange.Block.SUGGESTIONS_ONLY
+        assertTrue(c.saved().isEmpty())
+    }
+
+    /** After a restart the panel would otherwise go back to a network that somebody forgot. */
+    @Test fun forgettingTheChosenOrTheLeftNetworkDropsTheChoice() {
+        val shed = Network("Garden Shed", 7)
+        for (name in listOf(shed.name, home.name)) {
+            store.chosen = WifiChange.Choice(shed, home, "count:0")
+            assertEquals(WifiChange.Forgot.DONE, c.forget(name))
+            assertNull(name, store.chosen)
+        }
+        store.chosen = WifiChange.Choice(shed, home, "count:0")
+        c.forget("Attic")
+        assertNotNull("another network's says nothing about it", store.chosen)
+        radio.forgot = WifiChange.Forgot.REFUSED
+        assertEquals(WifiChange.Forgot.REFUSED, c.forget(shed.name))
+        assertNotNull("it is still saved", store.chosen)
+    }
+
+    /** [WifiChange.resume] is still waiting for Home Assistant on the old network when the chosen one is forgotten. */
+    @Test fun aMoveThatWasStillToComeAfterARestartIsDropped() {
+        radio.saved += "Garden Shed"
+        store.chosen = WifiChange.Choice(Network("Garden Shed", 7), home, "count:0")
+        c.resume()
+        assertTrue("waiting", timers.isNotEmpty())
+        c.forget("Garden Shed")
+        assertTrue("nothing left to wait for", timers.isEmpty())
+        radio.reach = true
+        advance(20 * 60_000L)
+        assertTrue(radio.savedUsed.isEmpty())
+        assertNull(store.chosen)
+    }
+
+    @Test fun theRowStopsNamingANetworkThatIsForgotten() {
+        startAndJoin()
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        assertTrue((c.state as State.Idle).last is Last.Back)
+        c.forget("Garden Shed")
+        assertEquals(State.Idle(), c.state)
     }
 }

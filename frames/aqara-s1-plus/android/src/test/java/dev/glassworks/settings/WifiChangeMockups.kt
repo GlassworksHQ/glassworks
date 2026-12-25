@@ -51,6 +51,8 @@ class WifiChangeMockups {
         override fun nearby() = listOf("Garden Shed", "Brightside Guest", "Studio 5G", "Neighbor's Wi-Fi")
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joined = done }
         override fun cancel() {}
+        override fun saved() = listOf("Brightside Guest", "Studio 5G")
+        override fun forget(name: String) = WifiChange.Forgot.REFUSED
         override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) = done(true)
         override fun reaches(done: (Boolean) -> Unit) = done(false)
         override fun armHotspot() {}
@@ -65,7 +67,7 @@ class WifiChangeMockups {
         override fun save(p: WifiChange.Pending?) = true
     }, clock = { 0L }, schedule = { ms, run -> val t = ms to run; timers += t; { timers.remove(t) } })
 
-    private fun model() = MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = false)), wifi = WifiSettings.item(change) { true })
+    private fun model() = MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = false)), wifi = WifiSettings.items(change) { true })
 
     private fun panel(name: String, then: (KioskSettingsOverlay) -> Unit = {}) {
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
@@ -80,6 +82,11 @@ class WifiChangeMockups {
 
     private val manage = ManageFixture().also { f -> f.statusFn = { f.status.copy(sections = model().sections) } }
     private val browser = manage.Browser().also { it.signInWithHa() }
+
+    /** The buttons that say [text], in page order: the open sheet's last. */
+    private fun clicks(v: android.view.View, text: String): List<android.view.View> =
+        if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { clicks(v.getChildAt(it), text) }
+        else listOfNotNull(v.takeIf { (it as? android.widget.TextView)?.text?.toString() == text && it.isShown && it.hasOnClickListeners() })
 
     private fun html(name: String, r: HttpResponse) {
         val out = File(Mockup.dir!!, "manage").apply { mkdirs() }
@@ -99,6 +106,15 @@ class WifiChangeMockups {
         panel("wifi-10-sheet-above-the-keyboard") { it.previewEdit(WifiSettings.TITLE, "Garden Shed"); Mockup.layout(it); it.previewKeyboard(400) }
         val csrf = browser.csrf()
         html("wifi-02-sheet", browser.post("/settings", mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to "Wi-Fi")))
+
+        val studio = dev.glassworks.manage.ManageApi.copyItems(model().sections.first { it.id == CoreSettings.NETWORK }).first { it.path.endsWith("Studio 5G") }.key
+        val forget = mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to studio, "value" to "run")
+        html("wifi-11-forget", browser.post("/settings", forget))
+        panel("wifi-11-forget") { Mockup.layout(it); clicks(it, "Forget").last().performClick() }
+        panel("wifi-12-kept-by-android") { o ->
+            Mockup.layout(o); clicks(o, "Forget").last().performClick()
+            Mockup.idle(); clicks(o, "Forget").last().performClick()
+        }
 
         change.start("Garden Shed", "illustrative")
         timers.filter { it.first < 60_000 }.forEach { timers.remove(it); it.second() }

@@ -97,7 +97,13 @@ If someone sends the panel Wi-Fi details over Bluetooth, from Kiln, or from the 
 
 **After a restart:** Both networks stay saved, and when one router has both (a main and an IoT network, for example), Android may come up on the old one. If the panel sees the network you chose within 15 minutes of starting, it moves there once after each restart, as a normal change with the same check and the same way back. If Home Assistant doesn't answer on the old network, the panel first gives it 45 seconds there, because after a power cut Home Assistant can take longer to start than the panel. If it doesn't answer on the chosen network either, the panel goes back and tries again as soon as Home Assistant answers, or after 5 minutes, then 10, 20, 40 and 60. If Home Assistant answers on the old network but not on the chosen one, the panel stays on the old one from then on. To go back to the old network for good, change it on the **Network** page rather than in the device's own settings, or the panel moves again at its next restart. A hidden network isn't picked again this way, because the panel can't see it.
 
-Android may also move between two saved networks by itself while the panel runs, often to the one with the stronger or faster signal, even hours after a change that worked. The panel doesn't move back until its next restart. If it matters which one it uses, forget the other network in Android's Wi-Fi settings, on a device that has them. The S1 Plus doesn't, and there's no way to forget just one network on it yet: Aqara's WLAN page forgets all but the connected one.
+Android may also move between two saved networks by itself while the panel runs, often to the one with the stronger or faster signal, even hours after a change that worked. The panel doesn't move back until its next restart. If it matters which one it uses, [forget the other network](#forget-a-saved-network).
+
+### Forget a saved network
+
+The **Network** page lists the panel's other saved networks under the Wi-Fi row, on the panel and on Manage. Select **Forget** next to one so the panel stops using it. It asks first, and on Manage you also enter the 6-digit code the panel shows. The panel stays on its current network, which isn't in the list: to forget that one, change to another first. To use a forgotten network again, you'll need its password.
+
+Android lets an app forget only the networks it saved itself, unless the app manages the whole device. So the panel can't forget a network saved outside Glassworks, such as during Aqara's own setup on an S1 Plus, and says so when you try. On a device with Android's own Wi-Fi settings, forget it there. The list is empty while the panel isn't on Wi-Fi or is still changing networks, and it's left out where Glassworks can't change Wi-Fi.
 
 **Finding the panel afterward:** The Manage page you sent the change from loses the panel while it switches, and the new network can give the panel another address. Open it again with **Visit** on its device page in Home Assistant, which follows the panel to its new address. If the new network doesn't work, the panel comes back to the old one, usually at the same address.
 
@@ -159,7 +165,7 @@ Check **Remember this browser for 30 days** to stay signed in across browser res
 
 ### Actions that need the panel's code
 
-Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) from the **Network** page asks for the code the same way.
+Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) or [forgetting a saved network](#forget-a-saved-network) from the **Network** page asks for the code the same way.
 
 | Action | What it does |
 |---|---|
