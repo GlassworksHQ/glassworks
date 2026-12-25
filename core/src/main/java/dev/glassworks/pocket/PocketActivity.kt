@@ -113,12 +113,15 @@ class PocketActivity : Activity() {
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
         addContentView(loading, FrameLayout.LayoutParams(-1, -1)) // over the whole screen, Android's bars too
-        loading.startFrom(this)
+        loading.startFrom(this, splash = lastNonConfigurationInstance == null)
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
     }
+
+    /** Says to the next one, made for another language or font size, that no splash comes before it. */
+    override fun onRetainNonConfigurationInstance(): Any = javaClass
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -338,6 +341,9 @@ class PocketActivity : Activity() {
     /** The last load failed and [loading] says so. */
     private var failed = false
 
+    /** When [retry] comes, in SystemClock.elapsedRealtime. */
+    private var retryAt = 0L
+
     /** The page's process is gone, and nothing can load in it any more: the next [open] makes a new one. */
     private var pageGone = false
 
@@ -446,9 +452,13 @@ class PocketActivity : Activity() {
             if (success) return waitForPage()
             notDrawnAfterAll()
             handler.removeCallbacks(showAnyway)
+            // Vitro also says it for each try of its own connection, seconds apart: the countdown goes on from where it is.
+            val counting = failed && visible && SystemClock.elapsedRealtime() < retryAt
             failed = true
+            if (counting) return
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
-            cover { loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS) }
+            retryAt = SystemClock.elapsedRealtime() + RETRY_MS
+            cover { loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt) }
             handler.removeCallbacks(retry)
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
@@ -491,7 +501,7 @@ class PocketActivity : Activity() {
                 drawn = null
                 reveal("ready, ${why.ifEmpty { "page" }}", shown = !signInPage)
                 VitroSentinel.pageDrawn()
-                if (!signInPage) showTip()
+                if (!signInPage) loading.afterwards { if (!isDestroyed) showTip() } // a tap meant for this screen would dismiss it
             }
             drawn = show
             handler.postDelayed(show, settleMs.coerceIn(0L, SETTLE_MAX_MS))
