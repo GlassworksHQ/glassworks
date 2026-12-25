@@ -204,7 +204,8 @@ internal object HaStateColor {
                 CssColors.parse(resolved)?.let { return it or 0xFF000000.toInt() }
                 if (theme.vars.containsKey("$key-color")) return null
             }
-            val fallback = when (key) {
+            // A name that is itself (`red-color: red`) isn't Home Assistant's any more: the browser's, below.
+            val fallback = if (resolved.equals(v, ignoreCase = true)) null else when (key) {
                 "primary" -> theme.primaryColor
                 "accent" -> theme.accentColor
                 "primary-text" -> theme.primaryTextColor
