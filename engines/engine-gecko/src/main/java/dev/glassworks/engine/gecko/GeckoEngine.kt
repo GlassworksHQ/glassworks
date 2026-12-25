@@ -22,6 +22,7 @@ import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.onKeyboardCovers
 import org.json.JSONObject
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -204,7 +205,7 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
-        override val view = GeckoView(activity)
+        override val view = GeckoView(activity).apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         override var canGoBack = false
@@ -588,6 +589,9 @@ internal fun geckoPrefs(
         // Kiosk niceties.
         "browser.tabs.warnOnClose" to false,
         "dom.disable_beforeunload" to true,
+        // The view ends above the keyboard (#4204), and the page is laid out in what's left. By default a page keeps its size and
+        // only less of it is visible: a dialog at its bottom stays hidden.
+        "dom.interactive_widget_default_resizes_visual" to false,
     )
     if (lowRam) {
         // One content process, none prelaunched, no Fission site isolation, and in-process GPU compositing

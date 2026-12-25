@@ -456,7 +456,6 @@ internal class BarCardFlex(context: Context, val direction: Direction = Directio
 
     override fun onDetachedFromWindow() {
         unobserveAncestors()
-        spill.unspill()
         super.onDetachedFromWindow()
     }
 

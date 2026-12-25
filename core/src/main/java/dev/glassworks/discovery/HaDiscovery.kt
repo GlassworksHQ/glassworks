@@ -48,6 +48,13 @@ class HaDiscovery(
         const val SOURCE_MANUAL = "manual"
         /** How long it looks. */
         const val BROWSE_MS = 60_000L
+
+        /**
+         * One Home Assistant's addresses in the order to try: [known], which the panel uses, first while it is one of them. Its
+         * name may not resolve for a moment, and another address for the same one counts as another Home Assistant for a
+         * settings PIN ([dev.glassworks.settings.PinLock.trustsHome]).
+         */
+        internal fun inOrder(found: List<String>, known: String?): List<String> = found.sortedBy { it != known }
     }
 
     private val ctx = context.applicationContext
@@ -194,7 +201,7 @@ class HaDiscovery(
         if (found != null && exec.isShutdown) return // nobody is choosing any more
         val cands = HaUrls.candidates(si.attributes ?: emptyMap(), si.host, si.port)
         Log.i(TAG, "resolved ${said(si.serviceName)}: ${if (found == null) "candidates $cands" else "${cands.size} candidate(s)"}")
-        for (c in cands) {
+        for (c in inOrder(cands, prefs.haUrl.takeIf { found == null && prefs.haUrlSource == SOURCE_MDNS })) {
             if (!probe(c)) continue
             if (found != null) found.invoke(HaUrls.found(si.attributes ?: emptyMap(), si.serviceName, c)) else store(c, SOURCE_MDNS)
             return

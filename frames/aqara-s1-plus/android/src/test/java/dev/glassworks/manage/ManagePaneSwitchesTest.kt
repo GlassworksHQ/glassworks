@@ -88,6 +88,14 @@ class ManagePaneSwitchesTest {
             manage.itemLines(listOf(item(open = true, problem = false), item(open = false, problem = false), item(open = true, problem = true))))
     }
 
+    /** The Overview's tile names the network; the file people post doesn't. */
+    @Test fun diagnosticsNeverNameTheNetworkThePanelIsOn() {
+        val tile = AppManage.wifiTile(dev.glassworks.platform.WifiLink("Brightside Home", -52, 144, "192.0.2.40"))
+        assertEquals("Brightside Home", tile.value)
+        assertEquals("Wi-Fi: Connected (−52 dBm · 192.0.2.40)", AppManage.tileLine(tile))
+        assertEquals("Memory: 1.5 of 4 GB (Free)", AppManage.tileLine(Tile("Memory", "1.5 of 4 GB", "Free", null)))
+    }
+
     /** About's star line is an ask, not a setting: the diagnostics file leaves it out (its address would break the indent). */
     @Test fun diagnosticsLeaveOutTheStarLine() {
         val cs = dev.glassworks.settings.CoreSettings
