@@ -51,6 +51,15 @@ class LayoutCardView(
     /** Each built row (grid) or column (horizontal / vertical layouts), for tests. */
     val tracks = ArrayList<LinearLayout>()
 
+    /** The 2D grid child when this layout-card uses `grid-template-areas`, `grid-template-rows`, `grid-area`, or `auto` columns. */
+    internal var areaGrid: LayoutCardAreaGrid? = null
+        private set
+
+    /** The placed card views of this layout-card (whether in [areaGrid] or [tracks]), for parity dumps. */
+    internal fun slotViews(): List<View> =
+        areaGrid?.let { g -> (0 until g.childCount).map(g::getChildAt) }
+            ?: tracks.flatMap { t -> (0 until t.childCount).map(t::getChildAt) }
+
     /**
      * A row of the grid layout. A grid item is `align-self: stretch`: its cards are measured at their own height, then
      * each is made as tall as the row's tallest (a tile beside a taller card grows to it, as in HA). The fillers
@@ -196,6 +205,8 @@ class LayoutCardView(
 
     private fun hasHiddenChild(): Boolean = if (columnMode != null) {
         columnCards.any { (_, v) -> v != null && v.visibility == View.GONE }
+    } else if (areaGrid != null) {
+        areaGrid!!.hasHiddenChild()
     } else {
         placed.any { (v, _, _) -> v !is Space && v.visibility == View.GONE }
     }
@@ -257,13 +268,21 @@ class LayoutCardView(
                 place = {
                     val now = layoutCardGridNow(ctx, layout).also { gridPlaced = it }
                     val gapNow = now.text("grid-gap") ?: now.text("gap")
-                    gridRowGap = parseGap(now) ?: 0f
-                    if (gapNow != null && !PX_GAPS.matches(gapNow) || UNMODELLED_LAYOUT_KEYS.any { now.text(it) != null }) exactModelled = false
+                    gridRowGap = parseGap(now, emFontDp) ?: 0f
+                    val rowsNow = now.text("grid-template-rows")
+                    if (gapNow != null && !PX_GAPS.matches(gapNow) ||
+                        (rowsNow != null && !LayoutCardAreaGrid.isModelledRowTracks(rowsNow)) ||
+                        UNMODELLED_LAYOUT_KEYS.any { now.text(it) != null }
+                    ) {
+                        exactModelled = false
+                    }
+                    areaGrid?.removeAllViews()
+                    areaGrid = null
                     removeAllViews()
                     tracks.clear()
                     placed.clear()
                     resolvedFor = null
-                    buildGrid(now, columnGap(gapNow) ?: gridRowGap, this.widthDp)
+                    buildGrid(now, columnGap(gapNow, emFontDp) ?: gridRowGap, this.widthDp)
                 }
                 place()
             }
@@ -443,17 +462,63 @@ class LayoutCardView(
      * [maxDp]: a fixed maximum above the minimum (`minmax(100px, 300px)`, `minmax(auto, 200px)`), the track's growth
      * limit; [fixedDp] is then its minimum, and the track grows toward [maxDp] only as far as the free width allows.
      */
-    data class Track(val fr: Float, val fixedDp: Float, val minDp: Float = 0f, val autoMin: Boolean = false, val maxDp: Float = 0f)
+    data class Track(
+        val fr: Float,
+        val fixedDp: Float,
+        val minDp: Float = 0f,
+        val autoMin: Boolean = false,
+        val maxDp: Float = 0f,
+        val autoMax: Boolean = false,
+    )
 
     /**
-     * A card in the grid, for [trackSizes]: its first track and span, its min-content width and an explicit minimum
-     * width (CSS `min-width`; 0: auto), both in dp with its margins.
+     * A card in the grid, for [trackSizes]: its first track and span, its min-content width, max-content width (for
+     * `auto` tracks), and an explicit minimum width (CSS `min-width`; 0: auto), all in dp with its margins.
      */
-    data class GridItem(val first: Int, val span: Int, val minContentDp: Float, val explicitMinDp: Float = 0f)
+    data class GridItem(
+        val first: Int,
+        val span: Int,
+        val minContentDp: Float,
+        val explicitMinDp: Float = 0f,
+        val maxContentDp: Float = minContentDp,
+    )
 
     private fun buildGrid(layout: JSONObject, gap: Float, widthDp: Int) {
         val template = layout.optString("grid-template-columns", "").ifEmpty { config.raw.optString("grid-template-columns", "") }
-        val tracksSpec = parseColumns(template, widthDp, gap).ifEmpty { listOf(Track(1f, 0f)) }
+        val areasRaw = layout.text("grid-template-areas")
+        val rowsRaw = layout.text("grid-template-rows")
+        val parsedCols = parseColumns(template, widthDp, gap, emFontDp)
+        val usesAreaGrid = areasRaw != null || rowsRaw != null ||
+            parsedCols.any { it.autoMax } ||
+            cards.any { !isBreak(it) && it.raw.optJSONObject("view_layout")?.text("grid-area") != null }
+        if (usesAreaGrid) {
+            percentTemplate = null
+            gridGap = gap
+            val gridView = LayoutCardAreaGrid(
+                ctx = ctx,
+                colTemplate = template,
+                rowTemplate = rowsRaw.orEmpty(),
+                areasRaw = areasRaw.orEmpty(),
+                colGapDp = gap,
+                rowGapDp = gridRowGap,
+                emFontDp = emFontDp,
+                cardMargin = cardMargin,
+                exactEnabled = ::reportsExactHeight,
+            )
+            val colCount = maxOf(parsedCols.size, LayoutCardAreaGrid.parseAreas(areasRaw)?.firstOrNull()?.size ?: 0).coerceAtLeast(1)
+            for (child in cards) if (!isBreak(child)) {
+                val vl = child.raw.optJSONObject("view_layout")
+                val areaRaw = vl?.text("grid-area")
+                val start = startOf(child, colCount)
+                val span = spanOf(child, colCount)
+                gridView.addEntry(viewOf(child), areaRaw, start, span)
+            }
+            gridView.requestMinContentForAuto()
+            areaGrid = gridView
+            addView(gridView, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT))
+            return
+        }
+        val tracksSpec = parsedCols.ifEmpty { listOf(Track(1f, 0f)) }
         val cols = tracksSpec.size
         // Every grid's cells get exact widths at measure time (CSS tracks, not weights shared after margins).
         percentTemplate = template.ifEmpty { "1fr" }
@@ -528,7 +593,7 @@ class LayoutCardView(
         if (template != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             // Percentages are of this grid's width (a card in a half-width column), not the display's.
             val w = ((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight) / ctx.dp).toInt()
-            val spec = if (w > 0) parseColumns(template, w, gridGap) else emptyList()
+            val spec = if (w > 0) parseColumns(template, w, gridGap, emFontDp) else emptyList()
             // Only the sizes change here; a track count that depends on the width (auto-fill) keeps its build.
             if (w > 0 && spec.size == gridCols) {
                 // The cards' min-content (px, with the frames round them), for the tracks whose minimum is `auto`.
@@ -554,6 +619,7 @@ class LayoutCardView(
         val wantExact = reportsExactHeight()
         if (lastExactEnabled != null && lastExactEnabled != wantExact) {
             columnRow?.forceLayout()
+            areaGrid?.forceLayout()
             for (t in tracks) t.forceLayout()
         }
         lastExactEnabled = wantExact
@@ -563,7 +629,7 @@ class LayoutCardView(
     private fun hasUnmodelledViewLayout(child: CardConfig): Boolean {
         val vl = child.raw.optJSONObject("view_layout") ?: return false
         for (k in vl.keys()) {
-            if (k.startsWith("grid", ignoreCase = true) && !k.equals("grid-column", ignoreCase = true)) return true
+            if (k.startsWith("grid", ignoreCase = true) && !k.equals("grid-column", ignoreCase = true) && !k.equals("grid-area", ignoreCase = true)) return true
         }
         return false
     }
@@ -602,33 +668,18 @@ class LayoutCardView(
     companion object {
         private val UNMODELLED_LAYOUT_KEYS = listOf(
             "height", "min-height", "max-height",
-            "grid-template-rows", "grid-auto-rows",
+            "grid-auto-rows",
             "row-gap", "grid-row-gap",
         )
         private val PX_GAPS = Regex("""^\s*(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px)(?:\s+(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px))?\s*$""", RegexOption.IGNORE_CASE)
 
         /**
          * The column widths (dp) of a grid [widthDp] wide with [tracks] and [gap], as CSS Grid sizes them
-         * (css-grid-1 §11.5 and §11.7). A fixed track takes its size. A flexible one (`fr`) starts at its minimum: a
+         * (css-grid-1 §11.5–§11.8). A fixed track takes its size. A flexible one (`fr`) starts at its minimum: a
          * fixed one (`minmax(200px, 1fr)`), or for an `auto` minimum ([Track.autoMin]: a bare `1fr`) the largest
-         * minimum contribution of the cards in it ([items]). A card in one such track contributes its min-content (its
-         * automatic minimum, §6.6); a card spanning several tracks of which one is flexible has an automatic minimum of
-         * 0 (§6.6), so only an explicit minimum ([GridItem.explicitMinDp]) contributes, what its tracks lack going to
-         * their flexible ones by flex factor (§11.5 step 4). Then "find the size of an fr" (§11.7.1): the space left
-         * after the fixed tracks and gutters over the flex factors (at least 1), where a track whose minimum exceeds
-         * its share keeps its minimum and drops out, until none does. A track wider than its share leaves the grid
-         * wider than [widthDp]: it overflows, as layout-card's `1fr 1fr` does round a card wider than half of it.
-         * Checked against Chromium (2026-12-01, 3 x `1fr` in 300 px): a 260 px card over two tracks gives 100 100 100,
-         * with `min-width: 260px` 130 130 40, and alone in the first 260 20 20.
-         *
-         * A track with a fixed maximum above its minimum ([Track.maxDp]) has that maximum as its growth limit: before
-         * the `fr` tracks share what's left, the free width goes to such tracks equally, each stopping at its limit
-         * (§11.6, "maximize tracks"; a flexible track's limit is its base size by then, §11.5). An `auto` minimum under a
-         * fixed maximum is a card's min-content clamped to that maximum (§6.6). Checked against Chromium (2026-12-16):
-         * `minmax(100px, 300px)` twice gives 200 200 in 400 px, 195 195 with a 10 px gap, 300 300 in 800 and 100 100 in
-         * 150; `minmax(100px, 150px) minmax(100px, 300px)` in 400 gives 150 250; `minmax(100px, 300px) 1fr` in 300 with
-         * an 80 px card in the second gives 220 80; `minmax(auto, 200px) 1fr` in 300 gives 200 100 with a 50 or a 250 px
-         * card in the first.
+         * minimum contribution of the cards in it ([items]). An `auto` track ([Track.autoMax]) starts at its items'
+         * min-content, grows toward its items' max-content ([GridItem.maxContentDp]) in §11.6, and shares any leftover
+         * free space equally in §11.8 when no flexible (`fr`) track exists.
          */
         fun trackSizes(tracks: List<Track>, gap: Float, widthDp: Float, items: List<GridItem>): FloatArray {
             val n = tracks.size
@@ -639,27 +690,31 @@ class LayoutCardView(
                 val min = if (item.explicitMinDp > 0f) item.explicitMinDp else item.minContentDp
                 if (item.span != 1 || item.first >= n) continue
                 val t = tracks[item.first]
-                if (grows(item.first)) base[item.first] = maxOf(base[item.first], min)
+                if (grows(item.first) || t.autoMax) base[item.first] = maxOf(base[item.first], min)
                 // `minmax(auto, 200px)`: the automatic minimum is clamped by the fixed maximum.
                 else if (t.autoMin && t.maxDp > 0f) base[item.first] = maxOf(base[item.first], minOf(min, t.maxDp))
             }
             // §11.5 step 3: a card spanning tracks with no flexible one raises the base sizes of those with an `auto`
             // minimum, by span (fewest first). Its automatic minimum is clamped to the sum of the tracks' fixed maxima
-            // (§6.6); what the tracks lack goes to them equally, each stopping at its growth limit, then past it.
+            // (§6.6) when every spanned track has one; what the tracks lack goes to them equally.
             fun fixedMax(i: Int) = if (tracks[i].maxDp > 0f) tracks[i].maxDp else tracks[i].fixedDp
-            for (item in items.filter { it.span > 1 && it.first + it.span <= n }.sortedBy { it.span }) {
+            val spanNoFr = items.filter { it.span > 1 && it.first + it.span <= n }.sortedBy { it.span }
+            for (item in spanNoFr) {
                 val spanned = item.first until item.first + item.span
                 if (spanned.any { tracks[it].fr > 0f }) continue
-                val auto = spanned.filter { tracks[it].autoMin && tracks[it].maxDp > 0f }
+                val auto = spanned.filter { tracks[it].autoMin && (tracks[it].maxDp > 0f || tracks[it].autoMax) }
                 if (auto.isEmpty()) continue
                 val gaps = gap * (item.span - 1)
-                val min = if (item.explicitMinDp > 0f) item.explicitMinDp else minOf(item.minContentDp, spanned.sumOf { fixedMax(it).toDouble() }.toFloat() + gaps)
+                val allBounded = spanned.all { !tracks[it].autoMax }
+                val min = if (item.explicitMinDp > 0f) item.explicitMinDp
+                    else if (allBounded) minOf(item.minContentDp, spanned.sumOf { fixedMax(it).toDouble() }.toFloat() + gaps)
+                    else item.minContentDp
                 var lack = min - (spanned.sumOf { base[it].toDouble() }.toFloat() + gaps)
                 while (lack > 1e-3f) {
-                    val open = auto.filter { base[it] < tracks[it].maxDp }.ifEmpty { auto }
+                    val open = auto.filter { !tracks[it].autoMax && base[it] < tracks[it].maxDp }.ifEmpty { auto }
                     val share = lack / open.size
                     for (i in open) {
-                        val add = if (base[i] < tracks[i].maxDp) minOf(share, tracks[i].maxDp - base[i]) else share
+                        val add = if (!tracks[i].autoMax && base[i] < tracks[i].maxDp) minOf(share, tracks[i].maxDp - base[i]) else share
                         base[i] += add
                         lack -= add
                     }
@@ -676,8 +731,26 @@ class LayoutCardView(
                 for (i in flex) base[i] += lack * tracks[i].fr / factors
             }
             val space = widthDp - gap * (n - 1)
-            // §11.6: the free width goes equally to the tracks below their growth limits, each frozen at its limit.
+            // §11.5 growth limits: fixed maxDp, or max-content for `auto` tracks.
             val limit = FloatArray(n) { if (tracks[it].fr == 0f && tracks[it].maxDp > 0f) maxOf(base[it], tracks[it].maxDp) else base[it] }
+            for (item in items) {
+                if (item.span != 1 || item.first >= n || !tracks[item.first].autoMax) continue
+                val maxC = maxOf(item.maxContentDp, if (item.explicitMinDp > 0f) item.explicitMinDp else item.minContentDp)
+                limit[item.first] = maxOf(limit[item.first], maxC)
+            }
+            for (item in spanNoFr) {
+                val spanned = item.first until item.first + item.span
+                if (spanned.any { tracks[it].fr > 0f }) continue
+                val auto = spanned.filter { tracks[it].autoMax }
+                if (auto.isEmpty()) continue
+                val maxC = maxOf(item.maxContentDp, if (item.explicitMinDp > 0f) item.explicitMinDp else item.minContentDp)
+                val lack = maxC - (spanned.sumOf { limit[it].toDouble() }.toFloat() + gap * (item.span - 1))
+                if (lack > 1e-3f) {
+                    val share = lack / auto.size
+                    for (i in auto) limit[i] += share
+                }
+            }
+            // §11.6: the free width goes equally to the tracks below their growth limits, each frozen at its limit.
             var free = space - base.sum()
             while (free > 1e-3f) {
                 val open = (0 until n).filter { base[it] < limit[it] }
@@ -699,17 +772,27 @@ class LayoutCardView(
                 if (tooSmall.isEmpty()) break
                 tooSmall.forEach { flexible[it] = false }
             }
-            return FloatArray(n) { if (flexible[it]) maxOf(base[it], fr * tracks[it].fr) else base[it] }
+            val out = FloatArray(n) { if (flexible[it]) maxOf(base[it], fr * tracks[it].fr) else base[it] }
+            // §11.8: stretch `auto` tracks equally to fill remaining free space when no flexible track took it.
+            if (tracks.none { it.fr > 0f }) {
+                val autoTracks = (0 until n).filter { tracks[it].autoMax }
+                val extra = space - out.sum()
+                if (autoTracks.isNotEmpty() && extra > 1e-3f) {
+                    val add = extra / autoTracks.size
+                    for (i in autoTracks) out[i] += add
+                }
+            }
+            return out
         }
 
-        /** CSS `grid-template-columns` as tracks: `1fr 2fr`, `200px 1fr`, `repeat(3, 1fr)`, `repeat(auto-fill, minmax(200px, 1fr))`. */
-        fun parseColumns(template: String, widthDp: Int, gapDp: Float = 0f): List<Track> {
+        /** CSS `grid-template-columns` as tracks: `1fr 2fr`, `200px 1fr`, `auto`, `repeat(3, 1fr)`, `repeat(auto-fill, minmax(200px, 1fr))`. */
+        fun parseColumns(template: String, widthDp: Int, gapDp: Float = 0f, emFontDp: Float = CssLength.HA_ROOT_FONT_PX): List<Track> {
             val out = ArrayList<Track>()
             for (tok in splitTop(template.trim())) {
                 val repeat = Regex("""^repeat\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)
                 if (repeat != null) {
                     val count = repeat.groupValues[1].trim()
-                    val inner = splitTop(repeat.groupValues[2].trim()).map { parseTrack(it, widthDp) }
+                    val inner = splitTop(repeat.groupValues[2].trim()).map { parseTrack(it, widthDp, emFontDp) }
                     val n = count.toIntOrNull() ?: run {
                         // auto-fill / auto-fit: as many repetitions as fit with the gutters between them, each track
                         // at its maximum where that's a fixed size and at its minimum otherwise (css-grid-1 §7.2.3.2:
@@ -720,17 +803,17 @@ class LayoutCardView(
                     }
                     repeat(n.coerceIn(1, 24)) { out += inner }
                 } else {
-                    out += parseTrack(tok, widthDp)
+                    out += parseTrack(tok, widthDp, emFontDp)
                 }
             }
             return out
         }
 
         /** One track; a percentage is of the grid's width ([widthDp]), a fixed size like `px`, never a share. */
-        private fun parseTrack(tok: String, widthDp: Int): Track {
+        private fun parseTrack(tok: String, widthDp: Int, emFontDp: Float): Track {
             Regex("""^minmax\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)?.let { m ->
-                val lo = parseTrack(m.groupValues[1].trim(), widthDp)
-                val hi = parseTrack(m.groupValues[2].trim(), widthDp)
+                val lo = parseTrack(m.groupValues[1].trim(), widthDp, emFontDp)
+                val hi = parseTrack(m.groupValues[2].trim(), widthDp, emFontDp)
                 // A flexible maximum shares the free space above the minimum; a fixed one (`50%`, `200px`) is the
                 // track's growth limit: it starts at its minimum and grows toward the maximum as the width allows.
                 return when {
@@ -745,6 +828,7 @@ class LayoutCardView(
                     else -> lo
                 }
             }
+            if (tok.equals("auto", ignoreCase = true)) return Track(0f, 0f, autoMin = true, autoMax = true)
             // A bare `1fr` is `minmax(auto, 1fr)` (css-grid-1 §7.2.4): its minimum is the cards' min-content.
             val fr = Regex("""^(\d+(?:\.\d+)?)fr$""").find(tok)?.groupValues?.get(1)?.toFloatOrNull()
             if (fr != null) return Track(fr, 0f, autoMin = true)
@@ -752,9 +836,11 @@ class LayoutCardView(
             if (Regex("""^0(?:\.0+)?$""").matches(tok)) return Track(0f, 0f)
             val px = Regex("""^(\d+(?:\.\d+)?)px$""").find(tok)?.groupValues?.get(1)?.toFloatOrNull()
             if (px != null) return Track(0f, px)
+            val em = Regex("""^(\d+(?:\.\d+)?)em$""").find(tok)?.groupValues?.get(1)?.toFloatOrNull()
+            if (em != null) return Track(0f, em * emFontDp)
             val pct = Regex("""^(\d+(?:\.\d+)?)%$""").find(tok)?.groupValues?.get(1)?.toFloatOrNull()
             if (pct != null) return Track(0f, widthDp * pct / 100f)
-            return Track(1f, 0f, autoMin = true) // auto, min-content, …
+            return Track(1f, 0f, autoMin = true) // min-content, …
         }
 
         /** Splits on whitespace (and top-level commas inside `repeat`) outside parentheses. */

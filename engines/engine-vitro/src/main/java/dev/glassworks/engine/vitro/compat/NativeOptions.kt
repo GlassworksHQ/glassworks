@@ -95,6 +95,8 @@ object NativeOptions {
     private val defs: JSONObject get() = schema.getJSONObject("defs")
     private val common: JSONObject get() = schema.getJSONObject("common")
 
+    private val autoGridWidthCards: Set<String> by lazy { keySet(schema.optJSONArray("autoGridWidthCards")).orEmpty() }
+
     /** The card types with a declaration. */
     val declaredTypes: Set<String> get() = schema.getJSONObject("cards").keys().asSequence().toSet()
 
@@ -105,7 +107,13 @@ object NativeOptions {
     fun cardReasons(type: String, raw: JSONObject): List<String> {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
-        return Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons.toList()
+        val reasons = Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons
+        if (reasons.isEmpty() && type == "custom:layout-card" && raw.optString("layout_type", "") in GRID_LAYOUT_TYPES) {
+            val l = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } as? JSONObject
+                ?: raw.optJSONObject("layout_options")
+            autoGridColumnReason("`$type`", l, raw.optJSONArray("cards"))?.let { reasons += it }
+        }
+        return reasons.toList()
     }
 
     /** Why [value] doesn't pass `defs.`[def], for tests of a declaration's own parts. */
@@ -137,7 +145,120 @@ object NativeOptions {
         Walk("the view", viewReads).apply {
             check(raw, schema.get("view"), "", null)
             check(raw, schema.get("viewLayout"), "", null)
+            if (reasons.isEmpty() && raw.optString("type", "") == "custom:grid-layout") {
+                autoGridColumnReason("the view", raw.optJSONObject("layout"), raw.optJSONArray("cards"))?.let { reasons += it }
+            }
         }.reasons.toList()
+
+    private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
+    private val QUOTED_AREA_ROW = Regex("\"([^\"]*)\"|'([^']*)'")
+    private val AREA_WS = Regex("[ \\t\\r\\n\\f]+")
+    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
+
+    private fun autoGridColumnReason(subject: String, layout: JSONObject?, cards: JSONArray?): String? {
+        if (layout == null || cards == null || cards.length() == 0) return null
+        val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
+        if (cardObjs.isEmpty()) return null
+        val layouts = ArrayList<JSONObject>().apply {
+            add(layout)
+            layout.optJSONObject("mediaquery")?.let { mq ->
+                for (k in mq.keys()) {
+                    val over = mq.optJSONObject(k) ?: continue
+                    val merged = JSONObject(layout.toString())
+                    for (ok in over.keys()) if (ok.startsWith("grid") || ok == "place-items" || ok == "place-content") merged.put(ok, over.get(ok))
+                    add(merged)
+                }
+            }
+        }
+        for (eff in layouts) {
+            val areas = parseAreaInfo(eff.optString("grid-template-areas", ""))
+            val colTokens = expandColumnTokens(eff.optString("grid-template-columns", ""))
+            val areaCols = areas?.first ?: 0
+            val totalCols = maxOf(colTokens.size, areaCols)
+            val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
+            if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
+                return "$subject `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+            }
+            val names = areas?.second.orEmpty()
+            for (c in cardObjs) {
+                val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
+                val t = ga.trim()
+                if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
+                    return "$subject `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+                }
+            }
+        }
+        return null
+    }
+
+    private fun isAutoGridMeasurable(card: JSONObject): Boolean {
+        val type = card.optString("type", "").ifEmpty { "entities" }
+        if (type !in autoGridWidthCards) return false
+        return when (type) {
+            "entities" -> card.isNull("header") && card.isNull("footer")
+            "custom:auto-entities" -> {
+                val inner = card.optJSONObject("card")
+                inner == null || (inner.optString("type", "").ifEmpty { "entities" } == "entities" && inner.isNull("header") && inner.isNull("footer"))
+            }
+            "horizontal-stack" -> {
+                card.optString("title", "").isEmpty() && (card.optJSONArray("cards")?.let { arr ->
+                    (0 until arr.length()).all { i -> arr.optJSONObject(i)?.let(::isAutoGridMeasurable) ?: true }
+                } ?: true)
+            }
+            else -> true
+        }
+    }
+
+    private fun parseAreaInfo(raw: String): Pair<Int, Set<String>>? {
+        val s = raw.trim()
+        if (s.isEmpty() || s == "none") return null
+        val rows = QUOTED_AREA_ROW.findAll(s).map { m ->
+            (m.groupValues[1].ifEmpty { m.groupValues[2] }).trim().split(AREA_WS).filter { it.isNotEmpty() }
+        }.toList()
+        if (rows.isEmpty() || rows.any { it.isEmpty() } || QUOTED_AREA_ROW.replace(s, "").isNotBlank()) return null
+        val cols = rows[0].size
+        if (rows.any { it.size != cols }) return null
+        val names = LinkedHashSet<String>()
+        for (name in rows.flatten().toSet()) {
+            if (name.all { it == '.' }) continue
+            val cells = rows.flatMapIndexed { r, row -> row.mapIndexedNotNull { c, n -> if (n == name) r to c else null } }
+            val r0 = cells.minOf { it.first }; val r1 = cells.maxOf { it.first }
+            val c0 = cells.minOf { it.second }; val c1 = cells.maxOf { it.second }
+            if (cells.size != (r1 - r0 + 1) * (c1 - c0 + 1)) return null
+            names += name
+        }
+        return cols to names
+    }
+
+    private fun expandColumnTokens(raw: String): List<String> {
+        val out = ArrayList<String>()
+        fun split(s: String): List<String> {
+            val parts = ArrayList<String>()
+            val cur = StringBuilder()
+            var depth = 0
+            for (c in s) {
+                when {
+                    c == '(' -> { depth++; cur.append(c) }
+                    c == ')' -> { depth--; cur.append(c) }
+                    c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
+                    else -> cur.append(c)
+                }
+            }
+            if (cur.isNotEmpty()) parts += cur.toString()
+            return parts
+        }
+        for (tok in split(raw.trim())) {
+            val m = AREA_REPEAT.find(tok)
+            if (m != null) {
+                val n = m.groupValues[1].toInt().coerceIn(1, 24)
+                val inner = split(m.groupValues[2].trim())
+                repeat(n) { out += inner }
+            } else {
+                out += tok
+            }
+        }
+        return out
+    }
 
     /**
      * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads

@@ -18,6 +18,9 @@ interface CssMinContent {
     /** The card's min-content width in px, or 0 while unknown (a grid track then takes none from it). */
     fun minContentWidthPx(): Int
 
+    /** The card's max-content width in px, for `auto` grid tracks; defaults to [minContentWidthPx]. */
+    fun maxContentWidthPx(): Int = minContentWidthPx()
+
     /** A container asks for it: a card that measures it only on request starts now. */
     fun wantMinContent() {}
 
@@ -36,11 +39,16 @@ interface CssMinContent {
         }
 
         /** [view]'s min-content width in px, the frames round its card included (their padding and the card's margins). */
-        fun widthPx(view: View): Int {
+        fun widthPx(view: View): Int = measureThroughFrames(view) { it.minContentWidthPx() }
+
+        /** [view]'s max-content width in px, the frames round its card included (their padding and the card's margins). */
+        fun maxWidthPx(view: View): Int = measureThroughFrames(view) { it.maxContentWidthPx() }
+
+        private fun measureThroughFrames(view: View, pick: (CssMinContent) -> Int): Int {
             var v: View? = view
             var frames = 0
             while (v != null) {
-                if (v is CssMinContent) return v.minContentWidthPx().takeIf { it > 0 }?.let { it + frames } ?: 0
+                if (v is CssMinContent) return pick(v).takeIf { it > 0 }?.let { it + frames } ?: 0
                 val g = (v as? ViewGroup)?.takeIf { it.childCount == 1 } ?: return 0
                 val child = g.getChildAt(0)
                 val lp = child.layoutParams as? ViewGroup.MarginLayoutParams
@@ -48,6 +56,36 @@ interface CssMinContent {
                 v = child
             }
             return 0
+        }
+
+        /** Natural unwrapped width of [view] (honoring weighted horizontal LinearLayout children, which UNSPECIFIED gives 0). */
+        internal fun naturalWidthPx(view: View): Int {
+            if (view.visibility == View.GONE) return 0
+            val u = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            if (view is android.widget.LinearLayout) {
+                if (view.orientation == android.widget.LinearLayout.HORIZONTAL) {
+                    var total = view.paddingLeft + view.paddingRight
+                    for (i in 0 until view.childCount) {
+                        val c = view.getChildAt(i)
+                        if (c.visibility == View.GONE) continue
+                        val lp = c.layoutParams as? android.widget.LinearLayout.LayoutParams
+                        total += (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
+                        total += if (lp != null && lp.width > 0) lp.width else naturalWidthPx(c)
+                    }
+                    return total
+                }
+                var widest = 0
+                for (i in 0 until view.childCount) {
+                    val c = view.getChildAt(i)
+                    if (c.visibility == View.GONE) continue
+                    val lp = c.layoutParams as? android.widget.LinearLayout.LayoutParams
+                    val cw = (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0) + naturalWidthPx(c)
+                    if (cw > widest) widest = cw
+                }
+                return widest + view.paddingLeft + view.paddingRight
+            }
+            view.measure(u, u)
+            return view.measuredWidth
         }
     }
 }

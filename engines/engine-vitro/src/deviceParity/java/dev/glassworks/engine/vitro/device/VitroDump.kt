@@ -186,7 +186,7 @@ object VitroDump {
         }
         views.filterIsInstance<LayoutCardView>().firstOrNull()
             ?.takeIf { it.parent is android.widget.ScrollView }
-            ?.let { grid -> return grid.tracks.flatMap { kids(it) }.filter(::shownSlot) }
+            ?.let { grid -> return grid.slotViews().filter(::shownSlot) }
         return null
     }
 
