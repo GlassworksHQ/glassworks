@@ -1912,6 +1912,7 @@ def build(run_dir, apks=(), budgets=None):
         "fake_ha": fake_log,
         "webrtc_transport": transport,
         **({"ha_transport": ha} if (ha := ha_transport(run_dir)) else {}),
+        **({"test_dashboard": td} if (td := test_dashboard(run_dir)) else {}),
         "test_network": net,
         "grade": grade,
         "graded": graded,
@@ -2034,6 +2035,31 @@ def ha_transport(run_dir):
     with open(path) as f:
         t = json.load(f)
     return {k: t.get(k) for k in ("transport", "chosen_by", "reason")}
+
+
+def test_dashboard(run_dir):
+    """The graded runs before which the app no longer showed the test dashboard (#1609): `again`, where run.sh showed it
+    again, and `refused`, where the app didn't take it and the run was left out. From run.sh's testdash.jsonl; None
+    when the app kept it, or for a run from before that file."""
+    path = os.path.join(run_dir, "testdash.jsonl")
+    if not os.path.exists(path):
+        return None
+    sent = read_jsonl(path)
+    return {"again": [s["run"] for s in sent if s.get("taken")], "refused": [s["run"] for s in sent if not s.get("taken")]}
+
+
+def test_dashboard_line(rep):
+    """report.md: a crash or a restart of the app between two graded runs, which the runs themselves don't show."""
+    t = rep.get("test_dashboard") or {}
+    runs = lambda ks: f"graded run{'s' if len(ks) > 1 else ''} {', '.join(map(str, ks))}"  # noqa: E731
+    out = []
+    if t.get("again"):
+        out.append(f"**The app lost the test dashboard** before {runs(t['again'])}, so it crashed or was restarted by something else during "
+                   "the run before or since. The runner sent the test hold and the dashboard again and went on.")
+    if t.get("refused"):
+        out.append(f"**The app didn't take the test dashboard again** before {runs(t['refused'])}: not measured, and "
+                   "counted as failed.")
+    return out
 
 
 def ha_transport_line(rep):
@@ -2514,6 +2540,7 @@ def markdown(rep):
             # Not a reason for "provisional": no graded view's stream was late (#205).
             out.append(f"The fake Home Assistant sent a live change {detail_late:.0f} ms late during a view that isn't "
                        "graded (an HLS copy or a warm-up; detail: this computer was busy then).")
+        out += test_dashboard_line(rep)
         out += ha_transport_line(rep)
         out += transport_line(rep)
         out += camera_transports(ref)
