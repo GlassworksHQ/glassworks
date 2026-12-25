@@ -6,6 +6,7 @@ package dev.glassworks.camera
 
 import android.app.Application
 import android.content.Context
+import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.MediaCodecInfo
@@ -23,6 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowCameraCharacteristics
@@ -98,6 +101,52 @@ class CameraHubTest {
         override fun frame(frame: LumaFrame) {}
         override fun lost(why: String) = lost.countDown()
     }
+
+    // ---- a camera that never works (#2112)
+
+    @Test fun onlyFailuresOverAWhileWithoutAPictureCount() {
+        val n = NeverWorked()
+        for (t in listOf(0L, 5_000L, 15_000L, 35_000L)) { n.failed(t); assertFalse("slow after a start at $t", n.sure) }
+        n.failed(75_000)
+        assertTrue(n.sure)
+        n.works()
+        assertFalse("a picture after all", n.sure)
+        for (t in 100_000L..400_000L step 50_000L) n.failed(t)
+        assertFalse("it worked once: it's there", n.sure)
+        val two = NeverWorked()
+        two.failed(0); two.failed(3_600_000)
+        assertFalse("two tries an hour apart aren't enough", two.sure)
+    }
+
+    /** Opens until Android has refused [times] times, the clock moved on past each wait; whether the hub is sure then. */
+    private fun refused(reason: Int, times: Int = 6, taken: Boolean = false): Boolean {
+        logs.clear()
+        RefusingCameras.reason = reason
+        camera("0", CameraCharacteristics.LENS_FACING_FRONT)
+        val hub = hub()
+        if (taken) onHubThread(hub) { RefusingCameras.callback!!.onCameraUnavailable("0") }
+        hub.open(5f, presence()).use {
+            for (n in 1..times) {
+                eventually("try $n") { synchronized(logs) { logs.any { it.startsWith("camera: try $n failed") } } }
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+                shadowOf(hub.looper).idle()
+            }
+        }
+        return hub.neverWorked
+    }
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraThatOnlyFailsNeverWorked() = assertTrue(refused(CameraAccessException.CAMERA_ERROR))
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraAnotherAppHoldsForHoursIsStillThere() = assertFalse(refused(CameraAccessException.CAMERA_IN_USE, times = 12))
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraAndroidTurnedOffIsStillThere() = assertFalse(refused(CameraAccessException.CAMERA_DISABLED))
+
+    /** An old camera service may give a plain error for a camera another app has; Android's list of taken ones says so. */
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aPlainErrorWhileSomebodyElseHasTheCameraDoesntCount() = assertFalse(refused(CameraAccessException.CAMERA_ERROR, taken = true))
 
     @Test fun withoutACameraTheStreamIsRefused() {
         assertEquals(StreamFit.Refused(CameraHub.NO_CAMERA), hub().streamFit)
@@ -572,5 +621,23 @@ class CameraHubTest {
         })
         onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), blank = true, luma = noLuma, jpeg = noStill) { yuvFrame(4) } }
         assertTrue(got.isEmpty())
+    }
+}
+
+/** Android's camera service refusing every open with [reason]. */
+@Implements(CameraManager::class)
+class RefusingCameras : org.robolectric.shadows.ShadowCameraManager() {
+    @Implementation
+    protected fun openCamera(id: String, callback: android.hardware.camera2.CameraDevice.StateCallback, handler: Handler?) { throw CameraAccessException(reason) }
+
+    @Implementation
+    override fun registerAvailabilityCallback(callback: CameraManager.AvailabilityCallback, handler: Handler?) {
+        RefusingCameras.callback = callback
+        super.registerAvailabilityCallback(callback, handler)
+    }
+
+    companion object {
+        var reason = CameraAccessException.CAMERA_ERROR
+        var callback: CameraManager.AvailabilityCallback? = null
     }
 }

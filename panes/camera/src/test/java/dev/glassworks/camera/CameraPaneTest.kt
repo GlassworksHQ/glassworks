@@ -71,12 +71,13 @@ class CameraPaneTest {
         var room = roomSensor
         var publishes = 0
         var releases = 0
+        var entityChanges = 0
         var now = 0L
         val pane = CameraPane(
             PaneContext(
                 app, prefs = { file },
                 DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
-                publishStates = { publishes++ }, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+                publishStates = { publishes++ }, emit = {}, entitiesChanged = { entityChanges++ }, sendEvent = { _, _ -> },
                 build = AppBuild("1.0.0", 10000, debug = false),
             ),
             prefs, camera, { byteArrayOf(1) }, stream,
@@ -99,6 +100,29 @@ class CameraPaneTest {
                 camera.sink!!.frame(LumaFrame(96, 54, 96, ByteArray(96 * 54) { p -> if (i > 0 && p % 96 in (i * 8) until (i * 8 + 16)) 120 else 60 }))
             }
         }
+    }
+
+    /** #2112: Android lists a camera that was never fitted. */
+    @Test fun aCameraThatNeverWorkedLeavesHomeAssistantUntilItDoes() {
+        var never = false
+        val r = Rig(facts = object : CameraFacts {
+            override val lens = CameraFacts.Lens.FRONT
+            override fun frameRate(): Int? = null
+            override val neverWorked get() = never
+        })
+        fun ids() = r.pane.entities().map { it.objectId }
+        r.pane.start()
+        val all = ids()
+        assertEquals(0, r.entityChanges)
+        never = true
+        r.pane.reconcile(); r.pane.reconcile()
+        assertEquals("only the snapshot camera goes", all.drop(1), ids())
+        assertEquals("the panel is told once", 1, r.entityChanges)
+        assertEquals("it still tries: nothing else would bring it back", 1, r.camera.opens)
+        never = false
+        r.pane.reconcile()
+        assertEquals(all, ids())
+        assertEquals(2, r.entityChanges)
     }
 
     @Test fun presenceOnlyWatchesForPeopleAndFeedsTheScreen() {

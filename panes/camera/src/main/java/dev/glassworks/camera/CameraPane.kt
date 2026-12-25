@@ -91,8 +91,11 @@ class CameraPane(
 
     override fun address(): StreamAddress? = stream.address()
 
-    override fun entities(): List<ApiEntity> = listOf(
-        snapshotCamera(stills, ::stillPolicy, egress),
+    /** The snapshot camera is out of [entities]: this device's never worked in this run of the app (#2112). */
+    @Volatile private var hidden = false
+
+    override fun entities(): List<ApiEntity> = listOfNotNull(
+        if (hidden) null else snapshotCamera(stills, ::stillPolicy, egress),
         BinarySensorEntity("camera_presence", "Camera presence", "mdi:motion-sensor", deviceClass = "occupancy") { near },
         // authOnly (#847): a LAN client on a panel with no ESPHome key yet mustn't turn the camera's privacy off.
         SwitchEntity("camera_privacy", "Camera privacy", "mdi:camera-off", get = { prefs.privacy }, set = { prefs.privacy = it })
@@ -145,6 +148,13 @@ class CameraPane(
         else if (problem == NOT_ALLOWED) problem = null
         apply(next, signIn)
         if (!allowed || policy.privacy) release() // a still's linger mustn't keep the camera open
+        // Checked with the rest, every [CHECK_S]: a first picture after all brings the entity back.
+        val never = facts?.neverWorked == true
+        if (never != hidden) {
+            hidden = never
+            log(if (never) "the camera never worked: no snapshot camera in Home Assistant until it does, or the app starts again" else "the camera works after all: its snapshot camera is back")
+            ctx.entitiesChanged()
+        }
     }
 
     /** Internal for a test: its own guard keeps the stream off without a sign-in, whatever [next] says. */
