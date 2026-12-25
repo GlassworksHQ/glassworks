@@ -97,6 +97,8 @@ class VitroFallbackReturnTest {
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
     /** To where the veil hides the native view whole. */
     private fun solidVeil() = after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+    /** HA's address says "closed", and no extension says more: the dashboard is back once a page it may go on to would have come (#4302). */
+    private fun noWord() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(DashboardHandBack.NO_WORD_MS))
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
     private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings, testDashboard: String? = null) = VitroEngine(
@@ -1437,7 +1439,7 @@ class VitroFallbackReturnTest {
         // HA 20261125.1 more-info-mixin.ts removes the parameters while showDialog imports the dialog.
         fpHost.onLocationChange(living)
         fpHost.onLocationChange(living)
-        idle()
+        noWord()
         assertFallback(page, fp)
         fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
         idle()
@@ -1445,7 +1447,7 @@ class VitroFallbackReturnTest {
 
         // The dialog closes (HA drops the parameter): the native view again, with no step back to the dialog.
         fpHost.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
         assertFalse("Back doesn't open the dialog again", page.canGoBack)
@@ -1469,7 +1471,7 @@ class VitroFallbackReturnTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
         assertFallback(page, fp)
         location.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
         assertFalse(page.canGoBack)
     }
@@ -1485,11 +1487,11 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         location.onLocationChange(living)
-        idle()
+        noWord()
         assertFallback(page, fp)
         location.onLocationChange("${fp.loads.single()}&more-info-view=info")
         location.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
     }
 
@@ -1518,7 +1520,7 @@ class VitroFallbackReturnTest {
         clock.idleFor(java.time.Duration.ofMinutes(2))
         assertFallback(page, fp)
         ha.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
     }
 
@@ -1530,11 +1532,13 @@ class VitroFallbackReturnTest {
         val ha = fb.fallbackOpen().host
         val target = fp.loads.single()
         val commands = mutableListOf<String>()
+        var visit = 0
         fun document(address: String, top: Boolean = true) = object : PagePort {
             override val topLevel = top
             override val url = address
             override fun post(message: JSONObject) {
                 commands.add(message.getString("type"))
+                if (message.has("visit")) visit = message.getInt("visit")
                 // The production helper answers the final recorder read before the web surface is hidden.
                 if (message.optString("type") == "readRecorder") {
                     ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", "{}"))
@@ -1553,7 +1557,7 @@ class VitroFallbackReturnTest {
         // Gecko coalesced the temporary bare location. History restores the identical query.
         ha.onLocationChange(target)
         ha.onLocationChange(living)
-        val close = JSONObject().put("type", "moreInfoClosed")
+        val close = JSONObject().put("type", "moreInfoClosed").put("visit", visit).put("to", JSONObject.NULL)
         ha.onPortMessage(frame, close)
         ha.onPortMessage(other, close)
         ha.onPortMessage(doc, JSONObject().put("type", "ready"))
@@ -1569,6 +1573,7 @@ class VitroFallbackReturnTest {
     @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
+        vitroView(page).header.hideSidebar = false // without it, the dashboard comes back (#4302)
         vitroView(page).openMoreInfo("person.alex")
         val fp = fb.fallbackPage()
         val ha = fb.fallbackOpen().host
@@ -1578,7 +1583,7 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         ha.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
         assertTrue(page.canGoBack)
         page.goBack()
@@ -1636,11 +1641,11 @@ class VitroFallbackReturnTest {
         assertTrue(original != initial)
         ha.onLocationChange(initial)
         ha.onLocationChange(living)
-        idle()
+        noWord()
         assertFallback(page, fp)
         ha.onLocationChange(original)
         ha.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
     }
 
@@ -1706,7 +1711,7 @@ class VitroFallbackReturnTest {
         assertEquals(1, fp.backs)
         assertFallback(page, fp)
         ha.onLocationChange(living)
-        idle()
+        noWord()
         assertNative(page, fp)
     }
 

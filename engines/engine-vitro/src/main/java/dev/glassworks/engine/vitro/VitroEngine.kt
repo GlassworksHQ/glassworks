@@ -329,7 +329,7 @@ class VitroEngine(
                 if (fallbackInFront()) host.onFirstPaint()
             }
             override fun onLocationChange(url: String?) {
-                if (!fallbackInFront()) return
+                if (!fallbackInFront() || handBack.turnsBack(url)) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
                 val from = fallbackLocation
                 if (url != null) {
@@ -354,7 +354,7 @@ class VitroEngine(
                 }
                 // Not one just edited: its editor may still be open, so HA's page is asked first ([edited]).
                 if (url != null && edited.newer(url) == null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
-                    handBack.schedule(url) { closedView -> if (!disposed && fallbackInFront()) handBackNow(url, closedView) }
+                    handBack.schedule(url)
                     return
                 }
                 if (linkState.consumeClosedEdit()) currentUrl = null
@@ -402,7 +402,7 @@ class VitroEngine(
             }
             override fun onPortMessage(port: PagePort, message: JSONObject) {
                 if (message.optString("type") == "moreInfoClosed") {
-                    if (fallbackInFront()) handBack.closed(port)
+                    if (fallbackInFront()) handBack.closed(port, message)
                     return
                 }
                 // The final reply can arrive after the native view has covered HA.
@@ -447,7 +447,7 @@ class VitroEngine(
             return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
         }
 
-        private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
+        private val handBack = DashboardHandBack(main, { vitroView.header.sidebarInView() }, { url, view -> if (!disposed && fallbackInFront()) handBackNow(url, view) }) { fallbackPage?.canGoBack == true }
 
         /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
         private var pendingBack = false

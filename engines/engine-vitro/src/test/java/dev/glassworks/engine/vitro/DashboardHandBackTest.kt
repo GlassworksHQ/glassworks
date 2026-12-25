@@ -1,0 +1,171 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import android.os.Handler
+import android.os.Looper
+import dev.glassworks.engine.PagePort
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.time.Duration
+
+/** Where Home Assistant's own More Info dialog leads on a panel (#4302): each case with its two events in either order. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class DashboardHandBackTest {
+    private val view = "https://homeassistant.local/wall/0"
+    private val dialog = "$view?more-info-entity-id=light.desk&more-info-view=related"
+    private val device = "/config/devices/device/0f1e2d"
+    private var sidebar = false
+    private val back = ArrayList<Pair<String, String?>>()
+    private val handBack = DashboardHandBack(Handler(Looper.getMainLooper()), { sidebar }, { url, closed -> back += url to closed }) { true }
+
+    private inner class Doc : PagePort {
+        override val url = dialog
+        override val topLevel = true
+        val visits = ArrayList<Int>()
+        override fun post(message: JSONObject) { visits += message.getInt("visit") }
+        fun says(to: String?, visit: Int = visits.last()) = handBack.closed(this, JSONObject().put("visit", visit).put("to", to ?: JSONObject.NULL))
+    }
+
+    private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    /** The page reports an address as [VitroEngine] hands it on. True: it stays with Home Assistant's page. */
+    private fun at(url: String): Boolean {
+        if (handBack.turnsBack(url)) return false
+        handBack.location(url)
+        if (url == view) handBack.schedule(url)
+        return url != view
+    }
+
+    /** The dialog is open and has shown. */
+    private fun open(extension: Boolean = true): Doc = Doc().also {
+        handBack.openDialog(view, dialog)
+        assertTrue(at(dialog))
+        if (extension) handBack.connect(it)
+        // HA takes the query away as it opens, and puts it back (more-info-mixin.ts).
+        at(view)
+        assertTrue(at(dialog))
+        after(100)
+        assertEquals(emptyList<Any>(), back)
+    }
+
+    @Test fun aDialogThatOnlyClosesGivesTheDashboardBackAtOnce() {
+        for (shown in listOf(false, true)) for (wordFirst in listOf(false, true)) {
+            sidebar = shown
+            back.clear()
+            val doc = open()
+            if (wordFirst) { doc.says(null); at(view) } else { at(view); after(5); assertEquals("not before the page said so", 0, back.size); doc.says(null) }
+            after(0)
+            assertEquals("sidebar $shown, the word first: $wordFirst", listOf(view to view), back)
+            assertFalse(handBack.active)
+        }
+    }
+
+    @Test fun aLinkInItOpensItsPageWhereTheSidebarIs() {
+        sidebar = true
+        for (wordFirst in listOf(false, true)) {
+            val doc = open()
+            at(view)
+            after(5)
+            if (wordFirst) doc.says(device)
+            after(5)
+            assertTrue(at("https://homeassistant.local$device"))
+            if (!wordFirst) doc.says(device)
+            after(5_000)
+            assertEquals("the word first: $wordFirst", emptyList<Any>(), back)
+            assertFalse("the visit is over", handBack.active)
+        }
+    }
+
+    @Test fun withoutASidebarItGivesTheDashboardBackWhateverComesFirst() {
+        for (wordFirst in listOf(false, true)) for (stripped in listOf(false, true)) {
+            back.clear()
+            val doc = open()
+            if (stripped) at(view)
+            if (wordFirst) doc.says(device) else assertFalse(at("https://homeassistant.local$device"))
+            // Gecko tells it again, and the other of the two comes as well.
+            if (wordFirst) assertFalse(at("https://homeassistant.local$device")) else doc.says(device)
+            assertFalse(at("https://homeassistant.local$device"))
+            after(5_000)
+            assertEquals("the word first: $wordFirst, the query gone before: $stripped", listOf(view to view), back)
+        }
+        val said = ShadowLog.getLogsForTag("VitroHandBack").map { it.msg }
+        assertTrue(said.toString(), said.isNotEmpty() && said.all { "/config," in it && "0f1e2d" !in it && "devices" !in it })
+    }
+
+    @Test fun anotherDashboardAndASignInAreNobodysWayOut() {
+        val doc = open()
+        at(view)
+        doc.says("/other/1")
+        handBack.location("https://homeassistant.local/other/1")
+        after(5_000)
+        assertEquals("its own address says what happens there", emptyList<Any>(), back)
+        val again = open()
+        assertTrue("Home Assistant's session has ended", at("https://homeassistant.local/auth/authorize"))
+        again.says("/auth/authorize")
+        after(5_000)
+        assertEquals(emptyList<Any>(), back)
+    }
+
+    @Test fun aWordThatNeverComesHoldsTheDashboardForASecondAtMost() {
+        for (sidebarShown in listOf(false, true)) {
+            sidebar = sidebarShown
+            back.clear()
+            open()
+            at(view)
+            after(900)
+            assertEquals(0, back.size)
+            after(100)
+            assertEquals(listOf(view to view), back)
+        }
+        // It said where it goes, and never got there.
+        back.clear()
+        val doc = open()
+        at(view)
+        doc.says(device)
+        after(1_000)
+        assertEquals(1, back.size)
+    }
+
+    @Test fun anEngineWithoutTheExtensionWaitsAShortWhile() {
+        sidebar = true
+        open(extension = false)
+        at(view)
+        after(140)
+        assertEquals(0, back.size)
+        after(10)
+        assertEquals(1, back.size)
+        back.clear()
+        open(extension = false)
+        at(view)
+        after(20)
+        assertTrue(at("https://homeassistant.local$device"))
+        after(5_000)
+        assertEquals("a page that comes in time stays", 0, back.size)
+    }
+
+    @Test fun anEarlierDialogsWordMovesNothing() {
+        val first = open()
+        handBack.clear()
+        val second = open()
+        assertTrue(second.visits.last() > first.visits.last())
+        first.says(device)
+        second.says(device, visit = first.visits.last())
+        second.says(null, visit = first.visits.last())
+        after(5_000)
+        assertEquals(emptyList<Any>(), back)
+        assertTrue("the open one is still there", handBack.active)
+    }
+}
