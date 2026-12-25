@@ -87,7 +87,12 @@ class PocketModeTest {
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app))
         KioskPrefs(app).auth = null
         on("home")
+        exit.set(null, { throw AssertionError("the app ended itself: that's for countingEnds") })
     }
+
+    /** The app starts again in a new process. Here that would end the tests, and Gradle calls it a success. */
+    private val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
+    private val realExit = exit.get(null)
 
     /** The phone's network, by what it looks like; null is mobile data. */
     private fun on(look: String?, vpn: Boolean = false, portal: Boolean = false, which: Long = look.hashCode().toLong()) {
@@ -100,6 +105,7 @@ class PocketModeTest {
     @After fun tearDown() {
         opened?.pause()?.stop()?.destroy()
         network.set(null, realNetwork)
+        exit.set(null, realExit)
         // HaAuth lives as long as the process, as here it doesn't between two tests: a home refused in this one isn't in the next.
         KioskPrefs(app).homeId?.let(HaAuth::openHome)
         ShadowChoreographer.setPaused(false)
@@ -541,7 +547,6 @@ class PocketModeTest {
     @Test fun aHomeWithTheOtherRendererStartsTheAppAgain() {
         val a = pocket()
         secondHome() // Vitro's, as a home starts out
-        val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
         val real = exit.get(null)
         var ended = 0
         exit.set(null, { ended++; Unit })
@@ -967,7 +972,6 @@ class PocketModeTest {
 
     /** Runs [test] with this process's end counted instead. */
     private fun countingEnds(test: (ended: () -> Int) -> Unit) {
-        val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
         val real = exit.get(null)
         var ended = 0
         exit.set(null, { ended++; Unit })
@@ -1160,7 +1164,6 @@ class PocketModeTest {
         KioskPrefs(app).homes!!.let { h -> h.change(h.current!!.id) { it.copy(name = "Harbour House") } }
         val second = secondHome() // Vitro's
         drawn()
-        val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
         val real = exit.get(null)
         var ended = 0
         exit.set(null, { ended++; Unit })
@@ -1302,7 +1305,7 @@ class PocketModeTest {
         assertEquals("there's a way now", "$remote/lovelace/0?external_auth=1", loads().last())
     }
 
-    @Test fun onANewWifiItAsksOnce() {
+    @Test fun onANewWifiItAsksOnce() = countingEnds { ended ->
         on("new")
         val a = atHome(outside = null)
         assertEquals("nothing goes out before", emptyList<String>(), loads())
@@ -1316,6 +1319,8 @@ class PocketModeTest {
         tap(a, "Open another home")
         tap(a, "The other house")
         assertEquals(second.id, KioskPrefs(app).homeId)
+        pass(48)
+        assertEquals("the browser started without that home's address", 1, ended())
     }
 
     private fun failsToLoad() { session.progressDelegate!!.onPageStart(session, loads().last()); session.progressDelegate!!.onPageStop(session, false); idle() }

@@ -614,6 +614,7 @@ class HomesSignInTest {
     /** At a friend's, say, whose Home Assistant has the same address: the second address is the first one's. */
     @Test fun aNewSignInHasToProveTheSecondAddressAgain() {
         val (a, _) = two()
+        token() // which makes it sure of this network: else it would go to the other address
         HaAuth.homeFactsClient = { _, token -> HomeFacts(token, null, null, null) }
         homes.change(a) { it.copy(other = HomeAddress(stranger, "manual", checked = true)) }
         HaAuth.ensureHomeName()

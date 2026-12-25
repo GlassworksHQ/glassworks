@@ -321,7 +321,7 @@ class Homes internal constructor(
     internal fun clear(): Boolean = synchronized(lock) {
         val spaces = all.map { it.space }.filter { it.isNotEmpty() }
         spaces.forEach { HaPageData.forgetSpace(app, it) }
-        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).remove(KEY_FIRST_RUN).putGone(gone + spaces))
+        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces))
     }
 
     // ---- on disk

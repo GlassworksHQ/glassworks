@@ -545,6 +545,7 @@ class SetupFlowTest {
     @Test fun aHomeThatWasNeverOpenedGetsNoTokenElsewhere() {
         pocket()
         add(); type(one); logIn(one)
+        see("Hi, Alex")
         killed()
         refreshed.clear()
         net = cafe

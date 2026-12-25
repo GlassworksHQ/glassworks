@@ -156,6 +156,7 @@ internal class SetupHome(
                 HaAuth.init(context)
                 end(prefs, may)
             }
+            prefs.homesFile.firstRun = null
             if (prefs.haUrl.isNotEmpty()) prefs.setHaUrl("", "")
             if (!prefs.isAutoUrl) prefs.urlSetting = KioskPrefs.AUTO
         }
