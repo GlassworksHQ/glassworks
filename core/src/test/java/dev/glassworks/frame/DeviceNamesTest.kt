@@ -28,7 +28,7 @@ class DeviceNamesTest {
      * The list is today's devices, spelled out: **a new frame's name has to be added here** (a Sonoff panel, a Galaxy
      * Tab, …), or this scan reads past it and the shared app may name it (#502). `DeviceFrame`'s devices are here too.
      */
-    private val name = Regex("""\b(Aqara|S1|lululemon|Mirror|Pixel|[Tt]ablets?|A133|Allwinner|NSPanel|Echo Show|Shelly|Wall Display|RK3566|Rockchip)\b""")
+    private val name = Regex("""\b(Aqara|S1|lululemon|Mirror|Pixel|[Tt]ablets?|A133|Allwinner|NSPanel|Echo Show|Shelly|Wall Display|RK3566|RK3576|Rockchip|Apolosign)\b""")
 
     /** Not a device: Material Design icon ids (`mdi:tablet-dashboard`). */
     private val notADevice = listOf(Regex("""mdi:[a-z0-9-]+"""))
@@ -83,6 +83,7 @@ class DeviceNamesTest {
         "dev/glassworks/frame/DeviceFrame.kt" to setOf(
             "lululemon-mirror", "lululemon-mirror-1.1", "lululemon",
             "Studio Mirror", "Studio Mirror 1.1", "Mirror/mirror_v1_1/",
+            "apolosign-calendar", "Apolosign", "Digital Calendar", "Apolosign Calendar",
         ),
         "dev/glassworks/frame/GenericAndroid.kt" to setOf("Pixel Tablet"),
         // Vitro's bundled Material Design icons, keyed by id without the `mdi:` prefix.
