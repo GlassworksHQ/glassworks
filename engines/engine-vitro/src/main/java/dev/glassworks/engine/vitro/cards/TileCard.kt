@@ -494,14 +494,25 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // hui-tile-card's `.content`: `min-height: 56px; padding: 0 10px`, children centred, so the 36.8 px info
             // column fits in 56 px (a 10 px top and bottom padding would make the tile 56.8). `.vertical`:
-            // `padding: 10px var(--ha-space-2)`. Mushroom's `mushroom-state-item` uses `padding: var(--spacing)` all round
-            // with no 56 px minimum height.
+            // `padding: 10px var(--ha-space-2)`. Horizontal Mushroom cards keep zero vertical padding and express
+            // `padding: var(--spacing)` through `minimumHeight`, so compact themes shrink below 56 px while thick
+            // card borders still center the content when the slot is shorter than the natural row height (#3802, #4125).
             when {
                 tileVertical -> setPadding(ctx.px(8f), pad, ctx.px(8f), pad)
-                vertical || mush != null -> setPadding(pad, pad, pad, pad)
+                vertical -> setPadding(pad, pad, pad, pad)
                 else -> setPadding(pad, 0, pad, 0)
             }
-            if (mush == null) minimumHeight = ctx.px(56f)
+            minimumHeight = if (mush != null && !vertical) {
+                val app = MushroomAppearance.of(config.raw)
+                val iconH = if (app.iconType == "none") 0f else mush.iconSizeDp
+                val infoH = (if (app.primaryInfo == "none") 0f else ctx.scaledSp(mush.primary.line)) +
+                    (if (app.secondaryInfo == "none") 0f else ctx.scaledSp(mush.secondary.line))
+                ctx.px(maxOf(iconH, infoH) + 2f * mush.spacingDp)
+            } else if (mush == null) {
+                ctx.px(56f)
+            } else {
+                0
+            }
         }
 
         val badgeSize = ctx.px(mush?.iconSizeDp ?: 36f)

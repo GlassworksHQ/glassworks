@@ -37,7 +37,8 @@
    },
    {
     "type": "custom:mushroom-entity-card",
-    "entity": "light.porch"
+    "entity": "light.porch",
+    "layout": "vertical"
    },
    {
     "type": "custom:mushroom-climate-card",
@@ -56,7 +57,6 @@
    {
     "type": "custom:mushroom-cover-card",
     "entity": "cover.blinds",
-    "layout": "vertical",
     "show_buttons_control": true
    }
   ]
