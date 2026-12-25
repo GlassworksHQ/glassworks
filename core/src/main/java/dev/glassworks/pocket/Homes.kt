@@ -56,6 +56,8 @@ data class Home(
     val space: String = id,
     /** Someone has signed in to it. False for one that was just added, which goes again if nobody does. */
     val used: Boolean = false,
+    /** A home that was removed had this one's address ([Homes.sharesAddress]): the phone may still be in that house. */
+    val shared: Boolean = false,
 ) {
     internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
     internal val address: HomeAddress? get() = addresses.firstOrNull()
@@ -182,7 +184,7 @@ class Homes internal constructor(
         val left = s.recent - id
         val recent = if (s.recent.firstOrNull() == id) signedInBeside(id)?.let { listOf(it.id) + (left - it.id) } ?: left else left
         val gone = if (home.space.isEmpty()) s.gone else s.gone + home.space
-        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }, gone = gone), if (id in kept) kept - id else null)) return false
+        if (!save(s.with(homes = (s.homes - home).map { if (sameAddress(it, home)) it.copy(shared = true) else it }, recent = recent, lent = s.lent.takeIf { it != id }, gone = gone), if (id in kept) kept - id else null)) return false
         HaPageData.forgetSpace(app, home.space)
         true
     }
@@ -192,13 +194,13 @@ class Homes internal constructor(
         (if (home.isAuto) null else OAuth.origin(LocalName.route(home.dashboard, home.address?.url.orEmpty(), resolvesLocalNames()).url)) ?: home.address?.url?.takeIf { it.isNotEmpty() }
 
     /**
-     * Another home has the same address as [id]: two houses' `homeassistant.local`, say. Which of the two Home Assistants
-     * answers there depends on where the phone is, and nothing tells them apart before a token is sent.
+     * Another home has the same address as [id], or had it until it was removed: two houses' `homeassistant.local`, say.
+     * Which of the two Home Assistants answers there depends on where the phone is, and nothing tells them apart before a
+     * token is sent.
      */
-    fun sharesAddress(id: String): Boolean = state().let { s ->
-        val here = s.home(id)?.let(::reach) ?: return false
-        s.homes.any { it.id != id && FrontendUrls.sameOrigin(reach(it), here) }
-    }
+    fun sharesAddress(id: String): Boolean = state().let { s -> s.home(id)?.let { h -> h.shared || s.homes.any { it.id != id && sameAddress(it, h) } } == true }
+
+    private fun sameAddress(a: Home, b: Home) = FrontendUrls.sameOrigin(reach(a), reach(b))
 
     /** The browser storage of removed homes that is still to be cleared: the browser may not have run since. */
     val spacesGone: List<String> get() = state().gone
@@ -277,7 +279,7 @@ class Homes internal constructor(
 
         private fun encode(s: State): String = JSONObject()
             .put("homes", JSONArray(s.homes.map { h ->
-                JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
+                JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used).put("shared", h.shared)
                     .put("addresses", JSONArray(h.addresses.map { JSONObject().put("url", it.url).put("source", it.source) }))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("dashboards", h.dashboards.ifEmpty { null })
@@ -293,7 +295,7 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map { HomeAddress(it.optString("url"), it.optString("source")) },
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
-                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"),
+                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), shared = h.optBoolean("shared"),
                     )
                 },
                 recent = o.optJSONArray("recent").list(JSONArray::getString),

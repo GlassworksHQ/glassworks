@@ -180,11 +180,22 @@ class HomesSignInTest {
         assertEquals("x for x-one", token())
         assertFalse(HaAuth.homeRefused)
 
-        // Alone at its address again, a refusal means what it says.
+        // Removed from its own house: the home that's left opens there, at the same address, and is refused.
+        assertTrue(HaAuth.openHome(b))
         assertTrue(HaAuth.removeHome(b))
+        assertEquals(a, prefs.homeId)
+        x.ended += "x-one"
+        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask(force = true).get())
+        assertEquals("still kept", x.signIn("one"), homes.signIn(a))
+        assertTrue("and still asked about", HaAuth.homeRefused)
+    }
+
+    @Test fun oneHomeWhoseSignInIsOverIsSignedOut() {
+        val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
         x.ended += "x-one"
         assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
         assertNull(homes.signIn(a))
+        assertFalse(HaAuth.homeRefused)
     }
 
     /** The same answer in the right house, where the sign-in really is over: whoever is there says so, and signs in again. */
