@@ -120,4 +120,21 @@ class EntityCardHeightTest {
             assertEquals(top(a) + border + 44 * dp + over / 2 + above(value, 33.6f * dp), (top(value) + value.baseline).toDouble(), 0.75)
         }
     }
+
+    /** One measure and one layout are enough, the first ones and those after the card got another width: the graph has its fifth. */
+    @Test fun oneMeasureKnowsTheGraphsHeight() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+            val card = EntityCardView(testContext(a.get(), store), LovelaceParser.parseCard(JSONObject("""{"type":"sensor","entity":"sensor.a","graph":"line"}""")))
+            for (width in listOf(500, 720, 500, 300)) {
+                card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val graph = (width - card.paddingLeft - card.paddingRight) / 5f
+                assertEquals("$width px wide", 140.4 + graph + card.paddingTop + card.paddingBottom, card.measuredHeight.toDouble(), 0.51)
+                assertEquals("$width px wide, exactly", 140.4 + graph + card.paddingTop + card.paddingBottom, card.exactHeightPx.toDouble(), 0.01)
+                card.layout(0, 0, width, card.measuredHeight)
+                val footer = ParityViews.all(card).filterIsInstance<GraphFooterView>().single()
+                assertEquals("$width px wide: the graph", graph.toDouble(), footer.height.toDouble(), 1.0)
+            }
+        }
+    }
 }

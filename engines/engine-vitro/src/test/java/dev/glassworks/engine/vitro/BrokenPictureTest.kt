@@ -10,15 +10,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -70,7 +73,7 @@ class BrokenPictureTest {
             asked.incrementAndGet()
             hold?.await(5, TimeUnit.SECONDS)
             val size = Regex("""ok-(\d+)x(\d+)""").find(ex.requestURI.path)?.destructured
-            if (size == null) ex.sendResponseHeaders(404, -1) else if (answer != 200) { if (answer != 0) ex.sendResponseHeaders(answer, -1) } else {
+            if ("expired" in ex.requestURI.path) ex.sendResponseHeaders(401, -1) else if (size == null) ex.sendResponseHeaders(404, -1) else if (answer != 200) { if (answer != 0) ex.sendResponseHeaders(answer, -1) } else {
                 val (w, h) = size
                 val png = ByteArrayOutputStream().also { Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
                 ex.sendResponseHeaders(200, png.size.toLong())
@@ -88,10 +91,15 @@ class BrokenPictureTest {
 
     private val grey = 0xFF808080.toInt()
 
-    private fun ctx(layout: String? = null) = VitroCardContext(
+    /** What `media_source/resolve_media` answers next. */
+    private var media: () -> String = { error("no media") }
+    private fun VitroCardContext.withMedia(url: () -> String) = also { media = url }
+
+    private fun ctx(layout: String? = null, moreInfo: (String) -> Unit = {}) = VitroCardContext(
         context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = moreInfo,
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConnectionEpoch = { epoch }, haConnected = { up },
+        callWs = { msg, done -> if (msg.optString("type") == "media_source/resolve_media") done(true, JSONObject().put("url", media()), null) else done(false, null, null) },
         watchConnection = { heard -> connection += heard; { connection -= heard } },
     ).also { it.cardLayout = layout }
 
@@ -237,5 +245,91 @@ class BrokenPictureTest {
         assertEquals("the picture", Color.RED, element.getPixel(40, 40))
         assertEquals("the element's box, 16:9 in its width", grey, element.getPixel(160 - 28, element.height / 2))
         assertEquals("and no more", Color.RED, element.getPixel(160 - 28, element.height / 2 + 24))
+    }
+
+    /** The box is one source's: another one, or none, takes it away, whatever becomes of the new load. */
+    @Test fun theBoxGoesWithItsSource() {
+        answer = 503
+        for (next in listOf(""", "opening": "/local/ok-20x10.png"""", "")) {
+            store.put("on")
+            val entity = card("""{"type":"picture-entity","entity":"light.a","show_name":false,"show_state":false,"state_image":{"on":"/local/gone.png"$next}}""")
+            assertTrue(entity.brokenShownForTests)
+            store.put("opening")
+            settle(entity, null)
+            assertFalse("state_image, then ${next.ifEmpty { "none" }}", entity.brokenShownForTests)
+        }
+        fun image(token: String?) = store.putLocal(EntityState("image.a", "x", if (token == null) emptyMap() else mapOf("access_token" to token, "entity_picture" to "/api/image_proxy/image.a?token=$token")))
+        image("gone")
+        val own = card("""{"type":"picture-entity","entity":"image.a","show_name":false,"show_state":false}""")
+        assertTrue("an image entity's", own.brokenShownForTests)
+        image(null)
+        settle(own, null)
+        assertFalse("which has no picture any more", own.brokenShownForTests)
+
+        store.put("on")
+        fun elements(images: String): Bitmap {
+            val card = PictureElementsCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/local/ok-160x90.png","elements":[{"type":"image","entity":"light.a","state_image":{$images},"style":{"left":"50%","top":"50%","width":"40%"}}]}""")))
+            activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            settle(card, null)
+            assertEquals("the element's box", grey, picture(card).getPixel(110, card.height / 2))
+            store.put("opening")
+            settle(card, null)
+            return picture(card)
+        }
+        answer = 200
+        assertNotEquals("an element with none", grey, elements(""""on":"/local/gone.png"""").getPixel(110, 90))
+    }
+
+    /** hui-image keeps the last picture's height (`_lastImageHeight`): the box after a square one is as tall as it was. */
+    @Test fun anElementKeepsItsHeight() {
+        val card = PictureElementsCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/local/ok-160x90.png","elements":[{"type":"image","entity":"light.a","state_image":{"on":"/local/ok-30x30.png","off":"/local/gone.png"},"style":{"left":"50%","top":"50%","width":"40%"}}]}""")))
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        settle(card, null)
+        fun element() = ParityViews.all(card).filterIsInstance<PictureImageElement>().single()
+        val height = element().height
+        assertEquals("a square one", element().width, height)
+        store.put("off")
+        settle(card, null)
+        assertEquals(grey, picture(card).getPixel(110, card.height / 2 + height / 2 - 6))
+        assertEquals(height, element().height)
+    }
+
+    /** The box under the elements takes no touch: a tap beside an icon still finds it, as with a picture there. */
+    @Test fun aTapBesideAnIconFindsItOverTheBox() {
+        for (image in listOf("ok-160x90.png", "gone.png")) {
+            var opened = 0
+            val card = PictureElementsCardView(ctx { opened++ }, LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/local/$image","elements":[{"type":"state-icon","entity":"light.a","style":{"left":"50%","top":"50%"}}]}""")))
+            activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            settle(card, null)
+            val (x, y) = card.width / 2f + 22 to card.height / 2f
+            for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0L, MotionEvent.ACTION_UP to 40L)) MotionEvent.obtain(0, at, action, x, y, 0).let { card.dispatchTouchEvent(it); it.recycle() }
+            shadowOf(Looper.getMainLooper()).idleFor(600, TimeUnit.MILLISECONDS)
+            assertEquals(image, 1, opened)
+        }
+    }
+
+    /** A 401 says that Home Assistant's sign-in is being renewed; another host's is its answer, and nothing to ask for again. */
+    @Test fun anotherHostsRefusalIsOne() {
+        answer = 401
+        val other = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { createContext("/") { it.sendResponseHeaders(401, -1); it.close() }; start() }
+        try {
+            assertTrue(card("""{"type":"picture-entity","entity":"light.a","image":"http://127.0.0.1:${other.address.port}/a.png"}""").brokenShownForTests)
+        } finally {
+            other.stop(0)
+        }
+        assertFalse("Home Assistant's own", card("""{"type":"picture-entity","entity":"light.a","image":"/local/ok-23x10.png"}""").brokenShownForTests)
+    }
+
+    /** A signed address that ran out is resolved anew (401, then the next one): what that one says is what counts. */
+    @Test fun theLastAnswerCounts() {
+        for ((last, box) in listOf("gone" to true, "ok-24x10" to false)) {
+            var resolved = 0
+            val card = PictureCardView(ctx { }.withMedia { if (resolved++ == 0) "/local/expired-$last.png" else "/local/$last.png" },
+                LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"light.a","image":"media-source://media_source/local/$last.png"}""")))
+            activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            settle(card, null)
+            assertEquals("resolved twice", 2, resolved)
+            assertEquals(last, box, card.brokenShownForTests)
+        }
     }
 }
