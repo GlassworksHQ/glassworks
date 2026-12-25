@@ -269,14 +269,16 @@ class ScreenPolicyTest {
         var dark = false
         fun frame() { seen += if (dark) "black" else if (saver.showing) "screensaver" else "dashboard" }
         screen.onDarkPage = { dark = it; frame() }
+        var keepOn = true
+        screen.onKeepScreenOn = { keepOn = it }
         screen.start(context)
         try {
             seen.clear()
             advance(130_000)
-            assertTrue("it waits for Android with the screensaver up", saver.showing)
+            assertTrue("it waits for Android with the screensaver up", saver.showing && !keepOn)
             presence.presence!!(true, 1f)
             advance(200_000)
-            assertTrue("and stays for who comes by then", saver.showing && screen.screenOn)
+            assertTrue("and stays for who comes by then", saver.showing && keepOn)
             presence.presence!!(false, 0f)
             advance(125_000)
             frame()
@@ -296,6 +298,68 @@ class ScreenPolicyTest {
             assertFalse(dark)
             assertEquals(listOf("screensaver", "black", "black", "screensaver"), seen)
         } finally { screen.stop() }
+    }
+
+    /** The same for a screensaver that wasn't up, or that something took down while Android's timeout ran. */
+    @Test fun theScreensaverComesUpAsTheDisplayIsAboutToGoOff() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        // It waits longer than the idle timeout, and not at all once it's due.
+        screen.onIdle = { saver.showing = it >= 600_000 }
+        var keepOn = true
+        screen.onKeepScreenOn = { keepOn = it }
+        screen.start(context)
+        try {
+            advance(115_000)
+            assertFalse(saver.showing)
+            advance(10_000)
+            assertTrue(saver.showing && !keepOn)
+            saver.showing = false
+            advance(2_000)
+            assertTrue("a page that loaded again took it down", saver.showing)
+            screen.voiceRunning(true)
+            advance(2_000)
+            assertFalse("not over somebody who talks", saver.showing)
+            screen.voiceRunning(false)
+            screen.userActivity()
+            assertTrue(keepOn)
+            advance(5_000)
+            assertFalse("a touch has the dashboard", saver.showing)
+            screen.sleep("home assistant")
+            presence.presence!!(true, 1f)
+            advance(5_000)
+            assertFalse("turned off by Home Assistant, it goes off all the same", keepOn)
+        } finally { screen.stop() }
+    }
+
+    /** Another window is in front, so the activity doesn't come back, and something ends the arrival or its clock. */
+    @Test fun aLitDisplayIsNeverLeftBlack() {
+        val ends = listOf<Pair<String, (ScreenPolicy, Settings) -> Unit>>(
+            "something keeps the screen on" to { s, _ -> s.stayOn("setup", true) },
+            "a touch" to { s, _ -> s.userActivity() },
+            "the mode is always now" to { _, set -> set.screenMode = "always" },
+            "Android's word of the sleep before comes late" to { _, _ -> context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF)) },
+        )
+        for ((why, end) in ends) {
+            val presence = FakeSource()
+            val settings = Settings().apply { approachKeepsSaver = true }
+            val screen = policy(presence, settings = settings)
+            var dark = false
+            screen.onDarkPage = { dark = it }
+            screen.start(context)
+            try {
+                power(false)
+                assertTrue(dark)
+                presence.presence!!(true, 1f)
+                power(true)
+                assertTrue(dark)
+                end(screen, settings)
+                shadowOf(Looper.getMainLooper()).idle()
+                advance(7_000)
+                assertFalse(why, dark)
+            } finally { screen.stop() }
+        }
     }
 
     @Test fun theBlackOverAPageThatIsOffAlwaysLifts() {

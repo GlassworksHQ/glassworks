@@ -261,6 +261,12 @@ class ScreenPolicy(
     private val nextFindsSaver: Boolean get() =
         started && sleepMode == SleepMode.LOCK && prefs.approachKeepsSaver && prefs.approachWakes
 
+    /** The screensaver, up from here until the display is off, or the dashboard would be its last frame. Its delay is over. */
+    private fun raiseSaver() {
+        if (!saverShowing()) onIdle?.invoke(0)
+        onIdle?.invoke(DUE_MS)
+    }
+
     /** The display went off, or the activity pauses because it does: before the screensaver leaves with either. */
     internal fun darkenPage() {
         if (started && !pm.isInteractive && nextFindsSaver) darkPage = true
@@ -717,8 +723,7 @@ class ScreenPolicy(
      */
     private fun sleep(reason: String, asked: Boolean) {
         arrivedAt = 0L
-        // One the next person is to find stays until the display is off, or the dashboard would be its last frame.
-        if (!nextFindsSaver) onIdle?.invoke(0)
+        if (nextFindsSaver) raiseSaver() else onIdle?.invoke(0)
         if (asked) {
             offByRequest = true
             endWakes()
@@ -740,7 +745,6 @@ class ScreenPolicy(
             }
         }
         // Fallback: let the system timeout turn the screen off.
-        if (nextFindsSaver) onIdle?.invoke(DUE_MS)
         setKeepOn(false)
         sleepAsked = asked
     }
@@ -755,6 +759,8 @@ class ScreenPolicy(
     private val tick = object : Runnable {
         override fun run() {
             handler.postDelayed(this, TICK_MS)
+            // Whatever became of the activity and Android's broadcasts: a lit display isn't left black.
+            if (!arriving) pageInFront()
             if (testHeld && SystemClock.elapsedRealtime() >= testHoldUntil) endTestHold("expired")
             if (wakes.isNotEmpty()) {
                 val t = SystemClock.elapsedRealtime()
@@ -795,8 +801,12 @@ class ScreenPolicy(
                 }
                 sleep("idle ${timeoutSec}s", asked = false)
             } else {
-                val goingOff = !keepOn && pm.isInteractive
-                if (!goingOff || !nextFindsSaver) onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
+                when {
+                    keepOn && pm.isInteractive -> onIdle?.invoke(now - lastActivity)
+                    // Waiting for Android's timeout, unless something came up that wants the panel.
+                    pm.isInteractive && nextFindsSaver && holds.isEmpty() && stays.isEmpty() && !testHeld -> raiseSaver()
+                    else -> onIdle?.invoke(0)
+                }
                 endArrival(now)
             }
         }
@@ -860,7 +870,7 @@ class ScreenPolicy(
         val now = SystemClock.elapsedRealtime()
         val keeps = prefs.approachKeepsSaver
         if (followsPresence) {
-            if (keeps && (!screenOn || arriving || saverShowing())) {
+            if (keeps && (!screenOn || !keepOn || arriving || saverShowing())) {
                 nearAt = now
                 // It was about to go off with nobody near.
                 if (!sleepAsked) setKeepOn(true)
