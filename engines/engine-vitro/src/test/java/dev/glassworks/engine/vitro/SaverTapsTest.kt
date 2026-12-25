@@ -188,13 +188,33 @@ class SaverTapsTest {
         assertEquals(emptyList<String>(), calls())
     }
 
+    private fun runButton() = all(show("""{"type": "entities", "entities": ["script.night"]}""")).last { it.isClickable && it.hasOnClickListeners() }
+
+    /** It asks Home Assistant for the script's fields first, however long that takes. */
     @Test
     fun aScriptRowRunsAndTheScreensaverStays() {
-        val view = show("""{"type": "entities", "entities": ["script.night"]}""")
-        val run = all(view).last { it.isClickable && it.hasOnClickListeners() }
-        tap(at(run))
+        server.services = JSONObject("""{"script": {"night": {"fields": {}}}}""")
+        val at = at(runButton())
+        assertTrue(takes(at))
+        server.holdTypes += "get_services"
+        val window = IntArray(2).also(shown!!::getLocationInWindow)
+        val now = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) shown!!.dispatchTouchEvent(MotionEvent.obtain(now, now, action, at.first - window[0], at.second - window[1], 0))
+        later(3_000)
+        assertEquals("it waits for the answer", 0, wakes)
+        server.release("get_services")
+        awaitCondition("run", tick = { later(20) }) { calls().isNotEmpty() || wakes > 0 }
+        later(1_000)
         assertEquals(listOf("script.turn_on"), calls())
         assertEquals(0, wakes)
+    }
+
+    @Test
+    fun aScriptWithFieldsToFillInClosesTheScreensaver() {
+        server.services = JSONObject("""{"script": {"night": {"fields": {"room": {"name": "Room"}}}}}""")
+        tap(at(runButton()))
+        assertEquals(1, wakes)
+        assertEquals(emptyList<String>(), calls())
     }
 
     /** Its first tap still waits for a second one as the screensaver goes. */
