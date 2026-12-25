@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -133,8 +134,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             transformationMethod = PageParagraph
             maxLines = Int.MAX_VALUE
             ellipsize = null
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            cssWrap()
         }
         player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
 
@@ -203,7 +203,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else CssWrapText(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)
@@ -652,19 +652,16 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             return true
         }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val clip = Path()
+        private val round = RoundClip(this)
         private val rect = RectF()
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            val r = h / 2f
             rect.set(0f, 0f, w, h)
-            clip.reset()
-            clip.addRoundRect(rect, r, r, Path.Direction.CW)
             canvas.save()
-            canvas.clipPath(clip)
+            round.clip(canvas, h / 2f)
             paint.color = TRACK
             canvas.drawRect(rect, paint)
             paint.color = indicator

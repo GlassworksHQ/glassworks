@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.IslandSpill
+import dev.glassworks.engine.vitro.cards.NestedOutline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -121,8 +122,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * ([ScrollPath.contentClip]).
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
-    private var outlineClip: Boolean = false
-        set(v) {
+    internal var outlineClip: Boolean = false
+        private set(v) {
             field = v
             applyOutlineClip()
         }
@@ -625,6 +626,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** Fills the card with [color] from a cascade that knows its content, keeping its radius and border. */
     protected fun fillFromCascade(color: Int) {
+        borderSurface?.let { if (it !== background) background = it } // a color takes the place of gradients, under the border
         (background as? GradientDrawable)?.let { (it.mutate() as GradientDrawable).setColor(color) }
     }
 
@@ -871,6 +873,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
         if (theme !== cardTheme) requestLayout()
+        NestedOutline.restyled(this)
         cardTheme = theme
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
             mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null || shaped

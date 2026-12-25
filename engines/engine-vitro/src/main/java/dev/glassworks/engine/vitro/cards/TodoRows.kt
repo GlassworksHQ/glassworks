@@ -44,6 +44,9 @@ internal interface TodoRowHost {
     fun toggle(item: TodoItem)
     fun edit(item: TodoItem)
     fun delete(item: TodoItem)
+
+    /** The rows have handles to drag them by ([TodoReorder]), or null while they don't. */
+    val reorder: TodoReorder?
 }
 
 /**
@@ -59,10 +62,40 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         var clock: MdiIconView? = null
     }
 
-    /** The due lines of the rows built since [clear]. */
+    /** The due lines of the rows since [clear]. */
     val dueLines = ArrayList<DueLine>()
 
+    /**
+     * The rows as they are, for the next list: in the reorder mode most of them stay the same, and all of them anew after each move
+     * would be a stop of 160 ms on an S1 (#4355). [look]: what they show beside their item. Null out of the mode, where every list
+     * is built anew.
+     */
+    private class Kept(val view: View, val due: DueLine?, val built: Built?)
+    private var kept = HashMap<TodoItem, Kept>()
+    private var before = HashMap<TodoItem, Kept>()
+    private var look: Any? = null
+
+    /** [item]'s row: the one it had, if nothing in it changed, else a new one. */
+    fun row(item: TodoItem): View {
+        val had = before.remove(item)
+        if (had == null) {
+            val lines = dueLines.size
+            val view = newRow(item)
+            if (look != null) kept[item] = Kept(view, dueLines.getOrNull(lines), built[view])
+            return view
+        }
+        kept[item] = had
+        had.due?.let { dueLines += it }
+        had.built?.let { built[had.view] = it }
+        item.description?.let { text -> earlier[text]?.let { parsed[text] = it } }
+        return had.view
+    }
+
     fun clear() {
+        val now = host.reorder?.let { listOf(host.features, host.unavailable) }
+        before = if (now != null && now == look) kept else HashMap()
+        look = now
+        kept = HashMap()
         dueLines.clear()
         built.clear()
         // The descriptions of the rows just cleared: the next ones are mostly the same.
@@ -120,6 +153,19 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         }
     }
 
+    /** What a row ends in: its handle in the reorder mode, else a delete button if the list only deletes. */
+    private fun LinearLayout.addEnd(item: TodoItem) {
+        val reorder = host.reorder?.takeIf { !item.completed }
+        if (reorder == null) {
+            if (deletes) addView(deleteButton(item))
+            return
+        }
+        val color = if (modern) ctx.theme.primaryTextColor else ctx.theme.secondaryTextColor
+        clipToPadding = false
+        // Before 2026.12 it stands in mwc's 24 px `meta` slot, 8 px after the text.
+        addView(reorder.handle(item, this, !host.unavailable && item.named, color, gapCss = if (modern) 16f else 8f, slotCss = if (modern) 32f else 24f))
+    }
+
     fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
         extLabel(ctx, size, color, weight, cut).apply {
             if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
@@ -136,7 +182,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
-    fun row(item: TodoItem): View {
+    private fun newRow(item: TodoItem): View {
         val canUpdate = host.features and TodoFeature.UPDATE != 0
         val unavailable = host.unavailable
         val row = when {
@@ -205,7 +251,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         if (row is TodoItemRow) row.summary = text
         if (!isMultiline(item)) {
             row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            if (deletes) row.addView(deleteButton(item))
+            row.addEnd(item)
             return row
         }
         // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below. From HA
@@ -260,7 +306,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             }, lineLp())
         }
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (deletes) row.addView(deleteButton(item))
+        row.addEnd(item)
         if (row is TodoItemRow) {
             row.description = description
             row.due = dueView
@@ -333,8 +379,9 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
         if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
         // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
-        // The delete button is 48 px in the same padding.
-        if (!isMultiline(item)) return 24f + maxOf(if (deletes) TODO_DELETE else 20f, 14f * 1.6f * ctx.theme.fontScale)
+        // The delete button is 48 px in the same padding, the drag handle 24.
+        val end = if (host.reorder != null && !item.completed) TodoReorder.ICON else if (deletes) TODO_DELETE else 20f
+        if (!isMultiline(item)) return 24f + maxOf(end, 14f * 1.6f * ctx.theme.fontScale)
         return multilineHeight(1, extra)
     }
 

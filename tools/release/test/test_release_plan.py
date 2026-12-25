@@ -26,6 +26,8 @@ CHANGELOGS = {
     'generic': 'frames/generic-android/CHANGELOG.md',
     'shelly-x1i': 'frames/shelly-wall-display-x1i/CHANGELOG.md',
     'shelly-x1i-frame': 'frames/shelly-wall-display-x1i/FRAME-CHANGELOG.md',
+    'shelly-x2i': 'frames/shelly-wall-display-x2i/CHANGELOG.md',
+    'shelly-x2i-frame': 'frames/shelly-wall-display-x2i/FRAME-CHANGELOG.md',
     'shelly-xl': 'frames/shelly-wall-display-xl/CHANGELOG.md',
     'shelly-xl-frame': 'frames/shelly-wall-display-xl/FRAME-CHANGELOG.md',
     's1-frame': 'frames/aqara-s1-plus/FRAME-CHANGELOG.md',
@@ -110,18 +112,19 @@ class TheRepoFrames(unittest.TestCase):
 
     def test_three_app_lines_each_built_once(self):
         self.assertEqual(['aqara-s1-plus', 'generic-android', 'generic-android-legacy', 'shelly-wall-display-x1i',
-                          'shelly-wall-display-xl', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'], sorted(self.lines))
+                          'shelly-wall-display-x2i', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'], sorted(self.lines))
         self.assertEqual(['aqara-s1-plus'], self.users['aqara-s1-plus'])
-        self.assertEqual(['generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'], self.users['generic-android'])
+        self.assertEqual(['apolosign-calendar', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'], self.users['generic-android'])
         self.assertEqual(['generic-android', 'lululemon-mirror'], self.users['generic-android-legacy'])
         self.assertEqual(['shelly-wall-display-x1i'], self.users['shelly-wall-display-x1i'])
+        self.assertEqual(['shelly-wall-display-x2i'], self.users['shelly-wall-display-x2i'])
         self.assertEqual(['shelly-wall-display-xl'], self.users['shelly-wall-display-xl'])
         self.assertEqual(['sonoff-nspanel-pro-120'], self.users['sonoff-nspanel-pro-120'])
         self.assertEqual(['sonoff-nspanel-pro-gen2'], self.users['sonoff-nspanel-pro-gen2'])
 
     def test_the_frame_releases(self):
         self.assertEqual({'aqara-s1-plus': 'signed', 'lululemon-mirror': 'notice', 'lululemon-mirror-1.1': 'signed',
-                          'shelly-wall-display-x1i': 'signed', 'shelly-wall-display-xl': 'signed',
+                          'shelly-wall-display-x1i': 'signed', 'shelly-wall-display-x2i': 'signed', 'shelly-wall-display-xl': 'signed',
                           'sonoff-nspanel-pro-120': 'signed', 'sonoff-nspanel-pro-gen2': 'signed'},
                          {k: v['bundle'] for k, v in self.frame_rel.items()})
         self.assertEqual('frames/lululemon-mirror/FRAME-CHANGELOG.md', self.frame_rel['lululemon-mirror']['changelog'])
@@ -214,6 +217,7 @@ class TheRepoFrames(unittest.TestCase):
             ('line', 'generic-android'): 'generic-android-v1.2.3',
             ('line', 'generic-android-legacy'): 'generic-android-legacy-v1.2.3',
             ('line', 'shelly-wall-display-x1i'): 'shelly-wall-display-x1i-v1.2.3',
+            ('line', 'shelly-wall-display-x2i'): 'shelly-wall-display-x2i-v1.2.3',
             ('line', 'shelly-wall-display-xl'): 'shelly-wall-display-xl-v1.2.3',
             ('line', 'sonoff-nspanel-pro-120'): 'sonoff-nspanel-pro-120-v1.2.3',
             ('line', 'sonoff-nspanel-pro-gen2'): 'sonoff-nspanel-pro-gen2-v1.2.3',
@@ -221,13 +225,14 @@ class TheRepoFrames(unittest.TestCase):
             ('frame', 'lululemon-mirror'): 'frames/lululemon-mirror/v1.2.3',
             ('frame', 'lululemon-mirror-1.1'): 'frames/lululemon-mirror-1.1/v1.2.3',
             ('frame', 'shelly-wall-display-x1i'): 'frames/shelly-wall-display-x1i/v1.2.3',
+            ('frame', 'shelly-wall-display-x2i'): 'frames/shelly-wall-display-x2i/v1.2.3',
             ('frame', 'shelly-wall-display-xl'): 'frames/shelly-wall-display-xl/v1.2.3',
             ('frame', 'sonoff-nspanel-pro-120'): 'frames/sonoff-nspanel-pro-120/v1.2.3',
             ('frame', 'sonoff-nspanel-pro-gen2'): 'frames/sonoff-nspanel-pro-gen2/v1.2.3',
         }, tags)
         # = Releases.kt: ApkAbi.apkName for the S1 app, ReleaseLine.apkName for the generic lines.
-        self.assertEqual(['s1-kiosk-1.2.3.apk', 's1-kiosk-1.2.3.apk.sha256',
-                          's1-kiosk-arm64-v8a-1.2.3.apk', 's1-kiosk-arm64-v8a-1.2.3.apk.sha256'],
+        self.assertEqual(['s1-kiosk-arm64-v8a-1.2.3.apk', 's1-kiosk-arm64-v8a-1.2.3.apk.sha256',
+                          's1-kiosk-1.2.3.apk', 's1-kiosk-1.2.3.apk.sha256'],
                          by(p, 'line', 'aqara-s1-plus')['assets'])
         for line in ('generic-android', 'generic-android-legacy'):
             self.assertEqual([f'glassworks-{line}-arm64-v8a-1.2.3.apk', f'glassworks-{line}-arm64-v8a-1.2.3.apk.sha256',
@@ -289,6 +294,7 @@ class Due(Fixture):
 
     def test_one_point_oh_with_every_section(self):
         self.sections(app=['1.0.0'], generic=['1.0.0'], shelly_x1i=['1.0.0'], shelly_x1i_frame=['1.0.0'],
+                      shelly_x2i=['1.0.0'], shelly_x2i_frame=['1.0.0'],
                       shelly_xl=['1.0.0'], shelly_xl_frame=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'],
                       mirror11_frame=['1.0.0'], nspanel=['1.0.0'], nspanel_frame=['1.0.0'],
                       nspanel_gen2=['1.0.0'], nspanel_gen2_frame=['1.0.0'])
@@ -297,13 +303,13 @@ class Due(Fixture):
         p = self.plan()
         self.assertEqual([], p['errors'])
         self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'generic-android'), ('line', 'generic-android-legacy'),
-                          ('line', 'shelly-wall-display-x1i'), ('line', 'shelly-wall-display-xl'), ('line', 'sonoff-nspanel-pro-120'),
+                          ('line', 'shelly-wall-display-x1i'), ('line', 'shelly-wall-display-x2i'), ('line', 'shelly-wall-display-xl'), ('line', 'sonoff-nspanel-pro-120'),
                           ('line', 'sonoff-nspanel-pro-gen2'),
                           ('frame', 'aqara-s1-plus'), ('frame', 'lululemon-mirror'), ('frame', 'lululemon-mirror-1.1'),
-                          ('frame', 'shelly-wall-display-x1i'), ('frame', 'shelly-wall-display-xl'), ('frame', 'sonoff-nspanel-pro-120'),
+                          ('frame', 'shelly-wall-display-x1i'), ('frame', 'shelly-wall-display-x2i'), ('frame', 'shelly-wall-display-xl'), ('frame', 'sonoff-nspanel-pro-120'),
                           ('frame', 'sonoff-nspanel-pro-gen2')}, due(p))
         # One item per line, however many frames run it.
-        self.assertEqual(14, len(p['items']))
+        self.assertEqual(16, len(p['items']))
         s1 = by(p, 'line', 'aqara-s1-plus')
         self.assertEqual(s1_marked_latest(), s1['latest'])
         self.assertTrue(by(p, 'line', 'generic-android')['latest'])
@@ -552,10 +558,10 @@ class Channel(Fixture):
 class DryRun(Fixture):
     def test_a_dry_run_before_the_sections_builds_everything_with_unreleased(self):
         p = self.plan(dry_run=True)
-        self.assertEqual(14, len(due(p)))
+        self.assertEqual(16, len(due(p)))
         self.assertEqual({'Unreleased'}, {i['notes'] for i in p['items']})
         # One per item, and the S1 frame's: at 1.0.0 the S1 app is older than the 1.1.0 its bundle needs.
-        self.assertEqual(15, len(p['warnings']))
+        self.assertEqual(17, len(p['warnings']))
         self.assertTrue(any('needs the aqara-s1-plus app 1.1.0' in w for w in p['warnings']))
         self.assertIn('dry run', plan_mod.summary(p))
         self.assertIn('not published', plan_mod.summary(p))
@@ -572,7 +578,7 @@ class NewFramesAreData(Fixture):
         self.sections(generic=['1.0.0'])
         self.frame('example-tablet', {'release': {'app': ['generic-android']}})
         p = self.plan()
-        self.assertEqual(['example-tablet', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'],
+        self.assertEqual(['apolosign-calendar', 'example-tablet', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'],
                          by(p, 'line', 'generic-android')['frames'])
         self.assertEqual(1, sum(1 for i in p['items'] if i['name'] == 'generic-android' and i['kind'] == 'line'))
         self.assertIn('example-tablet', by(p, 'line', 'generic-android')['frames'])

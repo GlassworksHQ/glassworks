@@ -443,6 +443,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     /** The scene last built for this chart's size, or null before its first layout (tests). */
     internal val builtScene: ChartScene? get() = scene
     private var builtWidth = -1f
+    private var builtBoxWidth = Float.NaN
     private var builtHeight = Float.NaN
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -485,6 +486,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     fun setSizedScene(builder: (widthCss: Float, heightCss: Float) -> ChartScene) {
         build = builder
         builtWidth = -1f
+        builtBoxWidth = Float.NaN
         ensureScene()
         invalidate()
     }
@@ -502,16 +504,24 @@ class ChartView(context: Context, private val density: Float) : View(context) {
     private fun ensureScene() {
         val b = build ?: return
         val (w, h) = sceneSize() ?: return
-        if (builtWidth == w && builtHeight == hCss) return
+        val boxW = boxWidthCss()
+        if (builtWidth == w && builtBoxWidth == boxW && builtHeight == hCss) return
         val sc = b(w, h)
         scene = sc
         builtWidth = w
+        builtBoxWidth = boxW
         builtHeight = hCss
         contentDescription = sc.said ?: sc.texts.joinToString(", ") { it.text }.takeIf { it.isNotEmpty() }
         // The stretched labels wait for the scene's first draw ([onDraw]): a chart in a card the viewport leaves out
         // ([dev.glassworks.engine.vitro.ui.ViewportCull]) is laid out with the page but not drawn, and rasterizes its
         // labels only once it comes into the band.
     }
+
+    /** The widest picture the panel's graphics chip takes, px; what any does until this was drawn once. */
+    internal var widestLayer = 2048
+
+    /** How much this chart's canvas is stretched, across and down ([onDraw]). */
+    internal fun stretch(): Pair<Float, Float> = ECharts.canvasStretch(ECharts.clientSize(boxWidthCss()), density) to ECharts.canvasStretch(ECharts.clientSize(hCss), density)
 
     /** The width and height a scene is made for (CSS px), or null before the first layout. */
     internal fun sceneSize(): Pair<Float, Float>? =
@@ -621,6 +631,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         ensureScene()
+        if (canvas.isHardwareAccelerated) widestLayer = canvas.maximumBitmapWidth
         val s = scene ?: return
         canvas.save()
         // The bitmap HA's canvas draws into is whole pixels, stretched over the canvas' box snapped to the device's.
@@ -642,30 +653,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
         for (item in over?.let { s.order + it.order } ?: s.order) when (item) {
-            is ChartScene.Fill -> {
-                paint.style = Paint.Style.FILL
-                paint.color = item.color
-                paint.shader = item.gradient
-                clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
-                paint.shader = null
-            }
-            is ChartScene.Rect -> {
-                paint.style = Paint.Style.FILL
-                paint.color = item.color
-                canvas.drawRect(item.rect, paint)
-            }
-            is ChartScene.Stroke -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = item.width
-                paint.strokeJoin = if (item.miter) Paint.Join.MITER else Paint.Join.BEVEL
-                paint.strokeCap = Paint.Cap.BUTT
-                paint.color = over?.lift(item.color) ?: item.color
-                paint.pathEffect = item.effect
-                clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
-                paint.pathEffect = null
-            }
-            is ChartScene.Lines -> item.draw(canvas, paint)
             is ChartScene.Text -> if (stretched) drawStretchedText(canvas, item, sx, sy) else drawText(canvas, item)
+            else -> ChartScene.paint(canvas, item, paint, over)
         }
         canvas.restore()
     }
@@ -806,14 +795,6 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         }
         val bitmap = android.graphics.Bitmap.createBitmap(out, dw, dh, android.graphics.Bitmap.Config.ARGB_8888)
         return StretchedLabel(bitmap, dx0, dy0)
-    }
-
-    private inline fun clipped(canvas: Canvas, clip: RectF?, draw: () -> Unit) {
-        if (clip == null) { draw(); return }
-        canvas.save()
-        canvas.clipRect(clip)
-        draw()
-        canvas.restore()
     }
 
     private fun drawText(canvas: Canvas, t: ChartScene.Text) {

@@ -19,7 +19,7 @@ import android.text.style.LeadingMarginSpan
 import android.text.style.MetricAffectingSpan
 import android.text.style.ReplacementSpan
 import android.view.View
-import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.PageParagraph
@@ -34,7 +34,7 @@ import dev.glassworks.engine.vitro.ui.rtlByHand
  * (a transformation, as [MdLineText]'s). In a right-to-left page, or a script that breaks between characters, they're
  * Android's.
  */
-internal class TodoText(context: Context) : TextView(context) {
+internal class TodoText(context: Context) : CssWrapText(context) {
     /** The most lines it shows (`-webkit-line-clamp`). */
     var clampLines = Int.MAX_VALUE
         set(v) { if (field != v) { field = v; again() } }

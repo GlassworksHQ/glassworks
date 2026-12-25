@@ -64,7 +64,14 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
             val dx = (sin(a) * len / 2).toFloat()
             val dy = (-cos(a) * len / 2).toFloat()
             val (c, p) = resolveStops(layer.stops, len, scale) ?: return@geometry null
-            Geometry(w / 2 - dx, h / 2 - dy, w / 2 + dx, h / 2 + dy, 0f, 0f, len, c, p)
+            // Android's gradients take positions from 0 to 1 only: with a stop outside (`#1565c0 130%`), the line runs from the
+            // first to the last one instead.
+            val from = min(0f, p.first())
+            val to = max(1f, p.last())
+            Geometry(
+                w / 2 - dx + 2 * dx * from, h / 2 - dy + 2 * dy * from, w / 2 - dx + 2 * dx * to, h / 2 - dy + 2 * dy * to,
+                0f, 0f, len, c, if (from == 0f && to == 1f) p else FloatArray(p.size) { (p[it] - from) / (to - from) },
+            )
         }
         is Radial -> {
             val cx = if (layer.posX.pct) w * layer.posX.value / 100f else layer.posX.value * scale
@@ -92,7 +99,9 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
             rx = rx.coerceAtLeast(0.5f)
             ry = ry.coerceAtLeast(0.5f)
             val (c, p) = resolveStops(layer.stops, rx, scale) ?: return@geometry null
-            Geometry(cx, cy, cx, cy, rx, ry, rx, c, p)
+            // As above: with a stop past the end, the circle reaches it.
+            val to = max(1f, p.last())
+            Geometry(cx, cy, cx, cy, rx * to, ry * to, rx, c, if (to == 1f) p else FloatArray(p.size) { p[it] / to })
         }
     }
 
@@ -364,3 +373,11 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
         }
     }
 }
+
+/**
+ * A theme's `--ha-card-background` as gradients (#4297), or null when it's a color, or holds something Vitro doesn't draw (a
+ * picture, a gradient placed or sized or repeated): the cards then keep the color. A theme's own card_mod background wins.
+ */
+internal fun themeCardLayers(background: String?, cardMod: CardModStyle): CssBackground? =
+    if (cardMod.backgroundColor != null || cardMod.backgroundGradient != null || cardMod.backgroundLayers != null) null
+    else CssBackground.parse(background, strict = true)

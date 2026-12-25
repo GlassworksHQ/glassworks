@@ -618,7 +618,8 @@ class NativeCardsAndRowsTest {
         assertEquals(View.GONE, icon.visibility)
         // An external statistic opens nothing.
         assertFalse(StatisticCardView(ctx(), card("""{"type": "statistic", "entity": "sensor:energy", "stat_type": "max", "period": {}}""")).isClickable)
-        assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "statistic", "entity": "sensor.energy"}""")))
+        assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "statistic", "entity": "sensor.energy", "stat_type": "mean", "period": {"calendar": {"period": "day"}}}""")))
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(card("""{"type": "statistic", "entity": "sensor.energy"}""")))
     }
 
     @Test fun aDateCardWritesTodayInTheServersZone() {

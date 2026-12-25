@@ -243,7 +243,7 @@ internal object HaConfirmDialog {
         }
         val opened = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            view = ConfirmView(ctx, words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
+            view = ConfirmView(ctx.forDialog(), words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
             dialog.setContentView(view)
             // `preventScrimClose`: Back (Escape's equal) and the scrim leave it open.
             dialog.setCancelable(false)
@@ -431,7 +431,7 @@ internal class ConfirmView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, RADIUS * ctx.dp, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme))
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -488,7 +488,7 @@ internal class ConfirmView(
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
                 setColor(dialogSurface(theme))
-                cornerRadius = RADIUS * ctx.dp
+                cornerRadius = DialogCorners.dialog(theme) * ctx.dp
             }
             clipToOutline = true
         }
@@ -620,7 +620,6 @@ internal class ConfirmView(
 
     private companion object {
         const val WIDTH = 580f
-        const val RADIUS = 24f
         const val ENTER_SCALE = 0.94f
         const val ENTER_MS = 200L
         const val EXIT_MS = 180L

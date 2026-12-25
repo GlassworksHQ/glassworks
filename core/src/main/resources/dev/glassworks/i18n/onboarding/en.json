@@ -179,6 +179,7 @@
   "onboarding.done.opening": "Opening your dashboard…",
   "onboarding.loading.connecting": "Connecting to Home Assistant",
   "onboarding.loading.unreachable": "Can't reach Home Assistant",
+  "onboarding.loading.other": "There's another Home Assistant on your network. You can switch to it in this panel's settings.",
   "onboarding.loading.retry_in": "Trying again in {seconds} s",
   "onboarding.loading.retrying": "Trying again…",
   "onboarding.offline.connecting": "Connecting to Wi-Fi…",

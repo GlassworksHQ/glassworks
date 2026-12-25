@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -35,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.INK_FREE
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.engine.vitro.ui.errorCardContent
@@ -70,8 +72,8 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
     internal val conditionView: TextView
     private val headerIcon = MeteoconView(ctx.context) { paused || ctx.scope.lookOnly }
     private val header: HeaderGrid?
-    private val stripSection = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val listSection = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+    private val stripSection = CssColumn(ctx.context)
+    private val listSection = CssColumn(ctx.context).apply { clipChildren = false }
     private val content: LinearLayout
 
     /** Forecast lists by type, as the subscriptions last pushed them; absent until the first push. */
@@ -173,7 +175,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         get() = paddingTop + paddingBottom + exacts.of(column) + (header?.takeIf { entityError == null }?.heightPerPx ?: 0f) * ((ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - measuredWidth)
 
     init {
-        val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false }
+        val col = CssColumn(ctx.context).apply { clipChildren = false }
         column = col
         model.title?.let { t ->
             // `h1.card-header { padding-bottom: 0 }`, then the content 8 px up with no top padding.
@@ -186,12 +188,11 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 exacts.setLines(this, 1.2f * textSize)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        content = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
+        content = CssColumn(ctx.context).apply {
             clipChildren = false
-            setPadding(ctx.px(16f), if (model.title != null) 0 else ctx.px(16f), ctx.px(16f), ctx.px(16f))
+            cssPadding(ctx, ctx.px(16f), if (model.title != null) 0f else 16f, ctx.px(16f), 16f)
         }
-        col.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (model.title != null) topMargin = -ctx.px(8f) })
+        col.addView(content, ctx.cssRow(MATCH_PARENT, top = if (model.title != null) -8f else 0f))
         temperatureView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         temperatureUnitView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
         conditionView = segment(rem).apply { ellipsize = TextUtils.TruncateAt.END }
@@ -433,7 +434,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         visibility = if (content.indexOfChild(section) == 0) GONE else VISIBLE
     }
 
-    private fun dividerParams() = LinearLayout.LayoutParams(MATCH_PARENT, max(1, ctx.px(1f))).apply { topMargin = ctx.px(2f); bottomMargin = ctx.px(2f) }
+    private fun dividerParams() = ctx.cssRow(MATCH_PARENT, top = 2f, bottom = 2f).apply { height = max(1, ctx.px(1f)) }
 
     private fun warning(section: LinearLayout, message: String) {
         section.removeAllViews()
@@ -463,8 +464,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         else items.forEachIndexed { i, item -> stripRow.addView(stripItem(item, i == 0, i == items.lastIndex)) }
     }
 
-    private fun stripItem(item: ClockWeatherCardModel.StripItem, first: Boolean, last: Boolean): View = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
+    private fun stripItem(item: ClockWeatherCardModel.StripItem, first: Boolean, last: Boolean): View = CssColumn(ctx.context).apply {
         gravity = Gravity.CENTER_HORIZONTAL
         clipChildren = false
         clipToPadding = false
@@ -475,8 +475,9 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
         val padStart = if (first) 0 else halfPad
         val padEnd = if (last) 0 else otherPad
         minimumWidth = ((40f + (if (first) 0f else 7f) + (if (last) 0f else 7f)) * ctx.dp).roundToInt()
-        if (rtlByHand(this@ClockWeatherCardView)) setPadding(padEnd, ctx.px(4f), padStart, ctx.px(4f))
-        else setPaddingRelative(padStart, ctx.px(4f), padEnd, ctx.px(4f))
+        cssPadding(ctx, 0, 4f, 0, 4f)
+        if (rtlByHand(this@ClockWeatherCardView)) setPadding(padEnd, paddingTop, padStart, paddingBottom)
+        else setPaddingRelative(padStart, paddingTop, padEnd, paddingBottom)
         // `.time`: 0.8em at 70 %, at most 5em wide, cut with an ellipsis. Every child is its own width, centered
         // (`align-items: center`): a vertical LinearLayout leaves a match-parent child out of its own width and then
         // fits it to the others', which cut "11:00 AM" to "11:00 …" and the "C" off a daily strip's "14.7°C".
@@ -488,7 +489,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
             lined(this, rem * 0.8f, 1f)
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         addView(MeteoconView(ctx.context, besideHeader = true) { paused || ctx.scope.lookOnly }.apply { set(model.stripIconType, ClockWeatherCardModel.iconFile(item.condition, item.isNight), model.stripAnimated) },
-            LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
+            ctx.cssRow(ctx.px(40f), 40f))
         if (item.sunrise != null) {
             // `.label` (inline-flex, 14 px, line-height 1) holds an `ha-icon`: its line is taller than 14 px ([iconLine]).
             addView(iconLine(if (item.sunrise) "mdi:arrow-up" else "mdi:arrow-down", 500))
@@ -507,7 +508,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                     addView(whole(rem * 0.8f).apply { text = part; alpha = 0.6f; lined(this, rem * 0.8f, 1f) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 }
             }
-            addView(pair, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
+            addView(pair, ctx.cssRow(WRAP_CONTENT, top = 2f))
         }
         if (item.hasAttribute) {
             val size = rem * 0.72f
@@ -523,7 +524,7 @@ class ClockWeatherCardView(ctx: VitroCardContext, private val config: CardConfig
                 row.addView(MdiIconView(ctx.context).apply { setIcon("mdi:water", color); exacts.set(this, size * ctx.theme.fontScale * ctx.dp) }, LinearLayout.LayoutParams(em(size), em(size)).apply { marginEnd = ctx.px(2f) })
                 row.addView(segment(size).apply { text = v; setTextColor(color); lined(this, size, 1f, 0f) })
             }
-            addView(row, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ctx.px(2f) })
+            addView(row, ctx.cssRow(WRAP_CONTENT, top = 2f))
         }
     }
 

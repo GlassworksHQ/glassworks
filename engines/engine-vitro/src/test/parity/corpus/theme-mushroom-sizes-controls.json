@@ -1,0 +1,70 @@
+{
+ "title": "A theme with larger Mushroom select, cover slider, and button-ratio control sizes (#3802)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "mush-spacing": "16px",
+  "mush-icon-size": "46px",
+  "mush-icon-symbol-size": "0.55em",
+  "mush-icon-border-radius": "10px",
+  "mush-card-primary-font-size": "17px",
+  "mush-card-primary-font-weight": "700",
+  "mush-card-primary-line-height": "24px",
+  "mush-card-primary-color": "#e0f2fe",
+  "mush-card-primary-letter-spacing": "0.5px",
+  "mush-card-secondary-font-size": "14px",
+  "mush-card-secondary-font-weight": "500",
+  "mush-card-secondary-line-height": "20px",
+  "mush-card-secondary-color": "#93c5fd",
+  "mush-card-secondary-letter-spacing": "0.6px",
+  "mush-control-height": "52px",
+  "mush-control-border-radius": "4px",
+  "mush-control-button-ratio": "1.4",
+  "mush-control-icon-size": "0.55em",
+  "mush-control-spacing": "16px",
+  "mush-badge-size": "20px",
+  "mush-badge-icon-size": "0.6em",
+  "mush-badge-border-radius": "4px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-select-card",
+    "entity": "select.mode"
+   },
+   {
+    "type": "custom:mushroom-cover-card",
+    "entity": "cover.blinds",
+    "show_position_control": true,
+    "show_tilt_position_control": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "select.mode": {
+    "state": "Eco",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "Eco",
+      "Boost"
+     ]
+    }
+   },
+   "cover.blinds": {
+    "state": "open",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Blinds",
+     "current_position": 60,
+     "current_tilt_position": 40,
+     "supported_features": 143
+    }
+   }
+  }
+ }
+}

@@ -105,9 +105,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private lateinit var root: android.widget.FrameLayout
 
     private val behind = dev.glassworks.screen.PageBehind({ page?.view }) { dispatchTouch(it) }
+    private val cover = dev.glassworks.screen.PageCover { page?.setCovered(it) }
 
     /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
-    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { behind.dark = it; page?.setDark(it) } }
+    private val blackout by lazy {
+        dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = { cover.black = it }) { behind.dark = it; page?.setDark(it) }
+    }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -256,7 +259,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
             ?: return OfflineStatus(unreachable, OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
         return when (s) {
-            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "")),
+            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "", other = false)),
                 OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
             is LoadingOverlay.State.Offline -> OfflineStatus(LoadingOverlay.lineOf(s), s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
             is LoadingOverlay.State.Connecting -> OfflineStatus(LoadingOverlay.lineOf(s))
@@ -337,12 +340,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
             }
         }
-        // The baked frame only lines up in the screen's original orientation.
+        // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
             else -> ScreenRotation.LANDSCAPE
         }
-        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == bootRotation }
+        val bootRest = glassworks.frame.bootRest.takeIf {
+            (rotation == ScreenRotation.DEFAULT && (orientation != Orientation.ANY || real.x >= real.y)) ||
+                rotation == bootRotation
+        }
         loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
@@ -443,6 +449,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
         bottomCover?.let(p::setBottomCover)
+        // An activity started over in the dark: the black came before this page.
+        if (behind.dark) p.setDark(true)
+        if (cover.covered) p.setCovered(true)
         behind.hide()
         loadDashboard()
     }
@@ -566,7 +575,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun setCovered(covered: Boolean) {
             if (covered) root.hideKeyboard()
             behind.covered = covered
-            page?.setCovered(covered)
+            cover.photos = covered
         }
 
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
@@ -1871,7 +1880,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 notDrawnAfterAll()
                 if (hasNetwork()) {
                     offlineShown = false
-                    showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS))
+                    showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS,
+                        other = glassworks.discovery?.other?.let { prefs.wouldUse(it.url) } == true))
                     offlineRelays.pageFailed()
                     if (prefs.loadsFoundAddress) glassworks.discovery?.findAgain() // DHCP may have moved Home Assistant (#449)
                 } else {
