@@ -429,9 +429,9 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
 
     /**
      * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
-     * kept ([android]), but cut at [exactBox] where that isn't the layout's width (a letter that only fits there stays, #4293), and [NativeCut]'s answer at the
-     * two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the box (cut or whole), and a cut that
-     * keeps one visible character before the "…" or none (the "…" or a bare clip).
+     * kept ([android]), but cut at [exactBox] where that isn't the layout's width (a letter that only fits there stays,
+     * #4293), and [NativeCut]'s answer at the two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the
+     * box (cut or whole), and a cut that keeps one visible character before the "…" or none (the "…" or a bare clip).
      */
     private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
         if (exactEllipsis && android != GeckoTextCut.WHOLE) return GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
