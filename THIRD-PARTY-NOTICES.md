@@ -261,6 +261,13 @@ carry it.
   Apache-2.0 and says what it leaves out (extended and token search, string lists, match indices). Fuse.js ships no
   NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
   a development dependency of that tool, not in the APK.
+- **js-yaml** (how it writes YAML: which strings it quotes, how it folds long ones, numbers, lists and maps, for an entity's
+  details in More Info). MIT (`LICENSES/MIT.txt`), Copyright (C) 2011-2015 by Vitaly Puzrin. Ported from js-yaml 5.5.0
+  (https://github.com/nodeca/js-yaml, the version Home Assistant's frontend 20261028.8 and 20261125.5 pin; 5.4.2 in
+  20260930.5 writes the same) to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/data/HaYaml.kt`, which stays under MIT and leaves out
+  what JSON can't hold (tags, anchors, flow style). js-yaml itself isn't in the app: `tools/vitro-parity/yaml-cases.mjs`
+  runs the original to write the texts the port is tested against.
 - **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
   ticks, the labels that make way for others, step and smooth lines, bars, a donut and its labels, clipping and
   sampling). Apache-2.0 (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the

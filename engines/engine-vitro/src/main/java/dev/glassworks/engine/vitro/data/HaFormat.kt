@@ -167,7 +167,7 @@ object HaFormat {
     }
 
     /** ECMAScript `StrWhiteSpace`: WhiteSpace (including BOM, NBSP, Space_Separator) and LineTerminator, not ASCII controls. */
-    private fun isJsWhitespace(c: Char): Boolean = when (c) {
+    internal fun isJsWhitespace(c: Char): Boolean = when (c) {
         '\t', '\n', '\u000B', '\u000C', '\r', ' ', '\u00A0', '\u2028', '\u2029', '\uFEFF' -> true
         else -> Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
     }
