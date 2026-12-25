@@ -922,6 +922,140 @@ class NativeCardsAndRowsTest {
         assertEquals(main.right, side.left)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w1080dp-h800dp-hdpi")
+    fun aSidebarViewWithEmptySideSharesWidthWithTileAndButtonStack() {
+        // #4360: at 1080 CSS px (1.5x), a vertical-stack with a tile and a button in a sidebar view with an empty side
+        // column measures 810 CSS px in HA (#main = 818, #sidebar = 254), not 1,064 CSS px.
+        put("light.hall_lamp", "on", "friendly_name" to "Hall lamp", "brightness" to 180)
+        val vv = VitroView(activity, store, Color.BLACK)
+        vv.useTestSession()
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sidebar", "cards": [
+            {"type": "vertical-stack", "cards": [
+                {"type": "tile", "entity": "light.hall_lamp"},
+                {"type": "button", "entity": "light.hall_lamp", "icon": "mdi:circle-outline", "show_state": true}
+            ]}]}]}""")), null)
+        activity.setContentView(vv)
+        idle()
+        val dp = activity.resources.displayMetrics.density
+        val layout = all(vv).filterIsInstance<SidebarColumnsLayout>().single()
+        val main = layout.getChildAt(0) as ViewGroup
+        val side = layout.getChildAt(1) as ViewGroup
+        val stack = main.getChildAt(0)
+        assertEquals("stack width in CSS px", 810f, stack.width / dp, 1f)
+        assertEquals("empty sidebar share in CSS px", 254f, side.width / dp, 1f)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w1080dp-h800dp-hdpi")
+    fun tileAndButtonReportPreferredWidthUnderAtMost() {
+        put("light.hall_lamp", "on", "friendly_name" to "Hall lamp", "brightness" to 180)
+        val dp = activity.resources.displayMetrics.density
+        fun sidebarCardWidthDp(cardJson: String): Float {
+            val vv = VitroView(activity, store, Color.BLACK)
+            vv.useTestSession()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sidebar", "cards": [$cardJson]}]}""")), null)
+            activity.setContentView(vv)
+            idle()
+            val layout = all(vv).filterIsInstance<SidebarColumnsLayout>().single()
+            return (layout.getChildAt(0) as ViewGroup).getChildAt(0).width / dp
+        }
+        // Every expected width below was measured on HA's real page (frontend 20261125.6 + lovelace-mushroom 5.3.0)
+        // at 1080 CSS px (1.5x) in an empty-sidebar view, asserted within 1 CSS px:
+        // Tile alone (HA: 751.97 px), not stretched to 1064 or shrunk to 733.
+        val tileW = sidebarCardWidthDp("""{"type": "tile", "entity": "light.hall_lamp"}""")
+        assertEquals("tile alone", 751.97f, tileW, 1f)
+        // Tile with long name widens its max-content share (HA Roboto-Medium: 832.23 px; Robolectric SDK 34 lacks
+        // Roboto-Medium so weight 500 falls back to Roboto-Regular, ~6.7 px narrower over 47 chars -> 830.00 px).
+        val longTileW = sidebarCardWidthDp("""{"type": "tile", "entity": "light.hall_lamp", "name": "Hall lamp with a rather long friendly name here"}""")
+        assertEquals("long-named tile", 832.23f, longTileW, 2.5f)
+        // Vertical tile (HA: 735.30 px) and inline-feature tile (HA: 755.97 px, +4.00 px over tile alone).
+        val vertTileW = sidebarCardWidthDp("""{"type": "tile", "entity": "light.hall_lamp", "vertical": true}""")
+        assertEquals("vertical tile", 735.30f, vertTileW, 1f)
+        val inlineTileW = sidebarCardWidthDp("""{"type": "tile", "entity": "light.hall_lamp", "features_position": "inline", "features": [{"type": "light-brightness"}]}""")
+        assertEquals("inline-feature tile", 755.97f, inlineTileW, 1f)
+        // Tile with below feature keeps the same width as tile alone (HA: 751.97 px).
+        val featW = sidebarCardWidthDp("""{"type": "tile", "entity": "light.hall_lamp", "features": [{"type": "light-brightness"}]}""")
+        assertEquals("tile with below feature", 751.97f, featW, 1f)
+        // Real Mushroom 5.3.0 entity & template cards rendered by TileCardView (HA: 751.97 px each).
+        val mushW = sidebarCardWidthDp("""{"type": "custom:mushroom-entity-card", "entity": "light.hall_lamp"}""")
+        assertEquals("mushroom entity", 751.97f, mushW, 1f)
+        val mushTplW = sidebarCardWidthDp("""{"type": "custom:mushroom-template-card", "primary": "Hall lamp", "secondary": "On", "icon": "mdi:lightbulb"}""")
+        assertEquals("mushroom template", 751.97f, mushTplW, 1f)
+        // Button with default icon: 300 px SVG default object width + 2 px border -> card 810.00 CSS px (HA: 810.00).
+        assertEquals(810.00f, sidebarCardWidthDp("""{"type": "button", "entity": "light.hall_lamp", "icon": "mdi:circle-outline", "show_state": true}"""), 1f)
+        // Button with icon_height: 150px -> 150 px icon -> mainBasis 160 -> card 760.00 CSS px (HA: 760.00).
+        assertEquals(760.00f, sidebarCardWidthDp("""{"type": "button", "entity": "light.hall_lamp", "icon": "mdi:circle-outline", "icon_height": "150px", "show_state": true}"""), 1f)
+        // Button with icon_height: 50% (indefinite) -> falls back to 300 px -> card 810.00 CSS px (HA: 810.00).
+        assertEquals(810.00f, sidebarCardWidthDp("""{"type": "button", "entity": "light.hall_lamp", "icon": "mdi:circle-outline", "icon_height": "50%", "show_state": true}"""), 1f)
+        // Button without icon (HA: 732.67 px) and with empty icon (no entity, no icon; HA: 727.67 px).
+        assertEquals("button without icon", 732.67f, sidebarCardWidthDp("""{"type": "button", "entity": "light.hall_lamp", "show_icon": false, "show_state": true}"""), 1f)
+        assertEquals("button with empty icon", 727.67f, sidebarCardWidthDp("""{"type": "button", "name": "Tap me"}"""), 1f)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE) @Config(qualifiers = "w1080dp-h800dp-hdpi")
+    fun aCutOffTileNameInASidebarViewKeepsItsExactCutAcrossUpdates() {
+        // #4360: tilePreferredWidthPx must not disturb GeckoCutText's cut state in either sidebar column, including
+        // when the entity's name or state updates while the view stays open.
+        val longMain1 = "Upstairs Guest Bedroom Ceiling Light Fixture Switch Near The South Window Overlooking The Garden Patio And Conservatory Terrace"
+        val longSide1 = "Upstairs Guest Bedroom Ceiling Light Fixture Switch Near The South Window"
+        val longMain2 = "Downstairs Dining Room Chandelier Dimmer Controller Mounted Beside The Main Staircase Entrance Leading To The Hallway Corridor"
+        val longSide2 = "Downstairs Dining Room Chandelier Dimmer Controller Beside The Hallway"
+        put("light.main_long", "on", "friendly_name" to longMain1, "brightness" to 180)
+        put("light.side_long", "on", "friendly_name" to longSide1, "brightness" to 180)
+
+        val vv = VitroView(activity, store, Color.BLACK)
+        vv.useTestSession()
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "sidebar", "cards": [
+            {"type": "tile", "entity": "light.main_long"},
+            {"type": "tile", "entity": "light.side_long", "view_layout": {"position": "sidebar"}}
+        ]}]}""")), null)
+        activity.setContentView(vv)
+        idle()
+
+        val dp = activity.resources.displayMetrics.density
+        val layout = all(vv).filterIsInstance<SidebarColumnsLayout>().single()
+        val mainCol = layout.getChildAt(0) as ViewGroup
+        val sideCol = layout.getChildAt(1) as ViewGroup
+        val mainTile = all(mainCol).filterIsInstance<TileCardView>().single()
+        val sideTile = all(sideCol).filterIsInstance<TileCardView>().single()
+        // HA 20261125.6 at 1080 CSS px: main card 684 px (col 692), side card 372 px (col 380).
+        assertEquals(684f, mainTile.width / dp, 1f)
+        assertEquals(372f, sideTile.width / dp, 1f)
+
+        fun shownCut(t: TextView): String {
+            val l = t.layout
+            val text = l.text.toString()
+            return if (l.getEllipsisCount(0) > 0) text.take(l.getEllipsisStart(0)) + "…" else text.trimEnd()
+        }
+
+        fun standaloneCut(entity: String, widthPx: Int): String {
+            val stand = TileCardView(ctx(), card("""{"type": "tile", "entity": "$entity"}"""))
+            stand.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            stand.layout(0, 0, stand.measuredWidth, stand.measuredHeight)
+            return shownCut(stand.titleView)
+        }
+
+        val mainCut1 = shownCut(mainTile.titleView)
+        val sideCut1 = shownCut(sideTile.titleView)
+        assertTrue("main tile title should be cut ($mainCut1)", mainCut1.endsWith("…"))
+        assertTrue("side tile title should be cut ($sideCut1)", sideCut1.endsWith("…"))
+        assertEquals("main column cut matches standalone EXACTLY measure", standaloneCut("light.main_long", mainTile.width), mainCut1)
+        assertEquals("side column cut matches standalone EXACTLY measure", standaloneCut("light.side_long", sideTile.width), sideCut1)
+
+        // Live name + state updates while the sidebar view stays open must keep the exact cut and widths.
+        put("light.main_long", "off", "friendly_name" to longMain2)
+        put("light.side_long", "on", "friendly_name" to longSide2, "brightness" to 90)
+        idle()
+        vv.measure(View.MeasureSpec.makeMeasureSpec(vv.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(vv.height, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, vv.width, vv.height)
+
+        val mainCut2 = shownCut(mainTile.titleView)
+        val sideCut2 = shownCut(sideTile.titleView)
+        assertTrue("updated main title should be cut ($mainCut2)", mainCut2.endsWith("…"))
+        assertTrue("updated side title should be cut ($sideCut2)", sideCut2.endsWith("…"))
+        assertEquals("updated main cut matches standalone EXACTLY measure", standaloneCut("light.main_long", mainTile.width), mainCut2)
+        assertEquals("updated side cut matches standalone EXACTLY measure", standaloneCut("light.side_long", sideTile.width), sideCut2)
+    }
+
     /**
      * HA's own 480 px wide views, captured from 2026.12.2: every card at x 8, 464 wide. The rule that would take the
      * side margins off at 500 px loses to the margin's own selector, in both views (#3567).
