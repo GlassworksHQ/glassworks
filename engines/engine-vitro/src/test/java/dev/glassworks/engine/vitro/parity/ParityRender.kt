@@ -1219,6 +1219,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 try {
                     if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
                     view.openMoreInfo(id)
+                    // HA's page has its sidebar, and an administrator so the gear and the menu (#2473). There's nowhere to go here.
+                    (0 until view.childCount).map(view::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoSheet>().lastOrNull { it.inFrontend == null }?.let { sheet ->
+                        sheet.inFrontend = { _, _, _ -> }
+                        sheet.actions.sidebarInView = true
+                        sheet.actions.refresh()
+                    }
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
                     // asks for none.

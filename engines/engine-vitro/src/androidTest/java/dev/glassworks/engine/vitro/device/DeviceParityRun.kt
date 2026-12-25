@@ -726,7 +726,11 @@ class DeviceParityRun {
                 val dialogOpenedAt = SystemClock.elapsedRealtime()
                 if (engine == "vitro") onMain {
                     val vv = VitroDump.vitroView(page.view)
-                    if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else vv.openMoreInfo(moreInfo)
+                    if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else {
+                        // HA's page has its sidebar, and an administrator so the dialog's gear and menu (#2473).
+                        vv.header.sidebarInView = { true }
+                        vv.openMoreInfo(moreInfo)
+                    }
                 }
                 if (engine == "vitro" && batch.optBoolean("moreInfoLightColor")) {
                     val deadline = SystemClock.elapsedRealtime() + 10_000
