@@ -192,7 +192,8 @@ object HaLineChart {
         // HA's state-history-chart-line mirrors its y-axis and grid margins in RTL (frontend 20261125.5), keeping
         // statistics-chart (containLabel) on the left and leaving the time x-axis running left to right.
         val rtl = !spec.containLabel && pageRtl()
-        val hasName = !spec.unit.isNullOrBlank()
+        // A unit of one space is a name as well, whose line stays free: a sensor's without a unit (`BLANK_UNIT`, data/history.ts).
+        val hasName = !spec.unit.isNullOrEmpty()
         var left: Float
         val top: Float
         var bottom: Float

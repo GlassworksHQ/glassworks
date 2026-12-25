@@ -77,7 +77,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private val body = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(14), px(4), px(14), px(20)) }
     private lateinit var home: Row
     private lateinit var opensWith: Row
-    private val homes = Choices({ home }) {
+    private val homes = Choices({ home }, T("pocket.homes.swipe").takeUnless { TalkBack.explores(context) }) {
         val open = now.home().id
         val names = now.homes().names()
         now.homes().map { h -> Choice(names.getValue(h.id), h.host, h.id == open) { actions.openHome(h.id) } }
@@ -173,8 +173,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     /** One of [Choices]: its words, smaller ones under them or "", and what picking it does. */
     private class Choice(val words: String, val under: String, val chosen: Boolean, val pick: () -> Unit)
 
-    /** What can be picked instead of what [row] says, in a list that opens under it. */
-    private inner class Choices(private val row: () -> Row, private val all: () -> List<Choice>) {
+    /** What can be picked instead of what [row] says, in a list that opens under it, and under that a [hint]. */
+    private inner class Choices(private val row: () -> Row, private val hint: String? = null, private val all: () -> List<Choice>) {
         private var box: View? = null
 
         fun toggle() { moving(); if (box == null) open() else close() }
@@ -202,6 +202,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
                 background = ripple(if (choice.chosen) ui.surface(12f, OverlayLook.withAlpha(c.a, 0.16f), Color.TRANSPARENT) else null, 12f)
                 setOnClickListener { if (choice.chosen) toggle() else choice.pick() }
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            hint?.let { list.addView(ui.text(12.5f, c.mu).apply { text = it; setLineSpacing(px(2).toFloat(), 1f); setPadding(px(12), px(8), px(12), px(4)) }) }
             val into = row().parent as LinearLayout
             into.addView(list, into.indexOfChild(row()) + 1, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             box = list

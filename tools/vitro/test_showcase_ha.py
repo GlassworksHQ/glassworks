@@ -1095,11 +1095,12 @@ class AvdRelayTest(unittest.TestCase):
         def shutdown(self):
             self.done.set()
 
+    # signal.raise_signal, not os.kill: on Windows that ends Python instead of calling the handler.
     def test_ctrl_c_and_sigterm_both_stop_the_relay(self):
         for sig in (signal.SIGINT, signal.SIGTERM):
             stopped = []
             before = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
-            srv = self.Srv(lambda: os.kill(os.getpid(), sig))
+            srv = self.Srv(lambda: signal.raise_signal(sig))
             S.serve_until_stopped(srv, lambda: (lambda: stopped.append(sig)))
             self.assertEqual(stopped, [sig])
             self.assertTrue(srv.done.is_set(), "the fake stopped serving")
@@ -1110,7 +1111,7 @@ class AvdRelayTest(unittest.TestCase):
         stopped = []
 
         def start():
-            os.kill(os.getpid(), signal.SIGINT)
+            signal.raise_signal(signal.SIGINT)
             time.sleep(0.2)                 # the signal lands while the relay is still starting
             return lambda: stopped.append("relay")
         t0 = time.monotonic()

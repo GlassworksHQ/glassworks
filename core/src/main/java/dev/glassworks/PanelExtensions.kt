@@ -77,6 +77,9 @@ interface PanelExtensions {
         /** The screensaver is on screen now. */
         val screensaverShowing: Boolean get() = false
 
+        /** A button in the dashboard view over the screensaver is here, in the window's px. */
+        fun takesTapOverIdle(x: Float, y: Float): Boolean = false
+
         fun bindIdle(prefs: KioskPrefs)
         fun pause()
         fun dismiss()

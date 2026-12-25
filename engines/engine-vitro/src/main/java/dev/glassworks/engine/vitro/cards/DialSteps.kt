@@ -15,7 +15,7 @@ import android.os.Handler
  * A finger on the ring or a held key takes the wait over ([hold]): its release sends these with its own value, and
  * letting go of nothing starts the second again ([restart]). [send] runs on [main] when the second is up.
  */
-internal class DialSteps(private val main: Handler, private val send: () -> Unit) {
+internal class DialSteps(private val main: Handler, private val waitMs: Long = WAIT_MS, private val send: () -> Unit) {
     /** The single target pressed for; null for none. */
     var target: Double? = null
         private set
@@ -42,7 +42,7 @@ internal class DialSteps(private val main: Handler, private val send: () -> Unit
 
     fun restart() {
         hold()
-        if (waiting) main.postDelayed(due, WAIT_MS)
+        if (waiting) main.postDelayed(due, waitMs)
     }
 
     fun hold() = main.removeCallbacks(due)

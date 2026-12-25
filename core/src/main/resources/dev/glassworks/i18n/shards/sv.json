@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Pekgester som meddelar Home Assistant, byter vy eller startar Assist.",
   "shards.add.description.intercom": "Gör panelen till en porttelefon: paneler ringer varandra utan någon server att sätta upp, och en SIP-dörrstation kan också ringa den.",
   "shards.add.description.nowplaying": "Visar i helskärm vad en mediaspelare spelar, med omslag, uppspelningsknappar och låttext.",
-  "shards.add.description.photos": "En helskärmsklocka över bilder från Mina medier i Home Assistant eller ett Immich-album, som panelens skärmsläckare.",
+  "shards.add.description.photos": "Dina bilder och Immich-videor som panelens skärmsläckare, med klocka och nattläge, eller bara en stor klocka.",
   "shards.add.failed": "Det gick inte att installera. Försök igen.",
   "shards.add.fetch": "Det gick inte att ladda ner. Kontrollera panelens internetanslutning och försök igen.",
   "shards.add.heading": "Lägg till en shard",

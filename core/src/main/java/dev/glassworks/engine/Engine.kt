@@ -287,6 +287,12 @@ interface PageHost {
     fun allowsLoad(url: String): Boolean = true
 
     /**
+     * The page wants [url] in a window of its own (a link's `target`, `window.open`). True when the host opened it
+     * somewhere else, and the page stays where it is. False, as a panel has it: it loads in this page ([allowsLoad]).
+     */
+    fun opensWindow(url: String): Boolean = false
+
+    /**
      * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in
      * a frame of the dashboard (a Vitro island) says no: the dashboard keeps its size for the keyboard, with all that's in it.
      */

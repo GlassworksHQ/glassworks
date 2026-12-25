@@ -367,13 +367,13 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         internal fun mushroomHasControls(type: String, raw: org.json.JSONObject, state: dev.glassworks.engine.vitro.data.EntityState? = null): Boolean = when (type) {
             "custom:mushroom-light-card" -> {
                 val modes = (state?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it != "onoff" })) ||
+                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white") })) ||
                     (raw.optBoolean("show_color_temp_control") && (modes == null || "color_temp" in modes)) ||
                     (raw.optBoolean("show_color_control") && (modes == null || modes.any { it in setOf("hs", "rgb", "rgbw", "rgbww", "xy") }))
             }
             "custom:mushroom-fan-card" -> {
                 // FanEntityFeature: SET_SPEED 1, OSCILLATE 2, DIRECTION 4.
-                val f = (state?.attributes?.get("supported_features") as? Number)?.toInt()
+                val f = if (state == null) null else (state.attributes["supported_features"] as? Number)?.toInt() ?: 0
                 fun has(bit: Int) = f == null || f and bit != 0
                 (raw.optBoolean("show_percentage_control") && has(1)) || (raw.optBoolean("show_oscillate_control") && has(2)) ||
                     (raw.optBoolean("show_direction_control") && has(4))
