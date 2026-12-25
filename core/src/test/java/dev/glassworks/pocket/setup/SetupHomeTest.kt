@@ -34,18 +34,18 @@ class SetupHomeTest {
     private val other = "http://192.0.2.11:8123"
     private val ended = LinkedBlockingQueue<StoredAuth>()
     private val real = SetupHome.revoke
+    private lateinit var haAuth: HaAuthForATest
 
     private fun auth(at: String) = StoredAuth(at, "$at/glassworks/", "made-up-$at")
 
     @Before fun setUp() {
-        HaAuth.init(app)
-        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        haAuth = HaAuthForATest(app)
         SetupHome.revoke = { ended += it }
     }
 
     @After fun tearDown() {
         SetupHome.revoke = real
-        prefs.auth = null
+        haAuth.end()
     }
 
     @Test fun eachStepIsThereAfterTheAppWasLeft() {
