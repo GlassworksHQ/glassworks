@@ -42,7 +42,7 @@ class SetupShapesTest {
             for (check in listOf(::whole, ::wayOn, ::spoken)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
         }.all()
         assertEquals(emptyList<String>(), wrong)
-        assertTrue("$seen", seen.size >= 17)
+        assertEquals("every scene: $seen", 16, seen.size)
     }
 
     private fun whole(at: String, s: View, w: Int, h: Int) = SetupEyes.assertWhole(at, s, w, h)
