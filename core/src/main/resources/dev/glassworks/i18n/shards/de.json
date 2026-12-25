@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Touch-Gesten, die Home Assistant informieren, die Ansicht wechseln oder Assist starten.",
   "shards.add.description.intercom": "Macht das Panel zur Gegensprechanlage: Panels rufen sich gegenseitig an, ganz ohne Server, und auch eine SIP-Türstation kann klingeln.",
   "shards.add.description.nowplaying": "Zeigt im Vollbild, was ein Mediaplayer spielt, mit Cover, Wiedergabetasten und Songtext.",
-  "shards.add.description.photos": "Eine Vollbilduhr über Fotos aus „Meine Medien“ in Home Assistant oder einem Immich-Album, als Bildschirmschoner des Panels.",
+  "shards.add.description.photos": "Deine Fotos und Immich-Videos als Bildschirmschoner des Panels, mit Uhr und Nachtmodus, oder nur eine große Uhr.",
   "shards.add.failed": "Installieren fehlgeschlagen. Versuch es noch mal.",
   "shards.add.fetch": "Herunterladen fehlgeschlagen. Prüf die Internetverbindung des Panels und versuch es noch mal.",
   "shards.add.heading": "Shard hinzufügen",
