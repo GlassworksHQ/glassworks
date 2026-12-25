@@ -532,7 +532,7 @@ class MoreInfoDetailsTest {
 
         @Implementation
         @Suppress("TestFunctionName")
-        protected fun __constructor__(context: Context, attrs: AttributeSet?, style: Int, styleRes: Int) {
+        override fun __constructor__(context: Context, attrs: AttributeSet?, style: Int, styleRes: Int) {
             val int = Int::class.javaPrimitiveType
             Shadow.invokeConstructor(TextView::class.java, real, from(Context::class.java, context), from(AttributeSet::class.java, attrs), from(int, style), from(int, styleRes))
             real.setLineSpacing(0f, 1.1f)
