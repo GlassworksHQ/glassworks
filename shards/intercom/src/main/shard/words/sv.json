@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP-konto",
   "intercom.display_name.title": "Namn vid samtal",
   "intercom.display_name.detail": "Det som andra sidan ser när panelen ringer. Lämna tomt för att visa kontot.",
-  "intercom.beta": "I den här betaversionen kan du se video från kompatibla porttelefoner. Panelen skickar bara ljud.",
+  "intercom.beta": "I den här betaversionen fungerar video med andra paneler och kompatibla porttelefoner.",
   "intercom.problem.busy": "Panelen är redan i ett samtal.",
   "intercom.problem.microphone_busy": "Mikrofonen är upptagen: ett röstsamtal använder den.",
   "intercom.problem.speaker_busy": "Högtalaren är upptagen.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "Det gick inte att nå {name}. Kontrollera att den är på och att ditt nätverk låter panelerna nå varandra på UDP {port} och ljudportarna.",
   "intercom.panel.failed": "Det gick inte att ringa {name}: {why}",
   "intercom.problem.several_panels": "Fler än en panel har det namnet. Byt namn på en i Home Assistant.",
-  "intercom.problem.no_address": "Den panelen har ingen adress än."
+  "intercom.problem.no_address": "Den panelen har ingen adress än.",
+  "intercom.camera.title": "Kamera i samtal",
+  "intercom.camera.detail": "Visar panelens kamera när du ringer eller svarar här. Du kan stoppa den under samtalet.",
+  "intercom.camera.unavailable": "Kameran är inte tillgänglig. Kontrollera att Glassworks får använda den och att kamerans integritetsläge är av.",
+  "intercom.camera.will_show": "De ser dig när samtalet börjar.",
+  "intercom.camera.start": "Starta video",
+  "intercom.camera.stop": "Stoppa video",
+  "intercom.problem.no_camera": "Kameran är inte tillgänglig i det här samtalet.",
+  "intercom.problem.cant_camera": "Kunde inte ändra videon (fel {code})."
 }

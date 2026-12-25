@@ -16,33 +16,34 @@ import org.json.JSONObject
  * What's chosen on the energy cards, for the next time: in preferences of their own, per Home Assistant, and nothing but the
  * four kinds of value below, each checked as it's written and as it's read. Until something is chosen here it's what Home
  * Assistant's web UI has on this panel ([VitroCardContext.pageStorage]), which choosing here leaves as it is. The last one
- * chosen wins, wherever that was: beside a choice made here is what the web UI had then, so one it has since is newer (#3595).
+ * chosen wins, wherever that was: a choice made here has its time beside it, and the web UI's has the one it was seen to
+ * change at ([HaPageStorage.changedAt], #3595, #4057).
  */
-internal class EnergyChoices(private val ctx: VitroCardContext) {
+internal class EnergyChoices(private val ctx: VitroCardContext, private val clock: () -> Long = System::currentTimeMillis) {
     private val prefs by lazy { HaPageData.prefs(ctx.context, HaPageData.ENERGY_PREFS) }
 
     /** The preset a collection's period starts from, by HA's key. */
     fun period(collection: String): String? = read("period/$collection", periodKey(collection), ::preset)
-    fun setPeriod(collection: String, preset: EnergyRanges.Preset) = write("period/$collection", periodKey(collection), preset.key, ::preset)
+    fun setPeriod(collection: String, preset: EnergyRanges.Preset) = write("period/$collection", preset.key, ::preset)
 
     /** Whether a collection's charts combine a type's sources; null when nobody has chosen. */
     fun combine(collection: String): Boolean? = read("combine/$collection", combineKey(collection), ::yesNo)?.toBooleanStrict()
-    fun setCombine(collection: String, combine: Boolean) = write("combine/$collection", combineKey(collection), combine.toString(), ::yesNo)
+    fun setCombine(collection: String, combine: Boolean) = write("combine/$collection", combine.toString(), ::yesNo)
 
     /** The devices chart's shape: `bar` or `pie`. */
     var shape: String?
         get() = read("shape", SHAPE, ::shape)?.let { JSONArray("[$it]").getString(0) }
-        set(v) = write("shape", SHAPE, JSONObject.quote(v.orEmpty()), ::shape)
+        set(v) = write("shape", JSONObject.quote(v.orEmpty()), ::shape)
 
     /** The devices hidden in the donut's legend, by their statistics. */
     var hiddenInPie: Set<String>
         get() = hidden("hidden-pie", HIDDEN_PIE)
-        set(v) = write("hidden-pie", HIDDEN_PIE, JSONArray(v.toList()).toString(), ::statistics)
+        set(v) = write("hidden-pie", JSONArray(v.toList()).toString(), ::statistics)
 
     /** The devices hidden in the hour-by-hour chart's legend. */
     var hiddenByHour: Set<String>
         get() = hidden("hidden-detail", HIDDEN_BY_HOUR)
-        set(v) = write("hidden-detail", HIDDEN_BY_HOUR, JSONArray(v.toList()).toString(), ::statistics)
+        set(v) = write("hidden-detail", JSONArray(v.toList()).toString(), ::statistics)
 
     private fun hidden(name: String, web: String): Set<String> =
         read(name, web, ::statistics)?.let(::JSONArray)?.let { a -> (0 until a.length()).mapTo(LinkedHashSet()) { a.getString(it) } } ?: emptySet()
@@ -52,13 +53,9 @@ internal class EnergyChoices(private val ctx: VitroCardContext) {
         val own = own(name) ?: return null
         val theirs = theirs(web, check)
         val kept = prefs.getString(own, null)?.let(check) ?: moveKept(own, web, check) ?: return theirs?.ifEmpty { null }
-        // The web UI's storage can't be read now: nothing says that it's newer.
-        if (theirs == null) return kept
-        val then = prefs.getString(THEN + own, null)
-        // The web UI has another one than when this was chosen: chosen there since. One it no longer has isn't a choice.
-        val newer = theirs.takeIf { then != null && it != then && it.isNotEmpty() }
-        if (theirs != then && !HaPageStorage.closed) prefs.edit().putString(own, newer ?: kept).putString(THEN + own, theirs).apply()
-        return newer ?: kept
+        val seen = if (theirs.isNullOrEmpty()) null else HaPageStorage.of(ctx.context).changedAt(ctx.haBase, web)
+        // One nobody saw change was there before this could tell, and one it no longer has isn't a choice.
+        return theirs.takeIf { seen != null && seen > prefs.getLong(AT + own, 0L) } ?: kept
     }
 
     private fun moveKept(own: String, web: String, check: (String) -> String?): String? {
@@ -75,19 +72,21 @@ internal class EnergyChoices(private val ctx: VitroCardContext) {
     private fun theirs(web: String, check: (String) -> String?): String? =
         runCatching { ctx.pageStorage() }.getOrNull()?.let { it.opt(web)?.toString()?.let(check).orEmpty() }
 
-    private fun write(name: String, web: String, value: String, check: (String) -> String?) {
+    private fun write(name: String, value: String, check: (String) -> String?) {
         // Nothing is kept from a factory reset to the restart, as of the page's copy.
         if (HaPageStorage.closed) return
         val own = own(name) ?: return
         val checked = check(value) ?: return
-        // A null takes the last one away: the next read knows no more than that this one is kept.
-        prefs.edit().putString(own, checked).putString(THEN + own, theirs(web, check)).apply()
+        prefs.edit().putString(own, checked).putLong(AT + own, clock()).remove(THEN + own).apply()
     }
 
     private fun own(name: String): String? = OAuth.origin(ctx.haBase)?.let { "$it/$name" }
 
     private companion object {
-        /** Before a choice's name: what HA's web UI had when it was made. No name starts so, a collection's key can end in anything. */
+        /** Before a choice's name: when it was made. No name starts so, a collection's key can end in anything. */
+        const val AT = "at:"
+
+        /** An earlier Vitro's: what HA's web UI had when the choice was made. */
         const val THEN = "then:"
         const val SHAPE = "energy-devices-graph-chart-type"
         const val HIDDEN_PIE = "energy-devices-pie-hidden-stats"

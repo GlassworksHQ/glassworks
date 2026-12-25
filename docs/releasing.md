@@ -1129,8 +1129,9 @@ The secrets are in the `maven-central` environment (Settings → Environments, o
 ## npm packages
 
 Four of Kiln's packages go to npm as `@glassworks/<name>`: `fel`, `fastboot`, `ext4` and `improv-serial`
-(all in `kiln/packages/`). The rest (`adb`, `app-adb`, `bootpatch`, `setup-channel`, `kiln-core`, `brand`, and
-`packages/*`) are Kiln's and the site's own, and aren't published. Like the Maven libraries, each package has
+(all in `kiln/packages/`). So does the shard command line, `packages/shard-cli`, as `@glassworks/shard`. The rest
+(`adb`, `app-adb`, `bootpatch`, `setup-channel`, `kiln-core`, `brand`, and the other `packages/*`) are Kiln's and the
+site's own, and aren't published. Like the Maven libraries, each package has
 its own semver `version` (in its `package.json`) and its own `CHANGELOG.md`, apart from the apps'.
 
 In the workspace every package stays `"private": true`, and its `exports` point at `src/*.ts`, so Kiln, the

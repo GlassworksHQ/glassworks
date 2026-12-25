@@ -19,7 +19,7 @@ doesn't say a shard is safe.
 ## Use
 
 You rarely need this library itself. The [`dev.glassworks.shard`](../shard-gradle-plugin/README.md) plugin runs it as
-`./gradlew checkShard`, and the marketplace (#941) will run it on every submission.
+`./gradlew checkShard`, and the [marketplace](../../docs/shards/marketplace.md) runs it on every submission.
 [Every rule](../../docs/shards/checks.md) says what it looks for and how to fix it.
 
 From Kotlin:
