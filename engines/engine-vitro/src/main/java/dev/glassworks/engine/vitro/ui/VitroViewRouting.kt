@@ -291,10 +291,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
         contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (pinned.isNotEmpty()) {
-            val frame = FrameLayout(context).apply {
-                clipChildren = false
-                clipToPadding = false
-            }
+            val frame = PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }
             pinned.forEach { (v, lp) -> frame.addView(v, lp) }
             layers.roots += frame
             viewCache.overlayFrames[index] = frame

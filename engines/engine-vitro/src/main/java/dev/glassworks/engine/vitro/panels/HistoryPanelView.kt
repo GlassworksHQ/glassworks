@@ -90,6 +90,11 @@ internal class HistoryPanelView(
     override fun aroundResults(scroller: android.view.View): android.view.View =
         HistoryZoom(ctx, scroller, wide).also { zoom = it }
 
+    override fun applyBottomCover(area: android.graphics.Rect?) {
+        super.applyBottomCover(area)
+        zoom.cover(area)
+    }
+
     override fun cancelLoad() {
         zoom.clear()
         awaited.values.forEach { it() }

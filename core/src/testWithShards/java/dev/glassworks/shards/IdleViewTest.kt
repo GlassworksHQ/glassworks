@@ -163,6 +163,24 @@ class IdleViewTest {
         assertFalse("closed", view.takesTap(10f, 10f))
     }
 
+    @Test fun `TalkBack leaves the card it stood on for the screensaver`() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        shadowOf(activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)).apply { setEnabled(true); setTouchExplorationEnabled(true) }
+        val card = View(activity).apply { isFocusable = true }
+        val root = FrameLayout(activity).apply { addView(card, 720, 360) }
+        activity.setContentView(root)
+        shadowOf(Looper.getMainLooper()).idle()
+        card.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        assertTrue(card.isAccessibilityFocused)
+        val host = IdleHost("photos", "Photos", false, { true }, { it() })
+        host.register(object : Screensaver {
+            override fun create(context: android.content.Context, media: HomeAssistantMedia) = View(context)
+        })
+        host.show(root)
+        assertTrue("on the screensaver", root.getChildAt(1).isAccessibilityFocused)
+        assertFalse("and off the card", card.isAccessibilityFocused)
+    }
+
     /** A badge or a running timer sits above the screensaver's layer (#3551), and so above the view. */
     @Test fun `a touch on a live badge over the view is the badge's, and one on the view closes the screensaver`() {
         prefs.saverDashboard = "panels"

@@ -21,6 +21,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -214,7 +215,7 @@ internal class HaInputField(
     override var typedName = ""
     private val look = HaInputLook(ctx)
     private val label = look.label("")
-    private val typed: EditText? = if (icon == null) EditText(ctx.context) else null
+    private val typed: EditText? = if (icon == null) TypingField(ctx.context) else null
     private val shown: TextView = look.value(typed ?: InputValueText(ctx.context))
     private val glyph: MdiIconView? = icon?.let { MdiIconView(ctx.context).apply { setIcon(it, ctx.theme.secondaryTextColor) } }
     private var labelText = ""

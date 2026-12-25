@@ -1,0 +1,75 @@
+{
+ "title": "Mushroom number card with fill_container: true stretches to a taller sibling in horizontal-stack (#4234)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-number-card",
+    "entity": "number.gain",
+    "fill_container": true
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.hall_temp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "brightness": 180,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch Light"
+    }
+   },
+   "sensor.hall_temp": {
+    "state": "21.4",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Hall Temp",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "number.gain": {
+    "state": "42",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Volume Gain",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "unit_of_measurement": "%"
+    }
+   }
+  }
+ }
+}

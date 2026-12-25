@@ -92,7 +92,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
     }
-    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.disabledTextColor, ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
+    // `--control-circular-slider-background: var(--slider-track-color)` (hui-light-card.ts), which is `--scrollbar-thumb-color`
+    // where a theme doesn't say otherwise.
+    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
         minSide = ctx.px(100f)
         maxSide = ctx.px(200f)
     }
@@ -334,7 +336,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 internal class BrightnessDialView(
     context: Context,
     private val activeColor: Int,
-    private val trackColor: Int,
+    internal val trackColor: Int,
     private val offIconColor: Int,
     private val handleRingColor: Int,
 ) : View(context), DragControl {

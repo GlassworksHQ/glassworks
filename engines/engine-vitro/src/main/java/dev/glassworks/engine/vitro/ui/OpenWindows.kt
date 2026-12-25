@@ -9,6 +9,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
+import dev.glassworks.engine.hideKeyboard
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
@@ -57,6 +58,8 @@ internal object OpenWindows {
         internal fun hide(hide: Boolean) {
             if (hidden == hide || gone) return
             hidden = hide
+            // Its keyboard is a window of its own, over the photos and the black.
+            if (hide) dialog?.window?.decorView?.hideKeyboard()
             dialog?.run { if (hide) hide() else show() }
         }
     }

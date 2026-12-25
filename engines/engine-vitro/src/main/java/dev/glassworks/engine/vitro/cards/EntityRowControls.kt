@@ -14,9 +14,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
@@ -741,7 +741,7 @@ internal object EntityRowControls {
         private val rowContentWidth: (() -> Int)? = null,
     ) : ViewGroup(ctx.context), TypedField, FlexItem {
         override val typedName get() = entityId
-        val input = EditText(ctx.context).apply {
+        val input = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
             val sp = ctx.scaledSp(14f)

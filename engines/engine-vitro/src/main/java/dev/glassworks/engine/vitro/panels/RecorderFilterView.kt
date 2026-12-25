@@ -13,11 +13,11 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.BaseAdapter
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
@@ -76,7 +76,7 @@ internal class RecorderFilterView(
 
     private val theme = ctx.theme
     private val expanded = restored.expanded.toMutableSet()
-    private val search = EditText(context)
+    private val search = TypingField(context)
     private val list = ListView(context)
 
     var disabled: Boolean = disabled

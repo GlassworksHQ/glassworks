@@ -29,10 +29,12 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
 import kotlin.math.floor
+import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * Native `custom:layout-card`. `layout_type: custom:grid-layout` (or `grid`) reads `layout: { grid-template-columns,
- * grid-gap / gap, mediaquery }` and each card's `view_layout: { grid-column }`; the column layouts (masonry,
+ * grid-gap / gap }` and each card's `view_layout: { grid-column }`; the column layouts (masonry,
  * horizontal, vertical) place the cards into columns as layout-card does ([placeColumns]). The children keep their
  * own surfaces, as in HA.
  */
@@ -40,8 +42,12 @@ class LayoutCardView(
     private val ctx: VitroCardContext,
     private val config: CardConfig,
     private val build: CardBuilder,
-    private val widthDp: Int = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt(),
-) : ExactStackColumn(ctx.context), SpillsPastEdges {
+    /** A width to count from in place of the page's (a view over the screensaver, tests). */
+    widthDp: Int? = null,
+) : ExactStackColumn(ctx.context), SpillsPastEdges, FollowsViewport {
+    private val fixedWidthDp = widthDp
+    private val widthDp: Int get() = fixedWidthDp ?: ctx.viewport.widthDp
+
     /** Each built row (grid) or column (horizontal / vertical layouts), for tests. */
     val tracks = ArrayList<LinearLayout>()
 
@@ -160,10 +166,22 @@ class LayoutCardView(
         requestLayout()
     }
 
-    // The width a `mediaquery` asks about: a turned tablet, a split screen.
+    // The width a card's `show.mediaquery` asks about: a turned tablet, a split screen.
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
         showAgain()
+    }
+
+    /** The grid's layout, and as it was placed in the window then ([layoutCardGridNow]). */
+    private var grid: JSONObject? = null
+    private var gridPlaced: JSONObject? = null
+
+    /** The first and last column's sides depend on it too ([placeColumns]), and a grid's `mediaquery`. */
+    override fun viewportChanged() {
+        placedCols = -1
+        showAgain()
+        if (grid?.let { layoutCardGridNow(ctx, it).toString() } != gridPlaced?.toString()) place()
+        requestLayout()
     }
 
     // What changed while it was off the page.
@@ -190,7 +208,8 @@ class LayoutCardView(
     private fun cellParams(fixedDp: Float, weight: Float, height: Int, first: Boolean, gap: Float): LayoutParams =
         LayoutParams(ctx.px((fixedDp - marginX).coerceAtLeast(0f)), height, weight).apply {
             setMargins(ctx.px(cardMargin[3]), ctx.px(cardMargin[0]), ctx.px(cardMargin[1]), ctx.px(cardMargin[2]))
-            if (!first) marginStart = ctx.px(cardMargin[3] + gap)
+            // Both sides: with only a start margin Android takes the right one as 0.
+            if (!first) { marginStart = ctx.px(cardMargin[3] + gap); marginEnd = ctx.px(cardMargin[1]) }
         }
 
     init {
@@ -200,7 +219,7 @@ class LayoutCardView(
         clipChildren = false
         clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
-        val layout = mergedLayout(layoutCardLayout(config.raw), widthDp)
+        val layout = layoutCardLayout(config.raw)
         val gap = parseGap(layout) ?: ctx.theme.cardGapDp
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
@@ -220,11 +239,9 @@ class LayoutCardView(
                 val parsedMargin = CssLength.parseBox(rawMargin, allowNegative = true, allowPercent = true)
                 val parsedPadding = CssLength.parseBox(rawPadding, allowNegative = false, allowPercent = true)
                 val parsedCardMargin = CssLength.parseBox(rawCardMargin, allowNegative = true, allowPercent = false)
-                val rawGap = layout.text("grid-gap") ?: layout.text("gap")
                 if ((rawMargin != null && parsedMargin == null) ||
                     (rawPadding != null && parsedPadding == null) ||
                     (rawCardMargin != null && parsedCardMargin == null) ||
-                    (rawGap != null && !PX_GAPS.matches(rawGap)) ||
                     parsedCardMargin?.hasNegative == true
                 ) {
                     exactModelled = false
@@ -232,17 +249,21 @@ class LayoutCardView(
                 outerMarginBox = parsedMargin
                 outerPaddingBox = parsedPadding
                 hasPercentOuterBox = parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true
-                applyOuterBox(widthDp.toFloat())
+                applyOuterBox(this.widthDp.toFloat())
                 cardMargin = parsedCardMargin?.toDp(emFontDp = emFontDp) ?: floatArrayOf(4f, 4f, 8f, 4f)
                 // Fractional card top margin isn't carried into a GridRow child's originFractionY (L4).
                 if (ExactOrigin.fraction(cardMargin[0] * ctx.dp.toDouble()) != 0f) exactModelled = false
-                gridRowGap = parseGap(layout) ?: 0f
+                grid = layout
                 place = {
+                    val now = layoutCardGridNow(ctx, layout).also { gridPlaced = it }
+                    val gapNow = now.text("grid-gap") ?: now.text("gap")
+                    gridRowGap = parseGap(now) ?: 0f
+                    if (gapNow != null && !PX_GAPS.matches(gapNow) || UNMODELLED_LAYOUT_KEYS.any { now.text(it) != null }) exactModelled = false
                     removeAllViews()
                     tracks.clear()
                     placed.clear()
                     resolvedFor = null
-                    buildGrid(layout, columnGap(rawGap) ?: gridRowGap, widthDp)
+                    buildGrid(now, columnGap(gapNow) ?: gridRowGap, this.widthDp)
                 }
                 place()
             }
@@ -274,7 +295,7 @@ class LayoutCardView(
                 outerMarginBox = parsedMargin
                 outerPaddingBox = parsedPadding
                 hasPercentOuterBox = parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true
-                applyOuterBox(widthDp.toFloat())
+                applyOuterBox(this.widthDp.toFloat())
                 columnMarginBox = activeColMargin
                 columnMargin = activeColMargin?.takeUnless { it.hasPercent }?.toDp(emFontDp = emFontDp)
                     ?: floatArrayOf(4f, 4f, 8f, 4f)
@@ -318,36 +339,6 @@ class LayoutCardView(
         if (listOfNotNull(outerMarginBox, outerPaddingBox).any { it.hasVerticalPercent } || outerPadTopDp < 0f || outerPadBottomDp < 0f) exactModelled = false
         setPadding(ctx.px(m[3] + p[3]), ctx.px(outerPadTopDp), ctx.px(m[1] + p[1]), ctx.px(outerPadBottomDp))
     }
-
-    private fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key)) {
-        is String -> v.ifEmpty { null }
-        is Number -> v.toString()
-        else -> null
-    }
-
-    private fun mergedLayout(base: JSONObject, widthDp: Int): JSONObject {
-        val queries = base.optJSONObject("mediaquery") ?: return base
-        val merged = JSONObject(base.toString())
-        for (q in queries.keys()) {
-            val min = Regex("""min-width\s*:\s*(\d+)px""").find(q)?.groupValues?.get(1)?.toIntOrNull()
-            val max = Regex("""max-width\s*:\s*(\d+)px""").find(q)?.groupValues?.get(1)?.toIntOrNull()
-            if ((min == null || widthDp >= min) && (max == null || widthDp <= max)) {
-                val o = queries.optJSONObject(q) ?: continue
-                for (k in o.keys()) merged.put(k, o.get(k))
-                break
-            }
-        }
-        return merged
-    }
-
-    private fun parseGap(layout: JSONObject): Float? {
-        val raw = layout.optString("grid-gap", "").ifEmpty { layout.optString("gap", "") }.ifEmpty { layout.optString("grid-column-gap", "") }
-        return Regex("""(\d+(?:\.\d+)?)px""").find(raw.trim().split(SPACES).first())?.groupValues?.get(1)?.toFloatOrNull()
-    }
-
-    /** The columns' gap of a two-value `grid-gap` (`8px 16px`: the rows' first, then the columns'); null for one value. */
-    private fun columnGap(gap: String?): Float? =
-        gap?.trim()?.split(SPACES)?.takeIf { it.size == 2 }?.get(1)?.lowercase()?.removeSuffix("px")?.toFloatOrNull()
 
     private fun isBreak(c: CardConfig) = c.type == CardRouter.LAYOUT_BREAK || c.type == "custom:layout-break"
 
@@ -614,7 +605,6 @@ class LayoutCardView(
             "grid-template-rows", "grid-auto-rows",
             "row-gap", "grid-row-gap",
         )
-        private val SPACES = Regex("""\s+""")
         private val PX_GAPS = Regex("""^\s*(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px)(?:\s+(?:0(?:\.0+)?(?:px)?|\d+(?:\.\d+)?px))?\s*$""", RegexOption.IGNORE_CASE)
 
         /**

@@ -27,6 +27,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatWarmup
@@ -302,7 +303,6 @@ class VitroEngine(
             return next
         }
 
-
         /**
          * What the fallback page reports, on its way to [host]. Only while it is in front: a page behind the native
          * dashboard shows no loading or offline screen and says nothing of where it is. A move of Home Assistant's own
@@ -310,6 +310,7 @@ class VitroEngine(
          * permissions and ports always go through; a crashed content process only while the page is in front.
          */
         private val fallbackHost = object : PageHost {
+            override fun onTyped() = host.onTyped()
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
                     handBack.loading = true
@@ -324,10 +325,7 @@ class VitroEngine(
                 if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
-            override fun onFirstPaint() {
-                trip.firstPaint()
-                if (fallbackInFront()) host.onFirstPaint()
-            }
+            override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
@@ -362,6 +360,7 @@ class VitroEngine(
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
+            override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
             override fun redirect(url: String): String? = host.redirect(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()
@@ -444,7 +443,7 @@ class VitroEngine(
         private fun cardModPanel(viewIndex: Int): JSONObject {
             val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
             val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
-            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, vitroView.viewport.widthDp <= 870)
         }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
@@ -847,6 +846,7 @@ class VitroEngine(
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
         override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
+        override fun setBottomCover(area: android.graphics.Rect?) = vitroView.bottomCover.set(area)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
             IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) },
                 inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }

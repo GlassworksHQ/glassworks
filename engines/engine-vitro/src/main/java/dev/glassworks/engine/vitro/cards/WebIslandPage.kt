@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import android.util.Base64
 import org.json.JSONObject
+import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * An island's page ([WebIslandCardView]): its HTML, and the scripts it loads from the engine's resources (the
@@ -203,7 +204,7 @@ internal object WebIslandPage {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="same-origin">
 ${heldClockScript()}
-${hostViewportScript(ctx.context.resources.displayMetrics.widthPixels / ctx.dp, ctx.context.resources.displayMetrics.heightPixels / ctx.dp)}
+${hostViewportScript(ctx.viewport.widthCss, ctx.viewport.heightCss)}
 ${storageSeedScript(ctx)}
 <style id="vitro-theme">
 $themeCss</style>
