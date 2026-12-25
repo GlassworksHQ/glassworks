@@ -4,13 +4,10 @@
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
 // What js-yaml writes for a range of attribute values, for HaYamlTest: Vitro's port (HaYaml.kt) has to write the same.
-//     npm pack js-yaml@5.5.0 && tar xzf js-yaml-5.5.0.tgz   (the version in Home Assistant's frontend, its package.json)
-//     node tools/vitro-parity/yaml-cases.mjs package/dist/js-yaml.mjs > engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/data/yaml-cases.json
+//     npm install --no-save --ignore-scripts --prefix tools/vitro-parity js-yaml@5.5.0   (the version in Home Assistant's frontend, its package.json)
+//     node tools/vitro-parity/yaml-cases.mjs > engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/data/yaml-cases.json
 // Touches nothing: no network, no Home Assistant.
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
-
-const { dump, YAML11_SCHEMA } = await import(pathToFileURL(path.resolve(process.argv[2])).href);
+import { dump, YAML11_SCHEMA } from 'js-yaml';
 
 const words = 'The quick brown fox jumps over the lazy dog and runs along the river until the evening comes, then it goes home. ';
 const strings = [
@@ -22,7 +19,7 @@ const strings = [
   '\n', '\n\n', 'a\n', 'a\n\n', '\na', '\n\na', 'a\nb', 'a\n\nb', 'a \nb', 'a\n b', ' a\nb', 'a\n\n b\nc', 'a\nb\n', 'a\nb\n\n', 'on\noff', 'a: b\nc: d', '- a\n- b', '\t\n', 'a\n\tb', "it's\nfine", '# a\nb', '\n a',
   words, words.trim(), words.repeat(3).trim(), `${words}\n${words}`, `${words}\n\n${words}\n`, `${words}\n  ${words}`, `  ${words}`, `\n${words}`, 'x'.repeat(81), 'x'.repeat(200), `${'x'.repeat(100)} ${'y'.repeat(100)}`, `${'x'.repeat(79)} y`, `${'x'.repeat(77)} y`, `${'x'.repeat(76)} y`, `${'x'.repeat(75)} yy`, 'word '.repeat(40), 'word  word '.repeat(20), `${'w '.repeat(60)}\tend`, `on ${words}`, `# ${words}`, `${words}: ${words}`, `'${words}'`, `a b\n${words}\nc`, `${words}\n\n\n${words}`,
 ];
-const numbers = [0, 1, -1, 20, 20.5, 0.1, -0.5, 1e21, 1e-7, 1.5e-7, 1.5e300, 123456789012345680000, 1e20, 4294967296, 9007199254740993, 0.30000000000000004, 100, 1e5, 21.0];
+const numbers = [0, 1, -1, 20, 20.5, 0.1, -0.5, 1e21, 1e-7, 1.5e-7, 1.5e300, 1.2345678901234568e20, 1e20, 4294967296, 2 ** 53, 0.30000000000000004, 100, 1e5, 21.0];
 const long = Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`k${i}`, words]));
 const others = [
   true, false, null, [], {}, [[]], [{}], { a: [] }, { a: {} }, [1, 2, 3], [[1, 2], [3]], [[[1]]], [{ a: 1 }], [{ a: 1, b: 2 }, { a: 3 }], { a: { b: { c: 1 } } }, { a: [1, [2, { b: [3] }]] }, { a: null, b: [null] }, [null, true, 1.5],
