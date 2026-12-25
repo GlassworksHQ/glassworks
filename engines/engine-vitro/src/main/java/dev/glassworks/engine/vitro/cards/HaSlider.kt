@@ -349,7 +349,7 @@ internal class HaHorizontalSliderView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
-        (if (mushroom) MUSHROOM_CORNERS else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
+        (if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
         canvas.save()
         canvas.clipPath(clipPath)
         // Right to left: everything below drawn mirrored ([mirrored]).
