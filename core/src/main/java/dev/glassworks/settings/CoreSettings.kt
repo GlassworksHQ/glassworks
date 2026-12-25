@@ -69,6 +69,10 @@ class CoreSettings(
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
+    /** The PIN in front of managing the panel; null leaves its row out. */
+    private val pin: PinLock? = null,
+    /** Why a Home Assistant address can't go with a set PIN ([PinLock.homeProblem]). */
+    private val homeProblem: (String?) -> String? = { PinLock.homeProblem(it) },
     /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
     private val wifi: SettingsItem? = null,
 ) {
@@ -106,15 +110,11 @@ class CoreSettings(
             ) { raw, done ->
                 val v = raw.trim()
                 if (v.isEmpty() || v.equals(KioskPrefs.AUTO, ignoreCase = true)) {
-                    prefs.urlSetting = KioskPrefs.AUTO
-                    done(null)
+                    pinned(KioskPrefs.AUTO, done)
                 } else {
                     val normalized = HaUrls.normalizeDashboardUrl(v)
                     if (normalized == null) done(HA_ADDRESS_ERROR)
-                    else {
-                        prefs.urlSetting = normalized
-                        done(null)
-                    }
+                    else pinned(normalized, done)
                 }
             },
             dashboard(),
@@ -159,9 +159,10 @@ class CoreSettings(
         // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
         SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, listOfNotNull(wifi)),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
-        SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), listOfNotNull(
+        SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),
             if (prefs.lanSetupArmed) closeSetup() else null,
+            remoteControl(),
             live.factoryReset?.let(::factoryReset),
         )),
         // Keep the pane API's ordering slot. settingsOrder omits the page and its link when Vitro is off.
@@ -366,6 +367,47 @@ class CoreSettings(
     )
 
     /**
+     * The PIN ([PinLock]), and what it's for. Without touch there is no menu to open, so it only guards signing in to
+     * Manage with the code the panel shows. Its save runs off the main thread: the hash is slow on purpose.
+     */
+    private fun pinRows(lock: PinLock): List<SettingsItem> = listOf(
+        SettingsItem.SignIn(
+            settingsText("settings.pin.title"), isSet = { lock.isSet }, askUser = false, digits = PinLock.LENGTH,
+            shown = { if (it) settingsText("settings.edit.on") else settingsText("settings.status.off") },
+        ) { v, done ->
+            Thread({ done(if (v == null) lock.clear() else v.second?.let { lock.set(it) }) }, "gw-pin").start()
+        },
+        SettingsItem.Note {
+            when {
+                !lock.trustsHome() -> settingsText("settings.pin.moved")
+                hardware.touch -> settingsText("settings.pin.hint")
+                else -> settingsText("settings.pin.hintCode")
+            }
+        },
+    )
+
+    /**
+     * Saves [setting] as the Home Assistant address, unless a PIN is set and [homeProblem] has something against it: Manage
+     * takes no Home Assistant sign-in there then, and that is the way back for whoever forgets the PIN. What was looked at is
+     * what the PIN counts for, whatever the panel finds next. Off the main thread, since looking takes a moment.
+     */
+    private fun pinned(setting: String, done: (String?) -> Unit) {
+        if (pin?.isSet != true) {
+            prefs.urlSetting = setting
+            return done(null)
+        }
+        Thread({
+            val base = prefs.baseOf(setting)
+            val problem = homeProblem(base)
+            if (problem == null) {
+                prefs.urlSetting = setting
+                pin.trustHome(base)
+            }
+            done(problem)
+        }, "gw-pin-home").start()
+    }
+
+    /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
      * adds the panel; after that this opens it for 30 minutes, as the Home Assistant button and Kiln over USB do.
      */
@@ -375,7 +417,7 @@ class CoreSettings(
             val page = panelIp()?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}" }
             val until = prefs.lanSetupUntil
             when {
-                !prefs.haSeen -> if (page == null) settingsText("settings.security.first")
+                !prefs.lanSetupOver -> if (page == null) settingsText("settings.security.first")
                     else settingsText("settings.security.firstUrl", "url" to page)
                 now() < until -> if (page == null) settingsText("settings.security.until", "time" to setupTime(until))
                     else settingsText("settings.security.untilUrl", "time" to setupTime(until), "url" to page)
@@ -384,7 +426,7 @@ class CoreSettings(
         },
         label = settingsText("settings.security.allow"),
         needsCode = true,
-    ) { done -> prefs.armLanSetup(); done(null) }
+    ) { done -> prefs.armLanSetupFully(); done(null) }
 
     private fun setupTime(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(java.util.Date(ms))
 
@@ -399,6 +441,23 @@ class CoreSettings(
         live.closeSetup()
         done(null)
     }
+
+    /**
+     * Whether a Home Assistant administrator may control the panel from its Manage page ([dev.glassworks.manage.ManageRemote]).
+     * Allowing it takes someone at the panel; turning it off doesn't.
+     */
+    private fun remoteControl() = if (prefs.remoteControl) SettingsItem.Action(
+        title = REMOTE,
+        detail = { settingsText("settings.security.remoteOn") },
+        label = settingsText("settings.security.remoteStop"),
+    ) { done -> prefs.remoteControl = false; done(null) } else SettingsItem.Action(
+        title = REMOTE,
+        detail = { settingsText("settings.security.remoteOff") },
+        label = settingsText("settings.security.allow"),
+        confirm = SettingsItem.Confirm(settingsText("settings.security.remoteAsk"), settingsText("settings.security.remoteDetail"), settingsText("settings.security.allow")),
+        needsCode = true,
+        needsHomeAssistant = true,
+    ) { done -> prefs.remoteControl = true; done(null) }
 
     private fun factoryReset(reset: (done: (String?) -> Unit) -> Unit) = SettingsItem.Action(
         title = FactoryReset.TITLE,
@@ -602,6 +661,7 @@ class CoreSettings(
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
         val ROTATION_TITLE: String get() = settingsText("settings.screen.rotation")
         val SETUP_OVER_NETWORK: String get() = settingsText("settings.security.allowSetup")
+        val REMOTE: String get() = settingsText("settings.security.remote")
         val CLOSE_SETUP: String get() = settingsText("settings.security.closeSetup")
         /** The Security page's id: a System page on both surfaces ([dev.glassworks.manage.SettingsNav.SYSTEM]). */
         const val SECURITY = "security"

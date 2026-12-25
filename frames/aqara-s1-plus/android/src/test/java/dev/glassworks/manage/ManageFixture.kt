@@ -28,13 +28,15 @@ class ManageFixture(
     usb: ManageUsbDebugging? = null,
     /** Installing shards on the Shards page (#940); none by default. */
     shards: ManageShards? = null,
+    /** The settings PIN; none by default. */
+    pin: dev.glassworks.settings.PinLock? = null,
 ) {
     val dir: File = Files.createTempDirectory("manage").toFile()
     var now = 1_763_000_000_000L
     /** The server's monotonic clock, ms: tests move it past a question's five minutes. */
     var monoMs = 0L
     val log = ManageLog(File(dir, "log"), clock = { now })
-    val sessions = SessionStore(File(dir, "sessions.json"), clock = { now })
+    val sessions = SessionStore(File(dir, "sessions.json"), clock = { now }, pin = { pin?.id })
     val code = PanelCode(clock = { now })
     val shown = Collections.synchronizedList(ArrayList<PanelCode.Shown?>())
     val ran = Collections.synchronizedList(ArrayList<String>())
@@ -64,6 +66,8 @@ class ManageFixture(
             userGate?.await()
             return if (accessToken in refusedTokens) null else user
         }
+        override fun whoIs(haBase: String, accessToken: String): WhoIs =
+            if (accessToken in refusedTokens) WhoIs.Refused else super.whoIs(haBase, accessToken)
         override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean {
             revoked += refreshToken
             duringRevoke?.invoke()
@@ -124,6 +128,38 @@ class ManageFixture(
         override val canReboot get() = this@ManageFixture.canReboot
         override fun reboot(): String? { ran += "reboot"; return null }
         override fun checkForUpdates(): String? { ran += "update"; return null }
+        override val canInstallUpdate get() = update?.version != null
+        override fun installUpdate(): String? { ran += "install"; return null }
+    }
+
+    /** What the update service knows; null while it isn't running. */
+    var update: PanelUpdate? = null
+
+    /** What the panel answers when asked for a picture; never, while null. [asked]: the sizes asked for. */
+    @Volatile var shot: PanelScreen.Shot? = PanelScreen.Shot.Picture(byteArrayOf(-1, -40, 7), 640, 320, asleep = false)
+    val asked = Collections.synchronizedList(ArrayList<Int>())
+    val identified = Collections.synchronizedList(ArrayList<String>())
+    var identifyAnswer: String? = null
+
+    /** Security's Remote control; who the panel says controls it, and its Stop; the touches and keys it got. */
+    var remoteAllowed = false
+    var banner: String? = null
+    var bannerAnswer: String? = null
+    var stopAtPanel: () -> Unit = {}
+    val touches = Collections.synchronizedList(ArrayList<ManageRemote.Gesture>())
+    val pressed = Collections.synchronizedList(ArrayList<PanelScreen.Key>())
+    var touchAnswer: String? = null
+    var screen: PanelScreen? = object : PanelScreen {
+        override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) { asked += maxSide; shot?.let(done) }
+        override fun identify(name: String): String? { identified += name; return identifyAnswer }
+        override fun controlled(who: String?, stop: () -> Unit): String? {
+            if (who != null) bannerAnswer?.let { return it }
+            banner = who
+            stopAtPanel = stop
+            return null
+        }
+        override fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit) { touches += gesture; done(touchAnswer) }
+        override fun press(key: PanelScreen.Key, done: (String?) -> Unit) { pressed += key; done(touchAnswer) }
     }
 
     var status = PanelStatus(
@@ -171,11 +207,14 @@ class ManageFixture(
         override fun status() = statusFn?.invoke() ?: status
         override fun onMain(f: () -> Unit) { onMainCalls++; f() }
         override val actions = this@ManageFixture.actions
+        override val screen get() = this@ManageFixture.screen
+        override fun update() = this@ManageFixture.update
+        override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
         override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
     }
 
     val server = ManageServer(
-        host = host, haBase = { haBaseFn?.invoke() ?: haBase }, setUp = { setUp }, sessions = sessions, code = code, signIn = signIn, log = log,
+        host = host, address = { haBaseFn?.invoke() ?: haBase }, setUp = { setUp }, sessions = sessions, code = code, signIn = signIn, log = log,
         qrPaths = setOf("/signin", "/signin/continue", "/callback", "/thread", "/thread/continue", "/thread/callback"),
         qr = { req -> qrSeen += req.path; qrPages?.invoke(req) ?: HttpResponse.html(200, "<header>QR ${req.path}<!--gw-header-right--></header>") },
         pages = ManagePages(clock = { now }),
@@ -188,6 +227,7 @@ class ManageFixture(
         background = { work -> deferred?.add(work) ?: work() },
         usb = usb,
         shards = shards,
+        pin = pin,
     )
 
     init {
@@ -241,10 +281,10 @@ class ManageFixture(
         }
 
         /**
-         * A shard's upload, as a browser's form sends it: [body] as the request's stream, unread by the server, as
+         * An upload to [path] (a shard's, unless a test gives another), as a browser's form sends it: [body] as the request's stream, unread by the server, as
          * [dev.glassworks.web.HttpServer] hands over the requests [ManageServer.streams] names. [read] counts what was read.
          */
-        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong()): HttpResponse {
+        fun upload(body: ByteArray, contentType: String, csrf: String?, read: java.util.concurrent.atomic.AtomicLong = java.util.concurrent.atomic.AtomicLong(), path: String = ManageShards.UPLOAD): HttpResponse {
             val h = HashMap<String, String>()
             h["host"] = host
             h["user-agent"] = ua
@@ -257,7 +297,7 @@ class ManageFixture(
                 override fun read(b: ByteArray, off: Int, len: Int): Int = inner.read(b, off, len).also { if (it > 0) read.addAndGet(it.toLong()) }
             }
             val query = csrf?.let { mapOf("csrf" to it) } ?: emptyMap()
-            val req = HttpRequest("POST", ManageShards.UPLOAD, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
+            val req = HttpRequest("POST", path, query, h, ByteArray(0), remote, null, stream, body.size.toLong())
             check(server.streams(req)) { "the server would read this body itself" }
             return server.handle(req)
         }
