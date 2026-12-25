@@ -501,7 +501,7 @@ class GeckoEngine(
             // target=_blank / window.open: keep it in the single kiosk session.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 if (guard?.allows(PageGuard.Load.WINDOW, uri) == false) return null
-                if (!host.allowsLoad(uri)) return null
+                if (host.opensWindow(uri) || !host.allowsLoad(uri)) return null
                 session.loadUri(uri)
                 return null
             }

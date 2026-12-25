@@ -267,7 +267,7 @@ line, both ways:
   send `answered` restarts the radio on a same-mode request). Unknown optional fields are left out.
 - `ha.set_url` (first name `set_ha`, which still works) with `url` (http/https only): applied on the main thread exactly as the `url` intent extra
   (dashboard URL setting saved, then the dashboard loads, after the reply. The app only restarts for it
-  on Vitro and the legacy engine, when the dashboard's host or origin changes). The panel's setup screen moves on by itself.
+  with Vitro on or on the legacy engine, when the dashboard's host or origin changes). The panel's setup screen moves on by itself.
 - `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place. An optional `engine` changes the display mode. Older clients leave the current mode alone.
 - `shards.install` takes an array of official catalog `ids` over USB. The panel verifies each package before installing and enabling it. Engine changes and newly enabled shards share one app restart after the channel closes.
 - `radio.set_mode` (first name `set_radio`) with `mode`: through `RadioController.request`, like the
@@ -396,8 +396,8 @@ goes into the prefs file. The page loads once Gecko has confirmed it, and if it 
 app restarts as before. How Gecko behaves was tried in a small app of its own around GeckoView 159, not in this
 one: [gecko-live-secure-hosts.md](research/gecko-live-secure-hosts.md).
 
-It does restart the app on Vitro, which takes its dashboard once, and on the legacy engine, which holds every
-page to the origin it starts with. When the setup screen is up at that restart, the new process puts it up
+It does restart the app on a panel with Vitro, for now, and on the legacy engine, which holds every page to the
+origin it starts with. When the setup screen is up at that restart, the new process puts it up
 again at once (`setup_up_at_restart`, read once).
 
 Either way, for the first 20 s the Sign in step says *Connecting to Home Assistant…* until the page shows

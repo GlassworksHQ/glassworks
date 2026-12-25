@@ -67,7 +67,9 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
+import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
@@ -290,12 +292,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadDashboard()
     }
 
-    /** The app is Glassworks Pocket: this activity only opened that one ([onCreate]), and nothing of it was made. */
+    /** The app is Glassworks Pocket, or a fresh install that may become it: this activity only opened that one ([onCreate]), and nothing of it was made. */
     private var handedOver = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
+        if (FirstRun.opens(this, intent)) {
+            // A fresh install that hasn't been told yet what it is: nothing of a panel is made before that.
+            handedOver = true
+            startActivity(Intent(this, PocketSetupActivity::class.java))
+            finish()
+            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            return
+        }
         val front = PocketMode.activity(this, runtime)
         if (front != runtime.components.mainActivity) {
             // Its launcher entry is off, so only adb and the app itself still start it: what adb asked goes along.
@@ -1185,13 +1195,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /**
      * Loads the dashboard, where its address may be a new one. Its host must be a secure context (the microphone), which
-     * the browser can learn while it runs; the page waits for that. Vitro and the legacy engine, which holds every page to
-     * the dashboard's origin (#198), take the address once: the app restarts.
+     * the browser can learn while it runs; the page waits for that. The legacy engine holds every page to the origin it
+     * started with (#198), so the app restarts, and on a panel with Vitro it still does.
      */
     private fun loadAtItsAddress() {
         val engine = runtime.engine
         if (engineHasAddress && !engine.addressOpen) return loadDashboard()
-        if (engine.lockedDown) return restartProcess()
+        if (engine.lockedDown || engine.drawing() != null) return restartProcess()
         if (!engineHasAddress) moved()
         addressing = true
         engine.readdress(this) { taken ->
@@ -1535,7 +1545,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
-        takesOverIdle = { x, y -> overlays.any { (it.view as? IdleInterruption)?.takesTouchOverIdle(x, y) == true } },
+        takesOverIdle = { x, y ->
+            overlays.any { (it.view as? IdleInterruption)?.takesTouchOverIdle(x, y) == true } || extensionLayer?.takesTapOverIdle(x, y) == true
+        },
         consume = { extensionLayer?.consume(it) == true },
     )
 

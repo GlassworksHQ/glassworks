@@ -4,8 +4,16 @@
 
 package dev.glassworks.pocket.setup
 
+import android.content.Context
+import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaSocket
+import dev.glassworks.auth.HttpPoster
+import dev.glassworks.web.HaPageData
 import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** One connection to a made-up Home Assistant: answers each request by its type, as Home Assistant does. What isn't in [answers] is refused. */
 internal class HaAnswers(private val answers: Map<String, Any?>, private val auth: String = "auth_ok") : HaSocket {
@@ -25,4 +33,39 @@ internal class HaAnswers(private val answers: Map<String, Any?>, private val aut
 
     override fun receive(): String? = out.removeFirstOrNull()
     override fun close() { closed = true }
+}
+
+/**
+ * [HaAuth] for one test, with [app]'s settings and nobody to ask but [http]. It lives as long as the process: without [end],
+ * what this test still had to ask would go out during another one, with that one's sign-in.
+ */
+internal class HaAuthForATest(private val app: Context, http: HttpPoster = Nobody) {
+    private val http0 = HaAuth.http
+    private val dashboards0 = HaAuth.dashboardClient
+    private val name0 = HaAuth.homeNameClient
+
+    init {
+        HaAuth.init(app)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app)) // kept for the process
+        HaAuth.init(app)
+        HaAuth.http = http
+        HaAuth.dashboardClient = { _, _ -> null }
+        HaAuth.homeNameClient = { _, _ -> null }
+    }
+
+    fun end() {
+        KioskPrefs(app).auth = null
+        val idle = CountDownLatch(1)
+        HaAuth.accessToken(force = false) { idle.countDown() } // behind all that's still waiting there
+        assertTrue("HaAuth is still busy", idle.await(20, TimeUnit.SECONDS))
+        HaAuth.http = http0
+        HaAuth.dashboardClient = dashboards0
+        HaAuth.homeNameClient = name0
+        HaPageData.space = ""
+    }
+
+    object Nobody : HttpPoster {
+        override fun postForm(url: String, body: String) = -1 to ""
+        override fun get(url: String, maxBytes: Int) = -1 to ""
+    }
 }

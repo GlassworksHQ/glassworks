@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -240,6 +241,25 @@ class RecorderChromeTest {
             assertEquals(2, divider.layoutParams.width)
             assertEquals(50, divider.layoutParams.height)
         }
+    }
+
+    @Test fun pickerSaysWhenThereIsNothingToPick() {
+        val picker = picker(false)
+        fun row(): View { picker.measure(View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY)); return picker.rowList.adapter.getView(0, null, picker.rowList) }
+        picker.type(" zebra ")
+        assertEquals(listOf<TargetPickerItems.Row>(TargetPickerItems.Row.Nothing("zebra")), picker.shownRows)
+        val text = descendants(row()).filterIsInstance<TextView>().single().text as android.text.Spanned
+        assertEquals("No target found for \u2018zebra\u2019", text.toString())
+        val bold = text.getSpans(0, text.length, dev.glassworks.engine.vitro.cards.MdTypefaceSpan::class.java).single()
+        assertEquals("\u2018zebra\u2019", text.substring(text.getSpanStart(bold), text.getSpanEnd(bold)))
+        assertEquals("mdi:magnify", descendants(row()).filterIsInstance<MdiIconView>().single().icon)
+        assertEquals("read as one, like the other rows", text.toString(), row().contentDescription)
+        assertEquals("it takes no tap", false, picker.rowList.adapter.isEnabled(0))
+        assertEquals("nor Enter", false, picker.pickActive())
+        picker.type("light")
+        assertTrue(picker.shownRows.none { it is TargetPickerItems.Row.Nothing })
+        val none = TargetPickerItems.rows(TargetPickerItems.Inputs(emptyMap(), JSONObject(), JSONObject(), JSONObject(), JSONObject(), JSONArray(), emptyMap(), { key, _ -> key }), "")
+        assertEquals("a home without any", listOf<TargetPickerItems.Row>(TargetPickerItems.Row.Nothing("")), none)
     }
 
     @Test fun pickerPlaceholderUsesTheInputNeutralInBothThemes() {

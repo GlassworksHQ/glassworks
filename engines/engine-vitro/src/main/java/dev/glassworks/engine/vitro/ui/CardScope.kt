@@ -7,8 +7,10 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.cards.CardCorners
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import org.json.JSONObject
 
 /**
  * The view build a card was made in: what the session's per-view hooks ([VitroSession.watchAllEntities],
@@ -83,15 +85,27 @@ data class CardScope(
     /**
      * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
      * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
-     * can use them.
+     * can use them. [taps]: they're over the screensaver, where a tap may still send a command.
      */
-    class Beside(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?)
+    class Beside internal constructor(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?, internal val taps: SaverTaps? = null)
 
     /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
     enum class Opens { ADDRESS, MORE_INFO, ASSIST }
 
-    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    /** The card is in a view over the screensaver ([IdleBlock]), where a tap at most sends a command ([taps]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
     val lookOnly: Boolean get() = beside != null && beside.opens == null
+
+    /** What decides about a tap while the card is [lookOnly]; null when it takes none. */
+    internal val taps: SaverTaps? get() = beside?.taps
+
+    /** Whether the card, while [lookOnly], may send this. */
+    internal fun sends(domain: String, data: JSONObject?, target: JSONObject?, store: EntityStore): Boolean = taps?.sends(domain, data, target, store) == true
+
+    /** How long − and + wait for another press before they send, [ms] on a dashboard. Over the screensaver the next touch may close the card: at once. */
+    fun pressWait(ms: Long): Long = if (lookOnly) 0L else ms
+
+    /** For what only the dashboard can show, while the card is [lookOnly]: the screensaver closes. */
+    internal val wakes: (String) -> Unit get() = { _ -> taps?.wake() }
 
     /** [act], once [Beside.opens] heard. */
     fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
