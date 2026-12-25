@@ -222,6 +222,21 @@ class CardGlassTest {
         assertEquals("the stack's own, and the plain one", 2, glass.shownPieces.size)
     }
 
+    @Test fun aSurfaceThatComesLaterGetsItsGlass() {
+        show("${tile(1)}, ${tile(2)}")
+        frame()
+        val card = cards.first()
+        val surface = card.surface
+        card.background = null
+        frame()
+        assertEquals(1, glass.shownPieces.size)
+        assertFalse(surface.fillElsewhere)
+        card.background = surface
+        frame()
+        assertEquals(2, glass.shownPieces.size)
+        assertTrue(surface.fillElsewhere)
+    }
+
     @Test fun aSectionWithAColorKeepsItsCardsAsTheyWere() {
         show("", view = """"type": "sections", "sections": [{"type": "grid", "background": true, "cards": [${tile(1)}]}, {"type": "grid", "cards": [${tile(2)}]}], """)
         frame()
@@ -268,7 +283,7 @@ class CardGlassTest {
         assertNotNull("back on screen", glass.picture)
     }
 
-    /** Each card that crossed the screen's edge was drawn anew, and a Shelly XL stopped for 0.3 s (2026-12-25). */
+    /** Each card that crossed the screen's edge was drawn anew once. */
     @Test fun aScrollThroughTheWholeViewDrawsNoCardAnewAndMakesOnePicture() {
         for (attachment in listOf("fixed", "scroll")) {
             show(tiles, attachment = attachment)
@@ -296,7 +311,7 @@ class CardGlassTest {
         }
     }
 
-    /** With a long card_mod sheet, reading it for each card takes a while. */
+    /** A long card_mod sheet, read for each card after each batch of the build, stopped a Shelly XL for 0.3 s at a time (2026-12-25). */
     @Test fun aThemesSheetIsReadOnce() {
         show(tiles)
         frame()

@@ -179,8 +179,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     }
 
     /**
-     * What each theme on the page blurs ([valueOf]), by its variables: a card_mod sheet can be long, and the cards are looked for again
-     * each time one comes or goes, in the middle of a scroll too.
+     * What each theme on the page blurs ([valueOf]), by its variables. A card_mod sheet can be long, and the cards are looked for again
+     * after each batch a view adds below its first screen: read for every card, that stopped a Shelly XL for 0.3 s each time.
      */
     private val read = java.util.IdentityHashMap<Map<String, String>, String?>()
     internal var sheetsRead = 0
@@ -197,10 +197,10 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         pieces.clear()
         fun walk(v: View) {
             if (v is CardSurface) {
-                val card = v.background
-                if (card != null && value(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
+                // One without a surface has no piece now, but a template can give it one ([Piece.follow]).
+                if (value(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
                 // What's on a card has no glass of its own.
-                if (card != null) return
+                if (v.background != null) return
             }
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
@@ -234,8 +234,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
 
         /**
          * Where the card is now, and how it looks. True when that changed. A card that's scrolled out of sight or hidden leaves its fill
-         * here all the same: taking it back would draw the card anew each time it crosses the screen's edge (a stop of 0.3 s on a
-         * Shelly XL, in a theme with shadows).
+         * here all the same: taking it back would draw the card anew each time it crosses the screen's edge.
          */
         fun follow(space: View): Boolean {
             before.set(box)
