@@ -879,6 +879,8 @@ class ScreenPolicy(
         if (followsPresence) {
             if (keeps && (!screenOn || !keepOn || arriving || saverShowing())) {
                 nearAt = now
+                // Up early ([raiseSaver]), it stays due: the idle timeout can be shorter than its own delay.
+                if (saverShowing() || (!keepOn && nextFindsSaver)) lastActivity = now - DUE_MS
                 // It was about to go off with nobody near.
                 if (!sleepAsked) setKeepOn(true)
             } else {

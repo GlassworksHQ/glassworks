@@ -382,6 +382,34 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /** Its delay is longer than the idle timeout, so it's up early, as the display is about to go off, when someone comes. */
+    @Test fun aScreensaverUpEarlyStaysForWhoComesAndAsTheyLeave() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true; idleOffSec = 30 })
+        val saver = Kept(screen)
+        var keepOn = true
+        screen.onKeepScreenOn = { keepOn = it }
+        screen.start(context)
+        try {
+            advance(35_000)
+            assertTrue("it waits for Android", saver.showing && !keepOn)
+            presence.presence!!(true, 1f)
+            repeat(5) {
+                advance(1_000)
+                assertTrue("near, second $it", saver.showing && keepOn)
+            }
+            presence.presence!!(false, 0f)
+            repeat(20) {
+                advance(1_000)
+                assertTrue("gone, second $it", saver.showing && keepOn)
+            }
+            advance(15_000)
+            assertTrue("30 s after they left", saver.showing && !keepOn)
+            screen.userActivity()
+            assertFalse(saver.showing)
+        } finally { screen.stop() }
+    }
+
     /** The same for a screensaver that wasn't up, or that something took down while Android's timeout ran. */
     @Test fun theScreensaverComesUpAsTheDisplayIsAboutToGoOff() {
         val presence = FakeSource()
