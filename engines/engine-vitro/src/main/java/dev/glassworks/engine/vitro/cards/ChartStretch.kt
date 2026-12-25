@@ -57,8 +57,11 @@ internal class ChartAside(
  * thread then places a picture instead of painting them. They're drawn anew once they'd be stretched too far, an end of them
  * would show, or one of them would be cut off at the axis. The layer is there only while it's shown, and TalkBack never
  * sees it: the chart under it says what it always does.
+ *
+ * [widest]: the widest layer there can be, px. Android 6 and 7 throw for a wider one (RenderNode.cpp's `pushLayerUpdate`);
+ * later ones paint it without a layer.
  */
-internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+internal class ChartStretch(private val ctx: VitroCardContext, private val widest: () -> Int) : ViewGroup(ctx.context) {
     private var scene: ChartScene? = null
 
     /** The window the lines were drawn for. */
@@ -107,16 +110,19 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
 
     val shows: Boolean get() = visibility == VISIBLE
 
+    /** How much more than the plot is drawn at both ends, of its width: [PAD], or what the [widest] layer has room for. */
+    private val pad: Float get() = if (width == 0) 0f else ((widest() / width.toFloat() - 1) / 2).coerceIn(0f, PAD)
+
     /** Whether the lines drawn last do for [zoom] too. */
     fun does(zoom: ChartZoom): Boolean {
         val k = (at.end - at.start) / (zoom.end - zoom.start)
         return shows && k in 1 / MOST..MOST && zoom.start > from && zoom.end < to && zoom.start >= drawn.start - SLACK && zoom.end <= drawn.end + SLACK
     }
 
-    /** The window to draw for [zoom]: a little more than it when it gets narrower, half of it more at both ends when it widens. */
+    /** The window to draw for [zoom]: a little more than it when it gets narrower, [pad] more at both ends when it widens. */
     fun around(zoom: ChartZoom): ChartZoom {
         val span = zoom.end - zoom.start
-        val more = span * if (span < at.end - at.start) 0.12 else PAD.toDouble()
+        val more = span * if (span < at.end - at.start) min(0.12, pad.toDouble()) else pad.toDouble()
         return ChartZoom(max(0.0, zoom.start - more), min(100.0, zoom.end + more))
     }
 
@@ -132,11 +138,12 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
         this.sy = sy
         at = zoom
         drawn = pan.drawn!!
-        x0 = plot.left - PAD * plot.width()
+        x0 = plot.left - pad * plot.width()
         t0 = scene.timeAt(x0)
-        lines.layout(0, 0, ceil(plot.width() * (1 + 2 * PAD) * ctx.dp * sx).toInt(), height)
+        val most = widest()
+        lines.layout(0, 0, min(most, ceil(plot.width() * (1 + 2 * pad) * ctx.dp * sx).toInt()), height)
         if (!shows) {
-            lines.setLayerType(LAYER_TYPE_HARDWARE, null)
+            lines.setLayerType(if (width > most || height > most) LAYER_TYPE_NONE else LAYER_TYPE_HARDWARE, null)
             visibility = VISIBLE
         }
         lines.invalidate()

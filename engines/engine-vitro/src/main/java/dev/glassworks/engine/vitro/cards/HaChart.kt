@@ -517,6 +517,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // labels only once it comes into the band.
     }
 
+    /** The widest picture the panel's graphics chip takes, px; what any does until this was drawn once. */
+    internal var widestLayer = 2048
+
     /** How much this chart's canvas is stretched, across and down ([onDraw]). */
     internal fun stretch(): Pair<Float, Float> = ECharts.canvasStretch(ECharts.clientSize(boxWidthCss()), density) to ECharts.canvasStretch(ECharts.clientSize(hCss), density)
 
@@ -628,6 +631,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         ensureScene()
+        if (canvas.isHardwareAccelerated) widestLayer = canvas.maximumBitmapWidth
         val s = scene ?: return
         canvas.save()
         // The bitmap HA's canvas draws into is whole pixels, stretched over the canvas' box snapped to the device's.

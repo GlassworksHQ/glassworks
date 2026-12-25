@@ -175,7 +175,7 @@ internal class ZoomableChart(
     private fun move(z: ChartZoom, anew: Boolean) {
         val parts = apart ?: return
         val below = below
-        val over = stretch ?: ChartStretch(ctx).also {
+        val over = stretch ?: ChartStretch(ctx, chart::widestLayer).also {
             stretch = it
             addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }

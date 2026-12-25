@@ -831,6 +831,24 @@ class ZoomableChartTest {
         }
     }
 
+    /** Android 6 and 7 throw for a layer wider than the graphics chip takes: it gets no wider, and all else stays as it is. */
+    @Test fun theLayerIsNeverWiderThanTheChipTakes() {
+        for (most in listOf(2048, 700, 500)) {
+            val card = twoLines()
+            val host = hosts(card).last()
+            host.chart.widestLayer = most
+            var widest = 0
+            val fingers = ChartPinches(card, host, "at most $most", ::idle)
+            host.show(40.0, 60.0)
+            idle()
+            fingers.move(60f to 420f, 200f to 280f) { fingers.layer?.takeIf { it.shows }?.let { widest = maxOf(widest, it.getChildAt(0).width) } }
+            fingers.lift()
+            assertTrue("$widest of $most", widest in 1..most)
+            assertTrue("$most: twice the plot where there's room", most < 2048 || widest > 1.8f * host.chart.builtScene!!.plot!!.width())
+            fingers.check()
+        }
+    }
+
     /** Zooming out, no line is ever cut off at the axis: they're drawn anew as the first of them would leave it, and seldom otherwise. */
     @Test fun aLineThatWouldLeaveTheAxisIsDrawnAnewAtOnce() {
         val line = hosts(twoLines()).last()
