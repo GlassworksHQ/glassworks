@@ -123,7 +123,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
     val card = view.cards.first()
     // The warning over a card scrolls with it: the card's own height isn't known apart there.
     val alone = view.cards.size == 1
-    val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }
+    val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }?.let(card::panelStyle)
     val panel = ctx.forPanel(card.type).let { if (height?.setsPanelHeight() == true) VitroCardContext(it.session, it.scope.inFixedSlot()) else it }
     // A flow card draws itself into the view's height, told that it's in one.
     val flow = card.isFlowCard
