@@ -3477,6 +3477,10 @@ export async function chartsInView(r) {
  * A history or statistics graph card's charts, or with [moreInfo] the dialog's, showing 40 to 60 % of their time (`card_zoom`,
  * lib/cardtap.mjs, #3784): asked for once every one is drawn, and again of one made since. 1 until they all say so and have
  * stopped moving, else 0. Runs inside HA's page: self-contained, as [pageProbe].
+ *
+ * `ha-chart-base` thins out a line as its data comes, for its width then, and not again for another. A section is one 150 px
+ * column until its ResizeObserver first reports ([cardTapState]): statistics that came before it left a 672 px chart with a
+ * point or two for each half hour, which shows once it's zoomed (CI, #4275). So each takes its data again at the width it has.
  */
 export function cardZoomSettle(moreInfo) {
   const charts = [];
@@ -3492,7 +3496,11 @@ export function cardZoomSettle(moreInfo) {
   const shows = (c) => c._zoomRange?.[0] === 40 && c._zoomRange?.[1] === 60;
   if (!charts.length || drawn.length < charts.length) return 1;
   let asked = false;
-  for (const c of charts) if (!shows(c)) { c.zoom(40, 60); asked = true; }
+  for (const c of charts) {
+    const width = c._contentWidth ?? c.clientWidth;
+    if (c.__gwSampledAt !== width) { c.__gwSampledAt = width; c.requestUpdate('data'); asked = true; }
+    if (!shows(c)) { c.zoom(40, 60); asked = true; }
+  }
   // Its own animation to the new axes, and the slider's coming.
   if (asked) window.__gwCardZoomed = performance.now();
   return asked || performance.now() - window.__gwCardZoomed < 1500 ? 1 : 0;
