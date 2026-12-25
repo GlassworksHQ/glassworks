@@ -588,6 +588,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
+        val radius = (ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"])
+            .let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, 9999f) * ctx.dp }
         // A flex row: from the right in a right-to-left page (#3027).
         val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
@@ -597,8 +599,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             clipChildren = false
             background = android.graphics.drawable.GradientDrawable().apply {
-                val radius = ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"]
-                cornerRadius = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(radius, 9999f) * ctx.dp
+                cornerRadius = radius
                 // `--control-button-background-opacity: 0.2` over the color: its own alpha kept (a transparent color, none).
                 val base = color ?: disabled
                 setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(base, 0.2f * android.graphics.Color.alpha(base) / 255f))
@@ -625,6 +626,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, null) }
             if (hold.action != "none") item.bindHoldAction(ctx, hold, null)
             item.bindDoubleTapAction(ctx, doubleTap, null)
+            applyCardRipple(item, radius, ctx.theme.dark) { cardRipple(color ?: ctx.theme.secondaryTextColor) }
             VitroAccess.role(item, A11yRole.BUTTON)
         }
         // `.label=${config.label ?? config.text}`: a label of "" is no name, not the text.
