@@ -21,31 +21,35 @@ class CameraMemory(private val file: () -> SharedPreferences, private val app: I
 
     /** On disk when it returns: a restart right after must not find the camera hidden again. Writes once per camera. */
     fun works(id: String) {
-        if (hasWorked(id) && !sp.contains(MISSED)) return
-        val written = sp.edit().putStringSet(WORKED, sp.getStringSet(WORKED, null).orEmpty() + id).remove(MISSED).remove(STARTS_KEY).remove(APP).commit()
+        if (hasWorked(id)) return
+        val written = sp.edit().putStringSet(WORKED, sp.getStringSet(WORKED, null).orEmpty() + id).remove(MISSED + id).commit()
         if (!written) Log.w("Glassworks.Camera", "couldn't store that camera $id works; the next start's first picture does")
     }
 
     /** [id] only failed in this start of the app. */
     fun missed(id: String) {
-        val before = if (sp.getString(MISSED, null) == id && sp.getInt(APP, -1) == app) sp.getInt(STARTS_KEY, 0) else 0
-        sp.edit().putString(MISSED, id).putInt(STARTS_KEY, before + 1).putInt(APP, app).apply()
+        val edit = sp.edit()
+        val sameApp = sp.getInt(APP, -1) == app
+        if (!sameApp) sp.all.keys.filter { it.startsWith(MISSED) }.forEach { edit.remove(it) }
+        edit.putInt(MISSED + id, (if (sameApp) sp.getInt(MISSED + id, 0) else 0) + 1).putInt(APP, app).apply()
     }
 
     /**
-     * The camera taken for one that isn't there, or null for none. Asks no camera service, so it can't know which camera
-     * this start will use: null too once any camera here has worked, since it may be that one.
+     * The cameras taken for ones that aren't there. Asks no camera service, so it can't know which camera this start will
+     * use: none once any camera here has worked, since it may be that one.
      */
-    fun hidden(): String? = sp.getString(MISSED, null)
-        ?.takeIf { sp.getInt(APP, -1) == app && sp.getInt(STARTS_KEY, 0) >= STARTS && sp.getStringSet(WORKED, null).isNullOrEmpty() }
+    fun hidden(): Set<String> {
+        if (sp.getInt(APP, -1) != app || !sp.getStringSet(WORKED, null).isNullOrEmpty()) return emptySet()
+        return sp.all.filter { (key, starts) -> key.startsWith(MISSED) && starts is Int && starts >= STARTS }.keys.map { it.removePrefix(MISSED) }.toSet()
+    }
 
     companion object {
         const val FILE = "camera_seen"
         const val STARTS = 3
         private const val WORKED = "worked"
-        private const val MISSED = "missed"
-        private const val STARTS_KEY = "missed_starts"
-        private const val APP = "missed_app"
+        /** With the camera's id after it: its starts that only failed, counted by app version [APP]. */
+        private const val MISSED = "missed:"
+        private const val APP = "app"
     }
 }
 
@@ -65,7 +69,7 @@ internal class NeverWorked(private val memory: CameraMemory? = null, private val
 
     /** Null until the first try says which camera this is: then it is what earlier starts found. */
     @Volatile private var decided: Boolean? = null
-    val sure: Boolean get() = decided ?: (memory?.hidden() != null)
+    val sure: Boolean get() = decided ?: (memory?.hidden().orEmpty().isNotEmpty())
 
     /** The hub opens camera [id]: another one than before starts from nothing. */
     fun trying(id: String) {
@@ -73,7 +77,7 @@ internal class NeverWorked(private val memory: CameraMemory? = null, private val
         this.id = id
         failures = 0
         if (memory?.hasWorked(id) == true) worked += id
-        decided = id in counted || memory?.hidden() == id
+        decided = id in counted || id in memory?.hidden().orEmpty()
     }
 
     fun failed(now: Long) {

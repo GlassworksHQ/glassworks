@@ -196,6 +196,17 @@ class CameraHubTest {
         assertFalse("it gave a picture in this start, with nothing stored", bare.sure)
     }
 
+    /** The hub went to another camera in between: each keeps its own count. */
+    @Test fun startsAreCountedForEachCamera() {
+        for (id in listOf("0", "1", "0", "1")) memory().missed(id)
+        assertEquals(emptySet<String>(), memory().hidden())
+        memory().missed("0")
+        assertEquals(setOf("0"), memory().hidden())
+        memory(version = 2).missed("1")
+        assertEquals("another version forgets them all", emptySet<String>(), memory(version = 2).hidden())
+        assertEquals(emptySet<String>(), memory().hidden())
+    }
+
     /** What was stored is about another camera than the one that worked here: nothing starts hidden on a guess. */
     @Test fun whereACameraWorkedNoneStartsHidden() {
         memory().works("1")
