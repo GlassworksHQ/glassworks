@@ -488,6 +488,7 @@ class PocketActivity : Activity() {
 
     /** The open home's Home Assistant is somewhere else now, at [url]: its login page there. The home stays as it is until someone signs in. */
     private fun signInThere(url: String, plain: Boolean) {
+        addressing = null // a page that still waits for the browser to know its address mustn't come over this one, which needs none
         closeFinder()
         newPage()
         failed = false

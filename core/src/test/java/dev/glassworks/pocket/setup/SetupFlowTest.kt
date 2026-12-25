@@ -532,8 +532,7 @@ class SetupFlowTest {
         pocket()
         assertFalse("nobody typed the first one's", homes.current!!.address!!.plain)
         add(); type(plain); logIn(plain)
-        until("the end") { ends == 1 }
-        assertEquals(plain, homes.current!!.base)
+        until("the dashboard") { homes.current!!.base == plain }
         assertTrue(homes.current!!.address!!.plain)
     }
 

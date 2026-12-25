@@ -1074,7 +1074,7 @@ class PocketModeTest {
         try { test { ended } } finally { exit.set(null, real) }
     }
 
-    /** The one the page is on: the app goes there, signed in as before. The browser has to know a plain http one from its start. */
+    /** The one the page is on: the app goes there, signed in as before. The browser learns a plain http one while it runs. */
     @Test fun theAddressItWasSignedInAtCanMove() = withHomeAssistant {
         countingEnds { ended ->
             val a = signedInByName()
@@ -1091,9 +1091,32 @@ class PocketModeTest {
             assertTrue(texts(a).toString(), "You typed this" in texts(a) && "You signed in here" !in texts(a))
             tap(a, "Away from home")
             type(a, "http://harbour.example:8123")
-            await("the app starts again") { pass(1_000); true.takeIf { ended() == 1 } }
+            await("the page moved: ${loads()}") { idle(); true.takeIf { loads().last() == "http://harbour.example:8123/lovelace/0?external_auth=1" } }
             assertEquals("http://harbour.example:8123", KioskPrefs(app).haBase)
+            assertTrue(GeckoShadows.secureHosts, "harbour.example" in GeckoShadows.secureHosts.split(","))
+            val order = GeckoShadows.events
+            assertTrue("first the address, then the page", order.indexOfLast { it.startsWith("pref ") } < order.indexOfLast { ".load http://harbour.example" in it })
+            pass(6_000)
+            assertEquals("the app never started again", 0, ended())
         }
+    }
+
+    /** A page waits for the browser to know its address, and someone goes to sign in at another one: that page doesn't come over it. */
+    @Test fun theLoginPageAtANewAddressIsntCoveredByAPageThatWaited() {
+        val a = pocket()
+        val there = "http://192.0.2.77:8123"
+        val homes = KioskPrefs(app).homes!!
+        val second = homes.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
+        homes.change(second.id) { it.copy(vitro = false) }
+        val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
+        val signInThere = PocketActivity::class.java.getDeclaredMethod("signInThere", String::class.java, Boolean::class.java).apply { isAccessible = true }
+        GeckoShadows.prefAnswer = "never"
+        assertEquals(0, ends {
+            changeHome.invoke(a, { HaAuth.openHome(second.id); Unit })
+            signInThere.invoke(a, "https://harbour.example", false)
+        })
+        assertTrue(loads().last(), loads().last().startsWith("https://harbour.example/auth/authorize?"))
+        assertEquals("the browser wasn't asked for that one", 1, GeckoShadows.events.count { it.startsWith("pref ") })
     }
 
     /** Nothing answers at the old address, so nothing can say whether it's the same one. No sign-in goes there: someone makes a new one. */
