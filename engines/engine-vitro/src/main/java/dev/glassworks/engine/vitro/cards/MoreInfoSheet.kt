@@ -105,7 +105,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         },
         onHistory = { if (!showingHistory) openHistory() },
     )
-    internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss)
+    internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss) { entityId?.let { MoreInfoDetails.open(host, it) } }
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
@@ -265,7 +265,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Tests: runs once [show] has read the entity's state and built the body from it. */
     internal var afterBuildForTests: (() -> Unit)? = null
 
-    fun show(entityId: String) {
+    /** [details]: on Home Assistant's details view of [entityId], from which Back leads to its dialog. */
+    fun show(entityId: String, details: Boolean = false) {
         unsub?.invoke()
         this.entityId = entityId
         showingHistory = false
@@ -287,7 +288,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
-        buildBody()
+        if (details) MoreInfoDetails.open(host, entityId) else buildBody()
         afterBuildForTests?.invoke()
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's alignment and weight update then, rather than waiting for the entity's next state.
@@ -744,7 +745,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         c.footer?.let { host.setFooter(it) }
         header.setAction(c.headerAction)
         showBackHeader()
-        updater = { st -> setTitle(id, st); c.bind(st) }
+        updater = { st -> words.beforeBind(); setTitle(id, st); c.bind(st); words.afterBind() }
         setTitle(id, ctx.store[id])
         fadeIn(body)
     }
@@ -771,7 +772,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fadeIn(body)
     }
 
-    private fun handOffControls(id: String, state: EntityState): Boolean {
+    private fun handOffControls(id: String, state: EntityState?): Boolean {
         val handOff = inFrontend ?: return false
         if (trace != null) return false
         val talk = id.startsWith("camera.") && ctx.session.canTalk
@@ -797,7 +798,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Back from a child view to the dialog, built again. */
     private fun closeChild() {
         val id = entityId ?: return
-        if (!leaveChild()) return
+        // A dialog that opened on its details may be one Vitro doesn't draw.
+        if (child == null || handOffControls(id, ctx.store[id]) || !leaveChild()) return
         showHistoryButton(id)
         buildBody()
         fadeIn(body)

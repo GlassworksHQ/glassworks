@@ -14,6 +14,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.PanelSignIn
 import dev.glassworks.auth.UrlConnectionPoster
+import dev.glassworks.web.LocalName
 import org.json.JSONObject
 
 /**
@@ -125,7 +126,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      */
     fun accessToken(url: String?, topLevel: Boolean, force: Boolean, reply: (JSONObject) -> Unit) {
         if (!allowed(url, topLevel)) {
-            Log.w(TAG, "getExternalAuth from $url refused (not the signed-in Home Assistant)")
+            Log.w(TAG, "getExternalAuth from ${url?.let(LocalName::forLog) ?: "no page"} refused (not the signed-in Home Assistant)")
             if (topLevel) host.post { host.stopWaiting("external auth refused") }
             reply(JSONObject().put("success", false))
             return
