@@ -104,7 +104,8 @@ class TodoReorderTest {
         val at = IntArray(2).also(page::getLocationOnScreen)
         val spot = IntArray(2).also(v::getLocationOnScreen)
         // Through the page, as Android sends it: whoever may take a scroll gets the chance.
-        MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, spot[0] - at[0] + v.width / 2f, y - at[1], 0).let {
+        MotionEvent.obtain(downAt, SystemClock.uptimeMillis(), action, spot[0] + v.width / 2f, y, 0).let {
+            it.offsetLocation(-at[0].toFloat(), -at[1].toFloat()) // its place on the screen stays (`rawY`)
             page.dispatchTouchEvent(it)
             it.recycle()
         }
