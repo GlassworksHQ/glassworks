@@ -144,6 +144,7 @@ class LoadingOverlayTest {
 
     /** All of it, on two lines, between the button and the edge: it ran off both sides of an S1's screen. */
     @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
     fun whatIsLeftWithoutBluetoothFits() {
         val o = overlay()
         o.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings"), OfflineText.SETUP_ACTION))
@@ -156,6 +157,7 @@ class LoadingOverlayTest {
         assertEquals("to the last word", o.lineText.length, line.layout.getLineEnd(1))
         for (i in 0..1) assertTrue("line $i", line.layout.getLineWidth(i) <= line.width)
         assertTrue("${line.left}..${line.right}", line.left > 0 && line.right < o.width)
+        assertTrue("both lines show: ${line.layout.height} in ${line.height}", line.layout.height <= line.height)
         assertTrue("button to ${button.bottom}, line ${line.top}..${line.bottom} of ${o.height}", button.bottom < line.top && line.bottom < o.height)
     }
 

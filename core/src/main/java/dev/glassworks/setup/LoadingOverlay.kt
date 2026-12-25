@@ -127,11 +127,10 @@ class LoadingOverlay(
         stack.measure(MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY))
         rest.drawable?.let { d -> rest.measure(MeasureSpec.makeMeasureSpec(d.intrinsicWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(d.intrinsicHeight, MeasureSpec.EXACTLY)) }
         measureExact(word, w, (WORD_CSS * WORD_LINE * scale).toInt())
-        measureExact(line, w, (LINE_CSS * 1.6f * scale).toInt())
         // Offline can have more to say than fits beside each other: two lines, clear of the edges.
-        if (state is State.Offline && line.lineCount > 1) {
+        if (state is State.Offline && line.paint.measureText(line.text.toString()) > w * 0.96f) {
             line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-        }
+        } else measureExact(line, w, (LINE_CSS * 1.6f * scale).toInt())
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
