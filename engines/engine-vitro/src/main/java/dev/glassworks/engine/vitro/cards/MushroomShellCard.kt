@@ -34,7 +34,6 @@ import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.HaGridSize
 
 /**
  * Mushroom 5.3.0's `computeAppearance` (`utils/appearance.ts`): `layout ?? (vertical ? "vertical" : "default")`,
@@ -782,24 +781,3 @@ internal fun View.snapMushroomButtonGlyph(center: Double, snappedLeft: Int) {
     val x = (center - icon.glyphPx / 2).roundToInt() - snappedLeft - inset
     icon.offsetLeftAndRight(x - icon.left)
 }
-
-// ---------------------------------------------------------------------------------------------------------------
-// custom:mushroom-media-player-card
-// ---------------------------------------------------------------------------------------------------------------
-
-/** MushroomBaseCard's sizes, which each Mushroom base card's spec names (the masonry one leaves the cover card out, which answers 1). */
-internal object MushroomBaseSizes {
-    val GRID_DEFAULTS: HaGridSize.GridProbe.() -> HaGridSize = { mushroomGrid(card.type, raw, state).let { (cols, rows, _) -> HaGridSize(cols, rows) } }
-    // MushroomBaseCard: `min_rows` its rows, `min_columns` 4 (2 vertical or icon only).
-    val GRID_MINIMUMS: HaGridSize.GridProbe.() -> HaGridSize = { mushroomGrid(card.type, card.raw, state).let { (_, rows, minCols) -> HaGridSize(minCols, rows) } }
-    val MASONRY: MasonrySize = MasonrySize.Live { mushroomSize(card, if (stateless) null else state(card), stateless).toDouble() }
-}
-
-internal object MushroomUpdateCardSpec : CardSpec(
-    type = "custom:mushroom-update-card",
-    // Vitro never builds it: an island or HA's frontend draws it, and Vitro sizes it.
-    build = null,
-    masonry = MushroomBaseSizes.MASONRY,
-    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
-    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
-)

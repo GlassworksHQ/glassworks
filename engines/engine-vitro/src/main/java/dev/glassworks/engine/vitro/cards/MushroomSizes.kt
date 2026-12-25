@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.ui.Inter
@@ -154,3 +155,20 @@ internal fun VitroCardContext.mushroomControlCorners(): CssCorners {
     val raw = mushroomVar("mush-control-border-radius", "control-border-radius") ?: return MushroomSizes.DEFAULT_CONTROL_CORNERS
     return CssCorners.parse(raw, CssLength.HA_ROOT_FONT_PX * theme.fontScale) ?: MushroomSizes.DEFAULT_CONTROL_CORNERS
 }
+
+/** MushroomBaseCard's sizes, which each Mushroom base card's spec names (the masonry one leaves the cover card out, which answers 1). */
+internal object MushroomBaseSizes {
+    val GRID_DEFAULTS: HaGridSize.GridProbe.() -> HaGridSize = { mushroomGrid(card.type, raw, state).let { (cols, rows, _) -> HaGridSize(cols, rows) } }
+    // MushroomBaseCard: `min_rows` its rows, `min_columns` 4 (2 vertical or icon only).
+    val GRID_MINIMUMS: HaGridSize.GridProbe.() -> HaGridSize = { mushroomGrid(card.type, card.raw, state).let { (_, rows, minCols) -> HaGridSize(minCols, rows) } }
+    val MASONRY: MasonrySize = MasonrySize.Live { mushroomSize(card, if (stateless) null else state(card), stateless).toDouble() }
+}
+
+internal object MushroomUpdateCardSpec : CardSpec(
+    type = "custom:mushroom-update-card",
+    // Vitro never builds it: an island or HA's frontend draws it, and Vitro sizes it.
+    build = null,
+    masonry = MushroomBaseSizes.MASONRY,
+    gridMinimums = MushroomBaseSizes.GRID_MINIMUMS,
+    gridDefaults = MushroomBaseSizes.GRID_DEFAULTS,
+)
