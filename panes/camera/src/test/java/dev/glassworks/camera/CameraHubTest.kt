@@ -119,6 +119,18 @@ class CameraHubTest {
         assertFalse("two tries an hour apart aren't enough", two.sure)
     }
 
+    /**
+     * Waits for [times] failed tries, the clock moved on past each wait. The hub logs a failure before it queues the next
+     * try, so it finishes that first: moved on in between, the clock would put the next try past the end of its wait.
+     */
+    private fun failed(hub: CameraHub, times: Int) {
+        for (n in 1..times) {
+            eventually("try $n") { synchronized(logs) { logs.any { it.startsWith("camera: try $n failed") } } }
+            settled(hub)
+            advance(hub, 61_000)
+        }
+    }
+
     /** Opens until Android has refused [times] times, the clock moved on past each wait; whether the hub is sure then. */
     private fun refused(reason: Int, times: Int = 6, taken: Boolean = false, memory: CameraMemory? = null): Boolean {
         logs.clear()
@@ -126,13 +138,7 @@ class CameraHubTest {
         if ("0" !in app.getSystemService(CameraManager::class.java).cameraIdList) camera("0", CameraCharacteristics.LENS_FACING_FRONT)
         val hub = CameraHub(app, memory = memory, log = { logs += it }).also { hubs += it }
         if (taken) onHubThread(hub) { RefusingCameras.callback!!.onCameraUnavailable("0") }
-        hub.open(5f, presence()).use {
-            for (n in 1..times) {
-                eventually("try $n") { synchronized(logs) { logs.any { it.startsWith("camera: try $n failed") } } }
-                ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
-                shadowOf(hub.looper).idle()
-            }
-        }
+        hub.open(5f, presence()).use { failed(hub, times) }
         return hub.neverWorked
     }
 
@@ -225,12 +231,7 @@ class CameraHubTest {
             override fun requestKeyFrame() {}
             override fun release() {}
         })
-        hub.open(5f, presence()).use {
-            for (n in 1..6) {
-                eventually("try $n") { synchronized(logs) { logs.any { it.startsWith("camera: try $n failed") } } }
-                advance(hub, 61_000)
-            }
-        }
+        hub.open(5f, presence()).use { failed(hub, 6) }
         assertTrue(synchronized(logs) { logs.any { it.startsWith("camera session failed") || it.startsWith("camera: camera session failed") } })
         return hub.neverWorked
     }
