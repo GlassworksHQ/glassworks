@@ -96,7 +96,7 @@ public class ShardManifest(
         public const val FORMAT: Int = 1
 
         /** The newest SDK `apiVersion` this module knows. It moves with `dev.glassworks:shard-sdk`'s `ShardSdk.API_VERSION`. */
-        public const val API_VERSION: Int = 1
+        public const val API_VERSION: Int = 2
 
         /** The oldest Android a shard may run on: 26, Android 8. The legacy Android 6–7 build doesn't load shards. */
         public const val MIN_SDK: Int = 26

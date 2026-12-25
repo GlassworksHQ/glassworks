@@ -3,7 +3,7 @@
 Shard Studio is a Glassworks panel in your browser. It runs the shard you're writing, shows its screen, and reloads it when you save. You don't need an Android device or an emulator.
 
 ```sh
-./gradlew shardStudio
+npx @glassworks/shard dev      # or ./gradlew shardStudio
 ```
 
 The first start downloads Android's own classes, about 150 MB, and takes a minute or two. After that it's up in about half a minute, and a save shows in a second or two. Your settings, secrets and files stay through a reload. **Start fresh** clears them.
@@ -30,6 +30,7 @@ It isn't a panel in these ways:
 
 - **There's no sound,** and nothing to record. Claims work.
 - **Native libraries don't run.** They're built for Android's processors, not your computer's.
+- **A full screen doesn't show, and no music plays.** `fullScreen` and `mediaPlayers` take calls, and nothing comes of them. Try those in a test: `shard-sdk-testing` has a fake of each, and the tests of [Now Playing](../../shards/nowplaying) use both.
 - **Video doesn't show.** A `SurfaceView` or a `TextureView` stays empty.
 - **It compiles your Kotlin and Java itself,** which is what makes a save quick. Compiler plugins (kotlinx.serialization), generated code (`BuildConfig`) and your own compiler options don't apply, so a shard that needs them builds in Gradle and doesn't compile here.
 - **One build only.** A module with product flavors has no `shardStudio` task.
@@ -44,6 +45,6 @@ curl -s http://127.0.0.1:4747/screen.png -o screen.png
 curl -s -H 'X-Shard-Studio: 1' -d '{"id":"shard_hello_wave"}' http://127.0.0.1:4747/entity
 ```
 
-Studio answers only the computer it runs on, and a web page elsewhere can't press its buttons or show it in a frame.
+The [agent skill](../../skills/glassworks-shard/SKILL.md) lists the rest. Studio answers only the computer it runs on, and a web page elsewhere can't press its buttons or show it in a frame.
 
 To use another port, set `-Pglassworks.studio.port=5000`. If it's taken, Studio uses the next free one and says which.

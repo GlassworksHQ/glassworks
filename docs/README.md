@@ -44,7 +44,8 @@ Architecture, design philosophy, pane and frame development, standalone librarie
 | [Pane API & what makes a pane](../pane-api/src/main/java/dev/glassworks/README.md) | Writing a pane plugin and the criteria for new features |
 | [Writing a shard](shards-authoring.md) | Developer-preview SDK for optional, signed add-ons installed on the panel (such as Photos and Intercom) |
 | [Shard Studio](shards/studio.md) | A panel in your browser that runs the shard you're writing |
-| [Shard checks](shards/checks.md) | What `checkShard` looks for |
+| [Shard checks](shards/checks.md) | What `checkShard` and the marketplace look for |
+| [Publishing a shard](shards/marketplace.md) | The community list, and how to get on it |
 | [Writing a frame](../frames/README.md) | Defining a new device (`frame.json`, 3D models, recovery animations, and Kiln recipes) |
 | [The frame agent](frame-agent.md) | Contract between Glassworks Core and a rooted frame's privileged helper service |
 | [S1 Plus radio technical reference](../frames/aqara-s1-plus/docs/radio.md) | Deep-dive technical reference for radio modes, firmware, firewall rules, and the root helper |

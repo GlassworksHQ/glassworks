@@ -7,8 +7,10 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import dalvik.system.DexClassLoader
 import dev.glassworks.setup.Backdrop
+import dev.glassworks.shard.PanelEventKind
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.TouchGesture
 import java.net.URL
 
 /** Shards the tests pack, each with one thing to find. Only named in dex: none is ever run. */
@@ -19,6 +21,11 @@ open class Quiet : Shard {
 
 /** A Shard only through its superclass. */
 class Inherits : Quiet()
+
+/** Calls what SDK apiVersion 2 added. */
+class FillsTheScreen : Quiet() {
+    override fun start(context: ShardContext) { context.fullScreen.close() }
+}
 
 class NotAShard
 
@@ -54,6 +61,25 @@ class PanelInternals : Quiet() {
 
 class NotInTheSdk : Quiet() {
     override fun start(context: ShardContext) = context.speaker.teleport()
+}
+
+/** Uses what SDK apiVersion 2 added. */
+class HearsGestures : Quiet() {
+    var last: TouchGesture? = null
+}
+
+/** The same through one new value of an enum that SDK 1 has. */
+class ListensForGestures : Quiet() {
+    val kind = PanelEventKind.GESTURES
+}
+
+/** What an enum has from the SDK and from Java. */
+class ReadsAnEnum : Quiet() {
+    fun read() = PanelEventKind.VIEW.name.length + PanelEventKind.VIEW.ordinal + PanelEventKind.VIEW.compareTo(PanelEventKind.valueOf("VIEW"))
+}
+
+class NotInTheEnum : Quiet() {
+    fun go() = PanelEventKind.teleport()
 }
 
 class InheritedCall : Quiet() {

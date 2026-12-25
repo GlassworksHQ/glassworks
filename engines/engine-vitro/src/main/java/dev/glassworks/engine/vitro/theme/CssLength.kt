@@ -51,7 +51,38 @@ internal object CssLength {
     }
 
     private val TOKEN = Regex("""^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem|%)?$""", RegexOption.IGNORE_CASE)
+    private val CALC_PRODUCT = Regex(
+        """^calc\(\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem|%)?\s*\*\s*([+-]?(?:\d+(?:\.\d+)?|\.\d+))(px|em|rem|%)?\s*\)$""",
+        RegexOption.IGNORE_CASE,
+    )
     private val SPACES = Regex("""\s+""")
+
+    /**
+     * CSS `font-size` in dp (positive `px`, `rem`, `em`, `%`, or a single `calc(len * num)` product as in HA's
+     * `--ha-font-size-*` tokens): `rem` resolves against [HA_ROOT_FONT_PX] (`14px`) and `em`/`%` against
+     * [parentFontDp] (also `14px` on `ha-card` under HA's default root/view styles). Invalid or non-positive values
+     * return null.
+     */
+    fun parseFontSizeDp(raw: String?, parentFontDp: Float = HA_ROOT_FONT_PX): Float? {
+        val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        CALC_PRODUCT.matchEntire(s)?.let { m ->
+            val a = m.groupValues[1].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val ua = m.groupValues[2].lowercase(Locale.ROOT)
+            val b = m.groupValues[3].toFloatOrNull()?.takeIf { it.isFinite() } ?: return null
+            val ub = m.groupValues[4].lowercase(Locale.ROOT)
+            // Exactly one operand carries a length/percent unit; the other is a unitless scale factor.
+            val (len, unit, factor) = when {
+                ua.isNotEmpty() && ub.isEmpty() -> Triple(a, ua, b)
+                ua.isEmpty() && ub.isNotEmpty() -> Triple(b, ub, a)
+                else -> return null
+            }
+            val dp = Value(len * factor, unit).toDp(percentBasisDp = parentFontDp, emFontDp = parentFontDp)
+            return dp.takeIf { it > 0f && it.isFinite() }
+        }
+        return parse(s, allowNegative = false, allowPercent = true)
+            ?.toDp(percentBasisDp = parentFontDp, emFontDp = parentFontDp)
+            ?.takeIf { it > 0f && it.isFinite() }
+    }
 
     fun parse(raw: String?, allowNegative: Boolean = false, allowPercent: Boolean = true): Value? {
         val s = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null

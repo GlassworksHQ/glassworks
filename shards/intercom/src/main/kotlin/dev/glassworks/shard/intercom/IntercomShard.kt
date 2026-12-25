@@ -3,6 +3,7 @@
 package dev.glassworks.shard.intercom
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import dev.glassworks.esphome.ActionArg
@@ -13,6 +14,7 @@ import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.EventEntity
 import dev.glassworks.esphome.TextSensorEntity
+import dev.glassworks.shard.Claim
 import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
@@ -48,6 +50,7 @@ class IntercomShard(
     private val makeNetworkPanels: (Context) -> NetworkPanels = { c -> NsdNetworkPanels(c) { Log.i(TAG, it) } },
     private val makePairingUi: (ShardContext, (Boolean) -> Unit) -> Pairing.Ui = ::PairingCards,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    private val hasCamera: (Context) -> Boolean = { it.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) },
 ) : Shard {
     private lateinit var shard: ShardContext
     private lateinit var thread: ScheduledThreadPoolExecutor
@@ -66,6 +69,7 @@ class IntercomShard(
     /** When Home Assistant was last asked for the other panels ([nowMs]); on [thread]. */
     private var askedHa = 0L
     @Volatile private var screen: OverlayCallScreen? = null
+    private var camera: PanelCamera? = null
     private lateinit var callStream: CallStream
     private lateinit var volume: CallVolume
     private lateinit var retry: RegistrationRetry
@@ -129,6 +133,8 @@ class IntercomShard(
         val screen = OverlayCallScreen(shard, commands, { calls!! }, volume) { calls?.closedFromFrame() }
         this.screen = screen
         val panels = startPanels(s)
+        val camera = PanelCamera(shard.camera, wanted = { shard.prefs.getBoolean(CAMERA, false) }, preview = screen::selfView, log = { Log.i(TAG, it) })
+        this.camera = camera
         calls = Calls(
             s, shard.microphone, shard.speaker, screen, makeRinger(shard.appContext), thread,
             changed = shard::publishStates,
@@ -141,6 +147,7 @@ class IntercomShard(
             },
             audio = { open -> if (open) callStream.raise() else callStream.restore() },
             gate = panels,
+            camera = camera,
         )
         network = makeNetwork(shard.appContext)
         network.start({ ips ->
@@ -338,6 +345,8 @@ class IntercomShard(
         // network watch and DNS-SD, then baresip.
         thread.execute {
             calls?.endNow()
+            camera?.shutdown()
+            camera = null
             calls = null
             screen = null
             panels = null
@@ -361,9 +370,15 @@ class IntercomShard(
             is ShardEvent.SettingChanged -> when (event.key) {
                 SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
                 Panels.ADD -> post(::addPanel)
+                CAMERA -> {
+                    if (!shard.prefs.getBoolean(CAMERA, false)) calls?.cameraOff()
+                    post(::showSettings)
+                }
             }
             is ShardEvent.ButtonPressed -> pressed(event.key)
             is ShardEvent.HomeAssistantConnected -> post(::askHomeAssistant)
+            // Its own claim raises this when the pictures stop: the privacy switch went on, or another app took the camera.
+            is ShardEvent.ClaimHeld -> if (event.claim == Claim.Kind.CAMERA && event.held) calls?.cameraTaken()
             is ShardEvent.VolumeGain -> if (::volume.isInitialized) volume.changed(event.level)
             else -> {}
         }
@@ -420,7 +435,7 @@ class IntercomShard(
             null
         }
         val answer = ApiAction(shard.objectId("answer"), supportsResponse = ActionResponse.STATUS) {
-            (calls ?: throw IllegalStateException(problem(Calls.Problem(NOT_RUNNING)))).answer()?.let { throw IllegalStateException(problem(it)) }
+            (calls ?: throw IllegalStateException(problem(Calls.Problem(NOT_RUNNING)))).answer(here = false)?.let { throw IllegalStateException(problem(it)) }
             null
         }
         val hangUp = ApiAction(shard.objectId("hang_up"), supportsResponse = ActionResponse.STATUS) {
@@ -450,7 +465,8 @@ class IntercomShard(
         // The same line, on the Shards page (#2492).
         shard.status.show(line, state)
         val pairingNow = pairingLine
-        shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOf(
+        shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOfNotNull(
+            cameraSetting(),
             Setting.Note(w("intercom.server.heading")),
             Setting.Note(line),
             Setting.Text(SERVER, w("intercom.server.title"), w("intercom.server.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),
@@ -460,7 +476,19 @@ class IntercomShard(
         ))
     }
 
+    /**
+     * Whether calls may show this panel's camera: off until the owner turns it on, here or on Manage only. It isn't an
+     * entity: letting others see into a room is for someone who's in the house to decide, not an automation.
+     */
+    private fun cameraSetting(): Setting? {
+        if (!hasCamera(shard.appContext)) return null
+        val w = shard.words
+        val detail = if (shard.camera.isAvailable) "intercom.camera.detail" else "intercom.camera.unavailable"
+        return Setting.Switch(CAMERA, w("intercom.camera.title"), w(detail), default = false, entity = SettingEntity.NONE)
+    }
+
     private companion object {
+        const val CAMERA = "camera"
         const val TAG = "Glassworks.Intercom"
         const val SERVER = "server"
         const val ACCOUNT = "account"

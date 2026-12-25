@@ -1,0 +1,349 @@
+{
+ "case": "rtl-he-entities-special-rows",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "472f608490bc426a1e74f949e45995c341c445965a418119e69dd5643cfce8ed",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 388
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 371.98,
+   "type": "hui-entities-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Rows",
+   "x": 425.27,
+   "y": 21,
+   "w": 57.73,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hall Lamp",
+   "x": 363.86,
+   "y": 77.73,
+   "w": 63.14,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "ריצה",
+   "x": 30,
+   "y": 77.94,
+   "w": 27.63,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Bed time",
+   "x": 371.84,
+   "y": 126.03,
+   "w": 55.16,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Go",
+   "x": 30,
+   "y": 126.23,
+   "w": 17.5,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Guest Wi-Fi",
+   "x": 356.25,
+   "y": 174.34,
+   "w": 70.75,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Garden",
+   "x": 17,
+   "y": 174.34,
+   "w": 44.8,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Help",
+   "x": 398.34,
+   "y": 222.64,
+   "w": 28.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch Lamp",
+   "x": 351.88,
+   "y": 270.78,
+   "w": 75.13,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Porch",
+   "x": 347.17,
+   "y": 323.23,
+   "w": 31.83,
+   "h": 14,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Stair Lamp",
+   "x": 230.22,
+   "y": 323.23,
+   "w": 58.95,
+   "h": 14,
+   "size": 12.25,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "light.hall_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 180,
+    "friendly_name": "Hall Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.porch_lamp": {
+   "s": "off",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": null,
+    "brightness": null,
+    "friendly_name": "Porch Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.stair_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 180,
+    "friendly_name": "Stair Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "script.bed_time": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Bed time",
+    "mode": "single"
+   },
+   "lc": 1794478080,
+   "lu": 1794478080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "light",
+    "script"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "script": {
+     "_": {
+      "default": "mdi:script-text",
+      "state": {
+       "on": "mdi:script-text-play"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.light.entity_component._.state.off": "כבוי",
+    "component.light.entity_component._.state.on": "מופעל",
+    "component.light.entity_component._.state_attributes.brightness.name": "בהירות",
+    "component.light.entity_component._.state_attributes.color_mode.name": "מצב צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "טמפרטורת צבע (קלווין)",
+    "component.light.entity_component._.state_attributes.effect.name": "אפקט",
+    "component.light.entity_component._.state_attributes.effect.state.off": "כבוי",
+    "component.light.entity_component._.state_attributes.effect_list.name": "אפקטים זמינים",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "טמפרטורת צבע מקסימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "טמפרטורת צבע מינימלית (קלווין)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "מצבי צבע זמינים",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "בהירות בלבד",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "טמפרטורת צבע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "הפעלה/כיבוי",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "לא ידוע",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "לבן",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.script.entity_component._.state.off": "כבוי",
+    "component.script.entity_component._.state.on": "מופעל",
+    "component.script.entity_component._.state_attributes.current.name": "הפעלת אוטומציות",
+    "component.script.entity_component._.state_attributes.last_action.name": "פעולה אחרונה",
+    "component.script.entity_component._.state_attributes.last_triggered.name": "גורם הפעיל לאחרונה",
+    "component.script.entity_component._.state_attributes.max.name": "מספר מירבי של סקריפטים רצים",
+    "component.script.entity_component._.state_attributes.mode.name": "מצב ריצה",
+    "component.script.entity_component._.state_attributes.mode.state.parallel": "מקביל",
+    "component.script.entity_component._.state_attributes.mode.state.queued": "בתור",
+    "component.script.entity_component._.state_attributes.mode.state.restart": "הפעלה מחדש",
+    "component.script.entity_component._.state_attributes.mode.state.single": "יחיד"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}
