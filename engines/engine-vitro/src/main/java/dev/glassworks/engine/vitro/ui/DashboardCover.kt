@@ -23,9 +23,13 @@ internal class DashboardCover(private val owner: VitroView) {
     var dark = false
         private set
 
+    /** Whether either hides the page, each time one of them comes or goes. */
+    var onHidden: (Boolean) -> Unit = {}
+
     fun setDark(dark: Boolean) {
         if (this.dark == dark) return
         this.dark = dark
+        onHidden(covered || dark)
         OpenWindows.follow(owner)
     }
 
@@ -35,6 +39,7 @@ internal class DashboardCover(private val owner: VitroView) {
     fun set(covered: Boolean) {
         if (this.covered == covered) return
         this.covered = covered
+        onHidden(covered || dark)
         // They're over the screensaver, whatever is open under it.
         OpenWindows.follow(owner)
         // As the screensaver goes everything is there in full, what a time condition shows or hides too: no fade is left to see.
