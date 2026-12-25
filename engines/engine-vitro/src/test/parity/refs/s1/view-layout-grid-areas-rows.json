@@ -2,7 +2,7 @@
  "case": "view-layout-grid-areas-rows",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "9d6642926f88976cb422e2e430bf6c1ff161f002d4682a3b1714b6fdc1d3fe18",
+ "pngSha256": "abcfe68a758e8e8fab48c47562b4a2f63b6bda69e91962ec53c67aef7dc46a0a",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -29,12 +29,12 @@
    "x": 8,
    "y": 8,
    "w": 464,
-   "h": 48,
+   "h": 104,
    "type": "hui-entities-card"
   },
   {
    "x": 8,
-   "y": 76,
+   "y": 132,
    "w": 464,
    "h": 56,
    "type": "hui-tile-card"
@@ -43,19 +43,19 @@
    "x": 488,
    "y": 8,
    "w": 464,
-   "h": 124,
+   "h": 180,
    "type": "hui-tile-card"
   },
   {
    "x": 8,
-   "y": 152,
+   "y": 208,
    "w": 464,
    "h": 72,
    "type": "hui-tile-card"
   },
   {
    "x": 488,
-   "y": 152,
+   "y": 208,
    "w": 464,
    "h": 72,
    "type": "hui-tile-card"
@@ -76,17 +76,17 @@
    "transform": "none"
   },
   {
-   "slot": 1,
+   "slot": 0,
    "clipped": false,
    "scroll": {
     "x": 1,
-    "y": -2.203125,
+    "y": 65.796875,
     "w": 462,
-    "h": 16
+    "h": 37
    },
    "text": "Hall Lamp",
    "x": 73,
-   "y": 9.59,
+   "y": 77.59,
    "w": 63.14,
    "h": 16,
    "size": 14,
@@ -125,7 +125,7 @@
    "clipped": false,
    "text": "Desk Lamp",
    "x": 56,
-   "y": 46.61,
+   "y": 74.61,
    "w": 70.8,
    "h": 16,
    "size": 14,
@@ -138,7 +138,7 @@
    "clipped": false,
    "text": "Off",
    "x": 56,
-   "y": 66,
+   "y": 94,
    "w": 17.8,
    "h": 14,
    "size": 12,

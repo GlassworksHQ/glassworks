@@ -7,7 +7,7 @@
   "type": "custom:grid-layout",
   "layout": {
    "grid-template-columns": "1fr 1fr",
-   "grid-template-rows": "60px auto 6em",
+   "grid-template-rows": "116px auto 6em",
    "grid-gap": "8px",
    "grid-template-areas": "\"tall side\"\n\"mid side\"\n\"short foot\""
   },
