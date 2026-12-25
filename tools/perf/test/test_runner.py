@@ -3221,6 +3221,13 @@ class VitroRestoreTakesTwoTries(unittest.TestCase):
     def test_an_app_that_switches_late(self):
         self.goes_back("the kiosk didn't switch to web (it says Vitro 0.0.1 (experimental), Vitro setting on)", FAKE_VITRO_LATE="1")
 
+    def test_profile_sh_tries_again_too(self):
+        tmp = tempfile.mkdtemp()
+        p, out, commands = profile_sh(tmp, "--engine", "vitro", FAKE_VITRO="false", FAKE_VITRO_LATE="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertIn("Vitro isn't back yet (1/3): the kiosk didn't switch to web", p.stderr)
+        self.assertEqual(len([c for c in commands if "--ez vitro false" in c]), 2)
+
 
 class TestDashboardLost(unittest.TestCase):
     """#1609: in graded run 1's restart the app loses the test hold and the test dashboard (a crash loop), and it doesn't
