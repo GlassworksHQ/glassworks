@@ -20,16 +20,22 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.MdIconSpan
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.icons.IconSetFiles
 import dev.glassworks.engine.vitro.icons.IconSets
+import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.engine.vitro.ui.rebuildForColumns
+import dev.glassworks.engine.vitro.ui.rebuildForFonts
+import dev.glassworks.engine.vitro.ui.rebuildForTheme
 import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
@@ -412,12 +418,149 @@ class IconSetsTest {
         assertTrue(page.idle)
     }
 
+    private fun icons(cards: String, scripts: IslandScripts = IslandScripts.ANY) = views(cards).views[0].namedIcons(scripts)
+
+    @Test fun badgesCountAndWhatIsntShownDoesnt() {
+        fun of(view: String) = LovelaceParser.parseView(0, JSONObject(view)).namedIcons(IslandScripts.ANY)
+        val badge = """"badges": [{"type": "entity", "entity": "light.a", "icon": "phu:ard"}, "light.b"]"""
+        assertEquals(setOf("phu:ard"), of("""{"type": "sections", $badge}"""))
+        assertEquals(setOf("phu:ard"), of("""{"cards": [], $badge}"""))
+        assertEquals("a panel view draws none", emptySet<String>(), of("""{"type": "panel", "cards": [{"type": "tile", "entity": "light.a"}], $badge}"""))
+        val sends = """{"action": "perform-action", "perform_action": "script.turn_on", "data": {"variables": {"icon": "phu:ard"}}, "icon": "phu:ard"}"""
+        assertEquals(emptySet<String>(), icons("""{"type": "tile", "entity": "light.a", "icon": "mdi:lamp", "tap_action": $sends, "icon_hold_action": $sends}"""))
+        assertEquals(setOf("phu:row"), icons("""{"type": "entities", "entities": [{"type": "perform-action", "name": "A", "icon": "phu:row", "action": "script.a", "data": {"icon": "phu:ard"}}]}"""))
+        val popUp = """{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#a", "icon": "phu:up", "cards": [{"type": "tile", "entity": "light.a", "icon": "phu:in"}]}"""
+        val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [$popUp, {"type": "tile", "entity": "light.a", "icon": "phu:ard"}]}"""))
+        assertEquals("closed", setOf("phu:ard"), view.namedIcons(IslandScripts.ANY))
+        assertEquals("open", setOf("phu:up", "phu:in"), NamedIcons.of(BubblePopUps.of(view).getValue("#a"), IslandScripts.ANY))
+    }
+
+    /** A Bubble card Vitro would send to an island is drawn natively, or not at all, where no script draws it there. */
+    @Test fun whichCardsAreInAnIslandGoesByTheDashboardsScripts() {
+        val card = """{"type": "custom:mushroom-template-card", "icon": "phu:ard", "card_mod": {"style": "ha-card { background: url(x.png) }"}}"""
+        val config = LovelaceParser.parseCard(JSONObject(card))
+        for (scripts in listOf(IslandScripts.ANY, IslandScripts.of(emptyList()), IslandScripts.of(listOf(LovelaceResource("/mushroom.js", "module"), LovelaceResource("/card-mod.js", "module"))))) {
+            assertEquals(if (config.inIsland(scripts)) emptySet() else setOf("phu:ard"), icons(card, scripts))
+        }
+        assertTrue("it makes a difference", config.inIsland(IslandScripts.ANY) && !config.inIsland(IslandScripts.of(emptyList())))
+    }
+
+    /** A limit isn't a finger: what's read again at once would be read again all day. */
+    @Test fun aRunThatReachesALimitDoesntStartOverAtOnce() {
+        val page = Page(server(), List(200) { "/none-$it.js" })
+        page.names = setOf("kuf:lamp")
+        IconSets.follow(page)
+        MdiIcons.pathFor("kuf:lamp")
+        pass(30)
+        assertTrue("one run: ${asked.size}", asked.size in 30..40)
+        pass(3_600)
+        assertTrue("and all of them within the hour: ${asked.size}", asked.toSet().size > 200)
+    }
+
+    /** One script fails once, another time all are read and the set still isn't there: that's what the next start knows. */
+    @Test fun whatASecondSearchConfirmsIsKept() {
+        dead("/dead.js")
+        file("/set.js", set)
+        val page = Page(server(), listOf("/dead.js", "/set.js"))
+        IconSets.follow(page)
+        MdiIcons.pathFor("kuf:lamp")
+        pass(40)
+        assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
+        file("/dead.js", "nothing")
+        pass(2 * 3_600)
+        saved(page)
+        IconSets.resetForTests()
+        IconSets.follow(page)
+        assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
+        assertEquals("Vitro details names it, though no card asked for it", listOf("kuf"), IconSets.unreadSets())
+    }
+
+    private fun saved(page: Page) {
+        val until = System.nanoTime() + 10_000_000_000L
+        while (page.folder.list().orEmpty().none { it.endsWith(".sets.json") } && System.nanoTime() < until) Thread.sleep(2)
+    }
+
+    /** The set's script leaves the dashboard: another of its icons is nowhere to be found, whatever was read before. */
+    @Test fun aSetWhoseScriptIsGoneIsNotThere() {
+        file("/set.js", set)
+        file("/other.js", "nothing")
+        val page = Page(server(), listOf("/set.js", "/other.js"))
+        IconSets.follow(page)
+        MdiIcons.pathFor("tst:wide")
+        pass(40)
+        assertEquals(null, IconSets.unread(setOf("tst:tall"), page.scripts))
+        page.scripts = listOf("/other.js")
+        IconSets.follow(page)
+        MdiIcons.pathFor("tst:tall")
+        pass(40)
+        assertEquals("tst", IconSets.unread(setOf("tst:tall"), page.scripts))
+    }
+
+    /** The file at the same address is repaired. A view that opens in Home Assistant asks for nothing, so after a week it opens here once. */
+    @Test fun aSetThatWasRepairedIsFoundAgain() {
+        file("/set.js", "broken")
+        val page = Page(server(), listOf("/set.js"))
+        val names = setOf("tst:wide")
+        page.names = names
+        try {
+            VitroClock.freeze(1_800_000_000_000L)
+            IconSets.follow(page)
+            MdiIcons.pathFor("tst:wide")
+            pass(40)
+            saved(page)
+            IconSets.resetForTests()
+            IconSets.follow(page)
+            VitroClock.freeze(1_800_000_000_000L + IconSets.KNOWN_MS)
+            assertEquals("tst", IconSets.unread(names, page.scripts))
+            VitroClock.freeze(1_800_000_000_000L + IconSets.KNOWN_MS + 1)
+            assertEquals("it opens here", null, IconSets.unread(names, page.scripts))
+            val wide = MdiIcons.pathFor("tst:wide")
+            pass(10)
+            assertTrue(wide.isEmpty)
+            assertEquals("still broken: another week", "tst", IconSets.unread(names, page.scripts))
+            // In the same process too, where the icon was asked for before.
+            file("/set.js", set)
+            VitroClock.freeze(1_800_000_000_000L + 3 * IconSets.KNOWN_MS)
+            assertEquals(null, IconSets.unread(names, page.scripts))
+            pass(10)
+            assertFalse(wide.isEmpty)
+            assertEquals(null, IconSets.unread(names, page.scripts))
+        } finally {
+            VitroClock.reset()
+        }
+    }
+
+    /** A theme builds the open view again: nobody opened it, so it stays here until somebody does. */
+    @Test fun aThemeDoesntSendTheOpenViewAway() {
+        file("/set.js", set)
+        val base = server()
+        val dashboard = views("""{"type": "tile", "entity": "light.desk", "icon": "kuf:lamp"}""", """{"type": "tile", "entity": "light.desk"}""")
+        val view = VitroView(activity, EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }, 0xFF000000.toInt())
+        view.useTestSession(haBase = base)
+        view.resourcesList = listOf(LovelaceResource("/set.js", "module"))
+        val gone = ArrayList<Int>()
+        view.onWebView = { v, _ -> gone += v.index }
+        IconSets.follow(Page(base, listOf("/set.js")))
+        view.setDashboard(dashboard, null)
+        activity.setContentView(view)
+        MdiIcons.pathFor("kuf:lamp")
+        pass(40)
+        view.rebuildForTheme()
+        view.rebuildForFonts()
+        view.rebuildForColumns(0)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(emptyList<Int>(), gone)
+        view.navigateToView("1")
+        view.navigateToView("0")
+        assertEquals("the next time it's opened", listOf(0), gone)
+    }
+
     @Test fun theIconsAViewNamesItself() {
         val stack = """{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "a.b", "icon": " PHU:Ard "}, {"type": "entities", "entities": [{"entity": "a.b", "icon": "hue:bulb"}]}]}"""
         val others = """{"type": "tile", "entity": "a.b", "icon": "mdi:lamp"}, {"type": "tile", "entity": "a.b", "name": "kuf:no"}, {"type": "custom:acme-card", "icon": "kuf:theirs"}"""
-        assertEquals(setOf("phu:ard", "hue:bulb"), views("$stack, $others").views[0].namedIcons)
+        assertEquals(setOf("phu:ard", "hue:bulb"), icons("$stack, $others"))
         for (name in listOf(" PHU:Ard ", "hue:Bulb-Group", "tst:a_b")) {
-            assertEquals("the key IconSets has it by", setOf(MdiIcons.keyOf(name)), views("""{"type": "tile", "entity": "a.b", "icon": "$name"}""").views[0].namedIcons)
+            assertEquals("the key IconSets has it by", setOf(MdiIcons.keyOf(name)), icons("""{"type": "tile", "entity": "a.b", "icon": "$name"}"""))
         }
     }
 

@@ -710,6 +710,22 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(python.replace(/"\n\s+"/g, "")).toContain(`NAMED_ICON_NOTE = ("${NAMED_ICON_NOTE}")`);
   });
 
+  it("looks for icons of other sets where the engine draws them", () => {
+    const noted = (dashboard: object) =>
+      auditDashboard(JSON.stringify(dashboard)).warnings.filter((w) => w.endsWith(NAMED_ICON_NOTE)).map((w) => w.split(":")[0]);
+    const tile = { type: "tile", entity: "light.a", icon: "mdi:lamp" };
+    const badge = { type: "entity", entity: "light.a", icon: "phu:ard" };
+    expect(noted({ views: [{ cards: [{ ...tile, icon: "MDI:lamp" }, { ...tile, icon: "Hass:lamp" }, { ...tile, icon: " PHU:Ard " }] }] })).toEqual(["view_0/card[2]"]);
+    expect(noted({ views: [{ cards: [{ ...tile, tap_action: { action: "perform-action", perform_action: "script.a", data: { variables: { icon: "phu:ard" } } } }] }] })).toEqual([]);
+    expect(noted({ views: [{ type: "sections", badges: ["light.b", badge] }] })).toEqual(["view_0/badge[1]"]);
+    expect(noted({ views: [{ type: "panel", cards: [tile], badges: [badge] }] })).toEqual([]);
+    const button = { type: "custom:button-card", entity: "light.a", template: "room" };
+    const templates = { button_card_templates: { room: { icon: "phu:ard" } } };
+    expect(noted({ ...templates, views: [{ cards: [button, { ...button, icon: "mdi:lamp" }] }] })).toEqual(["view_0/card[0]"]);
+    const popUp = { type: "custom:bubble-card", card_type: "pop-up", hash: "#a", icon: "phu:ard", cards: [{ ...tile, icon: "phu:ard" }] };
+    expect(noted({ views: [{ cards: [popUp] }] })).toEqual([]);
+  });
+
   it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
     const check = auditDashboard(
       JSON.stringify({

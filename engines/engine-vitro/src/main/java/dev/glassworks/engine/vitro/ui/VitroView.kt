@@ -676,7 +676,7 @@ class VitroView(
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
-        dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+        dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
             backToParents = parents

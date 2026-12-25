@@ -2575,11 +2575,13 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
 /** The engine's NamedIcons.NOTE: what a native card with an icon of another set than MDI is native on. */
 export const NAMED_ICON_NOTE =
   "its icon comes from another icon set, which Vitro reads on the panel: a set it can't find or read opens the view in Home Assistant's frontend";
-const NAMED_ICON = /^\s*(?!(?:mdi|hass|hassio|hademo):)[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+\s*$/;
+const NAMED_ICON = /^\s*(?!(?:mdi|hass|hassio|hademo):)[a-z][a-z0-9_-]*:[a-z0-9_-]+\s*$/i;
+const SENT = new Set(["data", "service_data"]);
 
-/** NamedIcons.own: an `icon` in a card's own config, not in a card it holds. */
+/** NamedIcons.own: an `icon` in a card's own config, not in a card it holds or in what an action sends. */
 function namesIcon(o: Obj): boolean {
   return Object.entries(o).some(([key, value]) => {
+    if (SENT.has(key) || key.endsWith("_action")) return false;
     if (typeof value === "string") return (key === "icon" || key.endsWith("_icon")) && NAMED_ICON.test(value);
     if (Array.isArray(value)) return key !== "cards" && value.some((v) => isObj(v) && namesIcon(v));
     return key !== "card" && isObj(value) && namesIcon(value);
@@ -2609,7 +2611,9 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
-  if (namesIcon(card)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
+  // The engine expands a button-card's templates before it looks.
+  const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
+  if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
   if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
@@ -2779,6 +2783,12 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (isObj(v.footer) && isObj(v.footer.card)) root(v.footer.card, `${name}/footer/card`);
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
+    }
+    // NamedIcons.of: a panel view draws no badges, nor does a layout of layout-card's.
+    if (type !== "panel" && !type.startsWith("custom:")) {
+      (Array.isArray(v.badges) ? v.badges : []).forEach((badge, bi) => {
+        if (isObj(badge) && namesIcon(badge)) view.warnings.push(`${name}/badge[${bi}]: ${NAMED_ICON_NOTE}`);
+      });
     }
     // A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
     const hashes = new Set(roots.flatMap(([card]) => popUpHashes(card)));
