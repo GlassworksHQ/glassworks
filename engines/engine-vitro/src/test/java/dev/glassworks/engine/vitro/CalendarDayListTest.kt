@@ -216,6 +216,12 @@ class CalendarDayListTest {
         assertTrue("the list's ${hex(muted)} is lighter than the card's ${hex(card)}", Color.red(muted) > Color.red(card) + 8)
     }
 
+    /** Its words keep their 60 px in less room than they and it take, as a narrow card's under a title leaves. */
+    @Test
+    fun anEmptyListWithLittleRoomKeepsTheRoomOverItsWords() {
+        for (height in listOf(240, 220)) assertAt(card("listWeek", 324, "[]", cssHeight = height), "No events to display", 99.183f, 166.97f, 22.4f)
+    }
+
     private val day = """[
         {"summary": "Autumn break", "start": "2026-11-11", "end": "2026-11-15"},
         {"summary": "Recycling pickup", "start": "2026-11-12", "end": "2026-11-13"},
