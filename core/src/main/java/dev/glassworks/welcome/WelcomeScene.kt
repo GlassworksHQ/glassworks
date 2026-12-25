@@ -279,7 +279,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** Where its mark stands over the words, in this view's pixels, once it's laid out. */
     val mark: PlateStack.Place get() = box
 
-    /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. */
+    /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. A phone has no wordmark. */
     private fun ownBoot(): Boot {
         val w = width / dp; val h = height / dp
         val shape = WelcomeShape.of(w, h)
@@ -297,7 +297,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             val x = (this@WelcomeScene.width - measuredWidth) / 2; val y = (h * shape.word * dp - measuredHeight / 2f).toInt()
             layout(x, y, x + measuredWidth, y + measuredHeight)
         }
-        return Boot(PlateStack.Place((w * dp - BOX * unit) / 2f, h * shape.boot * dp - BOX / 2f * unit, unit), word)
+        return Boot(PlateStack.Place((w * dp - BOX * unit) / 2f, h * shape.boot * dp - BOX / 2f * unit, unit), word.takeIf { shape != WelcomeShape.TALL })
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
