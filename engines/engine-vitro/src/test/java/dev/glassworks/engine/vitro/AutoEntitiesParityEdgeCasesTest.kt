@@ -430,7 +430,7 @@ class AutoEntitiesParityEdgeCasesTest {
     /** Both readings of a rule: the plain one, and the card's compiled one. */
     private fun both(raw: String, st: EntityStore): List<String> {
         val plain = ids(raw, st)
-        val compiled = CompiledAutoEntities(JSONObject(raw)).evaluateIncremental(st, null, false) { 0L }.orEmpty().map { it.entityId }
+        val compiled = CompiledAutoEntities(JSONObject(raw)).evaluateIncremental(st, null, false, now = { 0L }).orEmpty().map { it.entityId }
         assertEquals("the card finds the same", plain, compiled)
         return plain
     }
