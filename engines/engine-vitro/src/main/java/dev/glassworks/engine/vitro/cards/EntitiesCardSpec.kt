@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import org.json.JSONArray
 
 /** An entities card with this many rows or more takes long to make (its spec's `heavy`). */
@@ -20,6 +21,8 @@ internal object EntitiesCardSpec : CardSpec(
         val rows = raw.optJSONArray("entities")?.length() ?: 0
         (if (raw.text("title") != null || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
     },
+    // hui-entities-card's getGridOptions: 12 columns, at least 3, and rows for its content.
+    gridMinimums = { HaGridSize(3, null) },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
     optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },

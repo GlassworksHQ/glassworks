@@ -48,6 +48,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A calendar card whose `entities` are maps (`- entity: calendar.meals`) | It asks for a calendar with no such name and shows an error (read in `hui-calendar-card.ts` and `data/calendar.ts`) | The calendar named in `entity` | The dashboard's author meant that one, and other cards take the same form | #861, `LovelaceModelTest` |
 | A swipe that reaches the end of the rows in a low entities card | It stops there. Only the next swipe moves the page (tried on its page, 2026.12) | The page moves on in the same swipe | It feels smoother, and the calendar's list does the same | #4194, `EntitiesScrollTest` |
 | An entities card in a vertical stack or a grid card with a set number of rows that's too low for it | It runs on past its place, over the cards under it (tried on its page, 2026.12) | It ends where its place does, and its rows scroll in it | Cards over each other can't be read or tapped | #4194, `EntitiesScrollTest` |
+| A gauge given one row in a section, on Home Assistant 2026.10 | It squeezes the gauge into one row; from 2026.11 on it gives it two (read in the source, not tried) | Two rows on every release | A gauge can't be read in one row | #4236, `CoreCardGridSizesTest` |
 
 ## Tile features
 

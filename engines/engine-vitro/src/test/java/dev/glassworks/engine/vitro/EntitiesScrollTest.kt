@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -29,6 +31,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -141,6 +144,36 @@ class EntitiesScrollTest {
         vv.swipeRows(-100)
         assertEquals(0, vv.list.scrollY)
         assertTrue(vv.page.scrollY > 0)
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    /** With room for every row the scroller changes nothing: not a px of the card, and the page has the swipe from its first move. */
+    @Config(qualifiers = "w540dp-h800dp-port-hdpi")
+    @Test
+    fun aCardWithRoomForItsRowsLooksAsWithoutAScroller() {
+        val inside = """"entities":[{"entity":"input_number.level"},{"entity":"switch.s1","secondary_info":"last-changed"},{"type":"divider"},"switch.s2"]"""
+        for (title in listOf("", """"title":"Kitchen",""")) {
+            fun drawn(options: String): Bitmap {
+                val vv = view("""{"type":"entities",$title$inside$options}""")
+                assertEquals(if (options.isEmpty()) 0 else 1, vv.all<EntitiesScroll>().size)
+                return Bitmap.createBitmap(vv.card.width, vv.card.height, Bitmap.Config.ARGB_8888).also { vv.card.draw(Canvas(it)) }
+            }
+            val plain = drawn("")
+            val roomy = drawn(""","grid_options":{"columns":12,"rows":7}""")
+            assertTrue("it's the taller one", roomy.height > plain.height)
+            // Down to where the lower card's round corners begin.
+            val rows = plain.height - 24
+            fun pixels(b: Bitmap) = IntArray(b.width * rows).also { b.getPixels(it, 0, b.width, 0, 0, b.width, rows) }
+            assertTrue("something is drawn", pixels(plain).distinct().size > 20)
+            assertArrayEquals(title, pixels(plain), pixels(roomy))
+        }
+        val vv = view("""{"type":"entities",$inside,"grid_options":{"columns":12,"rows":7}}""")
+        val row = vv.at(vv.rows.last())
+        val moved = ArrayList<Int>()
+        vv.page.setOnScrollChangeListener { _, _, y, _, _ -> moved += y }
+        vv.swipe(row.left + 60, row.centerY(), dy = -90)
+        assertTrue("the page follows the finger: $moved", moved.size > 3)
+        assertEquals(0, vv.list.scrollY)
         assertEquals(emptyList<String>(), asked)
     }
 
