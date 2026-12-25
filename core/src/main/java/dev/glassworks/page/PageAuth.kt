@@ -13,6 +13,7 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.PanelSignIn
+import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.Where
 import dev.glassworks.web.LocalName
 import org.json.JSONObject
@@ -72,7 +73,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
     /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
-    private class Moved(val url: String, val where: Where, val plain: Boolean)
+    private class Moved(val url: String, val where: Where, val plain: Boolean, val on: HomeNetwork?)
     @Volatile private var movedTo: Moved? = null
 
     /** The Home Assistant whose login page may be up. */
@@ -82,7 +83,10 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     fun loginPage(): String? = loginBase?.let(signIn::start)
 
     /** [loginPage] at [url], [where], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
-    fun loginPageAt(url: String, where: Where, plain: Boolean): String { movedTo = Moved(url, where, plain); return signIn.start(url) }
+    fun loginPageAt(url: String, where: Where, plain: Boolean): String { movedTo = Moved(url, where, plain, HaAuth.here()); return signIn.start(url) }
+
+    /** The login page at a new address is up, and the phone has left the network where someone gave that address: whoever has it here must not get their password. */
+    val lostNewAddress: Boolean get() = movedTo?.let { it.url.startsWith("http://") && !HaAuth.stillOn(it.on) } == true
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
@@ -121,21 +125,22 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     private fun finish(url: String) {
         val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
         val movedTo = movedTo
-        host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo) }
+        val on = HaAuth.here()
+        host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo, on) }
     }
 
-    /** The sign-in is [home]'s, whichever is open by the time it's there. */
-    private fun trade(url: String, home: String?, movedTo: Moved?) {
+    /** The sign-in is [home]'s, whichever is open by the time it's there. The page came back [on] that network, and its code goes out on no other. */
+    private fun trade(url: String, home: String?, movedTo: Moved?, on: HomeNetwork?) {
         host.signInFinishing(url)
         Thread({
-            val failed = when (val o = signIn.finish(url)) {
+            val failed = if (url.startsWith("http://") && !HaAuth.stillOn(on)) "another_network" else when (val o = signIn.finish(url)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes
                     when {
                         homes == null || home == null -> { prefs.auth = o.auth; null }
-                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase); null }
-                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain) -> null
+                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase, on); null }
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {

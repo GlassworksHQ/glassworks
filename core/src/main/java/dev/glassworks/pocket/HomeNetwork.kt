@@ -51,6 +51,8 @@ data class HomeNetwork(
                 override fun onLost(network: Network) = soon()
                 override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = soon()
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = soon()
+                /** Android let the app out again: while it doesn't (the battery saver, the background), there's no network to see at all. */
+                override fun onBlockedStatusChanged(network: Network, blocked: Boolean) = soon()
             }
             val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
             runCatching { Platform.registerDefaultNetworkCallback(cm, heard) }.onSuccess { callback = heard }
@@ -63,10 +65,10 @@ data class HomeNetwork(
         }
 
         fun stop() {
-            main.removeCallbacks(atOnce)
-            main.removeCallbacks(tell)
             callback?.let { c -> runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(c) } }
             callback = null
+            main.removeCallbacks(atOnce)
+            main.removeCallbacks(tell)
         }
     }
 

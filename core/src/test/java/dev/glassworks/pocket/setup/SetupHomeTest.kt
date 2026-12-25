@@ -9,6 +9,8 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.Home
+import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomesMove
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,6 +62,16 @@ class SetupHomeTest {
         assertEquals("$base/upstairs", prefs.url)
         assertEquals(HaDiscovery.SOURCE_MDNS, prefs.haUrlSource)
         assertTrue("the same sign-in all along", ended.isEmpty())
+    }
+
+    @Test fun theNetworkAndTheTypedHttpOutlastAnAppThatWasEnded() {
+        val net = HomeNetwork(any = true, local = true, look = "home", which = 1)
+        assertTrue(SetupHome.save(app, SetupHome("http://harbour.example:8123", HaDiscovery.SOURCE_MANUAL, auth = auth("http://harbour.example:8123"), plain = true, on = net)))
+        val left = SetupHome.saved(app)!!
+        assertEquals("home", left.on?.look)
+        assertTrue(left.plain)
+        SetupHome.forget(app)
+        assertNull(prefs.homesFile.firstRun)
     }
 
     @Test fun theDefaultStaysHomeAssistantsToChoose() {
@@ -171,8 +183,20 @@ class SetupHomeTest {
             pocket()
             fun added(now: HomeNetwork): Home { HomeNetwork.read = { now }; return prefs.homes!!.get(SetupHome.add(app, SetupHome(at, HaDiscovery.SOURCE_MANUAL, auth = auth(at), on = home), null)!!.id!!)!! }
             assertEquals(listOf("home"), added(home).networks)
-            assertEquals("the café isn't the home", emptyList<String>(), added(cafe).networks)
-            assertNull(added(cafe).sure)
+            assertEquals("the café isn't the home", listOf("home"), added(cafe).networks)
+            assertEquals(home.which, added(cafe).sure)
+            for (left in listOf(SetupHome.unfinished(app)!!, SetupHome(at, HaDiscovery.SOURCE_MANUAL, auth = auth(at), on = home))) {
+                HomeNetwork.read = { home }
+                assertTrue(SetupHome.mayAsk(app, left))
+                HomeNetwork.read = { cafe }
+                assertFalse("whoever has that address there gets nothing", SetupHome.mayAsk(app, left))
+                HomeNetwork.read = { home.copy(which = 3) }
+                assertTrue("home again", SetupHome.mayAsk(app, left))
+            }
+            assertFalse("with no network to go by", SetupHome.mayAsk(app, SetupHome(at, HaDiscovery.SOURCE_MANUAL, auth = auth(at))))
+            HomeNetwork.read = { cafe }
+            assertTrue("over https from anywhere", SetupHome.mayAsk(app, SetupHome("https://harbour.example", HaDiscovery.SOURCE_MANUAL, auth = auth(at))))
+            assertTrue("and where someone typed http://", SetupHome.mayAsk(app, SetupHome("http://harbour.example:8123", HaDiscovery.SOURCE_MANUAL, auth = auth(at), plain = true)))
         } finally {
             HomeNetwork.read = real
         }

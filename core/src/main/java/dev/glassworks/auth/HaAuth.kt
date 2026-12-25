@@ -452,7 +452,7 @@ object HaAuth {
         val url = second ?: homes.reach(h)?.takeIf { it != auth.haBase && h.base == HomeReach.inside(h) } ?: return
         val where = if (second == null) h.where else if (h.where == Where.AWAY) Where.AT_HOME else Where.AWAY
         val there = where == Where.AT_HOME && url.startsWith("http://")
-        if (there && !HomeReach.nearly(h, net)) return
+        if (there && !HomeReach.looks(h, net)) return
         val same = when (compare(auth, auth.haBase, { ok }, where, listOf(url), clock() + CHECK_MS) { signedInAs(home, auth) && (!there || HomeNetwork.now(app ?: return@compare false).which == net.which) }) {
             is Checked.Same -> true
             is Checked.NoAnswer, is Checked.CantAsk -> return // nobody there now, or not from here
@@ -472,7 +472,7 @@ object HaAuth {
     @Volatile private var lookedOn: Pair<String, Long>? = null
 
     /** Hears on the main thread that the open home may be here: only someone who is there can say so ([imHome]). True once they were asked. */
-    @Volatile var mayBeHere: ((home: String) -> Boolean)? = null
+    @Volatile var mayBeHere: ((home: String, on: HomeNetwork) -> Boolean)? = null
 
     /**
      * Pocket: the open home is reached at its address for outside, on a Wi-Fi or a cable. If that looks like its own, its Home
@@ -489,7 +489,7 @@ object HaAuth {
         if (!net.local || net.portal || lookedOn == here || HomeReach.sure(h, net) && HomeReach.inside(h) != null || (homes.way(h) as? HomeReach.Way.At)?.home != false) return
         val auth = homes.signInNow(h) ?: return
         lookedOn = here
-        if (HomeReach.nearly(h, net)) return accessToken(force = false, h.id) { a ->
+        if (HomeReach.looks(h, net)) return accessToken(force = false, h.id) { a ->
             val ok = a as? Access.Ok ?: run { lookedOn = null; return@accessToken }
             Thread({ checkOther(h.id, auth, ok) }, "ha-home-here").apply { isDaemon = true }.start()
         }
@@ -498,7 +498,7 @@ object HaAuth {
         Thread({
             val (status, body) = http.getWithin("$inside/manifest.json", 32 * 1024, EACH_MS) // nothing of the home goes along
             if (HaUrls.looksLikeHaManifest(status, body) && HomeNetwork.now(context).which == net.which && stillHome(h.id)) {
-                main.post { if (mayBeHere?.invoke(h.id) == true) homes.change(h.id) { it.copy(askedOn = (listOf(look) + it.askedOn).take(ASKED_MOST)) } }
+                main.post { if (mayBeHere?.invoke(h.id, net) == true) homes.change(h.id) { it.copy(askedOn = (listOf(look) + it.askedOn).take(ASKED_MOST)) } }
             }
         }, "ha-home-here").apply { isDaemon = true }.start()
     }
@@ -578,13 +578,13 @@ object HaAuth {
 
     /**
      * Pocket: the home [id]'s Home Assistant has another address now, [url], which [checkAddress] found to be the same one.
-     * Its sign-in goes along, or [signIn] takes its place, which someone made there. As with [openHome], close the page first
+     * Its sign-in goes along, or [signIn] takes its place, which someone made there, [on] that network. As with [openHome], close the page first
      * when it's open. False when it couldn't be saved.
      */
-    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false): Boolean = synchronized(homeLock) {
+    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false, on: HomeNetwork? = null): Boolean = synchronized(homeLock) {
         val homes = prefs.homes ?: return false
         homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain).also { if (it && home() == id) homeChanged() }
-            .also { if (it) { if (signIn != null) signedInAt(id, url) else addressKept(id, url) } }
+            .also { if (it) { if (signIn != null) signedInAt(id, url, on) else addressKept(id, url) } }
     }
 
     /**
@@ -857,11 +857,24 @@ object HaAuth {
         return homes.change(home) { h -> h.copy(other = h.other?.copy(checked = false)) }
     }
 
+    /** The network the phone is on, for [signedInAt] and [imHome] later; null on a wall panel, which has one address. */
+    internal fun here(): HomeNetwork? = app?.takeIf { prefs.homes != null }?.let(HomeNetwork::now)
+
+    /** Still on the network that [then] was. Else nothing goes to an http address that was good there. */
+    internal fun stillOn(then: HomeNetwork?): Boolean = then == null || app?.let { HomeNetwork.now(it).which == then.which } == true
+
     /**
-     * Pocket: someone signed in to the home [home] at [url], [on] that network. If that's its address at home, that's where
-     * they were, and it's learnt if they still are.
+     * Pocket: someone signed in to the home [home] at [url] while the phone was [on] that network. If that's its address at
+     * home, that network is its own, wherever they finish it.
      */
-    internal fun signedInAt(home: String, url: String, on: HomeNetwork? = app?.let(HomeNetwork::now)) = learnt(home, url, on)
+    internal fun signedInAt(home: String, url: String, on: HomeNetwork?) {
+        val homes = prefs.homes ?: return
+        val h = homes.get(home) ?: return
+        if (on != null && isInside(homes, h, url)) homes.change(home) { HomeReach.learnt(it, on) }
+    }
+
+    private fun isInside(homes: Homes, h: Home, url: String): Boolean =
+        HomeReach.inside(h).let { FrontendUrls.sameOrigin(url, it) || FrontendUrls.sameOrigin(url, homes.reach(h)) && it == h.base }
 
     /**
      * Pocket: someone gave the home [home] the address [url], and its Home Assistant answered there. That says where the
@@ -869,29 +882,30 @@ object HaAuth {
      */
     internal fun addressKept(home: String, url: String) {
         val net = HomeNetwork.now(app ?: return)
-        if (prefs.homes?.get(home)?.let { HomeReach.nearly(it, net) || HomeReach.sure(it, net) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
+        if (prefs.homes?.get(home)?.let { HomeReach.looks(it, net) || HomeReach.sure(it, net) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
     }
 
     /** The home [home]'s sign-in worked at [url] on [net]: at its address at home, that's a network of its own. */
     private fun learnt(home: String, url: String, net: HomeNetwork?) {
         val homes = prefs.homes ?: return
         val h = homes.get(home) ?: return
-        val inside = HomeReach.inside(h)
-        if (net == null || h.vpnHome && net.vpn || !(FrontendUrls.sameOrigin(url, inside) || FrontendUrls.sameOrigin(url, homes.reach(h)) && inside == h.base)) return
+        if (net == null || h.vpnHome && net.vpn || !isInside(homes, h, url)) return
         if (net == HomeNetwork.now(app ?: return)) homes.change(home) { HomeReach.learnt(it, net) }
     }
 
     /**
-     * Pocket: someone says that they're at the open home. This network is one of its own from here on, or the phone's VPN
-     * leads there. False without a network to remember, or when it couldn't be saved.
+     * Pocket: someone says that they're at the open home, [on] the network they were asked about. It's one of the home's own
+     * from here on. False when the phone is on another one by now, or it couldn't be saved.
      */
-    fun imHome(): Boolean {
-        val net = HomeNetwork.now(app ?: return false)
+    fun imHome(on: HomeNetwork): Boolean {
         val home = home() ?: return false
-        if (!net.vpn && !net.local || prefs.homes?.change(home) { HomeReach.learnt(it, net).let { h -> if (net.local) h else h.copy(vpnHome = true) } } != true) return false
+        if (!on.local || !stillOn(on) || prefs.homes?.change(home) { HomeReach.learnt(it, on) } != true) return false
         lookedOn = null // its Home Assistant may still have to say that the address there is its own
         return true
     }
+
+    /** Pocket: someone says that the phone's VPN leads to the open home. */
+    fun vpnLeadsHome(): Boolean = home()?.let { prefs.homes?.change(it) { h -> h.copy(vpnHome = true) } } == true
 
     /**
      * Revokes the refresh token at HA (best effort) and deletes it. [done] on the auth thread, with false

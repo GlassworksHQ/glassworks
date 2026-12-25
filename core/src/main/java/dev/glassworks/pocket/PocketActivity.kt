@@ -152,7 +152,7 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, slow = ::showWayOut, over = { finderFrame })
+        loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, here = { askedAbout?.let(::imHome) }, slow = ::showWayOut, over = { finderFrame })
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
         menu = PocketMenu(this)
@@ -298,27 +298,31 @@ class PocketActivity : Activity() {
         val why = if (home.away?.let { HomeReach.needsVpn(home, it) } == true) T("pocket.reach.vpnOff") else T("pocket.reach.out.why")
         when {
             way == HomeReach.Way.Portal -> loading.stuck(T("pocket.reach.portal"), T("pocket.reach.portal.why"), T("pocket.loading.tryNow"), ::tryNow)
-            net.local -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here"), ::imHome)
-            net.vpn -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.vpn"), ::imHome)
+            net.local -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here")) { imHome(net) }
+            net.vpn -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.vpn")) { if (HaAuth.vpnLeadsHome()) openThere() else toast(T("pocket.notDone")) }
             else -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.add"), ::showAddresses)
         }
         showWayOut()
         true
     } == true
 
-    private fun imHome() = when {
-        !HaAuth.imHome() -> toast(T("pocket.notDone"))
+    /** Someone says so of [on], the network they were asked about: that word is good for no other. */
+    private fun imHome(on: HomeNetwork) = when {
+        !HaAuth.imHome(on) -> if (HaAuth.stillOn(on)) toast(T("pocket.notDone")) else networkChanged()
         failed || pageGone || !pageShown || withHome { homes, home -> HomeReach.stale(this, homes, home) } == true -> openThere()
         else -> HaAuth.lookAround() // the address at home still has to prove itself
     }
 
     /** Whether this may be the home, on a Wi-Fi the app doesn't know: once for each, and small, for someone who has a page that works. */
-    private fun mayBeHere(home: String): Boolean {
+    private fun mayBeHere(home: String, on: HomeNetwork): Boolean {
         if (home != prefs.homeId || !visible || !pageShown || loading.isShowing || finderFrame != null) return false
-        say(T("pocket.reach.ask", "home" to prefs.homes?.get(home)?.title.orEmpty()), T("pocket.reach.yes") to ::imHome)
+        say(T("pocket.reach.ask", "home" to prefs.homes?.get(home)?.title.orEmpty()), T("pocket.reach.yes") to { imHome(on) })
+        askedAbout = on
         return true
     }
 
+    /** The network that [word] or [asksHere] is about: the question goes with it. */
+    private var askedAbout: HomeNetwork? = null
     private var word: HomeWord? = null
 
     private fun say(words: String, act: Pair<String, () -> Unit>? = null) {
@@ -332,7 +336,7 @@ class PocketActivity : Activity() {
     /** The home at the address it's reached at now: a page of its own, where the last one was. */
     private fun openThere() {
         val shown = shownPage() ?: left
-        left = null
+        left = shown // until a page is there again
         asksHere = false
         failed = false
         unreached = false
@@ -342,6 +346,7 @@ class PocketActivity : Activity() {
         withHome { homes, home -> HomeReach.settle(this, homes, home) }
         swipe.stop() // the page goes
         showConnecting(prefs.url)
+        closePage()
         if (needsRestart(runtime, prefs)) { handler.post(::restart); return } // an address the browser doesn't have as a safe one: no microphone there
         newPage()
         open(at = shown?.let { p -> prefs.haBase?.let { Homes.moved(p, it) } })
@@ -359,8 +364,15 @@ class PocketActivity : Activity() {
      * is somebody else's here. Where to go on is [networkChanged]'s, or [onStart]'s, once the new network has settled.
      */
     private fun leaveNetwork() {
-        if (page == null || auth.loginBase != prefs.haBase || withHome { _, home -> HomeReach.noLonger(this, home) } != true) return
+        if (askedAbout?.let(HaAuth::stillOn) == false) { askedAbout = null; word?.goAway(); if (asksHere) { asksHere = false; if (failed) sayUnreachable(); showWayOut() } }
+        if (page == null || !HomeNetwork.now(this).any) return
+        if (if (auth.loginBase != prefs.haBase) !auth.lostNewAddress else withHome { _, home -> HomeReach.noLonger(this, home) } != true) return
         Log.i(TAG, "Pocket: not on the network of the page's address any more")
+        closeForNow()
+    }
+
+    /** The page closes, and what opens in its place is found out once the app is in front and on a network. */
+    private fun closeForNow() {
         left = shownPage() ?: left
         swipe.stop()
         handler.removeCallbacks(retry)
@@ -387,6 +399,7 @@ class PocketActivity : Activity() {
 
     /** Nobody has done anything since the app came to the front, a moment ago. */
     private val untouched get() = !touched && SystemClock.elapsedRealtime() - frontSince < UNTOUCHED_MS
+    private var asksHere = false
     private var touched = false
     private var frontSince = 0L
 
@@ -397,10 +410,10 @@ class PocketActivity : Activity() {
     private val askWhere = Runnable {
         if (!visible || !failed || withHome { homes, home -> HomeReach.mayBeHome(this, homes, home) } != true) return@Runnable
         asksHere = true
+        askedAbout = HomeNetwork.now(this)
         sayUnreachable()
         showWayOut()
     }
-    private var asksHere = false
 
     private fun sayUnreachable() = loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt, if (asksHere) prefs.homes?.current?.let { T("pocket.reach.unsure", "home" to it.title) } else null)
 
@@ -429,6 +442,9 @@ class PocketActivity : Activity() {
             open()
             return
         }
+        // No network to be seen, and the page may only be used on one: Android held the app back, or the phone is on none. Which
+        // one comes says whether the page may go on, and not the other way round.
+        if (!handedOver && page != null && !HomeNetwork.now(this).any && auth.loginBase == prefs.haBase && withHome { _, home -> HomeReach.atHome(home) } == true) { closeForNow(); return openThere() }
         // Home by now, or out: the page goes on where the home is reached best.
         if (!handedOver && withHome { homes, home -> HomeReach.stale(this, homes, home) } == true) return openThere()
         if (!handedOver && pageGone && left != null) return openThere()
@@ -649,7 +665,7 @@ class PocketActivity : Activity() {
             }
             override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
             override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).let { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, net) } == true }
-            override fun here() { closeFinder(); imHome() }
+            override fun here() { val on = HomeNetwork.now(this@PocketActivity); closeFinder(); if (on.local) imHome(on) }
             override fun vpn(home: Boolean) = save { it.copy(vpnHome = home) }
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
             private fun save(edit: (Home) -> Home) { if (prefs.homes?.change(id, edit) != true) toast(T("pocket.homes.notSaved")) }
@@ -703,7 +719,6 @@ class PocketActivity : Activity() {
     /** The other way than waiting, on the loading screen ([PocketLoading.elsewhere]): the side menu isn't there then. */
     private fun leaveHome() = when {
         HaAuth.homeRefused -> findHome(HomeFinder.Why.REFUSED)
-        asksHere -> imHome()
         prefs.homes?.all.orEmpty().size > 1 -> findHome(HomeFinder.Why.OTHERS)
         loading.isStuck -> showAddresses()
         else -> addHome()
@@ -727,11 +742,11 @@ class PocketActivity : Activity() {
         val words = when {
             refused && several -> T("pocket.homes.which")
             refused -> T("pocket.homes.notHere")
-            asksHere -> T("pocket.reach.here")
             several -> T("pocket.homes.others")
             loading.isStuck -> T("pocket.addresses.title")
             else -> T("pocket.homes.otherAddress")
         }
+        loading.asks(if (asksHere && finderFrame == null) T("pocket.reach.here") else null)
         loading.elsewhere(words, offered = finderFrame == null && (refused || unreached || several && loading.saysWhy))
         backToQuestion.text = words
         backToQuestion.visibility = if (finderFrame == null && refused && !loading.isShowing) View.VISIBLE else View.GONE
@@ -831,6 +846,7 @@ class PocketActivity : Activity() {
         frontendLoading = false
         unreached = false
         asksHere = false
+        if (shown) left = null
         failed = false // Vitro connects again by itself: the page is here, and a try still waiting would load it over
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)

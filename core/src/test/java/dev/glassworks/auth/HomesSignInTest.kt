@@ -77,7 +77,7 @@ class HomesSignInTest {
         @Volatile var sendsTo: String? = null
         val proof get() = HomeProof(HomeProof.mark(words)!!, "/api/config?authSig=$name-link", localOnly = false)
 
-        private val server = HttpServer(0, { req ->
+        private val server: HttpServer = HttpServer(0, { req ->
             val form = OAuth.parseQuery(req.body.toString(Charsets.UTF_8))
             asked += "${req.path} $form"
             val token = form["refresh_token"] ?: form["code"].orEmpty()
@@ -94,7 +94,7 @@ class HomesSignInTest {
                 else -> HttpResponse.text(200, """{"access_token":"$name for $token","expires_in":1800,"token_type":"Bearer"}""")
             }
         }, InetAddress.getLoopbackAddress()).also { it.start() }
-        val base = "http://127.0.0.1:${server.localPort}"
+        val base: String get() = "http://127.0.0.1:${server.localPort}"
         fun signIn(who: String) = StoredAuth(base, "$base/glassworks/", "$name-$who")
         fun stop() { go.countDown(); server.stop() }
         fun await(what: (String) -> Boolean) = until("$name was asked: $asked") { asked.any(what) }
@@ -732,7 +732,7 @@ class HomesSignInTest {
         val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
         homes.change(a) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
         val asked = LinkedBlockingQueue<String>()
-        HaAuth.mayBeHere = { home -> asked += home; true }
+        HaAuth.mayBeHere = { home, on -> assertEquals(net.which, on.which); asked += home; true }
         try {
             net = away
             look()
@@ -755,7 +755,9 @@ class HomesSignInTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue("once for each network", asked.isEmpty())
             assertEquals(listOf("away"), homes.get(a)!!.askedOn)
-            assertTrue("their word", HaAuth.imHome())
+            assertFalse("their word on the last one is none on this", HaAuth.imHome(away))
+            assertNull(homes.get(a)!!.sure)
+            assertTrue("their word", HaAuth.imHome(net))
             assertEquals(12L, homes.get(a)!!.sure)
         } finally {
             HaAuth.mayBeHere = null
@@ -799,6 +801,37 @@ class HomesSignInTest {
         assertTrue(HaAuth.stillFor(ok, "$secure/lovelace"))
         assertFalse("a page at the old one gets none either", HaAuth.stillFor(ok, "${x.base}/lovelace"))
         assertFalse(HaAuth.stillFor(ok.copy(base = x.base), x.base))
+    }
+
+    /** The login page sent someone back at home, and the phone was on another network before the code went out. */
+    @Test fun aCodeIsTradedOnlyOnTheNetworkItCameBackOn() {
+        val a = homes.add(x.base, "manual")!!.id
+        assertTrue(HaAuth.openHome(a))
+        val posted = LinkedBlockingQueue<() -> Unit>()
+        val failed = CountDownLatch(1)
+        val page = PageAuth(prefs, object : PageAuth.Host {
+            override fun post(block: () -> Unit) { posted += block }
+            override val alive = true
+            override fun stopWaiting(reason: String) {}
+            override fun signInFinishing(url: String) {}
+            override fun signInFailed(loginPage: String?) { failed.countDown() }
+        })
+        page.pageOpened()
+        fun back() = page.redirect("${x.base}/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(java.net.URI(page.loginPage()!!).rawQuery).getValue("state"))}")
+        back()
+        net = away
+        posted.poll(10, TimeUnit.SECONDS)!!()
+        posted.poll(10, TimeUnit.SECONDS)!!() // it says that it failed
+        assertTrue(failed.await(10, TimeUnit.SECONDS))
+        assertFalse("${x.asked}", x.asked.any { "code=" in it })
+        assertNull(homes.signIn(a))
+        net = home
+        back()
+        posted.poll(10, TimeUnit.SECONDS)!!()
+        until("signed in") { homes.signIn(a) != null }
+        finished("panel-signin")
+        assertEquals("and that's the home's network", listOf("home"), homes.get(a)!!.networks)
+        assertEquals(home.which, homes.get(a)!!.sure)
     }
 
     /** Over the address outside, Home Assistant says itself that it's the one at the address at home. */
@@ -947,14 +980,16 @@ class HomesSignInTest {
         val (a, b) = two()
         token()
         net = away
-        assertTrue(HaAuth.imHome())
+        assertTrue(HaAuth.imHome(net))
         assertEquals(listOf("away", "home"), homes.get(a)!!.networks)
         assertEquals("x for x-one", token())
         assertEquals("this home's alone", emptyList<String>(), homes.get(b)!!.networks)
         net = HomeNetwork(any = true)
-        assertFalse("mobile data is nobody's home", HaAuth.imHome())
+        assertFalse("mobile data is nobody's home", HaAuth.imHome(net))
         net = HomeNetwork(any = true, vpn = true)
-        assertTrue(HaAuth.imHome())
+        assertFalse("nor does being home say anything of a VPN", HaAuth.imHome(net))
+        assertFalse(homes.get(a)!!.vpnHome)
+        assertTrue(HaAuth.vpnLeadsHome())
         assertTrue(homes.get(a)!!.vpnHome)
     }
 

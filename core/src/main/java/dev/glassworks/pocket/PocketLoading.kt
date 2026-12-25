@@ -55,12 +55,13 @@ private val T = Catalog("pocket")
  * @param page what's under this screen now: the top plate carries it as it unfolds.
  * @param tryNow someone doesn't want to wait for the next try.
  * @param leave someone takes the other way than waiting ([elsewhere]).
+ * @param here someone says that they're at home ([asks]).
  * @param slow it has kept someone waiting for [SLOW_MS], and says so now.
  * @param over what's open over this screen, which this one mustn't silence.
  */
 @SuppressLint("ViewConstructor")
 internal class PocketLoading(context: Context, private val page: () -> View?, private val tryNow: () -> Unit,
-    private val leave: () -> Unit = {}, private val slow: () -> Unit = {}, private val over: () -> View? = { null }) : FrameLayout(context) {
+    private val leave: () -> Unit = {}, private val here: () -> Unit = {}, private val slow: () -> Unit = {}, private val over: () -> View? = { null }) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
     internal val clock = LoadingClock()
 
@@ -88,6 +89,17 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     /** Another way than waiting, beside [again] or under it: [elsewhere]. */
     private val other = button("") { leave() }
 
+    /** Under both: [asks]. Of its own, so that no other button turns into it under a finger. */
+    private val mine = button("") { if (SystemClock.elapsedRealtime() - askedAt > QUESTION_MS) here() }
+    private var askedAt = 0L
+
+    /** Asks on [button] whether someone is at home, or, with null, not any more. A tap that was on its way as it came up doesn't count. */
+    fun asks(button: String?) {
+        if ((button != null) == (mine.visibility == VISIBLE)) return
+        if (button != null) { mine.text = button; askedAt = SystemClock.elapsedRealtime() }
+        mine.visibility = if (button != null) VISIBLE else GONE
+    }
+
     private fun button(words: String, act: () -> Unit) = text(15f, Inter.MEDIUM, Glass.TX).apply {
         text = words
         val pill = GradientDrawable().apply { cornerRadius = BUTTON_DP * dp / 2; setColor(0x14FFFFFF) }
@@ -112,8 +124,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     init {
         setWillNotDraw(false)
         // As wide as their words: with a fixed width Android doesn't lay new words out again, and they end up off the middle.
-        for (v in listOf(word, line, wait, other, again)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        for (v in listOf(word, line, wait, other, again, mine)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         for (v in listOf(stack, pocket)) addView(v)
+        mine.visibility = GONE
         clock.still = !Motion.animatorsOn(context)
     }
 
@@ -377,7 +390,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         val room = MeasureSpec.makeMeasureSpec((measuredWidth - 2 * SIDE_DP * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
         val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        for (v in listOf(word, line, wait, again, other)) v.measure(room, any)
+        for (v in listOf(word, line, wait, again, other, mine)) v.measure(room, any)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -390,7 +403,8 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val both = again.measuredWidth + between + other.measuredWidth
         val beside = both <= w - 2 * SIDE_DP * dp
         val buttons = if (beside) maxOf(again.measuredHeight, other.measuredHeight) else again.measuredHeight + between + other.measuredHeight
-        val words = word.measuredHeight + lines + maxOf(wait.measuredHeight, wait.lineHeight) + buttons + (LINE_GAP_DP + BUTTON_GAP_DP) * dp
+        val more = if (mine.visibility == GONE) 0 else between + mine.measuredHeight
+        val words = word.measuredHeight + lines + maxOf(wait.measuredHeight, wait.lineHeight) + buttons + more + (LINE_GAP_DP + BUTTON_GAP_DP) * dp
         val box = minOf(BOX_DP * dp, h - words - (WORD_GAP_DP + 2 * EDGE_DP) * dp).coerceAtLeast(MIN_BOX_DP * dp)
         // With large text on a low screen it's the picture that goes over the edge, never the button.
         val top = minOf(MIDDLE * h - box / 2, h - EDGE_DP * dp - words - WORD_GAP_DP * dp - box)
@@ -403,6 +417,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val row = wait.top + maxOf(wait.measuredHeight, wait.lineHeight) + BUTTON_GAP_DP * dp
         put(again, row)
         put(other, if (beside) row else row + again.measuredHeight + between)
+        put(mine, row + buttons + between)
         val middle = other.left
         if (beside && other.text.isNotEmpty()) {
             again.offsetLeftAndRight((w - both) / 2 - again.left)
@@ -506,6 +521,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         other.translationX = aloneX * (1 - bad)
         other.translationY = aloneY * (1 - bad)
         other.isEnabled = offered && open < 0f
+        mine.alpha = clock.said * spoken
         again.isEnabled = clock.troubled && open < 0f && (retryAt > 0 || stuck != null) // not while it's trying already
 
         night = span(clock.passed, 0f, 400f)
@@ -623,6 +639,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
         /** A new try shows once it has taken this long. */
         const val SETTLE_MS = 600L
+
+        /** So long after it came up, [mine] is a button. */
+        const val QUESTION_MS = 1_000L
         private const val SPLASH_WAIT_MS = 700L
 
         /** How much later than the approved phone stack this one starts: the plate is in the pocket first. */

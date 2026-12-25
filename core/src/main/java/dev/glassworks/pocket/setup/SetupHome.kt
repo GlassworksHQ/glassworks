@@ -16,7 +16,9 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
+import dev.glassworks.pocket.HomeAddress
 import dev.glassworks.pocket.HomeNetwork
+import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
@@ -88,9 +90,10 @@ internal class SetupHome(
         fun becomePocket(context: Context, runtime: GlassworksRuntime, home: SetupHome): Boolean {
             if (!save(context, home) || !PocketMode.choose(context, runtime, pocket = true)) return false
             FirstRun.done(context)
+            KioskPrefs(context).homesFile.firstRun = null
             val homes = KioskPrefs(context).homes
             homes?.current?.let { now -> homes.change(now.id) { h -> h.copy(name = home.name.ifEmpty { h.name }, addresses = h.addresses.map { if (it.url == home.url) it.copy(plain = home.plain) else it }) } }
-            homes?.current?.takeIf { it.used }?.let { HaAuth.signedInAt(it.id, home.url, home.on) } // not where someone finishes it, if they went out meanwhile
+            homes?.current?.takeIf { it.used }?.let { HaAuth.signedInAt(it.id, home.url, home.on) }
             return true
         }
 
@@ -112,6 +115,7 @@ internal class SetupHome(
             prefs.urlSetting = home.opensWith
             if (home.auth != null && home.auth != before) {
                 try { prefs.auth = home.auth } catch (_: SignInNotStored) { return false }
+                prefs.homesFile.firstRun = home.on?.takeIf { it.local }?.look to home.plain
                 HaAuth.signInStored("setup-in")
             }
             return true
@@ -121,8 +125,26 @@ internal class SetupHome(
         fun saved(context: Context): SetupHome? {
             val prefs = KioskPrefs(context)
             val url = prefs.haUrl.ifEmpty { return null }
-            return SetupHome(url, prefs.haUrlSource.ifEmpty { HaDiscovery.SOURCE_MANUAL }, auth = prefs.auth?.takeIf { it.isFor(url) })
+            return SetupHome(url, prefs.haUrlSource.ifEmpty { HaDiscovery.SOURCE_MANUAL }, auth = prefs.auth?.takeIf { it.isFor(url) },
+                plain = prefs.homesFile.firstRun?.second == true, on = prefs.homesFile.firstRun?.first?.let { HomeNetwork(any = true, local = true, look = it, which = NOT_NOW) })
         }
+
+        /** [HomeNetwork.which] of a network that's only known by its look: from before the app was ended. */
+        private const val NOT_NOW = Long.MIN_VALUE
+
+        /**
+         * Whether [home]'s sign-in may go to its address now: the same rule as for a home that's open ([HomeReach.mayCarry]).
+         * On a first run there's none yet, and what's known is the network it was made on.
+         */
+        fun mayAsk(context: Context, home: SetupHome): Boolean {
+            val net = HomeNetwork.now(context)
+            home.id?.let { id -> return KioskPrefs(context).homes?.get(id)?.let { HomeReach.mayCarry(it.known(), home.url, net) } == true }
+            val made = Home("", addresses = listOf(HomeAddress(home.url, home.source, plain = home.plain)), used = true)
+            return HomeReach.mayCarry((home.on?.let { HomeReach.learnt(made, it) } ?: made).known(), home.url, net)
+        }
+
+        /** Someone has signed in to it, so that it was never on any network isn't a reason to take this one for it. */
+        private fun Home.known() = if (networks.isEmpty()) copy(networks = listOf("")) else this
 
         /** Forgets what a first run has kept, and ends its sign-in at Home Assistant too. */
         fun forget(context: Context) {
@@ -137,6 +159,7 @@ internal class SetupHome(
         }
 
         private fun end(context: Context, prefs: KioskPrefs) {
+            prefs.homesFile.firstRun = null
             val old = prefs.auth
             try { prefs.auth = null } catch (_: SignInNotStored) { return }
             HaAuth.signInStored("setup-out") // drops the token and the dashboards it had

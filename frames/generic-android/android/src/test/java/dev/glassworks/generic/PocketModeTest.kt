@@ -1265,7 +1265,7 @@ class PocketModeTest {
         opened = c
         pass(48)
         c.seen()
-        idle()
+        pass(3_000) // the first start's words come once its picture stands
         return c.get()
     }
     private fun leaveAndComeBack(meanwhile: () -> Unit) { opened!!.pause().stop(); meanwhile(); opened!!.restart().resume(); idle() }
@@ -1292,7 +1292,7 @@ class PocketModeTest {
         drawn()
         leaveAndComeBack { on(null) }
         assertEquals(1, loads().size)
-        assertTrue(texts(a).toString(), "You're away from Harbour House" in texts(a) && "Add an address" in texts(a) && "Addresses" in texts(a))
+        assertTrue(texts(a).toString(), "You're away from Harbour House" in texts(a) && "Add an address" in texts(a))
         pass(12_000)
         assertEquals("nor by itself later", 1, loads().size)
         tap(a, "Add an address")
@@ -1319,6 +1319,41 @@ class PocketModeTest {
     }
 
     private fun failsToLoad() { session.progressDelegate!!.onPageStart(session, loads().last()); session.progressDelegate!!.onPageStop(session, false); idle() }
+
+    /** [tap] without the time around it. */
+    private fun tapOnce(a: Activity, text: String) = views(front(a)).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == text }.performClick()
+
+    @Test fun theQuestionGoesWithTheNetworkItWasAbout() = withHomeAssistant {
+        val a = atHome(sure = false)
+        failsToLoad()
+        pass(5_000)
+        assertTrue("I'm home here" in texts(a))
+        on("cafe")
+        networkSays()
+        pass(48)
+        assertFalse(texts(a).toString(), "I'm home here" in texts(a))
+        assertNull("nobody said so of this one", KioskPrefs(app).homes!!.current!!.sure)
+    }
+
+    /** Android shows an app that it holds back no network at all, and says so again as it lets it out: maybe somewhere else. */
+    @Test fun aPageDoesntGoOnWhileThereIsNoNetworkToBeSeen() {
+        atHome()
+        drawn()
+        val before = closes()
+        opened!!.pause().stop()
+        network.set(null, { _: android.content.Context -> HomeNetwork(any = false) })
+        networkSays()
+        pass(48)
+        assertEquals("nothing goes out without one", before, closes())
+        opened!!.restart().resume()
+        pass(48)
+        assertEquals("a new page, which asks before it gets a token", before + 1, closes())
+        on("cafe")
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(cm).networkCallbacks.toList().forEach { it.onBlockedStatusChanged(cm.activeNetwork!!, false) }
+        pass(1_500)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+    }
 
     // The network looks like the home's, and nothing says that it is. Its Wi-Fi's name would, where someone allowed that: that's still to come.
 
@@ -1349,14 +1384,16 @@ class PocketModeTest {
         pass(1_000)
         assertTrue(loads().toString(), loads().none { it.startsWith(local) })
         leaveAndComeBack {}
-        assertTrue(loads().last().startsWith("$local/"))
+        assertTrue("${loads()} ${KioskPrefs(app).homes!!.current}", loads().last().startsWith("$local/"))
     }
 
     @Test fun withNoInternetAtHomeOneTapSaysSo() = withHomeAssistant { ha ->
         val a = atHome(sure = false)
         failsToLoad()
-        pass(4_000)
-        assertTrue(texts(a).toString(), "Can't reach Harbour House over the internet. Are you there?" in texts(a) && "I'm home here" in texts(a) && "Try now" in texts(a))
+        pass(3_500)
+        assertTrue(texts(a).toString(), texts(a).any { it.startsWith("Can't reach Harbour House over the internet. If you're there") } && "I'm home here" in texts(a) && "Try now" in texts(a) && "Use another address" in texts(a))
+        tapOnce(a, "I'm home here")
+        assertTrue("a finger that was on its way when it came up", loads().none { it.startsWith(local) })
         val tries = loads().size
         pass(8_000)
         assertEquals("the tries go on behind it", tries + 1, loads().size)
@@ -1501,6 +1538,12 @@ class PocketModeTest {
         idle()
         assertEquals("on the same page", "$remote/lovelace/garden?external_auth=1", loads().last())
         assertTrue(covered(a))
+        failsToLoad()
+        opened!!.pause().stop()
+        on("home", which = 9)
+        opened!!.restart().resume()
+        idle()
+        assertTrue("also when that one never came: ${loads()}", loads().last().endsWith("/lovelace/garden?external_auth=1"))
     }
 
     @Test fun aPageOutsideStaysWhateverTheNetwork() {
@@ -1531,7 +1574,7 @@ class PocketModeTest {
         on("cafe")
         networkSays()
         pass(48)
-        assertEquals("gone with its connection: ${shown()}", 0, vitro())
+        assertEquals("gone with its connection: ${shown()} ${HaAuth.signedInBase} ${views(c.get().window.decorView).map { it.javaClass.simpleName }}", 0, vitro())
         c.restart().resume()
         idle()
         assertEquals(1, vitro())

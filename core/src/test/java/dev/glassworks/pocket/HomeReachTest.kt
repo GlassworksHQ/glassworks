@@ -46,18 +46,21 @@ class HomeReachTest {
         assertEquals("not even with nobody outside", outside, both.on(ours, silent = false))
     }
 
-    /** Another name server: reason to ask the home's own Home Assistant, and no more than that. */
-    @Test fun halfALookIsOnlyAReasonToAsk() {
+    /** Many routers have the same address and range out of the box: another name server, and it's another network. */
+    @Test fun halfALookIsNone() {
         val h = both.copy(networks = listOf("router.names"))
-        val changed = ours.copy(look = "router.others")
-        assertTrue(HomeReach.nearly(h, changed))
-        assertFalse(HomeReach.looks(h, changed))
-        assertEquals(outside, h.on(changed))
-        assertFalse(HomeReach.mayCarry(h, local, changed))
-        assertFalse("a home with one address needs all of it", HomeReach.mayCarry(h.copy(other = null), local, changed))
-        assertFalse("another router", HomeReach.nearly(h, ours.copy(look = "another.names")))
-        assertFalse("with a VPN on it's another network", HomeReach.nearly(h, changed.vpn()))
-        assertTrue(HomeReach.nearly(h.copy(networks = listOf("router.names+vpn")), changed.vpn()))
+        assertFalse(HomeReach.looks(h, ours.copy(look = "router.others")))
+        assertTrue(HomeReach.looks(h, ours.copy(look = "router.names")))
+    }
+
+    /** At home with the internet down some routers show a page of their own, and Android takes that for a sign-in page. */
+    @Test fun aPortalCountsForNothingWhereItsSureToBeTheHome() {
+        val down = ours.copy(portal = true)
+        assertEquals(inside, sure.on(down))
+        assertTrue(HomeReach.mayCarry(sure, local, down))
+        assertEquals("anywhere else nothing goes out before it", Way.Portal, sure.on(cafe.copy(portal = true)))
+        assertFalse(HomeReach.mayCarry(sure, remote, cafe.copy(portal = true)))
+        assertEquals("nor where it only looks like it", Way.Portal, one.on(down))
     }
 
     @Test fun anHttpsAddressAtHomeProvesItself() {
@@ -88,8 +91,7 @@ class HomeReachTest {
     }
 
     @Test fun aSignInNeverGoesOutWithoutANetworkOrThroughAPortal() {
-        for (net in listOf(none, ours.copy(portal = true))) for (url in listOf(local, remote)) assertFalse("$net", HomeReach.mayCarry(sure, url, net))
-        assertEquals(Way.Portal, sure.on(ours.copy(portal = true)))
+        for (net in listOf(none, cafe.copy(portal = true))) for (url in listOf(local, remote)) assertFalse("$net", HomeReach.mayCarry(sure, url, net))
         assertEquals(Way.Portal, sure.on(cafe.copy(portal = true)))
         assertFalse("nor where the network says nothing of itself", HomeReach.mayCarry(one, local, ours.copy(look = null)))
     }

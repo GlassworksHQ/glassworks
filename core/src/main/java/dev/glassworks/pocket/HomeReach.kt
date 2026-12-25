@@ -43,9 +43,9 @@ object HomeReach {
         val may = inside != null && mayCarry(home, inside.url, net)
         return when {
             !net.any -> outside ?: inside ?: Way.Nowhere // nobody answers either way, and nothing goes out
-            net.portal -> Way.Portal
+            net.portal && !sure(home, net) -> Way.Portal
             silent == true && outside != null -> outside
-            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net) || nearly(home, net)) -> inside
+            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net) || looks(home, net)) -> inside
             outside != null -> outside
             else -> Way.Nowhere
         }
@@ -53,7 +53,7 @@ object HomeReach {
 
     /** Whether the sign-in may go to [url] on [net]: asked each time, right before it does. */
     fun mayCarry(home: Home, url: String, net: HomeNetwork): Boolean = when {
-        !net.any || net.portal -> false
+        !net.any || net.portal && !sure(home, net) -> false // a portal at home is a router without internet
         FrontendUrls.sameOrigin(url, home.other?.url) && home.other?.checked != true -> false
         secure(url) || FrontendUrls.sameOrigin(url, outside(home, net)) || net.vpn && tailnet(url) -> true
         sure(home, net) -> true
@@ -65,11 +65,6 @@ object HomeReach {
 
     /** [net] looks like one the home was reached on before. */
     fun looks(home: Home, net: HomeNetwork) = net.look != null && net.look in home.networks
-
-    /** [looks], but for the name servers and the domain: reason enough to ask the home's own Home Assistant whether it's there, and never enough for a token. */
-    fun nearly(home: Home, net: HomeNetwork) = net.look?.let(::half).let { it != null && home.networks.any { n -> half(n) == it } }
-
-    private fun half(look: String) = look.substringBefore('.').substringBefore('+') to ('+' in look) // with a VPN on it's another one
 
     /**
      * Nobody has seen this home on any network yet, and it was signed in to at home: the first Wi-Fi where that works is
@@ -166,6 +161,9 @@ object HomeReach {
         silent = if (both) null else Silent(home.id, net.which, SystemClock.elapsedRealtime(), at.home)
         return !both && (look(context, homes, home) as? Way.At)?.home == !at.home
     }
+
+    /** The home is at its own http address, as far as the app uses one: an address that's only good on one network. */
+    internal fun atHome(home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { it.home && it.url.startsWith("http://") } == true
 
     /**
      * Out by the address in use, on a Wi-Fi where nothing says that it isn't the home's: someone there would only have to say

@@ -485,7 +485,21 @@ class PocketSetupActivity : Activity() {
             page = glassworksRuntime.engine.open(this, loginHost, sheet.color).also { sheet.page(it.view) }
         }
         VitroSentinel.setupShown() // no dashboard on this start
+        loginOn = HomeNetwork.now(this)
         page?.load(signIn.start(url))
+        network.start()
+    }
+
+    /** The network the login page came up on, and its watch: on another one an http page there is somebody else's, and gets no password. */
+    private var loginOn: HomeNetwork? = null
+    private val network by lazy { HomeNetwork.Watch(this, now = ::leaveNetwork, changed = {}) }
+    private fun stillOn(on: HomeNetwork?) = on == null || HomeNetwork.now(this).which == on.which
+
+    private fun leaveNetwork() {
+        if (page == null || step != Step.SIGN || finishing || home?.url?.startsWith("http://") != true || !HomeNetwork.now(this).any || stillOn(loginOn)) return
+        Log.i(TAG, "Pocket setup: not on the login page's network any more")
+        closePage()
+        loginProblem(T("pocket.setup.signIn.failed"))
     }
 
     private fun signInAgain() {
@@ -503,6 +517,7 @@ class PocketSetupActivity : Activity() {
         sheet.page(null)
         page?.close()
         page = null
+        network.stop()
         if (space != null) KioskPrefs(this).homes?.endSpace()
         space = null
     }
@@ -519,7 +534,8 @@ class PocketSetupActivity : Activity() {
         if (finishing) return // twice from the page: the first one has the code
         finishing = true
         sheet.finishing()
-        ask({ signIn.finish(url) }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth) } }) { outcome ->
+        val on = loginOn
+        ask({ if (url.startsWith("http://") && !stillOn(on)) PanelSignIn.Outcome.Failed("another_network") else signIn.finish(url) }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth) } }) { outcome ->
             when (outcome) {
                 is PanelSignIn.Outcome.Failed -> {
                     Log.w(TAG, "Pocket setup: the sign-in failed: ${outcome.reason}")
@@ -527,7 +543,7 @@ class PocketSetupActivity : Activity() {
                 }
                 is PanelSignIn.Outcome.SignedIn -> {
                     val at = home ?: return@ask giveUp(outcome.auth)
-                    val signed = at.with(auth = outcome.auth, on = HomeNetwork.now(this))
+                    val signed = at.with(auth = outcome.auth, on = on)
                     val kept = if (adding) SetupHome.add(this, signed, space) else signed.takeIf(::keep)
                     home = kept ?: at
                     if (kept == null) {
@@ -554,13 +570,14 @@ class PocketSetupActivity : Activity() {
         val first = token
         token = null
         val dark = night
+        if (!SetupHome.mayAsk(this, at)) return stage.show(scenes.noAnswer(TypedAddress.shown(at.url)), Pose.HELLO) // out by now: whoever has that address here gets nothing
         ask({
             var signedOut = false
             val access = first ?: when (val r = tokens.refresh(auth)) {
                 is TokenResult.Ok -> r.accessToken
                 is TokenResult.Error -> { signedOut = r.isRevoked; null }
             }
-            Asked(access?.let { HomeAccount.ask(at.url, it, dark, connect) }, signedOut)
+            Asked(access?.takeIf { SetupHome.mayAsk(this, at) }?.let { HomeAccount.ask(at.url, it, dark, connect) }, signedOut)
         }) { a ->
             when {
                 // Whoever answers here now may be another house's: with other homes around, [PocketActivity] asks.

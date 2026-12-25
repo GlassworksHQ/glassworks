@@ -312,11 +312,16 @@ class Homes internal constructor(
 
     internal fun withSignIn(refreshToken: String): Home? = signIns()?.entries?.firstOrNull { it.value.refreshToken == refreshToken }?.let { get(it.key) }
 
+    /** A first run that isn't done, before there's any home: what the network looked like that its sign-in was made on ([HomeNetwork.look]), and whether someone typed the address's "http://". */
+    internal var firstRun: Pair<String?, Boolean>?
+        get() = sp.getString(KEY_FIRST_RUN, null)?.let(::JSONObject)?.let { it.opt("look") as? String to it.optBoolean("plain") }
+        set(v) { sp.edit().run { if (v == null) remove(KEY_FIRST_RUN) else putString(KEY_FIRST_RUN, JSONObject().putOpt("look", v.first).put("plain", v.second).toString()) }.commit() }
+
     /** Every home, sign-in and cache, for a factory reset. False when something couldn't be removed. */
     internal fun clear(): Boolean = synchronized(lock) {
         val spaces = all.map { it.space }.filter { it.isNotEmpty() }
         spaces.forEach { HaPageData.forgetSpace(app, it) }
-        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces))
+        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).remove(KEY_FIRST_RUN).putGone(gone + spaces))
     }
 
     // ---- on disk
@@ -377,6 +382,7 @@ class Homes internal constructor(
         private const val KEY_HOMES = "homes"
         private const val KEY_SIGN_INS = "sign_ins"
         private const val KEY_GONE = "spaces_gone"
+        private const val KEY_FIRST_RUN = "first_run"
 
         /** Held through every change, and while the settings move between the modes ([HomesMove]). */
         internal val lock = Any()
