@@ -918,39 +918,8 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
-    fun parseColor(raw: String?): Int? {
-        val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        NAMED_COLORS[s]?.let { return it }
-        if (s.startsWith("#")) {
-            val hex = s.substring(1)
-            return when (hex.length) {
-                3 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    argb(255, r * 17, g * 17, b * 17)
-                }
-                4 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    val a = hex[3].digitToIntOrNull(16) ?: return null
-                    argb(a * 17, r * 17, g * 17, b * 17)
-                }
-                6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
-                8 -> {
-                    // CSS #RRGGBBAA -> Android 0xAARRGGBB
-                    val v = hex.toLongOrNull(16) ?: return null
-                    val rrggbb = (v ushr 8) and 0xFFFFFFL
-                    val aa = v and 0xFFL
-                    ((aa shl 24) or rrggbb).toInt()
-                }
-                else -> null
-            }
-        }
-        return CssColor4.parseFunction(s)
-    }
+    /** [CssColors.parse]: a name is the browser's. A card's color option (`color: red`) goes through [dev.glassworks.engine.vitro.cards.HaStateColor.cssColor]. */
+    fun parseColor(raw: String?): Int? = raw?.let(CssColors::parse)
 
     fun parseDimensionDp(raw: String?, defaultDp: Float): Float {
         val text = raw.orEmpty()
@@ -1700,9 +1669,6 @@ object ThemeResolver {
         return out
     }
 
-    private fun argb(a: Int, r: Int, g: Int, b: Int): Int =
-        ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
-
     private fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
@@ -1720,24 +1686,4 @@ object ThemeResolver {
         if (start < s.length) out += s.substring(start)
         return out
     }
-
-    private val NAMED_COLORS = mapOf(
-        "transparent" to 0x00000000,
-        "black" to 0xFF000000.toInt(),
-        "white" to 0xFFFFFFFF.toInt(),
-        "red" to 0xFFF44336.toInt(),
-        "pink" to 0xFFE91E63.toInt(),
-        "purple" to 0xFF926BC7.toInt(),
-        "indigo" to 0xFF3F51B5.toInt(),
-        "blue" to 0xFF2196F3.toInt(),
-        "cyan" to 0xFF00BCD4.toInt(),
-        "teal" to 0xFF009688.toInt(),
-        "green" to 0xFF4CAF50.toInt(),
-        "lime" to 0xFFCDDC39.toInt(),
-        "yellow" to 0xFFFFEB3B.toInt(),
-        "amber" to 0xFFFFC107.toInt(),
-        "orange" to 0xFFFF9800.toInt(),
-        "grey" to 0xFF9E9E9E.toInt(),
-        "gray" to 0xFF9E9E9E.toInt(),
-    )
 }
