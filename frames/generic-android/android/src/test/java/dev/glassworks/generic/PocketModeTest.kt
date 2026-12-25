@@ -878,6 +878,7 @@ class PocketModeTest {
         val touches = ArrayList<Int>()
         val under = android.view.View(a).apply { setOnTouchListener { _, e -> touches += e.actionMasked; true } }
         (page(a) as android.view.ViewGroup).addView(under, android.widget.FrameLayout.LayoutParams(-1, -1))
+        idle() // laid out: a touch finds it
         fingers(a).down(3).move(100f, 0f).move(short(a), 0f, steps = 40).lift()
         pass(32)
         assertTrue("on its way back", page(a).translationX > 0)
@@ -990,6 +991,7 @@ class PocketModeTest {
         val touches = ArrayList<Int>()
         val under = android.view.View(a).apply { setOnTouchListener { _, e -> touches += e.actionMasked; true } }
         (page(a) as android.view.ViewGroup).addView(under, android.widget.FrameLayout.LayoutParams(-1, -1))
+        idle() // laid out: a touch finds it
         fun swipe() = touches.apply { clear(); fingers(a).down(3, x = 60f, y = 150f).move(100f, 0f).move(600f, 0f).lift(); pass(1_000) }.toList()
         val all = listOf(0, 5, 5, 2, 2, 6, 6, 1)
         assertEquals(all, swipe())
