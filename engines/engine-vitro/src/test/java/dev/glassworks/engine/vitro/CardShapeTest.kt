@@ -324,4 +324,13 @@ class CardShapeTest {
         for (square in listOf("0", "0px", "var(--ha-border-radius-square)")) assertEquals(square, Color.BLUE, corner(square))
         for (unread in listOf("50%", "1px 2px")) assertEquals("$unread stays a pill", Color.GREEN, corner(unread))
     }
+
+    @Test fun aThemesCardBorderIsItsBadgesToo() {
+        fun left(width: String) = badge("ha-card-border-width", width)
+            .let { b -> (0 until 5).map { b.getPixel(it, b.height / 2) }.takeWhile { it == Color.RED }.size to b.width }
+        val (one, wide) = left("1px")
+        assertEquals(1, one)
+        assertEquals("none, and its content is that much closer together", 0 to wide - 2, left("0"))
+        assertEquals("3 px, and that much wider", 3 to wide + 4, left("3px"))
+    }
 }

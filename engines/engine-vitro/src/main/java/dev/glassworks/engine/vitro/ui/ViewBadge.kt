@@ -67,6 +67,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     val icon = MdiIconView(context)
     /** Its corners, px: half its 36 of CSS where the theme sets none. */
     val corners = (theme.evenCorners("ha-badge-border-radius") ?: 18f) * dp
+    /** Its border, an ha-card's, px. */
+    private val border = theme.drawnBorderPx(dp)
 
     // The badge sets no `direction`: its text takes the page's.
     private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
@@ -94,7 +96,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         val pill = HaCardDrawable().apply {
             cornerRadius = corners
             setColor(if (fill == null) theme.cardBackgroundColor else Color.TRANSPARENT)
-            setStroke(ctx.px(1f).coerceAtLeast(1), theme.cardBorderColor)
+            if (border > 0) setStroke(border, theme.cardBorderColor)
         }
         background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, corners), pill))
         minimumHeight = ctx.px(36f)
@@ -107,7 +109,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         icon.visibility = if (iconShown) VISIBLE else GONE
         texts.visibility = if (textShown) VISIBLE else GONE
         // Its padding inside its border, which its 36 px of height hold too but its width adds to.
-        val side = if (textShown) ctx.px(12f) + CardSurface.borderPx(1f, dp) else 0
+        val side = if (textShown) ctx.px(12f) + border else 0
         if (paddingLeft != side) setPadding(side, 0, side, 0)
         icon.layoutParams = (icon.layoutParams as LayoutParams).apply {
             marginStart = if (textShown) -ctx.px(4f) else 0
