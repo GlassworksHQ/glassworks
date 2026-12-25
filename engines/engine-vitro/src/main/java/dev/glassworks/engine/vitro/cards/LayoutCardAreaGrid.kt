@@ -106,11 +106,10 @@ internal class LayoutCardAreaGrid(
         )
         lastPlacement = placement
 
-        // Pad column tracks with CSS `grid-auto-columns: auto` for tracks created by areas or implicit lines.
+        // Pad implicit column tracks (before and after explicit columns) with CSS `grid-auto-columns: auto`.
         val autoTrack = LayoutCardView.Track(0f, 0f, autoMin = true, autoMax = true)
-        val colTracks = List(placement.totalCols) { i ->
-            explicitCols.getOrElse(i) { if (explicitCols.isEmpty() && areas == null && i == 0) LayoutCardView.Track(1f, 0f, autoMin = true) else autoTrack }
-        }
+        val colTracks = List(placement.totalCols) { i -> explicitCols.getOrNull(i - placement.colShift) ?: autoTrack }
+        val rowSpecs = List(placement.totalRows) { r -> explicitRows.getOrNull(r - placement.rowShift) ?: RowTrack(null) }
         val marginX = cardMargin[1] + cardMargin[3]
         val marginLeftPx = ctx.px(cardMargin[3])
         val marginRightPx = ctx.px(cardMargin[1])
@@ -166,7 +165,7 @@ internal class LayoutCardAreaGrid(
             } else {
                 val e = ExactHeight.of(v, v.measuredHeight)
                 if (e.isNaN()) {
-                    if ((rect.r0 until rect.r1).any { explicitRows.getOrNull(it)?.fixedDp == null }) allExact = false
+                    if ((rect.r0 until rect.r1).any { rowSpecs.getOrNull(it)?.fixedDp == null }) allExact = false
                     v.measuredHeight.toDouble()
                 } else {
                     e
@@ -181,7 +180,7 @@ internal class LayoutCardAreaGrid(
         }
 
         val rowGapPx = rowGapDp * ctx.dp.toDouble()
-        val rowHeightsExact = sizeRows(placement.totalRows, explicitRows, rowItems, rowGapPx, ctx.dp)
+        val rowHeightsExact = sizeRows(placement.totalRows, rowSpecs, rowItems, rowGapPx, ctx.dp)
         val rTop = IntArray(placement.totalRows)
         val rBot = IntArray(placement.totalRows)
         var yExact = 0.0
@@ -194,14 +193,14 @@ internal class LayoutCardAreaGrid(
         rowTopPx = rTop
         rowBotPx = rBot
 
-        // CSS Grid `align-self: stretch`: stretch cards to fill their cell height when taller than natural height.
+        // CSS Grid `align-self: stretch`: stretch cards to their cell height in both directions (taller or shorter rows).
         for (idx in visible.indices) {
             val v = visible[idx].view
             if (v is LayoutCardView.PinnedSlot) continue
             val rect = placement.rects[idx]
             val cellW = (cRight[rect.c1 - 1] - cLeft[rect.c0] - marginLeftPx - marginRightPx).coerceAtLeast(0)
             val cellH = (rBot[rect.r1 - 1] - rTop[rect.r0] - marginTopPx - marginBotPx).coerceAtLeast(0)
-            if (cellH > v.measuredHeight) {
+            if (cellH != v.measuredHeight) {
                 v.measure(
                     MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(cellH, MeasureSpec.EXACTLY),
@@ -248,7 +247,13 @@ internal class LayoutCardAreaGrid(
 
         internal data class RowTrack(val fixedDp: Float? = null)
         internal data class ItemSpec(val area: AreaPlacement, val colStart: Int? = null, val colSpan: Int = 1)
-        internal data class Placement(val totalRows: Int, val totalCols: Int, val rects: List<AreaRect>)
+        internal data class Placement(
+            val totalRows: Int,
+            val totalCols: Int,
+            val rects: List<AreaRect>,
+            val rowShift: Int = 0,
+            val colShift: Int = 0,
+        )
 
         private val REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
         private val LINE_INT = Regex("""^(-?[1-9][0-9]*)$""")
@@ -328,7 +333,7 @@ internal class LayoutCardAreaGrid(
             explicitRows: Int,
             items: List<ItemSpec>,
         ): Placement {
-            val expCols = max(explicitCols, areas?.firstOrNull()?.size ?: 0).coerceAtLeast(1)
+            val rawExpCols = max(explicitCols, areas?.firstOrNull()?.size ?: 0)
             val expRows = max(explicitRows, areas?.size ?: 0)
             val areaMap = HashMap<String, AreaRect>()
             if (areas != null) {
@@ -347,8 +352,46 @@ internal class LayoutCardAreaGrid(
                 }
             }
 
-            var totalCols = expCols
-            var totalRows = expRows
+            fun resolveLine(line: Int, exp: Int): Int = if (line > 0) line - 1 else exp + 1 + line
+
+            // Pass 1: resolve explicitly placed items (may produce negative indices when negative lines reach past line 1).
+            val rawExplicit = arrayOfNulls<AreaRect>(items.size)
+            var minR = 0
+            var minC = 0
+            for (i in items.indices) {
+                when (val a = items[i].area) {
+                    is AreaPlacement.Named -> {
+                        rawExplicit[i] = areaMap[a.name] ?: AreaRect(expRows + 1, rawExpCols + 1, expRows + 2, rawExpCols + 2)
+                    }
+                    is AreaPlacement.Lines -> {
+                        var r0 = resolveLine(a.rStart, expRows)
+                        var c0 = resolveLine(a.cStart, rawExpCols)
+                        var r1 = when (val re = a.rEnd) {
+                            is LineEnd.Line -> resolveLine(re.n, expRows)
+                            is LineEnd.Span -> r0 + re.count
+                            null -> r0 + 1
+                        }
+                        var c1 = when (val ce = a.cEnd) {
+                            is LineEnd.Line -> resolveLine(ce.n, rawExpCols)
+                            is LineEnd.Span -> c0 + ce.count
+                            null -> c0 + 1
+                        }
+                        if (r1 < r0) { val tmp = r0; r0 = r1; r1 = tmp }
+                        if (c1 < c0) { val tmp = c0; c0 = c1; c1 = tmp }
+                        if (r1 == r0) r1 = r0 + 1
+                        if (c1 == c0) c1 = c0 + 1
+                        if (r0 < minR) minR = r0
+                        if (c0 < minC) minC = c0
+                        rawExplicit[i] = AreaRect(r0, c0, r1, c1)
+                    }
+                    AreaPlacement.Auto -> Unit
+                }
+            }
+
+            val rowShift = -minR
+            val colShift = -minC
+            var totalCols = rawExpCols.coerceAtLeast(1) + colShift
+            var totalRows = expRows + rowShift
             val rects = arrayOfNulls<AreaRect>(items.size)
             val occupied = ArrayList<BooleanArray>()
             fun ensureSize(r: Int, c: Int) {
@@ -368,40 +411,12 @@ internal class LayoutCardAreaGrid(
                 for (k in c until c + span) if (k < row.size && row[k]) return false
                 return true
             }
-            fun resolveLine(line: Int, exp: Int): Int = if (line > 0) line - 1 else (exp + 1 + line).coerceAtLeast(0)
 
-            // Pass 1: explicitly placed items.
             for (i in items.indices) {
-                when (val a = items[i].area) {
-                    is AreaPlacement.Named -> {
-                        val rect = areaMap[a.name] ?: AreaRect(expRows + 1, expCols + 1, expRows + 2, expCols + 2)
-                        rects[i] = rect
-                        mark(rect)
-                    }
-                    is AreaPlacement.Lines -> {
-                        val rowBase = expRows.coerceAtLeast(1)
-                        var r0 = resolveLine(a.rStart, rowBase)
-                        var c0 = resolveLine(a.cStart, expCols)
-                        var r1 = when (val re = a.rEnd) {
-                            is LineEnd.Line -> resolveLine(re.n, rowBase)
-                            is LineEnd.Span -> r0 + re.count
-                            null -> r0 + 1
-                        }
-                        var c1 = when (val ce = a.cEnd) {
-                            is LineEnd.Line -> resolveLine(ce.n, expCols)
-                            is LineEnd.Span -> c0 + ce.count
-                            null -> c0 + 1
-                        }
-                        if (r1 < r0) { val tmp = r0; r0 = r1; r1 = tmp }
-                        if (c1 < c0) { val tmp = c0; c0 = c1; c1 = tmp }
-                        if (r1 == r0) r1 = r0 + 1
-                        if (c1 == c0) c1 = c0 + 1
-                        val rect = AreaRect(r0, c0, r1, c1)
-                        rects[i] = rect
-                        mark(rect)
-                    }
-                    AreaPlacement.Auto -> Unit
-                }
+                val raw = rawExplicit[i] ?: continue
+                val shifted = AreaRect(raw.r0 + rowShift, raw.c0 + colShift, raw.r1 + rowShift, raw.c1 + colShift)
+                rects[i] = shifted
+                mark(shifted)
             }
 
             // Pass 2: sparse row-major auto-placement (items without grid-area, filling `.` and other free cells).
@@ -410,7 +425,7 @@ internal class LayoutCardAreaGrid(
             for (i in items.indices) {
                 if (rects[i] != null) continue
                 val span = items[i].colSpan.coerceIn(1, totalCols)
-                val pinnedCol = items[i].colStart?.coerceIn(0, totalCols - span)
+                val pinnedCol = items[i].colStart?.let { (it + colShift).coerceIn(0, totalCols - span) }
                 if (pinnedCol != null) {
                     if (pinnedCol < cc) cr++
                     while (!isFree(cr, pinnedCol, span)) cr++
@@ -436,6 +451,8 @@ internal class LayoutCardAreaGrid(
                 totalRows = totalRows.coerceAtLeast(1),
                 totalCols = totalCols.coerceAtLeast(1),
                 rects = rects.map { it!! },
+                rowShift = rowShift,
+                colShift = colShift,
             )
         }
 

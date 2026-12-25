@@ -148,14 +148,7 @@ internal class EntityRowView(
 
     /** Single-line natural width for CSS `auto` grid tracks: padding + badge + `.info` margins + name + state/toggle. */
     internal fun naturalWidthPx(): Int {
-        val endW = if (showingSwitch) {
-            toggle!!.let {
-                it.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                it.measuredWidth
-            }
-        } else {
-            state?.desiredWidth(stateDir()) ?: 0
-        }
+        val endW = if (showingSwitch) CssMinContent.naturalWidthPx(toggle!!) else state?.desiredWidth(stateDir()) ?: 0
         return padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + name.desiredWidth(textDir()) + nameMarginEnd + endW
     }
 

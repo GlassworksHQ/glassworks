@@ -450,4 +450,140 @@ class LayoutCardAreaGridTest {
         )
         assertTrue(NativeOptions.viewReasons(bad).any { "auto" in it })
     }
+
+    @Test fun autoColumnRemeasureDoesNotCorruptSiblingTitleOrRowState() {
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.a", "21.4", mapOf("friendly_name" to "Living Room Sensor", "unit_of_measurement" to "°C")))
+        val c = ctx(store)
+        val cardA = EntitiesCardView(
+            c,
+            LovelaceParser.parseCard(
+                JSONObject("""{"type":"entities","title":"Very Long Header Title That Must Stay Ellipsized","entities":["sensor.a"]}"""),
+            ),
+        )
+        var boxBH = 40
+        val cardB = object : View(c.context), CssMinContent {
+            override fun minContentWidthPx(): Int = 100
+            override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), boxBH)
+        }
+        val cfg = LovelaceParser.parseCard(
+            JSONObject(
+                """{
+                    "type": "custom:layout-card",
+                    "layout_type": "custom:grid-layout",
+                    "layout": {"margin": 0, "padding": 0, "grid-template-columns": "auto auto", "grid-template-areas": "\"a b\""},
+                    "cards": [
+                        {"type": "entities", "title": "A", "entities": ["sensor.a"], "view_layout": {"grid-area": "a"}},
+                        {"type": "tile", "entity": "light.b", "view_layout": {"grid-area": "b"}}
+                    ]
+                }""",
+            ),
+        )
+        val view = LayoutCardView(c, cfg, { card -> if (card.type == "entities") cardA else cardB }, widthDp = 240)
+        layOut(view, 240)
+
+        fun findTitle(v: View): android.widget.TextView? {
+            if (v is android.widget.TextView && v.tag == dev.glassworks.engine.vitro.cards.CARD_TITLE) return v
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) findTitle(v.getChildAt(i))?.let { return it }
+            }
+            return null
+        }
+        val titleBefore = requireNotNull(findTitle(cardA))
+        val widthBefore = titleBefore.measuredWidth
+        val layoutWBefore = titleBefore.layout?.width ?: -1
+        assertTrue("narrow title measured narrower than 200 px ($widthBefore)", widthBefore in 1..200)
+
+        // Only B changes height (still shorter than A, so row 0 height and A's specs do not change and Android skips A.onMeasure).
+        boxBH = 50
+        cardB.requestLayout()
+        view.requestLayout()
+        layOut(view, 240)
+
+        assertEquals("A's title measuredWidth must not be corrupted by auto re-measure", widthBefore, titleBefore.measuredWidth)
+        assertEquals("A's title layout width must not be corrupted by auto re-measure", layoutWBefore, titleBefore.layout?.width ?: -1)
+    }
+
+    @Test fun fixedRowShorterThanCardConstrainsCardHeight() {
+        val c = ctx()
+        val tall = StubBox(c.context, 150)
+        val short = StubBox(c.context, 40)
+        val cfg = LovelaceParser.parseCard(
+            JSONObject(
+                """{
+                    "type": "custom:layout-card",
+                    "layout_type": "custom:grid-layout",
+                    "layout": {
+                        "margin": 0,
+                        "padding": 0,
+                        "grid-template-columns": "1fr 1fr",
+                        "grid-template-rows": "60px",
+                        "grid-template-areas": "\"a b\""
+                    },
+                    "cards": [
+                        {"type": "tile", "entity": "light.a", "view_layout": {"grid-area": "a"}},
+                        {"type": "tile", "entity": "light.b", "view_layout": {"grid-area": "b"}}
+                    ]
+                }""",
+            ),
+        )
+        val view = LayoutCardView(c, cfg, { card -> if (card.entity == "light.a") tall else short }, widthDp = 300)
+        layOut(view, 300)
+        // Row is 60 px minus 12 px vertical margins = 48 px: BOTH the 150 px card and the 40 px card stretch to 48 px.
+        assertEquals(60, view.measuredHeight)
+        assertEquals(48, tall.measuredHeight)
+        assertEquals(48, short.measuredHeight)
+    }
+
+    @Test fun minmaxWithAutoMaxGrowsAndStretches() {
+        val tracks = LayoutCardView.parseColumns("minmax(100px, auto) 100px", 400)
+        assertArrayEquals(
+            floatArrayOf(300f, 100f),
+            LayoutCardView.trackSizes(tracks, 0f, 400f, listOf(GridItem(0, 1, minContentDp = 180f, maxContentDp = 250f))),
+            0.01f,
+        )
+        // Fixed 100 px minimum is NOT pushed up by minContent when container is narrow (220 px -> 120 + 100).
+        assertArrayEquals(
+            floatArrayOf(120f, 100f),
+            LayoutCardView.trackSizes(tracks, 0f, 220f, listOf(GridItem(0, 1, minContentDp = 180f, maxContentDp = 180f))),
+            0.01f,
+        )
+    }
+
+    @Test fun negativeLinesAndUnknownAreaWithNoExplicitTracksMatchChromium() {
+        // -5 in a 2-col explicit grid adds 2 implicit pre-tracks before col 1 (colShift = 2).
+        val neg5 = placeItems(
+            areas = null,
+            explicitCols = 2,
+            explicitRows = 0,
+            items = listOf(
+                ItemSpec(LayoutCardAreaGrid.parseGridArea("1 / -5")),
+                ItemSpec(LayoutCardAreaGrid.parseGridArea("1 / 1")),
+            ),
+        )
+        assertEquals(4, neg5.totalCols)
+        assertEquals(2, neg5.colShift)
+        assertEquals(AreaRect(0, 0, 1, 1), neg5.rects[0])
+        assertEquals(AreaRect(0, 2, 1, 3), neg5.rects[1])
+
+        // -1 row start with 0 explicit rows resolves to row 0 (beside 1 / 2).
+        val rowNeg1 = placeItems(
+            areas = null,
+            explicitCols = 2,
+            explicitRows = 0,
+            items = listOf(
+                ItemSpec(LayoutCardAreaGrid.parseGridArea("-1 / 1")),
+                ItemSpec(LayoutCardAreaGrid.parseGridArea("1 / 2")),
+            ),
+        )
+        assertEquals(1, rowNeg1.totalRows)
+        assertEquals(AreaRect(0, 0, 1, 1), rowNeg1.rects[0])
+        assertEquals(AreaRect(0, 1, 1, 2), rowNeg1.rects[1])
+
+        // Unknown area name with no explicit columns or areas creates 2 cols (0 implicit + 1 unknown), not 3.
+        val unk = placeItems(areas = null, explicitCols = 0, explicitRows = 0, items = listOf(ItemSpec(AreaPlacement.Named("missing"))))
+        assertEquals(2, unk.totalRows)
+        assertEquals(2, unk.totalCols)
+        assertEquals(AreaRect(1, 1, 2, 2), unk.rects[0])
+    }
 }

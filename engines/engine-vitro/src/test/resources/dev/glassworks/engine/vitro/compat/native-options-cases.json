@@ -988,6 +988,8 @@
       "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "grid-template-columns": "1fr 1fr", "grid-template-areas": "\"a b\"" }, "cards": [{ "type": "markdown", "content": "Hi", "view_layout": { "grid-area": "missing" } }] } },
     { "what": "layout-card: a card with a bad grid-area keyword fails", "route": "frontend",
       "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "cards": [{ "type": "tile", "entity": "light.desk", "view_layout": { "grid-area": "span" } }] } },
+    { "what": "layout-card: a card with a negative grid-area start line fails", "route": "frontend",
+      "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": { "grid-template-columns": "1fr 1fr" }, "cards": [{ "type": "tile", "entity": "light.desk", "view_layout": { "grid-area": "1 / -5" } }] } },
     { "what": "layout-card: a card at one side of its cell fails", "route": "frontend",
       "card": { "type": "custom:layout-card", "layout_type": "custom:grid-layout", "cards": [{ "type": "tile", "entity": "light.desk", "view_layout": { "place-self": "center" } }] } },
     { "what": "layout-card: columns don't read a row", "route": "native",

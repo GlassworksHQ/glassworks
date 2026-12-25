@@ -33,7 +33,7 @@ internal object LayoutCardTracks {
             val min = if (item.explicitMinDp > 0f) item.explicitMinDp else item.minContentDp
             if (item.span != 1 || item.first >= n) continue
             val t = tracks[item.first]
-            if (grows(item.first) || t.autoMax) base[item.first] = maxOf(base[item.first], min)
+            if (grows(item.first) || (t.autoMin && t.autoMax)) base[item.first] = maxOf(base[item.first], min)
             // `minmax(auto, 200px)`: the automatic minimum is clamped by the fixed maximum.
             else if (t.autoMin && t.maxDp > 0f) base[item.first] = maxOf(base[item.first], minOf(min, t.maxDp))
         }
@@ -160,6 +160,7 @@ internal object LayoutCardTracks {
             val hi = parseTrack(m.groupValues[2].trim(), widthDp, emFontDp)
             return when {
                 hi.fr > 0f -> LayoutCardView.Track(hi.fr, 0f, lo.fixedDp, autoMin = lo.autoMin)
+                hi.autoMax -> LayoutCardView.Track(0f, lo.fixedDp, autoMin = lo.autoMin, autoMax = true)
                 hi.fixedDp > 0f && lo.autoMin -> LayoutCardView.Track(0f, 0f, autoMin = true, maxDp = hi.fixedDp)
                 hi.fixedDp > lo.fixedDp -> LayoutCardView.Track(0f, lo.fixedDp, maxDp = hi.fixedDp)
                 hi.fixedDp > 0f -> LayoutCardView.Track(0f, lo.fixedDp)

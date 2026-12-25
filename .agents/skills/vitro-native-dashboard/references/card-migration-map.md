@@ -530,7 +530,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-start.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.why` | an area name or grid line numbers |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.why` | an area name or positive grid line numbers |
 | `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardAreas.why` | quoted rows of area names and `.` cells, or `none` |
 | `defs.layoutCardRowTracks.why` | row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat() |

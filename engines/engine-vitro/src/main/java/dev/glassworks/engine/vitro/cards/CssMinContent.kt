@@ -58,18 +58,25 @@ interface CssMinContent {
             return 0
         }
 
-        /** Natural unwrapped width of [view] (honoring weighted horizontal LinearLayout children and [EntityRowView]). */
+        /**
+         * Read-only natural unwrapped width of [view]: never calls `View.measure`, so sibling cards in `auto` grid
+         * columns keep their measured widths and ellipsized text layouts across re-measure passes.
+         */
         internal fun naturalWidthPx(view: View): Int {
             if (view.visibility == View.GONE) return 0
             if (view is EntityRowView) return view.naturalWidthPx()
-            val u = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            if (view is HaSwitchView) return view.naturalWidthPx
+            if (view is android.widget.TextView) {
+                val textW = kotlin.math.ceil(android.text.Layout.getDesiredWidth(view.text, view.paint).toDouble()).toInt()
+                return textW + view.compoundPaddingLeft + view.compoundPaddingRight
+            }
             if (view is android.widget.LinearLayout) {
                 if (view.orientation == android.widget.LinearLayout.HORIZONTAL) {
                     var total = view.paddingLeft + view.paddingRight
                     for (i in 0 until view.childCount) {
                         val c = view.getChildAt(i)
                         if (c.visibility == View.GONE) continue
-                        val lp = c.layoutParams as? android.widget.LinearLayout.LayoutParams
+                        val lp = c.layoutParams as? ViewGroup.MarginLayoutParams
                         total += (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0)
                         total += if (lp != null && lp.width > 0) lp.width else naturalWidthPx(c)
                     }
@@ -79,14 +86,28 @@ interface CssMinContent {
                 for (i in 0 until view.childCount) {
                     val c = view.getChildAt(i)
                     if (c.visibility == View.GONE) continue
-                    val lp = c.layoutParams as? android.widget.LinearLayout.LayoutParams
-                    val cw = (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0) + naturalWidthPx(c)
+                    val lp = c.layoutParams as? ViewGroup.MarginLayoutParams
+                    val cw = (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0) +
+                        if (lp != null && lp.width > 0) lp.width else naturalWidthPx(c)
                     if (cw > widest) widest = cw
                 }
                 return widest + view.paddingLeft + view.paddingRight
             }
-            view.measure(u, u)
-            return view.measuredWidth
+            if (view is ViewGroup) {
+                var widest = 0
+                for (i in 0 until view.childCount) {
+                    val c = view.getChildAt(i)
+                    if (c.visibility == View.GONE) continue
+                    val lp = c.layoutParams as? ViewGroup.MarginLayoutParams
+                    val cw = (lp?.leftMargin ?: 0) + (lp?.rightMargin ?: 0) +
+                        if (lp != null && lp.width > 0) lp.width else naturalWidthPx(c)
+                    if (cw > widest) widest = cw
+                }
+                return widest + view.paddingLeft + view.paddingRight
+            }
+            return view.layoutParams?.width?.takeIf { it > 0 }
+                ?: view.minimumWidth.takeIf { it > 0 }
+                ?: view.measuredWidth
         }
     }
 }
