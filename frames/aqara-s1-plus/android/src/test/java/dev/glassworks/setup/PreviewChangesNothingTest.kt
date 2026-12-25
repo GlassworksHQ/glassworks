@@ -94,7 +94,7 @@ class PreviewChangesNothingTest {
     private fun walk(h: GeckoPinHarness): Map<String, Set<String>> {
         val app = h.app
         val panes = app.glassworks.panesStep(app).panes
-        val steps = SetupFlow.ids(panes.isNotEmpty(), panes.flatMap { p -> p.steps.map { it.id } }, app.glassworks.deviceSetupSteps(app).map { it.id })
+        val steps = SetupFlow.ids(panes.isNotEmpty(), panes.flatMap { p -> p.steps.map { it.id } }, app.glassworks.deviceSetupSteps(app).map { it.id }.filter { it != ShardsStep.ID || shards != null })
         h.advance(5_000)
         val before = saved(h)
         val events = h.events.size
