@@ -76,7 +76,7 @@ class OfficialUpdates(
 
     /** For the device that starts now. An older one's [PanelExtensions.Updates.stop] leaves a newer one connected. */
     fun connect(to: PanelExtensions.UpdatesLink): PanelExtensions.Updates {
-        store.onChanged = { background(::refresh) }
+        store.onChanged = { runCatching { background(::refresh) }.onFailure { EspHomeLog.w("The shards' states weren't refreshed: $it") } }
         synchronized(this) {
             shown = states()
             link = to
@@ -84,7 +84,7 @@ class OfficialUpdates(
         return object : PanelExtensions.Updates {
             override fun entities() = this@OfficialUpdates.entities()
             override fun listed(releases: List<GithubRelease>) = this@OfficialUpdates.listed(releases)
-            override fun stop() { if (link === to) link = null }
+            override fun stop() = synchronized(this@OfficialUpdates) { if (link === to) link = null }
         }
     }
 
@@ -104,11 +104,17 @@ class OfficialUpdates(
         refresh()
         val ids = installedOfficial().map { it.manifest.id }
         if (ids.isEmpty() || !verifying.compareAndSet(false, true)) return
-        background {
-            // Whatever a package or a server does, a check never takes the app down with its thread.
-            for (id in ids) runCatching { look(id) }.onFailure { EspHomeLog.w("Shard $id's update check failed: $it") }
+        runCatching {
+            background {
+                // Whatever a package or a server does, a check never takes the app down with its thread.
+                for (id in ids) runCatching { look(id) }.onFailure { EspHomeLog.w("Shard $id's update check failed: $it") }
+                verifying.set(false)
+                refresh()
+            }
+        }.onFailure {
+            // No thread for it: the next check tries again.
             verifying.set(false)
-            refresh()
+            EspHomeLog.w("The shards' update check didn't start: $it")
         }
     }
 
@@ -138,6 +144,7 @@ class OfficialUpdates(
 
     /** Verifies shard [id]'s newest release this panel can take, unless that's known already. */
     private fun look(id: String) {
+        if (id !in store.ids()) return
         val installed = store.installed(id) ?: return
         val copies = releases.mapNotNull { copy(it, id) }.toMap()
         val versions = copies.keys.sortedWith { a, b -> ShardManifest.compareVersions(b, a) }
@@ -149,15 +156,15 @@ class OfficialUpdates(
         for (v in versions.filter { newer(it, known) && key(it) !in refused }.take(MAX_TRIES)) {
             try {
                 val offer = verify(id, v)
-                if (store.installed(id) == null) return
-                save(offer)
+                if (CatalogPage.cantRun(offer, panel, has) != null) throw refusal("it needs hardware this panel doesn't have")
+                if (!keep(installed) { save(offer) }) return
                 EspHomeLog.i("Shard $id $v can be installed; $known is known here")
                 return
             } catch (e: ShardRefusal) {
                 // Someone updated it to this one meanwhile.
                 if (e.kind == ShardRefusal.Kind.NOT_NEWER) return
                 EspHomeLog.w("Shard $id $v isn't for this panel: ${e.message}")
-                prefs.edit().putStringSet("$id.$REFUSED", refused(id) + key(v)).apply()
+                if (!keep(installed) { prefs.edit().putStringSet("$id.$REFUSED", refused(id) + key(v)).apply() }) return
             } catch (e: IOException) {
                 EspHomeLog.w("Shard $id $v couldn't be checked: ${e.message}")
                 return
@@ -213,6 +220,18 @@ class OfficialUpdates(
             EspHomeLog.w("Shard $id's kept update left out: ${e.message}")
             null
         }
+    }
+
+    /**
+     * Runs [write] unless the shard that was [checked] was removed meanwhile, or replaced by another author's: what's
+     * kept would outlive a factory reset, or count against the wrong shard. Under the store's lock, so a removal comes
+     * either before it or after. Returns whether it ran.
+     */
+    private fun keep(checked: ShardStore.Installed, write: () -> Unit): Boolean = synchronized(store) {
+        val id = checked.manifest.id
+        val same = id in store.ids() && store.installed(id)?.publisher?.fingerprint == checked.publisher.fingerprint
+        if (same) write()
+        same
     }
 
     private fun save(e: OfficialCatalog.Entry) {

@@ -58,18 +58,23 @@ class OfficialUpdatesTest {
     /** Runs as a package is fetched. */
     private var during: () -> Unit = {}
     private var noThreads = false
+    private var hardware: (String) -> Boolean = { true }
+    private val offers get() = app.getSharedPreferences("offers-test", Context.MODE_PRIVATE)
 
     /** Holds the installer's work until a test lets it go. */
     private var hold: MutableList<() -> Unit>? = null
 
+    /** What the app's own catalog lists. */
+    private var shipped: List<OfficialCatalog.Entry> = emptyList()
+
     private inner class Panel {
         val store = ShardStore(File(work, "shards"), state, panel, { true })
         val installer = CatalogInstaller(store, links, File(work, "downloads"), { 8L shl 30 }, { w ->
-            if (noThreads) throw IllegalStateException("no thread")
+            if (noThreads) throw OutOfMemoryError("no thread")
             hold?.add(w) ?: w()
         })
-        val updates = OfficialUpdates({ catalogReads++; OfficialCatalog(emptyList()) }, store, links, { installer }, panel, { true },
-            { app.getSharedPreferences("offers-test", Context.MODE_PRIVATE) }, { it() }, { 8L shl 30 }, official = { it == KEY.publicKey })
+        val updates = OfficialUpdates({ catalogReads++; OfficialCatalog(shipped) }, store, links, { installer }, panel, { hardware(it) },
+            { offers }, { if (noThreads) throw OutOfMemoryError("no thread") else it() }, { 8L shl 30 }, official = { it == KEY.publicKey })
         val link = PanelExtensions.UpdatesLink({ published++ }, { relisted++ }, { checks++ }, { busy }, { restarts++ })
         lateinit var device: PanelExtensions.Updates
         fun start() = apply { device = updates.connect(link) }
@@ -256,6 +261,56 @@ class OfficialUpdatesTest {
         assertEquals("1.1.0", p.entity().seen().latest)
     }
 
+    @Test fun `nothing is kept of a shard removed or replaced during its check`() {
+        val p = Panel()
+        val good = listOf(release("1.1.0", gwp("1.1.0")))
+        val refused = listOf(release("1.2.0", gwp("1.2.0", api = 2)))
+        for (list in listOf(good, refused)) for (remove in listOf<() -> Unit>({ p.store.remove("chime") }, { p.store.removeAtNextStart("chime") })) {
+            p.store.install(gwp("1.0.0").inputStream())
+            p.start()
+            during = { remove(); offers.edit().clear().commit() }
+            p.device.listed(list)
+            assertEquals(emptyMap<String, Any>(), offers.all)
+            p.store.remove("chime")
+        }
+        // Another author's shard of the same name: Glassworks' version isn't refused for later.
+        p.store.install(gwp("1.0.0").inputStream())
+        during = { p.store.remove("chime"); p.store.install(gwp("1.0.0", OTHER).inputStream()) }
+        p.start().device.listed(good)
+        assertEquals(emptyMap<String, Any>(), offers.all)
+    }
+
+    @Test fun `a shard waiting for its removal is not downloaded`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.store.install(gwp("1.0.0", id = "bell").inputStream())
+        during = { p.store.removeAtNextStart("chime") }
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0", id = "bell"), id = "bell"), release("1.1.0", gwp("1.1.0"))))
+        assertEquals(listOf("bell-1.1.0.gwp"), fetched)
+    }
+
+    @Test fun `a version that needs hardware the panel lacks doesn't hide one that runs`() {
+        shipped = listOf(OfficialCatalog.Entry("chime", "Chime", "Rings.", "1.0.0", "Glassworks", 1, "1.2.0", 26, emptyList(),
+            listOf("network", "microphone"), listOf("microphone"), KEY.publicKey.fingerprint, "MIT", "https://github.com/x", OfficialCatalog.Gwp(OfficialCatalog.url("chime", "1.0.0"), ByteArray(32), 1)))
+        hardware = { it != "microphone" }
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.2.0", gwp("1.2.0", uses = listOf("network", "microphone"))), release("1.1.0", gwp("1.1.0"))))
+        assertEquals("1.1.0", p.entity().seen().latest)
+    }
+
+    @Test fun `a check that can't start leaves the next one free to`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        val list = listOf(release("1.1.0", gwp("1.1.0")))
+        p.start()
+        noThreads = true
+        p.device.listed(list)
+        noThreads = false
+        p.device.listed(list)
+        assertEquals("1.1.0", p.entity().seen().latest)
+    }
+
     @Test fun `an install that can't start says so, and can be tried again`() {
         val p = Panel()
         p.store.install(gwp("1.0.0").inputStream())
@@ -264,13 +319,14 @@ class OfficialUpdatesTest {
         p.entity().press(1)
         assertFalse(p.entity().seen().inProgress)
         assertTrue(p.entity().seen().summary.startsWith("Couldn't install it."))
+        assertNull("the Shards page can install too", p.installer.working)
+        noThreads = false
         // Updated on the Shards page instead: the card doesn't go on about it.
         p.store.install(gwp("1.1.0").inputStream())
         assertEquals("", p.entity().seen().summary)
         p.store.remove("chime")
         p.store.install(gwp("1.0.0").inputStream())
         assertEquals("What's new in 1.1.0.", p.entity().seen().summary)
-        noThreads = false
         p.entity().press(1)
         assertEquals("1.1.0", p.entity().seen().installed)
     }
