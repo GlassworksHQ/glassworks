@@ -130,7 +130,11 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
         axis = null
     }
 
-    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
+    /** As large as the chart under it: it asks for no room of its own, which would push the legend out of the card. */
+    override fun onMeasure(w: Int, h: Int) {
+        fun size(spec: Int) = if (MeasureSpec.getMode(spec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(spec) else 0
+        setMeasuredDimension(size(w), size(h))
+    }
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
 
     companion object {

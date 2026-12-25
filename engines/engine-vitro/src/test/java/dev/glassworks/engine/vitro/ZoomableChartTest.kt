@@ -824,6 +824,32 @@ class ZoomableChartTest {
         }
     }
 
+    /** The lines' own layer takes no room: laid out again after a pinch, the card has its legend, slider and button as before it. */
+    @Test fun aPinchLeavesTheLegendTheSliderAndTheButtonWhereTheyAre() {
+        for (height in listOf(ViewGroup.LayoutParams.WRAP_CONTENT, 500)) {
+            val card = if (height > 0) both(JSONObject().put("grid_options", JSONObject().put("rows", 8)), height = height) else twoLines()
+            val line = hosts(card).last()
+            val legend = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartLegendView>().last()
+            fun again() { card.requestLayout(); all(card).forEach { it.forceLayout() }; idle() }
+            fun bounds(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { card.offsetDescendantRectToMyCoords(v, it) }
+            val before = Triple(card.height, line.height, bounds(legend))
+            pinch(line.chart)
+            again()
+            assertEquals("fingers down, $height", before, Triple(card.height, line.height, bounds(legend)))
+            touch(line.chart, secondUp, 140f to 30f, 320f to 30f)
+            touch(line.chart, MotionEvent.ACTION_UP, 140f to 30f)
+            idle()
+            again()
+            assertEquals("the fingers gone, $height", before, Triple(card.height, line.height, bounds(legend)))
+            assertTrue(line.zoom.isZoomed)
+            val (bar, button) = slider(line)!! to reset(line)!!
+            for (v in listOf(bar, button)) assertTrue("in the card, $height: ${bounds(v)}", bounds(v).let { it.height() > 0 && it.bottom <= before.third.top + 1 })
+            button.performClick()
+            idle()
+            assertTrue("the button still works", !line.zoom.isZoomed)
+        }
+    }
+
     /** The trial of #4221: pictures of a pinch, of a rest in it and of its end, to look at. */
     @Test fun picturesOfAPinch() {
         val dir = java.io.File("build/stretch").apply { mkdirs() }
