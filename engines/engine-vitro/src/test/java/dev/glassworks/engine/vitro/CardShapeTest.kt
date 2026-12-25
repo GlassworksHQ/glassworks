@@ -310,4 +310,18 @@ class CardShapeTest {
             .filterIsInstance<BadgePill>().single()
         assertEquals(listOf("red", "blue"), ends(badge))
     }
+
+    /** A blue badge on green, in a theme that sets [name] to [value] too. */
+    private fun badge(name: String, value: String): Bitmap {
+        val badge = themed("#0000ff", more = arrayOf("ha-card-border-color" to "#ff0000", name to value), view = """{"badges": [{"type": "entity", "entity": "sensor.a"}], "cards": [${tile("")}]}""")
+            .filterIsInstance<BadgePill>().single()
+        return Bitmap.createBitmap(badge.width, badge.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.GREEN); badge.draw(Canvas(it)) }
+    }
+
+    @Test fun aThemesBadgeCornersCount() {
+        fun corner(value: String) = badge("ha-badge-border-radius", value).getPixel(1, 1)
+        for (round in listOf("18px", "999px", "var(--nobody)")) assertEquals("$round", Color.GREEN, corner(round))
+        for (square in listOf("0", "0px", "var(--ha-border-radius-square)")) assertEquals(square, Color.BLUE, corner(square))
+        for (unread in listOf("50%", "1px 2px")) assertEquals("$unread stays a pill", Color.GREEN, corner(unread))
+    }
 }
