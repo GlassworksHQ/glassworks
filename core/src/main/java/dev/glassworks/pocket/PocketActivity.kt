@@ -36,6 +36,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.i18n.Catalog
@@ -102,6 +103,7 @@ class PocketActivity : Activity() {
      */
     private fun changeHome(change: () -> Unit) {
         addressing = null // whatever waited to open goes with the last home
+        swipe.stop()
         // Nothing the loading screen says of the last home is about the next one.
         failed = false
         unreached = false
@@ -285,8 +287,7 @@ class PocketActivity : Activity() {
     /** At once, on a page of its own: the old one's connection may be waiting up to 10 s before its next try. */
     private fun tryNow() {
         HaAuth.lookAgain() // a refused home too
-        newPage()
-        open()
+        withItsAddresses { newPage(); open() } // not ahead of an address the browser is still taking on
     }
 
     override fun onStart() {
@@ -324,6 +325,7 @@ class PocketActivity : Activity() {
         super.onStop()
         visible = false
         tip?.goAway()
+        if (!handedOver) swipe.stop()
         handler.removeCallbacks(retry) // nobody is looking: no more tries until someone is
         if (!isChangingConfigurations) VitroSentinel.leftScreen()
     }
@@ -443,6 +445,7 @@ class PocketActivity : Activity() {
 
     /** [HomeFinder] over everything: the way to another home where the side menu can't be. */
     private fun findHome(why: HomeFinder.Why) {
+        swipe.stop()
         closeFinder()
         menu.finish()
         val homes = prefs.homes
@@ -470,6 +473,16 @@ class PocketActivity : Activity() {
         finderFrame = null
         finder = null
         showWayOut()
+    }
+
+    /** Three fingers to the next home, or the one before. Not under the settings or [finder], which have ways of their own. */
+    private val swipe by lazy {
+        HomeSwipe(root.parent as ViewGroup, listOf(root, loading), beside = { step ->
+            val all = prefs.homes?.all.orEmpty()
+            val here = all.indexOfFirst { it.id == prefs.homeId }
+            if (all.size < 2 || here < 0 || finderFrame != null || menu.isOpen) null
+            else all[(here + step).mod(all.size)].let { it to all.names().getValue(it.id) }
+        }, open = { changeHome { HaAuth.openHome(it.id) } }, all = ::leaveHome)
     }
 
     private fun toast(words: String) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()
@@ -548,7 +561,14 @@ class PocketActivity : Activity() {
     /** The tip did its job once someone reaches for the header it points at, and must not lie over the menu that opens. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_DP * resources.displayMetrics.density) tip?.goAway()
-        return super.dispatchTouchEvent(event)
+        val own = !handedOver && swipe.onTouch(event) {
+            tip?.goAway()
+            root.hideKeyboard() // it would stay up over the other home, or the list
+            val over = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(over)
+            over.recycle()
+        }
+        return own || super.dispatchTouchEvent(event)
     }
 
     // ---- the loading screen
@@ -788,7 +808,7 @@ class PocketActivity : Activity() {
 
     companion object {
         private const val TAG = "Glassworks"
-        private const val BACKGROUND = 0xFF0A0B0F.toInt()
+        internal const val BACKGROUND = 0xFF0A0B0F.toInt()
         /** The settings' colors until the dashboard has said its own: the panel's own screens'. */
         private val NIGHT = Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG)
         private const val MODE_PANEL = "panel"
