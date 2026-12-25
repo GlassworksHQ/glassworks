@@ -19,6 +19,7 @@
   "panel.service.notification": "Tap for panel settings · screen, sensors & panel service running",
   "panel.service.panel_settings": "Panel settings",
   "panel.no_wifi_settings": "No Wi-Fi settings on this device",
+  "panel.wifi_settings_forget": "This device's own Wi-Fi settings would make the panel forget its saved networks. To use another network, send it over Bluetooth or with Kiln.",
   "panel.find.preview": "Preview: nothing was saved.",
   "panel.find.starting": "Glassworks is still starting up. Try again in a moment.",
   "panel.find.found": "Found Home Assistant at {url}",

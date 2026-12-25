@@ -4,9 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
+import android.graphics.Paint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
@@ -268,4 +271,21 @@ internal class NoWrapLine(private val line: TextView) : ViewGroup(line.context) 
         val left = if (pageRtl(this)) r - l - paddingStart - w else paddingLeft
         line.layout(left, paddingTop, left + w, paddingTop + line.measuredHeight)
     }
+}
+
+/**
+ * What Home Assistant paints behind a calendar's days, over the card: `--ha-card-background` again and again. It shows only
+ * in a theme with see-through cards (#4305), where the days are brighter than the card round them.
+ */
+internal object CalendarSurface {
+    /** Twice: `#calendar` (ha-full-calendar.ts), and FullCalendar's view in it (`--fc-classic-background`, fullcalendar-theme.ts). */
+    fun days(theme: ResolvedTheme): Int {
+        val c = theme.cardBackgroundColor
+        val clear = 1f - Color.alpha(c) / 255f
+        return Color.argb(((1f - clear * clear) * 255f).roundToInt(), Color.red(c), Color.green(c), Color.blue(c))
+    }
+
+    /** `.ha-fc-table-header`: the card's color once more, then [tint], `--table-header-background-color`. */
+    fun weekdays(theme: ResolvedTheme, tint: Int): List<Paint> =
+        listOfNotNull(theme.cardBackgroundColor.takeIf { Color.alpha(it) in 1..254 }, tint).map { c -> Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c } }
 }

@@ -19,4 +19,7 @@ interface DialogInput {
 
     /** Every key event, before the dialog sees it. True as for [takesDialogTouch]. */
     fun takesDialogKey(event: KeyEvent): Boolean
+
+    /** Somebody typed in a field of ours, on the page or in a dialog ([TypingField]). */
+    fun typed()
 }

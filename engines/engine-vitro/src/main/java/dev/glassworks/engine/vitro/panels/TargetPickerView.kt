@@ -23,6 +23,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
@@ -38,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -70,7 +72,7 @@ internal class TargetPickerView(
     /** `wa-popover` uses `--ha-box-shadow-m`, drawn behind [surface] on software and hardware canvases alike. */
     private val popoverShadow = if (!sheet) {
         dev.glassworks.engine.vitro.cards.DialogShadow(
-            theme.dark, ctx.dp, 8f * ctx.dp, color("card-background-color", theme.cardBackgroundColor), medium = true,
+            theme.dark, ctx.dp, 8f * ctx.dp, color("card-background-color", theme.plainCardColor), medium = true,
         )
     } else null
     private var handleViewRef: View? = null
@@ -115,7 +117,7 @@ internal class TargetPickerView(
         if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
         surface.background = GradientDrawable().apply {
-            setColor(color("card-background-color", theme.cardBackgroundColor))
+            setColor(color("card-background-color", theme.plainCardColor))
             if (sheet) cornerRadii = floatArrayOf(20f, 20f, 20f, 20f, 0f, 0f, 0f, 0f).map { it * ctx.dp }.toFloatArray()
             else {
                 cornerRadius = 8f * ctx.dp
@@ -162,7 +164,7 @@ internal class TargetPickerView(
                 topMargin = (fieldHeight - iconSize) % 2
                 marginEnd = ctx.px(4f)
             })
-        search = EditText(ctx.context).apply {
+        search = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
             hint = HaText.ui("ui.common.search").ifEmpty { "Search" }

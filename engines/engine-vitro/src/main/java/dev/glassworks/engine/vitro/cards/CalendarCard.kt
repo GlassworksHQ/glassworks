@@ -497,7 +497,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * (luma 39 to 40 against the card's 28 in the dark theme, device run 2026-12-02), and Vitro's row was the card's
          * own color.
          */
-        private val headerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tableHeader }
+        private val headerFills = CalendarSurface.weekdays(ctx.theme, tableHeader)
         private val headerPath = android.graphics.Path()
 
         /** [headerPath]'s corner radii: the top two on the border's inner radius, the bottom two square. Filled in [onDraw]. */
@@ -587,7 +587,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         init {
             setWillNotDraw(false)
             background = GradientDrawable().apply {
-                setColor(ctx.theme.cardBackgroundColor)
+                setColor(CalendarSurface.days(ctx.theme))
                 setStroke(ctx.px(1f).coerceAtLeast(1), divider)
                 cornerRadius = 4f * ctx.dp
             }
@@ -1140,7 +1140,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 headerRadii.fill(r, 0, 4)
                 headerPath.rewind()
                 headerPath.addRoundRect(fl, px, fr, fb, headerRadii, android.graphics.Path.Direction.CW)
-                canvas.drawPath(headerPath, headerFill)
+                headerFills.forEach { canvas.drawPath(headerPath, it) }
             }
             // The header's bottom line, each week's, then the lines between days.
             canvas.drawRect(inset, headerBottom - px, width - inset, headerBottom, line)

@@ -193,7 +193,7 @@ object SettingsChange {
 
     /**
      * Joins the Wi-Fi network [network] with [password] ([SettingsItem.Wifi]) after the checks every surface makes: a
-     * name of 1 to 32 bytes (Wi-Fi's limit), a password of at most 63 characters or 64 hex digits (empty for an open
+     * name of 1 to 32 bytes (Wi-Fi's limit), a password of at most [WIFI_PASSWORD_MAX] characters (empty for an open
      * network), neither with control characters. Whether the password fits the network's security is the join's to
      * say. The password is never in what [done] says, nor in a thrown exception's text.
      */
