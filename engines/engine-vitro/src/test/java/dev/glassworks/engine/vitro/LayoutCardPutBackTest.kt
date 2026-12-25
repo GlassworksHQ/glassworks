@@ -57,7 +57,7 @@ class LayoutCardPutBackTest {
         val ctx = VitroCardContext(page.session, page.scope.copy(sidebar = SidebarNow(dock = { dock })))
         val cards = listOf(
             """{"type": "history-graph", "title": "Temperaturesensoren", "entities": ["sensor.hall"]}""",
-            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "The windows in the attic are open and it is about to rain"}]}""",
+            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "The windows in the attic are open and it is about to rain, so somebody should go up and close them before the carpet gets wet"}]}""",
             """{"type": "entities", "title": "Beside", "entities": [], "view_layout": {"show": {"sidebar": "shown"}}}""",
         )
         val config = layoutCardConfig(LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "vertical", "layout": {"width": 140, "max_cols": 1}, "cards": $cards}""")))
