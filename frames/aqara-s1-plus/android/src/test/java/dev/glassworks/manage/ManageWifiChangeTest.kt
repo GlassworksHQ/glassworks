@@ -214,7 +214,7 @@ class ManageWifiChangeTest {
     }
 
     /** The key of [name]'s Forget, as its row posts it. */
-    private fun forgetKey(name: String) = ManageApi.copyItems(section()).first { SettingsChange.titleOf(it.item) == name }.key
+    private fun forgetKey(name: String) = SettingsChange.keyed(section()).first { SettingsChange.titleOf(it.item) == name }.key
 
     private fun forget(key: String, extra: Map<String, String> = emptyMap()) = b.post("/settings", form(mapOf("key" to key, "value" to "run") + extra))
 
@@ -239,6 +239,13 @@ class ManageWifiChangeTest {
         assertFalse(b.get("/network").text().contains("Old Shed"))
         assertTrue(f.events.any { "ran Network › saved-networks › " in it })
         assertTrue("no name in the Log", f.events.none { "Shed" in it || "Attic" in it || "Brightside" in it })
+    }
+
+    @Test fun theLastOtherNetworkSaysNothingIsLeftToGoBackTo() {
+        val left = "no network left to go back to"
+        assertFalse(left in forget(forgetKey("Attic")).text())
+        radio.saved -= "Old Shed"
+        assertTrue(left in forget(forgetKey("Attic")).text())
     }
 
     @Test fun forgetNeverRunsWithoutTheCode() {

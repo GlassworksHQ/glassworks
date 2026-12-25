@@ -101,7 +101,7 @@ Android may also move between two saved networks by itself while the panel runs,
 
 ### Forget a saved network
 
-The **Network** page lists the panel's other saved networks under the Wi-Fi row, on the panel and on Manage. Select **Forget** next to one so the panel stops using it. It asks first, and on Manage you also enter the 6-digit code the panel shows. The panel stays on its current network, which isn't in the list: to forget that one, change to another first. To use a forgotten network again, you'll need its password.
+The **Network** page lists the panel's other saved networks under the Wi-Fi row, on the panel and on Manage. Select **Forget** next to one so the panel stops using it. It asks first, and on Manage you also enter the 6-digit code the panel shows. The panel stays on its current network, which isn't in the list: to forget that one, change to another first. To use a forgotten network again, you'll need its password. If it's the only other one saved, the question says so: without it, the panel has no network to go back to if the current one stops working.
 
 Android lets an app forget only the networks it saved itself, unless the app manages the whole device. So the panel can't forget a network saved outside Glassworks, such as during Aqara's own setup on an S1 Plus, and says so when you try. On a device with Android's own Wi-Fi settings, forget it there. The list is empty while the panel isn't on Wi-Fi or is still changing networks, and it's left out where Glassworks can't change Wi-Fi.
 

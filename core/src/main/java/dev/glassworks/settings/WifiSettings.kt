@@ -53,11 +53,12 @@ object WifiSettings {
     private fun saved(change: WifiChange): SettingsItem? {
         val names = runCatching { change.saved() }.getOrDefault(emptyList()).ifEmpty { return null }
         val current = change.current()?.name ?: return null
+        // The last one: without it the panel has nowhere to go back to, whether or not Home Assistant answers where it is.
+        val detail = if (names.size == 1) settingsText("settings.wifi.forgetLast", "current" to current) else settingsText("settings.wifi.forgetDetail", "current" to current)
         return SettingsItem.Group(settingsText("settings.wifi.saved"), names.map { name ->
             SettingsItem.Action(
                 title = name, detail = { "" }, label = settingsText("settings.wifi.forget"), needsCode = true,
-                confirm = SettingsItem.Confirm(settingsText("settings.wifi.forgetAsk", "network" to name),
-                    settingsText("settings.wifi.forgetDetail", "current" to current), settingsText("settings.wifi.forget")),
+                confirm = SettingsItem.Confirm(settingsText("settings.wifi.forgetAsk", "network" to name), detail, settingsText("settings.wifi.forget")),
             ) { done -> done(forgot(change.forget(name))) }.keyed(number(name).toString())
         }).keyed(SAVED)
     }

@@ -320,6 +320,7 @@
   "settings.wifi.forget": "Forget",
   "settings.wifi.forgetAsk": "Forget {network}?",
   "settings.wifi.forgetDetail": "The panel stays on {current}. To use the other network again, you'll need its password.",
+  "settings.wifi.forgetLast": "The panel stays on {current}, but this is the only other network it has saved: if {current} stops working, there's no network left to go back to. To use this one again, you'll need its password.",
   "settings.wifi.forgetCode": "Forget a saved Wi-Fi network",
   "settings.wifi.forgetting": "Forgetting a saved network",
   "settings.wifi.forgetRefused": "Android only lets the app that saved a network forget it, and this one was saved outside Glassworks, such as during the panel's first setup.",

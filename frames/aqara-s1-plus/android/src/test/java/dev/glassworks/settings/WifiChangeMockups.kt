@@ -51,7 +51,8 @@ class WifiChangeMockups {
         override fun nearby() = listOf("Garden Shed", "Brightside Guest", "Studio 5G", "Neighbor's Wi-Fi")
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joined = done }
         override fun cancel() {}
-        override fun saved() = listOf("Brightside Guest", "Studio 5G")
+        var others = listOf("Brightside Guest", "Studio 5G")
+        override fun saved() = others
         override fun forget(name: String) = WifiChange.Forgot.REFUSED
         override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) = done(true)
         override fun reaches(done: (Boolean) -> Unit) = done(false)
@@ -107,10 +108,13 @@ class WifiChangeMockups {
         val csrf = browser.csrf()
         html("wifi-02-sheet", browser.post("/settings", mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to "Wi-Fi")))
 
-        val studio = dev.glassworks.manage.ManageApi.copyItems(model().sections.first { it.id == CoreSettings.NETWORK }).first { it.path.endsWith("Studio 5G") }.key
+        val studio = dev.glassworks.pane.SettingsChange.keyed(model().sections.first { it.id == CoreSettings.NETWORK }).first { it.path.endsWith("Studio 5G") }.key
         val forget = mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to studio, "value" to "run")
         html("wifi-11-forget", browser.post("/settings", forget))
         panel("wifi-11-forget") { Mockup.layout(it); clicks(it, "Forget").last().performClick() }
+        radio.others = listOf("Studio 5G")
+        panel("wifi-13-forget-the-last") { Mockup.layout(it); clicks(it, "Forget").last().performClick() }
+        radio.others = listOf("Brightside Guest", "Studio 5G")
         panel("wifi-12-kept-by-android") { o ->
             Mockup.layout(o); clicks(o, "Forget").last().performClick()
             Mockup.idle(); clicks(o, "Forget").last().performClick()
