@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.os.SystemClock
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -148,9 +149,31 @@ class GraphTurnsTest {
         send()
         pass(GraphTurns.MOST_MS - 200) { scrolls() }
         assertEquals(emptyList<Int>(), built)
-        pass(300) { scrolls() }
+        pass(1_200) { scrolls() }
         assertEquals("each once, though it still moves", listOf(0, 1, 2), built.sorted())
         assertTrue(end(0) > from)
+    }
+
+    /** Five seconds of it, and a new value for each graph every second: never two hitches close to each other. */
+    @Test fun inALongScrollTheyreFarApartAndEachIsUpToDateAfterIt() {
+        page(8)
+        val at = ArrayList<Long>()
+        var frames = 0
+        pass(5_000) {
+            if (built.size > at.size) at += SystemClock.uptimeMillis()
+            assertEquals("never two in a frame", built.size, at.size)
+            scrolls()
+            if (frames++ % 62 == 0) send()
+        }
+        assertTrue("some meanwhile: $built", built.size >= 5)
+        assertTrue("far apart: $at", at.zipWithNext().all { (a, b) -> b - a >= 300 })
+        assertTrue("those on the screen first: $built", built.first() in 0..2)
+        send()
+        scrolls()
+        built.clear()
+        pass(600)
+        assertEquals("each once at rest", (0 until 8).toList(), built.sorted())
+        for (i in 0 until 8) assertEquals("with the latest", now, end(i))
     }
 
     @Test fun onAPageAtRestNewDataIsDrawnAtOnce() {

@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
 import android.view.ViewTreeObserver
+import kotlin.math.max
 
 /**
  * When the graphs of a page draw the data that comes in (#4436). Building a chart again takes a slow panel several frames,
@@ -17,10 +18,12 @@ import android.view.ViewTreeObserver
  * the window scrolls, they wait, and once it rests they take turns: one graph a frame, those on the screen first. A graph
  * that asks again while it waits keeps its turn, and draws the newest data once.
  *
- * What scrolls by itself all the time, such as a long title, holds a graph up for [MOST_MS] at most. A finger that slides
- * along a graph or zooms it doesn't scroll the page, so nothing waits for it.
+ * A long scroll, or what scrolls by itself all the time, such as a long title, holds a graph up for [MOST_MS], and a little
+ * more where many wait: from then on one of them draws every [APART_MS], not one a frame, which would be the hitch they wait
+ * to avoid. A finger that slides along a graph or zooms it doesn't scroll the page, so nothing waits for it.
  *
- * One per page ([VitroSession]). Main thread.
+ * One per page ([VitroSession]), whose cards are all in one window, its pop-ups' too: Vitro's dialogs with a window of their
+ * own hold no cards. So the first graph's listener hears for all of them. Main thread.
  */
 internal class GraphTurns(private val main: Handler) {
     /** [draw] is told whether the page still moves. */
@@ -73,7 +76,7 @@ internal class GraphTurns(private val main: Handler) {
         main.removeCallbacks(turn)
         if (framed || waiting.isEmpty()) return
         val now = SystemClock.uptimeMillis()
-        val wait = if (moving) minOf(movedAt + QUIET_MS, waiting.values.minOf { it.since } + MOST_MS) - now else 0
+        val wait = if (moving) minOf(movedAt + QUIET_MS, max(waiting.values.minOf { it.since } + MOST_MS, drewAt + APART_MS)) - now else 0
         if (wait > 0) {
             main.postDelayed(turn, wait)
         } else {
@@ -85,7 +88,7 @@ internal class GraphTurns(private val main: Handler) {
     private fun next() {
         val now = SystemClock.uptimeMillis()
         val moves = moving
-        val due = waiting.entries.filter { !moves || now - it.value.since >= MOST_MS }
+        val due = waiting.entries.filter { !moves || now - it.value.since >= MOST_MS && now - drewAt >= APART_MS }
         val (graph, its) = due.firstOrNull { it.key.getGlobalVisibleRect(Rect()) } ?: due.firstOrNull() ?: return plan()
         waiting -= graph
         drewAt = now
@@ -100,8 +103,9 @@ internal class GraphTurns(private val main: Handler) {
         /** A page that hasn't scrolled for this long rests: a fling moves it every frame. */
         private const val QUIET_MS = 150L
 
-        /** The longest a graph is behind while something keeps moving. */
+        /** How long a graph waits while something keeps moving, and how far apart those due then draw. */
         const val MOST_MS = 2_000L
+        const val APART_MS = 400L
 
         private const val FRAME_MS = 16L
         private const val NEVER = -10_000L
