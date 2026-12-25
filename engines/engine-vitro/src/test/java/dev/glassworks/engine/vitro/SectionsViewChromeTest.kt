@@ -255,6 +255,7 @@ class SectionsViewChromeTest {
             fun reconfigure(qualifiers: String, w: Int, h: Int) {
                 org.robolectric.RuntimeEnvironment.setQualifiers(qualifiers)
                 assertEquals("the window's width", w, activity.resources.displayMetrics.widthPixels)
+                vv.layoutParams = vv.layoutParams.apply { width = w; height = h } // as Android lays it out in the window's new size
                 vv.dispatchConfigurationChanged(activity.resources.configuration)
                 draw(vv, w, h)
                 ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -283,20 +284,20 @@ class SectionsViewChromeTest {
         }
     }
 
-    @Test fun aConfigurationChangeItselfRecountsTheColumns() {
-        // The window changed (here with the view laid out at its old size, so no new bounds tell it): the configuration
-        // change, dispatched down the tree, has the sections lay out again, which recounts at the window's new width.
+    @Test fun aConfigurationChangeAloneKeepsTheColumnsOfThePagesWidth() {
+        // The display is another, and the page in it still 400 px wide: Home Assistant's page would keep its column (#4159).
         org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
         try {
             val vv = render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))
                 .put("sidebar", JSONObject().put("sections", JSONArray().put(section(heading("Summaries"))))), w = 400, h = 800)
+            vv.layoutParams = vv.layoutParams.apply { width = 400; height = 800 }
             assertTrue("one column: stacked", vv.find<SidebarColumn>().top >= vv.grid().bottom)
             org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
             vv.dispatchConfigurationChanged(activity.resources.configuration)
             draw(vv, 400, 800)
             ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
             draw(vv, 400, 800)
-            assertEquals("built for the window's new width: the sidebar beside the sections", vv.grid().top, vv.find<SidebarColumn>().top)
+            assertTrue("stacked still", vv.find<SidebarColumn>().top >= vv.grid().bottom)
         } finally {
             org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
         }

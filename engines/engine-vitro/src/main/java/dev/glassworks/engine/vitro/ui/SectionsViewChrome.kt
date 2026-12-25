@@ -42,7 +42,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
     ctx.scope.viewColumns = maxColumns
     // hui-view-header.ts uses a viewport media query. Only the grid loses the dock width.
-    val viewport = (resources.displayMetrics.widthPixels / dp).toInt()
+    val viewport = this.viewport.widthDp
     val header = buildViewHeader(view, ctx, viewport)
     // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
     // column of its sections, stacked, their chunks queued with the sections' by their tops. Planned where it is: beside
@@ -131,7 +131,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (asked) return@addOnLayoutChangeListener
         val w = sectionsWidthDp()
-        val viewportNow = (resources.displayMetrics.widthPixels / dp).toInt()
+        val viewportNow = this@buildSectionsView.viewport.widthDp
         val headerChanged = view.header.layout == "responsive" && (viewport >= 768) != (viewportNow >= 768)
         if (w <= 0 || (!headerChanged && sectionsMaxColumns(view, ctx, w) == maxColumns)) return@addOnLayoutChangeListener
         asked = true
@@ -221,7 +221,7 @@ internal fun VitroView.rebuildForColumns(index: Int) {
 }
 
 // Subtract physical pixels before rounding once, both at construction and on resize.
-private fun VitroView.sectionsWidthDp() = ((resources.displayMetrics.widthPixels - sidebar.inset) / dp).toInt()
+private fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
 internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {
