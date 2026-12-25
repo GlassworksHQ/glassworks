@@ -37,6 +37,9 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import java.util.Calendar
 import kotlin.math.min
@@ -104,7 +107,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     @SuppressLint("ViewConstructor")
     private class Details(private val ctx: VitroCardContext, event: CalendarEvent, color: Int, private val onClose: () -> Unit) : FrameLayout(ctx.context) {
         private val theme = ctx.theme
-        private val whole = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+        private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
         private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
@@ -143,7 +146,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
                 addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }
             panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(28f) })
-            val width = resources.displayMetrics.widthPixels
+            val width = resources.displayWidthPx
             addView(panel, LayoutParams(if (whole) LayoutParams.MATCH_PARENT else min(ctx.px(580f), (width * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         }
 
@@ -157,7 +160,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
 
         private fun header(title: String): View = Row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            val side = ctx.px(if (resources.configuration.let { it.screenWidthDp >= 450 && it.screenHeightDp >= 500 }) 8f else 4f)
+            val side = ctx.px(if (resources.let { it.displayWidthDp >= 450 && it.displayHeightDp >= 500 }) 8f else 4f)
             setPadding(side, ctx.px(10f), side, ctx.px(10f))
             minimumHeight = ctx.px(68f)
             addView(FrameLayout(ctx.context).apply {

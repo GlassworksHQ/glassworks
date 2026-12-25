@@ -17,11 +17,13 @@ import dev.glassworks.engine.vitro.ui.HaMasonry
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * `custom:layout-card` without a `layout_type`: the cards in HA's own `hui-masonry-view`, whose `setConfig` does nothing,
  * so any `layout` is left out (layout-card 2.4.7, `layout-card.ts`). As in the view, the columns are counted from the
- * [screenDp] px of the screen, one fewer with the sidebar open, however narrow the card is ([HaMasonry]).
+ * px of the page's window, one fewer with the sidebar open, however narrow the card is ([HaMasonry]).
  *
  * HA 2026.10 draws it so. Since 2026.11 the masonry view needs a `path` that layout-card doesn't give it, and it draws
  * nothing at all; Vitro still draws the cards (#3369).
@@ -31,13 +33,16 @@ internal class MasonryLayoutCard(
     private val ctx: VitroCardContext,
     config: CardConfig,
     build: CardBuilder,
-    private val screenDp: Int = (ctx.context.resources.displayMetrics.widthPixels / ctx.dp).toInt(),
-) : FrameLayout(ctx.context), SpillsPastEdges {
+    /** A width to count from in place of the page's (tests). */
+    private val screenDp: Int? = null,
+) : FrameLayout(ctx.context), SpillsPastEdges, FollowsViewport {
+    override fun viewportChanged() = requestLayout()
+
     // hui-masonry-view puts them straight in its columns, with no hui-card of its own, in every release Vitro supports.
     private val cards = config.childCards.filter { it.type != "custom:layout-break" }.map { it to build(it) }
 
     /** `#columns { margin: 0 4px }` under the view's 4 px; a column is at most 500 px wide, 600 on a screen under 600. */
-    private val row = MasonryColumnsLayout(ctx.context, ctx.px(if (screenDp < 600) 600f else 500f)).apply {
+    private val row = MasonryColumnsLayout(ctx.context) { ctx.px(if ((screenDp ?: ctx.viewport.widthDp) < 600) 600f else 500f) }.apply {
         setPadding(ctx.px(4f), ctx.px(4f), ctx.px(4f), 0)
         clipChildren = false
         clipToPadding = false
@@ -45,6 +50,7 @@ internal class MasonryLayoutCard(
 
     /** Whether the sidebar was open when the cards were last placed; null: they weren't yet. */
     private var placedOpen: Boolean? = null
+    private var placedDp = -1
 
     init {
         clipChildren = false
@@ -55,13 +61,15 @@ internal class MasonryLayoutCard(
     // A sidebar that opens or closes changes the card's width.
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val open = ctx.scope.sidebar.open()
-        if (open != placedOpen) place(open)
+        val page = screenDp ?: ctx.viewport.widthDp
+        if (open != placedOpen || page != placedDp) place(open, page)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun place(open: Boolean) {
+    private fun place(open: Boolean, page: Int) {
         placedOpen = open
-        val (columnOf, count) = HaMasonry.place(cards.map { it.first }, screenDp, CardStates(ctx.store), open) { shownNow(ctx, it) }
+        placedDp = page
+        val (columnOf, count) = HaMasonry.place(cards.map { it.first }, page, CardStates(ctx.store), open) { shownNow(ctx, it) }
         // `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, collapsing from card to card. The sides stay on a narrow
         // screen: the media query that drops them loses to the more specific `.column > *:not([hidden])`.
         val m = MushroomTitleCardView.paddingDp(ctx.theme.vars["masonry-view-card-margin"]) ?: floatArrayOf(4f, 4f, 8f, 4f)

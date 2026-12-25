@@ -76,6 +76,9 @@ class WifiChange(
         /** Android lets the app only suggest networks here, and a suggestion never moves the panel off one that works. */
         SUGGESTIONS_ONLY,
 
+        /** The same on Android 10, only because the app may not draw over other apps: allowing that lifts it. */
+        NO_OVERLAY,
+
         /** The app has no location access, so Android hides which network it is on: no way back could be known. */
         NO_LOCATION,
 
@@ -86,6 +89,9 @@ class WifiChange(
     /** Why a change didn't stay. */
     enum class Why {
         PASSWORD, NO_CONNECTION, NO_HOME_ASSISTANT, TIMED_OUT, INTERRUPTED,
+
+        /** It didn't come up in time, and it has a password: Android often doesn't say that one is wrong (an S1 Plus, 2026-12-25). */
+        MAYBE_PASSWORD,
 
         /** Newer Wi-Fi details from another channel took over, and their network didn't work either. */
         REPLACED,

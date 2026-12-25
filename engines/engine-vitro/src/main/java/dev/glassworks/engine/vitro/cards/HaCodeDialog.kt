@@ -44,6 +44,9 @@ import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * HA's `showEnterCodeDialog` (`dialog-enter-code`, frontend 20261125.1), as the alarm and lock controls open it
@@ -173,17 +176,17 @@ internal class EnterCodeView(
     private val onCancel: () -> Unit,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
-    private val config = ctx.context.resources.configuration
+    private val screen = ctx.context.resources
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
-    val wide = config.screenWidthDp > SHEET_MAX_WIDTH && config.screenHeightDp > SHEET_MAX_HEIGHT
+    val wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
-    val autofocus = !(config.screenWidthDp <= 450 || config.screenHeightDp <= 500)
+    val autofocus = !(screen.displayWidthDp <= 450 || screen.displayHeightDp <= 500)
 
     /** The keypad's columns: six on a window at most 450 px tall, else three. */
-    val columns = if (config.screenHeightDp <= 450) 6 else 3
+    val columns = if (screen.displayHeightDp <= 450) 6 else 3
 
     /** The masked field, as typed or keyed. */
     val codeInput: EditText = TypingField(ctx.context)
@@ -248,7 +251,7 @@ internal class EnterCodeView(
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val side = ctx.px(if (config.screenWidthDp >= 450 && config.screenHeightDp >= 500) 8f else 4f)
+            val side = ctx.px(if (screen.displayWidthDp >= 450 && screen.displayHeightDp >= 500) 8f else 4f)
             setPadding(side, ctx.px(10f), side, ctx.px(10f))
             minimumHeight = ctx.px(48f) + paddingTop + paddingBottom
         }
@@ -297,7 +300,7 @@ internal class EnterCodeView(
 
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
-            val w = min(ctx.px(320f), (ctx.context.resources.displayMetrics.widthPixels * 0.95f).toInt())
+            val w = min(ctx.px(320f), (ctx.context.resources.displayWidthPx * 0.95f).toInt())
             keepsFree = 1f to ctx.px(80f)
             addView(panel, LayoutParams(w, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         } else {

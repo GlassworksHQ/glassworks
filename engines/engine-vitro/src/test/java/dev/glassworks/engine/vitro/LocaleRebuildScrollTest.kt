@@ -29,7 +29,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /** A language or format change builds the view again in place: it stays where it was scrolled, as HA's page does. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp") // the size it's measured at below
 class LocaleRebuildScrollTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 

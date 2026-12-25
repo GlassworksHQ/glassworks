@@ -361,6 +361,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [rcp-firmware.md](research/rcp-firmware.md): Feasibility study for building newer multiprotocol RCP firmware on EFR32MG21
 - [framework-restart.md](research/framework-restart.md): Android 10 ActivityManager failure during rapid kiosk restarts
 - [boot-animation.md](research/boot-animation.md): Android 10 boot animation constraints, texture caching, and boot partition budget
+- [wlan-page.md](research/wlan-page.md): Why nobody should open Aqara's own WLAN page
 - [idle-cpu.md](research/idle-cpu.md): Idle CPU profiling of wake word inference and per-thread breakdown
 - [bluetooth.md](research/bluetooth.md): RTL8821CS Bluetooth coexistence, Android 10 scan rules, and ESPHome GATT proxy behavior
 - [view-open.md](research/view-open.md): Profiling Home Assistant dashboard view-open latency on GeckoView at 1.5 GHz

@@ -45,6 +45,8 @@ import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261125.1): `ha-adaptive-dialog`'s
@@ -64,7 +66,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
     // Seed before layout. GeckoView's vh then follows the page offer, including in split windows.
-    private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+    private var controlHeightDp = ctx.context.resources.displayHeightPx / ctx.dp
 
     // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
     private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
@@ -1484,8 +1486,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     return (b.width() / dp) to (b.height() / dp)
                 }
             }
-            val dm = context.resources.displayMetrics
-            return (dm.widthPixels / dp) to (dm.heightPixels / dp)
+            val r = context.resources
+            return (r.displayWidthPx / dp) to (r.displayHeightPx / dp)
         }
 
         /** `<ha-relative-time capitalize>` of the last change ("Now", "5 minutes ago"); empty without a timestamp. */

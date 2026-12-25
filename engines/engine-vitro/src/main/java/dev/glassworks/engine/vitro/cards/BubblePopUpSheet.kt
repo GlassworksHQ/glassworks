@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -201,7 +202,7 @@ internal class BubblePopUpSheet(
     /** Slides in from below the window, from its first frame on, then calls [then]: also when the slide is cut short, but not once it's [dismiss]ed. */
     fun open(then: () -> Unit) {
         whenOpen = then
-        shell.translationY = resources.displayMetrics.heightPixels.toFloat()
+        shell.translationY = resources.displayHeightPx.toFloat()
         scrim.alpha = 0f
         // A listener, not an end action: a finger or a detach that stops the slide ends it too.
         shell.animate().setListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(animation: Animator) = opened() })
