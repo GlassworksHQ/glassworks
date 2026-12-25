@@ -19,6 +19,7 @@ import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -82,13 +83,13 @@ class IslandFitProbe {
     }
 
     /** Real Gecko documents on the loopback server. No HA connection or external resources. */
-    private fun withWindow(test: (ParityActivity, VitroIslandServer, String, GeckoEngine, FrameLayout) -> Unit) {
+    private fun withWindow(zoom: Float = 1f, test: (ParityActivity, VitroIslandServer, String, GeckoEngine, FrameLayout) -> Unit) {
         val server = VitroIslandServer(haBase = { null }, accessToken = { null })
         val origin = server.ensureStarted()
         val activity = instrumentation.startActivitySync(Intent(instrumentation.targetContext, ParityActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ParityActivity
         val engine = GeckoEngine(
-            settings = { EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 1f, remoteDebugging = false,
+            settings = { EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = zoom, remoteDebugging = false,
                 dashboard = origin, localOrigin = origin) },
             extension = GeckoEngine.Extension("resource://android/assets/parity-extension/", "device-parity@glassworks.dev", nativeApp = "glassworks-parity"),
             logTag = "IslandFitProbe", generatedBy = "IslandFitProbe",
@@ -219,6 +220,95 @@ class IslandFitProbe {
             SystemClock.sleep(50)
         } while (SystemClock.elapsedRealtime() < until)
         error("The resumed island did not paint the new state")
+    }
+
+    @Test fun growsWhilePausedInASwipeCard() = growsWhilePaused("swipe")
+
+    @Test fun growsWhileGone() = growsWhilePaused("gone")
+
+    @Test fun growsBeforeItsFirstShow() = growsWhilePaused("never shown")
+
+    @Test fun growsWhileScrolledAway() = growsWhilePaused("scrolled")
+
+    /**
+     * A web card that grows while it's paused, then comes into view: is the part it gained painted (#4288)? [how] it's
+     * hidden: the second of a swipe-card, GONE (a condition, a closed pop-up, a hidden view), GONE from the start, or
+     * scrolled away.
+     */
+    private fun growsWhilePaused(how: String) = withWindow(zoom = 0f) { activity, server, origin, engine, port ->
+        val script = """
+            customElements.define('grow-probe', class extends HTMLElement {
+              setConfig() { this.style.display = 'block'; }
+              set hass(hass) {
+                const on = hass.states['light.probe']?.state === 'on';
+                this.style.height = on ? '500px' : '160px';
+                this.style.background = 'lime';
+              }
+            });
+        """.trimIndent()
+        val store = EntityStore()
+        val islands = ArrayList<WebIslandCardView>()
+        lateinit var box: FrameLayout
+        instrumentation.runOnMainSync {
+            store.putLocal(EntityState("light.probe", "off", emptyMap()))
+            val ctx = VitroCardContext(
+                context = activity, haBase = origin, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), false),
+                resources = listOf(LovelaceResource("data:text/javascript," + Uri.encode(script), "module")),
+                accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, islandServer = server,
+                openIslandPage = { engine.open(activity, Host(origin), Color.TRANSPARENT) },
+            )
+            val card = JSONObject().put("type", "custom:grow-probe").put("entity", "light.probe")
+            port.layoutParams = port.layoutParams.apply { height = 900 }
+            box = FrameLayout(activity)
+            if (how == "swipe") {
+                val config = JSONObject().put("type", "custom:swipe-card").put("cards", org.json.JSONArray().put(card).put(card))
+                box.addView(SwipeCardView(ctx, LovelaceParser.parseCard(config)) { WebIslandCardView(ctx, it).also(islands::add) })
+            } else {
+                box.addView(WebIslandCardView(ctx, LovelaceParser.parseCard(card)).also(islands::add),
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            }
+            port.addView(box)
+        }
+        fun show(shown: Boolean) = instrumentation.runOnMainSync {
+            box.visibility = if (shown) android.view.View.VISIBLE else android.view.View.GONE
+            islands.forEach { it.setShown(shown) }
+        }
+        if (how == "never shown") show(false)
+        SystemClock.sleep(8000)
+        when (how) {
+            "gone" -> show(false)
+            "scrolled" -> instrumentation.runOnMainSync { port.scrollTo(0, 3000) }
+        }
+        SystemClock.sleep(1000)
+        instrumentation.runOnMainSync { store.putLocal(EntityState("light.probe", "on", emptyMap())) }
+        SystemClock.sleep(4000)
+        when (how) {
+            "swipe" -> {
+                val at = IntArray(2).also { a -> instrumentation.runOnMainSync { port.getLocationOnScreen(a) } }
+                val down = SystemClock.uptimeMillis()
+                fun send(action: Int, x: Float) = android.view.MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at[0] + x, at[1] + 100f, 0)
+                    .let { instrumentation.sendPointerSync(it); it.recycle() }
+                send(android.view.MotionEvent.ACTION_DOWN, 550f)
+                for (x in 500 downTo 100 step 50) send(android.view.MotionEvent.ACTION_MOVE, x.toFloat())
+                send(android.view.MotionEvent.ACTION_UP, 100f)
+            }
+            "scrolled" -> instrumentation.runOnMainSync { port.scrollTo(0, 0) }
+            else -> show(true)
+        }
+        SystemClock.sleep(3000)
+        val island = islands.last()
+        val at = IntArray(2)
+        instrumentation.runOnMainSync { island.getLocationOnScreen(at) }
+        val dp = activity.resources.displayMetrics.density
+        check(island.height == (500 * dp).toInt()) { "$how: the card is ${island.height} px high" }
+        // The screen itself: a capture of the page would have the browser draw it anew.
+        val screen = instrumentation.uiAutomation.takeScreenshot()
+        val x = at[0] + island.width / 2
+        val colors = listOf(100, 300, 480).map { Integer.toHexString(screen.getPixel(x, at[1] + (it * dp).toInt())) }
+        screen.recycle()
+        Log.i("IslandFitProbe", "$how: $colors")
+        check(colors.all { it == "ff00ff00" }) { "$how: at 100, 300 and 480 px it shows $colors" }
     }
 
     @Test

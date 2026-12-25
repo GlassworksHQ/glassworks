@@ -1140,6 +1140,150 @@ class IslandSessionsTest {
         assertEquals(listOf(false), pages[0].actives.toList())
     }
 
+    /** Two web cards in a swipe-card, the second beside the first and paused (#4288). */
+    private inner class Slides {
+        val pages = ArrayList<RecordingPage>()
+        private val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        private val ctx = context(EntityStore(), islands, false, pages)
+        private val cards = ArrayList<WebIslandCardView>()
+        val swipe = SwipeCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[$cardJson,$cardJson]}"""))) {
+            FrameLayout(activity).apply { addView(WebIslandCardView(ctx, it).also(cards::add)) }
+        }
+        val second get() = cards[1]
+        val page get() = pages[1]
+
+        init {
+            viewport(swipe, height = 900)
+            idleFor(300)
+            assertEquals(listOf(false), page.actives.toList())
+            page.actives.clear()
+        }
+
+        fun grow(height: Int) = second.grow(height)
+        fun drag(action: Int, x: Float) {
+            val event = android.view.MotionEvent.obtain(0, 0, action, x, 100f, 0)
+            try { swipe.onTouchEvent(event) } finally { event.recycle() }
+        }
+    }
+
+    private fun WebIslandCardView.grow(to: Int) {
+        handleIslandMessage(JSONObject().put("type", "resize").put("height", to)) {}
+        idle()
+        assertEquals(to, height)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aSlideThatGrowsOffScreenWakesToPaintAndSleepsAgain() {
+        val s = Slides()
+        s.grow(400)
+        assertEquals("awake to paint", listOf(true), s.page.actives.toList())
+        idleFor(900)
+        assertEquals(listOf(true), s.page.actives.toList())
+        idleFor(150)
+        assertEquals("and asleep again", listOf(true, false), s.page.actives.toList())
+        idleFor(30_000)
+        assertEquals("once", listOf(true, false), s.page.actives.toList())
+        assertTrue("the slide in view was never touched", s.pages[0].actives.isEmpty())
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aSlideThatKeepsChangingSizeSleepsMostOfTheTime() {
+        val s = Slides()
+        s.grow(400)
+        idleFor(600)
+        s.grow(410)
+        idleFor(600)
+        assertEquals("changes close together are one go", listOf(true), s.page.actives.toList())
+        idleFor(600)
+        assertEquals(listOf(true, false), s.page.actives.toList())
+
+        s.page.actives.clear()
+        var awake = 0
+        for (i in 1..600) {
+            if (i % 5 == 0) s.grow(400 + i % 7)
+            idleFor(100)
+            if (s.page.actives.lastOrNull() == true) awake++
+        }
+        assertTrue("awake for ${awake / 10.0} of 60 s", awake in 80..120)
+        s.page.actives.clear()
+        idleFor(15_000)
+        assertFalse("the last change over, it sleeps", s.page.active)
+        idleFor(60_000)
+        assertTrue("for good", s.page.actives.size <= 2)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aSlideThatGrowsInAHiddenDashboardPaintsOnceTheDashboardShows() {
+        val s = Slides()
+        s.second.setShown(false)
+        s.page.actives.clear()
+        s.grow(400)
+        idleFor(5_000)
+        assertTrue("paused stays paused", s.page.actives.none { it })
+        s.second.setShown(true)
+        assertTrue(s.page.active)
+        // Hidden again before the second is over: it's still owed.
+        idleFor(300)
+        s.second.setShown(false)
+        s.page.actives.clear()
+        idleFor(5_000)
+        assertTrue(s.page.actives.none { it })
+        s.second.setShown(true)
+        idleFor(900)
+        assertTrue(s.page.active)
+        idleFor(200)
+        assertFalse(s.page.active)
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aSlideSwipedInWhileItPaintsStaysAwake() {
+        val s = Slides()
+        s.grow(400)
+        idleFor(500)
+        s.drag(android.view.MotionEvent.ACTION_DOWN, 290f)
+        s.drag(android.view.MotionEvent.ACTION_MOVE, 100f)
+        idleFor(5_000)
+        assertEquals(listOf(true), s.page.actives.toList())
+        // Out again, long painted: it sleeps after the usual moment.
+        s.drag(android.view.MotionEvent.ACTION_MOVE, 290f)
+        idleFor(150)
+        assertEquals(listOf(true, false), s.page.actives.toList())
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aSlideThatLeavesTheWindowWhileItPaintsIsLeftAlone() {
+        val s = Slides()
+        s.grow(400)
+        (s.swipe.parent as FrameLayout).removeView(s.swipe)
+        s.page.actives.clear()
+        idleFor(5_000)
+        assertTrue(s.page.actives.isEmpty())
+    }
+
+    @Test @Config(qualifiers = "mdpi")
+    fun aCardThatGrowsWhileScrolledAwayPaintsToo() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val island = WebIslandCardView(context(EntityStore(), islands, false, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val box = FrameLayout(activity).apply { addView(island, FrameLayout.LayoutParams(300, FrameLayout.LayoutParams.WRAP_CONTENT)) }
+        val port = viewport(box, height = 900)
+        val actives = pages.single().actives
+        port.move(y = -3000)
+        assertEquals(listOf(false), actives.toList())
+        island.grow(400)
+        assertEquals("awake to paint", listOf(false, true), actives.toList())
+        idleFor(1_050)
+        assertEquals(listOf(false, true, false), actives.toList())
+
+        // A condition or a closed pop-up hides it: it paints as it shows.
+        box.visibility = android.view.View.GONE
+        island.setShown(false)
+        actives.clear()
+        island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 500)) {}
+        idleFor(30_000)
+        assertTrue(actives.none { it })
+    }
+
     @Test fun aCardMovedWithinTheLayoutKeepsItsIslandAndOneThatLeavesClosesIt() {
         val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
         val pages = ArrayList<RecordingPage>()
