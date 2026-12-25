@@ -1,0 +1,71 @@
+{
+ "title": "Entity cards in a stack: each is 93.6 CSS px and its border tall, and the fractions add up from card to card",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "entity",
+    "entity": "sensor.living_room"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.humidity"
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.living_room",
+    "name": "Third"
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "entity",
+      "entity": "sensor.humidity"
+     },
+     {
+      "type": "entity",
+      "entity": "sensor.mode"
+     }
+    ]
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.mode",
+    "name": "Last"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room": {
+    "state": "21.5",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Living room",
+     "unit_of_measurement": "°C",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.humidity": {
+    "state": "48",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Humidity",
+     "unit_of_measurement": "%",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.mode": {
+    "state": "Quiet",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Mode"
+    }
+   }
+  }
+ }
+}
