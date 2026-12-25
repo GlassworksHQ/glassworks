@@ -17,6 +17,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import dev.glassworks.frame.SleepMode
+import dev.glassworks.platform.Platform
 import dev.glassworks.platform.WindowBrightness
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -601,7 +602,7 @@ class ScreenPolicy(
         if (testHeld && kept == null) return
         val file = testHoldFile(c)
         val now = SystemClock.elapsedRealtime()
-        val saved = file.read(now, boot(c), TEST_HOLD_MAX_S * 1000L, TestHold.countsBoots)
+        val saved = file.read(now, boot(c), TEST_HOLD_MAX_S * 1000L, Platform.hasBootCount)
         if (saved == null) {
             keptHold = file.unproven(now, TEST_HOLD_MAX_S * 1000L)
             if (kept == null && keptHold != null) Log.i(logTag, "test hold kept: Android doesn't say which boot this is, asking again")
