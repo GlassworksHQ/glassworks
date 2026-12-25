@@ -19,7 +19,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * A [WebRtcPeer] on libwebrtc: one `PeerConnection` that offers audio where it's needed, then video, both recvonly, then
- * the data channel the camera names. [audio] says whether the sound is played ([Playout]). Its frames are drawn by [view].
+ * the data channel the camera names. [audio] says whether the sound may be played, and [muted] whether it's silent for
+ * now ([Playout], [setMuted]). Its frames are drawn by [view].
  * A frame counts ([WebRtcPeer.Events.onFrame]) when [view] shows it, not when it is decoded: the renderer drops frames
  * while it has no surface to draw on.
  */
@@ -30,6 +31,9 @@ internal class LibWebRtcPeer(
     private val view: VideoOutput,
     private val events: WebRtcPeer.Events,
     sendAudio: Boolean = false,
+    muted: Boolean = false,
+    /** Whether the camera sends sound, once it has answered; only for a peer that may play it. On libwebrtc's thread. */
+    private val onSound: (Boolean) -> Unit = {},
 ) : MicrophonePeer {
     private val closed = AtomicBoolean(false)
     @Volatile private var receiving = true
@@ -39,8 +43,12 @@ internal class LibWebRtcPeer(
     private val video: VideoTrack?
     private var audioChannel: RtpTransceiver? = null
 
-    /** This player's sound is to be heard: asked for, or the other side of a talk. */
-    private val heard = audio || sendAudio
+    /** This player's sound may be heard: asked for, or the other side of a talk. */
+    private val audible = audio || sendAudio
+
+    /** And it is, unless it's muted. The player's thread. */
+    private var heard = audible && !muted
+    private var soundChannel: RtpTransceiver? = null
     private var joined = false
     private var recorder: WebRtcRuntime.Recorder? = null
 
@@ -78,16 +86,17 @@ internal class LibWebRtcPeer(
             if (sendAudio) {
                 val both = RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
                 audioChannel = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, both)
+                soundChannel = audioChannel
                 check(replaceMicrophone(true)) { "Cannot attach microphone" }
-            } else if (heard || config.dataChannel != null) {
+            } else if (audible || config.dataChannel != null) {
                 // Sound that isn't played still costs its receiving and decoding (#3970), so only a camera that needs it in
                 // the offer is asked for it muted. Google's Nest refuses an offer without audio, video and a data channel in
                 // that order (#3910), and in Home Assistant only the Nest integration names a data channel. HA's own
                 // frontend asks every camera.
-                val sound = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly).receiver.track()
-                // Silent even while another player on the screen is heard.
-                if (!heard) sound?.setEnabled(false)
+                soundChannel = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO, recvonly)
             }
+            // Silent even while another player on the screen is heard.
+            if (!heard) soundChannel?.receiver?.track()?.setEnabled(false)
             val transceiver = pc.addTransceiver(MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO, recvonly)
             video = transceiver.receiver.track() as? VideoTrack
             video?.addSink(frames)
@@ -120,6 +129,8 @@ internal class LibWebRtcPeer(
         pc.setRemoteDescription(object : Sdp() {
             override fun onSetSuccess() {
                 if (closed.get()) return
+                val sends = soundChannel?.currentDirection
+                if (audible) onSound(sends == RtpTransceiver.RtpTransceiverDirection.RECV_ONLY || sends == RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
                 val audio = audioChannel
                 if (audio != null && audio.currentDirection != RtpTransceiver.RtpTransceiverDirection.SEND_RECV &&
                     audio.currentDirection != RtpTransceiver.RtpTransceiverDirection.SEND_ONLY
@@ -141,6 +152,14 @@ internal class LibWebRtcPeer(
         if (closed.get()) return
         this.receiving = receiving
         video?.setEnabled(receiving)
+    }
+
+    /** Silences the sound, or plays it again, on the connection there is. Nothing for a peer that never plays it. */
+    fun setMuted(muted: Boolean) {
+        if (closed.get() || !audible || heard == !muted) return
+        heard = !muted
+        soundChannel?.receiver?.track()?.setEnabled(heard)
+        WebRtcRuntime.playout.change(heard, pc::setAudioPlayout)
     }
 
     override fun replaceMicrophone(enabled: Boolean): Boolean {
