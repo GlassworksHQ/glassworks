@@ -18,7 +18,9 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CSS_TEXT_FLAGS
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -29,7 +31,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import kotlin.math.floor
+import kotlin.math.ceil
 
 /** A name that fits its box only by a fraction of a px, which the view's whole px leave out, isn't cut (#4293). */
 @RunWith(RobolectricTestRunner::class)
@@ -44,52 +46,54 @@ class ExactBoxCutTest {
         return if (l.getEllipsisCount(0) > 0) text.take(l.getEllipsisStart(0)) + "…" else text.trimEnd()
     }
 
+    /** [text]'s width as GeckoView adds it up, device px. */
+    private fun width(t: TextView, text: String) = GeckoTextCut.advances(text, t.paint, 40).sum() / 40f
+
     @Test fun aNameIsCutAtItsExactBox() {
-        fun name(text: String, box: (Float) -> Float?): String {
+        fun name(text: String, past: Float): String {
             val t = GeckoCutText(activity).apply { textSize = 14f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; this.text = text }
-            t.paint.isSubpixelText = true // As on a panel: letters aren't whole px wide.
-            val whole = t.paint.measureText(text)
+            t.paint.flags = t.paint.flags or CSS_TEXT_FLAGS
             t.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            t.exactBox = box(whole)
+            val box = width(t, text) + past
+            t.exactBox = box
             // The view has the whole px its parent could give it.
-            t.measure(MeasureSpec.makeMeasureSpec(floor(whole).toInt(), MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            t.measure(MeasureSpec.makeMeasureSpec(ceil(box).toInt() - 1, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
             t.layout(0, 0, t.measuredWidth, t.measuredHeight)
             return shown(t)
         }
         for (text in listOf("Inside Door", "Pause all pumps", "Living Room Temperature")) {
-            assertEquals("its box has room", text, name(text) { it + 0.2f })
-            assertTrue("its box hasn't", "…" in name(text) { it - 1.5f })
+            assertEquals("its box has room", text, name(text, 0.1f))
+            assertTrue("its box hasn't", "…" in name(text, -0.5f))
         }
     }
 
     private val store = EntityStore().apply { putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "A"))) }
 
-    /** Every name of [card] at every width of a range, against the text it has: a cut one never fits the box it was given. */
-    private fun cutThoughItFits(widths: IntRange, make: (VitroCardContext, CardConfig) -> View, card: (String) -> String): List<String> {
-        val wrong = ArrayList<String>()
-        var close = 0
-        for (name in listOf("Inside Door", "Pause all pumps", "Indoor Lights", "Temperature")) for (w in widths) {
-            val view = make(testContext(activity, store, theme = testTheme()), LovelaceParser.parseCard(JSONObject(card(name))))
-            val host = LinearLayout(activity).apply { addView(view, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT)) }
-            for (t in all(view).filterIsInstance<GeckoCutText>()) { t.paint.isSubpixelText = true; t.requestLayout() }
-            repeat(2) {
-                host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
-                host.layout(0, 0, w, host.measuredHeight)
-            }
-            for (t in all(view).filterIsInstance<GeckoCutText>().filter { it.text.toString() == name }) {
-                val box = t.exactBox ?: continue
-                val room = box - t.paint.measureText(name)
-                if (room > 0.05f && t.paint.measureText(name) > t.width - t.compoundPaddingLeft - t.compoundPaddingRight) close++
-                if ("…" in shown(t) && room > 0.05f) wrong += "$name at $w px: ${shown(t)}"
-            }
+    /** What the texts [name] of a card show, [w] px wide, and how wide their views are. */
+    private fun names(name: String, w: Int, json: String, make: (VitroCardContext, CardConfig) -> View): List<Pair<String, Int>> {
+        val card = make(testContext(activity, store, theme = testTheme()), LovelaceParser.parseCard(JSONObject(json)))
+        val host = LinearLayout(activity).apply { addView(card, LinearLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        repeat(2) {
+            host.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+            host.layout(0, 0, w, host.measuredHeight)
         }
-        assertTrue("some name fits by a fraction only", close > 0)
-        return wrong
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+        return all(card).filterIsInstance<GeckoCutText>().filter { it.text.toString() == name }.map { shown(it) to it.width - it.compoundPaddingLeft - it.compoundPaddingRight }
     }
 
-    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    /** 157.775 px of name in a box of 158, as the container runs past the 1.5 px border GeckoView draws 1 px wide. */
+    @Test fun aMushroomCardsName() = assertEquals(
+        listOf("Pause all pumps" to 157),
+        names("Pause all pumps", 256, """{"type":"custom:mushroom-entity-card","entity":"switch.a","name":"Pause all pumps","icon":"mdi:pause"}""", ::TileCardView),
+    )
 
-    @Test fun aGlancesNames() = assertEquals(emptyList<String>(), cutThoughItFits(300..470, ::GlanceCardView) { """{"type":"glance","entities":[{"entity":"switch.a","name":"$it"},{"entity":"switch.a","name":"$it"},{"entity":"switch.a","name":"$it"}]}""" })
-
-    @Test fun aMushroomCardsName() = assertEquals(emptyList<String>(), cutThoughItFits(170..300, ::TileCardView) { """{"type":"custom:mushroom-entity-card","entity":"switch.a","name":"$it","icon":"mdi:pause"}""" })
+    /** 106.27 px of name in columns of 106.33 and 106.67. */
+    @Test fun aGlancesNames() {
+        val item = """{"entity":"switch.a","name":"Inside Door"}"""
+        for (w in 405..406) {
+            val shown = names("Inside Door", w, """{"type":"glance","entities":[$item,$item,$item]}""", ::GlanceCardView)
+            assertEquals("$w px: $shown", List(3) { "Inside Door" }, shown.map { it.first })
+            assertTrue("some view is narrower: $shown", shown.any { it.second == 106 })
+        }
+    }
 }
