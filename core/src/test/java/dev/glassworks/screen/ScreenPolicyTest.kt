@@ -248,6 +248,62 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    @Test fun anArrivalEndsWithoutTheScreensaverToo() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        fun lockedThenNear() {
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            screen.onIdle = null
+            saver.showing = false
+            power(false)
+            presence.presence!!(true, 1f)
+            assertTrue(screen.arriving)
+        }
+        screen.start(context)
+        try {
+            // Android's settings were in front: the dashboard comes back much later, for someone who has been using them.
+            lockedThenNear()
+            power(true)
+            presence.presence!!(false, 0f)
+            advance(20_000)
+            assertFalse(screen.arriving)
+            screen.onIdle = saver.idle
+            advance(2_000)
+            assertFalse("not at once", saver.showing)
+            // The power key turned it off again before the dashboard was back, and then on.
+            lockedThenNear()
+            power(true)
+            power(false)
+            assertFalse(screen.arriving)
+            power(true)
+            screen.onIdle = saver.idle
+            advance(2_000)
+            assertFalse("the key opens the dashboard", saver.showing)
+            // Something holds the screen for itself meanwhile.
+            lockedThenNear()
+            screen.stayOn("setup", true)
+            assertFalse(screen.arriving)
+            screen.stayOn("setup", false)
+        } finally { screen.stop() }
+    }
+
+    @Test fun aScreensaverThatWasntDueYetDoesntComeOverTheDashboardTheyWereGiven() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        val saver = Kept(screen)
+        screen.start(context)
+        try {
+            screen.sleep("home assistant")
+            advance(59_500)
+            presence.presence!!(true, 1f)
+            assertEquals(listOf("dashboard"), saver.lit)
+            advance(30_000)
+            assertFalse(saver.showing)
+        } finally { screen.stop() }
+    }
+
     /**
      * #2929: a screen that starts following presence counts its idle timeout from that moment, so a screensaver that has
      * been up longer than the timeout keeps showing for the whole timeout instead of going dark on the next tick.

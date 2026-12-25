@@ -370,7 +370,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 // Focus lost only because the display went dark isn't something in front ([PanelCover]).
                 PanelCover.covered(
                     screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
-                    windowFocus = this@MainActivity.hasWindowFocus(),
+                    windowFocus = PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving),
                     panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
                         threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
                         overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
@@ -1295,14 +1295,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (resumed && (key == null || key.startsWith(KioskPrefs.SCREENSAVER))) extensionLayer?.bindIdle(prefs)
     }
 
+    /** Resumed, and the window has yet to hear about the focus. */
+    private var focusDue = false
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        focusDue = false
         if (hasFocus) window.hideBars() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        focusDue = !hasWindowFocus()
         // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.refresh()
         extensionLayer?.let {
