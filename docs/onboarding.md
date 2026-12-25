@@ -553,6 +553,10 @@ The glow behind (`setup/SetupSky.kt`) is the brand's sky and violet until the pa
 of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
 `HaGatewayClient.greeting`).
 
+It is baked once for a size and a light, with the backdrop's dither, so it has no rings. A slow panel (`Motion.slow`: a
+32-bit app process, as on the S1, or a device Android calls low on memory) takes a new light at once, keeps no fading
+picture of the step that goes, and has no rings around the stack while it looks for a network.
+
 Shapes: the stack is beside the words on a screen wider than 1.2 times its height, and over them on a square one or one
 that stands upright. What doesn't fit over the buttons scrolls, and the buttons stay; with letters so large that the
 buttons would leave no room, they scroll too. Nothing draws the whole screen as one layer, nothing blurs, and the two
