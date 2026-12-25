@@ -1,0 +1,115 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.parity
+
+import android.graphics.Color
+import android.graphics.Rect
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * A fill in a color the other side doesn't have there: a calendar's bar magenta where HA's is green.
+ *
+ * It takes each [SQUARE] px square that's one flat color on one side, and asks how far the nearest color is on the other
+ * side within [NEAR] px of it; both ways, so a fill only one side draws counts too. The answer is the worst of them, in
+ * the color distance of [ParityDiff.yiq] (0 to 1), and where it is. A text cut a letter earlier, a card a few px lower
+ * and a corner the PC doesn't clip all have their colors nearby, so they don't count, and a small dot isn't averaged with
+ * what's round it, as [PixelDiff.region]'s 16 px squares do.
+ *
+ * What it doesn't see: two close colors (amber for orange is 0.11 at its largest, amber for yellow 0.14), two fills
+ * swapped within [NEAR] px, and lines thinner than [SQUARE] px.
+ */
+object StrayColor {
+    /** The most a color may lie from its nearest on the other side. In the reports only: nothing fails on it yet. */
+    const val LIMIT = 0.10
+
+    /** The side of a flat square, CSS px: it fits in an 8 px dot. */
+    const val SQUARE = 4
+
+    /** How far away the other side's color may be, CSS px. */
+    const val NEAR = 12
+
+    /** The most a flat square's samples may differ, per channel. */
+    private const val FLAT = 8
+
+    /** Under this distance two colors are the same here, and the square needs no look at what's round it. */
+    private const val SAME = 0.03
+
+    /** Squares are taken, and looked for, every this many px. */
+    private const val STEP = 2
+
+    /** [a] and [b]: both sides at one sample per CSS px, [w] x [h] ([ParityDiff.downsample]). Squares in a mask are left out. */
+    fun worst(a: IntArray, b: IntArray, w: Int, h: Int, masked: List<Rect> = emptyList()): Pair<Double, Rect?> {
+        if (w < SQUARE || h < SQUARE) return 0.0 to null
+        val meanA = means(a, w, h)
+        val meanB = means(b, w, h)
+        val hidden = BooleanArray(meanA.size)
+        val across = w - SQUARE + 1
+        val down = h - SQUARE + 1
+        for (m in masked) for (y in max(0, m.top - SQUARE + 1) until min(down, m.bottom)) for (x in max(0, m.left - SQUARE + 1) until min(across, m.right)) hidden[y * across + x] = true
+        val one = side(a, w, meanA, meanB, across, down, hidden, 0.0)
+        val other = side(b, w, meanB, meanA, across, down, hidden, one.first)
+        return if (other.second != null) other else one
+    }
+
+    /** The worst flat square of [px] past [floor], against the squares of the other side; null when none is. */
+    private fun side(px: IntArray, w: Int, own: IntArray, other: IntArray, across: Int, down: Int, hidden: BooleanArray, floor: Double): Pair<Double, Rect?> {
+        var worst = max(floor, SAME).let { it * it }
+        var at: Rect? = null
+        for (y in 0 until down step STEP) for (x in 0 until across step STEP) {
+            val i = y * across + x
+            if (hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
+            val best = nearest(own[i], other, across, down, hidden, x, y, worst)
+            if (best > worst) {
+                worst = best
+                at = Rect(x, y, x + SQUARE, y + SQUARE)
+            }
+        }
+        return (if (at == null) floor else sqrt(worst)) to at
+    }
+
+    /** The smallest squared distance from [color] to [other]'s squares within [NEAR] of ([x], [y]); stops at one within [enough]. */
+    private fun nearest(color: Int, other: IntArray, across: Int, down: Int, hidden: BooleanArray, x: Int, y: Int, enough: Double): Double {
+        var best = Double.MAX_VALUE
+        for (yy in max(0, y - NEAR)..min(down - 1, y + NEAR) step STEP) for (xx in max(0, x - NEAR)..min(across - 1, x + NEAR) step STEP) {
+            val j = yy * across + xx
+            // Masked pixels never excuse a color.
+            if (hidden[j]) continue
+            best = min(best, ParityDiff.yiq(color, other[j]))
+            if (best <= enough) return best
+        }
+        return if (best == Double.MAX_VALUE) 0.0 else best
+    }
+
+    private fun flat(px: IntArray, w: Int, x: Int, y: Int): Boolean {
+        var lowR = 255; var lowG = 255; var lowB = 255
+        var highR = 0; var highG = 0; var highB = 0
+        for (yy in y until y + SQUARE) for (xx in x until x + SQUARE) {
+            val p = px[yy * w + xx]
+            val r = Color.red(p); val g = Color.green(p); val b = Color.blue(p)
+            lowR = min(lowR, r); highR = max(highR, r)
+            lowG = min(lowG, g); highG = max(highG, g)
+            lowB = min(lowB, b); highB = max(highB, b)
+        }
+        return highR - lowR <= FLAT && highG - lowG <= FLAT && highB - lowB <= FLAT
+    }
+
+    /** The mean color of the [SQUARE] px square at each px. */
+    private fun means(px: IntArray, w: Int, h: Int): IntArray {
+        val across = w - SQUARE + 1
+        val out = IntArray(across * (h - SQUARE + 1))
+        val area = SQUARE * SQUARE
+        for (y in 0..h - SQUARE) for (x in 0..w - SQUARE) {
+            var r = 0; var g = 0; var b = 0
+            for (yy in y until y + SQUARE) for (xx in x until x + SQUARE) {
+                val p = px[yy * w + xx]
+                r += Color.red(p); g += Color.green(p); b += Color.blue(p)
+            }
+            out[y * across + x] = Color.rgb(r / area, g / area, b / area)
+        }
+        return out
+    }
+}
