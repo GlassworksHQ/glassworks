@@ -97,18 +97,11 @@ class OfficialUpdates(
         refresh()
         val ids = installedOfficial().map { it.manifest.id }
         if (ids.isEmpty() || !verifying.compareAndSet(false, true)) return
-        try {
-            background {
-                try {
-                    ids.forEach(::look)
-                } finally {
-                    verifying.set(false)
-                    refresh()
-                }
-            }
-        } catch (e: RuntimeException) {
+        background {
+            // Whatever a package or a server does, a check never takes the app down with its thread.
+            for (id in ids) runCatching { look(id) }.onFailure { EspHomeLog.w("Shard $id's update check failed: $it") }
             verifying.set(false)
-            throw e
+            refresh()
         }
     }
 

@@ -41,8 +41,10 @@ class OfficialUpdatesTest {
     private val state = app.getSharedPreferences("store-test", Context.MODE_PRIVATE)
     private val served = HashMap<String, ByteArray>()
     private val fetched = ArrayList<String>()
+    private var broken: RuntimeException? = null
     private val links = ShardLinks { url, _, _ ->
         fetched += url.substringAfterLast('/')
+        broken?.let { throw it }
         ShardLinks.Fetched((served[url] ?: throw IOException("HTTP 404")).inputStream(), null, null)
     }
     private var published = 0
@@ -229,6 +231,18 @@ class OfficialUpdatesTest {
         // Withdrawn, with an older release still there.
         p.device.listed(listOf(release("1.0.0", gwp("1.0.0"))))
         assertEquals("1.0.0", p.entity().seen().latest)
+    }
+
+    @Test fun `an unexpected error in a check is logged, and the next check works`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        broken = IllegalStateException("no such thing")
+        val list = listOf(release("1.1.0", gwp("1.1.0")))
+        p.start().device.listed(list)
+        assertEquals("1.0.0", p.entity().seen().latest)
+        broken = null
+        p.device.listed(list)
+        assertEquals("1.1.0", p.entity().seen().latest)
     }
 
     @Test fun `nothing installs while the app updates`() {
