@@ -87,10 +87,11 @@ class DiscoveryStoppedTest {
             val found = LinkedBlockingQueue<HaDiscovery.Found>()
             val changed = LinkedBlockingQueue<String>()
             val d = HaDiscovery(app, homeAssistant, found = { found += it }) { url, _ -> changed += url }
+            service.at(192, 168, 1, 20) // one on this network
             d.start()
             listener().onServiceFound(service)
             resolver().onServiceResolved(service)
-            assertEquals(HaDiscovery.Found("Harbour House", "http://192.0.2.10:8123"), found.poll(10, TimeUnit.SECONDS))
+            assertEquals(HaDiscovery.Found("Harbour House", "http://192.168.1.20:8123"), found.poll(10, TimeUnit.SECONDS))
             assertNull(d.other)
             assertTrue(changed.isEmpty())
             assertEquals(before, prefs.homes!!.all)
