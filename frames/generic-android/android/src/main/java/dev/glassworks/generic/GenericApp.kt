@@ -28,6 +28,7 @@ import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.VitroSentinel
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.update.ReleaseLine
 
 /** Glassworks for generic Android (#23): the core on any Android 8+ device, as its own app. */
@@ -100,7 +101,7 @@ class GenericApp : Application(), GlassworksApp {
         internal fun engineSettings(context: Context, build: AppBuild, applicationId: String = BuildConfig.APPLICATION_ID): EngineSettings =
             KioskPrefs(context).run {
                 val test = if (legacy(applicationId)) TestHold.dashboard(context) else null
-                EngineSettings(engineHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null })
+                EngineSettings(engineHosts(), zoom, remoteDebugging(build.debug) && !legacy(applicationId), dashboard = test ?: url.ifEmpty { null }, quiet = PocketMode.keepsQuiet(context))
             }
 
         /**
@@ -140,7 +141,7 @@ class GenericApp : Application(), GlassworksApp {
                 logTag = TAG,
                 generatedBy = PRODUCT,
                 // Also as a wall panel, which has no space of its own: a factory reset leaves the homes' for it to clear.
-                space = { context -> KioskPrefs(context).run { GeckoEngine.Space(homes?.current?.space?.ifEmpty { null }, homesFile.spacesGone, homesFile::spacesCleared) } },
+                space = { context -> KioskPrefs(context).run { GeckoEngine.Space(homes?.pageSpace?.ifEmpty { null }, homesFile.spacesGone, homesFile::spacesCleared) } },
             )
             if (!vitro) return gecko
             // Its cameras play over WebRTC first, as HA's frontend does, then HLS and MJPEG.

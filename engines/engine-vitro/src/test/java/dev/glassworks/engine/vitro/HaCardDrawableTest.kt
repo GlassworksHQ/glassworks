@@ -9,6 +9,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
@@ -186,9 +188,64 @@ class HaCardDrawableTest {
         assertTrue(outline.alpha > 0.99f)
     }
 
+    /** A canvas that counts the paths drawn on it. */
+    private class PathCounter(bitmap: Bitmap) : Canvas(bitmap) {
+        var paths = 0
+        override fun drawPath(path: Path, paint: Paint) {
+            paths++
+            super.drawPath(path, paint)
+        }
+    }
+
+    /** The paths [card] takes to draw, and what it looks like. */
+    private fun pathsFor(card: HaCardDrawable.() -> Unit): Pair<Int, Bitmap> {
+        val bmp = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
+        val canvas = PathCounter(bmp).apply { drawColor(PAGE) }
+        HaCardDrawable().apply {
+            cornerRadius = 18f
+            setColor(FILL)
+            setStroke(1, SEE_THROUGH)
+            card()
+            setBounds(0, 0, 120, 60)
+        }.draw(canvas)
+        return canvas.paths to bmp
+    }
+
+    @Test
+    @Config(sdk = [26, 27])
+    fun belowAndroid10APlainCardTakesNoPath() {
+        val (paths, bmp) = pathsFor {}
+        assertEquals("a see-through border on an opaque card", 0, paths)
+        // 40 under 12 % of 225, as the border drawn over the fill.
+        assertLuma("the border", 62, bmp.getPixel(60, 0))
+        assertEquals("the fill beside it", FILL, bmp.getPixel(60, 1))
+        assertEquals("outside the corner", PAGE, bmp.getPixel(0, 0))
+        assertEquals("a thick border", 0, pathsFor { setStroke(6, LEFT) }.also { (_, b) ->
+            assertEquals(LEFT, b.getPixel(60, 5))
+            assertEquals(FILL, b.getPixel(60, 6))
+        }.first)
+        assertEquals("a hidden border", 0, pathsFor { borderHidden = true }.also { (_, b) -> assertEquals(FILL, b.getPixel(60, 0)) }.first)
+    }
+
+    @Test
+    @Config(sdk = [26, 27])
+    fun belowAndroid10TheOtherCardsKeepTheirPaths() {
+        val differing = floatArrayOf(18f, 18f, 4f, 4f, 0f, 0f, 9f, 9f)
+        assertTrue("corners that differ", pathsFor { cornerRadii = differing }.first > 0)
+        assertTrue("a see-through card, whose border would show under it", pathsFor { setColor(Color.argb(128, 40, 40, 40)) }.first > 0)
+        assertTrue("a card that fades", pathsFor { alpha = 128 }.first > 0)
+        assertTrue("a border that fills the card", pathsFor { setStroke(40, LEFT) }.first > 0)
+    }
+
+    @Test
+    fun fromAndroid10OnThePathsStay() {
+        assertEquals("the fill's path; the ring is drawn between two round rects", 1, pathsFor {}.first)
+    }
+
     private companion object {
         val PAGE = Color.rgb(17, 17, 17)
         val FILL = Color.rgb(40, 40, 40)
+        val SEE_THROUGH = Color.argb(30, 225, 225, 225)
         val LEFT = Color.rgb(255, 152, 0)
         val TOP = Color.rgb(0, 200, 0)
         val RIGHT = Color.rgb(0, 0, 255)
