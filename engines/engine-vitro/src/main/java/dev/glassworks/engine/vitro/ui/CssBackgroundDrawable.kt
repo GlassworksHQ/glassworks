@@ -9,7 +9,6 @@ import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Rect
@@ -31,7 +30,6 @@ class CssBackgroundDrawable(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private var shaders: List<Shader> = emptyList()
     private val rect = RectF()
-    private val clip = Path()
 
     /** [setAlpha]'s value, applied over each fill's own alpha when drawing (the fills set the paint's color). */
     private var drawableAlpha = 255
@@ -41,8 +39,6 @@ class CssBackgroundDrawable(
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         rect.set(bounds)
-        clip.reset()
-        if (cornerRadiusPx > 0f) clip.addRoundRect(rect, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
         if (w <= 0f || h <= 0f) { shaders = emptyList(); return }
         shaders = bg.layers.asReversed().mapNotNull { layer ->
             val g = bg.geometry(layer, w, h, scale) ?: return@mapNotNull null
@@ -65,28 +61,30 @@ class CssBackgroundDrawable(
     }
 
     override fun draw(canvas: Canvas) {
-        val save = if (cornerRadiusPx > 0f) canvas.save().also { canvas.clipPath(clip) } else -1
         bg.color?.let { c ->
             paint.shader = null
             paint.color = c
             paint.alpha = (c ushr 24) * drawableAlpha / 255
-            canvas.drawRect(rect, paint)
+            fill(canvas)
         }
         paint.color = 0xFF000000.toInt()
         paint.alpha = drawableAlpha
         for (s in shaders) {
             paint.shader = s
-            canvas.drawRect(rect, paint)
+            fill(canvas)
         }
         paint.shader = null
-        if (save >= 0) canvas.restoreToCount(save)
+    }
+
+    /** Round by itself, not by a clip path, which costs a slow panel its frames where every card has a gradient (#4097). */
+    private fun fill(canvas: Canvas) {
+        if (cornerRadiusPx > 0f) canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, paint) else canvas.drawRect(rect, paint)
     }
 
     /** Zeroes corner rounding when a seamless container (`stack-in-card`) strips border-radius. */
     internal fun clearCornerRadius() {
         if (cornerRadiusPx == 0f) return
         cornerRadiusPx = 0f
-        clip.reset()
         invalidateSelf()
     }
 
