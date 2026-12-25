@@ -103,8 +103,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
     internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile")
-    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }
-    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }
+    // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
+    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
+    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
 
     /** The icon's corners where a theme sets them, on HA's own tile: Mushroom's cards have one of theirs, and its template card draws its own icon ([buildMushroomTemplate]). */
     private val iconCorners: CssCorners? get() = if (config.type == "tile") ctx.tileIconCorners() else null

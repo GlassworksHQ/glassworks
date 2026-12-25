@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -777,6 +778,8 @@ internal object EntitiesCardSpec : CardSpec(
         val rows = raw.optJSONArray("entities")?.length() ?: 0
         (if (raw.text("title") != null || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
     },
+    // hui-entities-card's getGridOptions: 12 columns, at least 3, and rows for its content.
+    gridMinimums = { HaGridSize(3, null) },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
     optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },
