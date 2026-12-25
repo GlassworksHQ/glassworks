@@ -79,6 +79,9 @@ object HaAuth {
     /** Glassworks Pocket's open home, or null on a wall panel ([KioskPrefs.homeId]). */
     private fun home(): String? = if (::prefs.isInitialized) prefs.homeId else null
 
+    /** A phone's log has no addresses: whoever helps someone with the app reads it. A wall panel's has them, as ever. */
+    private val inPocket: Boolean get() = ::prefs.isInitialized && prefs.pocket
+
     /**
      * Whether what was asked for [asked] still is for the open home. Null, a wall panel's, always is: a home's page asks
      * with none only while the key store was out as it opened, and it's closed before another home opens.
@@ -347,7 +350,7 @@ object HaAuth {
         cache.clear()
         refused = null
         dashboardsFetchedFor.set(null)
-        AuthLog.i("$how${signedInBase?.let { " for $it" } ?: ""}")
+        AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         notifyChanged()
         ensureDashboards()
         ensureHomeName()
@@ -436,6 +439,9 @@ object HaAuth {
             if (!stillHome(home)) return
             val before = refused != null
             refused = if (now) clock() else null
+            // Else it would answer for up to half an hour: nobody would hear that the sign-in works again, and a stranger
+            // would get this home's token once more.
+            if (now) cache.drop()
             before != now
         }
         if (changed) main.post { refusedListeners.forEach { runCatching { it(homeRefused) } } }
@@ -509,7 +515,7 @@ object HaAuth {
             val list = try {
                 dashboardClient(auth.haBase, token)
             } catch (e: Throwable) {
-                AuthLog.w("fetching Lovelace dashboards failed: ${e.message ?: e.javaClass.simpleName}")
+                AuthLog.w("fetching Lovelace dashboards failed: ${e.message?.takeIf { !inPocket } ?: e.javaClass.simpleName}") // its words may name the host
                 null
             } ?: return@Thread
             fun keep(): Boolean {
@@ -520,7 +526,7 @@ object HaAuth {
             }
             // In Pocket no other home opens between the check and the write.
             if (!(if (home() == null) keep() else synchronized(homeLock) { keep() })) return@Thread
-            AuthLog.i("Fetched ${list.size} Lovelace dashboard(s) from ${auth.haBase}")
+            AuthLog.i("Fetched ${list.size} Lovelace dashboard(s)${if (inPocket) "" else " from ${auth.haBase}"}")
         }, "ha-dashboards").apply { isDaemon = true; start() }
         if (waitMs > 0L) runCatching { t.join(waitMs) }
     }

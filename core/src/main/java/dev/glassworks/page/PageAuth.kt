@@ -107,10 +107,14 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      * Called from [redirect], whose `about:blank` the engine queues on the main looper once it returns. The worker
      * starts from a later message, so its outcome always lands after that load and the dashboard is last.
      */
-    private fun finish(url: String) = host.post {
-        if (!host.alive) return@post
+    private fun finish(url: String) {
+        val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
+        host.post { if (host.alive && stillUp(home)) trade(url, home) }
+    }
+
+    /** The sign-in is [home]'s, whichever is open by the time it's there. */
+    private fun trade(url: String, home: String?) {
         host.signInFinishing(url)
-        val home = home // its page may be closed, and another home open, before Home Assistant answers
         Thread({
             val failed = when (val o = signIn.finish(url)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
@@ -144,7 +148,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      */
     fun accessToken(url: String?, topLevel: Boolean, force: Boolean, reply: (JSONObject) -> Unit) {
         if (!allowed(url, topLevel)) {
-            Log.w(TAG, "getExternalAuth from $url refused (not the signed-in Home Assistant)")
+            Log.w(TAG, "getExternalAuth${if (prefs.pocket) "" else " from $url"} refused (not the signed-in Home Assistant)")
             if (topLevel) host.post { host.stopWaiting("external auth refused") }
             reply(JSONObject().put("success", false))
             return
