@@ -145,6 +145,9 @@ class EntitiesCardView(
         }
     }
 
+    /** `#states`' own padding and the header's are inside `ha-card`, whose padding a card_mod sets: they stay. */
+    override fun clearDefaultInnerPadding() = Unit
+
     private fun build(config: CardConfig) {
         // hui-entities-card: a 20 / 16 / 24 header (24 px title) whose content is pulled up 8 px, then 40 px rows
         // 8 px apart in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their
@@ -160,9 +163,10 @@ class EntitiesCardView(
         val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
         val title = config.title
         // `icon`: an `ha-icon` before the title in the `.card-header`, which shows with it alone too: the `.name` has a
-        // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1).
+        // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1), but for a title of spaces.
         val headerIcon = config.icon
-        val nameLine = title != null || headerIcon != null
+        val nameLine = title?.collapses() == false || headerIcon != null
+        val headerStays = title != null || headerIcon != null
         val rows = config.entities()
         // The title's header sits in the same column as the rows, but outside HA's `#states`: no row gap counts it.
         var headerView: View? = null
@@ -185,7 +189,7 @@ class EntitiesCardView(
         fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
-        if (nameLine || toggleConfigured) {
+        if (headerStays || toggleConfigured) {
             // `.card-header`'s flex row runs from the right in a right-to-left page ([MirrorLinearLayout]).
             val header = object : dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context) {
                 // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
@@ -228,7 +232,7 @@ class EntitiesCardView(
                 setCssLetterSpacing(-0.012f)
                 // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
                 ownFontLineHeight()
-            }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
+            }, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f))
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"
@@ -265,7 +269,7 @@ class EntitiesCardView(
         var masterOn = false
         fun refreshMaster() {
             if (building) return
-            if (!nameLine) headerView?.let { header ->
+            if (!headerStays) headerView?.let { header ->
                 val on = headerToggleOn()
                 header.visibility = if (on) VISIBLE else GONE
                 col.setPadding(0, if (on) 0 else ctx.px(16f), 0, ctx.px(16f))

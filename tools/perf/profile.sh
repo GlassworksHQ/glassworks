@@ -96,14 +96,22 @@ fi
 SERVER_PID="" SWITCHED=0 REVERSED=0 ENGINE_WAS="" HELD=0
 restore_engine() {
   [ -n "$ENGINE_WAS" ] || return 0
-  local want=web
+  local want=web k said=""
   [ "$ENGINE_WAS" = true ] && want=vitro
   log "putting Settings → Labs → Vitro back ($ENGINE_WAS; the app restarts)"
-  if run engine --want "$want" --settle "$SWITCH_SETTLE" >/dev/null; then
-    ENGINE_WAS=""
-  else
-    log "COULD NOT put Vitro back; send it yourself: adb shell am start -n $PACKAGE/$ACTIVITY --ez vitro $ENGINE_WAS"
-  fi
+  # The app may be starting just now (the exit's own restart) and not answer, or not switch, at once (#1062): three
+  # tries, each with the test hold again, which is what it answers to (perfrun.py engine).
+  for k in 1 2 3; do
+    [ "$k" = 1 ] || sleep "$SWITCH_SETTLE"
+    if said=$(run engine --want "$want" --settle "$SWITCH_SETTLE" 2>&1 >/dev/null); then
+      ENGINE_WAS=""
+      return 0
+    fi
+    said=${said##*$'\n'}
+    [ "$k" = 3 ] || log "Vitro isn't back yet ($k/3): ${said:-no reason given}; trying again"
+  done
+  log "COULD NOT put Vitro back in 3 tries, the last one: ${said:-no reason given}"
+  log "send it yourself: adb shell am start -n $PACKAGE/$ACTIVITY --ez vitro $ENGINE_WAS"
 }
 cleanup() {
   local status=$?

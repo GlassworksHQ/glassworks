@@ -46,10 +46,11 @@ Wi-Fi 6 / Bluetooth 5.0.
 
 ## Status
 
-**Alpha (experimental).** Stock backup, stock U-Boot Copy-A restore, patched boot install, app provisioning,
-reboot persistence, overlays, dual active-high relays, sensors, and Android-side Undo are verified on a real
-X2i (`vJenna.7e9d5e6`, shipping Shelly `2.7.4`). Full end-to-end post-unprovision stock `boot.img` restore
-and visual confirmation of boot-splash orientation across all four mountings are still pending on hardware.
+**Alpha (experimental).** Stock backup, stock U-Boot Copy-A restore, patched boot install with 4-orientation
+`RSCE` splashes, app provisioning, reboot persistence, overlays, dual active-high relays, sensors, and full
+end-to-end Undo (back to stock Shelly Stargate with `shellyCloudDeviceKey` intact) are verified on a real
+X2i (`vJenna.7e9d5e6`, shipping Shelly `2.7.4`). Only the cold-boot 240 kΩ `DOWN`-pin recovery path remains
+untested on hardware.
 
 ### Entering RockUSB Loader (no disassembly)
 
@@ -58,10 +59,12 @@ is hardware `nRESET` and the front glass is glued. Two non-invasive paths exist 
 (`2207:330d`):
 
 1. **Over USB ADB (verified on shipping `2.7.4`; `2.8.4`–`2.8.5` reported with USB debugging enabled):**
-   Connect a **USB-C to USB-A data cable** (USB-C to USB-C cables do not enumerate this panel) and run
-   `adb reboot loader` (note: `adb reboot bootloader` enters locked U-Boot Fastboot, not RockUSB Loader). Out
-   of the box on `2.7.4`, USB debugging is already open (`ro.adb.secure=0`). During Undo, Kiln automatically
-   runs `reboot:loader` over ADB when ADB stays open.
+   Connect a **USB-C to USB-A data cable** (USB-C to USB-C cables do not enumerate this panel) and let Kiln
+   restart into Loader (or run `adb reboot loader`; note `adb reboot bootloader` enters locked U-Boot
+   Fastboot, not RockUSB Loader). Out of the box on `2.7.4`, USB debugging is already open (`ro.adb.secure=0`).
+   During Undo, Kiln queues a detached graceful `svc power reboot loader` atomically with re-enabling
+   Stargate so `PackageManagerService` flushes `package-restrictions.xml` and the reboot survives Stargate
+   disabling ADB on `2.8.6+`.
 2. **Cold hardware `DOWN` pin (U-Boot disassembly verified; cold boot untested on hardware):** Disassembly of
    stock U-Boot found a factory download trigger on `SARADC CH1` wired to the `DOWN` pin of the rear 12-pin
    power-base connector (`1.42`–`1.52 V`, ~`220`–`270 kΩ` resistor between `DOWN` and `GND` while plugging in

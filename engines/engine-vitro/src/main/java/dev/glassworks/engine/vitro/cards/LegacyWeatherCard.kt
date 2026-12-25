@@ -128,7 +128,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             if (s == null) return
             title.text = raw.text("name").orEmpty()
             val t = s.attributes["temperature"]
-            temp.text = if (unit("temperature") == "°F" && t is Number) t.toDouble().roundToInt().toString() else jsString(t ?: JSONObject.NULL).takeIf { t != null } ?: "undefined"
+            temp.text = if (unit("temperature") == "°F" && t is Number) t.toDouble().roundToInt().toString() else shown(t)
             tempc.text = unit("temperature")
             val night = sun?.state == "below_horizon"
             iconUrl(s.state.lowercase(Locale.ROOT), night).let { url ->
@@ -141,12 +141,12 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             if (showDetails) {
                 val a = s.attributes
                 val items = ArrayList<Pair<String, CharSequence>>()
-                items += "mdi:water-percent" to withUnit(jsAttr(a["humidity"]), " % ")
+                items += "mdi:water-percent" to withUnit(shown(a["humidity"]), " % ")
                 val bearing = (a["wind_bearing"] as? Number)?.toDouble()
-                val dir = bearing?.let { DIRECTIONS.getOrNull(((it + 11.25) / 22.5).toInt()) } ?: "undefined"
-                items += "mdi:weather-windy" to withUnit(" $dir ${jsAttr(a["wind_speed"])}", " ${unit("length")}/h ")
-                items += "mdi:gauge" to withUnit("${jsAttr(a["pressure"])} ", " ${unit("air_pressure")} ")
-                items += "mdi:weather-fog" to withUnit(" ${jsAttr(a["visibility"])}", " ${unit("length")} ")
+                val dir = bearing?.let { DIRECTIONS.getOrNull(((it + 11.25) / 22.5).toInt()) }.orEmpty()
+                items += "mdi:weather-windy" to withUnit(" $dir ${shown(a["wind_speed"])}", " ${unit("length")}/h ")
+                items += "mdi:gauge" to withUnit("${shown(a["pressure"])} ", " ${unit("air_pressure")} ")
+                items += "mdi:weather-fog" to withUnit(" ${shown(a["visibility"])}", " ${unit("length")} ")
                 sun?.let { sn ->
                     parseTime(sn.attributes["next_rising"])?.let { items += "mdi:weather-sunset-up" to " ${browserTimeText(it)}" }
                     parseTime(sn.attributes["next_setting"])?.let { items += "mdi:weather-sunset-down" to " ${browserTimeText(it)}" }
@@ -162,7 +162,8 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             requestLayout()
         }
 
-        private fun jsAttr(v: Any?): String = if (v == null) "undefined" else jsString(v)
+        /** A value in the card's template: Lit leaves the place of a missing one empty (lit-html's `_$setValue`). */
+        private fun shown(v: Any?): String = if (v == null || v == JSONObject.NULL) "" else jsString(v)
 
         /** The value, then its unit at 0.8em (`.unit`). */
         private fun withUnit(value: String, unit: String): CharSequence = "$value\u0000$unit"
@@ -174,7 +175,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
             if (cut < 0) return s.replace(Regex("""\s+"""), " ").trim()
             val value = s.substring(0, cut).replace(Regex("""\s+"""), " ").trim()
             val unit = s.substring(cut + 1).replace(Regex("""\s+"""), " ").trim()
-            val text = if (unit.isEmpty()) value else "$value $unit"
+            val text = if (unit.isEmpty() || value.isEmpty()) value + unit else "$value $unit"
             return android.text.SpannableString(text).apply {
                 if (unit.isNotEmpty()) setSpan(android.text.style.RelativeSizeSpan(0.8f), text.length - unit.length, text.length, 0)
             }

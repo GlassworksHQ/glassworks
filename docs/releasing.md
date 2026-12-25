@@ -223,7 +223,7 @@ gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glasswor
 
 ## 3e. Official shards
 
-The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a shard reaches panels with an app release, in this order:
+The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a new shard reaches panels with an app release, in the order below. Panels that already have the shard find its update by themselves once step 3 is done, from the app's own release check (#4415), and show its release notes in Home Assistant. Glassworks 1.2.0 and earlier only get it with the app release.
 
 1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` only. Its catalog entry keeps the released version and its pin, so an app released in the meantime still offers that one. `tools/release/check_shard_catalog.py` allows the Gradle build to be ahead of a released entry, never behind, and compares `uses` only when the versions match. An entry that was never released (`gwp: null`) must be the shard's own version.
 2. **Sign it:** Actions → *Sign a shard* → `<id>`, from `main` (3d). The run's artifact is the signed `<id>-<version>.gwp`. The catalog pins this artifact's bytes, never a rebuild's.
@@ -233,7 +233,7 @@ The app carries the **official shard catalog**, [`shards/catalog.json`](../shard
    gh run download <run id> --repo GlassworksHQ/glassworks --name shard-<id>
    git tag shards/<id>/v<version> <the signed commit> && git push origin shards/<id>/v<version>
    gh release create shards/<id>/v<version> <id>-<version>.gwp --verify-tag --latest=false \
-     --title "<Name> shard <version>" --notes "Installs from Manage and the panel's Shards page."
+     --title "<Name> shard <version>" --notes "<What's new, in a sentence or two: Home Assistant shows it>"
    sha256sum <id>-<version>.gwp; stat -c %s <id>-<version>.gwp
    ```
 
