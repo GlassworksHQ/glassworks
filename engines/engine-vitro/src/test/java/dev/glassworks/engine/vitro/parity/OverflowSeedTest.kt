@@ -162,6 +162,27 @@ class OverflowSeedTest {
         }
     }
 
+    /** #3442: from the px beside the cell's edge the bar was taken for the switch, as both end at the same depth. */
+    @Test fun aBarInTheSwitchsPlaceIsMeasuredInFullWhereverItStarts() {
+        for (x in 245..248) for (y in 78..104) {
+            val bar = vitro.clone()
+            for (row in 77..105) bar.fill(0xff1c1c1c.toInt(), row * w + 246, row * w + 272)
+            bar.fill(0xffd7d7d7.toInt(), y * w + x, y * w + x + 18)
+            assertTrue("from $x on row $y", delta(web, bar) > 7.0)
+            assertTrue("from $x on row $y, reversed", delta(bar, web) > 7.0)
+        }
+    }
+
+    /** A curve's last column past the margin: many px of it in one engine and few in the other, for half a px. */
+    @Test fun aCurveThatEndsRightBehindTheMarginIsTheSameCurve() {
+        fun curve(last: IntRange) = IntArray(w * h) { 0xff111111.toInt() }.also { px ->
+            for (y in 60..100) px.fill(-1, y * w + right, y * w + right + 12)
+            for (y in last) px[y * w + right + 12] = -1
+        }
+        assertEquals(0.0, delta(curve(77..83), curve(70..90)), 0.0)
+        assertEquals(0.0, delta(curve(70..90), curve(77..83)), 0.0)
+    }
+
     @Test fun aCounterpartCanTouchTheEdgeOnItsOwnRow() {
         val a = stroke(80, 2)
         val b = stroke(79, 3)
