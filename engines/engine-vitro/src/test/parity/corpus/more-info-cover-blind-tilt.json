@@ -43,5 +43,9 @@
     "name": "Bedroom"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow",
+  "compact"
+ ]
 }
