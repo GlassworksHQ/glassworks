@@ -142,6 +142,23 @@ class LoadingOverlayTest {
         assertEquals(loading, o.state)
     }
 
+    /** All of it, on two lines, between the button and the edge: it ran off both sides of an S1's screen. */
+    @Test
+    fun whatIsLeftWithoutBluetoothFits() {
+        val o = overlay()
+        o.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings"), OfflineText.SETUP_ACTION))
+        o.previewBoot(LoadingOverlay.BOOT_END_MS)
+        Mockup.layout(o)
+        val line = Mockup.label(o, o.lineText)
+        val button = Mockup.label(o, OfflineText.SETUP_ACTION)
+        assertEquals("two lines", 2, line.layout.lineCount)
+        assertEquals("nothing left out", 0, line.layout.getEllipsisCount(1))
+        assertEquals("to the last word", o.lineText.length, line.layout.getLineEnd(1))
+        for (i in 0..1) assertTrue("line $i", line.layout.getLineWidth(i) <= line.width)
+        assertTrue("${line.left}..${line.right}", line.left > 0 && line.right < o.width)
+        assertTrue("button to ${button.bottom}, line ${line.top}..${line.bottom} of ${o.height}", button.bottom < line.top && line.bottom < o.height)
+    }
+
     @Test
     fun aFlickeringStateDuringBootShowsOnce() {
         // "Connecting to Wi-Fi…" came and went several times before HA (the maintainer's power-on).

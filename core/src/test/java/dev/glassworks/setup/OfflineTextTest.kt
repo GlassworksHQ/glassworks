@@ -23,7 +23,7 @@ class OfflineTextTest {
         val stuck = OfflineText.Facts(wifiEnabled = true, savedNetwork = null, joining = false, wasOnlineBefore = true, offlineForMs = grace + 1)
         val t = OfflineText.decide(stuck, grace, Input.TOUCH, hint)
         assertEquals(hint, t.detail)
-        for (part in listOf("Bluetooth didn't start.", "Kiln", "Aqara settings", "forgets the saved networks")) assertTrue(part, part in t.detail)
+        for (part in listOf("Bluetooth didn't start.", "Kiln on a computer", "Aqara settings", "forgets the saved networks")) assertTrue(part, part in t.detail)
         assertEquals("still a button: Bluetooth may start the next time", OfflineText.SETUP_ACTION, t.action)
         assertEquals("not while it's only joining", OfflineText.CONNECTING_DETAIL, OfflineText.decide(stuck.copy(offlineForMs = 0), grace, Input.TOUCH, hint).detail)
     }

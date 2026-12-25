@@ -128,6 +128,10 @@ class LoadingOverlay(
         rest.drawable?.let { d -> rest.measure(MeasureSpec.makeMeasureSpec(d.intrinsicWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(d.intrinsicHeight, MeasureSpec.EXACTLY)) }
         measureExact(word, w, (WORD_CSS * WORD_LINE * scale).toInt())
         measureExact(line, w, (LINE_CSS * 1.6f * scale).toInt())
+        // Offline can have more to say than fits beside each other: two lines, clear of the edges.
+        if (state is State.Offline && line.lineCount > 1) {
+            line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        }
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -145,7 +149,8 @@ class LoadingOverlay(
         // The status line takes the device line's place, near the bottom: the same centre line.
         val deviceMid = (viewH - DEVICE_BOTTOM - DEVICE_CSS / 2) * scale
         val lineTop = (deviceMid - line.measuredHeight / 2f).toInt()
-        line.layout(0, lineTop, w, lineTop + line.measuredHeight)
+        val lineLeft = (w - line.measuredWidth) / 2
+        line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
         // Offline's one way out: between the wordmark and the line.
         action.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
         val ay = ((wordTop + word.measuredHeight + lineTop) / 2f - action.measuredHeight / 2f).toInt()
@@ -220,6 +225,8 @@ class LoadingOverlay(
         shownSince = now
         removeCallbacks(tick)
         action.visibility = View.GONE
+        line.setSingleLine(s !is State.Offline)
+        if (s is State.Offline) line.maxLines = 2
         line.text = lineOf(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
