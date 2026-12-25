@@ -430,7 +430,9 @@ internal class TargetPickerView(
         minimumHeight = ctx.px(48f)
         layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
         val icon = MdiIconView(ctx.context).apply { setIcon(if (term.isEmpty()) "mdi:minus-box-outline" else "mdi:magnify", theme.secondaryTextColor) }
-        addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
+        // In a box of its own, as [itemView]'s.
+        addView(FrameLayout(ctx.context).apply { addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER)) },
+            LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
         val words = if (term.isEmpty()) HaText.ui("ui.components.target-picker.no_targets") else notFound(term)
         contentDescription = words.toString()
         addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
