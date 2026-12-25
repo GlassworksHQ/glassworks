@@ -311,10 +311,7 @@ internal class TileLightColor(
             canvas.save()
             // The hue's window casts its shadow past the corners.
             if (isHue) ctx.featureCorners().draw(canvas, box, ctx.dp, gradient)
-            else {
-                round.clip(canvas, ctx.featureCorners(), ctx.dp)
-                canvas.drawRect(box, gradient)
-            }
+            else round.fill(canvas, ctx.featureCorners(), ctx.dp, gradient)
             val handle = !preview && reported != null
             if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f

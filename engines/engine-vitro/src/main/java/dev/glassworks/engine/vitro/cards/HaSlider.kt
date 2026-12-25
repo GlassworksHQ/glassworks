@@ -647,9 +647,8 @@ internal class HaColorTempBarView(
         // Right to left ([mirrored]): the whole bar drawn mirrored, its gradient `to left` and its cursor at `(1 - v)`.
         val flip = mirrored
         canvas.save()
-        round.clip(canvas, ctx.featureCorners(), ctx.dp)
         if (flip) canvas.scale(-1f, 1f, w / 2f, 0f)
-        canvas.drawRect(0f, 0f, w, h, gradientPaint)
+        round.fill(canvas, ctx.featureCorners().let { if (flip) it.flipped() else it }, ctx.dp, gradientPaint)
         cursor.draw(canvas, w, h, if (hasValue) fraction else null, mirrored = flip)
         canvas.restore()
     }

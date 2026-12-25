@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
@@ -41,6 +42,18 @@ internal class RoundClip(private val view: View) {
         off()
         box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
         canvas.clipPath(corners.path(box, dp, path))
+    }
+
+    /**
+     * To [corners], and fills the view with [paint]. Where that takes a path, the fill is a round shape of its own under it:
+     * a path cuts in steps (seen on Android 6 and 10), which show on a strong color.
+     */
+    fun fill(canvas: Canvas, corners: CssCorners, dp: Float, paint: Paint) {
+        val outlined = corners.even != null && canvas.isHardwareAccelerated
+        box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        if (!outlined) corners.draw(canvas, box, dp, paint)
+        clip(canvas, corners, dp)
+        if (outlined) canvas.drawRect(box, paint)
     }
 
     /** To corners of [r] px, or as much as fits. */

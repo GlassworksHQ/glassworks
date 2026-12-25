@@ -9,8 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.RoundClip
@@ -100,6 +102,26 @@ class RoundClipTest {
 
     @Test fun aSoftwareCanvasTakesAPath() {
         assertEquals(listOf(true, true, true, true), cut(Filled { r, c -> r.clip(c, CssCorners.of(12f), 1f) }))
+    }
+
+    /** A path cuts in steps on some Androids: the fill under it is a round shape of its own. */
+    @Test fun aFillIsRoundByItselfWhereAPathClips() {
+        val red = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.RED }
+        fun drawn(corners: CssCorners): List<String> = ArrayList<String>().also { did ->
+            val v = object : View(activity) {
+                private val round = RoundClip(this)
+                init { layout(0, 0, 100, 40) }
+                override fun onDraw(canvas: Canvas) = round.fill(canvas, corners, 1f, red)
+            }
+            v.draw(object : Canvas(bitmap()) {
+                override fun isHardwareAccelerated() = true
+                override fun drawPath(path: Path, paint: Paint) { did += "shape" }
+                override fun drawRect(rect: RectF, paint: Paint) { did += "rect" }
+                override fun clipPath(path: Path): Boolean { did += "path"; return true }
+            })
+        }
+        assertEquals(listOf("shape", "path"), drawn(CssCorners.parse("20px 0", 16f)!!))
+        assertEquals(listOf("rect"), drawn(CssCorners.of(12f)))
     }
 
     @Test fun offEndsTheClip() {
