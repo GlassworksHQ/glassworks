@@ -82,6 +82,15 @@ class LiveCameraFeedTest {
             calls += "rendering $rendering"
         }
 
+        /** Its sound, silent until it's told otherwise. */
+        class Sound : dev.glassworks.engine.vitro.camera.CameraSound {
+            override var hasSound = false
+                set(value) { field = value; onSound?.invoke() }
+            override var muted = true
+            override var onSound: (() -> Unit)? = null
+        }
+        override val sound = Sound()
+
         /** Like WebRTC's: closed rather than paused when its camera hides. */
         var closesWhenHidden = false
         override val closeWhenHidden: Boolean get() = closesWhenHidden

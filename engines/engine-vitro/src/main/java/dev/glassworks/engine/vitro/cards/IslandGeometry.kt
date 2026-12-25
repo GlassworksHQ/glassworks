@@ -33,7 +33,8 @@ internal object IslandGeometry {
     /**
      * How far below [view] the view it scrolls in reaches, device px: as far as the page's view may go
      * (`overflowBottomPx`). In a scrolling view that is the bottom of what it scrolls, not of the screen, so the reach
-     * doesn't change as it scrolls; elsewhere the dashboard's own bottom. 0 before the island is laid out in a window.
+     * doesn't change as it scrolls; elsewhere the dashboard's own bottom. A dashboard view makes what it scrolls as tall as its
+     * cards need ([dev.glassworks.engine.vitro.ui.ReachingScrollView]). 0 before the island is laid out in a window.
      */
     fun roomBelow(view: View): Int {
         if (!view.isAttachedToWindow || view.height <= 0) return 0

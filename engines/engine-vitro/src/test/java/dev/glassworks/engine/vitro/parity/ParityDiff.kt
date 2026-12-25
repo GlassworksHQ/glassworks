@@ -36,6 +36,9 @@ data class PixelDiff(
     val regionAt: Rect? = null,
     /** Which samples differ even with the 1 px shift ([tolerant]'s pixels, row by row): the strict gates' input (ParityGates.inkShare). */
     val differs: BooleanArray = BooleanArray(0),
+    /** How far the worst fill's color is from any the other side has near it ([StrayColor]), and where that fill is, in CSS px of the crop. */
+    val stray: Double = 0.0,
+    val strayAt: Rect? = null,
 )
 
 /**
@@ -157,7 +160,8 @@ object ParityDiff {
         }
         out.setPixels(px, 0, w, 0, 0, w, h)
         val total = max(1, n).toDouble()
-        return PixelDiff(strict / total, tolerant / total, lumaSum / total, out, region, at, differs)
+        val (stray, strayAt) = StrayColor.worst(a, b, w, h, masked)
+        return PixelDiff(strict / total, tolerant / total, lumaSum / total, out, region, at, differs, stray, strayAt)
     }
 
     /** Per-channel summed-area table of [p] ([w] x [h]), (w+1) x (h+1). */

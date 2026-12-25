@@ -15,7 +15,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupWindow
 import dev.glassworks.engine.DialogInput
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
 import dev.glassworks.engine.vitro.cards.asksForInput
 import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
 import dev.glassworks.engine.vitro.cards.showLightColorInput
@@ -24,6 +27,7 @@ import dev.glassworks.engine.vitro.model.ActionConfirmation
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -89,6 +93,24 @@ class DialogInputTest {
         tap()
         assertEquals("the next one gets there", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), got)
         dialog.dismiss()
+    }
+
+    /** Where people type longest: the panel hears of a finger in both, or it would sleep or go back to its start page under them. */
+    @Test
+    fun aFingerInACodeOrAToDoGoesByTheActivity() {
+        val panel = panel()
+        HaCodeDialog.ask(testContext(panel), "text", "Unlock") {}
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        val code = HaCodeDialog.lastShown!!
+        assertTrue(TodoItemEditDialog(testContext(panel), "todo.home", TodoItem("a", "Milk", false), 127, {}, {}).show())
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        val toDo = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        for (dialog in listOf(code, toDo)) {
+            panel.touches.clear()
+            touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, MotionEvent.ACTION_DOWN)
+            assertEquals(listOf(MotionEvent.ACTION_DOWN), panel.touches)
+            dialog.dismiss()
+        }
     }
 
     /** The color input is Android's own dialog, and has no part in the panel's fullscreen ([keepPanelFullscreen]). */
