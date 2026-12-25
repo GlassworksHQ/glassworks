@@ -177,6 +177,7 @@ class ScreenPolicy(
     private fun endArrival(now: Long) {
         if (arrivedAt == 0L || arriving && (onIdle == null || saverShowing())) return
         arrivedAt = 0L
+        darkPage = false
         if (!saverShowing()) lastActivity = now
     }
 
@@ -242,6 +243,33 @@ class ScreenPolicy(
     /** Activity hook: draw black over everything, and wake on a tap, while true ([blackout]). */
     var onBlackout: ((Boolean) -> Unit)? = null
         set(v) { field = v; v?.invoke(blackout) }
+
+    /**
+     * Activity hook: draw black over everything while true. A display that lights up shows the window's last frame until
+     * there's a new one, so who walks up to find the screensaver would see the dashboard first. Main thread.
+     */
+    internal var onDarkPage: ((Boolean) -> Unit)? = null
+        set(v) { field = v; v?.invoke(darkPage) }
+    private var darkPage = false
+        set(v) {
+            if (field == v) return
+            field = v
+            onDarkPage?.invoke(v)
+        }
+
+    /** The next to walk up to this display, off by then, is to find the screensaver. A [blackout] has its own black. */
+    private val nextFindsSaver: Boolean get() =
+        started && sleepMode == SleepMode.LOCK && prefs.approachKeepsSaver && prefs.approachWakes
+
+    /** The display went off, or the activity pauses because it does: before the screensaver leaves with either. */
+    internal fun darkenPage() {
+        if (started && !pm.isInteractive && nextFindsSaver) darkPage = true
+    }
+
+    /** The activity is back in front, its screensaver too if it was due. */
+    internal fun pageInFront() {
+        if (started && pm.isInteractive) darkPage = false
+    }
 
     /**
      * What the window gets: [brightness], kept visible on a frame whose lowest brightness is off ([awakeBrightness]),
@@ -348,6 +376,7 @@ class ScreenPolicy(
         if (!started) return
         started = false
         arrivedAt = 0L
+        darkPage = false
         onIdle?.invoke(0)
         handler.removeCallbacks(tick)
         presence?.stop(ctx)
@@ -414,6 +443,8 @@ class ScreenPolicy(
             idleHandledFor = Long.MIN_VALUE // the next time it goes off is a new one
         }
         onIdle?.invoke(if (toSaver) DUE_MS else 0)
+        // Without its screensaver yet, the activity is still to come back: [pageInFront].
+        if (!toSaver || onIdle != null) darkPage = false
         endArrival(now)
         Log.i(logTag, "wake ($reason)")
         offByRequest = false
@@ -686,7 +717,8 @@ class ScreenPolicy(
      */
     private fun sleep(reason: String, asked: Boolean) {
         arrivedAt = 0L
-        onIdle?.invoke(0)
+        // One the next person is to find stays until the display is off, or the dashboard would be its last frame.
+        if (!nextFindsSaver) onIdle?.invoke(0)
         if (asked) {
             offByRequest = true
             endWakes()
@@ -708,6 +740,7 @@ class ScreenPolicy(
             }
         }
         // Fallback: let the system timeout turn the screen off.
+        if (nextFindsSaver) onIdle?.invoke(DUE_MS)
         setKeepOn(false)
         sleepAsked = asked
     }
@@ -762,7 +795,8 @@ class ScreenPolicy(
                 }
                 sleep("idle ${timeoutSec}s", asked = false)
             } else {
-                onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
+                val goingOff = !keepOn && pm.isInteractive
+                if (!goingOff || !nextFindsSaver) onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
                 endArrival(now)
             }
         }
@@ -776,6 +810,7 @@ class ScreenPolicy(
             Log.i(logTag, "screen ${if (on) "ON" else "OFF"}")
             if (!on) {
                 systemScreenOff = true
+                darkenPage()
                 // Late, from the sleep before somebody walked up: they have the screensaver already.
                 if (!arriving || !pm.isInteractive) onIdle?.invoke(0)
                 screenOn = false
@@ -797,7 +832,10 @@ class ScreenPolicy(
                 return
             }
             screenOn = !blackout
-            if (!arriving) lastActivity = SystemClock.elapsedRealtime()
+            if (!arriving) {
+                lastActivity = SystemClock.elapsedRealtime()
+                darkPage = false
+            }
             setKeepOn(true)
             // Android drops the window's brightness while the screen is off, and takes it back only with the window's
             // next layout: on an S1 a still page could stay at the system's setting, bright in a dark room, until the
@@ -824,6 +862,8 @@ class ScreenPolicy(
         if (followsPresence) {
             if (keeps && (!screenOn || arriving || saverShowing())) {
                 nearAt = now
+                // It was about to go off with nobody near.
+                if (!sleepAsked) setKeepOn(true)
             } else {
                 onIdle?.invoke(0)
                 lastActivity = now
