@@ -198,8 +198,7 @@ internal class LogbookRows(
             includeFontPadding = false
             // `overflow-wrap: anywhere`: a word too long for the line breaks where it must.
             text = value
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            cssWrap()
         }
         lineBox(ctx, primary, 14f, 1.6f, cumulative = true)
         val badge = HaLogbook.rowCause(e, users()) { id -> ctx.store[id] }?.let { c ->
@@ -337,8 +336,7 @@ internal class LogbookRows(
             setTextColor(ctx.theme.primaryTextColor)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
             includeFontPadding = false
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            cssWrap()
             text = android.text.SpannableStringBuilder().apply {
                 append(subject)
                 setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)), 0, length, 0)

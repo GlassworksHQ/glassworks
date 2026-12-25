@@ -74,8 +74,8 @@ class CoreSettings(
     private val pin: PinLock? = null,
     /** Why a Home Assistant address can't go with a set PIN ([PinLock.homeProblem]). */
     private val homeProblem: (String?) -> String? = { PinLock.homeProblem(it) },
-    /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
-    private val wifi: SettingsItem? = null,
+    /** The Network page's rows ([WifiSettings.items]); without any the page is left out. */
+    private val wifi: List<SettingsItem> = emptyList(),
     /** Home Assistant's discovery, for another one it found ([HaDiscovery.other]). */
     private val discovery: () -> HaDiscovery? = { null },
 ) {
@@ -161,7 +161,7 @@ class CoreSettings(
             assistLook(),
         )),
         // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
-        SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, listOfNotNull(wifi)),
+        SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, wifi),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),

@@ -61,6 +61,7 @@ import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
+import dev.glassworks.settings.WifiSettings
 import dev.glassworks.setup.SetupState
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.update.UpdateModel
@@ -348,7 +349,9 @@ open class AppManage(
                 else if (v(i.title) == CoreSettings.STAR_TITLE) emptyList()
                 else listOf("${v(i.title)}: ${v(i.detail)}")
             is SettingsItem.Note -> listOf(v(i.text))
-            is SettingsItem.Group -> listOf("${i.title}:") + itemLines(i.items).map { "  $it" }
+            // The saved networks: how many, never their names (#460).
+            is SettingsItem.Group -> if (i.copyKey == WifiSettings.SAVED) listOf("${i.title}: ${i.items.size}")
+                else listOf("${i.title}:") + itemLines(i.items).map { "  $it" }
             is SettingsItem.Choice -> listOf("${i.title}: ${v(i.value)}")
             // Its password is shown on request only (Show), never here: whether one is set.
             is SettingsItem.SignIn -> listOf("${i.title}: ${v { i.shown(i.isSet()) }}")

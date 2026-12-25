@@ -109,8 +109,8 @@ object S1Settings {
             deviceTitle = frameName(runtime),
             pin = runtime.pinLock(context),
             brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
+            wifi = WifiSettings.items(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
             discovery = runtime::discovery,
-            wifi = WifiSettings.item(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->
