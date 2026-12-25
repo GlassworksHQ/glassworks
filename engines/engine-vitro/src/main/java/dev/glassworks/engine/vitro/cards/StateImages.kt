@@ -43,6 +43,8 @@ internal class StateImageLoader(
     private val images: JSONObject,
     /** The card's own image, for a state [images] doesn't list. */
     private val own: (EntityState?) -> String?,
+    /** The picture asked for last couldn't be loaded. */
+    private val failed: () -> Unit = {},
     /** Shows a picture, or none. */
     private val show: (Bitmap?) -> Unit,
 ) {
@@ -66,7 +68,7 @@ internal class StateImageLoader(
                 if (bmp != null) {
                     shown = url
                     show(bmp)
-                }
+                } else failed()
             }
         }
     }

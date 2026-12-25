@@ -1,26 +1,16 @@
 {
- "title": "Entity cards in a stack: each is 93.6 CSS px and its border tall, and the fractions add up from card to card",
- "frames": [
-  "s1"
+ "title": "Entity and sensor cards in stacks: each is 93.6 CSS px and its border tall, and the fractions add up from card to card",
+ "frames": [],
+ "device_viewports": [
+  "wide",
+  "narrow"
  ],
- "card": {
-  "type": "vertical-stack",
+ "view_config": {
+  "title": "Sensors",
+  "type": "masonry",
   "cards": [
    {
-    "type": "entity",
-    "entity": "sensor.living_room"
-   },
-   {
-    "type": "entity",
-    "entity": "sensor.humidity"
-   },
-   {
-    "type": "entity",
-    "entity": "sensor.living_room",
-    "name": "Third"
-   },
-   {
-    "type": "horizontal-stack",
+    "type": "vertical-stack",
     "cards": [
      {
       "type": "entity",
@@ -29,25 +19,67 @@
      {
       "type": "entity",
       "entity": "sensor.mode"
+     },
+     {
+      "type": "entity",
+      "entity": "sensor.humidity",
+      "name": "Third"
+     },
+     {
+      "type": "horizontal-stack",
+      "cards": [
+       {
+        "type": "entity",
+        "entity": "sensor.humidity"
+       },
+       {
+        "type": "entity",
+        "entity": "sensor.mode"
+       }
+      ]
+     },
+     {
+      "type": "entity",
+      "entity": "sensor.mode",
+      "name": "Last"
      }
     ]
    },
    {
-    "type": "entity",
-    "entity": "sensor.mode",
-    "name": "Last"
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "sensor",
+      "entity": "sensor.living_room_pressure",
+      "graph": "line",
+      "name": "First"
+     },
+     {
+      "type": "sensor",
+      "entity": "sensor.living_room_pressure",
+      "graph": "line",
+      "name": "Second"
+     },
+     {
+      "type": "sensor",
+      "entity": "sensor.living_room_pressure",
+      "graph": "line",
+      "name": "Third"
+     }
+    ]
    }
   ]
  },
  "fixture": {
   "states": {
-   "sensor.living_room": {
-    "state": "21.5",
-    "last_changed": "-20m",
+   "sensor.living_room_pressure": {
+    "state": "1017.0",
+    "last_changed": -2280,
     "attributes": {
-     "friendly_name": "Living room",
-     "unit_of_measurement": "°C",
-     "state_class": "measurement"
+     "state_class": "measurement",
+     "unit_of_measurement": "hPa",
+     "device_class": "atmospheric_pressure",
+     "friendly_name": "Living Room Sensor Pressure"
     }
    },
    "sensor.humidity": {
@@ -64,6 +96,35 @@
     "last_changed": "-20m",
     "attributes": {
      "friendly_name": "Mode"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.living_room_pressure",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "dev-living-room-sensor",
+    "en": "Pressure",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   }
+  ],
+  "history": {
+   "sensor.living_room_pressure": {
+    "wave": {
+     "min": 1013,
+     "max": 1019,
+     "period": "18h",
+     "step": "10m",
+     "decimals": 1,
+     "quantum": 1,
+     "phase": 0.4
     }
    }
   }
