@@ -281,6 +281,14 @@ class FirstRunTest {
         assertEquals(listOf(PocketSetupActivity::class.java.name), started())
     }
 
+    /** Android ends the task that began at a launcher entry once that entry is off, and picking Pocket switches the panel's off. */
+    @Test fun pocketAndItsSetupHaveATaskOfTheirOwn() {
+        fun task(name: String) = app.packageManager.getActivityInfo(ComponentName(app.packageName, name), 0).taskAffinity
+        assertEquals("${app.packageName}.pocket", task(PocketSetupActivity::class.java.name))
+        assertEquals(task(PocketSetupActivity::class.java.name), task(PocketActivity::class.java.name))
+        assertFalse(task(MainActivity::class.java.name) == task(PocketActivity::class.java.name))
+    }
+
     @Test fun anOldEntryInRecentsOpensTheApp() {
         KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
         assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))

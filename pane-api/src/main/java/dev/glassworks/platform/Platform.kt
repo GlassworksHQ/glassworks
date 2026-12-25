@@ -283,12 +283,18 @@ open class PlatformApi(
     }
 
     /**
-     * The keyboard's height above [bottom], the bars' own ([safeAreaInsets]), in a window that draws under them
-     * ([drawUnderBars]) and resizes for the keyboard. Before Android 11 the system window insets take it in.
+     * What to keep clear of in a window that draws under Android's bars ([drawUnderBars]) and resizes for the keyboard, in
+     * px: left, top, right and bottom as [safeAreaInsets], then the keyboard's height above that bottom. Before Android 11
+     * nothing names the keyboard: the system window insets hold it or the bar, and Android 10 was seen to leave out the
+     * stable ones that tell them apart. No bar is as high as [KEYBOARD_DP], and no keyboard as low.
      */
     @Suppress("DEPRECATION")
-    fun keyboardAbove(insets: WindowInsets, bottom: Int): Int =
-        ((if (hasWindowInsetsController) Api30.imeBottom(insets) else insets.systemWindowInsetBottom) - bottom).coerceAtLeast(0)
+    fun barsAndKeyboard(insets: WindowInsets, root: View): IntArray {
+        if (hasWindowInsetsController) return safeAreaInsets(insets, root).let { it + (Api30.imeBottom(insets) - it[3]).coerceAtLeast(0) }
+        val low = insets.systemWindowInsetBottom
+        val bottom = if (low < KEYBOARD_DP * root.resources.displayMetrics.density) low else insets.stableInsetBottom
+        return intArrayOf(insets.systemWindowInsetLeft, insets.systemWindowInsetTop, insets.systemWindowInsetRight, bottom, low - bottom)
+    }
 
     /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
     fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
@@ -601,6 +607,10 @@ open class PlatformApi(
     // can't find them, and one it can't find in PlatformApi itself would have it verify PlatformApi, Platform and
     // everything that extends them again at every start (docs/research/art-start-path.md, StartPathVerifyTest).
     // Their arguments and results are types Android 10 has.
+
+    private companion object {
+        const val KEYBOARD_DP = 100
+    }
 
     private object Api24 {
         fun lineBreaks(text: String): List<Int>? {

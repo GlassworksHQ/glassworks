@@ -294,8 +294,11 @@ class PocketSetupActivity : Activity() {
     /** At home as far as Android can say: on Wi-Fi, a cable or a VPN, not on the phone network alone. */
     private fun onHomeNetwork(): Boolean = runCatching {
         val cm = getSystemService(ConnectivityManager::class.java)
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN).any(caps::hasTransport)
+        // Any of them, not the one in use: a phone on Wi-Fi may still send its traffic the other way.
+        @Suppress("DEPRECATION")
+        cm.allNetworks.mapNotNull(cm::getNetworkCapabilities).any { caps ->
+            listOf(NetworkCapabilities.TRANSPORT_WIFI, NetworkCapabilities.TRANSPORT_ETHERNET, NetworkCapabilities.TRANSPORT_VPN).any(caps::hasTransport)
+        }
     }.getOrDefault(true)
 
     private fun checkAddress(text: String) {
@@ -522,10 +525,7 @@ class PocketSetupActivity : Activity() {
         val started = glassworksRuntime.engine.started
         if (started != null && started.secureHosts != KioskPrefs(this).secureHosts()) return restart(PocketActivity::class.java)
         curtain = art
-        // In a task of its own: this one began at the panel's launcher entry, which is off now, and Android ends such a
-        // task a moment later, with whatever is in it.
-        startActivity(Intent(this, PocketActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) // in this same task (the manifest)
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }

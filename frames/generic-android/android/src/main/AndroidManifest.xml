@@ -123,12 +123,15 @@
 
         <!-- Glassworks Pocket (#1878): the dashboard as an ordinary app, on a phone. Android's own rotation, bars and
              Back. Picking a mode turns its launcher entry on and the other off (PocketMode), so a wall panel never shows
-             this one, and nobody else can start the activity itself. -->
+             this one, and nobody else can start the activity itself.
+             A task of its own, with its setup: Android ends the task that began at a launcher entry soon after that
+             entry is switched off, with everything in it. -->
         <activity
             android:name="dev.glassworks.pocket.PocketActivity"
             android:icon="@mipmap/ic_launcher_pocket"
             android:roundIcon="@mipmap/ic_launcher_pocket"
             android:exported="false"
+            android:taskAffinity="${applicationId}.pocket"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Pocket"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation"
@@ -137,8 +140,9 @@
         <activity
             android:name="dev.glassworks.pocket.setup.PocketSetupActivity"
             android:exported="false"
+            android:taskAffinity="${applicationId}.pocket"
             android:launchMode="singleTask"
-            android:theme="@style/Theme.Pocket"
+            android:theme="@style/Theme.PocketSetup"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation"
             android:windowSoftInputMode="adjustResize" />
         <activity-alias

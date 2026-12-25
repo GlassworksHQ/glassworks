@@ -96,7 +96,15 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         pose = to
         rings.going = to == Pose.FIND
         seek(false)
-        next.onceLaidOut { if (scene === next) move(first) }
+        next.onceLaidOut {
+            if (scene !== next) return@onceLaidOut
+            move(first)
+            // The keyboard, or a word on what went wrong, pushes the words up: the plates make room.
+            var top = next.contentTop
+            next.column.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (scene === next && next.contentTop != top) { top = next.contentTop; post { if (scene === next) move(false) } }
+            }
+        }
     }
 
     // ---- the plates
@@ -194,8 +202,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     // ---- the room there is
 
     override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
-        val (left, top, right, bottom) = Platform.safeAreaInsets(insets, rootView)
-        val keys = Platform.keyboardAbove(insets, bottom)
+        val (left, top, right, bottom, keys) = Platform.barsAndKeyboard(insets, rootView)
         if (safe.left != left || safe.top != top || safe.right != right || safe.bottom != bottom || keyboard != keys) {
             safe.set(left, top, right, bottom)
             keyboard = keys
