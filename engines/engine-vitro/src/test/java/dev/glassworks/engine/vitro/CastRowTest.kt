@@ -92,4 +92,15 @@ class CastRowTest {
         assertTrue(name.right <= why.left)
         assertTrue("two lines of 22.4 px", why.height in 44..46)
     }
+
+    @Test fun onAVeryNarrowRowNameAndTextRunPastItsEnd() {
+        // GeckoView, 150 px: `.flex` can't be narrower than the whole name and the text's longest word.
+        val c = card("""{"type": "cast"}""", width = 150)
+        val name = text(c, "Home Assistant Cast")
+        val why = text(c, "Cast API unavailable")
+        val row = why.parent as ViewGroup
+        assertTrue("the text starts past the card", left(why, c) > 150)
+        assertTrue("the name isn't squeezed to nothing", name.width > 100)
+        assertTrue("cut 16 px in", row.clipToPadding && row.paddingRight == 16)
+    }
 }

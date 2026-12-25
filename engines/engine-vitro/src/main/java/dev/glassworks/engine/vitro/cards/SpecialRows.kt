@@ -135,16 +135,20 @@ internal object SpecialRows {
         var end: TextView? = null
 
         /**
-         * `.flex { justify-content: space-between }` round two items that shrink: each loses its part of what's missing by
-         * its own width. The name can go to nothing (`overflow: hidden`), the text only to its longest word, and it wraps.
+         * `.flex { flex: 1; justify-content: space-between }` round two items that shrink: each loses its part of what's
+         * missing by its own width, the text down to its longest word, and it wraps. The box itself is never narrower than
+         * the whole name and that word (its automatic minimum), so on a very narrow row both run past its end, cut there.
          */
-        private fun shareRoom(room: Int, name: TextView, text: TextView) {
+        private fun shareRoom(free: Int, name: TextView, text: TextView) {
             fun width(v: TextView, s: CharSequence = v.text) = Layout.getDesiredWidth(s, v.paint)
+            val named = width(name)
             val wide = width(text)
-            val missing = width(name) + wide - room
             val longest = text.text.split(' ').maxOf { width(text, it) }
-            val share = if (missing <= 0f) wide else (wide - missing * wide / (width(name) + wide)).coerceAtLeast(longest)
+            val room = kotlin.math.max(free.toFloat(), named + longest)
+            val missing = named + wide - room
+            val share = if (missing <= 0f) wide else (wide - missing * wide / (named + wide)).coerceAtLeast(longest)
             text.layoutParams.width = kotlin.math.ceil(share).toInt()
+            name.layoutParams.width = kotlin.math.max(0, room.roundToInt() - text.layoutParams.width)
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -482,7 +486,7 @@ internal object SpecialRows {
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
         val name = GeckoCutText(ctx.context).apply { pageParagraph = true }
         text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
-        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT))
         layout.strut = name
         val why = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
             maxLines = Int.MAX_VALUE
