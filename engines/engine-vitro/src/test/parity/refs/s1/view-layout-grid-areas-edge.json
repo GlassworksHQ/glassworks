@@ -2,7 +2,7 @@
  "case": "view-layout-grid-areas-edge",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "f6943a7c98d52af4c10a5919d7774cf5e9dd2e96058e909209c2fc169e827928",
+ "pngSha256": "a8b996ea17dad48600300199490ac0e1a36dba3e0419c41af90181368174f0a1",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -28,21 +28,28 @@
   {
    "x": 8,
    "y": 8,
-   "w": 936,
+   "w": 779.08,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
    "x": 8,
    "y": 76,
-   "w": 464,
+   "w": 385.53,
    "h": 56,
    "type": "hui-tile-card"
   },
   {
-   "x": 480,
+   "x": 401.53,
    "y": 76,
-   "w": 464,
+   "w": 385.55,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 795.08,
+   "y": 144,
+   "w": 156.92,
    "h": 56,
    "type": "hui-tile-card"
   }
@@ -125,6 +132,32 @@
    "weight": 400,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Reading Lamp",
+   "x": 56,
+   "y": 12.61,
+   "w": 90.92,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "71%",
+   "x": 56,
+   "y": 32,
+   "w": 23.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
   }
  ],
  "states": {
@@ -165,6 +198,20 @@
     "color_mode": null,
     "brightness": null,
     "friendly_name": "Porch Lamp",
+    "supported_features": 40
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "light.reading_lamp": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "color_mode": "brightness",
+    "brightness": 180,
+    "friendly_name": "Reading Lamp",
     "supported_features": 40
    },
    "lc": 1794497280,

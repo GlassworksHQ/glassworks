@@ -1,5 +1,5 @@
 {
- "title": "layout-card grid view: numeric grid-area, overlapping area and unknown gap area",
+ "title": "layout-card grid view: numeric grid-area and unknown named area placed in implicit track",
  "frames": [
   "s1"
  ],
@@ -33,10 +33,10 @@
     }
    },
    {
-    "type": "custom:gap-card",
-    "height": 24,
+    "type": "tile",
+    "entity": "light.reading_lamp",
     "view_layout": {
-     "grid-area": "gap"
+     "grid-area": "missing"
     }
    }
   ]
@@ -79,6 +79,19 @@
      "color_mode": null,
      "brightness": null,
      "friendly_name": "Desk Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Reading Lamp",
      "supported_features": 40
     }
    }
