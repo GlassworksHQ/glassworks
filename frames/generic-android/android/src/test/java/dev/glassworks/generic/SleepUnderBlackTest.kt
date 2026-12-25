@@ -137,13 +137,15 @@ class SleepUnderBlackTest {
     /** The Shelly XL's radar sends F5 and F6, its buttons F1 to F4, its wall switch F11 and F12; a remote sends arrows. */
     @Test fun theShellyXlsRadarF5AndF6AndOtherKeysOfAPanelsOwnDontKeepItAwake() = awake(60) { h ->
         val keys = KeyDevices(h.activity)
-        repeat(65) {
+        repeat(55) {
             for (code in listOf(KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_F6, KeyEvent.KEYCODE_F11, KeyEvent.KEYCODE_DPAD_DOWN))
                 for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(keys.parts(a, code))
             h.activity.dispatchKeyEvent(keys.injected(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
             h.activity.dispatchKeyEvent(keys.withoutDevice(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
             h.advance(1_000)
         }
+        // Any key wakes a black screen, so none comes any more.
+        h.advance(10_000)
         assertTrue(h.app.glassworksRuntime.screen.blackout)
     }
 

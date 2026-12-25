@@ -7,7 +7,9 @@ import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.InputDeviceBuilder
+import org.robolectric.shadows.ShadowInputEvent
 
 /** Keys as Android sends them for a device: somebody's [keyboard], or a panel's own [parts] (its buttons, a radar, a remote's arrows). */
 class KeyDevices(context: Context) {
@@ -22,5 +24,8 @@ class KeyDevices(context: Context) {
     /** `adb shell input keyevent`, say. */
     fun injected(action: Int, code: Int) = key(action, code, 0, virtualId)
     fun withoutDevice(action: Int, code: Int) = key(action, code, 0, 799)
-    private fun key(action: Int, code: Int, repeat: Int, device: Int) = SystemClock.uptimeMillis().let { KeyEvent(it, it, action, code, repeat, 0, device, 0) }
+    private fun key(action: Int, code: Int, repeat: Int, device: Int) = SystemClock.uptimeMillis().let { KeyEvent(it, it, action, code, repeat, 0, device, 0) }.also {
+        // Android looks an event's device up by its id; Robolectric's event has to be told.
+        Shadow.extract<ShadowInputEvent>(it).setDevice(InputDevice.getDevice(device))
+    }
 }

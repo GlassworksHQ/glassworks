@@ -29,7 +29,7 @@ import dev.glassworks.platform.Platform
  * a password. On the thread the connection is called on.
  */
 fun InputConnection.countTyping(typed: () -> Unit): InputConnection =
-    if (Platform.hasTextAttributes) TypingConnection33(this, typed) else TypingConnection(this, typed)
+    if (Platform.hasTextAttributes) Newer.counting(this, typed) else TypingConnection(this, typed)
 
 /**
  * Calls somebody causes count. Those a keyboard makes by itself while it's merely open don't (what's around the cursor, a selection,
@@ -54,17 +54,37 @@ private open class TypingConnection(field: InputConnection, private val typed: (
     override fun performContextMenuAction(id: Int) = counted { super.performContextMenuAction(id) }
 }
 
-/** Android 13's keyboards may say more of a text, by calls of their own, which the wrapper hands on past the ones above. */
-@TargetApi(33)
-private class TypingConnection33(field: InputConnection, typed: () -> Unit) : TypingConnection(field, typed) {
-    override fun commitText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
-        counted { super.commitText(text, newCursorPosition, textAttribute) }
-    override fun setComposingText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
-        counted { super.setComposingText(text, newCursorPosition, textAttribute) }
+/**
+ * Later keyboards may say more of a text, by calls of their own, which the wrapper hands on past the ones above. Each Android's are in
+ * a holder of its own: Android 10 can't verify a class that has them (docs/research/art-start-path.md).
+ */
+private object Newer {
+    private object Api33 {
+        fun counting(field: InputConnection, typed: () -> Unit): InputConnection = Connection(field, typed)
 
-    @TargetApi(34)
-    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
-        counted { super.replaceText(start, end, text, newCursorPosition, textAttribute) }
+        @TargetApi(33)
+        private class Connection(field: InputConnection, typed: () -> Unit) : TypingConnection(field, typed) {
+            override fun commitText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
+                counted { super.commitText(text, newCursorPosition, textAttribute) }
+            override fun setComposingText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
+                counted { super.setComposingText(text, newCursorPosition, textAttribute) }
+        }
+    }
+
+    private object Api34 {
+        fun counting(field: InputConnection, typed: () -> Unit): InputConnection = Connection(field, typed)
+
+        @TargetApi(34)
+        private class Connection(field: InputConnection, private val typed: () -> Unit) : InputConnectionWrapper(field, false) {
+            override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?): Boolean {
+                typed()
+                return super.replaceText(start, end, text, newCursorPosition, textAttribute)
+            }
+        }
+    }
+
+    fun counting(field: InputConnection, typed: () -> Unit): InputConnection =
+        Api33.counting(if (Platform.hasTextReplacement) Api34.counting(field, typed) else field, typed)
 }
 
 /** Every field of ours somebody types in: the panel hears of it ([DialogInput.typed]), whatever window it's in. Main thread. */
