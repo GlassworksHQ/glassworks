@@ -9,6 +9,7 @@ import dev.glassworks.shard.PlaybackState
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.ShardEvent
+import dev.glassworks.shard.TouchGesture
 import dev.glassworks.shard.VoiceState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,11 +48,13 @@ class FakePanelControlsTest {
             context.keyPressed(it, "button_1", KeyPress.LONG)
             context.viewChanged(it, "/lovelace/kitchen")
             context.nowPlaying(it, PlaybackState.PLAYING, "Song", "Band", null)
+            context.gestureMade(it, TouchGesture.FingerHold(2))
         }
         assertEquals(
             listOf(
                 "ScreenChanged(false)", "PresenceChanged(true)", "VoiceChanged(LISTENING)", "KeyPressed(button_1, LONG)",
                 "ViewChanged(/lovelace/kitchen)", "NowPlaying(PLAYING, Song, Band, null)",
+                "GestureMade(FingerHold(2))",
             ),
             shard.events.map { it.toString() },
         )

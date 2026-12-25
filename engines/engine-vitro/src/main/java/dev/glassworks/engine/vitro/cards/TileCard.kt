@@ -103,8 +103,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
     internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile")
-    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }
-    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }
+    // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
+    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
+    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
 
     /** The icon's corners where a theme sets them, on HA's own tile: Mushroom's cards have one of theirs, and its template card draws its own icon ([buildMushroomTemplate]). */
     private val iconCorners: CssCorners? get() = if (config.type == "tile") ctx.tileIconCorners() else null
@@ -273,7 +274,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val row = labels.parent as View
         val dp = ctx.dp
         val below = container.height - row.height
-        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
+        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below - borderPastTopPx(BORDER_BOTTOM)).toFloat(), dp)
         val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
         val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
         val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
@@ -543,6 +544,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ha-tile-info: 14 px / 500 on a 22.4 px line over 12 px on a 14.4 px line, both centered in their box.
             titleView.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             stateView.gravity = titleView.gravity
+            if (vertical) for (line in listOf(titleView, stateView)) (line as? GeckoCutText)?.centreExactly = true
             titleView.setCssLetterSpacing(infoStyle.primary.spacingEm)
             stateView.setCssLetterSpacing(infoStyle.secondary.spacingEm)
             // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the
@@ -660,7 +662,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         isClickable = cardInteractive
         if (cardInteractive) {
             setGuardedClickListener { ctx.performAction(tapAction, entityId) }
-            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            applyCardRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(tileColor(entityId?.let { ctx.store[it] })) }
         }
         bindHoldAction(holdAction, entityId)
         bindDoubleTapAction(if (cardInteractive) actions.doubleTap else null, entityId)

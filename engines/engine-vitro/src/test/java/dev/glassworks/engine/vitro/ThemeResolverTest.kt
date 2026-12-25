@@ -348,7 +348,7 @@ class ThemeResolverTest {
     }
 
     @Test
-    fun cardModUsesCssNamedColorsWithoutChangingTheHomeAssistantPalette() {
+    fun cardModUsesCssNamedColors() {
         val style = ThemeResolver.parseCardMod(
             "ha-card { background: var(--ink); color: red; border: 2px solid RebeccaPurple }",
             mapOf("ink" to "papayawhip"),
@@ -356,7 +356,6 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFFFEFD5), style.backgroundColor)
         assertEquals(argb(0xFFFF0000), style.textColor)
         assertEquals(argb(0xFF663399), style.borderColor)
-        assertEquals(argb(0xFFF44336), ThemeResolver.parseColor("red"))
         assertNull(ThemeResolver.parseCardMod("ha-card { background: amber }").backgroundColor)
     }
 
@@ -401,13 +400,15 @@ class ThemeResolverTest {
     }
 
     @Test
-    fun parseColorReadsNamedColors() {
-        assertEquals(argb(0xFFF44336), ThemeResolver.parseColor("red"))
+    fun parseColorReadsTheBrowsersNames() {
+        assertEquals(argb(0xFFFF0000), ThemeResolver.parseColor("red"))
         assertEquals(argb(0xFFFFFFFF), ThemeResolver.parseColor("WHITE"))
         assertEquals(argb(0xFF000000), ThemeResolver.parseColor("black"))
         assertEquals(0, ThemeResolver.parseColor("transparent"))
         assertEquals(ThemeResolver.parseColor("gray"), ThemeResolver.parseColor("grey"))
-        assertEquals(argb(0xFF2196F3), ThemeResolver.parseColor(" Blue "))
+        assertEquals(argb(0xFF0000FF), ThemeResolver.parseColor(" Blue "))
+        assertEquals(argb(0xFFDC143C), ThemeResolver.parseColor("crimson"))
+        assertNull("a name of Home Assistant's palette only", ThemeResolver.parseColor("amber"))
     }
 
     @Test
@@ -440,7 +441,7 @@ class ThemeResolverTest {
     @Test
     fun backgroundColorIsSolid() {
         assertEquals(ThemeBackground.Solid(argb(0xFF112233)), ThemeResolver.parseBackground("#112233", 0))
-        assertEquals(ThemeBackground.Solid(argb(0xFFF44336)), ThemeResolver.parseBackground("red", 0))
+        assertEquals(ThemeBackground.Solid(argb(0xFFFF0000)), ThemeResolver.parseBackground("red", 0))
     }
 
     @Test

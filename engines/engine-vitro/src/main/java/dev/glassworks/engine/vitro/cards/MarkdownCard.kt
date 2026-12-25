@@ -113,7 +113,7 @@ class MarkdownCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(
             bindHaActions(ctx, config.raw, config.entity, defaultTap = "none", defaultHold = "none")
             isClickable = true
             isFocusable = true
-            applyHaRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            applyCardRipple(this, if (textOnly) 0f else ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(ctx.theme.secondaryTextColor) }
             VitroAccess.role(this, A11yRole.BUTTON)
         }
 

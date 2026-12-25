@@ -52,6 +52,7 @@ import kotlin.math.roundToInt
 class VitroFallbackReturnTest {
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+    @get:org.junit.Rule val clockMoves = ClockMoves()
 
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"

@@ -473,7 +473,15 @@ class MdSvg private constructor(
                             val p = Path()
                             val rect = RectF(x, y, x + w, y + h)
                             if (rx > 0f || ry > 0f) p.addRoundRect(rect, min(rx, w / 2f), min(ry, h / 2f), Path.Direction.CW)
-                            else p.addRect(rect, Path.Direction.CW)
+                            else {
+                                // Not addRect: up to Android 11 a path of nothing but such boxes is drawn in whole units, here the
+                                // picture's own, before it's scaled up (#4248).
+                                p.moveTo(rect.left, rect.top)
+                                p.lineTo(rect.right, rect.top)
+                                p.lineTo(rect.right, rect.bottom)
+                                p.lineTo(rect.left, rect.bottom)
+                                p.close()
+                            }
                             shapes += Shape(p, attrs, matrix)
                         }
                     }

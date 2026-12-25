@@ -1,0 +1,591 @@
+{
+ "case": "tile-like-side-borders-home",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "c91e9f239c2f42d025715d79c658c3d8f3ccd88082ec1a8ad044869c93238411",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 314
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 297.78,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Updates",
+   "x": 56,
+   "y": 12.61,
+   "w": 52.58,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2 updates available",
+   "x": 56,
+   "y": 32,
+   "w": 110.44,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Repairs",
+   "x": 56,
+   "y": 76.61,
+   "w": 48.14,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 issue",
+   "x": 56,
+   "y": 96,
+   "w": 40.78,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Devices discovered",
+   "x": 191.55,
+   "y": 190,
+   "w": 122.89,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 device to add",
+   "x": 209.61,
+   "y": 209.39,
+   "w": 86.78,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Alerts",
+   "x": 61,
+   "y": 254.39,
+   "w": 38.16,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "1 active alert",
+   "x": 61,
+   "y": 273.78,
+   "w": 74.09,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "update.home_assistant_core_update": {
+   "s": "on",
+   "a": {
+    "auto_update": false,
+    "installed_version": "1.0",
+    "in_progress": false,
+    "latest_version": "1.1",
+    "release_summary": null,
+    "release_url": null,
+    "skipped_version": null,
+    "title": "Home Assistant Core",
+    "update_percentage": null,
+    "friendly_name": "Home Assistant Core update",
+    "supported_features": 23
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "update.kitchen_esphome": {
+   "s": "on",
+   "a": {
+    "auto_update": false,
+    "installed_version": "1.0",
+    "in_progress": false,
+    "latest_version": "1.1",
+    "release_summary": null,
+    "release_url": null,
+    "skipped_version": null,
+    "title": "Kitchen node",
+    "update_percentage": null,
+    "friendly_name": "Kitchen node update",
+    "supported_features": 1
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "update.hallway_bulb": {
+   "s": "on",
+   "a": {
+    "auto_update": false,
+    "installed_version": "1.0",
+    "in_progress": false,
+    "latest_version": "1.1",
+    "release_summary": null,
+    "release_url": null,
+    "skipped_version": null,
+    "title": "Hallway bulb",
+    "update_percentage": null,
+    "friendly_name": "Hallway bulb update",
+    "supported_features": 0
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "update.porch_camera": {
+   "s": "off",
+   "a": {
+    "auto_update": false,
+    "installed_version": "1.0",
+    "in_progress": false,
+    "latest_version": "1.0",
+    "release_summary": null,
+    "release_url": null,
+    "skipped_version": null,
+    "title": "Porch camera",
+    "update_percentage": null,
+    "friendly_name": "Porch camera update",
+    "supported_features": 1
+   },
+   "lc": 1794497880,
+   "lu": 1794497880
+  },
+  "binary_sensor.back_door": {
+   "s": "on",
+   "a": {
+    "device_class": "door",
+    "friendly_name": "Back Door"
+   },
+   "lc": 1794499380,
+   "lu": 1794499380
+  },
+  "light.light_on_dimmed": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "supported_features": 40,
+    "color_mode": "brightness",
+    "brightness": 166,
+    "friendly_name": "Kitchen Pendant"
+   },
+   "lc": 1794497580,
+   "lu": 1794497580
+  },
+  "light.light_on_color": {
+   "s": "on",
+   "a": {
+    "supported_color_modes": [
+     "color_temp",
+     "hs"
+    ],
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6535,
+    "min_mireds": 153,
+    "max_mireds": 500,
+    "supported_features": 40,
+    "color_mode": "hs",
+    "brightness": 204,
+    "hs_color": [
+     24,
+     84
+    ],
+    "rgb_color": [
+     255,
+     129,
+     40
+    ],
+    "xy_color": [
+     0.594,
+     0.371
+    ],
+    "friendly_name": "Kitchen Pendant"
+   },
+   "lc": 1794498960,
+   "lu": 1794498960
+  },
+  "light.light_off": {
+   "s": "off",
+   "a": {
+    "supported_color_modes": [
+     "color_temp",
+     "hs"
+    ],
+    "min_color_temp_kelvin": 2000,
+    "max_color_temp_kelvin": 6535,
+    "min_mireds": 153,
+    "max_mireds": 500,
+    "supported_features": 40,
+    "friendly_name": "Kitchen Pendant"
+   },
+   "lc": 1794488880,
+   "lu": 1794488880
+  },
+  "light.light_unavailable": {
+   "s": "unavailable",
+   "a": {
+    "supported_color_modes": [
+     "brightness"
+    ],
+    "restored": true,
+    "supported_features": 40,
+    "friendly_name": "Kitchen Pendant"
+   },
+   "lc": 1794498480,
+   "lu": 1794498480
+  },
+  "switch.switch_on": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Patio Heater"
+   },
+   "lc": 1794497280,
+   "lu": 1794497280
+  },
+  "switch.switch_off": {
+   "s": "off",
+   "a": {
+    "friendly_name": "Patio Heater"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {
+  "{{ states.update | selectattr('state', 'eq', 'on') | map(attribute='attributes.supported_features', default=0) | map('int', 0) | map('bitwise_and', 1) | select | list | count }}": {
+   "result": "2"
+  }
+ },
+ "display": {
+  "entities": [
+   {
+    "ei": "binary_sensor.back_door",
+    "pl": "zha",
+    "ai": "hallway"
+   },
+   {
+    "ei": "light.light_off",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "light.light_on_color",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "light.light_unavailable",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_off",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Heater",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "device-2",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Kitchen"
+   },
+   {
+    "id": "device-2",
+    "name": "Patio"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "hallway",
+    "name": "Hallway"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "binary_sensor",
+    "light",
+    "switch",
+    "update"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "binary_sensor": {
+     "_": {
+      "default": "mdi:radiobox-blank",
+      "state": {
+       "on": "mdi:checkbox-marked-circle"
+      }
+     },
+     "door": {
+      "default": "mdi:door-closed",
+      "state": {
+       "on": "mdi:door-open"
+      }
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "switch": {
+     "_": {
+      "default": "mdi:toggle-switch-variant",
+      "state": {
+       "off": "mdi:toggle-switch-variant-off"
+      }
+     }
+    },
+    "update": {
+     "_": {
+      "default": "mdi:package-up",
+      "state": {
+       "off": "mdi:package"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.binary_sensor.entity_component._.state.off": "Off",
+    "component.binary_sensor.entity_component._.state.on": "On",
+    "component.binary_sensor.entity_component.door.name": "Door",
+    "component.binary_sensor.entity_component.door.state.off": "Closed",
+    "component.binary_sensor.entity_component.door.state.on": "Open",
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.switch.entity_component._.state.off": "Off",
+    "component.switch.entity_component._.state.on": "On",
+    "component.update.entity_component._.state.off": "Up-to-date",
+    "component.update.entity_component._.state.on": "Update available",
+    "component.update.entity_component._.state_attributes.auto_update.name": "Auto update",
+    "component.update.entity_component._.state_attributes.auto_update.state.false": "No",
+    "component.update.entity_component._.state_attributes.auto_update.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.in_progress.name": "In progress",
+    "component.update.entity_component._.state_attributes.in_progress.state.false": "No",
+    "component.update.entity_component._.state_attributes.in_progress.state.true": "Yes",
+    "component.update.entity_component._.state_attributes.installed_version.name": "Installed version",
+    "component.update.entity_component._.state_attributes.latest_version.name": "Latest version",
+    "component.update.entity_component._.state_attributes.release_summary.name": "Release summary",
+    "component.update.entity_component._.state_attributes.release_url.name": "Release URL",
+    "component.update.entity_component._.state_attributes.skipped_version.name": "Skipped version",
+    "component.update.entity_component._.state_attributes.title.name": "Title"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": [
+     {
+      "breaks_in_ha_version": null,
+      "created": "2026-12-01T00:00:00+00:00",
+      "dismissed_version": null,
+      "domain": "demo",
+      "ignored": false,
+      "is_fixable": true,
+      "issue_domain": null,
+      "issue_id": "outdated_integration",
+      "learn_more_url": null,
+      "severity": "warning",
+      "translation_key": "outdated",
+      "translation_placeholders": null
+     },
+     {
+      "breaks_in_ha_version": null,
+      "created": "2026-12-01T00:00:00+00:00",
+      "dismissed_version": "2026.11.0",
+      "domain": "demo",
+      "ignored": true,
+      "is_fixable": false,
+      "issue_id": "old_ignored",
+      "issue_domain": null,
+      "learn_more_url": null,
+      "severity": "warning",
+      "translation_key": "old",
+      "translation_placeholders": null
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "config_entries/flow/subscribe"
+   },
+   "events": [
+    [
+     {
+      "type": null,
+      "flow_id": "f-zeroconf",
+      "flow": {
+       "flow_id": "f-zeroconf",
+       "handler": "demo",
+       "step_id": "confirm",
+       "context": {
+        "source": "zeroconf",
+        "title_placeholders": {
+         "name": "Kitchen speaker"
+        }
+       }
+      }
+     },
+     {
+      "type": null,
+      "flow_id": "f-user",
+      "flow": {
+       "flow_id": "f-user",
+       "handler": "demo",
+       "step_id": "user",
+       "context": {
+        "source": "user"
+       }
+      }
+     }
+    ]
+   ],
+   "result": null
+  }
+ ]
+}

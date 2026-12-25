@@ -207,6 +207,14 @@ class HaCardDrawable : GradientDrawable {
     /** When true, draw [boxShadows] even over an opaque fill (Android 9+, e.g. a sections view footer's `--ha-box-shadow-l`). */
     internal var drawOpaqueBoxShadows: Boolean = false
 
+    /** Draws the fill without its border, kept for later: HA's error card (`border-width: 0`) stands in for the card. */
+    internal var borderHidden = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidateSelf()
+        }
+
     /** Whether this draws [boxShadows], round its box. */
     internal val drawsShadow: Boolean
         get() = boxShadows != null && solidFill && rectangle &&
@@ -223,7 +231,7 @@ class HaCardDrawable : GradientDrawable {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
             boxShadows?.draw(canvas, ringOuter, ringOuterRadii)
         }
-        if (sided) {
+        if (sided && !borderHidden) {
             drawSided(canvas)
             return
         }
@@ -241,7 +249,7 @@ class HaCardDrawable : GradientDrawable {
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
         }
-        if (Color.alpha(stroke) > 0) {
+        if (Color.alpha(stroke) > 0 && !borderHidden) {
             ringPaint.color = modulate(stroke, a)
             ringPaint.colorFilter = filter
             drawRing(canvas)

@@ -942,6 +942,7 @@ class VitroEngine(
             vitroView.sidebar.onEntitiesChanged = {
                 main.post { if (!disposed && displayedDashboard != null) subscribeSelectedView(replace = true) }
             }
+            vitroView.sidebar.appRows = host::sidebarRows
             vitroView.bindSidebar(
                 client = { client }, displayed = { (displayedDashboard ?: rereading)?.second },
                 root = { currentDashboardPath?.takeUnless { it == NO_DASHBOARD } },
