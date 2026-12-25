@@ -477,14 +477,34 @@ class EnergyFlowsTest {
         }
     }
 
-    /** The names' sizes follow the readings: a letter is measured once, and gives the width at any of them. */
+    /** The names' sizes follow the readings: a letter is measured once, and gives Gecko's app-unit width at any of them. */
     @Test
     fun aLetterIsAsWideAsMeasuredAtEverySize() {
         for (i in 0..200) {
             val size = 1f + i * 0.0567f
-            for (ch in "Wi.8 ") assertEquals("$ch at $size", dev.glassworks.engine.vitro.cards.ChartView.width("$ch", size).toDouble(), dev.glassworks.engine.vitro.cards.ZrText.charWidth(ch, size), 0.0)
+            for (ch in "Wi.8 ") {
+                val want = kotlin.math.floor(dev.glassworks.engine.vitro.cards.ChartView.width("$ch", size).toDouble() * 60.0 + 0.5) / 60.0
+                assertEquals("$ch at $size", want, dev.glassworks.engine.vitro.cards.ZrText.charWidth(ch, size), 0.0)
+            }
             assertEquals(size.toDouble(), dev.glassworks.engine.vitro.cards.ZrText.charWidth('\u5BB6', size), 0.0)
         }
+    }
+
+    /**
+     * Near HA's 1 px wrap margin in `fit-label-font-size.ts`, GeckoView rounds each canvas glyph to its 1/60 CSS px
+     * app unit: "Lights and everything else" (138.64 px unrounded, 138.73 px in app units) steps past the 138.67 px
+     * check room so HA keeps 12 px and wraps the space onto the next line in the 139.67 px draw box (#4192).
+     */
+    @Test
+    fun aSankeyLabelAtTheOnePixelWrapEdgeFollowsGeckoAppUnits() {
+        val text = "Lights and everything else upstairs"
+        val beside = 1048f / 6f - 35f // 139.6667 CSS px (6-column panel sankey at 1080 CSS px)
+        val size = dev.glassworks.engine.vitro.cards.ZrText.fit(text, 12f, beside, 150f)
+        assertEquals("keeps 12 px instead of shrinking to ~11.75 px", 12f, size, 0.01f)
+        val lines = dev.glassworks.engine.vitro.cards.ZrText.wrap(text, beside.toDouble()) {
+            dev.glassworks.engine.vitro.cards.ZrText.charWidth(it, size)
+        }
+        assertEquals(listOf("Lights and everything else", " upstairs"), lines)
     }
 
     /** Twenty-five readings in two seconds: the first and the last are drawn, and nothing else until something changes. */

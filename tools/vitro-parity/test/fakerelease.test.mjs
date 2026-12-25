@@ -278,3 +278,33 @@ test("teardown joins a switch under way and stops the fake it started, never onl
   const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
   assert.match(device, /fakes \? fakes\.stop\(\) : fake\.stop\(\)/, "device.mjs's teardown stops whatever ReleaseFakes owns");
 });
+
+test('every e2e test that starts a fake HA launches Chromium inside try so a missing browser still stops the fake', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const dir = fileURLToPath(new URL('.', import.meta.url));
+  for (const name of readdirSync(dir).filter((f) => f.endsWith('.e2e.test.mjs')).sort()) {
+    const src = readFileSync(join(dir, name), 'utf8');
+    let at = 0;
+    while ((at = src.indexOf('startFake(', at)) !== -1) {
+      const after = src.slice(at);
+      const tryAt = after.indexOf('try {');
+      const launchAt = after.search(/\blaunch(?:ForCapture)?\(/);
+      assert.ok(tryAt !== -1, `${name}: startFake has no try/finally`);
+      if (launchAt !== -1) {
+        assert.ok(launchAt > tryAt, `${name}: browser launch sits outside try after startFake, leaving fakeha running if Chromium is missing`);
+      }
+      at += 'startFake('.length;
+    }
+  }
+});
+
+test('page-subscriptions.e2e exits at once without Chrome instead of leaving fakeha running', { timeout: 30000 }, async () => {
+  const { spawnSync } = await import('node:child_process');
+  const script = fileURLToPath(new URL('./page-subscriptions.e2e.test.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, ['--test', script], {
+    env: { ...process.env, CHROME: '/nonexistent-chrome-for-test', GW_PERF_FRONTEND: join(ROOT, 'tools', 'perf', 'test', 'stub_frontend') },
+    encoding: 'utf8', timeout: 20000,
+  });
+  assert.equal(r.signal, null, `hung until killed:\n${r.stdout}\n${r.stderr}`);
+  assert.equal(r.error, undefined, String(r.error));
+});

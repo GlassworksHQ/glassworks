@@ -14,6 +14,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import kotlin.math.floor
+
 /** How ECharts' canvas library lays its texts out (zrender 6.1.0, `src/graphic/helper/parseText.ts`). */
 internal object ZrText {
     /**
@@ -25,16 +27,22 @@ internal object ZrText {
         else -> true
     }
 
-    /** `measureCharWidth` at [sizeCss] px: an ASCII letter's own width, and for any other that of a Chinese one, as wide as the text is high. */
+    /**
+     * `measureCharWidth` at [sizeCss] px: an ASCII letter's own width rounded to Gecko's 1/60 CSS px app unit
+     * (`docs/research/vitro-gecko-text-advances.md`), and for any other that of a Chinese one, as wide as the text is high.
+     */
     fun charWidth(ch: Char, sizeCss: Float = 12f): Double {
         if (ch.code > 127) return sizeCss.toDouble()
         // Asked for each letter of each name on every draw, at sizes that follow the readings: worked out once for them all.
         if (asciiWidths[ch.code].isNaN()) asciiWidths[ch.code] = ChartView.width(ch.toString(), EM)
-        return (asciiWidths[ch.code] * sizeCss / EM).toDouble()
+        return floor(asciiWidths[ch.code].toDouble() * sizeCss / EM * APP_UNITS + 0.5) / APP_UNITS
     }
 
     /** Roboto's em, at which [ChartView.width] measures: a width follows from it for any size without rounding. */
     private const val EM = 2048f
+
+    /** Gecko's app units per CSS px, to which GeckoView's canvas shapes each glyph advance (#4192). */
+    private const val APP_UNITS = 60.0
     private val asciiWidths = FloatArray(128) { Float.NaN }
 
     /**
