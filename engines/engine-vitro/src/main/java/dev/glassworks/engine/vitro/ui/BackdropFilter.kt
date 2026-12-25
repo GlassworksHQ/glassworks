@@ -2,7 +2,7 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.theme
+package dev.glassworks.engine.vitro.ui
 
 import android.graphics.ColorMatrix
 import dev.glassworks.engine.vitro.cards.CssFilter

@@ -12,7 +12,7 @@ import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
-import dev.glassworks.engine.vitro.theme.BackdropFilter
+import dev.glassworks.engine.vitro.ui.BackdropFilter
 import dev.glassworks.engine.vitro.ui.GlassPicture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

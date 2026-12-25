@@ -339,7 +339,7 @@ class CardGlassTest {
         val sheet = "ha-card { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; } "
         val layer = "ha-card::before { content: ''; backdrop-filter: var(--ha-card-backdrop-filter); }"
         val value = of(CardGlass.VARIABLE to frosted, "card-mod-theme" to "Glass", "card-mod-card" to sheet + layer)
-        assertNotNull("a layer of its own", dev.glassworks.engine.vitro.theme.BackdropFilter.parse(value))
+        assertNotNull("a layer of its own", dev.glassworks.engine.vitro.ui.BackdropFilter.parse(value))
         assertNull("turned off", of(blur, "card-mod-theme" to "Glass", "card-mod-card" to sheet))
     }
 }

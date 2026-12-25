@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import dev.glassworks.engine.vitro.cards.CssFilter
-import dev.glassworks.engine.vitro.theme.BackdropFilter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
