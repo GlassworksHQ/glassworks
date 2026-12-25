@@ -75,9 +75,6 @@ open class PlatformApi(
     /** `Process.getStartElapsedRealtime` exists (Android 7). Below it, `/proc/self/stat` has the start time. */
     val hasProcessStartTime: Boolean get() = apiLevel >= 24
 
-    /** API 24: `Settings.Global.BOOT_COUNT`, how often the device has started. */
-    val hasBootCount: Boolean get() = apiLevel >= 24
-
     /**
      * `logcat -v epoch` exists (Android 7). Below it, `logcat` rejects `-v epoch` and exits, so callers must fall
      * back to `-v threadtime`.

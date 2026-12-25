@@ -24,6 +24,5 @@ object TestHold {
      * Which boot this is: a hold saved in another boot is not this one's. Android 7 added the count
      * ([TestHoldFile.NO_BOOT] before, and whenever the settings can't be read, as while their provider is starting).
      */
-    internal fun boot(c: Context): Long =
-        runCatching { android.provider.Settings.Global.getInt(c.contentResolver, "boot_count", -1).toLong() }.getOrDefault(TestHoldFile.NO_BOOT)
+    internal fun boot(c: Context): Long = Platform.bootCount(c)?.toLong() ?: TestHoldFile.NO_BOOT
 }

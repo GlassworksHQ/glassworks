@@ -32,7 +32,6 @@ class PlatformTest {
         Triple("hasLocaleList", 24) { it.hasLocaleList },
         Triple("hasSetProgressAction", 24) { it.hasSetProgressAction },
         Triple("hasProcessStartTime", 24) { it.hasProcessStartTime },
-        Triple("hasBootCount", 24) { it.hasBootCount },
         Triple("hasLogcatEpoch", 24) { it.hasLogcatEpoch },
         Triple("hasIcuBreakIterator", 24) { it.hasIcuBreakIterator },
         Triple("hasIsrgRootX1", 25) { it.hasIsrgRootX1 },
