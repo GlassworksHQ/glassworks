@@ -232,7 +232,7 @@ class KioskPrefs(
         get() = sp.getBoolean(KEY_POCKET_TIP_SHOWN, false)
         internal set(v) = sp.edit().putBoolean(KEY_POCKET_TIP_SHOWN, v).apply()
 
-    /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own until it has [homes], which have one each. */
+    /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own while no home is open. Each home has its own ([Home.vitro]). */
     private val vitroKey: String get() = if (pocket) KEY_POCKET_VITRO_ENABLED else KEY_VITRO_ENABLED
 
     /**
@@ -241,19 +241,23 @@ class KioskPrefs(
      * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
      */
     var vitroEnabled: Boolean
-        get() = homes?.let { it.current?.vitro ?: true } ?: sp.getBoolean(vitroKey, pocket)
+        get() = homes?.current?.let { it.vitro ?: true } ?: sp.getBoolean(vitroKey, pocket)
         set(v) {
             // Unchanged, nothing changes: MainActivity sets it on every intent that carries `vitro`, the activity's
             // recreate included, and clearing the marker and the strikes there would keep the crash guard from counting.
             if (v == vitroEnabled) return
             val e = sp.edit()
-            homes?.run { changeCurrent { it.copy(vitro = v) } } ?: e.putBoolean(vitroKey, v)
+            keepVitro(e, v)
             if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT)
                 .remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
             // On or off, the last start's marker goes: it belonged to the setting before this one.
             e.remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             e.commit()
         }
+
+    /** Writes [on] where [vitroEnabled] reads it: to the open home, or with none to [e], which isn't committed yet. False when it couldn't be. */
+    private fun keepVitro(e: android.content.SharedPreferences.Editor, on: Boolean): Boolean =
+        homes?.takeIf { it.current != null }?.changeCurrent { it.copy(vitro = on) } ?: true.also { e.putBoolean(vitroKey, on) }
 
     /** Seeds Vitro on once for a fresh install on a low-RAM frame, without overriding an explicit choice or sentinel disable. */
     fun defaultVitroEnabled() {
@@ -344,7 +348,7 @@ class KioskPrefs(
     fun turnVitroOffAfterLateCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = true)
 
     private fun turnVitroOff(reason: String, atMs: Long, late: Boolean): Boolean =
-        sp.edit().also { e -> homes?.run { if (!changeCurrent { it.copy(vitro = false) }) return false } ?: e.putBoolean(vitroKey, false) }.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+        sp.edit().also { e -> if (!keepVitro(e, false)) return false }.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_LATE, late)
             .putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
@@ -789,10 +793,13 @@ class KioskPrefs(
     fun engineStart(): List<String> = engineStart(secureHosts(), url)
 
     /**
-     * [secureHosts] for the web engine to start with, which it reads once per process: in Pocket every home's host, so
-     * opening another home needs no restart. Which page is trusted with the microphone stays with [secureHosts].
+     * [secureHosts] for the web engine to start with, which it reads once per process: in Pocket every home's host, and the
+     * one the app reaches it at ([Homes.reach], #449), so opening another home needs no restart. Which page is trusted with
+     * the microphone stays with [secureHosts].
      */
-    fun engineHosts(): List<String> = homes?.let { h -> (secureHosts() + h.all.map { it.host }.filter { it.isNotEmpty() }).distinct() } ?: secureHosts()
+    fun engineHosts(): List<String> = homes?.let { h ->
+        (secureHosts() + h.all.flatMap { listOfNotNull(it.host, h.reach(it)?.let(Uri::parse)?.host) }.filter { it.isNotEmpty() }).distinct()
+    } ?: secureHosts()
 
     /** Hosts that Gecko should treat as a secure context, so getUserMedia/AudioWorklet work over http. */
     fun secureHosts(): List<String> {

@@ -202,9 +202,12 @@ class Homes internal constructor(
 
     // ---- between the app's two modes (HomesMove)
 
-    /** The store's first state: [first], the app's one Home Assistant until now, or none. */
+    /**
+     * The store's first state: [first], the app's one Home Assistant until now, or none. The panel has its settings until the
+     * move is done, so it's noted as [lent]: cut off here, the next try finds it again, also with no sign-in to know it by.
+     */
     internal fun start(first: Home?, signIn: StoredAuth?): Boolean =
-        save(State().with(homes = listOfNotNull(first), recent = listOfNotNull(first?.id)), if (first != null && signIn != null) mapOf(first.id to signIn) else null)
+        save(State().with(homes = listOfNotNull(first), recent = listOfNotNull(first?.id), lent = first?.id), if (first != null && signIn != null) mapOf(first.id to signIn) else null)
 
     /** Notes that the wall panel has [id]'s settings and sign-in from now on. */
     internal fun lend(id: String?): Boolean = synchronized(lock) { save(state().with(lent = id)) }
