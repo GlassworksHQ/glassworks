@@ -51,7 +51,7 @@ internal object CardModUnset {
 
     /** What a theme's sheet for every card says in place of a line whose variable is missing. */
     private val IN_A_SHEET = mapOf(
-        "background" to "transparent", "background-color" to "transparent", "border" to "0px solid", "border-width" to "3px",
+        "background" to "transparent", "background-color" to "transparent", "border" to "0", "border-width" to "3px",
         "border-color" to "var(--primary-text-color)", "border-radius" to "0px", "opacity" to "1", "backdrop-filter" to "none",
     )
 
