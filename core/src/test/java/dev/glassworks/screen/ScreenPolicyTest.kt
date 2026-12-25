@@ -49,6 +49,7 @@ class ScreenPolicyTest {
         override val presenceRangeM = 0f
         override val minBrightness = 0.1f
         override var maxBrightness = 1f
+        override var approachKeepsSaver = false
     }
 
     /** Counts starts and stops, and lets a test send a reading while it is started. */
@@ -162,6 +163,415 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /** A policy whose screensaver is due after a minute, as Core's own display has it, and stays when someone walks up. */
+    private class Kept(val screen: ScreenPolicy) {
+        var showing = false
+        /** What the panel showed as its black lifted. */
+        val lit = mutableListOf<String>()
+        val idle: (Long) -> Unit = { showing = it >= 60_000 }
+        init {
+            screen.saverShowing = { showing }
+            screen.onIdle = idle
+            screen.onBlackout = { if (!it) lit += if (showing) "screensaver" else "dashboard" }
+            lit.clear() // it says how it is as it's set
+        }
+    }
+
+    @Test fun someoneWalkingUpKeepsAScreensaverThatStaysAndTheScreenOn() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        val saver = Kept(screen)
+        screen.start(context)
+        try {
+            presence.presence!!(true, 1f)
+            advance(100_000)
+            assertFalse("it doesn't start on someone reading the dashboard", saver.showing)
+            presence.presence!!(false, 0f)
+            advance(61_000)
+            assertTrue(saver.showing)
+            presence.presence!!(true, 1f)
+            screen.arrived()
+            advance(300_000)
+            assertTrue("it stays for as long as they're near", saver.showing)
+            assertTrue("and the screen with it", screen.screenOn)
+            presence.presence!!(false, 0f)
+            advance(118_000)
+            assertTrue("the idle timeout counts from when they left", screen.screenOn)
+            advance(3_000)
+            assertFalse(screen.screenOn)
+        } finally { screen.stop() }
+    }
+
+    @Test fun walkingUpToADarkPanelLightsTheScreensaverAndATouchOpensTheDashboard() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        val saver = Kept(screen)
+        screen.start(context)
+        try {
+            advance(125_000)
+            assertFalse(screen.screenOn)
+            presence.presence!!(true, 1f)
+            assertTrue(screen.screenOn)
+            assertEquals("no dashboard in between", listOf("screensaver"), saver.lit)
+            advance(200_000)
+            assertTrue(saver.showing)
+            screen.userActivity()
+            assertFalse(saver.showing)
+            advance(200_000)
+            assertFalse("near, they go on with the dashboard", saver.showing)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            screen.wake("home assistant")
+            assertEquals("another wake opens the dashboard", listOf("screensaver", "dashboard"), saver.lit)
+        } finally { screen.stop() }
+    }
+
+    /** A screen that locks takes the dashboard's activity down with it: its screensaver is there again only once that is back. */
+    @Test fun afterALockTheScreensaverIsBackWithTheActivity() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        screen.start(context)
+        try {
+            advance(125_000)
+            screen.onIdle = null
+            saver.showing = false
+            power(false)
+            assertFalse(screen.screenOn)
+            presence.presence!!(true, 1f)
+            power(true)
+            // The camera sees them too, and the sensor loses them for a moment.
+            screen.arrived()
+            presence.presence!!(false, 0f)
+            presence.presence!!(true, 1f)
+            advance(3_000)
+            screen.onIdle = saver.idle
+            assertTrue("at once", saver.showing)
+            // Android's word of the sleep before comes only now.
+            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(saver.showing)
+            power(true)
+            advance(10_000)
+            assertTrue(saver.showing)
+        } finally { screen.stop() }
+    }
+
+    /**
+     * A display that lights up shows the window's last frame first. On a device where only Android's own timeout turns it off
+     * that frame was the dashboard, for a tenth of a second. Every frame from the idle timeout on is the screensaver or black.
+     */
+    @Test fun aDisplayAndroidTurnsOffNeverKeepsTheDashboardAsItsLastFrame() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        val seen = mutableListOf<String>()
+        var dark = false
+        fun frame() { seen += if (dark) "black" else if (saver.showing) "screensaver" else "dashboard" }
+        screen.onDarkPage = { dark = it; frame() }
+        var keepOn = true
+        screen.onKeepScreenOn = { keepOn = it }
+        screen.start(context)
+        try {
+            seen.clear()
+            advance(130_000)
+            assertTrue("it waits for Android with the screensaver up", saver.showing && !keepOn)
+            presence.presence!!(true, 1f)
+            advance(200_000)
+            assertTrue("and stays for who comes by then", saver.showing && keepOn)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            frame()
+            // Off: the activity pauses, and takes its screensaver along.
+            shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            screen.darkenPage()
+            screen.onIdle = null
+            saver.showing = false
+            frame()
+            power(false)
+            presence.presence!!(true, 1f)
+            assertTrue("still black: the activity isn't back", dark)
+            power(true)
+            assertTrue(dark)
+            screen.onIdle = saver.idle
+            screen.pageInFront()
+            assertFalse(dark)
+            assertEquals(listOf("screensaver", "black", "black", "screensaver"), seen)
+        } finally { screen.stop() }
+    }
+
+    /** Android tells of a sleep only once the wake before it is through, so that one's word can come with the display off again. */
+    @Test fun lateWordOfAWakeDoesNotUncoverTheDashboardAsTheDisplayGoesOff() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        var dark = false
+        screen.onDarkPage = { dark = it }
+        screen.start(context)
+        fun late(action: String) {
+            context.sendBroadcast(Intent(action))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        try {
+            advance(130_000)
+            assertTrue(saver.showing)
+            shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            screen.darkenPage()
+            screen.onIdle = null
+            saver.showing = false
+            late(Intent.ACTION_SCREEN_ON)
+            assertTrue("the display is off", dark)
+            late(Intent.ACTION_SCREEN_OFF)
+            advance(5_000)
+            assertTrue(dark)
+            power(true)
+            assertFalse("lit again, by the power key", dark)
+        } finally { screen.stop() }
+    }
+
+    /**
+     * The display goes off [afterMs] into an idle panel, and ticks come before the activity pauses. They take the screensaver
+     * down, so the black comes first: [then] is what else happens in between.
+     */
+    private fun goesOffBeforeThePause(afterMs: Long, then: (ScreenPolicy) -> Unit = {}) {
+        val screen = policy(FakeSource(), settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        val seen = mutableListOf<String>()
+        var dark = false
+        fun frame() { seen += if (dark) "black" else if (saver.showing) "screensaver" else "dashboard" }
+        screen.onDarkPage = { dark = it; frame() }
+        screen.start(context)
+        try {
+            advance(afterMs)
+            assertTrue(saver.showing)
+            seen.clear()
+            screen.onIdle = { saver.idle(it); frame() }
+            shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            then(screen)
+            advance(3_000)
+            assertTrue(seen.isNotEmpty() && dark)
+            assertFalse("$seen", "dashboard" in seen)
+            power(false)
+            assertTrue(dark)
+            power(true)
+            assertFalse(dark)
+        } finally { screen.stop() }
+    }
+
+    @Test fun aTickAsTheDisplayGoesOffCoversTheDashboardFirst() = goesOffBeforeThePause(130_000)
+
+    /** The power key, with the panel still held on. */
+    @Test fun aTickAfterThePowerKeyCoversTheDashboardFirst() = goesOffBeforeThePause(70_000)
+
+    @Test fun aTickAfterLateWordOfAWakeCoversTheDashboardFirst() = goesOffBeforeThePause(130_000) {
+        context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** Someone comes between the two: a panel that took itself for lit wouldn't wake for them. */
+    @Test fun lateWordOfAWakeDoesNotCountADarkDisplayAsLit() {
+        val screen = policy(FakeSource())
+        screen.start(context)
+        try {
+            power(false)
+            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse(screen.screenOn)
+            power(true)
+            assertTrue(screen.screenOn)
+        } finally { screen.stop() }
+    }
+
+    /** Its delay is longer than the idle timeout, so it's up early, as the display is about to go off, when someone comes. */
+    @Test fun aScreensaverUpEarlyStaysForWhoComesAndAsTheyLeave() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true; idleOffSec = 30 })
+        val saver = Kept(screen)
+        var keepOn = true
+        screen.onKeepScreenOn = { keepOn = it }
+        screen.start(context)
+        try {
+            advance(35_000)
+            assertTrue("it waits for Android", saver.showing && !keepOn)
+            presence.presence!!(true, 1f)
+            repeat(5) {
+                advance(1_000)
+                assertTrue("near, second $it", saver.showing && keepOn)
+            }
+            presence.presence!!(false, 0f)
+            repeat(20) {
+                advance(1_000)
+                assertTrue("gone, second $it", saver.showing && keepOn)
+            }
+            advance(15_000)
+            assertTrue("30 s after they left", saver.showing && !keepOn)
+            screen.userActivity()
+            assertFalse(saver.showing)
+        } finally { screen.stop() }
+    }
+
+    /** The same for a screensaver that wasn't up, or that something took down while Android's timeout ran. */
+    @Test fun theScreensaverComesUpAsTheDisplayIsAboutToGoOff() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        // It waits longer than the idle timeout, and not at all once it's due.
+        screen.onIdle = { saver.showing = it >= 600_000 }
+        var keepOn = true
+        screen.onKeepScreenOn = { keepOn = it }
+        screen.start(context)
+        try {
+            advance(115_000)
+            assertFalse(saver.showing)
+            advance(10_000)
+            assertTrue(saver.showing && !keepOn)
+            saver.showing = false
+            advance(2_000)
+            assertTrue("a page that loaded again took it down", saver.showing)
+            screen.voiceRunning(true)
+            advance(2_000)
+            assertFalse("not over somebody who talks", saver.showing)
+            screen.voiceRunning(false)
+            screen.userActivity()
+            assertTrue(keepOn)
+            advance(5_000)
+            assertFalse("a touch has the dashboard", saver.showing)
+            screen.sleep("home assistant")
+            presence.presence!!(true, 1f)
+            advance(5_000)
+            assertFalse("turned off by Home Assistant, it goes off all the same", keepOn)
+        } finally { screen.stop() }
+    }
+
+    /** Another window is in front, so the activity doesn't come back, and something ends the arrival or its clock. */
+    @Test fun aLitDisplayIsNeverLeftBlack() {
+        val ends = listOf<Pair<String, (ScreenPolicy, Settings) -> Unit>>(
+            "something keeps the screen on" to { s, _ -> s.stayOn("setup", true) },
+            "a touch" to { s, _ -> s.userActivity() },
+            "the mode is always now" to { _, set -> set.screenMode = "always" },
+            "Android's word of the sleep before comes late" to { _, _ -> context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF)) },
+        )
+        for ((why, end) in ends) {
+            val presence = FakeSource()
+            val settings = Settings().apply { approachKeepsSaver = true }
+            val screen = policy(presence, settings = settings)
+            var dark = false
+            screen.onDarkPage = { dark = it }
+            screen.start(context)
+            try {
+                power(false)
+                assertTrue(dark)
+                presence.presence!!(true, 1f)
+                power(true)
+                assertTrue(dark)
+                end(screen, settings)
+                shadowOf(Looper.getMainLooper()).idle()
+                advance(7_000)
+                assertFalse(why, dark)
+            } finally { screen.stop() }
+        }
+    }
+
+    @Test fun theBlackOverAPageThatIsOffAlwaysLifts() {
+        val presence = FakeSource()
+        val settings = Settings().apply { approachKeepsSaver = true }
+        val screen = policy(presence, settings = settings)
+        val saver = Kept(screen)
+        var dark = false
+        screen.onDarkPage = { dark = it }
+        fun off() {
+            presence.presence!!(false, 0f)
+            screen.onIdle = null
+            saver.showing = false
+            power(false)
+            assertTrue(dark)
+        }
+        screen.start(context)
+        try {
+            off()
+            power(true)
+            assertFalse("the power key", dark)
+            off()
+            screen.wake("home assistant")
+            assertFalse(dark)
+            power(true)
+            off()
+            presence.presence!!(true, 1f)
+            power(true)
+            advance(10_000)
+            assertFalse("another app is in front, or the screensaver doesn't come", dark)
+            settings.approachKeepsSaver = false
+            power(false)
+            assertFalse("not for who finds the dashboard", dark)
+        } finally { screen.stop() }
+    }
+
+    @Test fun anArrivalEndsWithoutTheScreensaverToo() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        fun lockedThenNear() {
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            screen.onIdle = null
+            saver.showing = false
+            power(false)
+            presence.presence!!(true, 1f)
+            assertTrue(screen.arriving)
+        }
+        screen.start(context)
+        try {
+            // Android's settings were in front: the dashboard comes back much later, for someone who has been using them.
+            lockedThenNear()
+            power(true)
+            presence.presence!!(false, 0f)
+            advance(20_000)
+            assertFalse(screen.arriving)
+            screen.onIdle = saver.idle
+            advance(2_000)
+            assertFalse("not at once", saver.showing)
+            // The power key turned it off again before the dashboard was back, and then on.
+            lockedThenNear()
+            power(true)
+            power(false)
+            assertFalse(screen.arriving)
+            power(true)
+            screen.onIdle = saver.idle
+            advance(2_000)
+            assertFalse("the key opens the dashboard", saver.showing)
+            // Something holds the screen for itself meanwhile.
+            lockedThenNear()
+            screen.stayOn("setup", true)
+            assertFalse(screen.arriving)
+            screen.stayOn("setup", false)
+        } finally { screen.stop() }
+    }
+
+    @Test fun aPanelThatWentDarkSoonAfterItsLastTouchLightsTheScreensaverToo() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true }, sleepMode = SleepMode.BACKLIGHT_OFF)
+        val saver = Kept(screen)
+        screen.start(context)
+        try {
+            var ends = 0
+            screen.onIdleTimeout = { ends++ }
+            screen.userActivity()
+            screen.sleep("home assistant")
+            advance(5_000)
+            presence.presence!!(true, 1f)
+            assertEquals(listOf("screensaver"), saver.lit)
+            advance(30_000)
+            assertTrue(saver.showing)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            assertFalse(screen.screenOn)
+            presence.presence!!(true, 1f)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            assertEquals("each time it goes off, the dashboard goes back to its start", 2, ends)
+        } finally { screen.stop() }
+    }
+
     /**
      * #2929: a screen that starts following presence counts its idle timeout from that moment, so a screensaver that has
      * been up longer than the timeout keeps showing for the whole timeout instead of going dark on the next tick.
@@ -184,6 +594,13 @@ class ScreenPolicyTest {
     }
 
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    /** The display goes on or off, as Android does it and says so. */
+    private fun power(on: Boolean) {
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsInteractive(on)
+        context.sendBroadcast(Intent(if (on) Intent.ACTION_SCREEN_ON else Intent.ACTION_SCREEN_OFF))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     private val holdFile get() = File(context.noBackupFilesDir, "test_hold")
 

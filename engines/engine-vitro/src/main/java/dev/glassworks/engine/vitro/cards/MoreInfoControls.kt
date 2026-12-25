@@ -318,9 +318,6 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     private var pctAnimator: ValueAnimator? = null
     private var colorAnimator: ValueAnimator? = null
 
-    var active = false
-        set(v) { if (field != v) { field = v; invalidate() } }
-
     /** `ha-control-slider`'s `min` (a light's brightness: 1); its `max` is 100. */
     var min = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -495,7 +492,8 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
         val h = height.toFloat()
         canvas.save()
         canvas.clipPath(clip)
-        trackPaint.color = if (active || dragging) CardSurface.withAlpha(activeColor, 0.20f) else CardSurface.withAlpha(NEUTRAL, 0.10f)
+        // `--control-slider-background`, the state's color while it's off too, at `--control-slider-background-opacity`.
+        trackPaint.color = CardSurface.withAlpha(activeColor, 0.20f)
         canvas.drawRect(rect, trackPaint)
         val margin = w / 8f
         val rawTop = if (showHandle) barTop() + trackTopRemainder else barTop()
@@ -557,7 +555,6 @@ internal class VerticalSliderPillView(context: Context, private var activeColor:
     }
 
     private companion object {
-        const val NEUTRAL = 0xFF888888.toInt()
         const val MOTION_MS = 180L
     }
 }

@@ -357,7 +357,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         }
         // ha-state-control-light-brightness: the state's color, or the light's `rgb_color` lifted for contrast.
         slider.setActiveColor(brightnessColor(s))
-        slider.active = s.isActive
         // `.showHandle=${stateActive(stateObj)}`.
         slider.showHandle = s.isActive
         if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)

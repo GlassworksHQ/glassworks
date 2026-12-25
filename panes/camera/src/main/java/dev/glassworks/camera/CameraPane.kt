@@ -80,7 +80,7 @@ class CameraPane(
         val open = streaming
         return CameraReading(
             use = p.use, privacy = p.privacy, onvif = p.onvif && p.stillsMayLeave, signedIn = prefs.signIn != null,
-            running = running, problem = problem?.let { presence?.detail(it) ?: it }, detecting = plan.detect, near = near, nearSince = nearSince,
+            running = running, problem = if (hidden && running && !p.privacy && problem != NOT_ALLOWED) cameraText("camera.problem.never") else problem?.let { presence?.detail(it) ?: it }, detecting = plan.detect, near = near, nearSince = nearSince,
             leaving = egress.leaving, lastStill = egress.lastStillAt, streaming = open,
             watchers = if (open) stream.watchers() else emptyList(),
             // 0 only without facts; null from the camera means its own rate (streaming with no 15 fps range).
@@ -91,8 +91,13 @@ class CameraPane(
 
     override fun address(): StreamAddress? = stream.address()
 
-    override fun entities(): List<ApiEntity> = listOf(
-        snapshotCamera(stills, ::stillPolicy, egress),
+    /** The snapshot camera is out of [entities]: this device's never worked (#2112). */
+    @Volatile private var hidden = facts?.neverWorked == true
+    /** How often [tryHidden] asked since it last became allowed. */
+    private var tries = 0
+
+    override fun entities(): List<ApiEntity> = listOfNotNull(
+        if (hidden) null else snapshotCamera(stills, ::stillPolicy, egress),
         BinarySensorEntity("camera_presence", "Camera presence", "mdi:motion-sensor", deviceClass = "occupancy") { near },
         // authOnly (#847): a LAN client on a panel with no ESPHome key yet mustn't turn the camera's privacy off.
         SwitchEntity("camera_privacy", "Camera privacy", "mdi:camera-off", get = { prefs.privacy }, set = { prefs.privacy = it })
@@ -117,11 +122,25 @@ class CameraPane(
     @Synchronized override fun start() {
         running = true
         reconcile()
-        check = exec.scheduleWithFixedDelay({ reconcile() }, CHECK_S, CHECK_S, TimeUnit.SECONDS)
+        tryHidden()
+        check = exec.scheduleWithFixedDelay({ reconcile(); tryHidden() }, CHECK_S, CHECK_S, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Home Assistant asks a hidden camera for nothing, and with a presence sensor nothing else here may either. So the
+     * pane does, once it may: at a start, or when privacy goes off or the camera's use allows pictures. At [TRIES] checks
+     * in a row, which is longer than the hub ever waits after a failure ([ConnectBackoff.CAP_MS]), and then no more.
+     */
+    @Synchronized internal fun tryHidden() {
+        if (!running || !hidden || !stillPolicy().stillsMayLeave || tries >= TRIES) return
+        tries++
+        // A still waits up to 2 s for its picture: not on [exec], which the whole panel shares.
+        Thread({ stills.jpeg { stillPolicy().stillsMayLeave } }, "gw-camera-try").apply { isDaemon = true; start() }
     }
 
     @Synchronized override fun stop() {
         running = false
+        tries = 0
         check?.cancel(false); check = null
         apply(CameraPlan.NOTHING, null)
         release()
@@ -145,6 +164,14 @@ class CameraPane(
         else if (problem == NOT_ALLOWED) problem = null
         apply(next, signIn)
         if (!allowed || policy.privacy) release() // a still's linger mustn't keep the camera open
+        // Checked with the rest, every [CHECK_S]: a first picture after all brings the entity back.
+        val never = facts?.neverWorked == true
+        if (never != hidden) {
+            hidden = never
+            log(if (never) "the camera never worked: no snapshot camera in Home Assistant until it does" else "the camera works after all: its snapshot camera is back")
+            ctx.entitiesChanged()
+        }
+        if (!hidden || !stillPolicy().stillsMayLeave) tries = 0
     }
 
     /** Internal for a test: its own guard keeps the stream off without a sign-in, whatever [next] says. */
@@ -196,6 +223,7 @@ class CameraPane(
         const val ID = "camera"
         private const val TAG = "Glassworks.Camera"
         const val CHECK_S = 10L
+        const val TRIES = 7
         const val NOT_ALLOWED = "Android hasn't allowed the camera"
         const val STREAM_FAILED = "The stream couldn't open its ports"
     }

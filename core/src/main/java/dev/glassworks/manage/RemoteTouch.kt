@@ -11,6 +11,31 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 
+/** What stands on the panel's screen as a browser wants to touch it. */
+class RemoteView(
+    /** The panel says who is in control. */
+    val inControl: Boolean,
+    /** Something of the panel's own for the person in front of it: its menu, setup, a QR code. */
+    val ownPrivate: Boolean,
+    /** Something private on the page ([dev.glassworks.engine.ShowsPrivate]). */
+    val pagePrivate: Boolean,
+    val lit: Boolean,
+    /** The app's own window is what a touch reaches. */
+    val front: Boolean,
+) {
+    /**
+     * Why [key] or, with none, a touch does nothing now; null when it's played. Whoever opened something private on the page
+     * from afar can leave it with Back, unseen: that alone.
+     */
+    fun refuses(key: PanelScreen.Key? = null): String? = when {
+        !inControl -> manageText("manage.remote.ended")
+        ownPrivate || pagePrivate && key != PanelScreen.Key.BACK -> manageText("manage.remote.private")
+        !lit -> manageText("manage.remote.dark")
+        !front -> manageText("manage.remote.covered")
+        else -> null
+    }
+}
+
 /**
  * Plays a browser's gesture on the panel ([ManageRemote]) as a finger would make it, at its own pace, so a hold is a hold
  * and a swipe is a swipe. It goes to the activity's layers, so it lands on what the picture shows there. Main thread.

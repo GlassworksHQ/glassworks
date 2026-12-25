@@ -155,7 +155,7 @@ internal object HaConfirmDialog {
 
     /**
      * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
-     * the page that asked is going away (`dispose`). Main thread.
+     * the page that asked is going away (`close`). Main thread.
      */
     fun closeFor(context: android.content.Context) {
         // The card's context may wrap the page's (a card's own fonts): any context in its chain is the page's.
@@ -385,12 +385,15 @@ internal object HaConfirmDialog {
             /** The Home Assistant version each server's names were read under ([noteVersion]). */
             private val versions = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-            fun of(haBase: String): ServiceNames = byServer.getOrPut(haBase) { ServiceNames() }
+            /** Two homes in Pocket may be at one address. On a wall panel the space is always "". */
+            private fun key(haBase: String) = dev.glassworks.web.HaPageData.space + haBase
+
+            fun of(haBase: String): ServiceNames = byServer.getOrPut(key(haBase)) { ServiceNames() }
 
             /** Forgets what [haBase]'s confirmations read: signed out, or the panel moved to another Home Assistant. */
             fun forget(haBase: String) {
-                byServer.remove(haBase)
-                versions.remove(haBase)
+                byServer.remove(key(haBase))
+                versions.remove(key(haBase))
             }
 
             /**
@@ -398,8 +401,8 @@ internal object HaConfirmDialog {
              * (an upgrade, or another Home Assistant at the same address) are forgotten, and read again when asked.
              */
             fun noteVersion(haBase: String, version: String) {
-                val before = versions.put(haBase, version)
-                if (before != null && before != version) byServer.remove(haBase)
+                val before = versions.put(key(haBase), version)
+                if (before != null && before != version) byServer.remove(key(haBase))
             }
 
             /** Forgets every server's (tests). */

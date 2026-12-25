@@ -41,17 +41,22 @@ object PocketMode {
      */
     fun on(context: Context): Boolean = KioskPrefs(context).pocket
 
+    /** The app is Pocket, or is being set up as it. People send its log with a question: that names no home and no address then. */
+    fun keepsQuiet(context: Context): Boolean = on(context) || FirstRun.pocketPicked(context)
+
     /**
      * Makes the app Pocket, or a wall panel again, from its next start: the caller restarts it, because the engine is
      * picked once per process. False when nothing changed: it already is, this app has no Pocket (the frames' own apps,
-     * the legacy build), or Home Assistant's address isn't known yet, which Pocket has no screen to ask for.
+     * the legacy build), Home Assistant's address isn't known yet, which Pocket has no screen to ask for, or the sign-in
+     * couldn't be saved for the other mode ([HomesMove]).
      */
     fun choose(context: Context, runtime: GlassworksRuntime, pocket: Boolean): Boolean {
         val parts = runtime.app.pocket ?: return false.also { Log.w(TAG, "This app has no Glassworks Pocket") }
         val prefs = KioskPrefs(context)
         if (prefs.pocket == pocket) return false
         if (pocket && prefs.haBase == null) return false.also { Log.w(TAG, "Glassworks Pocket needs Home Assistant's address first") }
-        prefs.pocket = pocket
+        val moved = if (pocket) HomesMove.toPocket(prefs) else HomesMove.toPanel(prefs)
+        if (!moved) return false.also { Log.w(TAG, "The mode stays: Home Assistant's address and sign-in couldn't be saved for the other one") }
         syncEntries(context, parts)
         // Only once it's up: one still on its way ends itself (KioskService.onCreate).
         if (pocket && runtime.device != null) context.stopService(Intent(context, runtime.components.service))

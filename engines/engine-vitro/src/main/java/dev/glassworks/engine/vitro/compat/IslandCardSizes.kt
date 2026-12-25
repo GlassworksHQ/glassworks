@@ -162,13 +162,15 @@ object IslandCardSizes {
     /**
      * Keeps answers for the Home Assistant at [origin] in [cacheDir] (null: on disk for none), and reads what it kept
      * for it before, in the background. Called as the panel connects to a Home Assistant; another one's file starts
-     * over. An answer this session already has wins over the kept one.
+     * over, and nothing this session's islands said of the last one counts for it: in Pocket another home may be next, at the
+     * same address. An answer this session already has for this one wins over the kept one.
      */
     fun useStore(cacheDir: File?, origin: String?) {
         val target = if (cacheDir == null || origin.isNullOrEmpty()) null
         else File(File(cacheDir, HaPageData.CARD_SIZES_CACHE), "sizes.json") to digest(origin)
         val gen = synchronized(stored) {
             if (target == store) return
+            if (store != null) forgetAnswers()
             stored.clear()
             storedCount = 0
             store = target
@@ -198,6 +200,10 @@ object IslandCardSizes {
             store = null
             generation.incrementAndGet()
         }
+        forgetAnswers()
+    }
+
+    private fun forgetAnswers() {
         sizes.clear()
         unknown.clear()
         gridAnswers.clear()

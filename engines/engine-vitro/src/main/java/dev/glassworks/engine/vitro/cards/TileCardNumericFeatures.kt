@@ -108,7 +108,7 @@ internal fun FeatureHost.buildTargetTemperatureFeature(cfg: JSONObject?, entityI
         waiting = true
         show()
         ctx.main.removeCallbacks(send)
-        ctx.main.postDelayed(send, TARGET_TEMPERATURE_DEBOUNCE_MS)
+        ctx.main.postDelayed(send, ctx.scope.pressWait(TARGET_TEMPERATURE_DEBOUNCE_MS))
     }
 
     if (isSlider) {

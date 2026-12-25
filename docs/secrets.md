@@ -9,6 +9,7 @@ release since 0.9.0 seals them.
 | Secret | File (`shared_prefs/`) | Key | If it is lost |
 |---|---|---|---|
 | Home Assistant refresh token (the panel's sign-in, which also signs in the dashboard) | `auth.xml` | `refresh_token` | Signed out: sign in again with the QR code |
+| Home Assistant refresh tokens of Glassworks Pocket's homes, all in one value | `homes.xml` | `sign_ins` | Signed out of each: sign in again in the app |
 | ESPHome API encryption key (Noise PSK) | `kiosk.xml` | `api_key` | Home Assistant can't connect until you give the panel a key again (see [esphome.md](esphome.md)) |
 | Camera stream password | `kiosk.xml` | `camera_stream_password` | Set a new one on the Camera page |
 | Sendspin identity (private key) | `sendspin.xml` | `identity` | Pair with Music Assistant again |

@@ -8,7 +8,8 @@ import android.net.nsd.NsdServiceInfo
 /**
  * Advertises `<name>._esphomelib._tcp` with Android [NsdManager], with the TXT records ESPHome
  * publishes (esphome `mdns/mdns_component.cpp`): `friendly_name`, `version`, `mac` (12 lowercase
- * hex digits), `board`, `network`, and the encryption records of esphome 2026.10.2
+ * hex digits), `project_name` and `project_version` ([DeviceIdentity.hasProject]), `board`, `network`, and
+ * the encryption records of esphome 2026.10.2
  * `mdns_component.cpp`: `api_encryption` = `Noise_NNpsk0_25519_ChaChaPoly_SHA256` when a key is in
  * use; otherwise `api_encryption_supported` = the same value plus `api_provisioning` = `zero-psk`.
  * Home Assistant's ESPHome integration listens for `_esphomelib._tcp.local.`, requires the `mac`
@@ -45,17 +46,7 @@ public class EspHomeMdns(context: Context, private val board: String? = null) {
             serviceName = identity.name
             serviceType = "_esphomelib._tcp"
             setPort(port)
-            setAttribute("friendly_name", identity.friendlyName)
-            setAttribute("version", identity.esphomeVersion)
-            setAttribute("mac", identity.macHex)
-            board?.let { setAttribute("board", it) }
-            setAttribute("network", "wifi")
-            if (encrypted) {
-                setAttribute("api_encryption", ApiServer.NOISE_PROTOCOL)
-            } else if (provisionable) {
-                setAttribute("api_encryption_supported", ApiServer.NOISE_PROTOCOL)
-                setAttribute("api_provisioning", "zero-psk")
-            }
+            txtRecords(identity, board, encrypted, provisionable).forEach { (key, value) -> setAttribute(key, value) }
         }
         val l = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) =
@@ -90,3 +81,23 @@ public class EspHomeMdns(context: Context, private val board: String? = null) {
         try { nsd?.unregisterService(l) } catch (e: Exception) { EspHomeLog.w("mDNS: unregister threw", e) }
     }
 }
+
+/** The TXT records of [EspHomeMdns.start], in the order they're set. */
+internal fun txtRecords(identity: DeviceIdentity, board: String?, encrypted: Boolean, provisionable: Boolean): Map<String, String> =
+    buildMap {
+        put("friendly_name", identity.friendlyName)
+        put("version", identity.esphomeVersion)
+        put("mac", identity.macHex)
+        if (identity.hasProject) {
+            put("project_name", identity.projectName)
+            put("project_version", identity.projectVersion)
+        }
+        board?.let { put("board", it) }
+        put("network", "wifi")
+        if (encrypted) {
+            put("api_encryption", ApiServer.NOISE_PROTOCOL)
+        } else if (provisionable) {
+            put("api_encryption_supported", ApiServer.NOISE_PROTOCOL)
+            put("api_provisioning", "zero-psk")
+        }
+    }

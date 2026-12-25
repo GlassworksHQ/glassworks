@@ -683,6 +683,44 @@ class ThemeResolverTest {
         assertFalse(m.hasComplexSelectors)
     }
 
+    /** #4385: the first `background` anywhere in the sheet took visionOS its tint, the first `border` Frosted Glass its line. */
+    @Test
+    fun aThemesSheetGoesByTheElementARuleIsFor() {
+        fun of(css: String) = ThemeResolver.parseCardMod(mapOf("card-mod-card" to css))
+        for (some in listOf(
+            "ha-card::before", "ha-card:after", "ha-card:hover", "ha-card .content", "ha-card > h1", "ha-card.text-only", "ha-card[style*='x: y']", "ha-card:has(.title)",
+            ":host(hui-heading-card) ha-card", ":host(.type-tile) ha-card", ":host(:not(.a):hover) ha-card", ":host([hidden]) ha-card", "ha-card:not(.a).b", ".navbar ha-card",
+            "ha-card-header", ":host-context(.x) ha-card", ":where(ha-card:hover)", "h1",
+        )) {
+            assertEquals(some, CardModStyle(), of("$some { background: red; border: 5px solid red; opacity: 0.1; border-radius: 3px; }"))
+            assertEquals("$some, beside the card", argb(0xFF0000FF), of("$some { background: red !important; } ha-card { background: blue; }").backgroundColor)
+        }
+        for (any in listOf("ha-card", ":host", ":host ha-card", ":host > ha-card", "HA-CARD", "h1, ha-card", ":where(ha-card)", ":is(h1, ha-card)", "ha-card:not(.a)", ":host(:not(.type-a):not(b-card)) ha-card")) {
+            assertEquals(any, argb(0xFFFF0000), of("$any { background: red; }").backgroundColor)
+        }
+        val visionOs = of("ha-card { backdrop-filter: unset !important; } ha-card::before { content: ''; background: transparent; } :host(hui-heading-card) ha-card { background: none !important; }")
+        assertNull("the theme's own color stays", visionOs.backgroundColor)
+        val frosted = of("ha-card { background: transparent; } :host(hui-heading-card) ha-card, ha-card.text-only { border: none !important; }")
+        assertEquals(0, frosted.backgroundColor)
+        assertNull(frosted.borderWidthDp)
+        // A rule nested in the card's is for something else, and what comes after it is the card's again.
+        val nested = of("ha-card { background: blue; &:hover { background: red; } .content { opacity: 0.1; span { border-radius: 1px } } border-radius: 9px; & > p { border: 3px solid red } }")
+        assertEquals(argb(0xFF0000FF), nested.backgroundColor)
+        assertEquals(9f, nested.borderRadiusDp!!, 0f)
+        assertNull(nested.opacity)
+        assertNull(nested.borderWidthDp)
+        assertEquals(argb(0xFF0000FF), of("ha-card { &:hover { background: red !important } background: blue }").backgroundColor)
+        assertEquals(CardModStyle(), of("ha-card { @media (hover: hover) { background: red; } }"))
+        // `@media` isn't judged, a dark or light one neither. `@supports` is taken to hold.
+        for (query in listOf("(prefers-contrast: more)", "(hover: hover)", "(prefers-color-scheme: dark)", "(max-width: 600px)")) {
+            assertEquals(query, argb(0xFF0000FF), of("ha-card { background: blue; } @media $query { ha-card { background: red !important; } }").backgroundColor)
+        }
+        assertEquals(argb(0xFFFF0000), of("ha-card { background: blue; } @supports (backdrop-filter: blur(1px)) { ha-card { background: red; } .x { opacity: 0 } }").backgroundColor)
+        // The cascade among the card's own: the last one, an important one first.
+        assertEquals(argb(0xFF0000FF), of("ha-card { background: red; } ha-card { background: blue; }").backgroundColor)
+        assertEquals(argb(0xFFFF0000), of("ha-card { background-color: red !important; } ha-card { background: blue; }").backgroundColor)
+    }
+
     @Test
     fun cardModReadsPlainDeclarations() {
         val m = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))

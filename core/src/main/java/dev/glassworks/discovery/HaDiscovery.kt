@@ -12,8 +12,11 @@ import dev.glassworks.esphome.ApiServer
 import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HttpPoster
+import dev.glassworks.pocket.setup.TypedAddress
 import java.net.InetAddress
+import java.net.URI
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -34,8 +37,16 @@ class HaDiscovery(
     private val http: HttpPoster,
     /** Between the two asks before the panel's own address counts as silent. */
     private val againMs: Long = 2_000L,
+    /**
+     * Gets every Home Assistant that answers, by its own name, on this object's thread, and nothing is stored: for a
+     * screen where someone picks theirs (dev.glassworks.pocket.setup). Null, the panel's: [HaChoice] decides.
+     */
+    private val found: ((Found) -> Unit)? = null,
     private val onChanged: (url: String, source: String) -> Unit,
 ) {
+    /** One Home Assistant on this network: the name someone gave their home, "" when it has none, and where it answers. */
+    data class Found(val name: String, val url: String)
+
     /** Another Home Assistant that answered at [url], called [name] ("" when it says none). */
     class Other internal constructor(internal val service: HaService, val url: String) {
         val name: String get() = service.name
@@ -46,7 +57,8 @@ class HaDiscovery(
         const val SOURCE_MDNS = "mdns"
         const val SOURCE_ESPHOME = "esphome"
         const val SOURCE_MANUAL = "manual"
-        private const val BROWSE_MS = 60_000L
+        /** How long it looks. */
+        const val BROWSE_MS = 60_000L
         /** After [useOther]: the answer to who chose it gets out before the app may restart. */
         private const val ANSWER_MS = 1_500L
 
@@ -88,6 +100,17 @@ class HaDiscovery(
         exec.shutdown()
     }
 
+    /**
+     * Runs [work] on this object's thread, after [delayMs]. Nothing once it's stopped: Android's discovery still calls back
+     * for a while then, on a thread of its own, where the executor's refusal would end the app.
+     */
+    private fun later(delayMs: Long = 0, work: () -> Unit) {
+        try { exec.schedule(work, delayMs, TimeUnit.MILLISECONDS) } catch (_: RejectedExecutionException) { }
+    }
+
+    /** What the log says of a home's name or address: nothing on someone's phone ([found]), only that there was one. */
+    private fun said(what: Any?) = if (found == null) "$what" else "one"
+
     /** From the ESPHome API server (any thread). */
     fun onApiHello(clientInfo: String, remote: InetAddress?) {
         if (!ApiServer.isHomeAssistant(clientInfo) || remote == null || esphomeTried) return
@@ -114,10 +137,15 @@ class HaDiscovery(
         }
     }
 
+    /** The first of [urls] where Home Assistant answers, or null, on this object's thread. Nothing is stored. */
+    fun check(urls: List<String>, done: (String?) -> Unit) {
+        if (!exec.isShutdown) runCatching { exec.execute { done(urls.firstOrNull(::probe)) } }
+    }
+
     private fun probe(url: String): Boolean {
         val (status, body) = http.get("$url/manifest.json", 32 * 1024)
         val ok = HaUrls.looksLikeHaManifest(status, body)
-        Log.i(TAG, "probe $url/manifest.json -> $status ${if (ok) "(Home Assistant)" else ""}")
+        Log.i(TAG, "probe ${if (found == null) "$url/manifest.json " else ""}-> $status ${if (ok) "(Home Assistant)" else ""}")
         return ok
     }
 
@@ -174,13 +202,13 @@ class HaDiscovery(
             override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
-                exec.execute { browse = null }
+                later { browse = null }
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
             override fun onServiceFound(info: NsdServiceInfo) {
-                Log.i(TAG, "found ${info.serviceName}")
-                exec.execute { resolve(info, 0) }
+                Log.i(TAG, "found ${said(info.serviceName)}")
+                later { resolve(info, 0) }
             }
         }
         val nsd = nsd
@@ -209,12 +237,12 @@ class HaDiscovery(
             nsd.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(si: NsdServiceInfo, errorCode: Int) {
                     // Only one resolve may run at a time on Android 10 (FAILURE_ALREADY_ACTIVE = 3).
-                    if (attempt < 5) exec.schedule({ resolve(info, attempt + 1) }, 1, TimeUnit.SECONDS)
-                    else Log.w(TAG, "resolve ${si.serviceName} failed ($errorCode)")
+                    if (attempt < 5) later(1_000) { resolve(info, attempt + 1) }
+                    else Log.w(TAG, "resolve ${said(si.serviceName)} failed ($errorCode)")
                 }
 
                 override fun onServiceResolved(si: NsdServiceInfo) {
-                    exec.execute { onResolved(si) }
+                    later { onResolved(si) }
                 }
             })
         } catch (e: Exception) {
@@ -223,8 +251,15 @@ class HaDiscovery(
     }
 
     private fun onResolved(si: NsdServiceInfo) {
-        if (prefs.haUrlSource == SOURCE_MANUAL) return
         val s = HaUrls.service(si.attributes ?: emptyMap(), si.host, si.port)
+        if (found != null) {
+            if (exec.isShutdown) return // nobody is choosing any more
+            Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")
+            // Home Assistant may announce its address on the internet. Over plain http that takes someone typing it.
+            s.urls.filter { !it.startsWith("http://") || TypedAddress.atHome(URI(it).host.orEmpty()) }.firstOrNull(::probe)?.let { found.invoke(Found(s.name.ifEmpty { si.serviceName.orEmpty().trim() }, it)) }
+            return
+        }
+        if (prefs.haUrlSource == SOURCE_MANUAL) return
         Log.i(TAG, "resolved ${si.serviceName}: candidates $s")
         onService(s)
     }
