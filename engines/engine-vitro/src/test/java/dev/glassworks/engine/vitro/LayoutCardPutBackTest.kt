@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
@@ -48,14 +49,15 @@ class LayoutCardPutBackTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    /** A title's long word runs past a narrow card, and a chip's second line past the chip: so they do once another card came or went (#4093). */
+    /** A title's long word runs past a narrow card, and a chip's second line past the chip: so they do once another card came or went (#4093). Text has its real width from Android 7 on here. */
+    @Config(sdk = [34])
     @Test fun whatRunsPastACardStillDoesOnceTheCardIsPutBack() {
         var dock = "docked"
         val page = testContext(activity, store)
         val ctx = VitroCardContext(page.session, page.scope.copy(sidebar = SidebarNow(dock = { dock })))
         val cards = listOf(
             """{"type": "history-graph", "title": "Temperaturesensoren", "entities": ["sensor.hall"]}""",
-            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "One<br>Two<br>Three"}]}""",
+            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "The windows in the attic are open and it is about to rain"}]}""",
             """{"type": "entities", "title": "Beside", "entities": [], "view_layout": {"show": {"sidebar": "shown"}}}""",
         )
         val config = layoutCardConfig(LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "vertical", "layout": {"width": 140, "max_cols": 1}, "cards": $cards}""")))
@@ -74,6 +76,8 @@ class LayoutCardPutBackTest {
         val before = clips()
         val parents = stays.map { it.parent }
         assertTrue("the title's word runs past its card", (stays[0] as CardSurface).contentSpills)
+        val chip = (stays[1] as ViewGroup).getChildAt(0) as ViewGroup
+        assertTrue("the chip's lines run past the chip", all(chip).filterIsInstance<TextView>().single().height > chip.height && !chip.clipChildren)
         for ((to, count) in listOf("auto" to 2, "docked" to 3)) {
             dock = to
             view.requestLayout()
