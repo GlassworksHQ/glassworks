@@ -150,10 +150,13 @@ public class WifiProvisioner(
     /** Why this app can't move the device from one saved network to another and back ([switchBlock]). */
     public enum class SwitchBlock {
         /**
-         * Android lets this app only suggest networks (Android 10+ without the device owner or, on Android 10, the
-         * overlay permission), and a suggestion never moves the device off a saved network that works.
+         * Android lets this app only suggest networks (Android 11+ without the device owner), and a suggestion never
+         * moves the device off a saved network that works.
          */
         SUGGESTIONS_ONLY,
+
+        /** As [SUGGESTIONS_ONLY], on Android 10, where allowing the app to draw over other apps is enough to lift it. */
+        NO_OVERLAY,
 
         /** No location access: Android hides which network the device is on, so the way back can't be known. */
         NO_LOCATION,
@@ -165,7 +168,7 @@ public class WifiProvisioner(
      * ([hasLocationAccess]). A device owner grants itself the location permission first.
      */
     public fun switchBlock(): SwitchBlock? {
-        if (!legacyApiAllowed) return SwitchBlock.SUGGESTIONS_ONLY
+        if (!legacyApiAllowed) return if (Compat.isAndroid10) SwitchBlock.NO_OVERLAY else SwitchBlock.SUGGESTIONS_ONLY
         ensureLocationIfDeviceOwner()
         return if (hasLocationAccess) null else SwitchBlock.NO_LOCATION
     }

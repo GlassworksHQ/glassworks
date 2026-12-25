@@ -102,7 +102,14 @@ The password goes to Android's Wi-Fi settings and nowhere else: neither surface 
 
 If the row says Android couldn't save the new network (Android 6 and 7 only), restart the panel and change Wi-Fi again if it isn't on the new network.
 
-**Where it's available:** Changing Wi-Fi needs Android to let Glassworks add and select networks itself, and to tell it which network it is on, so it knows the way back. That's the case on the Aqara S1 Plus, on Android 6–9 devices, and on any device where Glassworks is the [device owner](../frames/generic-android/README.md#device-owner), as long as the app has location access. Elsewhere Android only lets apps *suggest* a network, and a suggestion never moves a device off a network that works, so the Network page shows the current connection and says to change Wi-Fi in Android's settings instead.
+**Where it's available:** Changing Wi-Fi needs Android to let Glassworks add and select networks itself, and to tell it which network it is on, so it knows the way back. That's the case on Android 6–9 devices, on Android 10 (the Aqara S1 Plus) when Glassworks may draw over other apps, and on any device where Glassworks is the [device owner](../frames/generic-android/README.md#device-owner), as long as the app has location access. Elsewhere Android only lets apps *suggest* a network, and a suggestion never moves a device off a network that works, so the Network page shows the current connection and says to change Wi-Fi in Android's settings instead.
+
+**If the Network page says Glassworks has to be allowed to draw over other apps:** Kiln and the install script allow this, but a panel set up by hand can miss it. The S1 Plus has no Android settings to allow it in, so do one of these:
+
+- Connect the panel to a computer and update it with Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up). It keeps your settings.
+- Or run `adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow`.
+
+Then open the Network page again. The panel also needs this permission to show the code Manage asks for.
 
 ## Back up and restore settings
 

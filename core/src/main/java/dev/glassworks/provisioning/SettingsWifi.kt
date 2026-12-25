@@ -41,6 +41,7 @@ class SettingsWifiRadio(
         return when (runCatching { p.switchBlock() }.getOrDefault(WifiProvisioner.SwitchBlock.NO_LOCATION)) {
             null -> null
             WifiProvisioner.SwitchBlock.SUGGESTIONS_ONLY -> WifiChange.Block.SUGGESTIONS_ONLY
+            WifiProvisioner.SwitchBlock.NO_OVERLAY -> WifiChange.Block.NO_OVERLAY
             WifiProvisioner.SwitchBlock.NO_LOCATION -> WifiChange.Block.NO_LOCATION
         }
     }

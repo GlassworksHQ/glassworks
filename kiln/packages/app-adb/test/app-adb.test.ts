@@ -29,12 +29,26 @@ describe('Glassworks over adb', () => {
   });
 
   it('grants what it can, logs a refused pm grant, and carries on past a refusal', async () => {
-    const s = new Shell((c) => (c.includes('CAMERA') ? { out: 'Security exception', code: 255 } : { out: '', code: 0 }));
+    const s = new Shell((c) => (c.includes('CAMERA') ? { out: 'Security exception', code: 255 } : { out: c.startsWith('appops get') ? 'SYSTEM_ALERT_WINDOW: allow; time=+2s ago\n' : '', code: 0 }));
     const details: string[] = [];
     await grantPermissions(new Steps(s, (_step, detail) => { if (detail) details.push(detail); }), S1);
     expect(s.cmds.at(-1)).toBe('dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver');
-    expect(s.cmds).toHaveLength(6);
+    expect(s.cmds).toHaveLength(7);
     expect(details).toEqual(['CAMERA: not granted (Security exception)']);
+  });
+
+  it('says so when Android didn\'t allow drawing over other apps, whatever the command answered', async () => {
+    const said = async (set: { out: string; code: number }, get: string) => {
+      const s = new Shell((c) => (c.startsWith('appops set') ? set : { out: c.startsWith('appops get') ? get : '', code: 0 }));
+      const details: string[] = [];
+      await grantPermissions(new Steps(s, (_step, detail) => { if (detail) details.push(detail); }), S1);
+      expect(s.cmds.at(-1), 'and the rest still runs').toBe('dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver');
+      return details;
+    };
+    expect(await said({ out: '', code: 0 }, 'No operations.\n')).toEqual(['SYSTEM_ALERT_WINDOW: not allowed (Android says it is still off)']);
+    expect(await said({ out: '', code: 0 }, 'SYSTEM_ALERT_WINDOW: ignore\n')).toHaveLength(1);
+    expect(await said({ out: 'Error: no such package\nmore\n', code: 1 }, '')).toEqual(['SYSTEM_ALERT_WINDOW: not allowed (Error: no such package)']);
+    expect(await said({ out: '', code: 0 }, 'SYSTEM_ALERT_WINDOW: allow\n')).toEqual([]);
   });
 
   it('a run that fails throws with the command; an install pushes, installs and cleans up', async () => {

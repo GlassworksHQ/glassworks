@@ -30,7 +30,7 @@ object WifiSettings {
     fun item(change: WifiChange?, connected: () -> Boolean): SettingsItem? {
         change ?: return null
         val block = runCatching { change.block() }.getOrNull()
-        if (block == Block.SUGGESTIONS_ONLY || block == Block.NO_LOCATION) {
+        if (block != null && block != Block.NOT_READY) {
             return SettingsItem.Info(title = { TITLE }, detail = { settingsText("settings.wifi.blocked", "now" to link(connected()), "how" to blocked(block)) })
         }
         return SettingsItem.Wifi(
@@ -82,6 +82,7 @@ object WifiSettings {
     /** Why this device can't change Wi-Fi from the app, and what to do instead. */
     private fun blocked(b: Block): String = when (b) {
         Block.SUGGESTIONS_ONLY -> settingsText("settings.wifi.suggestionsOnly")
+        Block.NO_OVERLAY -> settingsText("settings.wifi.noOverlay")
         Block.NO_LOCATION -> settingsText("settings.wifi.noLocation")
         Block.NOT_READY -> settingsText("settings.wifi.notReady")
     }

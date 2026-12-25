@@ -109,5 +109,8 @@ class WifiChangeMockups {
 
         radio.block = WifiChange.Block.SUGGESTIONS_ONLY
         both("wifi-05-cant-change-here")
+
+        radio.block = WifiChange.Block.NO_OVERLAY
+        both("wifi-06-needs-draw-over-other-apps")
     }
 }

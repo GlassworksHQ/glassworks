@@ -189,6 +189,14 @@ class ManageWifiChangeTest {
         assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
     }
 
+    @Test fun aPanelThatMayNotDrawOverOtherAppsSaysHowToAllowIt() {
+        radio.block = WifiChange.Block.NO_OVERLAY
+        val page = b.get("/network").text()
+        assertTrue(page.contains("draw over other apps") && page.contains("Kiln"))
+        assertFalse(page.contains(""">Change</button>"""))
+        assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
+    }
+
     @Test fun anotherPanelsPageCantChangeIt() {
         val listed = ManageApi.settings(f.statusFn!!()).toString()
         assertFalse("not in the settings API's list, so not in Copy settings", "Wi-Fi" in listed || "Brightside" in listed || "\"network\"" in listed)

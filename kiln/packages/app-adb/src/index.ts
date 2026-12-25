@@ -91,7 +91,8 @@ export async function deviceInfo(p: PanelShell): Promise<{ model: string; sdk: s
  * What the app asks for that adb's shell can grant: microphone and camera (runtime permissions),
  * secure settings and the language (development permissions), the overlay, and the device admin
  * it locks the screen with. Each is a `try`: a device that refuses one still gets the rest, and
- * a refused `pm grant` is noted in the technical log.
+ * a refused `pm grant` or overlay is noted in the technical log. The overlay is read back, since `appops set` can
+ * exit 0 without it: the app needs it for the code Manage asks for and, on Android 10, to change Wi-Fi.
  */
 export async function grantPermissions(r: Steps, app: AppId): Promise<void> {
   const pkg = app.package;
@@ -103,7 +104,10 @@ export async function grantPermissions(r: Steps, app: AppId): Promise<void> {
   await grant('RECORD_AUDIO');
   await grant('CAMERA');
   await grant('WRITE_SECURE_SETTINGS');
-  await r.try(`appops set ${pkg} SYSTEM_ALERT_WINDOW allow`);
+  const set = (await r.try(`appops set ${pkg} SYSTEM_ALERT_WINDOW allow`)).trim().split('\n')[0];
+  if (!/SYSTEM_ALERT_WINDOW: allow/.test(await r.try(`appops get ${pkg} SYSTEM_ALERT_WINDOW`))) {
+    r.detail(`SYSTEM_ALERT_WINDOW: not allowed (${set || 'Android says it is still off'})`);
+  }
   await grant('CHANGE_CONFIGURATION');   // language from the installer
   if (app.admin) await r.try(`dpm set-active-admin ${app.admin}`);
 }

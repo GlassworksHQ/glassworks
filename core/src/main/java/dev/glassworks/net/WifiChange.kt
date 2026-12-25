@@ -76,6 +76,9 @@ class WifiChange(
         /** Android lets the app only suggest networks here, and a suggestion never moves the panel off one that works. */
         SUGGESTIONS_ONLY,
 
+        /** The same on Android 10, only because the app may not draw over other apps: allowing that lifts it. */
+        NO_OVERLAY,
+
         /** The app has no location access, so Android hides which network it is on: no way back could be known. */
         NO_LOCATION,
 
