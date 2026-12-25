@@ -55,7 +55,17 @@ class HostViewport internal constructor(private val resources: Resources, intern
         val was = widthPx to heightPx
         laidOutWidth = width
         laidOutHeight = height
-        if (was != width to height) roots.toList().forEach(::tell)
+        if (was == width to height) return
+        roots.toList().forEach(::tell)
+        watchers.toList().forEach { it() }
+    }
+
+    private val watchers = ArrayList<() -> Unit>()
+
+    /** [onChange] at each new size, for what isn't a view ([FollowsViewport]), until what this returns is called. Main thread. */
+    internal fun watch(onChange: () -> Unit): () -> Unit {
+        watchers += onChange
+        return { watchers -= onChange }
     }
 
     private fun tell(view: View) {
