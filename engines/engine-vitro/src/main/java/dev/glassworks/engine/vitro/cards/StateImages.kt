@@ -43,7 +43,7 @@ internal class StateImageLoader(
     private val images: JSONObject,
     /** The card's own image, for a state [images] doesn't list. */
     private val own: (EntityState?) -> String?,
-    /** The picture asked for last couldn't be loaded. */
+    /** There's no such picture as the one asked for last ([dev.glassworks.engine.vitro.ui.LoadedPicture.refused]). */
     private val failed: () -> Unit = {},
     /** Shows a picture, or none. */
     private val show: (Bitmap?) -> Unit,
@@ -62,16 +62,19 @@ internal class StateImageLoader(
             show(null)
         } else if (url != shown) {
             loading = url
-            ctx.loadImage(url, owner) { bmp ->
+            val refused = {
+                if (mine == request) {
+                    // The one before is asked for again when its state is back.
+                    shown = null
+                    failed()
+                }
+            }
+            ctx.loadImage(url, owner, refused = refused) { bmp ->
                 if (mine != request) return@loadImage
                 loading = null
                 if (bmp != null) {
                     shown = url
                     show(bmp)
-                } else {
-                    // The one before is asked for again when its state is back.
-                    shown = null
-                    failed()
                 }
             }
         }

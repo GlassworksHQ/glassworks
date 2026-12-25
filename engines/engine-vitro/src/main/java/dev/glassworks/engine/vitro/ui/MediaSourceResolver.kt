@@ -233,10 +233,11 @@ internal object MediaSourceResolver {
             }
         }
         var answered = true
-        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }) { decoded ->
+        var refused = false
+        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }, refused = { refused = true }) { decoded ->
             val got = decoded?.bitmap
             // Resolving its address takes the connection, so without one nothing answered.
-            val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected())
+            val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected(), refused = refused && answered)
             if (cacheable) {
                 val waiters = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                     if (got != null && ctx.haConnectionEpoch() == epoch) {
@@ -263,10 +264,11 @@ internal object MediaSourceResolver {
         fullColor: Boolean = true,
         kind: String = "backdrop",
         noAnswer: () -> Unit = {},
+        refused: () -> Unit = {},
         done: (DecodedBitmap?) -> Unit,
     ) {
         if (!isMediaSource(rawImage)) {
-            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, done = done)
+            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, refused = refused, done = done)
             return
         }
         val eid = imageEntityId(rawImage)
@@ -294,6 +296,7 @@ internal object MediaSourceResolver {
                     kind = kind,
                     onAuthFailure = retryOnAuth,
                     noAnswer = noAnswer,
+                    refused = refused,
                     done = done,
                 )
             }
@@ -310,6 +313,7 @@ internal object MediaSourceResolver {
         kind: String,
         onAuthFailure: (() -> Unit)?,
         noAnswer: () -> Unit,
+        refused: () -> Unit,
         done: (DecodedBitmap?) -> Unit,
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -391,6 +395,7 @@ internal object MediaSourceResolver {
                     ) { url, why -> ctx.main.post { ctx.session.svgNeedsFrontend(url, why) } }
                     else -> {
                         val got = bmp
+                        if (got == null && SvgFallback.reason(diagnosticLabel) == null) refused()
                         val natW = if (natural[0] > 0) natural[0] else got?.width ?: 0
                         val natH = if (natural[1] > 0) natural[1] else got?.height ?: 0
                         deliver(got?.let { DecodedBitmap(it, natW, natH) })

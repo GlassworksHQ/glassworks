@@ -43,6 +43,29 @@
     "state_image": {
      "on": "/local/missing.jpg"
     }
+   },
+   {
+    "type": "picture-elements",
+    "image": "/local/missing.jpg",
+    "elements": [
+     {
+      "type": "state-icon",
+      "entity": "light.desk",
+      "style": {
+       "left": "30%",
+       "top": "40%"
+      }
+     },
+     {
+      "type": "image",
+      "image": "/local/missing-too.jpg",
+      "style": {
+       "left": "70%",
+       "top": "40%",
+       "width": "30%"
+      }
+     }
+    ]
    }
   ]
  },

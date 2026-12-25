@@ -71,6 +71,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
+    private val broken = BrokenPicture(ctx, floorplan, { FloorplanLayout.Params(fill = true) }) { imageView }
 
     /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
     private val timedChecks = ArrayList<() -> Unit>()
@@ -163,10 +164,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
+        ctx.loadImage(url, this, refused = { if (request == imageRequest) { shownUrl = null; broken.show() } }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) return@loadImage
+            broken.hide()
             shownUrl = url
             imageView.setImageBitmap(bmp)
             if (fixedRatio == null && bmp.width > 0) {

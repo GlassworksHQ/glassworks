@@ -11,8 +11,12 @@ import android.view.View
 import android.view.ViewTreeObserver
 import dev.glassworks.engine.vitro.cards.PictureFallback
 
-/** How a picture's load ended: with [bitmap], or without one, and then whether anything [answered] (a 404 does, a lost connection doesn't). */
-internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true)
+/**
+ * How a picture's load ended: with [bitmap], or without one, and then whether anything [answered] (a 404 does, a lost connection
+ * doesn't). [refused]: there's no such picture, an answer that isn't one, where a browser's `<img>` has its `error`. Not a load
+ * that was given up, that a new sign-in cut off, or of an SVG that sends its view to Home Assistant's frontend.
+ */
+internal class LoadedPicture(val bitmap: Bitmap?, val answered: Boolean = true, val refused: Boolean = false)
 
 /**
  * The pictures of a page that got no answer (#4126), asked for once more when Home Assistant's connection is back: those
@@ -106,7 +110,8 @@ internal class PicturesAgain(private val session: VitroSession) {
 /**
  * One picture for [view]: fetched once the view is on screen, as HA's page never loads a hidden card's images, and again
  * when it got no answer ([PicturesAgain]). It waits on its view and goes with it: a view that leaves the page takes the
- * wait along, and goes on with it when it's back. [done] hears once, and a second time only with a picture. Main thread.
+ * wait along, and goes on with it when it's back. [done] hears once, and a second time only with a picture; [refused], before it,
+ * when there is none to be had ([LoadedPicture.refused]). Main thread.
  */
 internal class PictureAsk(
     val url: String,
@@ -114,6 +119,7 @@ internal class PictureAsk(
     private val pictures: PicturesAgain,
     private val main: Handler,
     private val fetch: (done: (LoadedPicture) -> Unit) -> Unit,
+    private val refused: () -> Unit = {},
     private val done: (Bitmap?) -> Unit,
 ) : View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
     /** Waits for the first frame that shows [view] ([observer]), for the connection after [since], or for nothing. */
@@ -154,6 +160,7 @@ internal class PictureAsk(
         since = pictures.epoch
         fetch { got ->
             end()
+            if (got.refused) refused()
             if (got.bitmap != null || !told) {
                 told = true
                 done(got.bitmap)

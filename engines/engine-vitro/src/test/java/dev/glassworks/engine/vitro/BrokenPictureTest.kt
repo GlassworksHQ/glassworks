@@ -15,6 +15,7 @@ import android.view.View.MeasureSpec
 import android.widget.FrameLayout
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -22,6 +23,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +40,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /** A picture that can't be loaded: hui-image's `#brokenImage`, gray with a 36 px broken picture in the middle, in the picture's box. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,11 +54,23 @@ class BrokenPictureTest {
     private val pending = VitroCardContext.pendingImageLoads.get()
     private fun EntityStore.put(state: String) = putLocal(EntityState("light.a", state, mapOf("friendly_name" to "Lamp")))
 
+    /** What the server says for a picture it has: 200, 0 for a connection it cuts, else the status; and what it waits for first. */
+    @Volatile private var answer = 200
+    @Volatile private var hold: CountDownLatch? = null
+    private val asked = AtomicInteger()
+
+    /** Home Assistant's connection, and who listens to it. */
+    private var up = true
+    private var epoch = 1L
+    private val connection = ArrayList<(Boolean) -> Unit>()
+
     /** `/ok-WxH.png` is a red picture of that size; nothing else is there. */
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { ex ->
+            asked.incrementAndGet()
+            hold?.await(5, TimeUnit.SECONDS)
             val size = Regex("""ok-(\d+)x(\d+)""").find(ex.requestURI.path)?.destructured
-            if (size == null) ex.sendResponseHeaders(404, -1) else {
+            if (size == null) ex.sendResponseHeaders(404, -1) else if (answer != 200) { if (answer != 0) ex.sendResponseHeaders(answer, -1) } else {
                 val (w, h) = size
                 val png = ByteArrayOutputStream().also { Bitmap.createBitmap(w.toInt(), h.toInt(), Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
                 ex.sendResponseHeaders(200, png.size.toLong())
@@ -74,7 +91,8 @@ class BrokenPictureTest {
     private fun ctx(layout: String? = null) = VitroCardContext(
         context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConnectionEpoch = { epoch }, haConnected = { up },
+        watchConnection = { heard -> connection += heard; { connection -= heard } },
     ).also { it.cardLayout = layout }
 
     private fun settle(v: View, height: Int?) {
@@ -147,5 +165,77 @@ class BrokenPictureTest {
         settle(card, null)
         assertFalse("back", card.brokenShownForTests)
         assertEquals(Color.RED, picture(card).getPixel(60, height - 20))
+    }
+
+    /** No answer is no broken picture: a panel that wakes before its connection shows no gray box, and the picture comes by itself. */
+    @Test fun oneThatGotNoAnswerWaitsForTheConnection() {
+        for (status in listOf(0, 401, 502, 503)) {
+            answer = status
+            up = false
+            val card = card("""{"type":"picture-entity","entity":"light.a","image":"/local/ok-20x10.png?$status"}""")
+            assertFalse("$status: no box", card.brokenShownForTests)
+            answer = 200
+            up = true
+            epoch++
+            connection.toList().forEach { it(true) }
+            settle(card, null)
+            assertFalse("$status", card.brokenShownForTests)
+            assertEquals("$status: the picture came", Color.RED, picture(card).getPixel(60, 40))
+        }
+    }
+
+    /** It can still turn out not to be there: then the box shows. */
+    @Test fun oneThatIsntThereWhenTheConnectionIsBack() {
+        answer = 503
+        up = false
+        val card = card("""{"type":"picture-entity","entity":"light.a","image":"/local/ok-21x10.png"}""")
+        assertFalse(card.brokenShownForTests)
+        answer = 404
+        up = true
+        epoch++
+        connection.toList().forEach { it(true) }
+        settle(card, null)
+        assertTrue(card.brokenShownForTests)
+    }
+
+    /** A load that a new sign-in cuts off, or of a card nobody has seen yet, says nothing about its picture. */
+    @Test fun aLoadGivenUpShowsNoBox() {
+        hold = CountDownLatch(1)
+        answer = 404
+        val card = PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"light.a","image":"/local/ok-22x10.png"}""")))
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        val until = System.nanoTime() + 5_000_000_000L
+        while (asked.get() == 0 && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(5) }
+        assertEquals("on its way", 1, asked.get())
+        VitroImageCache.clear()
+        hold!!.countDown()
+        settle(card, null)
+        assertFalse("another sign-in", card.brokenShownForTests)
+
+        hold = null
+        val hidden = PictureCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"light.a","image":"/local/gone-hidden.png"}""")))
+        activity.setContentView(FrameLayout(activity).apply { visibility = View.GONE; addView(hidden) })
+        settle(hidden, null)
+        assertEquals("not asked for", 1, asked.get())
+        assertFalse("not seen yet", hidden.brokenShownForTests)
+    }
+
+    /** picture-elements' picture and its image elements are hui-images too. */
+    @Test fun inPictureElements() {
+        val config = """{"type":"picture-elements","image":"/local/gone.png","elements":[{"type":"image","entity":"light.a","image":"/local/ok-20x20.png","style":{"left":"50%","top":"50%","width":"20%"}}]}"""
+        fun card(config: String): Bitmap {
+            val card = PictureElementsCardView(ctx(), LovelaceParser.parseCard(JSONObject(config)))
+            activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            settle(card, null)
+            return picture(card)
+        }
+        val base = card(config)
+        assertEquals("16:9", 180.0, base.height.toDouble(), 2.0)
+        assertEquals("the picture's box", grey, base.getPixel(40, 40))
+        assertEquals("an element over it", Color.RED, base.getPixel(160, base.height / 2 + 8))
+        val element = card(config.replace("ok-20x20", "gone-too").replace("gone.png", "ok-160x90.png"))
+        assertEquals("the picture", Color.RED, element.getPixel(40, 40))
+        assertEquals("the element's box, 16:9 in its width", grey, element.getPixel(160 - 28, element.height / 2))
+        assertEquals("and no more", Color.RED, element.getPixel(160 - 28, element.height / 2 + 24))
     }
 }

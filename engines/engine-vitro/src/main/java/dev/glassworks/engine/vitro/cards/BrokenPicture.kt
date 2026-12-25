@@ -15,10 +15,15 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 /**
  * hui-image's `#brokenImage` (the same in 2026.10, .11 and .12): a gray box with a 36 px broken picture in the middle, in place
  * of one that can't be loaded, over [under] in [card] and below what lies on the picture. It keeps the box the picture had, or
- * would have. Home Assistant shows it until the card asks for another picture; here it also goes when this one comes after all
- * ([dev.glassworks.engine.vitro.ui.PicturesAgain]). Made when it's first needed.
+ * would have. Only for one that isn't there ([dev.glassworks.engine.vitro.ui.LoadedPicture.refused]), not for one that got no
+ * answer, which comes by itself when the connection is back. Home Assistant shows it until the card asks for another picture; here it also goes when this one comes after all. Made when it's first needed.
  */
-internal class BrokenPicture(private val ctx: VitroCardContext, private val card: ViewGroup, private val under: () -> View) {
+internal class BrokenPicture(
+    private val ctx: VitroCardContext,
+    private val card: ViewGroup,
+    private val box: () -> ViewGroup.LayoutParams = { FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT) },
+    private val under: () -> View,
+) {
     var view: View? = null
         private set
 
@@ -28,7 +33,7 @@ internal class BrokenPicture(private val ctx: VitroCardContext, private val card
         val v = view ?: FrameLayout(ctx.context).apply {
             setBackgroundColor(GREY)
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:image-broken", ICON) }, FrameLayout.LayoutParams(ctx.px(36f), ctx.px(36f), Gravity.CENTER))
-            card.addView(this, card.indexOfChild(under()) + 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            card.addView(this, card.indexOfChild(under()) + 1, box())
             view = this
         }
         v.visibility = View.VISIBLE

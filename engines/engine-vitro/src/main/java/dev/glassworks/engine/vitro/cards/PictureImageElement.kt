@@ -89,6 +89,7 @@ internal class PictureImageElement(
     private var loadingUrl: String? = null
     private var imageRequest = 0
     private val filtered = CssFilteredImage(imageView)
+    private val broken = BrokenPicture(ctx, this) { imageView }
     private var appliedFilterCss: String? = null
     private var natWidth = 0
     private var natHeight = 0
@@ -242,7 +243,7 @@ internal class PictureImageElement(
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
+        ctx.loadImage(url, this, refused = { if (request == imageRequest) broken.show() }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) {
@@ -256,6 +257,7 @@ internal class PictureImageElement(
 
     private fun showBitmap(bmp: Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
+        broken.hide()
         filtered.show(bmp)
         val (natW, natH) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
         takeNaturalSize(natW, natH)

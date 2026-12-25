@@ -250,8 +250,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // A timed-out still shows the camera error without stopping the next refresh.
             if (!stream) feed?.onSnapshotError = { error.visibility = VISIBLE }
         }
-        // Before 2026.12 a camera's snapshot that can't be loaded has the picture's box too.
-        if (placeholder == null && !stream) feed?.onSnapshotError = { broken?.show() }
         // Before the picture's own observers, so they see whether the camera is there.
         // From 2026.12 (HaChange.CAMERA_PLACEHOLDER): an older Home Assistant keeps asking for the picture.
         if (placeholder != null) cameraImage?.let { cam -> observe(cam) { s -> setCameraUnavailable(s?.state == "unavailable", s?.entityPicture) } }
@@ -329,20 +327,17 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this) { bmp ->
+                    ctx.loadImage(target, this, refused = { if (gen == mediaGen) { shownMediaUrl = null; broken?.show() } }) { bmp ->
                         if (gen != mediaGen) return@loadImage
                         loadingMediaUrl = null
                         if (bmp != null) {
                             shownMediaUrl = target
                             showBitmap(bmp)
-                        } else {
-                            shownMediaUrl = null
-                            broken?.show()
                         }
                     }
                 }
             } else {
-                ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) else broken?.show() }
+                ctx.loadImage(staticImage, this, refused = { broken?.show() }) { bmp -> if (bmp != null) showBitmap(bmp) }
             }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
@@ -363,9 +358,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 filtered.show(null)
                 return
             }
-            ctx.loadImage(pic, this) { bmp ->
-                if (generation != pictureGeneration) return@loadImage
-                if (bmp != null) showBitmap(bmp) else broken?.show()
+            ctx.loadImage(pic, this, refused = { if (generation == pictureGeneration) broken?.show() }) { bmp ->
+                if (bmp != null && generation == pictureGeneration) showBitmap(bmp)
             }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
