@@ -38,8 +38,15 @@ internal fun VitroView.layoutGridDecision(view: ViewConfig): WebFallback.Decisio
 private fun VitroView.windowMatches(query: String): Boolean =
     VisibilityCondition.evaluateMediaQuery(query, viewport.widthDp, viewport.heightDp) == true
 
-/** The window has another size: a view whose grid Vitro doesn't draw at it goes to HA's frontend. Posted: the page is being measured. */
+/**
+ * The window has another size: a view whose grid Vitro doesn't draw at it goes to HA's frontend. The soft keyboard and bars
+ * shown for a moment don't change the window's size ([HostViewport.resized]), so nobody loses the page while typing.
+ * Posted: the page is being measured.
+ */
 internal fun VitroView.layoutGridsResized() {
     if (dashboard?.views?.any { it.layoutGrids.isNotEmpty() } != true) return
-    mainHandler.post { if (webViewIndex == null) leaveForFrontend() }
+    mainHandler.post {
+        // Only a grid's own reason: any other waits for the next opening, as before.
+        if (webViewIndex == null && dashboard?.views?.any { layoutGridDecision(it) != null } == true) leaveForFrontend()
+    }
 }

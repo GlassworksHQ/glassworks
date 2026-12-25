@@ -50,9 +50,9 @@ class LayoutGridRouteTest {
         return vv
     }
 
-    private fun size(vv: VitroView, width: Int) {
-        vv.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
-        vv.layout(0, 0, width, 800)
+    private fun size(vv: VitroView, width: Int, height: Int = 800) {
+        vv.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+        vv.layout(0, 0, width, height)
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -69,6 +69,19 @@ class LayoutGridRouteTest {
         assertTrue(web[0], "unknown `grid-area`" in web[0])
         size(vv, 1280)
         assertNull("native again at the next opening", vv.fallbackReason(vv.dashboard!!.views[0]))
+    }
+
+    @Test fun theKeyboardDoesntTakeThePageAway() {
+        val vv = view(twoWidths.replace("max-width: 800px", "max-height: 500px"))
+        var typing = true
+        vv.viewport.keyboardOpen = { typing }
+        size(vv, 1280, 400)
+        assertEquals("the keyboard covers half the page", emptyList<String>(), web)
+        typing = false
+        size(vv, 1280, 800)
+        assertEquals("it closed", emptyList<String>(), web)
+        size(vv, 1280, 400)
+        assertEquals("the window itself is lower", 1, web.size)
     }
 
     @Test fun aThemesGapVitroCantReadSendsTheViewAway() {
