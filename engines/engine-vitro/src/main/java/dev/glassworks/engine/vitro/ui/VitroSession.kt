@@ -268,6 +268,8 @@ class VitroSession(
     internal val id: Long = nextSessionId.incrementAndGet()
     /** The page the cards are on ([PageControls]), or null without one. */
     internal var page: PageControls? = null
+    /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this page's icons with ([followIcons]). */
+    internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
