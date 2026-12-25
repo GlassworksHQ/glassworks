@@ -621,6 +621,36 @@ class PocketModeTest {
         assertNotNull("the other house's stays", KioskPrefs(app).homes!!.signIn(second.id))
     }
 
+    /** Someone may be home by now, and says so: that's no time to wait for the next look. */
+    @Test fun tryNowAsksARefusedHomeAgainToo() {
+        val a = pocket()
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val server = dev.glassworks.web.HttpServer(0, { asked.incrementAndGet(); dev.glassworks.web.HttpResponse.text(400, """{"error":"invalid_grant"}""") }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        fun token(force: Boolean): Int {
+            val done = java.util.concurrent.CountDownLatch(1)
+            HaAuth.accessToken(force) { done.countDown() }
+            assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            idle()
+            return asked.get()
+        }
+        try {
+            moveTo("http://127.0.0.1:${server.localPort}", second = null, shared = false)
+            val before = token(force = true)
+            assertTrue("$before", before > 0)
+            back(a)
+            session.progressDelegate!!.onPageStart(session, loads().last())
+            session.progressDelegate!!.onPageStop(session, false)
+            pass(3_000)
+            assertTrue(texts(a).toString(), "Not at this home?" in texts(a))
+            assertEquals("it isn't asked over and over", before, token(force = false))
+            tap(a, "Try now")
+            assertTrue("at once", token(force = false) > before)
+        } finally {
+            server.stop()
+        }
+    }
+
     @Test fun signingOutGoesToAHomeThatsStillSignedIn() {
         pocket()
         val first = KioskPrefs(app).homeId!!
@@ -912,7 +942,17 @@ class PocketModeTest {
         pass(2_000)
         tap(a, "Use another address")
         drawn()
-        assertEquals("behind the finder", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.importantForAccessibility)
+        val quiet = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        assertEquals("behind the finder", quiet, page.importantForAccessibility)
+
+        // And the loading screen comes back under it: the finder is still the one that's spoken.
+        session.progressDelegate!!.onPageStop(session, false)
+        pass(3_000)
+        assertTrue(covered(a))
+        assertEquals(listOf(quiet, quiet), listOf(page, loading(a)).map { it.importantForAccessibility })
+        assertFalse("what's in front", (finder(a)!!.parent as android.view.View).importantForAccessibility == quiet)
+        drawn()
+        assertEquals("behind the finder", quiet, page.importantForAccessibility)
         back(a)
         assertEquals("nothing is left silent", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, page.importantForAccessibility)
 
