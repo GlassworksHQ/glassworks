@@ -75,7 +75,7 @@ internal fun VitroView.rebuildForTheme() {
     keptViews.rememberAll()
     dropBuiltViews(keepIslands = true)
     // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
-    if (webViewIndex != null) return
+    if (webViewIndex != null) return closePooledIslands()
     dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }

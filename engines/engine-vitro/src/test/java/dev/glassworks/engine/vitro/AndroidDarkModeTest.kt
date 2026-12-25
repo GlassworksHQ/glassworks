@@ -14,7 +14,11 @@ import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.panels.closeNativePanel
+import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.OpenMenus
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -92,12 +96,12 @@ class AndroidDarkModeTest {
         field.requestFocus()
         field.setText("Mil")
         android(true)
-        seconds(3)
+        seconds(100)
         field.setText("Milk")
-        seconds(4)
+        seconds(100)
         assertFalse("still typing", owner.darkMode)
         assertSame(field, field(owner))
-        seconds(3)
+        seconds(30)
         assertTrue("a field left alone holds nothing up", owner.darkMode)
         assertEquals("and its text stays", "Milk", field(owner).text.toString())
     }
@@ -113,18 +117,49 @@ class AndroidDarkModeTest {
         assertEquals("Milk", field(owner).text.toString())
     }
 
-    @Test fun moreInfoAndDialogsCloseFirst() = withView { owner, android ->
-        owner.openMoreInfo("light.porch")
+    /** The switch waits while [use] holds, and comes once it's over. */
+    private fun waits(owner: VitroView, android: (Boolean) -> Unit, what: String, use: () -> () -> Unit) {
+        android(false)
+        val over = use()
         android(true)
         seconds(60)
-        assertFalse("More Info is open", owner.darkMode)
-        owner.closeMoreInfo()
-        val dialog = Dialog(owner.context).apply { window!!.keepPanelFullscreen(owner.context); show() }
-        seconds(60)
-        assertFalse("a dialog is open", owner.darkMode)
-        dialog.dismiss()
+        assertFalse(what, owner.darkMode)
+        // Themes come again with every reconnect, and a changed one is drawn.
+        owner.setThemes(ThemeCatalog(defaultTheme = what))
+        assertFalse("$what, and Wi-Fi came back", owner.darkMode)
+        over()
         seconds(2)
-        assertTrue(owner.darkMode)
+        assertTrue("after $what", owner.darkMode)
+    }
+
+    @Test fun whateverIsOpenStaysOpen() = withView { owner, android ->
+        waits(owner, android, "More Info") { owner.openMoreInfo("light.porch"); { owner.closeMoreInfo() } }
+        waits(owner, android, "a dialog") {
+            val dialog = Dialog(owner.context).apply { window!!.keepPanelFullscreen(owner.context); show() };
+            { dialog.dismiss() }
+        }
+        waits(owner, android, "a menu") {
+            drawn(owner)
+            val menu = OpenMenus.Menu(ParityViews.all(owner).filterIsInstance<HeadingCardView>().single()) {}
+            OpenMenus.add(menu);
+            { OpenMenus.remove(menu) }
+        }
+        waits(owner, android, "a finger") { owner.session!!.stateDraws.touched(true); { owner.session!!.stateDraws.touched(false) } }
+        waits(owner, android, "History") {
+            assertTrue(owner.showRecorderPanel("/history?entity_id=light.porch", 1_700_000_000_000, {}, {}, {}, worker = { }));
+            { owner.closeNativePanel() }
+        }
+    }
+
+    @Test fun androidThatTurnsBackMeanwhileChangesNothing() = withView { owner, android ->
+        val light = drawn(owner)
+        owner.openMoreInfo("light.porch")
+        android(true)
+        android(false)
+        owner.closeMoreInfo()
+        seconds(5)
+        assertFalse(owner.darkMode)
+        assertSame(light, drawn(owner))
     }
 
     /** HA's page is in front: selecting the native view behind it would move the panel's address to that view. */
