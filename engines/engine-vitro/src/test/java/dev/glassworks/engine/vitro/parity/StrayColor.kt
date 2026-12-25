@@ -27,7 +27,7 @@ object StrayColor {
     /** The most a color may lie from its nearest on the other side. In the reports only: nothing fails on it yet. */
     const val LIMIT = 0.10
 
-    /** The side of a flat square, CSS px. One fits in a 4 px bar wherever the samples fall on it, and in an 8 px dot. */
+    /** The side of a flat square, CSS px. One fits in a 4 px bar and in an 8 px dot. */
     const val SQUARE = 3
 
     /** How far away the other side's color may be, CSS px. */
@@ -41,9 +41,6 @@ object StrayColor {
 
     /** The same in one channel: with no channel further apart than this, no two colors are [SAME] apart. */
     private const val CLOSE = 5
-
-    /** Squares are taken every this many px, and looked for at every one. */
-    private const val STEP = 2
 
     /** The places [NEAR] px each way, from the square's own outwards: what moved a little is found at once. */
     private val NEARBY = IntArray(2 * NEAR + 1) { if (it % 2 == 0) it / 2 else -(it + 1) / 2 }
@@ -66,7 +63,7 @@ object StrayColor {
     private fun side(px: IntArray, w: Int, own: IntArray, other: IntArray, across: Int, down: Int, hidden: BooleanArray, floor: Double): Pair<Double, Rect?> {
         var worst = max(floor, SAME).let { it * it }
         var at: Rect? = null
-        for (y in 0 until down step STEP) for (x in 0 until across step STEP) {
+        for (y in 0 until down) for (x in 0 until across) {
             val i = y * across + x
             if (close(own[i], other[i]) || hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
             val best = nearest(own[i], other, across, down, hidden, x, y, worst)
