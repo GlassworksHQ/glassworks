@@ -5,17 +5,19 @@
 package dev.glassworks.engine.vitro
 
 import android.os.SystemClock
+import android.util.Log
 import org.junit.AssumptionViolatedException
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
+import org.robolectric.shadows.ShadowLog
 import java.lang.reflect.Proxy
 import java.util.ArrayDeque
 
 /**
  * Says in a failure what moved Robolectric's clock last, and from which thread. The clock is one for all threads, and each frame
  * a view asks for moves it by 15 ms. So a test that waits a set time can see what comes later, and be red once in many runs
- * with nothing in its message to say why.
+ * with nothing in its message to say why. Also why Home Assistant's connection ended, if it did: its toast moves the clock.
  */
 class ClockMoves : TestRule {
     private val moves = ArrayDeque<String>()
@@ -27,7 +29,9 @@ class ClockMoves : TestRule {
             // A skipped test is none.
             if (failure is AssumptionViolatedException) throw failure
             val last = synchronized(moves) { moves.toList() }
-            throw AssertionError("${failure.message}\nThe clock's last ${last.size} moves, to which ms and by whom:\n${last.joinToString("\n")}", failure)
+            val lost = ShadowLog.getLogs().filter { it.type >= Log.WARN && "disconnected" in it.msg.orEmpty() }.takeLast(5)
+                .joinToString("") { "\nWarned: ${it.tag}: ${it.msg}" }
+            throw AssertionError("${failure.message}$lost\nThe clock's last ${last.size} moves, to which ms and by whom:\n${last.joinToString("\n")}", failure)
         }
     }
 

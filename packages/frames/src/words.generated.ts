@@ -51,6 +51,16 @@ export const words4: Loaders = {
   "sv": () => import("../../../frames/shelly-wall-display-x1i/design/words/sv.json"),
 };
 export const words5: Loaders = {
+  "de": () => import("../../../frames/shelly-wall-display-x2i/design/words/de.json"),
+  "fr": () => import("../../../frames/shelly-wall-display-x2i/design/words/fr.json"),
+  "es": () => import("../../../frames/shelly-wall-display-x2i/design/words/es.json"),
+  "nl": () => import("../../../frames/shelly-wall-display-x2i/design/words/nl.json"),
+  "it": () => import("../../../frames/shelly-wall-display-x2i/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/shelly-wall-display-x2i/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/shelly-wall-display-x2i/design/words/pl.json"),
+  "sv": () => import("../../../frames/shelly-wall-display-x2i/design/words/sv.json"),
+};
+export const words6: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-xl/design/words/es.json"),
@@ -60,7 +70,7 @@ export const words5: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-xl/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-xl/design/words/sv.json"),
 };
-export const words6: Loaders = {
+export const words7: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/es.json"),
@@ -70,7 +80,7 @@ export const words6: Loaders = {
   "pl": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/pl.json"),
   "sv": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/sv.json"),
 };
-export const words7: Loaders = {
+export const words8: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/es.json"),
@@ -145,7 +155,8 @@ export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {
   "lululemon-mirror": words2,
   "lululemon-mirror-1.1": words3,
   "shelly-wall-display-x1i": words4,
-  "shelly-wall-display-xl": words5,
-  "sonoff-nspanel-pro-120": words6,
-  "sonoff-nspanel-pro-gen2": words7,
+  "shelly-wall-display-x2i": words5,
+  "shelly-wall-display-xl": words6,
+  "sonoff-nspanel-pro-120": words7,
+  "sonoff-nspanel-pro-gen2": words8,
 };

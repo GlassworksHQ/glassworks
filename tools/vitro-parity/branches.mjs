@@ -172,6 +172,7 @@ export const UNSWEPT = {
   "card:custom:weather-card": "cards.json pins no source for it, so the harness can't load it in HA either",
   "feature:trend-graph": "hand-written tile-trend-graph-* cases cover its options with a sensor's history, which a sweep case has no fixture for (#1933; sweeping it is #1935)",
   "feature:water-heater-operation-modes": "hand-written tile-water-heater* cases cover its options (the sweep's home has no water heater)",
+  "row:cast": "the hand-written entities-cast-row case shows each option that changes what a browser that can't cast draws (name, icon, hide_if_unavailable); view and dashboard only matter once one can",
   "row:custom:mushroom-template-card": "the row is the card itself, whose options card:custom:mushroom-template-card sweeps; hand-written entities-mushroom-template-* cases cover it as a row",
 };
 /**

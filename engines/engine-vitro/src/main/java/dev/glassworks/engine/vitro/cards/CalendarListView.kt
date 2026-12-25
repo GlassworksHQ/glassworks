@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -23,9 +22,9 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -71,6 +70,9 @@ internal class CalendarListView(
 
     init {
         isVerticalScrollBarEnabled = false
+        // A solid card needs no more of its own color here.
+        val fill = CalendarSurface.days(ctx.theme)
+        if (Color.alpha(fill) in 1..254) background = GradientDrawable().apply { setColor(fill); cornerRadius = 4f * ctx.dp }
         // The dashboard scrolls too: a drag here is the list's until the list ends.
         isNestedScrollingEnabled = true
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -202,7 +204,7 @@ internal class CalendarListView(
     /** A day's header: the weekday and the date at each end, under a 1 px line, on the card's own color. */
     private inner class Header(day: CalendarListDay) : ViewGroup(ctx.context) {
         private val names = listOf(day.weekday, day.date).map { name ->
-            TextView(ctx.context).apply {
+            CssWrapText(ctx.context).apply {
                 style(this, 16f)
                 cssWrap()
                 transformationMethod = PageParagraph
@@ -224,7 +226,8 @@ internal class CalendarListView(
 
         init {
             setWillNotDraw(false)
-            setBackgroundColor(ctx.theme.plainCardColor)
+            // `--fc-classic-background`: `--ha-card-background`, else `--card-background-color` (fullcalendar-theme.ts).
+            setBackgroundColor(ctx.theme.cardBackgroundColor)
             // Stuck over a row, it takes the tap that would open the event under it.
             isClickable = true
             VitroAccess.notAControl(this)
@@ -287,7 +290,7 @@ internal class CalendarListView(
 
     private fun rowText(v: TextView, s: String) {
         // GeckoView sets it with the letters of "fl" and "fi" apart (#2809), which can take a title to one more line.
-        if (optionalLigaturesMatter(s, v.typeface)) v.cssNoOptionalLigatures()
+        v.cssNoOptionalLigatures()
         v.text = s
         lineBox(ctx, v, 14f, ROW_LINE / 14f, gecko = true)
     }

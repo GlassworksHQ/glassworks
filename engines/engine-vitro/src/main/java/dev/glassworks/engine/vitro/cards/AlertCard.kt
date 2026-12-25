@@ -118,7 +118,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // HA's `@media (prefers-reduced-motion: reduce)`: no pulse, the wash held at `--ha-alert-pulse-opacity`. Android's
         // "Remove animations" is the panel's reduced motion. A card that waits ([paused]: culled, its view hidden, the
         // screen off) holds it too, and pulses again as it resumes.
-        if (!isAttachedToWindow || paused || animationsOff()) {
+        if (!isAttachedToWindow || paused || !AnimatorScale.animating(context)) {
             washView.alpha = 0.3f
             return
         }
@@ -205,9 +205,6 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         return super.dispatchTouchEvent(ev)
     }
 
-    private fun animationsOff(): Boolean =
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-
     /** Nothing at all while [empty]: no surface, no border, no ripple. */
     override fun draw(canvas: android.graphics.Canvas) {
         if (empty) return
@@ -272,7 +269,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
 internal object AlertCardSpec : CardSpec(
     type = "alert",
-    build = { SmallCardConfigs.alertError(card)?.let { HaErrorCardView(ctx, it) } ?: AlertCardView(ctx, card) },
+    configError = { SmallCardConfigs.alertError(raw, entity) },
+    build = { AlertCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },

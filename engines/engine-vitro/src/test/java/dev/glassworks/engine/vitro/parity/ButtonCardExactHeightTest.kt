@@ -161,7 +161,7 @@ class ButtonCardExactHeightTest {
         val json = """{"icon":"mdi:home","name":"Lamp"}"""
         fun row(vararg cards: View) = HorizontalStackRow(activity, 8).apply { cards.forEach(::addView) }
         fun stack(vararg cards: View) = ExactStackColumn(activity).apply { for (c in cards) addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
-        fun masonry(card: View) = MasonryColumnsLayout(activity, 1000).apply { for (v in listOf(card, View(activity), View(activity))) addView(stack(v)) }
+        fun masonry(card: View) = MasonryColumnsLayout(activity) { 1000 }.apply { for (v in listOf(card, View(activity), View(activity))) addView(stack(v)) }
         for (n in 1..2) {
             val buttons = List(n) { button(json) }
             val row = row().apply { for (b in buttons) addView(stack(b)) }

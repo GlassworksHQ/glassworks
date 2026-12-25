@@ -61,7 +61,9 @@ internal fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
  * exceed the height.
  */
 internal fun TileCardView.tileHeightSpec(heightMeasureSpec: Int): Int {
-    if (!isTile) return heightMeasureSpec
+    if (!isTile) {
+        return if (mushroomCardFillsContainer) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+    }
     val mod = activeCardMod
     if (mod.positionFixed) return heightMeasureSpec
     if (mod.fixedHeight == "auto") {
@@ -280,4 +282,70 @@ internal fun TileCardView.alignTileOriginY(
         vertical = vertical, fixedInfo = fixedInfo,
         lines = tileLinePx(ctx, infoStyle), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
     )
+}
+
+/**
+ * CSS `max-content` width for sidebar flex sizing (`hui-sidebar-view` `#main` / `#sidebar`, `flex-basis: auto`, #4360).
+ * A horizontal tile or Mushroom card puts its info column in a `LinearLayout` with `width = 0, weight = 1f`, which
+ * Android measures at 0 under `AT_MOST`, losing the label text's width; this measures the info row's unwrapped width
+ * plus the card's borders and padding directly.
+ */
+internal fun TileCardView.tilePreferredWidthPx(minWidthPx: Int): Int {
+    fun ViewGroup.MarginLayoutParams.horizontalMargins(): Int =
+        if (isMarginRelative) marginStart + marginEnd else leftMargin + rightMargin
+
+    // Measure unwrapped text directly without calling TextView.measure(UNSPECIFIED), so GeckoCutText's cut state and
+    // memoization are not disturbed during SidebarColumnsLayout's AT_MOST sizing pass (#4360).
+    fun unwrappedWidth(view: View): Int {
+        val tv = view as? android.widget.TextView ?: return 0
+        val raw = tv.text
+        if (raw.isNullOrEmpty()) return tv.compoundPaddingLeft + tv.compoundPaddingRight
+        val method = tv.transformationMethod
+        val inner = if (dev.glassworks.engine.vitro.ui.GeckoCutTransforms.isCut(method)) {
+            dev.glassworks.engine.vitro.ui.GeckoCutTransforms.cutInner(method)
+        } else {
+            method
+        }
+        val whole = inner?.getTransformation(raw, tv) ?: raw
+        return kotlin.math.ceil(android.text.Layout.getDesiredWidth(whole, tv.paint).toDouble()).toInt() +
+            tv.compoundPaddingLeft + tv.compoundPaddingRight
+    }
+
+    val row: LinearLayout
+    val iconView: View?
+    val labelsView: View
+    val primary: View
+    val secondary: View
+    val outer: View
+    val m = mushroom
+    if (m != null) {
+        row = m.row
+        iconView = row.getChildAt(0)
+        labelsView = row.getChildAt(1)
+        primary = m.primary
+        secondary = m.secondary
+        outer = if (row.parent === this) row else row.parent as View
+    } else {
+        labelsView = titleView.parent as? View ?: return minWidthPx
+        row = labelsView.parent as? LinearLayout ?: return minWidthPx
+        iconView = iconFrame
+        primary = titleView
+        secondary = stateView
+        outer = (tileContainer ?: mushroomColumn) ?: return minWidthPx
+    }
+    val linesW = listOf(primary, secondary).filter { it.visibility != View.GONE }.maxOfOrNull(::unwrappedWidth) ?: 0
+    val iconW = iconView?.takeIf { it.visibility != View.GONE }?.let { v ->
+        val lp = v.layoutParams as ViewGroup.MarginLayoutParams
+        lp.width.coerceAtLeast(0) + lp.horizontalMargins()
+    } ?: 0
+    val labelsMargins = (labelsView.layoutParams as? ViewGroup.MarginLayoutParams)?.horizontalMargins() ?: 0
+    val inlineW = if (inlineFeatures?.visibility == View.VISIBLE) surfaceContext.px(12f) else 0
+    val innerW = if (row.orientation == LinearLayout.VERTICAL) {
+        maxOf(iconW, linesW)
+    } else {
+        iconW + labelsMargins + linesW + inlineW
+    }
+    val rowW = row.paddingStart + row.paddingEnd + innerW
+    val outerMargins = (outer.layoutParams as? ViewGroup.MarginLayoutParams)?.horizontalMargins() ?: 0
+    return maxOf(minWidthPx, paddingLeft + paddingRight + outerMargins + rowW)
 }

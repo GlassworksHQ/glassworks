@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ShowsInkPastLine
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.drawText
 import dev.glassworks.engine.vitro.ui.hebrewLine
@@ -107,6 +108,8 @@ internal fun normalLines(tv: TextView, line: Float, above: Float) {
 internal fun TextView.cssWrap() {
     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+    // Its lines are as wide as GeckoView's, which keeps "fi" and "fl" apart (#3509).
+    if (this is dev.glassworks.engine.vitro.ui.PicksLigatures) cssNoOptionalLigatures()
 }
 
 /**
@@ -284,13 +287,13 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         if (l >= ((parent as? ViewGroup)?.paddingLeft ?: 0) + margin) offsetLeftAndRight(-pastStart)
     }
 
-    /** Lets a line past the card run on unclipped ([CardSpill]); [onDetachedFromWindow] lets the card go. */
+    /** Lets a line past the card run on unclipped ([CardSpill]). */
     private val spill = CardSpill(this)
     private var overflows = false
 
     private fun updateSpill() = if (overflows && inCard()) spill.spill() else spill.unspill()
 
-    // A cached view comes back at the same size, with nothing in it measured again.
+    // [inCard]: measured before it was in one, it knew none.
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updateSpill()
@@ -307,16 +310,6 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
             p = p.parent
         }
         return false
-    }
-
-    /**
-     * A title that leaves the window no longer spills: its card keeps a list of the views that do, and a card rebuilt
-     * around a new one would stay a spilling card, with no layer, for a title nobody holds. Back in a window, it
-     * spills again ([onAttachedToWindow]).
-     */
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
     }
 
     /** Lays [whole] out in a [box] px wide: whole while every word fits, else on GeckoView's lines. */

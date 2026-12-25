@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.engine.vitro.ui.endsPress
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
@@ -138,7 +139,7 @@ internal class DateRangePicker(
     internal inner class Layer(internal val sheet: Boolean, private val chips: Boolean) : FrameLayout(ctx.context) {
         private val theme = ctx.theme
         private val line = CardSurface.borderPx(1f, ctx.dp)
-        private val radius = (if (sheet) 20f else 24f) * ctx.dp
+        private val radius = (if (sheet) DialogCorners.plainSheet(theme) else DialogCorners.popover(theme)) * ctx.dp
         private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, theme.plainCardColor, medium = true)
         private val month = MonthGrid(ctx) { days.tap(it); render() }
         private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM)
@@ -354,7 +355,7 @@ internal class DateRangePicker(
             alpha = 0f
             animate().alpha(1f).setDuration(if (sheet) SHEET_MS else POPOVER_MS).start()
             if (sheet) {
-                surface.translationY = resources.displayMetrics.heightPixels.toFloat()
+                surface.translationY = resources.displayHeightPx.toFloat()
                 surface.animate().translationY(0f).setDuration(SHEET_MS).setInterpolator(HaMotion.decelerate()).start()
             }
         }

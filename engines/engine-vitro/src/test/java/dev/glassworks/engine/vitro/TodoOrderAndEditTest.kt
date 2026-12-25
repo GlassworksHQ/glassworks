@@ -616,7 +616,7 @@ class TodoOrderAndEditTest {
     }
 
     @Test
-    fun activeDotsMenuHandsOffToHomeAssistantTodoPanelForReordering() {
+    fun activeDotsMenuReordersOnTheCard() {
         val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
         val activeMenu = descendants(card).first { it.isShown && it.contentDescription == "Active menu" }
         assertTrue(activeMenu.performClick())
@@ -625,7 +625,7 @@ class TodoOrderAndEditTest {
         val row = popup.dropdownRows().single()
         assertTrue(row.performClick())
         idle()
-        assertEquals(listOf("/todo?entity_id=todo.chores"), navigations)
+        assertEquals("not on Home Assistant's own page (TodoReorderTest)", emptyList<String>(), navigations)
     }
 
     @Test

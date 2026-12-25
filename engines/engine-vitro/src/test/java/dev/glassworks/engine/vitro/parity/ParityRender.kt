@@ -776,7 +776,8 @@ class FixtureHttp(
             val path = when (ex.requestURI.toString()) {
                 "/api/brands/integration/daylight/icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand.png"
                 "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
-                else -> imageAt(ex.requestURI.rawPath) ?: ex.requestURI.rawPath
+                // The capture saved the address HA's page asked for: one it got nothing from isn't its fixture's here either.
+                else -> ex.requestURI.rawPath.let { asked -> if (asked in haMissing) asked else imageAt(asked) ?: asked }
             }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
@@ -1218,6 +1219,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 try {
                     if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
                     view.openMoreInfo(id)
+                    // HA's page has its sidebar, and an administrator so the gear and the menu (#2473). There's nowhere to go here.
+                    (0 until view.childCount).map(view::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoSheet>().lastOrNull { it.inFrontend == null }?.let { sheet ->
+                        sheet.inFrontend = { _, _, _ -> }
+                        sheet.actions.sidebarInView = true
+                        sheet.actions.refresh()
+                    }
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
                     // asks for none.

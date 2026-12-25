@@ -56,6 +56,7 @@
   "s1.sensors.no_range": "The sensor's range didn't change: the app needs the permission to write secure settings (frames/aqara-s1-plus/docs/sensors.md).",
   "s1.sensors.not_written": "The sensor's range didn't change: Android didn't save the setting. Try again.",
   "s1.settings_app": "Aqara settings",
+  "s1.settings_app.note": "Don't open its WLAN page: the panel then forgets its other saved Wi-Fi networks, and a mistyped password there can leave it with none. Use Network here instead.",
   "s1.boot.starting": "Starting up",
   "s1.manage.thread_link": "Share Home Assistant's Thread network (start it on the panel first)",
   "s1.manage.licence": "MIT, with the Glassworks core under MPL-2.0",

@@ -43,13 +43,13 @@ object HaUrls {
         return out
     }
 
-    /** The Home Assistant at [url] with the home's own name, else the name it announces, "" for none. */
-    fun found(txt: Map<String, ByteArray?>, service: String?, url: String): HaDiscovery.Found {
-        val name = txt["location_name"]?.toString(Charsets.UTF_8)?.trim().orEmpty().ifEmpty { service?.trim().orEmpty() }
-        return HaDiscovery.Found(name.take(MAX_NAME), url)
+    /** The service as [HaChoice] weighs it. The name is whatever the network says: printable, and short. */
+    fun service(txt: Map<String, ByteArray?>, host: InetAddress?, port: Int): HaService {
+        fun attr(k: String) = txt[k]?.toString(Charsets.UTF_8)?.filterNot { it.isISOControl() }?.trim()?.take(NAME_MAX)?.trim().orEmpty()
+        return HaService(attr("uuid").ifEmpty { null }, attr("location_name"), candidates(txt, host, port))
     }
 
-    private const val MAX_NAME = 80
+    private const val NAME_MAX = 40
 
     /** `http://<ip>[:<port>]` (omits `:80`); IPv6 is bracketed. Link-local / loopback addresses are not useful. */
     fun fromAddress(addr: InetAddress, port: Int = DEFAULT_PORT): String? {

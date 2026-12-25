@@ -86,19 +86,20 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
         val right = width - inset
         val h = 4f * ctx.dp
         val cy = height / 2f
-        val alpha = if (disabled) 0x80 else 0xFF
+        // Muted (`?disabled`): fade the whole slider at once (CSS `opacity: 0.5`), so the track doesn't show through
+        // the knob or lighten the filled track (#4274).
+        val layer = if (disabled) canvas.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), 0x80) else -1
         paint.color = track
-        paint.alpha = Color.alpha(track) * alpha / 255
         rect.set(left, cy - h / 2f, right, cy + h / 2f)
         canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
         val x = left + (right - left) * fraction
         paint.color = indicator
-        paint.alpha = Color.alpha(indicator) * alpha / 255
         rect.set(left, cy - h / 2f, x, cy + h / 2f)
         if (x > left) canvas.drawRoundRect(rect, h / 2f, h / 2f, paint)
         // Disabled (muted), GeckoView draws the thumb too, at the slider's half opacity (the device run's
         // mini-media-player-muted: Chromium hides it, which the host probe showed).
         canvas.drawCircle(x, cy, 8f * ctx.dp, paint)
+        if (layer >= 0) canvas.restoreToCount(layer)
     }
 
     private fun dragTo(x: Float) {
@@ -230,8 +231,7 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
  */
 internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val clip = Path()
-    private val rect = RectF()
+    private val round = RoundClip(this)
     var heightCss = 6f
     var fill: Int = Color.RED
     var fraction = 0f
@@ -289,11 +289,8 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         val w = width.toFloat()
         val bottom = height.toFloat()
         val h = heightCss * ctx.dp
-        clip.reset()
-        rect.set(0f, 0f, w, bottom)
-        clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
         canvas.save()
-        canvas.clipPath(clip)
+        round.clip(canvas, radiusPx)
         paint.color = TRACK
         canvas.drawRect(0f, bottom - h, w, bottom, paint)
         paint.color = fill

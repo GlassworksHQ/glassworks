@@ -79,4 +79,65 @@ class CardModPageVarsTest {
         assertSame(parse("--x: 4px; padding: 3px;", t), parse("--x: 4px; padding: 3px;", t))
         assertSame(parse("--x: var(--ha-space-4);", t), parse("--x: var(--ha-space-4);", t))
     }
+
+    /** `background: var(--not-there)`: invalid at computed-value time, so `unset`, and not a line that isn't there (#4293). */
+    @Test fun aPropertyWhoseVariableIsMissingIsUnset() {
+        for (name in listOf("background", "background-color")) {
+            assertEquals("$name is transparent", 0, parse("$name: var(--not-there);").backgroundColor)
+            assertEquals("$name after another", 0, parse("background: red; $name: var(--not-there) !important;").backgroundColor)
+            assertEquals("$name with a fallback", 0xFFFF0000.toInt(), parse("$name: var(--not-there, red);").backgroundColor)
+            assertEquals("$name set back", 0, parse("$name: unset;").backgroundColor)
+        }
+        assertEquals("a later one wins", 0xFFFF0000.toInt(), parse("background: var(--not-there); background: red;").backgroundColor)
+        assertEquals("one the card sets itself", 0xFFFF0000.toInt(), parse("--x: red; background: var(--x);").backgroundColor)
+        assertEquals("one the theme sets", 0xFFFF0000.toInt(), parse("background: var(--x);", theme(mapOf("x" to "#ff0000"))).backgroundColor)
+        val m = parse("border-radius: var(--no); opacity: var(--no); padding: var(--no); margin: var(--no); box-shadow: var(--no);")
+        assertEquals(listOf(0f, 1f, 0f, 0f, 0f), listOf(m.borderRadiusDp, m.opacity, m.paddingInsets?.left, m.marginInsets?.top, m.elevationDp))
+        assertEquals("an inherited one is the text's around it", CardModStyle(), parse("color: var(--no); font-size: var(--no); font-weight: var(--no); text-align: var(--no);"))
+        assertNull("a variable whose name a template gives", parse("background: var(--{{ 'x' }}-bg);").backgroundColor)
+        for (template in listOf("background: var({{ 'x' }});", "background: var(--x-{{ 1 }});", "{% if true %}background: var(--no);{% endif %}"))
+            assertNull("before the template's answer: $template", parse(template).backgroundColor)
+    }
+
+    /** The same in a theme's sheet for every card, `card-mod-card` (#4293). */
+    @Test fun aThemesSheetWithAMissingVariableIsUnsetToo() {
+        fun sheet(body: String, vararg vars: Pair<String, String>) =
+            theme(mapOf("card-mod-theme" to "T", "ha-card-background" to "#102030", "ha-card-border-radius" to "7px", "card-mod-card" to "ha-card { $body }", *vars))
+        val own = 0xFF102030.toInt()
+        assertEquals("transparent", 0, sheet("background: var(--not-there);").cardBackgroundColor)
+        assertEquals("important too", 0, sheet("background-color: var(--not-there) !important;").cardBackgroundColor)
+        assertEquals("its fallback", 0xFFFF0000.toInt(), sheet("background: var(--not-there, red);").cardBackgroundColor)
+        assertEquals("one the theme sets", 0xFFFF0000.toInt(), sheet("background: var(--bg);", "bg" to "#ff0000").cardBackgroundColor)
+        assertEquals("a line of another kind", own, sheet("transition: var(--not-there);").cardBackgroundColor)
+        assertEquals("one a card sets itself", own, sheet("background: rgba(var(--tile-color), 0.2);").cardBackgroundColor)
+        assertEquals("one the sheet sets, which isn't followed", own, sheet("--x: red; background: var(--x);").cardBackgroundColor)
+        assertEquals("no template is read", own, sheet("background: {{ 'var(--no)' }};").cardBackgroundColor)
+        assertEquals(0f, sheet("border-radius: var(--not-there);").cardBorderRadiusDp)
+        assertEquals("no style, so no border", 0f, sheet("border: var(--not-there);").cardBorderWidthDp)
+        val without = theme(mapOf("card-mod-theme" to "T", "card-mod-card" to "ha-card { background: var(--ha-card-background); }"))
+        assertEquals("a name only ha-card reads", 0, without.cardBackgroundColor)
+    }
+
+    /** On the page these have a value, so the card isn't see-through there: without it the line is left out, as before. */
+    @Test fun aVariableACardSetsOnItselfIsNotAMissingOne() {
+        for (name in listOf("tile-color", "rgb-red", "icon-color", "shape-color", "card-primary-color", "bubble-button-background-color", "button-card-color", "mmp-accent-color"))
+            assertNull(name, parse("background: rgba(var(--$name), 0.2);").backgroundColor)
+        assertEquals("a name of the author's own", 0, parse("background: var(--bg);").backgroundColor)
+        // Mushroom only reads this one, and a theme sets it.
+        assertEquals(0, parse("background: rgba(var(--mush-rgb-red), 0.2);").backgroundColor)
+        assertEquals(0x33010203, parse("background: rgba(var(--mush-rgb-red), 0.2);", theme(mapOf("mush-rgb-red" to "1, 2, 3"))).backgroundColor)
+    }
+
+    /** Home Assistant's page declares none of the names `ha-card` reads with a fallback, so without a theme they're missing too. */
+    @Test fun haCardsOwnNamesAreMissingUntilSomethingSetsThem() {
+        assertEquals(0, parse("background: var(--ha-card-background);").backgroundColor)
+        assertEquals("its fallback", 0xFFFF0000.toInt(), parse("background: var(--ha-card-background, red);").backgroundColor)
+        assertEquals(0f, parse("border-radius: var(--ha-card-border-radius);").borderRadiusDp)
+        val set = theme(mapOf("ha-card-background" to "#102030", "ha-card-border-radius" to "7px"))
+        assertEquals("the theme sets it", 0xFF102030.toInt(), parse("background: var(--ha-card-background);", set).backgroundColor)
+        assertEquals(7f, parse("border-radius: var(--ha-card-border-radius);", set).borderRadiusDp)
+        val theme = theme()
+        assertEquals("a card around it sets it", 0xFF102030.toInt(), parse("background: var(--ha-card-background);", theme, theme.vars + ("ha-card-background" to "#102030")).backgroundColor)
+        assertEquals("a card that names none keeps the card's color", null, parse("opacity: 1;").backgroundColor)
+    }
 }

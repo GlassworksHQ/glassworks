@@ -8,6 +8,7 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.holds
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
@@ -24,6 +25,19 @@ internal fun layoutCardConfig(card: CardConfig): CardConfig = card.copy(childCar
 internal fun layoutCardLayout(raw: JSONObject): JSONObject {
     val layout = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 }
     return (if (layout == null) raw.optJSONObject("layout_options") else layout as? JSONObject) ?: JSONObject()
+}
+
+/**
+ * A grid's [layout] in the page's window now (`_setGridStyles`, grid.ts): the first of its `mediaquery` that holds gives its
+ * `grid…`, `place-items` and `place-content` over the layout's own, and nothing else.
+ */
+internal fun layoutCardGridNow(ctx: VitroCardContext, layout: JSONObject): JSONObject {
+    val queries = layout.optJSONObject("mediaquery") ?: return layout
+    val holds = queries.keys().asSequence().firstOrNull { ctx.holds(listOf(VisibilityCondition.Screen(it))) } ?: return layout
+    val over = queries.optJSONObject(holds) ?: return layout
+    return JSONObject(layout.toString()).apply {
+        for (k in over.keys()) if (k.startsWith("grid") || k == "place-items" || k == "place-content") put(k, over.get(k))
+    }
 }
 
 /**
@@ -46,3 +60,30 @@ internal fun MutableMap<CardConfig, View>.dropHidden(card: CardConfig) {
     releaseIslandsIn(view)
     releaseBuildListeners(view)
 }
+
+internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key)) {
+    is String -> v.ifEmpty { null }
+    is Number -> v.toString()
+    else -> null
+}
+
+internal fun parseGap(layout: JSONObject, emFontDp: Float = 14f): Float? {
+    val raw = layout.text("grid-gap") ?: layout.text("gap") ?: layout.text("grid-column-gap") ?: return null
+    return parseGapToken(raw.trim().split(SPACES).first(), emFontDp)
+}
+
+/** The columns' gap of a two-value `grid-gap` (`8px 16px`: the rows' first, then the columns'); null for one value. */
+internal fun columnGap(gap: String?, emFontDp: Float = 14f): Float? =
+    gap?.trim()?.split(SPACES)?.takeIf { it.size == 2 }?.get(1)?.let { parseGapToken(it, emFontDp) }
+
+private fun parseGapToken(tok: String, emFontDp: Float): Float? {
+    val s = tok.lowercase(java.util.Locale.ROOT)
+    return when {
+        s == "0" || s == "0px" || s == "0em" -> 0f
+        s.endsWith("px") -> s.removeSuffix("px").toFloatOrNull()
+        s.endsWith("em") -> s.removeSuffix("em").toFloatOrNull()?.let { it * emFontDp }
+        else -> null
+    }
+}
+
+private val SPACES = Regex("""\s+""")

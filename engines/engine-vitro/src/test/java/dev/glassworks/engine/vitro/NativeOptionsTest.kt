@@ -281,12 +281,13 @@ class NativeOptionsTest {
                 is JSONObject -> {
                     val form = spec.keys().asSequence().filter { it in forms }.toList()
                     assertEquals("$at: one form per spec, not $form", 1, form.size)
-                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
+                    val extra = spec.keys().asSequence().filter { it !in forms && it != "why" && it != "note" && !(form.single() == "by" && it in setOf("default", "cases", "own")) && !(form.single() == "keys" && (it == "required" || it == "others" || it == "names" || it == "notNull")) && !(form.single() == "list" && it == "array") && !(form.single() == "range" && it in setOf("exclusive", "numberOnly", "integer")) }.toList()
                     assertTrue("$at: unknown fields $extra", extra.isEmpty())
                     when (form.single()) {
                         "keys" -> spec.getJSONObject("keys").let { k ->
                             k.keys().forEach { walk(k.get(it), "$at.$it") }
                             if (spec.has("others")) walk(spec.get("others"), "$at.(others)")
+                            if (spec.has("names")) walk(spec.get("names"), "$at.(names)")
                             spec.optJSONArray("required")?.let { r -> (0 until r.length()).forEach { i -> assertTrue("$at: required `${r.get(i)}` isn't a key", k.has(r.getString(i))) } }
                         }
                         "list" -> walk(spec.get("list"), "$at[]")

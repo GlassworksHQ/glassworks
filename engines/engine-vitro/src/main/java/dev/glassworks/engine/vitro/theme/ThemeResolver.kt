@@ -209,7 +209,9 @@ data class ResolvedTheme(
      * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
      */
     val cardShape: Map<String, String> = emptyMap(),
-    /** The gradients over [cardBackgroundColor]. */
+    /** What stands for `--card-background-color` where Vitro itself takes the cards' surface off, over the photos; null: the variable's. */
+    val solidCardColor: Int? = null,
+    /** The gradients a card is filled with, and the color under them; [cardBackgroundColor] is what a color of the card's is mixed with. */
     val cardBackgroundLayers: CssBackground? = null,
     /** The border as drawn, where [cardBorderWidthDp] is what the variable gives a `calc()` (nothing, for `thick`). */
     val cardBorderDrawnDp: Float? = null,
@@ -684,7 +686,9 @@ object ThemeResolver {
         // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
-        val cardMod = parseCardMod(resolved)
+        // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
+        val sheet = raw["card-mod-card"]?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
+        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to resolveValue(sheet, scope, 0)))
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
@@ -715,6 +719,7 @@ object ThemeResolver {
             backgroundColor = bg,
             secondaryBackgroundColor = parseColor(resolved["secondary-background-color"]) ?: bg,
             cardBackgroundColor = cardBg,
+            cardBackgroundLayers = themeCardLayers(resolved["ha-card-background"], cardMod),
             primaryTextColor = primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),
@@ -1092,7 +1097,7 @@ object ThemeResolver {
     fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
         val key = CardModKey(css, vars, theme)
         synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, vars, it) } ?: vars)
+        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, CardModUnset.declaredVars(css, vars, it), it) } ?: vars, theme != null)
         synchronized(cardModCache) { cardModCache[key] = parsed }
         return parsed
     }
@@ -1124,7 +1129,11 @@ object ThemeResolver {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CardModKey, CardModStyle>?) = size > CARD_MOD_CACHE
     }
 
-    private fun parseCardModUncached(css: String, vars: Map<String, String>): CardModStyle {
+    /**
+     * [css] with [vars], which are all there are when [complete]: then a declaration whose `var()` has neither a value nor a
+     * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
+     */
+    private fun parseCardModUncached(css: String, vars: Map<String, String>, complete: Boolean): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1152,11 +1161,15 @@ object ThemeResolver {
         val rawScope = if (rawCustom.isEmpty()) vars else (vars + rawCustom).let { if (cyclic.isEmpty()) it else it - cyclic }
         val custom = rawCustom.mapValues { resolveValue(it.value, rawScope, 0) }
         val scope = if (custom.isEmpty()) vars else (vars + custom).let { if (cyclic.isEmpty()) it else it - cyclic }
+        // A style still holding a template isn't what the card gets: Home Assistant's answer is.
+        val knowsAll = complete && !JINJA_PATTERN.containsMatchIn(css)
+        fun computed(name: String, value: String): String? = CardModUnset.computed(name, value, scope, knowsAll)
+
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
             val values = declList.filter { it.first == name }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
-            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { resolveValue(it, scope, 0) }
+            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
 
         /**
@@ -1177,7 +1190,9 @@ object ThemeResolver {
                 }
             }
             val (name, raw) = best ?: return null
-            return raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() }?.let { name to resolveValue(it, scope, 0) }
+            val value = raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() } ?: return null
+            // A border's sides see to a missing variable themselves ([parseBorderSides]).
+            return name to if (name.startsWith("border")) resolveValue(value, scope, 0) else computed(name, value) ?: return null
         }
 
         // `background` resets the image and the color; `background-image` and `background-color` set one each. Which
