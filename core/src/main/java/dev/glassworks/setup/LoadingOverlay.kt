@@ -127,8 +127,9 @@ class LoadingOverlay(
         stack.measure(MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY))
         rest.drawable?.let { d -> rest.measure(MeasureSpec.makeMeasureSpec(d.intrinsicWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(d.intrinsicHeight, MeasureSpec.EXACTLY)) }
         measureExact(word, w, (WORD_CSS * WORD_LINE * scale).toInt())
-        // Offline can have more to say than fits beside each other: two lines, clear of the edges.
-        if (state is State.Offline && line.paint.measureText(line.text.toString()) > w * 0.96f) {
+        // Some have more to say than fits beside each other: more lines, clear of the edges.
+        val words = line.text.toString()
+        if (line.maxLines != 1 && ('\n' in words || line.paint.measureText(words) > w * 0.96f)) {
             line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             // The same room around them as around one line: without font padding, letters reach past the text's own height.
             measureExact(line, line.measuredWidth, line.measuredHeight + (LINE_CSS * 0.6f * scale).toInt())
@@ -226,7 +227,7 @@ class LoadingOverlay(
         shownSince = now
         removeCallbacks(tick)
         action.visibility = View.GONE
-        val lines = if (s is State.Offline) 2 else if (s is State.Unreachable && s.other) 3 else 1
+        val lines = if (s is State.Offline) 2 else if (s is State.Unreachable && s.other) 4 else 1
         line.setSingleLine(lines == 1)
         if (lines > 1) line.maxLines = lines
         line.text = lineOf(s)

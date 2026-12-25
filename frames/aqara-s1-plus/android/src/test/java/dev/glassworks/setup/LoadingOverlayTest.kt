@@ -188,6 +188,23 @@ class LoadingOverlayTest {
         assertEquals(next, o.state) // at once: the same state, new words
     }
 
+    /** On the S1's screen, and on a narrow one where the sentence needs two lines. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun everyLineAboutAnotherHomeAssistantShows() {
+        for ((w, h) in listOf(1440 to 720, 720 to 1280)) {
+            val o = overlay()
+            o.show(LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 60_000, other = true))
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            o.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
+            o.layout(0, 0, w, h)
+            val line = (0 until o.childCount).map(o::getChildAt).filterIsInstance<android.widget.TextView>().first { "another Home Assistant" in it.text }
+            assertEquals("no words cut", line.text.length, line.layout.getLineEnd(line.lineCount - 1))
+            assertTrue("all lines show: ${line.layout.height} in ${line.height}", line.layout.height + line.textSize / 2 <= line.height)
+            assertTrue("on the screen: ${line.top}..${line.bottom} of $h", line.bottom < h)
+        }
+    }
+
     @Test
     fun anotherHomeAssistantIsMentionedOnALineOfItsOwn() {
         val o = overlay()
