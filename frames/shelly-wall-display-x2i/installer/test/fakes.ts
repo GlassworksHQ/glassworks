@@ -138,12 +138,21 @@ export class FakeX2iAndroid implements PanelShell {
   deviceOwner = false;
   vendorDeviceOwner = false;
   adbOff = false;
+  loaderRebootQueued = false;
   constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean } = {}) {}
 
   async push(): Promise<void> {}
 
   async run(cmd: string): Promise<{ out: string; code: number }> {
     if (this.adbOff) return new Promise(() => {});
+    if (cmd.startsWith('pm enable cloud.shelly.stargate && (nohup sh -c')) {
+      this.cmds.push(cmd);
+      this.disabled.delete('cloud.shelly.stargate');
+      if (cmd.includes('svc power reboot loader')) this.loaderRebootQueued = true;
+      if (cmd.includes(VENDOR_ADMIN) && !this.o.vendorOwnerFails) this.vendorDeviceOwner = true;
+      if (this.o.stargateKillsAdb) this.adbOff = true;
+      return { out: 'Package cloud.shelly.stargate new state: enabled\n', code: 0 };
+    }
     if (cmd.includes('; ')) {
       let out = '';
       for (const part of cmd.split('; ')) out += (await this.run(part)).out;

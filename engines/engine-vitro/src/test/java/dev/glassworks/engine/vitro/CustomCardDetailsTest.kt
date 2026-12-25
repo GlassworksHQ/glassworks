@@ -103,6 +103,19 @@ class CustomCardDetailsTest {
         assertEquals("only the zero in front", "16:42:00", browserTimeText(ms + 10 * 3_600_000L))
     }
 
+    /** Lit draws nothing for a value that isn't there (lit-html `_$setValue`), so its unit stands alone. */
+    @Test fun weatherCardLeavesAMissingValueOut() {
+        put("weather.home", "sunny", "wind_speed" to 3)
+        fun texts() = shown(show(LegacyWeatherCardView(ctx(), weather()), 400)).map { it.text.toString().replace(Regex("\\s+"), " ").trim() }
+        val little = texts()
+        assertTrue("$little", little.none { "undefined" in it || "null" in it })
+        assertTrue("$little", little.containsAll(listOf("%", "3 km/h", "hPa", "km")))
+        put("weather.home", "sunny", "temperature" to null, "humidity" to null, "pressure" to null, "wind_bearing" to null, "wind_speed" to null, "visibility" to null)
+        val none = texts()
+        assertTrue("$none", none.none { "undefined" in it || "null" in it })
+        assertTrue("$none", none.containsAll(listOf("%", "km/h", "hPa", "km")))
+    }
+
     @Test fun weatherCardSaysItsEntityIsntThere() {
         val card = show(LegacyWeatherCardView(ctx(), weather("weather.gone")), 400)
         val warning = shown(card).single()

@@ -183,7 +183,7 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
   - **Confidence:** Firmware path `read` (exact disassembly), `DOWN` → `SARADC CH1` mapping and 2 kΩ calibration
     `verified` live; cold boot with a 240 kΩ resistor `untested` (predicted 1.47 V, pending resistor on bench).
 
-### 6. Patched boot, app provisioning, reboot persistence, and partial Undo verification (2026-12-25, verified except stock `boot.img` restore & splash rotation visual check)
+### 6. Patched boot, 4-orientation splash, app provisioning, reboot persistence, and full end-to-end Undo verification (2026-12-25, verified)
 
 - **Offline dry-run + live flash (`x2iRecipe().patchBoot()`):**
   - Patched real stock `boot-1.img` (`41,943,040` B, header v2) with Magisk v31.1 (`arm64-v8a`, `preinitDevice=cache`),
@@ -209,11 +209,30 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
   - `adb reboot` returned with Glassworks still Device Owner, HOME, running in foreground, `glassworks_agent`
     running, `ro.adb.secure=1`, port `5555` closed, `sys.glassworks.hotspot_name.status = glassworks`, and both
     RRO overlays (`dev.glassworks.shelly_xl.overlay.hotspotname` enabled + `bootstrings` installed).
-- **Undo verification (`verified` Android-side; `adb reboot bootloader` trap caught & fixed):**
-  - `am start ... --ez remove_admin true` dropped Device Owner, `pm uninstall dev.glassworks.shelly_x2i` succeeded,
-    `cloud.shelly.placeholder` and `cloud.shelly.stargate` re-enabled, and Stargate Device Owner restored via `dpm`.
-  - Testing `adb reboot bootloader` revealed that Jenna enters **locked U-Boot Fastboot** (`18d1:d00d`,
-    `unlocked:no`), not RockUSB Loader — and `fastboot getvar all` stalls U-Boot on `snapshot-update-status`.
-    Added `Panel.rebootToLoader()` (`reboot:loader`) to `@glassworks/adb` and wired X2i `giveBack` to use it.
-    (Note: the panel was left waiting for a physical USB-C replug to exit locked U-Boot Fastboot before flashing
-    stock `boot-1.img` over `adb reboot loader`; stock `uboot` is already restored and verified.)
+- **4-orientation `RSCE` splash verification (`verified`):**
+  - Initial bench reboot booted with `ro.surface_flinger.primary_display_orientation = ORIENTATION_270`
+    (`ro.input.hwrotation = 270`), revealing that writing the same 90° CW `bootlogo.bmp` into all four `RSCE`
+    slots left the U-Boot splash 180° opposite Android's `bootanimation.zip` and UI in `ORIENTATION_270`.
+  - Updated `replaceX2iRsceLogos` (`installer/src/splash.ts`) to derive all four RLE8 BMPs directly from
+    `bootlogo.bmp`: `logo90.bmp` (720×1440, 90° CW), `logo270.bmp` (720×1440, 180° flip = 90° CCW), `logo.bmp`
+    (center 720×720 rotated 90° CCW, 0° upright), and `logo180.bmp` (center 720×720 rotated 90° CW, 180°).
+  - Flashed `boot-patched-4way.img` (`c2207810...`, 40 MiB read-back verified) and restored stock Copy A;
+    visually confirmed aligned U-Boot splash → boot animation → Glassworks UI on real X2i in `ORIENTATION_270`.
+- **Full end-to-end Undo verification & `PackageManagerService` flush catch (`verified`):**
+  - First real-hardware Undo run caught a critical Android 11 persistence bug: calling immediate `adb reboot
+    loader` (`reboot:loader`, bypassing `ShutdownThread`) right after `pm enable cloud.shelly.stargate`
+    rebooted before `PackageManagerService`'s 10 s debounce (`WRITE_SETTINGS_DELAY_MILLIS`) flushed
+    `/data/system/users/0/package-restrictions.xml`. Stock `boot.img` then booted with `stargate.rc` restoring
+    `cloud.shelly.stargate` as Device Owner while still `DISABLED_USER`, causing Android to reject `pm enable`
+    (`SecurityException: Cannot disable a protected package`) and hang on `FallbackHome`.
+  - Verified on Jenna that `svc power reboot loader` works as unprivileged `uid=2000 (shell)`, goes through
+    `ShutdownThread` (flushing `package-restrictions.xml` synchronously), and lands straight in RockUSB Loader
+    (`2207:330d`). Updated `unprovision(..., { rebootToLoader: true })` to chain a detached
+    `nohup sh -c 'sleep 1; <dpmVendor>; sync; svc power reboot loader || reboot loader'` atomically with
+    `pm enable cloud.shelly.stargate` so it both flushes `package-restrictions.xml` and survives Stargate
+    disabling USB ADB on `2.8.6+`.
+  - Completed full Undo on Jenna: `pm enable` flushed, `app_process dpm set-device-owner` succeeded,
+    `adb reboot loader` entered `2207:330d`, stock `boot-1.img` (`e519a0e3...`, 40 MiB read-back verified) and
+    stock Copy A (`1906d1f1...`, 4 MiB read-back verified) restored cleanly, and stock Shelly Stargate booted
+    directly to `cloud.shelly.stargate/.activities.MainActivity` as Device Owner with `shellyCloudDeviceKey`
+    intact (no `ShellyProvisioning` prompt) and zero Glassworks packages remaining.

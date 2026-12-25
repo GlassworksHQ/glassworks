@@ -517,6 +517,26 @@ class SetupFlowTest {
         assertEquals(0, ends)
     }
 
+    /** A plain http address out on the internet counts only with someone's own "http://" ([dev.glassworks.pocket.HomeAddress.plain]). */
+    @Test fun whetherSomeoneTypedHttpGoesAlongOnAFirstRun() {
+        val plain = "http://harbour.example:8123"
+        open(); type(plain); logIn(plain)
+        see("Which one opens first?")
+        tap("Open main")
+        assertEquals(plain, homes.current!!.base)
+        assertTrue(homes.current!!.address!!.plain)
+    }
+
+    @Test fun andWithOneMoreHome() {
+        val plain = "http://cabin.example:8123"
+        pocket()
+        assertFalse("nobody typed the first one's", homes.current!!.address!!.plain)
+        add(); type(plain); logIn(plain)
+        until("the end") { ends == 1 }
+        assertEquals(plain, homes.current!!.base)
+        assertTrue(homes.current!!.address!!.plain)
+    }
+
     @Test fun anAddressTwoHousesShareIsAskedAbout() {
         pocket()
         val first = homes.current!!.id

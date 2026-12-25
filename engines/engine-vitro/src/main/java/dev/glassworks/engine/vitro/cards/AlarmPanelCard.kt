@@ -534,7 +534,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     private fun render(s: EntityState?) {
         // HA's hui-alarm-panel-card: formatEntityName, the device and entity names when no `name` is set.
-        val title = config.name(s) ?: s?.displayName ?: "Alarm"
+        val title = (config.name(s) ?: s?.displayName ?: "Alarm").orNoLine()
         if (titleView.text.toString() != title) {
             titleView.text = title
             if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)

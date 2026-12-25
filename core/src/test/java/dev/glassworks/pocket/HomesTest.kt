@@ -241,6 +241,31 @@ class HomesTest {
         assertEquals(2, prefs().homes!!.all.size)
     }
 
+    @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val id = prefs().homeId!!
+        val other = HomeAddress("https://harbour.example", "manual", checked = true)
+        assertTrue(prefs().homes!!.change(id) { it.copy(other = other) })
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+        assertEquals(Where.AT_HOME, prefs().homes!!.get(id)!!.baseAt)
+        HomesMove.toPanel(prefs())
+        assertFalse("nothing of it is the panel's", app.getSharedPreferences("kiosk", 0).all.toString().contains("harbour.example"))
+        HomesMove.toPocket(prefs())
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+
+        HomesMove.toPanel(prefs())
+        prefs().auth = signIn("another")
+        HomesMove.toPocket(prefs())
+        assertTrue("whether someone typed its http:// goes along", prefs().homes!!.move(id, local, "manual", plain = true))
+        HomesMove.toPanel(prefs())
+        HomesMove.toPocket(prefs())
+        assertEquals(HomeAddress(local, "manual", checked = true, plain = true), prefs().homes!!.get(id)!!.address)
+        assertEquals("signed in anew there: to be checked again", other.copy(checked = false), prefs().homes!!.get(id)!!.other)
+        assertTrue(prefs().homes!!.clear())
+        assertFalse(app.getSharedPreferences("homes", 0).all.toString().contains("harbour.example"))
+    }
+
     /**
      * A panel follows the Home Assistant with the id it remembers when that one moves (HaChoice). So the id goes where the
      * address goes, both ways: one left behind from another home would take the panel to that one.

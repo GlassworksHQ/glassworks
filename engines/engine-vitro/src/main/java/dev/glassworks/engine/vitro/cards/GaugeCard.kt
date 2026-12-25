@@ -164,8 +164,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private fun render(s: EntityState?) {
-        nameView.text = config.name(s) ?: s?.displayName ?: config.entity
-        // `p.title` with an empty name (`name: ""`) has no line box: 0 px, and the gauge takes the room.
+        nameView.text = (config.name(s) ?: s?.displayName ?: config.entity)?.orNoLine()
+        // `p.title` with an empty name (`name: ""`, `" "`) has no line box: 0 px, and the gauge takes the room.
         (nameView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
