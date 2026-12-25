@@ -141,7 +141,7 @@ class SettingsBackup(val name: String, val version: String, val savedMs: Long?, 
         /** [text] as a backup. Anything malformed in it is left out; nothing of it is trusted beyond [plan]'s checks. */
         fun read(text: String): Read {
             // Throwable: a file of nothing but brackets overflows the parser's stack.
-            val o = try { JSONObject(text) } catch (_: Throwable) { return Read.NotOne }
+            val o = runCatching { JSONObject(text) }.getOrElse { return Read.NotOne }
             if (o.opt(MARK) != FILE) return Read.NotOne
             val format = o.opt(FORMAT_KEY) as? Int ?: return Read.NotOne
             if (format > FORMAT) return Read.Newer
