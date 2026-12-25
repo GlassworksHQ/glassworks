@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.HistoryLineWords
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.LineChartHost
-import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineWords
 import dev.glassworks.engine.vitro.cards.historyEntry
@@ -287,9 +286,6 @@ internal class HistoryPanelView(
         }
         zoom.drawn()
     }
-
-    private fun LineChartSpec.at(zoom: ChartZoom, padding: Float) =
-        LineChartSpec(lines, xMin, xMax, unit, heightCss, false, null, null, padding, windowStart = windowStart, zoom = zoom)
 
     private fun newest(h: HistoryResult): Long = max(
         h.timeline.maxOfOrNull { it.data.lastOrNull()?.lastChanged ?: 0.0 } ?: 0.0,

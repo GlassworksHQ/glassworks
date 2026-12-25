@@ -77,7 +77,7 @@ function parse(argv) {
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode', 'web-cache-from'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode', 'web-cache-from', 'web-cache-key', 'web-cache-prove'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
@@ -472,11 +472,12 @@ async function main() {
   const webCacheMode = webCacheDir ? (args['web-cache-mode'] || 'read-write') : 'off';
   const webCacheRead = webCacheMode === 'read' || webCacheMode === 'read-write';
   const webCacheWrite = webCacheMode === 'write' || webCacheMode === 'read-write';
-  const webGlobalHash = webCacheDir ? webCacheGlobalHash(ROOT) : null;
+  // The key of the set to read, when it isn't this code's own: one lib/keptset.mjs found to fit, or is to prove fits.
+  const webGlobalHash = webCacheDir ? args['web-cache-key'] || webCacheGlobalHash(ROOT) : null;
   const webCacheStats = { hits: 0, misses: 0, savedMs: 0, written: 0 };
   // CI's readers draw a few of the screens they could reuse all the same, to see that the set still holds.
   const reuse = webCacheMode === 'read' ? new ReuseCheck(out, {
-    from: args['web-cache-from'], ...(process.env.GITHUB_RUN_ID ? { seed: `${process.env.GITHUB_RUN_ID} ${args.shard}` } : {}),
+    from: args['web-cache-from'], key: webGlobalHash, prove: args['web-cache-prove'] === 'true', ...(process.env.GITHUB_RUN_ID ? { seed: `${process.env.GITHUB_RUN_ID} ${args.shard}` } : {}),
   }) : null;
   // Android's build on the emulator: another system image can draw HA's page another way (its fonts, its GPU stack).
   const emulatorImage = webCacheDir ? (await shell('getprop ro.build.fingerprint')).trim() : null;
@@ -515,8 +516,8 @@ async function main() {
     return b;
   };
   /** Screen [b]'s key in the web render cache, once its [expectations] are set and the fake serves its release. */
-  const webKeyOf = (b) => webScreenKey({
-    batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash: webGlobalHash, emulatorImage,
+  const webKeyOf = (b, globalHash = webGlobalHash) => webScreenKey({
+    batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash, emulatorImage,
   });
   // Each answer closes its connection: the test app never posts on one the server dropped while it drew (#2994).
   const server = controlServer(async (req, res) => {
@@ -562,7 +563,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -752,6 +753,8 @@ async function main() {
           ...(current.popup ? { popup: current.popup } : {}),
           // A tap on the screen's card once it has drawn (lib/cardtap.mjs).
           ...(current.card_tap ? { cardTap: current.card_tap } : {}),
+          // Its charts zoomed (`card_zoom`): the page's by its probe, Vitro's once they're drawn.
+          ...(current.card_zoom ? { cardZoom: true } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
@@ -880,7 +883,9 @@ async function main() {
           reuse?.drew(r.batch, r, join(dir, 'web.png'));
           if (webCacheWrite && batch.webCacheKey && isCacheableWebResult(batch, r) && existsSync(join(dir, 'web.png'))) {
             try {
-              if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), r)) webCacheStats.written++;
+              // What the screen shows, whatever drew it: a later set finds it by this (compareSets, lib/keptset.mjs).
+              const named = { ...r, screenId: webKeyOf(batch, ''), cases: batch.cases };
+              if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), named)) webCacheStats.written++;
             } catch (e) {
               console.warn(`  ${r.batch} web: couldn't write cache (${e.message})`);
             }

@@ -23,6 +23,22 @@ export function cardTap(c) {
   return tap;
 }
 
+/** The cards whose charts zoom by themselves, and their element. */
+const ZOOMED = { 'history-graph': 'hui-history-graph-card' };
+
+/**
+ * `card_zoom: true` of case [c], checked (#3784): every chart of its card, or of its More Info's history, shows 40 to 60 % of
+ * its time on both sides before the picture, with what that puts under it. Null without.
+ */
+export function cardZoom(c) {
+  if (c.card_zoom == null) return null;
+  if (c.card_zoom !== true) throw new Error(`${c.id}: \`card_zoom\` is true or nothing`);
+  if (!(c.more_info ? !c.more_info_handoff : ZOOMED[c.card?.type]) || c.card_tap || c.panel || c.dialog || c.toast || c.popup || c.transition || c.route === 'island') {
+    throw new Error(`${c.id}: \`card_zoom\` is for ${Object.keys(ZOOMED).join(', ')} or a More Info Vitro draws, with nothing else opened`);
+  }
+  return true;
+}
+
 /** Where [tap] is on a card at [slot] (`{x, y, w, h}`), in the slot's own units. */
 export function tapPoint(slot, tap) {
   return { x: slot.x + slot.w * tap.x, y: tap.up == null ? slot.y + slot.h * tap.y : slot.y + slot.h - slot.w * tap.up };

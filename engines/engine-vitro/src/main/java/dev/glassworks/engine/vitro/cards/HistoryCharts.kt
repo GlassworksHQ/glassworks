@@ -42,78 +42,6 @@ class ChartLine(
 private fun theme(ctx: VitroCardContext) = ctx.theme
 
 /**
- * The time labels under a chart, after ECharts' overlap hiding (`hideOverlap`: higher level first, then in order).
- *
- * ECharts 6 lays an axis' labels out twice when the grid's outer bounds move it (`layOutGridByOuterBounds`): an
- * estimate over the grid as configured, [estimateXOf], then the final layout over the grid that fits the labels,
- * [xOf]. The final pass takes the labels the estimate hid first (`suggestIgnore`), then the rest by level, so where
- * two labels overlap in both passes, the one the estimate dropped is the one drawn: a month's first day loses to the
- * next tick (`AxisBuilder.updateAxisLabelChangableProps`, `labelLayoutHelper.hideOverlap`). Null when the grid doesn't
- * move, where the estimate stands.
- */
-internal fun timeLabels(
-    ticks: List<TimeAxis.TimeTick>, xOf: (Long) -> Double, minutes: Double, y: Float, color: Int,
-    estimateXOf: ((Long) -> Double)? = null, period: String? = null,
-): List<ChartScene.Text> = timeLabelTexts(timeLabelLayout(ticks, xOf, minutes, estimateXOf, period), y, color)
-
-/** The texts of time labels [timeLabelLayout] placed, centered on [y]. */
-internal fun timeLabelTexts(labels: List<TimeLabel>, y: Float, color: Int): List<ChartScene.Text> = labels.map {
-    ChartScene.Text(it.text, it.x.toFloat(), y, Paint.Align.CENTER, color, it.bold)
-}
-
-/** A time label ECharts draws: its tick, text, text width (CSS px, unrounded) and center. */
-internal class TimeLabel(val tick: TimeAxis.TimeTick, val text: String, val bold: Boolean, val w: Float) {
-    var x = 0.0
-    /** Its box: the text plus axisLabel's textMargin, 3 px on each side. */
-    val left get() = x - w / 2 - ChartText.LABEL_PAD_X
-    val right get() = x + w / 2 + ChartText.LABEL_PAD_X
-}
-
-/** [timeLabels]' labels, in order along the axis. */
-internal fun timeLabelLayout(
-    ticks: List<TimeAxis.TimeTick>, xOf: (Long) -> Double, minutes: Double,
-    estimateXOf: ((Long) -> Double)? = null, period: String? = null,
-): List<TimeLabel> = placeTimeLabels(timeLabelsOf(ticks, minutes, period), xOf, estimateXOf)
-
-/** The label of each of [ticks], not placed yet: writing and measuring them costs far more than placing them. */
-internal fun timeLabelsOf(ticks: List<TimeAxis.TimeTick>, minutes: Double, period: String? = null): List<TimeLabel> = ticks.map {
-    val (text, bold) = HaChartFormat.timeLabel(it.value, minutes, period)
-    TimeLabel(it, text, bold, ChartView.width(text, 12f, bold))
-}
-
-/** The ones of [labels] that show, moved to their places: what an earlier call for the same [labels] gave moves too. */
-internal fun placeTimeLabels(labels: List<TimeLabel>, xOf: (Long) -> Double, estimateXOf: ((Long) -> Double)? = null): List<TimeLabel> {
-    // labelIntersect, with a touch threshold on each box.
-    fun overlap(a: TimeLabel, b: TimeLabel, touch: Double) = a.left + touch <= b.right - touch && b.left + touch <= a.right - touch
-
-    /**
-     * One pass over the labels where [at] puts them, [ignored] the ones the pass before it dropped: `fixMinMaxLabelShow` first
-     * (the axis' first and last label go when they aren't on a nice time, or were dropped before, or touch the next one),
-     * then `hideOverlap` over the rest.
-     */
-    fun pass(at: (Long) -> Double, ignored: Set<TimeLabel>): Set<TimeLabel> {
-        for (l in labels) l.x = at(l.tick.value)
-        val gone = HashSet<TimeLabel>()
-        fun outmost(out: TimeLabel?, inner: TimeLabel?) {
-            if (out == null || inner == null) return
-            if (out.tick.notNice || out in ignored) gone += out
-            else if (inner in ignored) gone += inner
-            else if (out !in gone && inner !in gone && overlap(out, inner, 0.1)) gone += out
-        }
-        outmost(labels.getOrNull(0), labels.getOrNull(1))
-        outmost(labels.getOrNull(labels.size - 1), labels.getOrNull(labels.size - 2))
-        val shown = LinkedHashSet<TimeLabel>()
-        for (l in labels.filter { it !in gone && !it.tick.notNice }.sortedWith(compareByDescending<TimeLabel> { it in ignored }.thenByDescending { it.tick.level })) {
-            if (shown.none { overlap(l, it, 0.05) }) shown += l
-        }
-        return shown
-    }
-    var shown = pass(estimateXOf ?: xOf, emptySet())
-    if (estimateXOf != null) shown = pass(xOf, labels.toSet() - shown)
-    return shown.sortedBy { it.x }
-}
-
-/**
  * What ECharts keeps of a line series once its `dataZoom` filters it: the points whose time is inside [lo]..[hi], the
  * axis' window. A history graph's long-term statistics before its window (an hourly mean ending at 10:00 for a window
  * from 10:08) are dropped, and the line starts at the window's first state, with no step at the plot's edge. A band's
@@ -185,20 +113,36 @@ class LineChartSpec(
     val timeAxisPeriod: String? = null,
     /** The part of the time axis that shows. */
     val zoom: ChartZoom = ChartZoom.WHOLE,
-)
+) {
+    /** This with another window, and its y axis at least [paddingYAxis] wide: the same lines, not a copy. */
+    fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis) = LineChartSpec(
+        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
+    )
+}
 
 object HaLineChart {
     /** The y labels and the width `_formatYAxisLabel` reports for them (`measureTextWidth + 5`, at least 25; 0 with none). */
     fun yAxis(spec: LineChartSpec, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> =
         yAxis(spec, spec.linesShown(), measure)
 
-    private fun yAxis(spec: LineChartSpec, lines: List<ChartLine>, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
-        val (dMin, dMax) = extentOf(lines)
+    /** The decimals of the y labels, and the width they take ([yAxis]). */
+    fun yAxisWidth(spec: LineChartSpec): Pair<Int, Float> {
+        val lines = spec.linesShown()
+        val (min, max) = extentOf(lines)
+        return boundsOf(spec, min, max).fractionDigits to yAxis(spec, lines).third
+    }
+
+    private fun boundsOf(spec: LineChartSpec, dMin: Double, dMax: Double): HaYBounds {
         // fit_y_data: min(roundYAxis(min, floor), min_y_axis) and max(roundYAxis(max, ceil), max_y_axis), as HA's charts do.
         fun roundY(v: Double, f: (Double) -> Double) = if (kotlin.math.abs(v) < 1) v else f(v)
         val cfgMin = spec.minYAxis?.let { m -> if (spec.fitYData && dMin.isFinite()) min(roundY(dMin, ::floor), m) else m }
         val cfgMax = spec.maxYAxis?.let { m -> if (spec.fitYData && dMax.isFinite()) max(roundY(dMax, ::ceil), m) else m }
-        val bounds = HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
+        return HaYBounds.of(dMin, dMax, spec.unit, false, cfgMin, cfgMax)
+    }
+
+    private fun yAxis(spec: LineChartSpec, lines: List<ChartLine>, measure: (String) -> Float = { ChartView.measure(it) }): Triple<ECharts.ValueScale, List<String>, Float> {
+        val (dMin, dMax) = extentOf(lines)
+        val bounds = boundsOf(spec, dMin, dMax)
         val scale = when {
             dMin.isFinite() -> ECharts.valueScale(dMin, dMax, bounds.fixMin, bounds.fixMax, 0.02)
             // Not one number: the axis is blank (scaleRawExtentInfo's `isBlank`: no ticks, labels or split lines, #3759)

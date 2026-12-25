@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -396,14 +397,16 @@ internal object EntityRowControls {
         return s.state == "on" && (mode == "queued" || mode == "parallel") && current < maxRuns
     }
 
-    /** hui-script-entity-row uses turn_on by entity id. It doesn't need the script's own action. */
+    /** hui-script-entity-row uses turn_on by entity id, not the script's own action. What it opens is for the view it was pressed on. */
     private fun runScript(ctx: VitroCardContext, row: EntityRowConfig) {
         val name = row.entity.substringAfter('.')
         val home = HaConfirmDialog.home
+        val over = OpenWindows.spot(ctx.context)
         ScriptServices.read(ctx, name) { services ->
-            if (home != HaConfirmDialog.home) return@read
-            if (services == null || ScriptServices.hasFields(ScriptServices.action(services, name))) ctx.openMoreInfo(row.entity)
-            else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
+            val asks = services == null || ScriptServices.hasFields(ScriptServices.action(services, name))
+            val here = over == OpenWindows.spot(ctx.context) && OpenWindows.canOpen(ctx.context)
+            if (home != HaConfirmDialog.home || !here && (asks || row.confirmation?.let(ctx::asks) == true)) return@read
+            if (asks) ctx.openMoreInfo(row.entity) else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
         }
@@ -428,24 +431,21 @@ internal object EntityRowControls {
                 send(null)
             } else {
                 val home = HaConfirmDialog.home
+                val over = OpenWindows.spot(ctx.context)
                 ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", row.entity)) { ok, result, _ ->
                     val defaultCode = if (ok) (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("lock")
                         ?.optString("default_code", "")?.takeIf { it.isNotEmpty() } else null
                     ctx.main.post {
                         // Another Home Assistant or sign-in since: the press was for the last one's lock.
-                        if (home == HaConfirmDialog.home && request.last) { if (defaultCode != null) send(null) else askCode(ctx, service) { send(it) } }
+                        if (home != HaConfirmDialog.home || !request.last) return@post
+                        if (defaultCode != null) send(null) else HaCodeDialog.ask(ctx, "text", lockLabel(service), lockLabel(service), over = over) { send(it) }
                     }
                 }
             }
         }
 
     /** `ui.card.lock.lock` / `ui.card.lock.unlock`: the button, and the code dialog's title and confirm button. */
-    private fun lockLabel(service: String): String =
-        if (service == "unlock") HaText.ui("ui.card.lock.unlock") else HaText.ui("ui.card.lock.lock")
-
-    /** HA's `callProtectedLockService`: the code dialog's text version, titled and confirmed with the action. */
-    private fun askCode(ctx: VitroCardContext, service: String, onCode: (String) -> Unit) =
-        HaCodeDialog.ask(ctx, "text", lockLabel(service), lockLabel(service)) { onCode(it) }
+    private fun lockLabel(service: String) = if (service == "unlock") HaText.ui("ui.card.lock.unlock") else HaText.ui("ui.card.lock.lock")
 
     // ---- input_select / select: ha-select ----
 
