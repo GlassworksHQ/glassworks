@@ -68,6 +68,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
+    /** A camera's More Info has a menu with "Download snapshot", for everybody. */
+    CAMERA_SNAPSHOT_ROW(2026, 11),
+
     /** A finger that goes sideways along a chart takes the box with its values along; before, only a tap moves it. */
     CHART_DRAG_BOX(2026, 11),
 

@@ -1,0 +1,72 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.net.Uri
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
+
+/**
+ * What More Info's header offers beside History (`ha-more-info-dialog.ts`, the same in 2026.10 to 2026.12 but for
+ * [Row.SNAPSHOT]): the gear and the ⋮ menu's rows. All of who gets which is in [of] (#2473).
+ */
+internal class MoreInfoRows private constructor(
+    /** The gear: Home Assistant's settings of the entity. */
+    val settings: Boolean,
+    /** The menu's rows in order, in the groups a line parts. No menu without one. */
+    val groups: List<List<Row>>,
+) {
+    enum class Row { SNAPSHOT, ADD_TO, EDIT_FAVORITES, DEVICE, SERVICE, EDIT, RELATED, DETAILS }
+
+    /** An entity as the rows see it. */
+    class About(
+        val domain: String,
+        /** `getFavoritesDialogHandler` knows it, and it's in the registry. */
+        val favorites: Boolean = false,
+        /** It has a device, or a service ([service], the registry's `entry_type`). */
+        val device: Boolean = false, val service: Boolean = false,
+        /** Home Assistant's page to edit it ([editPath]). */
+        val edit: String? = null,
+    )
+
+    companion object {
+        /**
+         * An administrator gets all of them where Home Assistant's sidebar is in view. Without one, as a panel is by default,
+         * only what leads nowhere else: every other row ends in Home Assistant's settings, which its owner has put out of
+         * reach (docs/vitro-differences.md). Anybody else has a camera's snapshot, as in Home Assistant.
+         */
+        fun of(about: About, admin: Boolean, sidebarHidden: Boolean, version: String?): MoreInfoRows {
+            val snapshot = if (about.domain == "camera" && HaRelease.has(HaChange.CAMERA_SNAPSHOT_ROW, version)) listOf(Row.SNAPSHOT) else emptyList()
+            val groups = when {
+                !admin -> listOf(snapshot)
+                sidebarHidden -> listOf(snapshot, listOf(Row.DETAILS))
+                else -> listOf(
+                    snapshot, listOf(Row.ADD_TO),
+                    if (about.favorites) listOf(Row.EDIT_FAVORITES) else emptyList(),
+                    listOfNotNull(
+                        if (about.service) Row.SERVICE else if (about.device) Row.DEVICE else null,
+                        Row.EDIT.takeIf { about.edit != null }, Row.RELATED, Row.DETAILS,
+                    ),
+                )
+            }
+            return MoreInfoRows(admin && !sidebarHidden, groups.filter { it.isNotEmpty() })
+        }
+
+        /**
+         * `_shouldShowEditIcon` and `_goToEdit`: an automation's or a scene's by its `id`, a person's too, a script's by its
+         * [uniqueId] in the registry. Null for the rest, and without the id its page would be nobody's.
+         */
+        fun editPath(s: EntityState, uniqueId: String?): String? {
+            val id = when (s.domain) {
+                "automation", "scene" -> s.attributes["id"]?.toString()
+                "person" -> s.attributes["id"]?.toString().takeIf { s.attributes["editable"] != "false" }
+                "script" -> uniqueId
+                else -> null
+            }
+            return id?.takeIf { it.isNotEmpty() }?.let { "/config/${s.domain}/edit/${Uri.encode(it)}" }
+        }
+    }
+}
