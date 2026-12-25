@@ -83,6 +83,22 @@ class MoreInfoLightTest {
         return sheet
     }
 
+    /** The empty track, in the light's color at 20 %: gray while it's off, as in Home Assistant (54, 54, 54 on its dark dialog). */
+    @Test
+    fun anOffLightsSliderIsAsPaleAsHomeAssistants() {
+        fun track(state: String, brightness: Int?): Int {
+            val slider = all(open(state, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness".takeIf { brightness != null }, "brightness" to brightness)).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(300, java.util.concurrent.TimeUnit.MILLISECONDS) // its color fades in
+            val bitmap = android.graphics.Bitmap.createBitmap(slider.width, slider.height, android.graphics.Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(0xFF1C1C1C.toInt())
+            slider.draw(android.graphics.Canvas(bitmap))
+            return bitmap.getPixel(slider.width / 2, slider.height / 4)
+        }
+        assertEquals(0xFF363636.toInt(), track("off", null))
+        // --state-light-active-color, amber, over the level.
+        assertEquals(0xFF493D18.toInt(), track("on", 26))
+    }
+
     private fun colorButton(mode: String): View {
         val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
             "brightness" to 200, "rgb_color" to listOf(255, 0, 0))
