@@ -491,11 +491,6 @@ private class ChartHeader(ctx: VitroCardContext, private val title: TextView, pr
         if (chipsAt + chips.measuredWidth > width) spill.spill() else spill.unspill()
     }
 
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = pageRtl(this)
         fun put(v: View, start: Int) {

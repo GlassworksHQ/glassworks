@@ -104,7 +104,6 @@ internal class BubbleSubButtonLayer(
     }
 
     override fun onDetachedFromWindow() {
-        spill.unspill()
         spillTouch.stop()
         unwatchUser?.invoke()
         unwatchUser = null
