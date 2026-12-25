@@ -345,7 +345,7 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
  * CSS `gap` between a stack's shown cards: LinearLayout's middle dividers skip GONE children, so a hidden card
  * leaves no gap behind, as a `[hidden]` flex item leaves none in HA.
  */
-private fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
+internal fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
     if (gap <= 0) return
     dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
         setColor(android.graphics.Color.TRANSPARENT)

@@ -27,7 +27,7 @@ import org.robolectric.shadows.ShadowLooper
 
 /**
  * The gap between cards is CSS `gap`: between two that show, whichever are hidden, and none around a hidden one. In
- * stack-in-card too, whose cards sit in one of HA's own stacks (`${'$'}{mode}-stack`, stack-in-card.ts:99-105).
+ * stack-in-card too, whose cards sit in one of HA's own stacks (`${mode}-stack`, stack-in-card.ts:99-105).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h800dp-mdpi")
