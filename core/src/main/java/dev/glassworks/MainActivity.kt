@@ -705,7 +705,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         wifiSetupUnlocked = false
         hotspotAsked = false
         glassworks.setupHotspot?.cancel()
-        if (ImprovController.active) ImprovController.stop("closed on panel")
+        if (ImprovController.active) ImprovController.stop("setup-closed")
         if (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview) {
             if (instant) setupOverlay.hideNow() else setupOverlay.hide()
         }
