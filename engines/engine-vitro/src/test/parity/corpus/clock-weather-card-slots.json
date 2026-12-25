@@ -1,5 +1,5 @@
 {
- "title": "clock-weather-card in slots of a fixed height: it keeps its own, over the next card or short of the slot's end (#4233)",
+ "title": "clock-weather-card in slots of a fixed height: it keeps its own, past a short slot's end and short of a tall one's (#4233)",
  "frames": [
   "s1"
  ],
@@ -11,9 +11,16 @@
     "type": "grid",
     "cards": [
      {
+      "type": "tile",
+      "entity": "light.living_room_lamp",
+      "grid_options": {
+       "columns": 12,
+       "rows": 1
+      }
+     },
+     {
       "type": "custom:clock-weather-card",
       "entity": "weather.forecast_home",
-      "forecast_rows": 3,
       "locale": "en-US",
       "time_format": 24,
       "sections": {
@@ -25,14 +32,6 @@
        "columns": 12,
        "rows": 2
       }
-     },
-     {
-      "type": "tile",
-      "entity": "light.living_room_lamp",
-      "grid_options": {
-       "columns": 12,
-       "rows": 1
-      }
      }
     ]
    },
@@ -42,7 +41,6 @@
      {
       "type": "custom:clock-weather-card",
       "entity": "weather.forecast_home",
-      "forecast_rows": 3,
       "locale": "en-US",
       "time_format": 24,
       "sections": {
