@@ -64,6 +64,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Reset favorites" and "Copy favorites" in that menu | They change the favorites right there (read in the source, not tried) | They're not there; "Edit favorites" opens Home Assistant's dialog | Home Assistant has no address that leads to them | #2473, `MoreInfoRowsTest` |
 | "Edit person" in that menu, for a person written in YAML | It's there, though the page can't change such a person: the check compares `false` with the word "false" (read in the source, not tried) | It's not there | A row that leads nowhere helps nobody | #2473, `MoreInfoRowsTest` |
 
+## Styles (card_mod) and layout-card
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A horizontal or vertical stack, a grid card, a thermostat or a weather card in a layout-card's columns, in any of its column layouts (vertical, horizontal and masonry). By its source, a humidifier and an empty state too | Each is as tall as its whole column, with empty room in or under it: 320 px between two entities cards in our test view (seen on its page) | As tall as its content, with the next card right under it | Nobody wants the gap. It comes from `height: 100%` on those cards, meant for other places | #4173, `LayoutCardPutBackTest` |
+| A card whose own padding is wider than its place (`padding-left: 400px` on a card 324 px wide) | The card grows past its place (seen on its page) | It stays inside its place | No card we know of has it: the widest side padding in our sample dashboards is 22 px | #4093, no test |
+
 ## Tile features
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -98,3 +105,4 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | mini-media-player's color and its border | The color stops inside the border (seen on its page) | The color goes under the border too | With a 1 px border it's about 8 of 255 steps in that line. 3 of the 318 sample views set a border on it, all 1 px | #4128, no test |
 | A Mushroom climate card squeezed to ~71 CSS px wide (a 2-column row at 150 px) with both temperature controls and `hvac_modes` | The 42 px mode-switch button leaves a 12 px sliver of the temperature pill showing a cut fragment such as `"2."` (seen on its page, Mushroom 5.3.0) | Drops the 0-px temperature pill and shows the mode-switch button alone | A cut fragment of a number helps nobody | #3682, `MushroomClimateAndChipsNativeTest` |
 | clock-weather-card in a section slot that's too short, with the next card lying over it | The dot that marks the temperature in today's bar shines through the card on top (seen on its page) | The card on top covers the dot too | The dot has nothing to say on another card | #4233, no test |
+| An icon of another set (`hue:`) in a card shown in a web view, when the set's script loads after the card | It stays empty until the card is made again (seen on its page with hass-hue-icons 1.2.53) | It's drawn once the script is there | An icon that's only missing because of its timing helps nobody | #3350, `island-detect.e2e.test.mjs` |

@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -439,7 +440,7 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var pose = Pose.IDLE
     private var color = ctx.theme.stateInactiveColor
-    private val surface = ThemeResolver.parseColor(ctx.theme.vars["card-background-color"]) ?: ctx.theme.cardBackgroundColor
+    private val surface = ThemeResolver.parseColor(ctx.theme.vars["card-background-color"]) ?: ctx.theme.plainCardColor
     private var startMs = SystemClock.uptimeMillis()
     /** `M 60 94 A 68 68 0 0 1 180 94`: the short arc over the top, centred at (120, 126). */
     private val bumper = Path().apply {

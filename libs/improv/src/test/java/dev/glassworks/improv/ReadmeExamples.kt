@@ -52,6 +52,21 @@ private object ReadmeExamples {
         wifi.connect(ssid, password) { outcome -> /* any thread */ }
     }
 
+    fun switchAndBack(wifi: WifiProvisioner, newName: String, password: String, reachesMyServer: () -> Boolean) {
+        if (wifi.switchBlock() != null) return
+        val previous = wifi.onNetwork() ?: return
+        val before = wifi.before(newName) ?: return // can't tell what is saved: don't risk forgetting the person's own
+        wifi.connect(newName, password) { joined ->
+            when {
+                joined is WifiProvisioner.Outcome.Connected && reachesMyServer() -> wifi.settle(before, stays = true)
+                else -> wifi.goBack(previous, before) { back ->
+                    // Connected once on `previous` again. False from settle: call it again later.
+                    if (back is WifiProvisioner.Outcome.Connected) wifi.settle(before, stays = false)
+                }
+            }
+        }
+    }
+
     fun serialOverAdb(main: Handler, wifi: WifiProvisioner) {
         val server = ImprovAdbServer("myapp_improv") { output ->
             object : ImprovSerialSession.Effects {

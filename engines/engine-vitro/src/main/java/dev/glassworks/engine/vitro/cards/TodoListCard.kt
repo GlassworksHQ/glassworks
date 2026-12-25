@@ -15,10 +15,10 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -84,7 +84,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         completedMenu.dangerAction(anchor, ctx.theme, "delete-sweep", label, ::confirmClearCompleted)
     }
     private val completedBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    private val input = EditText(ctx.context)
+    private val input = TypingField(ctx.context)
     override var draft: String
         get() = input.text?.toString().orEmpty()
         set(v) = input.setText(v)

@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -110,7 +111,7 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         half?.let { addView(it) }
     }
 
-    private fun input(name: String, action: Int) = look.value(EditText(ctx.context)).apply {
+    private fun input(name: String, action: Int) = look.value(TypingField(ctx.context)).apply {
         gravity = Gravity.CENTER
         inputType = InputType.TYPE_CLASS_NUMBER
         imeOptions = action or EditorInfo.IME_FLAG_NO_EXTRACT_UI
