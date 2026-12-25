@@ -70,6 +70,9 @@ internal class CalendarListView(
 
     init {
         isVerticalScrollBarEnabled = false
+        // A solid card needs no more of its own color here.
+        val fill = CalendarSurface.days(ctx.theme)
+        if (Color.alpha(fill) in 1..254) background = GradientDrawable().apply { setColor(fill); cornerRadius = 4f * ctx.dp }
         // The dashboard scrolls too: a drag here is the list's until the list ends.
         isNestedScrollingEnabled = true
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))

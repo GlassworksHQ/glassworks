@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import dev.glassworks.engine.vitro.cards.BubbleColors
+import dev.glassworks.engine.vitro.cards.CalendarSurface
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -100,6 +101,20 @@ class SolidCardColorTest {
         assertEquals(Color.TRANSPARENT, t.plainCardColor)
     }
 
+    @Test
+    fun aCalendarsDaysHaveTheCardsColorAgainWhereItIsSeeThrough() {
+        fun days(color: Pair<String, String>) = Integer.toHexString(CalendarSurface.days(theme(color)))
+        fun weekdays(color: Pair<String, String>) = CalendarSurface.weekdays(theme(color), Color.RED).map { Integer.toHexString(it.color) }
+        val solid = "ha-card-background" to "#104276"
+        assertEquals("ff104276", days(solid))
+        assertEquals("the row's tint alone, as ever", listOf("ffff0000"), weekdays(solid))
+        val glass = "ha-card-background" to "rgba(120, 160, 220, 0.3)"
+        // 1 - 0.7 x 0.7 = 0.51.
+        assertEquals("8278a0dc", days(glass))
+        assertEquals(listOf("4d78a0dc", "ffff0000"), weekdays(glass))
+        assertEquals("nothing for no color", "0", days("ha-card-background" to "transparent").trimStart('0').ifEmpty { "0" })
+    }
+
     /** Where Home Assistant's source takes `--ha-card-background`, the same in 20260930.5, 20261028.8 and 20261125.6. */
     private val surfaces = mapOf(
         "ui/CardSurface.kt" to "ha-card.ts",
@@ -109,7 +124,8 @@ class SolidCardColorTest {
         "ui/IdleBlock.kt" to "takes the cards' surface off over the photos",
         "theme/ThemeResolver.kt" to "reads it",
         "cards/ButtonCardPicture.kt" to "ha-card.ts, under a button-card's picture",
-        "cards/CalendarCard.kt" to "ha-full-calendar.ts `#calendar`; hui-error-card.ts is an ha-card",
+        "cards/CalendarCard.kt" to "hui-error-card.ts is an ha-card",
+        "cards/CalendarHeader.kt" to "ha-full-calendar.ts `#calendar`, fullcalendar-theme.ts `--fc-classic-background`",
         "cards/CalendarListView.kt" to "`--fc-page-bg-color`, then fullcalendar-theme.ts `--fc-classic-background`",
         "cards/EnergyDevicesChart.kt" to "ha-chart-base.ts `textBorderColor`",
         "cards/SankeyChart.kt" to "ha-chart-base.ts `textBorderColor`",
