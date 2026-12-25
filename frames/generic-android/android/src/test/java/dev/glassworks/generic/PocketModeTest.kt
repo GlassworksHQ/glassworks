@@ -963,6 +963,19 @@ class PocketModeTest {
         assertEquals("android.widget.Button", row.createAccessibilityNodeInfo().className)
     }
 
+    @Test fun aScreenDestroyedWithTheFinderOpenLeavesNothingBehind() {
+        val a = pocket()
+        settings()
+        tap(a, "Add a home")
+        val frame = finder(a)!!.parent as android.view.View
+        val behind = (frame.parent as android.view.ViewGroup).let { p -> (0 until p.childCount).map(p::getChildAt).filter { it !== frame } }
+        fun quiet() = behind.count { it.importantForAccessibility == android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        assertEquals(behind.size, quiet())
+        opened!!.pause().stop().destroy()
+        opened = null
+        assertEquals("ended with the screen", 0, quiet())
+    }
+
     // ---- who may change its settings
 
     @Test fun anotherAppsExtrasChangeNothing() {

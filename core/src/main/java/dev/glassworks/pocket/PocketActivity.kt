@@ -302,6 +302,8 @@ class PocketActivity : Activity() {
             HaAuth.removeListener(authListener)
             HaAuth.removeRefusedListener(refusedListener)
             handler.removeCallbacksAndMessages(null)
+            hush?.end()
+            hush = null
             page?.close()
             page = null
         }

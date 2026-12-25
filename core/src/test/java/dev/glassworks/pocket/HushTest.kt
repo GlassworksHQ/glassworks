@@ -8,7 +8,9 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import java.lang.ref.WeakReference
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +37,14 @@ class HushTest {
             (if (loadingFirst) finder else loading).end()
             assertEquals("loading first: $loadingFirst", loud, state())
         }
+    }
+
+    /** Android destroys a screen with something open over it, and nobody ends that. */
+    @Test fun oneThatNobodyEndsKeepsNothing() {
+        fun forgotten() = WeakReference(FrameLayout(RuntimeEnvironment.getApplication()).also { Hush(listOf(it)) })
+        val view = forgotten()
+        repeat(50) { if (view.get() != null) { System.gc(); Thread.sleep(20) } }
+        assertNull("the view, and its whole screen with it", view.get())
     }
 
     @Test fun endingTwiceChangesNothing() {

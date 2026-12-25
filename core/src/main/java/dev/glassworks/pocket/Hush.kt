@@ -13,29 +13,34 @@ import java.util.WeakHashMap
  * the keyboard to land. Several may be open at once, one over the other, and close in any order: a view gets back what it
  * had before the first of them once the last one lets go ([end]). Main thread.
  */
-internal class Hush(private val views: List<View>, focus: Boolean = true) {
+internal class Hush(private val views: List<View>, private val focus: Boolean = true) {
+    /** What a view had, and how many keep it [quiet] and [unfocused]. It mustn't hold a view: [held] would keep that for good. */
     private class Before(val accessibility: Int, val focusability: Int?) {
-        val quiet = HashSet<Hush>()
-        val unfocused = HashSet<Hush>()
+        var quiet = 0
+        var unfocused = 0
     }
+
+    private var ended = false
 
     init {
         for (view in views) {
             val b = held.getOrPut(view) { Before(view.importantForAccessibility, (view as? ViewGroup)?.descendantFocusability) }
-            b.quiet += this
+            b.quiet++
             view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             if (!focus) continue
-            b.unfocused += this
+            b.unfocused++
             // A sidebar draws its rows again as Home Assistant changes, and would take the focus with them.
             (view as? ViewGroup)?.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         }
     }
 
     fun end() {
+        if (ended) return
+        ended = true
         for (view in views) {
             val b = held[view] ?: continue
-            if (b.unfocused.remove(this) && b.unfocused.isEmpty()) b.focusability?.let { (view as ViewGroup).descendantFocusability = it }
-            if (!b.quiet.remove(this) || b.quiet.isNotEmpty()) continue
+            if (focus && --b.unfocused == 0) b.focusability?.let { (view as ViewGroup).descendantFocusability = it }
+            if (--b.quiet > 0) continue
             view.importantForAccessibility = b.accessibility
             held.remove(view)
         }
