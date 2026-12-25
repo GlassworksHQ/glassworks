@@ -20,7 +20,7 @@ import org.junit.Test
  */
 class CardSpecsTest {
     /** Types HA's layouts size but Vitro never builds. Adding one here is a decision, so the list is explicit. */
-    private val sizingOnly = setOf("custom:mushroom-update-card", "map", ErrorCardView.TYPE)
+    private val sizingOnly = setOf("custom:mushroom-update-card", "distribution", "map", ErrorCardView.TYPE)
 
     @Test fun everySupportedTypeHasABuilder() =
         assertEquals((VitroSupport.CORE_CARD_TYPES + VitroSupport.HACS_CARD_TYPES).sorted(), CardSpecs.built.sorted())
