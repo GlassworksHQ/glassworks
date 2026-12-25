@@ -108,8 +108,11 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
 
     private val follow = Runnable {
         val o = open ?: return@Runnable
-        // Put away since, by a tap somewhere else.
-        if (!ChartTips.kept) { open = null; return@Runnable }
+        if (!ChartTips.kept) {
+            // The finger has moved on since and taken it along, or it was put away, by a tap somewhere else.
+            if (charts.none { it.of == o.of && ChartTips.isOver(it.view) }) open = null
+            return@Runnable
+        }
         val chart = charts.firstOrNull { it.of == o.of }?.takeIf { it.view.isAttachedToWindow && it.view.isShown }
         val scene = chart?.view?.builtScene
         if (scene == null || !show(chart, scene, o, true)) { open = null; ChartTips.close() }
