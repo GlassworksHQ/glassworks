@@ -27,6 +27,9 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
@@ -291,8 +294,8 @@ internal object MoreInfoSheetLists {
  * running 24 px past the content's sides.
  */
 internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
-    val cfg = ctx.context.resources.configuration
-    val centred = !ctx.touch || (cfg.screenWidthDp >= 600 && cfg.screenHeightDp >= 501)
+    val screen = ctx.context.resources
+    val centred = !ctx.touch || (screen.displayWidthDp >= 600 && screen.displayHeightDp >= 501)
     (row as? LinearLayout)?.gravity = when {
         centred -> Gravity.CENTER_HORIZONTAL
         pageRtl(row) -> Gravity.RIGHT
@@ -439,7 +442,7 @@ internal class VacuumStatusView(private val ctx: VitroCardContext) : View(ctx.co
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var pose = Pose.IDLE
     private var color = ctx.theme.stateInactiveColor
-    private val surface = ThemeResolver.parseColor(ctx.theme.vars["card-background-color"]) ?: ctx.theme.cardBackgroundColor
+    private val surface = ThemeResolver.parseColor(ctx.theme.vars["card-background-color"]) ?: ctx.theme.plainCardColor
     private var startMs = SystemClock.uptimeMillis()
     /** `M 60 94 A 68 68 0 0 1 180 94`: the short arc over the top, centred at (120, 126). */
     private val bumper = Path().apply {

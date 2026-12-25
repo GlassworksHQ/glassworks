@@ -26,7 +26,9 @@ import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.BottomCover
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.ownPaddingBottom
 
 /**
  * The zoom the History panel's charts share (`sync-charts`, #3783): their one window, the touches on them, and what floats
@@ -98,14 +100,34 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // Both stay over the safe area's bottom, which the panel pads [scroll] by.
-        button?.let { (it.layoutParams as LayoutParams).bottomMargin = ctx.px(24f) + scroll.paddingBottom }
+        button?.let { (it.layoutParams as LayoutParams).bottomMargin = ctx.px(24f) + scroll.ownPaddingBottom }
         // `inset-inline`, `max-width: 600px`, `margin-inline: auto`.
         bar?.let {
             val lp = it.layoutParams as LayoutParams
             lp.width = minOf(MeasureSpec.getSize(widthMeasureSpec) - 2 * ctx.px(if (wide) 16f else 8f), ctx.px(600f))
-            lp.bottomMargin = ctx.px(barBottom) + scroll.paddingBottom
+            lp.bottomMargin = ctx.px(barBottom) + scroll.ownPaddingBottom
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private var covered: android.graphics.Rect? = null
+    private var lifted = 0
+
+    /** Whichever of the two there is moves up from under [area] ([BottomCover]). */
+    fun cover(area: android.graphics.Rect?) {
+        covered = area
+        lift()
+    }
+
+    private fun lift() {
+        val control = bar ?: button ?: return
+        lifted = BottomCover.lift(control, covered, lifted)
+        invalidate() // the shadow this draws under it
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        lift()
     }
 
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {

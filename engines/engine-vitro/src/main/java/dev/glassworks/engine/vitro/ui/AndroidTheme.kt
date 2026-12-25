@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.content.res.Configuration
 import android.view.View
 import android.view.Window
-import android.widget.EditText
 import dev.glassworks.engine.vitro.panels.nativePanel
 import java.util.Collections
 import java.util.WeakHashMap
@@ -24,10 +23,6 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
     private var waiting = false
     private val look = Runnable { look() }
 
-    /** A hash of what the focused field says, never the text, which may be a code. */
-    private var typed: Int? = null
-    private var still = 0
-
     /** Android's mode, as far as the dashboard follows it now. */
     val dark: Boolean
         get() {
@@ -38,7 +33,6 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
     /** Any change of Android's configuration. */
     fun changed() {
         if (now() == followed) return stop()
-        if (!waiting) typed = null
         waiting = true
         look()
     }
@@ -62,21 +56,13 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
     private fun now() = (owner.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     private fun inUse() = owner.sheetOpen || owner.nativePanel != null || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) ||
-        owner.session?.stateDraws?.fingerOn == true || typing()
-
-    /** A field can keep the focus for days with nobody there: one that stays the same for [STILL] looks isn't typed in. */
-    private fun typing(): Boolean {
-        val now = (owner.findFocus() as? EditText)?.text?.toString()?.hashCode() ?: return false
-        still = if (now == typed) still + 1 else 0
-        typed = now
-        return still < STILL
-    }
+        owner.session?.stateDraws?.fingerOn == true || owner.typedWithin(STILL_MS)
 
     companion object {
         const val LOOK_MS = 1_000L
 
         /** Two minutes: what's typed stays ([TypedFields]), but a letter typed right then is lost, and in a pop-up all of it. */
-        const val STILL = 120
+        const val STILL_MS = 120_000L
     }
 }
 

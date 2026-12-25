@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -71,6 +70,9 @@ internal class CalendarListView(
 
     init {
         isVerticalScrollBarEnabled = false
+        // A solid card needs no more of its own color here.
+        val fill = CalendarSurface.days(ctx.theme)
+        if (Color.alpha(fill) in 1..254) background = GradientDrawable().apply { setColor(fill); cornerRadius = 4f * ctx.dp }
         // The dashboard scrolls too: a drag here is the list's until the list ends.
         isNestedScrollingEnabled = true
         addView(content, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
@@ -224,7 +226,8 @@ internal class CalendarListView(
 
         init {
             setWillNotDraw(false)
-            setBackgroundColor(ctx.theme.plainCardColor)
+            // `--fc-classic-background`: `--ha-card-background`, else `--card-background-color` (fullcalendar-theme.ts).
+            setBackgroundColor(ctx.theme.cardBackgroundColor)
             // Stuck over a row, it takes the tap that would open the event under it.
             isClickable = true
             VitroAccess.notAControl(this)

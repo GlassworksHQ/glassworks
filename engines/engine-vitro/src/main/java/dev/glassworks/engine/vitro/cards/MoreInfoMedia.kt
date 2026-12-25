@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -429,7 +430,7 @@ internal class MediaCover(
         ctx.loadImage(url, view, fullColor = true, done = done)
     },
 ) : FrameLayout(ctx.context) {
-    private val small = resources.displayMetrics.heightPixels / ctx.dp <= 750f
+    private val small = resources.displayHeightPx / ctx.dp <= 750f
     val boxHeight = ctx.px(if (small) 120f else 320f)
     private val resting = ctx.px(if (small) 100f else 240f)
     private val radius = ctx.px(4f).toFloat()

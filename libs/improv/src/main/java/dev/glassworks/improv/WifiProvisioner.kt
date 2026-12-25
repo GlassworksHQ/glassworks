@@ -150,10 +150,13 @@ public class WifiProvisioner(
     /** Why this app can't move the device from one saved network to another and back ([switchBlock]). */
     public enum class SwitchBlock {
         /**
-         * Android lets this app only suggest networks (Android 10+ without the device owner or, on Android 10, the
-         * overlay permission), and a suggestion never moves the device off a saved network that works.
+         * Android lets this app only suggest networks (Android 11+ without the device owner), and a suggestion never
+         * moves the device off a saved network that works.
          */
         SUGGESTIONS_ONLY,
+
+        /** As [SUGGESTIONS_ONLY], on Android 10, where allowing the app to draw over other apps is enough to lift it. */
+        NO_OVERLAY,
 
         /** No location access: Android hides which network the device is on, so the way back can't be known. */
         NO_LOCATION,
@@ -165,7 +168,7 @@ public class WifiProvisioner(
      * ([hasLocationAccess]). A device owner grants itself the location permission first.
      */
     public fun switchBlock(): SwitchBlock? {
-        if (!legacyApiAllowed) return SwitchBlock.SUGGESTIONS_ONLY
+        if (!legacyApiAllowed) return if (Compat.isAndroid10) SwitchBlock.NO_OVERLAY else SwitchBlock.SUGGESTIONS_ONLY
         ensureLocationIfDeviceOwner()
         return if (hasLocationAccess) null else SwitchBlock.NO_LOCATION
     }
@@ -550,7 +553,7 @@ public class WifiProvisioner(
     /** [interrupts]: this join cut another one, or a way back, short: Android may still name the network it is leaving. */
     private fun connectNow(ssid: String, password: String, hidden: Boolean?, interrupts: Boolean, cb: (Outcome) -> Unit) {
         ensureLocationIfDeviceOwner()
-        Log.i(TAG, "connect to the chosen network (${ssid.length} char name, ${password.length} char password); ${status()}")
+        Log.i(TAG, "connect to the chosen network; ${status()}")
         if (!wm.isWifiEnabled) return cb(Outcome.Failed(WIFI_OFF, null))
 
         val loc = hasLocationAccess
@@ -618,6 +621,8 @@ public class WifiProvisioner(
     ) {
         var netId = -1
         var addedNew = false
+        /** The entry's own password is in use, not the one sent ([startKept]). */
+        var keptPassword = false
         var suggestion: WifiNetworkSuggestion? = null
         var method = ""
         var deadline = 0L
@@ -679,6 +684,7 @@ public class WifiProvisioner(
             netId = wm.addNetwork(conf)
             if (netId == -1) {
                 if (Compat.mustSaveNetworks) saveGate.changeRefused()
+                if (startKept(security)) return true
                 Log.w(TAG, "addNetwork refused (not device owner / no SYSTEM_ALERT_WINDOW?); trying a suggestion")
                 return false
             }
@@ -697,6 +703,26 @@ public class WifiProvisioner(
                 finish(Outcome.Failed("enableNetwork refused", null))
                 return true
             }
+            begin(CONNECT_TIMEOUT_MS)
+            return true
+        }
+
+        /**
+         * Android keeps a network another app saved as it is: only its maker or a device owner may change it
+         * (`WifiConfigManager.canModifyNetwork`). Any app may select it, though, so the join goes on with the password it
+         * has. Only from another network, which a suggestion could never move the device off; offline, a suggestion with
+         * the new password still can work. False when there is no such entry.
+         */
+        private fun startKept(security: WifiSecurity): Boolean {
+            if (!loc || !wifiUpAtStart) return false
+            val kept = listed()?.firstOrNull { named(it, ssid) && securityOf(it) == security.name } ?: return false
+            netId = kept.networkId
+            keptPassword = security != WifiSecurity.OPEN && security != WifiSecurity.OWE
+            method = "saved"
+            // Its answer doesn't count: false for another app's network, though Android then selects it all the same.
+            val enabled = wm.enableNetwork(netId, true)
+            wm.reconnect()
+            Log.i(TAG, "addNetwork refused: the entry another app saved stays as it is; selecting $netId -> $enabled")
             begin(CONNECT_TIMEOUT_MS)
             return true
         }
@@ -746,8 +772,8 @@ public class WifiProvisioner(
                 }
                 return Outcome.Connected(ssid, ip, method)
             }
-            if (authErrors >= 2) return failAndRestore(WRONG_PASSWORD)
-            if (SystemClock.elapsedRealtime() > deadline) return failAndRestore(TIMED_OUT)
+            if (authErrors >= 2) return failAndRestore(if (keptPassword) KEPT_PASSWORD else WRONG_PASSWORD)
+            if (SystemClock.elapsedRealtime() > deadline) return failAndRestore(if (keptPassword) KEPT_PASSWORD else TIMED_OUT)
             return null
         }
 
@@ -825,6 +851,12 @@ public class WifiProvisioner(
 
         /** [Outcome.Failed.reason]: Android rejected the password twice while joining (authentication failed). */
         public const val WRONG_PASSWORD: String = "wrong password (authentication failed)"
+
+        /**
+         * [Outcome.Failed.reason]: another app saved this network, so Android didn't take the password sent, and the join
+         * with the one it has didn't work.
+         */
+        public const val KEPT_PASSWORD: String = "another app saved this network, so its password can't be changed here, and it didn't connect with the one it has"
 
         /** [Outcome.Failed.reason]: the network didn't connect and get an address within the join's time limit. */
         public const val TIMED_OUT: String = "timed out"

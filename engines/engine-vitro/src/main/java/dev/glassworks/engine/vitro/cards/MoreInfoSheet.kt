@@ -45,6 +45,8 @@ import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261125.1): `ha-adaptive-dialog`'s
@@ -64,7 +66,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
     // Seed before layout. GeckoView's vh then follows the page offer, including in split windows.
-    private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+    private var controlHeightDp = ctx.context.resources.displayHeightPx / ctx.dp
 
     // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
     private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
@@ -103,6 +105,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         },
         onHistory = { if (!showingHistory) openHistory() },
     )
+    internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss)
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
@@ -268,7 +271,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showingHistory = false
         leaveChild()
         showCloseHeader()
-        header.setCamera(entityId.takeIf { it.startsWith("camera.") })
+        actions.open(entityId)
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
@@ -292,7 +295,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         unwatchUser = ctx.watchToken {
             ctx.main.post {
                 if (!dismissed) guarded("update") {
-                    header.applyBreadcrumbStyle()
+                    actions.refresh()
                     breadcrumbWeight = header.breadcrumbWeight
                 }
             }
@@ -328,7 +331,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
-        header.updateCamera(s)
+        actions.refresh()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
@@ -538,7 +541,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
-        header.setCamera(null)
+        actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
         clockTick.cancel()
@@ -1485,8 +1488,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     return (b.width() / dp) to (b.height() / dp)
                 }
             }
-            val dm = context.resources.displayMetrics
-            return (dm.widthPixels / dp) to (dm.heightPixels / dp)
+            val r = context.resources
+            return (r.displayWidthPx / dp) to (r.displayHeightPx / dp)
         }
 
         /** `<ha-relative-time capitalize>` of the last change ("Now", "5 minutes ago"); empty without a timestamp. */

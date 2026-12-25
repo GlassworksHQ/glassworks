@@ -131,6 +131,8 @@ class HaDashboardClientTest {
         private val inner: HaSocket,
         private val before: (JSONObject) -> Unit = {},
         private val after: (JSONObject) -> Unit = {},
+        /** The server's close is read, and not yet told. */
+        private val ending: () -> Unit = {},
     ) : HaSocket {
         override fun send(text: String) {
             val msg = JSONObject(text)
@@ -139,8 +141,9 @@ class HaDashboardClientTest {
             after(msg)
         }
 
-        override fun receive(): String? = inner.receive()
+        override fun receive(): String? = inner.receive().also { if (it == null) ending() }
         override fun close() = inner.close()
+        override val isClosed get() = inner.isClosed
     }
 
     private fun newClient(
@@ -2327,6 +2330,26 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aWriteThatFailsBecauseHomeAssistantClosedIsntBlamedForIt() {
+        val failed = CompletableFuture<Boolean>()
+        lateinit var c: HaDashboardClient
+        c = connected(connect = { url ->
+            SpySocket(server.connect(url), ending = {
+                if (!failed.isDone) {
+                    c.callService("light", "turn_on") {}
+                    // One after the other on the writer's thread: at this one's answer, the first is done with.
+                    c.callService("light", "turn_off") { failed.complete(it) }
+                    failed.get(10, TimeUnit.SECONDS)
+                }
+            })
+        })
+        server.dropConnection()
+        awaitCondition("disconnect reported") { listener.disconnected.isNotEmpty() }
+        assertFalse("the write came to nothing", failed.get())
+        assertEquals("Closed by Home Assistant", listener.disconnected[0])
+    }
+
+    @Test
     fun aCallWsWhoseWriteFailsAnswersWithSendFailedInsteadOfHanging() {
         val c = failingCallServiceWrites()
         val done = CompletableFuture<Triple<Boolean, Any?, JSONObject?>>()
@@ -4492,7 +4515,10 @@ class HaDashboardClientTest {
     fun aHalfOpenConnectionIsNoticedAndReconnected() {
         // Nothing comes back, not even a close: HA's host lost power, or a router dropped the connection's state.
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock)
+        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock, connect = { url ->
+            // What a real socket's read does when the socket is closed under it.
+            SpySocket(server.connect(url), ending = { throw java.net.SocketException("Socket closed") })
+        })
         c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }

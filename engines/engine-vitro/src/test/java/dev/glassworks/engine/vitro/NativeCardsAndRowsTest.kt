@@ -533,8 +533,8 @@ class NativeCardsAndRowsTest {
         assertNull(WebFallback.cardReason(c))
         c.raw.put("entities", JSONArray().put("cover.new"))
         assertNull(WebFallback.cardReason(c))
-        c.raw.put("entities", JSONArray().put(JSONObject().put("type", "cast")))
-        assertTrue(WebFallback.cardReason(c).orEmpty().contains("cast"))
+        c.raw.put("entities", JSONArray().put(JSONObject().put("type", "custom:banner-row")))
+        assertTrue(WebFallback.cardReason(c).orEmpty().contains("custom:banner-row"))
         // Unlike built-ins, custom cards keep arbitrary keys. Only the generated field may be dropped.
         val custom = card("""{"type":"custom:auto-entities","card_param":null,"entities":["light.desk"],
             "card":{"type":"custom:row-list","null":"kept"}}""")
@@ -1013,7 +1013,7 @@ class NativeCardsAndRowsTest {
     }
 
     @Test fun aMasonryColumnWithNoShownCardTakesNoRoom() {
-        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity, 10_000)
+        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity) { 10_000 }
         val cols = List(2) { android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL } }
         cols.forEach { row.addView(it, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         val a = View(activity).also { cols[0].addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 10)) }
@@ -1030,7 +1030,7 @@ class NativeCardsAndRowsTest {
         // The view's ScrollView fills the screen, so a short view hands the row an exact height. HA's column never
         // limits a card's height: a card whose background matches its parent (media control's) stays its own height
         // instead of taking the room left, and the card under it shows right below it.
-        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity, 10_000)
+        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity) { 10_000 }
         val col = dev.glassworks.engine.vitro.ui.CardColumn(activity, 0, 0)
         row.addView(col, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT))
         val card = android.widget.FrameLayout(activity).apply {

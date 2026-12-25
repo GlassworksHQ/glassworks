@@ -13,8 +13,6 @@
  "expect": {
   "fan.fan_on_speed": "on"
  },
- "route": "island",
- "islands": true,
  "card": {
   "type": "custom:mushroom-fan-card",
   "entity": "fan.fan_on_speed",
