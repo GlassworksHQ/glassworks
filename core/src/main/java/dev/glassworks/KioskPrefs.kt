@@ -706,6 +706,31 @@ class KioskPrefs(
         get() = sp.getFloat("manual_brightness", -1f)
         set(v) = sp.edit().putFloat("manual_brightness", v).apply()
 
+    var customBrightnessRange: Boolean
+        get() = sp.getBoolean("custom_brightness_range", false)
+        set(v) = sp.edit().putBoolean("custom_brightness_range", v).apply()
+
+    // A frame without a light sensor can still have Auto brightness on from the default settings.
+    fun useBrightnessRange(enabled: Boolean, hasLight: Boolean, level: () -> Float) {
+        if (enabled && (!hasLight || !autoBrightness) && (autoBrightness || manualBrightness <= 0f)) {
+            manualBrightness = level().coerceIn(0.01f, 1f)
+            autoBrightness = false
+        }
+        customBrightnessRange = enabled
+    }
+
+    // Keep the other end in place when a slider or Home Assistant crosses it.
+    var minManualBrightness: Int
+        get() = sp.getInt("min_manual_brightness", 10)
+        set(v) = sp.edit().putInt("min_manual_brightness", v.coerceIn(1, maxManualBrightness - 1)).apply()
+
+    var maxManualBrightness: Int
+        get() = sp.getInt("max_manual_brightness", 100)
+        set(v) = sp.edit().putInt("max_manual_brightness", v.coerceIn(minManualBrightness + 1, 100)).apply()
+
+    override val manualBrightnessRange: IntRange?
+        get() = if (customBrightnessRange) minManualBrightness..maxManualBrightness else null
+
     /**
      * Screen orientation override: [dev.glassworks.screen.ScreenRotation.DEFAULT] follows the frame's own
      * ([dev.glassworks.frame.Frame.orientation]); any other value locks the activity to that orientation.

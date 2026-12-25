@@ -438,6 +438,9 @@ thermal_status
 screen
 screen_mode
 idle_timeout
+custom_brightness_range
+min_manual_brightness
+max_manual_brightness
 screen_rotation
 dashboard_url
 zoom

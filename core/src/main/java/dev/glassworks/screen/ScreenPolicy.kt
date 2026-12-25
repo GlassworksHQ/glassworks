@@ -277,15 +277,27 @@ class ScreenPolicy(
         if (started && pm.isInteractive) darkPage = false
     }
 
+    private val manualRange: IntRange? get() =
+        if (visibleFloor != null && ::prefs.isInitialized && !prefs.autoBrightness) prefs.manualBrightnessRange else null
+
     /**
      * What the window gets: [brightness], kept visible on a frame whose lowest brightness is off ([awakeBrightness]),
      * or [BLACKOUT_BRIGHTNESS] in a [blackout].
      */
     private val windowBrightness: Float get() =
         if (blackout) BLACKOUT_BRIGHTNESS
-        else awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor).let { b ->
+        else awakeWindowBrightness().let { b ->
             if (b >= 0f && ::ctx.isInitialized) maxOf(b, leastBrightness) else b
         }
+
+    // Scale only at the window. Home Assistant and the panel both keep the original 1..100 slider position.
+    private fun awakeWindowBrightness(): Float {
+        if (brightness > 0f) manualRange?.let { range ->
+            val position = ((brightness * 100f - 1f) / 99f).coerceIn(0f, 1f)
+            return (range.first + position * (range.last - range.first)) / 100f
+        }
+        return awakeBrightness(brightness, if (visibleFloor != null) systemBrightness() else null, visibleFloor)
+    }
 
     /** [WindowBrightness.least], read once: a device's own configuration doesn't change while the app runs. */
     private val leastBrightness: Float by lazy {
@@ -914,7 +926,10 @@ class ScreenPolicy(
      * come to finish the easing (a new Max auto brightness from Home Assistant, #477).
      */
     fun refreshBrightness(immediate: Boolean = false) {
-        if (started) updateBrightness(immediate)
+        if (!started) return
+        updateBrightness(immediate)
+        // The range may have changed without the slider moving.
+        if (visibleFloor != null && windowBrightness != sentBrightness) sendBrightness()
     }
 
     /**
@@ -960,12 +975,13 @@ class ScreenPolicy(
      * Effective awake brightness (0.01..1) for the manual Brightness slider: saved manual level (or [savedManual]
      * before [start]), else the active window brightness, else Android's system brightness (treating 0 as a valid
      * reading rather than falling back to 100%), with [visibleFloor] applied so backlight-off frames (the Mirror)
-     * report the awake window's real 10% floor. Safe from any thread.
+     * report the default floor unless the manual slider has its own range. Safe from any thread.
      */
     fun currentBrightness(savedManual: Float = -1f): Float {
         val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it > 0f }
         val sys = systemBrightness()
         val effective = when {
+            manual != null && manualRange != null -> manual
             manual != null -> awakeBrightness(manual, sys, visibleFloor)
             brightness >= 0f -> awakeBrightness(brightness, sys, visibleFloor)
             sys != null -> awakeBrightness(-1f, sys, visibleFloor).let { if (it >= 0f) it else sys }

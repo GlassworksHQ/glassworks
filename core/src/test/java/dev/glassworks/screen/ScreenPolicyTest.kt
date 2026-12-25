@@ -49,6 +49,7 @@ class ScreenPolicyTest {
         override val presenceRangeM = 0f
         override val minBrightness = 0.1f
         override var maxBrightness = 1f
+        override var manualBrightnessRange: IntRange? = null
         override var approachKeepsSaver = false
     }
 
@@ -1829,6 +1830,39 @@ class ScreenPolicyTest {
         screen.onBrightness = { brightness += it }
         screen.setManualBrightness(0.01f)
         assertEquals(listOf(0.6f, ScreenPolicy.VISIBLE_FLOOR), brightness)
+        screen.stop()
+    }
+
+    @Config(sdk = [23, 34])
+    @Test fun manualRangeScalesOnlyTheWindowAndKeepsBlackoutOff() {
+        val settings = Settings(autoBrightness = false, manualBrightness = 0.01f)
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        val brightness = mutableListOf<Float>()
+        screen.onBrightness = { brightness += it }
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, brightness.last(), 0f)
+
+        settings.manualBrightnessRange = 1..30
+        screen.refreshBrightness()
+        // Android 6 accepts 1%. On newer devices the window must also respect Android's minimum.
+        val least = WindowBrightness.least(context)
+        assertEquals(maxOf(0.01f, least), brightness.last(), 0f)
+        assertEquals(0.01f, screen.currentBrightness(), 0f)
+        for (step in 1..100) {
+            screen.setManualBrightness(step / 100f)
+            assertEquals(step / 100f, screen.currentBrightness(), 0f)
+            assertEquals(maxOf(least, 0.01f + (step - 1) * 0.29f / 99f), brightness.last(), 0.00001f)
+        }
+
+        screen.sleep("home assistant")
+        settings.manualBrightnessRange = 5..50
+        screen.refreshBrightness()
+        assertEquals(ScreenPolicy.BLACKOUT_BRIGHTNESS, brightness.last(), 0f)
+        screen.wake("home assistant")
+        assertEquals(0.5f, brightness.last(), 0f)
+        settings.manualBrightnessRange = null
+        screen.refreshBrightness()
+        assertEquals(1f, brightness.last(), 0f)
         screen.stop()
     }
 

@@ -75,6 +75,9 @@ interface ScreenSettings {
     /** 0..1 while [autoBrightness] is off. 0 or less means the system brightness. */
     var manualBrightness: Float
 
+    /** Optional window percentages for the two ends of the manual slider on backlight-off frames. */
+    val manualBrightnessRange: IntRange? get() = null
+
     /**
      * Whether someone approaching wakes the screen: the "presence" mode with [wakeOnApproach] on. "always" never wakes
      * on approach, so a screen Home Assistant turned off stays off (#601). The settings' wake switch shows this too.
