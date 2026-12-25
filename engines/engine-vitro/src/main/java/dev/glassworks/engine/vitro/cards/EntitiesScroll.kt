@@ -60,16 +60,17 @@ internal class EntitiesScroll(ctx: VitroCardContext, private val rows: Fractiona
     }
 
     companion object {
-        /**
-         * Whether [config]'s card has a height of its own, which can be too low for its rows: a number of rows in a
-         * section's grid, or a card_mod `height`. By its config alone, never by what it measures.
-         */
-        fun wanted(ctx: VitroCardContext, config: CardConfig): Boolean {
+        /** Whether [config]'s card takes a fixed number of rows in a section's grid, by the options hui-card reads. */
+        fun fixedRows(config: CardConfig): Boolean {
             val grid = config.raw.optJSONObject("grid_options")
-            val rows = if (grid != null) grid.opt("rows") else config.raw.optJSONObject("layout_options")?.opt("grid_rows")
-            if (ctx.cardLayout == "grid" && rows is Number) return true
-            return config.raw.has("card_mod") &&
-                ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).fixedHeight.let { it != null && it != "auto" }
+            return (if (grid != null) grid.opt("rows") else config.raw.optJSONObject("layout_options")?.opt("grid_rows")) is Number
         }
+
+        /**
+         * Whether [config]'s card has a height that can be too low for its rows: from its section's slot, its own or the one
+         * of the card it's in, or from a card_mod `height`. By the config alone, never by what it measures.
+         */
+        fun wanted(ctx: VitroCardContext, config: CardConfig): Boolean = ctx.scope.fixedSlot || config.raw.has("card_mod") &&
+            ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).fixedHeight.let { it != null && it != "auto" }
     }
 }

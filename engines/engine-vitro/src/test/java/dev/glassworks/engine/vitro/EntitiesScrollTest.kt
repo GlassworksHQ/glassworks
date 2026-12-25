@@ -212,15 +212,33 @@ class EntitiesScrollTest {
         }
     }
 
+    /** The slot's card is a stack, a condition or a filter: the card in it is as low, and its own config says nothing of it. */
     @Test
-    fun aLowCardInAStackScrollsToo() {
-        val inner = """{"type":"entities","entities":[$SIX],"card_mod":{"style":"ha-card { height: 160px !important; }"}}"""
-        val vv = view("""{"type":"vertical-stack","cards":[{"type":"horizontal-stack","cards":[$inner,{"type":"markdown","content":"Beside"}]}]}""")
-        assertEquals(1, vv.all<EntitiesScroll>().size)
-        if (vv.card.height > 170) return assertEquals("a height card_mod doesn't give here leaves nothing to scroll", vv.list.getChildAt(0).height, vv.list.height)
-        vv.swipeRows(-90)
-        assertTrue(vv.list.scrollY > 0)
-        assertEquals(0, vv.page.scrollY)
+    fun aCardInALowStackOrConditionScrollsToo() {
+        val slot = """"grid_options":{"columns":12,"rows":3}"""
+        val card = """{"type":"entities","entities":[$SIX]}"""
+        for (outer in listOf(
+            """{"type":"horizontal-stack",$slot,"cards":[$card,{"type":"markdown","content":"Beside"}]}""",
+            """{"type":"vertical-stack",$slot,"cards":[$card]}""",
+            """{"type":"horizontal-stack",$slot,"cards":[{"type":"vertical-stack","cards":[$card]}]}""",
+            """{"type":"grid","columns":1,"square":false,$slot,"cards":[$card]}""",
+            """{"type":"conditional","conditions":[{"entity":"switch.s1","state":"off"}],$slot,"card":$card}""",
+            """{"type":"entity-filter",$slot,"entities":[$SIX],"conditions":[{"condition":"state","state":"off"}]}""",
+            """{"type":"custom:auto-entities",$slot,"card":{"type":"entities"},"filter":{"include":[{"domain":"switch"}]}}""",
+            """{"type":"entities",$slot,"theme":"night","entities":[$SIX]}""",
+        )) {
+            asked.clear()
+            store.putLocal(EntityState("switch.s6", "off", mapOf("friendly_name" to "Switch 6")))
+            val vv = view(outer)
+            assertTrue("$outer is low", vv.list.getChildAt(0).height > vv.list.height)
+            vv.swipeRows(-80)
+            assertTrue(outer, vv.list.scrollY > 0)
+            assertEquals(outer, 0, vv.page.scrollY)
+            repeat(4) { if (vv.list.scrollY < vv.list.getChildAt(0).height - vv.list.height) vv.swipeRows(-80) }
+            vv.tap(vv.all<HaSwitchView>().last())
+            assertEquals(outer, listOf("switch.turn_on"), asked)
+        }
+        assertEquals("the same without a set number of rows", 0, view("""{"type":"horizontal-stack","cards":[$card]}""").all<EntitiesScroll>().size)
     }
 
     /** A title's 64.8 px at 1.5x and rows of 44.8: each row where it is in a card without a scroller. */

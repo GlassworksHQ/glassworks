@@ -47,6 +47,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A see-through border on a menu, a picker or a camera's controls | The box's own color goes under its border | A line of 1 to 2 device px between them shows what's behind the box, about 10 of 255 steps lighter or darker | Nobody can see it at a normal size | #4120, no test |
 | A calendar card whose `entities` are maps (`- entity: calendar.meals`) | It asks for a calendar with no such name and shows an error (read in `hui-calendar-card.ts` and `data/calendar.ts`) | The calendar named in `entity` | The dashboard's author meant that one, and other cards take the same form | #861, `LovelaceModelTest` |
 | A swipe that reaches the end of the rows in a low entities card | It stops there. Only the next swipe moves the page (tried on its page, 2026.12) | The page moves on in the same swipe | It feels smoother, and the calendar's list does the same | #4194, `EntitiesScrollTest` |
+| An entities card in a vertical stack or a grid card with a set number of rows that's too low for it | It runs on past its place, over the cards under it (tried on its page, 2026.12) | It ends where its place does, and its rows scroll in it | Cards over each other can't be read or tapped | #4194, `EntitiesScrollTest` |
 
 ## Tile features
 
