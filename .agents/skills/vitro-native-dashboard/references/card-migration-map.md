@@ -450,7 +450,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.mediaImageUrl.why` | Vitro draws URLs, supported data: images, and media-source:// images (string or { media_content_id } object) |
 | `defs.aspectRatioText.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
 | `defs.aspectRatio.why` | a ratio HA's parseAspectRatio and Vitro read alike: 16:9, 16x9, 1.78, 50% |
-| `defs.elementPosition.why` | Vitro places an element by a left/top in % or px only, up to six digits before the point |
+| `defs.elementPosition.why` | Vitro places an element by a left/right/top/bottom in %, px, or 0 only, up to six digits before the point |
 | `defs.cssPx.why` | Vitro reads a length in px only, up to six digits before the point |
 | `defs.elementSize.why` | Vitro sizes a picture-elements element by non-negative px, %, or auto only |
 | `defs.cssFilter.why` | Vitro draws grayscale, saturate, sepia, brightness, contrast, invert, opacity and hue-rotate CSS filters only |
@@ -462,10 +462,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.elementFontSize.why` | Vitro reads an element's font size in px or % only |
 | `defs.elementFontFamily.why` | Vitro draws Roboto, the generic families, and desktop fonts no Android has, which GeckoView draws in the page's own font (checked in the system images of Android 6, 10 and 14, and on an Android 10 emulator) |
 | `defs.elementTextShadow.why` | Vitro draws one text-shadow: two offsets, a blur and a color |
-| `defs.elementStyle.why` | Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform |
-| `defs.stateIconStyle.why` | Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
-| `defs.iconElementStyle.why` | Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform |
-| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow |
+| `defs.elementStyle.why` | Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer and 2D transform |
+| `defs.stateIconStyle.why` | Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
+| `defs.iconElementStyle.why` | Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform |
+| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, right, top, bottom, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |

@@ -4180,8 +4180,17 @@
         "note": "a number (YAML reads an unquoted 16:9 as one) is no ratio: parseAspectRatio skips anything but a string, here and in 2026.10"
       },
       "elementPosition": {
-        "pattern": "^[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)[ \\t\\n\\r\\f]*$",
-        "why": "Vitro places an element by a left/top in % or px only, up to six digits before the point"
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro places an element by a left/right/top/bottom in %, px, or 0 only, up to six digits before the point"
       },
       "cssPx": {
         "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$",
@@ -4276,7 +4285,9 @@
       "elementStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4295,12 +4306,14 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform"
+        "why": "Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4323,13 +4336,15 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
+        "why": "Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
         "note": "`--iron-icon-*`: ha-icon.ts (frontend 20261125.5) makes an `iron-icon`, which its frontend doesn't define, for an icon of an old-style icon set only; nothing else reads them. HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4350,12 +4365,14 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform"
+        "why": "Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform"
       },
       "stateLabelStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4386,7 +4403,7 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
+        "why": "Vitro reads only a state label's left, right, top, bottom, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
       },
       "pictureGlanceEntity": {
         "anyOf": [
