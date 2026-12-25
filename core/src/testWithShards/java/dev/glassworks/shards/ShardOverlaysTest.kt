@@ -40,6 +40,23 @@ class ShardOverlaysTest {
         Language.reset()
     }
 
+    @Test fun aCardIsWhereItShowsAndNowhereElse() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val window = FrameLayout(activity)
+        activity.setContentView(window)
+        val cards = ShardOverlays().apply { attach(window, { quiet }, {}) }
+        loop.idle()
+        val at = IntArray(2).also(window::getLocationInWindow)
+        val middle = at[0] + window.width / 2f to at[1] + window.height / 2f
+        assertFalse(cards.cardAt(middle.first, middle.second))
+        val card = cards.Host("hello", "Hello") { it() }.showText("Title", "Message", OverlayOptions(5_000))
+        loop.idle()
+        assertTrue(cards.cardAt(middle.first, middle.second))
+        assertFalse("the dashboard beside it", cards.cardAt(at[0] + 2f, at[1] + 2f))
+        card.dismiss()
+        assertFalse(cards.cardAt(middle.first, middle.second))
+    }
+
     @Test fun quietHoldsOrdinaryOverlaysWithoutWakingAndUrgentOnesStillShow() {
         quiet = true
         val other = manager.Host("call", "Call") { it() }

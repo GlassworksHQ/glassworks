@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TableLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -226,6 +227,10 @@ class CoreParityTest {
         templates.push("is_state", "disabled")
         // HA's `var(--disabled-color)`, the dark theme's (#bdbdbd only in light mode, #1048).
         assertEquals(0xFF464646.toInt(), m.iconColor)
+        // The one name Mushroom's list has and HA's doesn't: a tile's `color: disabled-text` is no color there.
+        templates.push("is_state", "disabled-text")
+        assertEquals(context(store).theme.disabledTextColor, m.iconColor)
+        assertNull(HaStateColor.cssColor(context(store), "disabled-text"))
     }
 
     @Test

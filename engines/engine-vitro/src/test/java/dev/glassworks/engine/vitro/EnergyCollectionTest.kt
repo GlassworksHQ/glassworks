@@ -763,4 +763,42 @@ class EnergyCollectionTest {
         assertNull(got.single().fossilEnergyConsumption)
         assertFalse("energy/fossil_energy_consumption" in types())
     }
+
+    /** The app's parity run (#4229): asked once the collection has its first data, once, and waited for until it's in. */
+    @Test fun theParityRunsComparisonIsAskedOnceAndPendingUntilItsIn() {
+        val step = dev.glassworks.engine.vitro.device.EnergyCompareStep.of(JSONObject("""{"mode":"previous","collections":["energy_home_dashboard"]}"""))
+        val c = collection()
+        assertEquals("no session yet", 1, step.pending(null))
+        assertEquals("no data yet", 1, step.pending { c })
+        assertEquals(CompareMode.NONE, c.compare)
+        c.subscribe(setOf(EnergyPart.COMPARE)) {}
+        runDue()
+        hold = true
+        assertEquals("asked, not in", 1, step.pending { c })
+        val asked = calls.size
+        assertEquals(1, step.pending { c })
+        assertEquals("asked once", asked, calls.size)
+        release()
+        runDue()
+        assertEquals(0, step.pending { c })
+        assertEquals(CompareMode.PREVIOUS, c.state!!.compareMode)
+        assertTrue(runCatching { dev.glassworks.engine.vitro.device.EnergyCompareStep.of(JSONObject("""{"mode":"week","collections":["energy_a"]}""")) }.isFailure)
+    }
+
+    /** Home Assistant refuses the other period alone: Vitro's cards have today's, and the run still waits (#4229). */
+    @Test fun aRefusedComparisonIsStillPendingForTheParityRun() {
+        val step = dev.glassworks.engine.vitro.device.EnergyCompareStep.of(JSONObject("""{"mode":"previous","collections":["energy_x"]}"""))
+        refuse = { it.compares() }
+        val c = fullHome()
+        c.subscribe(setOf(EnergyPart.COMPARE)) {}
+        fun run() { runDue(); waiting?.invoke(); waiting = null; runDue() }
+        run()
+        assertEquals("asked", 1, step.pending { c })
+        run()
+        assertEquals(CompareMode.PREVIOUS to setOf(EnergyPart.COMPARE), c.state!!.let { it.compareMode to it.missing })
+        assertEquals("refused", 1, step.pending { c })
+        refuse = { false }
+        secondsOn(30)
+        assertEquals("in, once asked again", 0, step.pending { c })
+    }
 }

@@ -113,7 +113,7 @@ internal fun TileCardView.buildFeatures(
         inlineFeatures = slot
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
-    if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && it is CoverRow) }) featureTracks = views
+    if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && (it is CoverRow || it is ForecastFeatureView)) }) featureTracks = views
     refreshFeatureLayout = rootCol::syncRows
     return views
 }
@@ -130,17 +130,19 @@ internal fun TileCardView.layoutFeatureTracks(features: TileFeatureViews) {
     if (container.childCount < 2) return
     val margin = FEATURE_SIDE_PAD_CSS.toDouble() * ctx.dp + containerMarginPx
     val cardWidth = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
-    val inset = paddingLeft + margin
+    val (moreLeft, moreRight) = borderEndsPastTopPx
+    val inset = paddingLeft + margin + moreLeft
     val start = trackOrigin() + inset - container.left
-    val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
+    val track = (cardWidth - paddingRight - margin - moreRight - inset).coerceAtLeast(0.0)
     for (i in 1 until container.childCount) {
         val row = container.getChildAt(i)
-        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverTiltPositionSlider && row !is CoverRow)) continue
+        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverTiltPositionSlider && row !is CoverRow && row !is ForecastFeatureView)) continue
         val origin = row.snapTrack(start, track)
         when (row) {
             is CoverRow -> row.layoutButtons(origin, track)
             is TileLightColor -> row.layoutAxes(origin, track)
             is CoverTiltPositionSlider -> row.setTrack(origin, track)
+            is ForecastFeatureView -> row.setTrack(origin, track)
         }
     }
     for (pair in features.inlinePairs) pair.layoutColorAxes(start, track)

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -17,6 +18,8 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.DialogShadow
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
@@ -71,7 +74,13 @@ class HaToast(
 class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
     private val main = Handler(Looper.getMainLooper())
-    private val stack = LinearLayout(context).apply {
+    private val stack = object : LinearLayout(context) {
+        // Under each toast, and as see-through as it is: Android's own shadow is lighter than the page's.
+        override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
+            (child as? ToastView)?.let { it.shadow.draw(canvas, it) }
+            return super.drawChild(canvas, child, drawingTime)
+        }
+    }.apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         clipChildren = false
@@ -141,6 +150,8 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         })
         view.alpha = 0f
         view.translationY = 8f * dp
+        // Its shadow follows it in and out.
+        view.animate().setUpdateListener { stack.invalidate() }
         view.animate().alpha(1f).translationY(0f).setDuration(ANIMATION_MS).setInterpolator(EASE).withEndAction {
             if (!entry.closing) arm(entry)
         }.start()
@@ -197,6 +208,9 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         var onAction: ((() -> Unit) -> Unit)? = null
         var onClose: (() -> Unit)? = null
         private val messageView = TextView(context)
+        /** `--wa-shadow-l`, which is `--ha-box-shadow-l`, as under a dialog. */
+        var shadow = DialogShadow(theme().dark, dp, 0f, Color.BLACK)
+            private set
         private val actions = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -208,14 +222,12 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             minimumHeight = px(48f)
             setPadding(px(16f), px(12f), px(16f), px(12f))
             isClickable = true // its own taps stay on it
-            elevation = 8f * dp
             val t = theme()
             messageView.apply {
                 setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * t.fontScale)
                 setTextColor(onNeutralLoud(t))
                 cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
                 includeFontPadding = false
-                setLineSpacing(0f, 1f)
                 ellipsize = null
                 // role="status", aria-live="polite": TalkBack reads it when it changes.
                 accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
@@ -233,11 +245,14 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             // while keeping the close button's full 48x48 dp touch target inside its parent (#2334).
             setPaddingRelative(px(16f), px(12f), px(if (toast.dismissable) 12f else 16f), px(12f))
             (actions.layoutParams as LayoutParams).marginStart = px(if (toast.action == null && toast.dismissable) 4f else 8f)
+            // Kept here: a GradientDrawable only tells its corner radius from Android 7 on.
+            val radius = if (narrow) 0f else 4f * dp
             background = GradientDrawable().apply {
                 setColor(t.color("ha-color-neutral-10"))
-                cornerRadius = if (narrow) 0f else 4f * dp
+                cornerRadius = radius
+                shadow = DialogShadow(t.dark, dp, radius, t.color("ha-color-neutral-10"))
             }
-            messageView.text = toast.message
+            messageView.text = lines(toast.message)
             actions.removeAllViews()
             toast.action?.let { a ->
                 // ha-button appearance="plain" size="s": 32 px tall, 12 px sides, 14 px medium in the brand's color.
@@ -272,6 +287,16 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
                 actions.addView(close, LayoutParams(px(48f), px(48f)).apply { if (actions.childCount > 0) marginStart = px(4f) })
             }
             actions.visibility = if (actions.childCount > 0) VISIBLE else GONE
+        }
+
+        /** [message] on the page's `line-height: normal`: Roboto's lines are 4/3 em apart there. */
+        private fun lines(message: String): CharSequence {
+            val total = messageView.textSize * 4f / 3f
+            val fm = messageView.paint.fontMetrics
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, total)
+            return android.text.SpannableString(message).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
         }
 
         /** HA's live region speaks the message (or its `announceMessage`) when the toast shows. */

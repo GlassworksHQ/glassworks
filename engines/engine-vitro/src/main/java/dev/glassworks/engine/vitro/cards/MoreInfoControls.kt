@@ -121,6 +121,7 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
     var host = context
     while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
     asksForInput(context)
+    dev.glassworks.engine.vitro.ui.OpenDialogs.add(this)
     val owner = (host as? android.app.Activity)?.window ?: return false
     if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
         return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)

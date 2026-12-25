@@ -61,7 +61,7 @@ class EnergySankey(private val input: SankeyInput) {
     private fun EnergyPrefs.Source.name() = (raw.opt("name") as? String)?.ifEmpty { null }
     private fun EnergyPrefs.Source.id(key: String) = stat(key)?.ifEmpty { null }
 
-    private fun home(used: Double) = SankeyNode(HOME, sources["home"]?.firstOrNull()?.name() ?: input.homeName, maxOf(0.0, used), EnergyColor("--primary-color"), 1)
+    private fun home(used: Double) = SankeyNode(HOME, sources["home"]?.firstOrNull()?.name() ?: input.homeName, maxOf(0.0, used), EnergyColor("--primary-color", css = true), 1)
 
     /** `getBatteryName`: its own name, or for one measured by direction its device's. */
     private fun batteryName(s: EnergyPrefs.Source): String? = s.name() ?: if (!EnergyStatIds.isBatteryDirections(s)) null
@@ -84,7 +84,7 @@ class EnergySankey(private val input: SankeyInput) {
         val links get() = parts.map { (k, v) -> SankeyLink(k.first, k.second, v) }
     }
 
-    private fun node(type: String, name: String, value: Double, index: Int) = SankeyNode(type, kind(name), value, EnergyColor(COLORS.getValue(type)), index)
+    private fun node(type: String, name: String, value: Double, index: Int) = SankeyNode(type, kind(name), value, EnergyColor(COLORS.getValue(type), css = true), index)
 
     // ------------------------------------------------------------------ water and gas
 
@@ -97,8 +97,8 @@ class EnergySankey(private val input: SankeyInput) {
         val supply = own.fold(0.0) { s, it -> s + used(it.stat("stat_energy_from")) }
         val taken = all.filter { behind[it] == null }.fold(0.0) { s, d -> s + used(d.statConsumption) }
         val total = maxOf(0.0, taken, supply)
-        nodes += SankeyNode(HOME, input.homeName, total, EnergyColor("--primary-color"), 1)
-        val color = EnergyColor(COLORS.getValue(type))
+        nodes += SankeyNode(HOME, input.homeName, total, EnergyColor("--primary-color", css = true), 1)
+        val color = EnergyColor(COLORS.getValue(type), css = true)
         fun source(id: String, label: String, value: Double) {
             nodes += SankeyNode("source-$id", label, value, color, 0)
             links += SankeyLink("source-$id", HOME, value)
@@ -130,7 +130,7 @@ class EnergySankey(private val input: SankeyInput) {
         val behind = behind(all) { now(it.sensor()) > 0 }
         val total = if (own.isNotEmpty()) own.fold(0.0) { s, id -> s + maxOf(0.0, now(id)) }
             else all.filter { behind[it] == null }.fold(0.0) { s, d -> s + maxOf(0.0, now(d.sensor())) }
-        val color = EnergyColor(COLORS.getValue(type))
+        val color = EnergyColor(COLORS.getValue(type), css = true)
         fun named(id: String) = input.friendly(id)?.ifEmpty { null } ?: id
         if (own.size > 1 && input.combine) {
             root = "${type}_source"
@@ -143,7 +143,7 @@ class EnergySankey(private val input: SankeyInput) {
                 nodes += SankeyNode("${type}_source_$id", named(id), now(id), color, 0, id)
                 links += SankeyLink("${type}_source_$id", HOME)
             }
-            nodes += SankeyNode(HOME, input.homeName, total, EnergyColor("--primary-color"), 1)
+            nodes += SankeyNode(HOME, input.homeName, total, EnergyColor("--primary-color", css = true), 1)
         }
         val least = total * LEAST
         val labels = input.names.devices(all) { it.statRate }
@@ -467,7 +467,7 @@ class EnergySankey(private val input: SankeyInput) {
             val to = parent.takeIf { it != HOME }
             if (counted.size == 1) place(node(counted[0]), to)
             else {
-                val other = SankeyNode("other_${if (parent == HOME) root else parent}", input.say("energy_devices_detail_graph.other", emptyMap()), if (roundOther) Math.ceil(sum) else sum, EnergyColor(NONE), 4)
+                val other = SankeyNode("other_${if (parent == HOME) root else parent}", input.say("energy_devices_detail_graph.other", emptyMap()), if (roundOther) Math.ceil(sum) else sum, EnergyColor(NONE, css = true), 4)
                 place(other, to)
                 // What it's rounded up by isn't taken from what's left.
                 if (to == null) untracked += other.value - sum
@@ -477,7 +477,7 @@ class EnergySankey(private val input: SankeyInput) {
             val node = out.firstOrNull { it.id == parent } ?: continue
             val rest = node.value - out.fold(0.0) { s, n -> if (parents[n.id] == parent) s + n.value else s }
             if (rest > untrackedFloor) {
-                out += SankeyNode("untracked_$parent", input.say(UNTRACKED, emptyMap()), rest, EnergyColor(NONE), 4)
+                out += SankeyNode("untracked_$parent", input.say(UNTRACKED, emptyMap()), rest, EnergyColor(NONE, css = true), 4)
                 parents["untracked_$parent"] = parent
                 links += SankeyLink(parent, "untracked_$parent", rest)
             }
@@ -486,7 +486,7 @@ class EnergySankey(private val input: SankeyInput) {
         val sections = sections(parents, out)
         sections.forEachIndexed { i, section -> section.forEach { nodes += SankeyNode(it.id, it.label, it.value, it.color, 4 + i, it.opens) } }
         if (untracked > untrackedFloor) {
-            nodes += SankeyNode("untracked", input.say(UNTRACKED, emptyMap()), untracked, EnergyColor(NONE), 3 + sections.size)
+            nodes += SankeyNode("untracked", input.say(UNTRACKED, emptyMap()), untracked, EnergyColor(NONE, css = true), 3 + sections.size)
             links += SankeyLink(root, "untracked", untracked)
         }
     }
@@ -532,7 +532,7 @@ class EnergySankey(private val input: SankeyInput) {
             var from = root
             if (id != NOWHERE && input.byFloor) {
                 from = "floor_$id"
-                nodes += SankeyNode(from, floor.name.orEmpty(), floor.value, EnergyColor("--primary-color"), 2)
+                nodes += SankeyNode(from, floor.name.orEmpty(), floor.value, EnergyColor("--primary-color", css = true), 2)
                 links += SankeyLink(root, from)
             }
             for (a in floor.areas) {
@@ -541,7 +541,7 @@ class EnergySankey(private val input: SankeyInput) {
                 var to = from
                 if (a != NOWHERE && input.byArea) {
                     to = "area_$a"
-                    nodes += SankeyNode(to, area.name ?: a, value, EnergyColor("--primary-color"), 3)
+                    nodes += SankeyNode(to, area.name ?: a, value, EnergyColor("--primary-color", css = true), 3)
                     links += SankeyLink(from, to, value)
                 }
                 area.inside.forEach { links += SankeyLink(to, it.id, it.value) }

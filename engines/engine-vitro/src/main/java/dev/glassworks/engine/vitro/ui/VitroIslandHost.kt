@@ -174,10 +174,13 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 }
 
 /** Drops built view [index] and its pinned cards. */
-internal fun VitroView.dropView(index: Int, keepIslands: Boolean) = forgetView(index, keepIslands).forEach {
-    // A tree built while the page was out of the window was never attached: what it listens to ends here.
-    (it.parent as? android.view.ViewGroup)?.removeView(it)
-    releaseBuildListeners(it)
+internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
+    if (index == currentViewIndex) typedFields.note()
+    forgetView(index, keepIslands).forEach {
+        // A tree built while the page was out of the window was never attached: what it listens to ends here.
+        (it.parent as? android.view.ViewGroup)?.removeView(it)
+        releaseBuildListeners(it)
+    }
 }
 
 /** Built view [index] is no longer one: its web cards end, and its trees, still on the page, are the caller's to take off. */
@@ -195,6 +198,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
 
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    typedFields.note()
     scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews.clear()
     viewCache.values.forEach { retireIslands(it, keepIslands) }
@@ -252,7 +256,7 @@ internal fun VitroView.updateCardsHidden() {
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
     popUps.content?.let(::follow)
-    OpenMenus.follow(this, onScreen)
+    OpenWindows.follow(this)
 }
 
 /**

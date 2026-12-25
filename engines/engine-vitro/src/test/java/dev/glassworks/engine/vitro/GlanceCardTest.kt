@@ -83,6 +83,28 @@ class GlanceCardTest {
         return card
     }
 
+    /** `ha-card` has no `overflow: hidden`: a section's `rows` too few for the card don't cut its items (#4235). */
+    @Test fun aCardLowerThanItsItemsLetsThemRunOnPastItsEdge() {
+        val card = glance(""", "title": "Den"""")
+        val own = card.measuredHeight
+        val item = cells(card).first().height
+        assertFalse(card.contentSpills)
+        fun give(height: Int) {
+            card.measure(View.MeasureSpec.makeMeasureSpec(card.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+        }
+        give(own / 2)
+        assertTrue("runs on", card.contentSpills)
+        assertEquals("each item is as tall as before", item, cells(card).first().height)
+        assertFalse((card.getChildAt(0) as ViewGroup).clipChildren)
+        // The room under the items may go before anything shows past the edge.
+        give(own - 8)
+        assertFalse("fits again", card.contentSpills)
+        assertTrue((card.getChildAt(0) as ViewGroup).clipChildren)
+        give(own * 2)
+        assertFalse(card.contentSpills)
+    }
+
     @Test fun eightColumnsStartANewRowAtTheNinthEntity() {
         val entities = List(9) { """"switch.patio"""" }.joinToString(",", "[", "]")
         val cells = icons(glance(""", "columns": 8""", entities, cssWidth = 480)).map { it.parent as View }
