@@ -310,7 +310,16 @@ class HomesSignInTest {
         assertFalse(signOut())
         dev.glassworks.testing.FakeAndroidKeyStore.down = false
         assertEquals("still there, to sign out of again", x.signIn("one"), prefs.auth)
+
+        // The app may end between the two: what's left then has to be the panel's, which someone can sign out of again.
+        val gone = CopyOnWriteArrayList<String>()
+        val listeners = listOf("auth", "homes").map { file ->
+            android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> gone += file }.also { app.getSharedPreferences(file, 0).registerOnSharedPreferenceChangeListener(it) }
+        }
         assertTrue(signOut())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the home's goes first", listOf("homes", "auth"), gone.distinct())
+        assertEquals(2, listeners.size)
         assertNull(prefs.auth)
         assertTrue(HomesMove.toPocket(prefs))
         assertNull("and not back in Pocket", homes.signIn(a))
