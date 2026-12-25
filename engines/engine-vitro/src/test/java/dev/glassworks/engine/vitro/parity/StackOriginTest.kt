@@ -92,8 +92,10 @@ class StackOriginTest {
         // line of 43.2 reaches 34.1 over its baseline (34 up, 9 down, the rest split).
         var at = y + if (inCard) 1 else 0
         if (title(card).isNotEmpty()) {
-            titles += at + (if (inCard) 30 else 36) + 34.1
-            at += (if (inCard) 66.0 else 60.0) + 43.2 * lines.next()
+            // One of spaces alone has its paddings and no line, as CSS collapses them (#4403).
+            val blank = title(card).isBlank()
+            if (!blank) titles += at + (if (inCard) 30 else 36) + 34.1
+            at += (if (inCard) 66.0 else 60.0) + if (blank) 0.0 else 43.2 * lines.next()
         }
         val all = cards(card)
         val n = when (card.optString("type")) { "horizontal-stack" -> all.size; "grid" -> card.optInt("columns", 3); else -> 0 }
@@ -168,7 +170,7 @@ class StackOriginTest {
             }
             activity.finish()
         }
-        assertTrue("the corpus has them: $seen", seen.size >= 20 && "vertical-stack-title" in seen && "vertical-stack-in-card" in seen && "tile-vertical-in-stack" in seen && "stack-title-long-word" in seen && "x-grid-tile-plain-dark" in seen)
+        assertTrue("the corpus has them: $seen", seen.size >= 20 && "vertical-stack-title" in seen && "blank-titles-stacks" in seen && "vertical-stack-in-card" in seen && "tile-vertical-in-stack" in seen && "stack-title-long-word" in seen && "x-grid-tile-plain-dark" in seen)
         assertEquals("${off.size} off:\n${off.take(40).joinToString("\n")}", emptyList<String>(), off)
     }
 
