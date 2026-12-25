@@ -46,6 +46,7 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -890,6 +891,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // HA's page is captured with `prefers-reduced-motion: reduce` and the device run has animations off.
         val animatorScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
         dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
+        // The picture is of the whole page, as HA's is: every card in it is drawn, not only those near the window.
+        val cull = ScrollPath.cull
+        ScrollPath.cull = false
         try {
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
@@ -905,10 +909,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing)
         } finally {
+            ScrollPath.cull = cull
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
             HaLocale.reset()
             HaText.reset()
+        }
+    }
+
+    /**
+     * Takes the scrollbars that fade off [view]: Android shows one as a view opens and fades it out within a second, which
+     * no picture here waits for, and HA's pictures have none. One that stays is drawn.
+     */
+    private fun withoutFadedBars(view: View) {
+        for (v in ParityViews.all(view)) if (v.isScrollbarFadingEnabled) {
+            v.isVerticalScrollBarEnabled = false
+            v.isHorizontalScrollBarEnabled = false
         }
     }
 
@@ -1251,7 +1267,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                        Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }
+                        Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> withoutFadedBars(view); view.draw(c) }
                     }
                 } else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, surface)
@@ -1314,7 +1330,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 // With the picker over it, the whole view is the slot: the picker isn't inside the panel.
                 val slotView: View = if (case.panelAction == "add_target") view else panel
-                val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) } }
+                val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> withoutFadedBars(view); view.draw(c) } }
                     else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, slotView)
                 val d = frame.density.toDouble()
@@ -1338,6 +1354,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 // behind the engine, black like the kiosk's.
                 val c = Canvas(b)
                 c.drawColor(Color.BLACK)
+                withoutFadedBars(view)
                 view.draw(c)
                 // A tapped chart's box is a window over this one.
                 dev.glassworks.engine.vitro.cards.ChartTips.placed?.let { (box, at) ->
