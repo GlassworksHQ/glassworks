@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { HOME, PKG, VENDOR_APPS } from '../src/app';
 import { code } from '../src/kiln';
