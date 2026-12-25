@@ -11,6 +11,7 @@ import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.engine.gecko.KeyDevices
 import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.screen.ScreenPolicy
@@ -108,20 +109,38 @@ class BadgeOverScreensaverTest {
         assertEquals("as much activity as on the page", counted.size - asleep - dialog, dialog)
     }
 
-    /** #4190: a key wakes the dashboard as a touch does, and presses nothing there. The volume is no reason to wake it. */
+    /** #4190: a keyboard's key wakes the dashboard as a touch does, and presses nothing there. */
     @Test
-    fun aKeyOverTheScreensaverOnlyDismissesIt() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+    fun aKeyboardsKeyOverTheScreensaverOnlyDismissesIt() = underTheScreensaver { h, saver, keys ->
+        fun key(action: Int) = h.activity.takesDialogKey(keys.keyboard(action, KeyEvent.KEYCODE_ENTER))
+        assertEquals("the waking press", listOf(true, true), listOf(key(KeyEvent.ACTION_DOWN), key(KeyEvent.ACTION_UP)))
+        assertFalse(saver.screensaverShowing)
+        assertEquals("the next one", listOf(false, false), listOf(key(KeyEvent.ACTION_DOWN), key(KeyEvent.ACTION_UP)))
+    }
+
+    /** #4190: a wall button works on the first press, and nobody pressed the radar's F5 or F6: the photos stay for both. */
+    @Test
+    fun theShellyXlsRadarF5AndF6AndButtonsPassTheScreensaverAsTheyDid() = underTheScreensaver { h, saver, keys ->
+        val down = KeyEvent.ACTION_DOWN
+        val passing = mapOf(
+            "the XL's side button" to keys.parts(down, KeyEvent.KEYCODE_F1), "its radar sees someone" to keys.parts(down, KeyEvent.KEYCODE_F5),
+            "its radar, once they've left" to keys.parts(down, KeyEvent.KEYCODE_F6), "its wall switch" to keys.parts(down, KeyEvent.KEYCODE_F11),
+            "a remote's OK" to keys.parts(down, KeyEvent.KEYCODE_DPAD_CENTER), "the volume" to keys.keyboard(down, KeyEvent.KEYCODE_VOLUME_UP),
+            "an injected key" to keys.injected(down, KeyEvent.KEYCODE_A), "a key without a device" to keys.withoutDevice(down, KeyEvent.KEYCODE_A),
+        )
+        for ((what, key) in passing) {
+            assertFalse(what, h.activity.takesDialogKey(key))
+            assertTrue("$what: the photos stay", saver.screensaverShowing)
+        }
+    }
+
+    private fun underTheScreensaver(run: (GeckoPinHarness, Saver, KeyDevices) -> Unit) = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
         val saver = Saver()
         MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
         ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
             .set(h.activity.glassworks.screen, { ms: Long -> if (ms == 0L) saver.dismiss() })
         saver.screensaverShowing = true
-        fun key(action: Int, code: Int) = h.activity.takesDialogKey(KeyEvent(action, code))
-        assertFalse("the system's", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
-        assertTrue(saver.screensaverShowing)
-        assertEquals("the waking press", listOf(true, true), listOf(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER), key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
-        assertFalse(saver.screensaverShowing)
-        assertEquals("the next one", listOf(false, false), listOf(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER), key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+        run(h, saver, KeyDevices(h.activity))
     }
 
     /** #4119: with the backlight off the panel is dark, and nobody sees what they press. */

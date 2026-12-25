@@ -45,6 +45,7 @@ import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.hideKeyboard
+import dev.glassworks.engine.isTyped
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
 import dev.glassworks.frame.openSystemSettings
@@ -1339,8 +1340,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var wakeKeyCode: Int? = null
 
     /**
-     * A key wakes a screen that sleeps with its backlight off, or the page under the photos, and its repeats/release do nothing else
-     * (ScreenPolicy.blackout). Any other press counts as use, as a touch does (#4190). The system's keys (volume, Back) don't.
+     * A key wakes a screen that sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
+     * (ScreenPolicy.blackout). On a keyboard any other press counts as use, as a touch does (#4190); a panel's own buttons don't.
      */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
@@ -1357,7 +1358,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
         }
-        if (!down || event.repeatCount > 0 || event.isSystem) return false
+        if (!event.isTyped()) return false
         val photos = extensionLayer?.screensaverShowing == true
         glassworks.screen.userActivity()
         if (photos) wakeKeyCode = event.keyCode

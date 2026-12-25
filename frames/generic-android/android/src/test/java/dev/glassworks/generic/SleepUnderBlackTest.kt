@@ -11,6 +11,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.engine.gecko.KeyDevices
 import dev.glassworks.glassworksRuntime
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
@@ -112,12 +113,12 @@ class SleepUnderBlackTest {
 
     @Test fun aFieldOfOursAndARealKeyboardCountTheSame() = awake(60) { h ->
         val screen = h.app.glassworksRuntime.screen
+        val keys = KeyDevices(h.activity)
         val field = dev.glassworks.engine.TypingField(h.activity).also { h.activity.addContentView(it, android.view.ViewGroup.LayoutParams(200, 60)) }
-        fun key(code: Int) = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { h.activity.dispatchKeyEvent(KeyEvent(it, code)) }
         val ways = listOf<Pair<String, () -> Unit>>(
             "our own field" to { field.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.commitText("a", 1) },
-            "a key" to { key(KeyEvent.KEYCODE_A) },
-            "a key in a dialog" to { h.activity.takesDialogKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)) },
+            "a key" to { for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(keys.keyboard(a, KeyEvent.KEYCODE_A)) },
+            "a key in a dialog" to { h.activity.takesDialogKey(keys.keyboard(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)) },
         )
         for ((what, type) in ways) {
             h.advance(45_000)
@@ -127,10 +128,23 @@ class SleepUnderBlackTest {
             type()
         }
         h.advance(45_000)
-        repeat(40) { h.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, it + 1)) }
-        key(KeyEvent.KEYCODE_VOLUME_UP)
+        repeat(40) { h.activity.dispatchKeyEvent(keys.keyboard(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, repeat = it + 1)) }
+        h.activity.dispatchKeyEvent(keys.keyboard(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
         h.advance(25_000)
         assertTrue("a key something lies on, and the system's own", screen.blackout)
+    }
+
+    /** The Shelly XL's radar sends F5 and F6, its buttons F1 to F4, its wall switch F11 and F12; a remote sends arrows. */
+    @Test fun theShellyXlsRadarF5AndF6AndOtherKeysOfAPanelsOwnDontKeepItAwake() = awake(60) { h ->
+        val keys = KeyDevices(h.activity)
+        repeat(65) {
+            for (code in listOf(KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_F6, KeyEvent.KEYCODE_F11, KeyEvent.KEYCODE_DPAD_DOWN))
+                for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(keys.parts(a, code))
+            h.activity.dispatchKeyEvent(keys.injected(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
+            h.activity.dispatchKeyEvent(keys.withoutDevice(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
+            h.advance(1_000)
+        }
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
     }
 
     /** #4190: the keyboard lies over everything of the panel's. It goes as the black or the photos come, and isn't back after. */

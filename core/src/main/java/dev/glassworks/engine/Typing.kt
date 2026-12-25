@@ -9,6 +9,7 @@ import android.annotation.TargetApi
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.SystemClock
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.CompletionInfo
@@ -80,6 +81,15 @@ class TypingField(context: Context) : EditText(context) {
     /** A real keyboard's keys: the activity counted them on their way here. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = super.onKeyDown(keyCode, event).also { if (it) typedAt = SystemClock.uptimeMillis() }
 }
+
+/**
+ * A press on somebody's keyboard, one with letters. A panel's own parts can send keys too: the Shelly XL's side buttons, wall switch
+ * and radar are F1 to F12, and "nobody here" from a radar is no reason to stay awake. Those, a remote's arrows and the system's keys
+ * (volume, Back) go on as if this weren't here, and so does a key without a device, or one that's injected.
+ */
+fun KeyEvent.isTyped(): Boolean =
+    action == KeyEvent.ACTION_DOWN && repeatCount == 0 && !isSystem &&
+        device?.let { !it.isVirtual && it.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC } == true
 
 /** The page's activity under this context, a card's own wrapped one too, when it asks for its dialogs' input. */
 fun Context.dialogInput(): DialogInput? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? DialogInput }
