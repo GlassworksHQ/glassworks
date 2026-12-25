@@ -104,17 +104,56 @@ class DiscoveryStoppedTest {
 
     @Test fun onAPhoneTheLogNamesNoHomeAndNoAddress() {
         val found = LinkedBlockingQueue<HaDiscovery.Found>()
+        service.at(192, 168, 1, 20)
         val d = HaDiscovery(app, homeAssistant, found = { found += it }) { _, _ -> }
         d.start()
         listener().onServiceFound(service)
         resolver().onServiceResolved(service)
-        assertEquals(HaDiscovery.Found("Harbour House", "http://192.0.2.10:8123"), found.poll(10, TimeUnit.SECONDS))
-        d.check(listOf("http://192.0.2.11:8123")) { found += HaDiscovery.Found("", it!!) }
-        assertEquals("http://192.0.2.11:8123", found.poll(10, TimeUnit.SECONDS)?.url)
+        assertEquals(HaDiscovery.Found("Harbour House", "http://192.168.1.20:8123"), found.poll(10, TimeUnit.SECONDS))
+        d.check(listOf("http://192.168.1.21:8123")) { found += HaDiscovery.Found("", it!!) }
+        assertEquals("http://192.168.1.21:8123", found.poll(10, TimeUnit.SECONDS)?.url)
         d.stop()
         val said = ShadowLog.getLogsForTag("Glassworks.Discovery").joinToString("\n") { it.msg }
         assertTrue("it still says what it did: $said", "200" in said)
-        assertFalse(said, "Harbour" in said || "192.0.2" in said)
+        assertFalse(said, "Harbour" in said || "192.168" in said)
+    }
+
+    @Suppress("DEPRECATION") private fun NsdServiceInfo.at(vararg ip: Int) { host = InetAddress.getByAddress(ip.map { it.toByte() }.toByteArray()) }
+
+    /** Home Assistant announces its address on the internet, when it has one, before the one on this network. */
+    @Test fun aFoundHomeNeverLeadsToPlainHttpOnTheInternet() {
+        fun found(announced: String): String? {
+            val found = LinkedBlockingQueue<HaDiscovery.Found>()
+            service.at(192, 168, 1, 20)
+            service.setAttribute("base_url", announced)
+            val d = HaDiscovery(app, homeAssistant, found = { found += it }) { _, _ -> }
+            d.start()
+            listener().onServiceFound(service)
+            resolver().onServiceResolved(service)
+            return found.poll(10, TimeUnit.SECONDS)?.url.also { d.stop(); Thread.sleep(100) }
+        }
+        assertEquals("http://192.168.1.20:8123", found("http://myhouse.example:8123"))
+    }
+
+    @Test fun norToAnAddressThatsPublic() {
+        val found = LinkedBlockingQueue<HaDiscovery.Found>()
+        val d = HaDiscovery(app, homeAssistant, found = { found += it }) { _, _ -> } // at 192.0.2.10, with nothing else to try
+        d.start()
+        listener().onServiceFound(service)
+        resolver().onServiceResolved(service)
+        assertNull(found.poll(500, TimeUnit.MILLISECONDS))
+        d.stop()
+    }
+
+    @Test fun overHttpsItMay() {
+        val found = LinkedBlockingQueue<HaDiscovery.Found>()
+        service.setAttribute("base_url", "https://myhouse.example")
+        val d = HaDiscovery(app, homeAssistant, found = { found += it }) { _, _ -> }
+        d.start()
+        listener().onServiceFound(service)
+        resolver().onServiceResolved(service)
+        assertEquals("https://myhouse.example", found.poll(10, TimeUnit.SECONDS)?.url)
+        d.stop()
     }
 
     @Test fun aWallPanelsLogIsAsItWas() {

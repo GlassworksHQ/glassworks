@@ -12,7 +12,9 @@ import dev.glassworks.esphome.ApiServer
 import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HttpPoster
+import dev.glassworks.pocket.setup.TypedAddress
 import java.net.InetAddress
+import java.net.URI
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -253,7 +255,8 @@ class HaDiscovery(
         if (found != null) {
             if (exec.isShutdown) return // nobody is choosing any more
             Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")
-            s.urls.firstOrNull(::probe)?.let { found.invoke(Found(s.name.ifEmpty { si.serviceName.orEmpty().trim() }, it)) }
+            // Home Assistant may announce its address on the internet. Over plain http that takes someone typing it.
+            s.urls.filter { !it.startsWith("http://") || TypedAddress.atHome(URI(it).host.orEmpty()) }.firstOrNull(::probe)?.let { found.invoke(Found(s.name.ifEmpty { si.serviceName.orEmpty().trim() }, it)) }
             return
         }
         if (prefs.haUrlSource == SOURCE_MANUAL) return

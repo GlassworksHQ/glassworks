@@ -8,6 +8,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.HomesMove
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,6 +86,19 @@ class SetupHomeTest {
         assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
     }
 
+    /** Someone sends the log with a question. A panel's says where its Home Assistant is, as ever. */
+    @Test fun aPhonesLogNamesNoAddressAlsoWhileItsBeingSetUp() {
+        fun said() = org.robolectric.shadows.ShadowLog.getLogs().filter { "setup-in" in it.msg.orEmpty() }.map { it.msg }
+        FirstRun.pickPocket(app, true)
+        org.robolectric.shadows.ShadowLog.clear()
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base)))
+        assertEquals(listOf("setup-in"), said())
+        FirstRun.done(app)
+        org.robolectric.shadows.ShadowLog.clear()
+        SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS, auth = auth(other)))
+        assertEquals(listOf("setup-in for $other"), said())
+    }
+
     // ---- one more home, once the app is Pocket
 
     private fun pocket() {
@@ -118,6 +132,19 @@ class SetupHomeTest {
         prefs.homes!!.endSpace()
         assertTrue(SetupHome.open(app, added))
         assertEquals(listOf(added.id), prefs.homes!!.all.map { it.id })
+    }
+
+    @Test fun onlyAHomeThatWasNeverOpenedIsUnfinished() {
+        pocket()
+        assertNull("the first run's is open", SetupHome.unfinished(app))
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, "Cabin", auth(other)), null)!!
+        val left = SetupHome.unfinished(app)!!
+        assertEquals(listOf(added.id, other, "Cabin", HaDiscovery.SOURCE_MANUAL, auth(other)), listOf(left.id, left.url, left.name, left.source, left.auth))
+        assertTrue(HaAuth.openHome(added.id!!))
+        assertNull(SetupHome.unfinished(app))
+        assertTrue("nothing to drop, and nothing went wrong", SetupHome.drop(app, added))
+        assertEquals(2, prefs.homes!!.all.size)
+        assertEquals(auth(other), prefs.auth)
     }
 
     @Test fun aHomeThatIsGoneIsntOpened() {
