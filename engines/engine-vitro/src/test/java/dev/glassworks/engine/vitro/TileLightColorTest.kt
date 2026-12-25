@@ -136,6 +136,37 @@ class TileLightColorTest {
         assertEquals(listOf("[330,100]", "[5,100]", "[300,100]", "[6,50]").map { "light.turn_on light.desk $it" }, calls)
     }
 
+    /** #2263: the hue and the saturation of the last edit, whatever Home Assistant has said by then. */
+    private fun quickEdits(between: () -> Unit): List<List<Double>> {
+        val row = tile("")
+        val (hue, saturation) = row.getChildAt(0) to row.getChildAt(1)
+        store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [330, 63.5]}}}}"""))
+        row.size()
+        hue.tap(200)
+        saturation.tap(10)
+        row.size()
+        saturation.tap(60)
+        between()
+        hue.tap(10)
+        row.size()
+        hue.tap(240)
+        return calls.map { it.substringAfter('[').substringBefore(']').split(',').map(String::toDouble) }
+    }
+
+    @Test fun quickEditsKeepTheOtherValueBeforeHomeAssistantAnswers() {
+        val (first, second, third) = quickEdits {}
+        assertEquals("the saturation it had", 63.5, first[1], 0.0)
+        assertEquals("the hue just picked", first[0], second[0], 0.0)
+        assertEquals("the saturation just picked", second[1], third[1], 0.0)
+    }
+
+    @Test fun anAnswerToTheFirstEditDoesntBringItsSaturationBack() {
+        val (_, second, third) = quickEdits {
+            store.applyCompressedEvent(JSONObject("""{"c": {"$id": {"+": {"a": {"hs_color": [${calls.first().substringAfter('[').substringBefore(',')}, 63.5]}}}}}"""))
+        }
+        assertEquals("the saturation just picked", second[1], third[1], 0.0)
+    }
+
     @Test fun saturationIsAbsoluteAndMirrorsInRtlEvenWhenOff() {
         tile("saturation", hs = listOf(25.5, 10)).getChildAt(0).tap(90)
         val flags = activity.applicationInfo.flags
