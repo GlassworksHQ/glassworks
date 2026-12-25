@@ -581,6 +581,20 @@ class PocketModeTest {
         assertEquals("no page before that", before, loads().size)
     }
 
+    /** adb moves a shown dashboard to an address the browser already takes for a safe one: nobody sees the empty page between. */
+    @Test fun anotherAddressOverAdbIsCoveredUntilItsPageComes() {
+        val a = pocket()
+        drawn()
+        pass(1_000)
+        assertFalse(covered(a))
+        val there = "https://ha.example"
+        opened!!.newIntent(Intent(app, PocketActivity::class.java).putExtra("url", "$there/lovelace/0"))
+        session.progressDelegate!!.onPageStart(session, "$there/lovelace/0")
+        pass(100)
+        assertTrue("the connecting screen", covered(a))
+        assertTrue(loads().last(), loads().last().startsWith(there))
+    }
+
     /** From one home to the next and on, as a swipe does it, before the browser has answered: only the last one opens. */
     @Test fun twoHomesFurtherWhileTheBrowserTakesItsTimeOpensOnlyTheSecond() {
         val a = pocket()

@@ -230,7 +230,10 @@ class PocketActivity : Activity() {
         }
         if (url != null) {
             val moved = before != prefs.engineStart()
-            withItsAddresses { if (moved) newPage(); open() } // no way back to the old address
+            withItsAddresses {
+                if (moved) { showConnecting(prefs.url); newPage() } // no way back to the old address, and nobody sees the empty page
+                open()
+            }
         }
         return url != null
     }

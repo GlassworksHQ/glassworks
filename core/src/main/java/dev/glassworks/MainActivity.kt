@@ -518,8 +518,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         dashboardLoadAt = SystemClock.elapsedRealtime()
         pageAuth.redirectGuard.onDashboardLoad()
         awaitingDashboardView = true
+        loadedFrom = url
         go(pageAuth.externalize(url))
     }
+
+    /** The dashboard this page's session last loaded: Back may lead to it, whatever is on screen by now. */
+    private var loadedFrom: String? = null
 
     private var dashboardLoadAt = 0L
     private var awaitingDashboardView = false
@@ -1215,12 +1219,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /**
-     * A page of another address is on screen: a new session for the new one, so Back doesn't lead to it. It's empty until the
-     * page comes, which may never answer: the connecting screen covers it, as after a crash.
+     * This session showed another address, on screen now or as its dashboard before that: a new session for the new one, so
+     * Back doesn't lead to it. It's empty until the page comes, which may never answer: the connecting screen covers it, as
+     * after a crash.
      */
     private fun leaveOldAddress() {
-        val url = currentUrl ?: return
-        if (!url.startsWith("http") || FrontendUrls.sameOrigin(url, prefs.url)) return
+        val seen = listOfNotNull(loadedFrom, currentUrl?.takeIf { it.startsWith("http") })
+        if (seen.all { FrontendUrls.sameOrigin(it, prefs.url) }) return
+        loadedFrom = null
         notDrawnAfterAll()
         pageShown = false
         dropHold(fade = false)

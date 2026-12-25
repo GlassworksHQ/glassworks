@@ -32,7 +32,7 @@ class UrlExtraEngineStartTest {
     private fun restarts(next: String): Boolean = GeckoPinHarness(prefs = { it.urlSetting = dash }).use { h ->
         h.newIntent(Intent().putExtra("url", next))
         assertEquals(next, KioskPrefs(h.app).urlSetting)
-        assertEquals("s1.load $next", h.events.last())
+        assertEquals(next, h.events.last { ".load " in it }.substringAfter(".load "))
         h.logs("Glassworks").any { it.startsWith("restart deferred") }
     }
 

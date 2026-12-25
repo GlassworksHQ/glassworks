@@ -172,7 +172,7 @@ object SetupChannelServer {
                 InstallerGlue.post(if (moved) 300L else 0L) {
                     val sink = runtime.commandSink
                     if (sink == null) Log.i(TAG, "dashboard not running; it loads the new address when it starts")
-                    else sink(Intent().putExtra("url", url))
+                    else sink(Intent().putExtra("url", prefs.urlSetting)) // as it is by now: another may have come since
                 }
             })
         }

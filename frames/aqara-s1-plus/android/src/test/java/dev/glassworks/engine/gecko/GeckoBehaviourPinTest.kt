@@ -160,11 +160,12 @@ class GeckoBehaviourPinTest {
     @Test
     fun `url on a new host is saved, and loads once Gecko treats that host as a secure context`() = harness().use { h ->
         val other = "http://192.0.2.30:8123/lovelace/0"
-        assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.30", "s1.load $other"), h.eventsDuring { h.newIntent(Intent().putExtra("url", other)) })
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", other)) }
+        assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.30", "s2.load $other"), ev.filter { it.startsWith("pref ") || ".load " in it })
         assertEquals(other, KioskPrefs(h.app).urlSetting)
         assertTrue("the next start's list is the same", "  dom.securecontext.allowlist: \"192.0.2.30\"" in File(h.app.filesDir, "geckoview-config.yaml").readLines())
         assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
-        assertEquals("known by now", listOf("s1.load $other/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/1")) })
+        assertEquals("known by now", listOf("s2.load $other/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/1")) })
     }
 
     @Test
@@ -175,6 +176,32 @@ class GeckoBehaviourPinTest {
         assertEquals(ev.toString(), "s2.load http://192.0.2.30:8123/lovelace/0", ev.last { ".load " in it })
         assertTrue(ev.toString(), "s1.close" in ev)
         assertTrue("what the old address's page was allowed is looked at again: $ev", "permissions.read" in ev)
+    }
+
+    /** On a page of the next one already, by `open`: the last one's dashboard is still a step back. */
+    @Test
+    fun `an address whose page is on screen before it's set starts a new session too`() = harness().use { h ->
+        val other = "http://192.0.2.30:8123"
+        h.newIntent(Intent().putExtra("open", "$other/map"))
+        h.at("$other/map")
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/lovelace/0")) }
+        assertTrue(ev.toString(), "s1.close" in ev)
+        assertEquals(listOf("s2.load $other/lovelace/0"), ev.filter { ".load " in it })
+        h.at("$other/lovelace/0")
+        assertEquals("another path stays in it", listOf("s2.load $other/lovelace/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/lovelace/1")) })
+    }
+
+    /** Kiln sends one address and, before the panel has gone there, another of the same home: the last one stays. */
+    @Test
+    fun `two addresses in a row over the setup channel end at the second`() = harness().use { h ->
+        val other = "http://192.0.2.30:8123"
+        val sent = listOf("one", "two").mapIndexed { i, path -> """{"id":$i,"op":"ha.set_url","url":"$other/$path"}""" }.joinToString("\n", postfix = "\n")
+        val said = java.io.ByteArrayOutputStream()
+        dev.glassworks.setup.SetupChannelServer.lan(h.app, h.app.glassworks)(sent.byteInputStream(), said) { true }
+        assertEquals(said.toString(), 2, said.toString().lines().count { "\"ok\":true" in it })
+        h.advance(1_000)
+        assertEquals("$other/two", KioskPrefs(h.app).urlSetting)
+        assertEquals("$other/two", h.events.last { ".load " in it }.substringAfter(".load "))
     }
 
     /** Away and back before Gecko has answered: neither the page nor the list stays with the one in between. */
@@ -236,7 +263,8 @@ class GeckoBehaviourPinTest {
         GeckoShadows.prefAnswer = "never"
         h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/"))
         GeckoShadows.prefAnswer = "ok"
-        assertEquals("s1.load http://192.0.2.31:8123/", h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.31:8123/")) }.last())
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.31:8123/")) }
+        assertEquals(listOf("s2.load http://192.0.2.31:8123/"), ev.filter { ".load " in it })
         assertEquals("the first one's deadline is nobody's any more", emptyList<String>(), h.eventsDuring { h.advance(3_000) })
         assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
     }
@@ -249,7 +277,7 @@ class GeckoBehaviourPinTest {
             assertEquals(null, GeckoShadows.secureHostsInProfile)
             GeckoShadows.secureHostsInProfile = "192.0.2.30" // the very host that comes: it would stay for good
             val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/")) }
-            assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.30", "pref.clear dom.securecontext.allowlist", "s1.load http://192.0.2.30:8123/"), ev)
+            assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.30", "pref.clear dom.securecontext.allowlist", "s2.load http://192.0.2.30:8123/"), ev.filter { it.startsWith("pref") || ".load " in it })
         }
 
     @Test

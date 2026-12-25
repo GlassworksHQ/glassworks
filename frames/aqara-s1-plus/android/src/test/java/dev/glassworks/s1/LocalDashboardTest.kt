@@ -76,7 +76,7 @@ class LocalDashboardTest {
     fun `a new address from discovery reaches the dashboard, without a restart`() = harness().use { h ->
         KioskPrefs(h.app).setHaUrl("http://192.0.2.11:8123", HaDiscovery.SOURCE_MDNS)
         h.newIntent(Intent().putExtra("ha_discovered", "http://192.0.2.11:8123"))
-        assertEquals("s1.load http://192.0.2.11:8123/lovelace/0", h.events.last())
+        assertEquals("http://192.0.2.11:8123/lovelace/0", h.events.last { ".load " in it }.substringAfter(".load "))
         assertFalse(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.startsWith("restart deferred") })
     }
 
@@ -86,7 +86,7 @@ class LocalDashboardTest {
         assertTrue(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.endsWith("and Home Assistant's address isn't known yet") })
         KioskPrefs(h.app).setHaUrl(found, HaDiscovery.SOURCE_MDNS)
         h.newIntent(Intent().putExtra("ha_discovered", found))
-        assertEquals("s1.load http://192.0.2.10:8123/lovelace/0", h.events.last())
+        assertEquals("http://192.0.2.10:8123/lovelace/0", h.events.last { ".load " in it }.substringAfter(".load "))
         assertFalse(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.startsWith("restart deferred") })
     }
 
