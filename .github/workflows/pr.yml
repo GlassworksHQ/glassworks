@@ -1395,9 +1395,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # On a pull request, the merge commit and its base: the brand image check reads which lines the change adds.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: frames/aqara-s1-plus/tools/install.sh off-device tests
         run: frames/aqara-s1-plus/tools/install/test/install-tests.sh
       # Whatever changed: the Manage page's script and the parity tools' node tests below always run.
@@ -1507,7 +1509,7 @@ jobs:
       - name: Library parity tables
         run: python3 tools/check-parity-tables.py
       - name: Brand images are live on glassworks.dev
-        run: python3 tools/check-brand-images.py
+        run: python3 tools/check-brand-images.py ${{ github.event_name == 'pull_request' && '--added-since HEAD^1' || '' }}
       - name: Pinned device-bins artifacts match the Refract allowlist
         run: python3 tools/check-device-bins.py
       - name: Mechanically enforced repository rules
@@ -2752,12 +2754,19 @@ jobs:
 
       # The versions are the ones in branding/boot/README.md; the outputs are byte-identical on
       # macOS arm64 and in this image (checked 2026-11-13).
+      # The font the generator downloads. It's checked against its SHA-256 on every run (branding/boot/formats.py).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: boot-fonts
+        with:
+          path: ~/.cache/boot-fonts
+          key: boot-fonts-${{ hashFiles('branding/boot/formats.py') }}
       - name: Rebuild the boot branding (${{ matrix.frame }})
         env:
           FRAME: ${{ matrix.frame }}
           OUT: ${{ matrix.out }}
         run: |
-          docker run --rm -v "$PWD":/w -w /w -e FRAME -e OUT \
+          mkdir -p ~/.cache/boot-fonts
+          docker run --rm -v "$PWD":/w -w /w -v ~/.cache/boot-fonts:/tmp/s1-unleashed-fonts -e FRAME -e OUT \
             python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535 sh -euc '
               apt-get -qq update && apt-get -qq install -y --no-install-recommends curl ca-certificates >/dev/null
               pip -q install --root-user-action=ignore pillow==13.0.0 numpy==2.4.6 uharfbuzz==0.57.0 pyoxipng==9.1.1
@@ -2770,6 +2779,11 @@ jobs:
           git status --short -- branding
           git diff --exit-code --stat -- branding
           test -z "$(git status --porcelain -- branding)"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.frame == 'aqara-s1-plus' && steps.boot-fonts.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ~/.cache/boot-fonts
+          key: ${{ steps.boot-fonts.outputs.cache-primary-key }}
 
   site:
     needs: changes
@@ -2794,7 +2808,7 @@ jobs:
         run: npm run typecheck -w site
       - name: Unit tests
         run: npm test -w site
-      # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
+      # Prerendering /blueprints reads GitHub's API and files, and a dropped connection there ("fetch failed: other side closed")
       # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
       # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -2810,8 +2824,8 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/site-build.log"
           if npm run build -w site 2>&1 | tee "$log"; then exit 0; fi
-          grep -qE 'fetch failed|api\.github\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
-          echo "::warning::The site build lost a connection to GitHub's API (fetch failed or HTTP 5xx). Building once more."
+          grep -qE 'fetch failed|(api\.github|raw\.githubusercontent)\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
+          echo "::warning::The site build lost a connection to GitHub (fetch failed or HTTP 5xx). Building once more."
           npm run build -w site
         env:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner
