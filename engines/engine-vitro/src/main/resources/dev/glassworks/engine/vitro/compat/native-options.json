@@ -231,7 +231,7 @@
     "rowConfig": {
       "by": "type",
       "default": "(entity)",
-      "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
+      "why": "a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row)",
       "own": {"alert": "toggle", "automation": "toggle", "button": "button", "climate": "climate", "cover": "cover", "date": "date", "datetime": "datetime", "event": "event", "fan": "fan", "group": "group", "humidifier": "humidifier", "input_boolean": "toggle", "input_button": "input-button", "input_datetime": "input-datetime", "input_number": "input-number", "input_select": "input-select", "input_text": "input-text", "light": "toggle", "lock": "lock", "media_player": "media-player", "number": "number", "remote": "toggle", "scene": "scene", "script": "script", "select": "select", "sensor": "sensor", "siren": "toggle", "switch": "toggle", "text": "text", "time": "time", "timer": "timer", "update": "update", "vacuum": "toggle", "valve": "valve", "water_heater": "climate", "weather": "weather"},
       "note": "`own` is HA's DOMAIN_TO_ELEMENT_TYPE (create-row-element.ts): a row whose `type` is the one its entity's domain gets without it (climate-entity on a climate) is the same element, so it's checked as one without a type. Another domain's (sensor-entity on a light) isn't claimed. branches.mjs --check compares the table with each new frontend pin.",
       "cases": {
@@ -343,6 +343,16 @@
             "icon": "@icon",
             "new_tab": "@bool",
             "download": "@bool"
+          }
+        },
+        "cast": {
+          "keys": {
+            "type": "any",
+            "name": "text",
+            "icon": "@icon",
+            "view": "any",
+            "dashboard": "any",
+            "hide_if_unavailable": "any"
           }
         },
         "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}},
