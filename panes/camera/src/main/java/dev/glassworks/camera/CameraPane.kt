@@ -120,6 +120,12 @@ class CameraPane(
     @Synchronized override fun start() {
         running = true
         reconcile()
+        // Home Assistant asks a hidden camera for nothing, and with a presence sensor nothing else here may either: one
+        // try per start, so a camera that opens after all comes back. Turning the pane off and on tries again too.
+        if (hidden && stillPolicy().stillsMayLeave) {
+            // A still waits up to 2 s for its picture: not on [exec], which the whole panel shares.
+            Thread({ stills.jpeg() }, "gw-camera-try").apply { isDaemon = true; start() }
+        }
         check = exec.scheduleWithFixedDelay({ reconcile() }, CHECK_S, CHECK_S, TimeUnit.SECONDS)
     }
 

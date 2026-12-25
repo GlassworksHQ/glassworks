@@ -72,6 +72,7 @@ class CameraPaneTest {
         var publishes = 0
         var releases = 0
         var entityChanges = 0
+        @Volatile var stillsTaken = 0
         var now = 0L
         val pane = CameraPane(
             PaneContext(
@@ -80,7 +81,7 @@ class CameraPaneTest {
                 publishStates = { publishes++ }, emit = {}, entitiesChanged = { entityChanges++ }, sendEvent = { _, _ -> },
                 build = AppBuild("1.0.0", 10000, debug = false),
             ),
-            prefs, camera, { byteArrayOf(1) }, stream,
+            prefs, camera, { stillsTaken++; byteArrayOf(1) }, stream,
             FrameEgress({ now }, { _, _ -> }) {},
             permitted = { allowed }, roomSensor = { room }, toScreen = { n, r -> screen += n to r }, exec = exec,
             release = { releases++ },
@@ -127,6 +128,33 @@ class CameraPaneTest {
         assertNull(r.pane.reading().problem)
         never = true
         assertEquals("hidden from the start, without a change to tell", all.drop(1), Rig(facts = r.facts).pane.entities().map { it.objectId })
+    }
+
+    /** With a presence sensor and no stream nothing else opens the camera, and Home Assistant no longer asks. */
+    @Test fun aHiddenCameraIsTriedOnceAtEachStart() {
+        val facts = object : CameraFacts {
+            override val lens = CameraFacts.Lens.FRONT
+            override fun frameRate(): Int? = null
+            override val neverWorked = true
+        }
+        fun tried(r: Rig): Int { Thread.getAllStackTraces().keys.filter { it.name == "gw-camera-try" }.forEach { it.join(10_000) }; return r.stillsTaken }
+        val r = Rig(roomSensor = true, facts = facts)
+        r.prefs.use = CameraUse.PRESENCE_AND_SNAPSHOTS
+        r.pane.start()
+        assertEquals(0, r.camera.opens)
+        assertEquals(1, tried(r))
+        r.pane.reconcile()
+        assertEquals("not at every check", 1, tried(r))
+        r.pane.stop(); r.pane.start()
+        assertEquals("the pane off and on again", 2, tried(r))
+        r.pane.stop()
+        r.prefs.privacy = true
+        r.pane.start()
+        assertEquals("never with privacy on", 2, tried(r))
+        r.pane.stop()
+        r.prefs.privacy = false; r.prefs.use = CameraUse.PRESENCE
+        r.pane.start()
+        assertEquals("nor when no picture may leave", 2, tried(r))
     }
 
     @Test fun presenceOnlyWatchesForPeopleAndFeedsTheScreen() {
