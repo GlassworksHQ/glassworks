@@ -176,8 +176,8 @@ class BoxShadowsTest {
             val radii = if (w < 32) FloatArray(8) { 8f } else radii
             // Skia blurs a shape this small up to 10 levels apart in two px of a corner, by where on a canvas it's painted.
             val apart = if (w < 32) 12 else 6
-            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f, kept = true).paint(c, box, radii) }
-            val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f, kept = true).draw(c, box, radii) }
+            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).paint(c, box, radii) }
+            val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).draw(c, box, radii) }
             for (y in 0 until h + 100) for (x in 0 until w + 100) {
                 val (a, b) = inPlace.getPixel(x, y) to copied.getPixel(x, y)
                 assertTrue("$w x $h at $x, $y: ${Integer.toHexString(a)}, ${Integer.toHexString(b)}", abs(Color.alpha(a) - Color.alpha(b)) <= apart && listOf(16, 8, 0).all { sh -> abs((a shr sh and 255) * Color.alpha(a) - (b shr sh and 255) * Color.alpha(b)) <= apart * 255 })
@@ -204,10 +204,10 @@ class BoxShadowsTest {
         for (css in listOf("0 20px 46px rgba(0,0,0,0.5)", "0 1px 2px rgba(0,0,0,0.6), 0 12px 40px rgba(3,169,244,0.8)", "-10px -10px 60px red, 10px 10px 60px blue")) {
             BoxShadows.tiles.clear()
             val layers = BoxShadows.parse(css, Color.BLACK)!!
-            val held = BoxShadows(layers, 2f, kept = true)
+            val held = BoxShadows(layers, 2f, 36f)
             fun draw(how: (Canvas, RectF) -> Unit) = Bitmap.createBitmap(900, 800, Bitmap.Config.ARGB_8888)
                 .also { it.eraseColor(Color.WHITE); how(Canvas(it), RectF(250f, 250f, 651f, 551f)) }
-            val inPlace = draw { c, box -> BoxShadows(layers, 2f, kept = true).paint(c, box, radii) }
+            val inPlace = draw { c, box -> BoxShadows(layers, 2f, 36f).paint(c, box, radii) }
             val kept = draw { c, box -> held.draw(c, box, radii) }
             var most = 0
             for (y in 0 until 800) for (x in 0 until 900) {
@@ -228,7 +228,7 @@ class BoxShadowsTest {
             BoxShadows.tiles.clear()
             val layers = BoxShadows.parse(css, Color.BLACK)!!
             val page = Canvas(Bitmap.createBitmap(1000, 1000, Bitmap.Config.ARGB_8888))
-            val cards = (84..840 step 84).flatMap { h -> List(3) { BoxShadows(layers, 1.5f, kept = true).apply { draw(page, RectF(0f, 0f, 700f, h.toFloat()), FloatArray(8) { 18f }) } } }
+            val cards = (84..840 step 84).flatMap { h -> List(3) { BoxShadows(layers, 1.5f, 18f).apply { draw(page, RectF(0f, 0f, 700f, h.toFloat()), FloatArray(8) { 18f }) } } }
             assertTrue("$css: ${kb()} KB for ${cards.size} cards", kb() <= 2048)
         }
     }
@@ -238,7 +238,7 @@ class BoxShadowsTest {
         val worst = ArrayList<String>()
         for (radius in listOf(0f, 18f)) for (sigma in listOf(2.5, 4.0, 6.0, 9.0, 13.0, 18.0)) {
             val bmp = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
-            BoxShadows(listOf(BoxShadow(0f, 0f, (2 * sigma).toFloat(), 0f, Color.BLACK)), 1f, kept = true).draw(Canvas(bmp), RectF(100f, 100f, 400f, 400f), FloatArray(8) { radius })
+            BoxShadows(listOf(BoxShadow(0f, 0f, (2 * sigma).toFloat(), 0f, Color.BLACK)), 1f, 20f).draw(Canvas(bmp), RectF(100f, 100f, 400f, 400f), FloatArray(8) { radius })
             for (d in 0..(2.5 * sigma).toInt()) {
                 val (want, got) = past(d + 0.5, sigma) to dark(bmp, 250, 400 + d)
                 if (abs(want - got) > 0.018) worst += "radius $radius, sigma $sigma, $d px: %.3f, not %.3f".format(got, want)
@@ -268,28 +268,57 @@ class BoxShadowsTest {
         assertEquals("looks the same", dark(growing, 140, 130), dark(settled, 140, 130), 0.02)
     }
 
-    /** Many heights of a big shadow: the ones drawn longest ago go, and a card whose own went draws the same again. */
-    @Test fun allOfThemTogetherHaveALimit() {
-        BoxShadows.tiles.clear()
-        val layers = BoxShadows.parse("0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)", Color.BLACK)!!
-        val radii = FloatArray(8) { 18f }
-        fun draw(held: BoxShadows, h: Int) = Bitmap.createBitmap(800, 700, Bitmap.Config.ARGB_8888).also { held.draw(Canvas(it), RectF(150f, 150f, 650f, 150f + h), radii) }
-        val cards = (20..170 step 2).associateWith { BoxShadows(layers, 2f, kept = true) }
-        val first = cards.entries.first().let { (h, held) -> draw(held, h) }
-        for ((h, held) in cards) {
-            draw(held, h)
-            assertTrue("at $h: ${kb()} KB", kb() * 1024L <= BoxShadows.MOST_TOGETHER)
-        }
-        assertTrue("more than fit: ${BoxShadows.tiles.size} of ${cards.size}", BoxShadows.tiles.size < cards.size)
-        val made = BoxShadows.made
-        draw(cards.values.last(), cards.keys.last())
-        assertEquals("the last one is still there", made, BoxShadows.made)
-        assertTrue("the first one again", draw(cards.values.first(), cards.keys.first()).sameAs(first))
-        assertEquals(made + 1, BoxShadows.made)
+    private val glass = BoxShadows.parse("0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)", Color.BLACK)!!
+    private val page = Bitmap.createBitmap(800, 700, Bitmap.Config.ARGB_8888)
+    private fun BoxShadows.at(h: Int): IntArray {
+        page.eraseColor(Color.WHITE)
+        draw(Canvas(page), RectF(150f, 150f, 650f, 150f + h), FloatArray(8) { 18f })
+        return IntArray(800 * 700).also { page.getPixels(it, 0, 800, 0, 0, 800, 700) }
     }
 
-    /** A copy needs no blur of the canvas's own, which a hardware one has from Android 9 on: a glow shows on older panels too, however wide. */
-    @Test @Config(sdk = [26]) fun onAnOlderPanelAWideGlowShowsToo() {
-        for (blur in listOf(12, 60)) assertEquals("$blur px", 0f, tile("ha-card { background: #202020; box-shadow: 0 0 ${blur}px #03a9f4; }").elevation, 0f)
+    /** With [bytes] for all shadows, cards of 20 heights: none has the bitmap of another. */
+    private fun capped(bytes: Long, run: (Map<Int, BoxShadows>) -> Unit) {
+        BoxShadows.tiles.clear()
+        BoxShadows.mostTogether = bytes
+        try { run((20..96 step 4).associateWith { BoxShadows(glass, 1f, 18f) }) } finally { BoxShadows.mostTogether = BoxShadows.MOST_TOGETHER }
+    }
+
+    /** A screen with more shadows than fit draws the rest in place, and scrolling over it makes nothing twice. */
+    @Test fun moreThanFitAreDrawnInPlace() = capped(500 * 1024L) { cards ->
+        val before = BoxShadows.made
+        val first = cards.map { (h, held) -> held.at(h) }
+        val made = BoxShadows.made - before
+        assertTrue("$made of ${cards.size}, ${kb()} KB", made in 2 until cards.size && kb() <= 500)
+        repeat(10) {
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            for ((i, card) in cards.entries.withIndex()) assertTrue("${card.key} px, round $it", first[i].contentEquals(card.value.at(card.key)))
+        }
+        assertEquals("no other made", made, BoxShadows.made - before)
+        for ((i, card) in cards.entries.withIndex()) {
+            page.eraseColor(Color.WHITE)
+            BoxShadows(glass, 1f, 18f).paint(Canvas(page), RectF(150f, 150f, 650f, 150f + card.key), FloatArray(8) { 18f })
+            val inPlace = IntArray(800 * 700).also { page.getPixels(it, 0, 800, 0, 0, 800, 700) }
+            assertTrue("${card.key} px looks the same", inPlace.indices.all { abs(Color.red(inPlace[it]) - Color.red(first[i][it])) <= 6 })
+        }
+    }
+
+    /** Those of a view that's been left make room for the next one's, the ones drawn longest ago first. */
+    @Test fun theOldestMakeRoom() = capped(200 * 1024L) { cards ->
+        val (left, next) = cards.entries.toList().let { it.take(3) to it.drop(3).take(2) }
+        for ((h, held) in left) { held.at(h); ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS) }
+        ShadowLooper.idleMainLooper(BoxShadows.RESTED_MS, TimeUnit.MILLISECONDS)
+        left.last().let { (h, held) -> held.at(h) }
+        val before = BoxShadows.made
+        for ((h, held) in next) held.at(h)
+        assertTrue("${kb()} KB", kb() <= 200)
+        assertEquals("each has a bitmap", 2, BoxShadows.made - before)
+        left.last().let { (h, held) -> held.at(h) }
+        assertEquals("the one just drawn stayed", 2, BoxShadows.made - before)
+    }
+
+    /** Below Android 9 a hardware canvas has no live blur: a wide one on a filled card stays an elevation there, a small one doesn't. */
+    @Test @Config(sdk = [26]) fun onAnOlderPanelAWideBlurStaysAnElevation() {
+        assertTrue(tile("ha-card { background: #202020; box-shadow: 0 0 60px #03a9f4; }").elevation > 0f)
+        assertEquals(0f, tile("ha-card { background: #202020; box-shadow: 0 0 12px #03a9f4; }").elevation, 0f)
     }
 }

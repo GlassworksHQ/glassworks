@@ -205,7 +205,7 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
-    /** When true, draw [boxShadows] even over an opaque fill (e.g. a sections view footer's `--ha-box-shadow-l`). */
+    /** When true, draw [boxShadows] even over an opaque fill (e.g. a sections view footer's `--ha-box-shadow-l`), where they show at all. */
     internal var drawOpaqueBoxShadows: Boolean = false
 
     /** Draws the fill without its border, kept for later: HA's error card (`border-width: 0`) stands in for the card. */
@@ -227,7 +227,7 @@ class HaCardDrawable : GradientDrawable {
     /** Whether this draws [boxShadows], round its box. */
     internal val drawsShadow: Boolean
         get() = boxShadows != null && solidFill && rectangle &&
-            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
+            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
 
     /** The radius of all four corners as drawn, px, or null when they differ. */
     internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)

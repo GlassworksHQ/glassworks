@@ -44,6 +44,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A size, shadow or color no browser can read, such as `--ha-entity-toggle-switch-size: banana`, on switches, sliders, headings or a tile's text | A switch shrinks to a line, a slider loses its track or its color, and a shadow is gone (measured on its page) | What Home Assistant draws without the variable. The log names an unreadable size or shadow once | A typo in a theme shouldn't make a switch hard to use | #3878, `ThemeSwitchesTest` |
+| A see-through card whose theme or card_mod gives it a wide, soft shadow, or a sharp ring, on Android 8.1 and older | The shadow or ring shows around the card | It isn't there | Android can't draw such a blur itself there, and what a ready-made one costs on these slow panels hasn't been measured yet | #4391, `BoxShadowsTest` |
 
 ## Text
 
