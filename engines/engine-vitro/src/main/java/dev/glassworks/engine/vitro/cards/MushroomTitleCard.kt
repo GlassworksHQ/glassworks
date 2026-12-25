@@ -17,6 +17,8 @@ import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
+import java.util.Locale
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.nextChevron
@@ -47,8 +49,9 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     private val bounds = ArrayList<Bound>()
     private var live = true
 
-    /** The card_mod sheet the lines were built with, and what each line's template last said, by its action's key. */
+    /** The card_mod sheet the lines were built with, whether it sets a non-auto height, and each line's template text. */
     private var shownCss: String? = null
+    private var explicitCardHeight = false
     private val texts = HashMap<String, String>()
 
     init {
@@ -71,6 +74,8 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
     /** The lines and the padding, with the card_mod sheet [css]; again for each new answer of a templated one. */
     private fun showLines(pad: FloatArray, css: String?) {
         shownCss = css
+        explicitCardHeight = !css.isNullOrBlank() && ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
+            .fixedHeight?.trim()?.lowercase(Locale.ROOT)?.let { it != "auto" } == true
         bounds.filter { it.line }.forEach { end(it); bounds -= it }
         removeAllViews()
         val style = MushroomTitleStyle(ctx, css)
@@ -103,7 +108,10 @@ class MushroomTitleCardView(private val ctx: VitroCardContext, private val confi
             val both = first.visibility == VISIBLE && getChildAt(1).visibility == VISIBLE
             (first.layoutParams as LayoutParams).bottomMargin = if (both) spacing else 0
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // Mushroom 5.3.0 `utils/card-styles.ts`: `ha-card { height: auto }` outside `:host([layout="grid"])`,
+        // unless `card_mod` sets an explicit non-`auto` height (#4234).
+        val heightSpec = if (ctx.cardLayout == "grid" || explicitCardHeight) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        super.onMeasure(widthMeasureSpec, heightSpec)
     }
 
     private fun dp(name: String, default: Float, allowNegative: Boolean): Float =

@@ -633,6 +633,7 @@ NATIVE_SINCE = {
     "mushroom-title-cardmod",
     "button-card-picture-background", "button-card-picture-background-no-name",
     "horizontal-stack-button-card-picture-background",
+    "conditional-mushroom-light-fill-brightness", "mushroom-light-fill-brightness",
 }
 
 

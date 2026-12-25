@@ -1,0 +1,168 @@
+{
+  "id": "apolosign-calendar",
+  "kind": "device",
+  "name": "Apolosign Digital Calendar",
+  "brand": "Apolosign",
+  "aka": "15.6\", 21.5\", and 27\" Digital Calendar (FA1569T, FA2169T, WF2189T, FA2769T, FA2769T4K)",
+  "status": "beta",
+  "summary": "Wall-mounted 15.6\", 21.5\", and 27\" matte Android calendars with no battery, running Glassworks for generic Android.",
+  "tagline": "Wall-mounted 15.6\"–27\" matte Android calendars.",
+  "notice": "Covers the 15.6\" (FA1569T, FA158AT, WF1589T), 21.5\" (FA2169T, WF2189T), and 27\" (FA2769T, FA2769T4K) Digital Calendar models. Not yet verified on a Glassworks bench unit; if USB debugging will not authorize over USB-C, install directly from the calendar's browser.",
+  "kiln": "/apolosign-calendar",
+  "unverified": true,
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 548,
+      "height": 339,
+      "depth": 35,
+      "radius": 10
+    },
+    "bezel": 35,
+    "screen": {
+      "radius": 2
+    },
+    "sides": {
+      "dark": "#c4bfb4",
+      "light": "#f4f2ed"
+    },
+    "finish": "glass",
+    "face": "#f2f0eb",
+    "mount": "wall",
+    "dark": {
+      "face": "#1e2024",
+      "sides": {
+        "dark": "#111216",
+        "light": "#3b3f49"
+      }
+    }
+  },
+  "render": "render.webp",
+  "display": {
+    "width": 1920,
+    "height": 1080
+  },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "Size",
+      "value": "15.6\", 21.5\" (548 × 339 × 35 mm), and 27\" models"
+    },
+    {
+      "label": "SoC",
+      "value": "Rockchip RK3576 (octa-core), 4 GB RAM, 64 GB storage"
+    },
+    {
+      "label": "Android",
+      "value": "Android 15–16 (Google EDLA-certified, arm64-v8a)"
+    },
+    {
+      "label": "Screen",
+      "value": "1920 × 1080 anti-glare touch LCD (3840 × 2160 on 27\" 4K)"
+    },
+    {
+      "label": "Radio",
+      "value": "Wi-Fi 6, Bluetooth 5.4"
+    },
+    {
+      "label": "Presence",
+      "value": "Ambient light sensor; no built-in camera or proximity sensor"
+    },
+    {
+      "label": "Audio",
+      "value": "Quad microphone array, dual 3 W speakers"
+    },
+    {
+      "label": "Mount",
+      "value": "VESA 100 × 100 mm wall mount (corded DC power, no battery)"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le"],
+  "panes": {
+    "assist": {
+      "support": "beta",
+      "note": "Has a quad microphone array. Community logs on RK3576 Apolosign panels report an aggressive vendor audio HAL noise gate that can limit built-in mic wake-word range in quiet rooms."
+    },
+    "timers": {
+      "support": "beta",
+      "note": "Needs Assist."
+    },
+    "sendspin": {
+      "support": "beta",
+      "note": "Has dual 3 W speakers."
+    },
+    "notifications": {
+      "support": "beta",
+      "note": "In Glassworks for generic Android."
+    },
+    "bluetooth-proxy": {
+      "support": "beta",
+      "note": "Has Bluetooth 5.4 (BLE). Without root, keyed on the ESPHome MAC."
+    },
+    "video": {
+      "support": "beta",
+      "note": "Has dual 3 W speakers and a 1080p/4K screen."
+    },
+    "diagnostics": {
+      "support": "beta",
+      "note": "No CPU temperature sensor without root on Android 15–16."
+    },
+    "camera": {
+      "support": "no",
+      "note": "No built-in camera."
+    },
+    "radio": {
+      "support": "no",
+      "note": "No Zigbee or Thread radio."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    },
+    "relay": {
+      "support": "no",
+      "note": "No built-in relay."
+    }
+  },
+  "install": {
+    "how": "Installs Glassworks for generic Android over USB debugging in Chrome or Edge, or directly from the calendar's own browser with no computer."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "easy",
+      "detail": "Install an app over USB or from the calendar's browser"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Uninstall the app"
+    },
+    "modifiesAndroid": {
+      "value": "no"
+    },
+    "root": {
+      "value": "none"
+    },
+    "opensDevice": {
+      "value": "no"
+    },
+    "vendorApps": {
+      "value": "kept"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "none"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "release": {
+    "app": ["generic-android"]
+  }
+}

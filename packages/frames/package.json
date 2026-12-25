@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@glassworks/apolosign-calendar-installer": "0.0.0",
     "@glassworks/aqara-s1-plus-installer": "0.0.0",
     "@glassworks/frame-card": "0.0.0",
     "@glassworks/generic-android-installer": "0.0.0",

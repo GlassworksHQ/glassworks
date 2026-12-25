@@ -77,7 +77,7 @@ Manage renders live values when each page loads rather than streaming updates ov
 
 ### Changing the panel's Wi-Fi
 
-You can move a panel that is already set up to another Wi-Fi network from **Settings → Network** on the panel, or from the **Network** page on Manage. Pick a network from the list of networks nearby (or type a hidden network's name), enter its password, and select **Join**. For a network the panel already knows, leave the password empty to use the saved one. If you type one, it replaces the saved one even if it's wrong, because Android can't give the old one back. On Manage, you also enter the 6-digit code the panel shows, the same as the other [actions that need the panel's code](#actions-that-need-the-panels-code).
+You can move a panel that is already set up to another Wi-Fi network from **Settings → Network** on the panel, or from the **Network** page on Manage. Pick a network from the list of networks nearby (or type a hidden network's name), enter its password, and select **Join**. For a network the panel already knows, leave the password empty to use the saved one. If you type one, it replaces the saved one even if it's wrong, because Android can't give the old one back. The exception is a network saved outside Glassworks, such as during Aqara's own setup: Android keeps that password, and the panel joins with it. On Manage, you also enter the 6-digit code the panel shows, the same as the other [actions that need the panel's code](#actions-that-need-the-panels-code).
 
 > [!NOTE]
 > Manage runs over plain HTTP, so someone on your network could read the Wi-Fi password as your browser sends it. To keep it off the network, change Wi-Fi on the panel's screen instead ([what plain HTTP doesn't protect](#what-plain-http-on-a-lan-does-not-protect)).
@@ -95,9 +95,15 @@ The panel keeps its current network saved the whole time, so a mistake can't str
 
 If someone sends the panel Wi-Fi details over Bluetooth, from Kiln, or from the setup page while a change is under way, that newer network wins: the change stops, and nothing takes the panel off it, even if the panel restarts. The network the change was trying is forgotten, unless it was saved before. If the newer network doesn't work, the panel goes back to the one it started from.
 
-**After a restart:** Both networks stay saved, and when one router has both (a main and an IoT network, for example), Android may come up on the old one. If the panel sees the network you chose within 15 minutes of starting, it moves there once after each restart, as a normal change with the same check and the same way back. If Home Assistant doesn't answer on the old network, the panel first gives it 3 minutes there, because after a power cut Home Assistant can take longer to start than the panel. If Home Assistant answers on the old network but not on the chosen one, the panel stays on the old one from then on. To go back to the old network for good, change it on the **Network** page rather than in the device's own settings, or the panel moves again at its next restart. A hidden network isn't picked again this way, because the panel can't see it.
+**After a restart:** Both networks stay saved, and when one router has both (a main and an IoT network, for example), Android may come up on the old one. If the panel sees the network you chose within 15 minutes of starting, it moves there once after each restart, as a normal change with the same check and the same way back. If Home Assistant doesn't answer on the old network, the panel first gives it 45 seconds there, because after a power cut Home Assistant can take longer to start than the panel. If it doesn't answer on the chosen network either, the panel goes back and tries again as soon as Home Assistant answers, or after 5 minutes, then 10, 20, 40 and 60. If Home Assistant answers on the old network but not on the chosen one, the panel stays on the old one from then on. To go back to the old network for good, change it on the **Network** page rather than in the device's own settings, or the panel moves again at its next restart. A hidden network isn't picked again this way, because the panel can't see it.
 
-Android may also move between two saved networks by itself while the panel runs, often to the one with the stronger or faster signal, even hours after a change that worked. The panel doesn't move back until its next restart. If it matters which one it uses, forget the other network in Android's Wi-Fi settings, on a device that has them. The S1 Plus doesn't, and there's no way to forget just one network on it yet: Aqara's WLAN page forgets all but the connected one.
+Android may also move between two saved networks by itself while the panel runs, often to the one with the stronger or faster signal, even hours after a change that worked. The panel doesn't move back until its next restart. If it matters which one it uses, [forget the other network](#forget-a-saved-network).
+
+### Forget a saved network
+
+The **Network** page lists the panel's other saved networks under the Wi-Fi row, on the panel and on Manage. Select **Forget** next to one so the panel stops using it. It asks first, and on Manage you also enter the 6-digit code the panel shows. The panel stays on its current network, which isn't in the list: to forget that one, change to another first. To use a forgotten network again, you'll need its password. If it's the only other one saved, the question says so: without it, the panel has no network to go back to if the current one stops working.
+
+Android lets an app forget only the networks it saved itself, unless the app manages the whole device. So the panel can't forget a network saved outside Glassworks, such as during Aqara's own setup on an S1 Plus, and says so when you try. On a device with Android's own Wi-Fi settings, forget it there. The list is empty while the panel isn't on Wi-Fi or is still changing networks, and it's left out where Glassworks can't change Wi-Fi.
 
 **Finding the panel afterward:** The Manage page you sent the change from loses the panel while it switches, and the new network can give the panel another address. Open it again with **Visit** on its device page in Home Assistant, which follows the panel to its new address. If the new network doesn't work, the panel comes back to the old one, usually at the same address.
 
@@ -159,7 +165,7 @@ Check **Remember this browser for 30 days** to stay signed in across browser res
 
 ### Actions that need the panel's code
 
-Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) from the **Network** page asks for the code the same way.
+Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) or [forgetting a saved network](#forget-a-saved-network) from the **Network** page asks for the code the same way.
 
 | Action | What it does |
 |---|---|
@@ -182,7 +188,7 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 
 **What it does**
 
-- **On the panel**, the settings menu asks for the PIN on a keypad every time it opens, however you open it: the corner taps, the notification, or an intent. Closing the menu locks it again. A menu left alone closes after 5 minutes, and the keypad after 30 seconds.
+- **On the panel**, the settings menu asks for the PIN on a keypad every time it opens, however you open it: the corner taps, the notification, or an intent. Closing the menu locks it again. So does the screen going off. A menu left alone closes after 5 minutes, and the keypad after 30 seconds.
 - **On Manage**, signing in with the code the panel shows asks for the PIN too. Otherwise anyone at the panel could ask for a code from their phone and skip the keypad.
 - **The dashboard is never locked.** The PIN is about managing the panel, not using it.
 - **On a panel without touch**, such as the lululemon Mirror, there's no menu to lock, so the PIN only covers signing in to Manage with the code.

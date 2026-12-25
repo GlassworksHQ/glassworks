@@ -362,7 +362,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 }
             }
         }
-        mushroomColumn?.let { placeColumnInSides(it, containerMarginPx, MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) }
+        val heightSpec = tileHeightSpec(heightMeasureSpec)
+        mushroomColumn?.let { placeColumnInSides(it, containerMarginPx, MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) }
         inlineFeatures?.let { slot ->
             if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
@@ -381,13 +382,25 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 keepAtRowEnd(slot, start - (outer?.leftMargin ?: (maxOf(kotlin.math.floor(inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.first)))
             }
         }
-        super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
+        super.measureCard(widthMeasureSpec, heightSpec)
         // A box that changed asks for a layout of the lines: they measure again with it. The whole card, not the lines
         // alone: whether a line takes Gecko's cut depends on each measure its row gives it in a pass (an earlier, looser
         // spec sets [GeckoCutText]'s Gecko state, which the last, exact one uses), so a line measured again by itself at
         // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
-        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
+        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightSpec)
     }
+
+    /**
+     * Whether a Mushroom card rendered by [TileCardView] fills a taller slot (`ha-card { height: 100% }`), matching
+     * Mushroom 5.3.0: `custom:mushroom-template-card` always fills; entity/light/fan/cover cards fill only when
+     * `fill_container: true`, inside a sections grid (`layout="grid"`), or given a non-`auto` `card_mod` `height` (#4234).
+     */
+    internal val mushroomCardFillsContainer: Boolean
+        get() = config.type == MUSHROOM_TEMPLATE ||
+            !config.type.startsWith("custom:mushroom-") ||
+            MushroomAppearance.of(config.raw).fillContainer ||
+            ctx.cardLayout == "grid" ||
+            activeCardMod.fixedHeight.let { it != null && it != "auto" }
 
     /**
      * A Mushroom card's info lines cut at the box GeckoView gives them, to a fraction of a px ([GeckoCutText.exactBox]),
@@ -751,11 +764,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         super.onPausedChanged(paused)
         featurePausers.forEach { it(paused) }
         if (pulsing || pulseAnimator != null) syncPulse()
-        if (!paused) onResumed?.invoke()
     }
-
-    /** Run as the card stops waiting ([paused]): its view shown again, the screen back on. */
-    internal var onResumed: (() -> Unit)? = null
 
     private fun startPulse() {
         if (!pulsing || pulseAnimator != null || !isAttachedToWindow) return

@@ -113,7 +113,7 @@ open class PanelParts(private val manage: AppManage.Own = AppManage.Own()) : App
             onDoneShown = host::hideMenu
         }
         // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
-        val lights = EdgeLights(activity)
+        val lights = EdgeLights(activity).apply { onCover = host::coverBottom }
         timers.edgeLights = lights
         // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
         val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->

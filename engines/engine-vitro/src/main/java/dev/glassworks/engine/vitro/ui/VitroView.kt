@@ -106,6 +106,7 @@ class VitroView(
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 14f)
     }
 
+    internal val bottomCover = BottomCover(this) { applyBottomCover(it) }
     internal val insetViews = listOf(backdrop, shell, overlayLayer, statusLabel)
     private var moreInfo: MoreInfoSheet? = null
 
@@ -368,7 +369,7 @@ class VitroView(
      */
     var session: VitroSession? = null
         set(value) {
-            field = value
+            field = value.also { followIcons(field, it) }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.viewport = viewport
         }
@@ -738,10 +739,12 @@ class VitroView(
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
-        val c = clarity ?: return super.dispatchTouchEvent(ev)
-        val handled = super.dispatchTouchEvent(ev)
-        c.touched(ev)
-        return handled
+        return super.dispatchTouchEvent(ev).also { bottomCover.onTouch(ev, it); clarity?.touched(ev) }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) bottomCover.movedByHand()
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     /**
@@ -884,6 +887,7 @@ class VitroView(
             sheetRef = sheet
             sheet.trace = trace
             sheet.parents = parents
+            sheet.actions.sidebarInView = header.sidebarInView()
             sheet.onParent = {
                 backToParents = parents.dropLast(1)
                 openMoreInfo(parents.last(), null)

@@ -410,8 +410,8 @@ object CssGridSpec {
         return rows
     }
 
-    /** Track sizes (`40% 1fr`, `1fr min-content min-content`, `repeat(2, 1fr)`), or null for one Vitro doesn't size. */
-    fun tracks(raw: String): List<Track>? {
+    /** Track sizes (`40% 1fr`, `1fr min-content min-content`, `repeat(2, 1fr)`), or null for one Vitro doesn't size. [length] reads a fixed one. */
+    fun tracks(raw: String, length: (String) -> ButtonCardCss.Length? = { ButtonCardCss.length(it) }): List<Track>? {
         val s = raw.trim().lowercase(Locale.ROOT)
         if (s == "none" || s.isEmpty()) return null
         val out = ArrayList<Track>()
@@ -419,7 +419,7 @@ object CssGridSpec {
             out += when {
                 t.endsWith("fr") -> Track(fr = t.removeSuffix("fr").toFloatOrNull()?.takeIf { it >= 0f } ?: return null)
                 t == "auto" || t == "min-content" || t == "max-content" || t == "fit-content" -> Track(content = t)
-                else -> Track(fixed = ButtonCardCss.length(t)?.takeIf { it.value >= 0f } ?: return null)
+                else -> Track(fixed = length(t)?.takeIf { it.value >= 0f } ?: return null)
             }
         }
         return out.takeIf { it.isNotEmpty() }
@@ -447,6 +447,7 @@ internal class PageLengths(private val page: () -> HostViewport) {
 
     fun length(raw: String, auto: Boolean = false) = ButtonCardCss.length(raw, auto, page())?.also(::note)
     fun box(raw: String, auto: Boolean = false) = ButtonCardCss.box(raw, auto, page())?.onEach(::note)
+    fun tracks(raw: String) = CssGridSpec.tracks(raw) { length(it) }
 
     private fun note(length: ButtonCardCss.Length) { if (length.unit == "vw" || length.unit == "vh") askPage = true }
 

@@ -41,6 +41,7 @@ then. Every `PageHost` call comes on the main thread.
 | `capture(done)` | Answer on the main thread with a still of the page at the view's size, or `null` when the engine can't take one |
 | `keepsPageThroughLoad` | `true` when what the page shows stays on screen by itself from `onPageStart` until the new page is ready (Vitro's native view). A browser answers `false` (the default): its next document paints its own first screen, so over a page already shown the core holds a `capture` of the old page until `ready`, and shows its connecting screen when no picture comes |
 | `showsLoading` | `true` while what the page shows says itself that something is loading (Vitro's "Opening Energy"): the core keeps its own loading bar off until then. It may change at any time. `false` by default |
+| `setBottomCover(area)` | Optional: keep the page's own controls and its last row clear of a control the panel draws over the bottom edge (the audio tab), in the window's px, or `null` once it's gone. Vitro does; the default does nothing |
 | `isContentProcess(name)` | Say which of the app's processes render web content. The app's own process never does |
 | `lockedDown`, `name` | Say whether pages are held to the dashboard's origin, and name the engine for the Manage page. A locked-down engine never asks another origin for a page; an open one loads it |
 

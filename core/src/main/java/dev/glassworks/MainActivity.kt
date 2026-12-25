@@ -419,6 +419,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onStateChanged = {
             pushState()
+            if (!glassworks.screen.screenOn && ::settingsOverlay.isInitialized) settingsOverlay.screenOff()
             overlays.forEach { it.screenChanged() }
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
@@ -441,6 +442,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
+        bottomCover?.let(p::setBottomCover)
         behind.hide()
         loadDashboard()
     }
@@ -513,6 +515,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- notifications (#118): the overlay, a view full screen and the way back
 
+    /** The part of the bottom edge a pane's control covers now: a page opened later hears it too. */
+    private var bottomCover: android.graphics.Rect? = null
+
     /** What the panes' layers get from the activity. */
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
@@ -523,6 +528,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) }
             // The held picture is the page's own size and sits where the page does (a notification's half-screen view).
             dev.glassworks.engine.PageCapture.place(pageHold, area)
+        }
+        override fun coverBottom(area: android.graphics.Rect?) {
+            bottomCover = area
+            page?.setBottomCover(area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
@@ -978,13 +987,22 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** A failed load without a network: "Connecting to Wi-Fi…" while a join is underway or expected. */
     private fun showOffline() {
-        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input)
+        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input, offlineHint())
         offlineShown = true
         showLoadingScreen(
             if (t.connecting) LoadingOverlay.State.Connecting(t.title, t.detail, host = false)
             else LoadingOverlay.State.Offline(t.title, t.detail, t.action),
         )
     }
+
+    /** Where the way on is Bluetooth, and it didn't start: only this screen can say so, and what else there is. */
+    private fun offlineHint(): String {
+        val why = ImprovController.setupFacts.startError
+        if (why == null || wifiSettingsWay() != WifiSettingsWay.SEND) return OfflineText.SETUP_HINT
+        return OfflineText.noBluetooth(why, SettingsMenu.deviceSettingsTitle(glassworks.frame))
+    }
+
+    private fun wifiSettingsWay() = WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())
 
     /** Every setup tick while the no-network text is up: network back -> load now; else keep the text current. */
     private fun refreshOffline() {
@@ -1038,12 +1056,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }.getOrDefault(false)
 
     private fun openWifiSettings() {
-        when (WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())) {
+        when (wifiSettingsWay()) {
             WifiSettingsWay.DEVICE -> {}
             WifiSettingsWay.MENU -> return showSettings()
             WifiSettingsWay.SEND -> {
-                Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
-                return onImprovAction(WifiStep.Action.START)
+                onImprovAction(WifiStep.Action.START)
+                // Not started: the screen says so itself ([offlineHint]), and a toast that offers Bluetooth would be wrong.
+                if (ImprovController.setupFacts.startError != null) return refreshOffline()
+                return Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
             }
         }
         for (i in glassworks.frame.wifiSettingsIntents()) {
@@ -1398,7 +1418,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
-    private var wakeKeyCode: Int? = null
+    /** The keys held down that brought back the dashboard, each a device and its code: theirs until they're released. */
+    private val wakeKeys = HashSet<Pair<Int, Int>>()
 
     /**
      * A key wakes a screen that sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
@@ -1407,23 +1428,24 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        val key = event.deviceId to event.keyCode
         if (glassworks.screen.blackout) {
             if (down) {
-                wakeKeyCode = event.keyCode
+                wakeKeys += key
                 glassworks.screen.wake("key")
             }
             return true
         }
         // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
-        if (down && event.repeatCount == 0) wakeKeyCode = null
-        if (wakeKeyCode == event.keyCode) {
-            if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
+        if (down && event.repeatCount == 0) wakeKeys -= key
+        if (key in wakeKeys) {
+            if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeys -= key
             return true
         }
         val photos = extensionLayer?.screensaverShowing == true
         if (!event.isTyped() && !(photos && event.isPressOrMove())) return false
         glassworks.screen.userActivity()
-        if (photos) wakeKeyCode = event.keyCode
+        if (photos) wakeKeys += key
         return photos
     }
 

@@ -115,6 +115,10 @@ class TypingTest {
         assertEquals(typed, field.typedAt)
         field.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
         assertEquals("a real keyboard's key", SystemClock.uptimeMillis(), field.typedAt)
+        val pressed = field.typedAt
+        SystemClock.sleep(500)
+        field.onKeyDown(KeyEvent.KEYCODE_A, KeyEvent(0, 500, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, 5))
+        assertEquals("held down, it's still that one press", pressed, field.typedAt)
     }
 
     /** It's told that a call came, before the call goes on: it can't have seen what's in it. */
