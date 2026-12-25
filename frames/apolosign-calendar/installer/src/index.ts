@@ -48,10 +48,11 @@ export async function planApolosign(shell: PanelShell, apk: Uint8Array): Promise
  * reported grants because the Digital Calendar models have no built-in camera.
  */
 export async function installApolosign(shell: PanelShell, o: UsbInstallOptions): Promise<UsbInstalled> {
+  const { onPhase } = o;
   const installed = await installGeneric(shell, {
     ...o,
-    onPhase: o.onPhase
-      ? (phase) => o.onPhase!(phase.step === 'granted' ? { ...phase, grants: phase.grants.filter((g) => g.what !== 'camera') } : phase)
+    onPhase: onPhase
+      ? (phase) => onPhase(phase.step === 'granted' ? { ...phase, grants: phase.grants.filter((g) => g.what !== 'camera') } : phase)
       : undefined,
   });
   return {
