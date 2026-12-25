@@ -178,7 +178,7 @@ class BoxShadowsTest {
             val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).draw(c, box, radii) }
             for (y in 0 until h + 100) for (x in 0 until w + 100) {
                 val (a, b) = inPlace.getPixel(x, y) to copied.getPixel(x, y)
-                assertTrue("$w x $h at $x, $y: ${Integer.toHexString(a)}, ${Integer.toHexString(b)}", listOf(24, 16, 8, 0).all { sh -> abs((a shr sh and 255) * Color.alpha(a) - (b shr sh and 255) * Color.alpha(b)) <= apart * 255 })
+                assertTrue("$w x $h at $x, $y: ${Integer.toHexString(a)}, ${Integer.toHexString(b)}", abs(Color.alpha(a) - Color.alpha(b)) <= apart && listOf(16, 8, 0).all { sh -> abs((a shr sh and 255) * Color.alpha(a) - (b shr sh and 255) * Color.alpha(b)) <= apart * 255 })
             }
         }
     }
