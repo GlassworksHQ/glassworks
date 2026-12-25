@@ -707,6 +707,20 @@ test('a masonry iframe can load a fixture on a different origin at the fake HA p
   assert.equal(view.cards[0].url, src);
 });
 
+test("a section's iframe can load a fixture on a different origin too", async () => {
+  const { fixtureFrames } = await import('../lib/fixtures.mjs');
+  const src = 'http://localhost:0/local/vitro-harness-fixtures/frame.html';
+  const tile = { type: 'tile', entity: 'light.desk' };
+  const view = { type: 'sections', sections: [{ type: 'grid', cards: [{ type: 'iframe', url: src }, tile] }, { type: 'grid' }] };
+  const bound = fixtureFrames(view, 8123);
+  assert.equal(bound.sections[0].cards[0].url, 'http://localhost:8123/local/vitro-harness-fixtures/frame.html');
+  assert.equal(bound.sections[0].cards[1], tile);
+  assert.equal(bound.sections[1], view.sections[1]);
+  assert.equal(view.sections[0].cards[0].url, src);
+  const plain = { type: 'sections', sections: [{ type: 'grid', cards: [tile] }] };
+  assert.equal(fixtureFrames(plain, 8123), plain);
+});
+
 test('only the exact localhost:0 fixture prefix changes a fake dashboard view', async () => {
   const { fixtureFrames, FIXTURE_PREFIX } = await import('../lib/fixtures.mjs');
   const path = FIXTURE_PREFIX + 'frame.html';

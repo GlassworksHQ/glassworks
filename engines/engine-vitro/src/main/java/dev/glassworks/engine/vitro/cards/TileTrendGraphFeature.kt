@@ -99,8 +99,9 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private var history: List<HistoryState>? = null
 
     /**
-     * A refusal that came before HA's components were known (a kept dashboard drawn before `get_config`): HA's own
-     * graph never asks then, so it isn't final. Once the components are known, [recheck] asks again, or not at all.
+     * A refusal that came before HA's components were known (its `get_config` was refused or is late; a kept dashboard
+     * waits for answers that come after it): HA's own graph never asks then, so it isn't final. Once the components are
+     * known, [recheck] asks again, or not at all.
      */
     private var refusedBlind = false
     private var stream: HaGraph.Stream? = null

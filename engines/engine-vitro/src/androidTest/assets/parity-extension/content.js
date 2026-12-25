@@ -120,6 +120,11 @@
       // profile's language after the page has started in the browser's English: a number HA formats in between
       // resolves to English, and HA's formatter cache keeps that formatter for good ("3.4 °C" in a German profile,
       // CI; docs/research/vitro-device-parity.md). No profile language: none, so no screen inherits the one before.
+      // What an earlier screen's case kept goes first: it may be one of the keys this page sets below.
+      let left = [];
+      try { left = JSON.parse(localStorage.getItem('gwCaseStorage') || '[]'); } catch (e) { /* no list of ours */ }
+      if (Array.isArray(left)) for (const key of left) localStorage.removeItem(key);
+      localStorage.removeItem('gwCaseStorage');
       const lang = ${JSON.stringify(lang)};
       if (lang) localStorage.setItem('selectedLanguage', JSON.stringify(lang));
       else localStorage.removeItem('selectedLanguage');
@@ -132,9 +137,7 @@
         Storage.prototype.setItem = function (key, value) { if (!String(key).startsWith('energy-devices-')) setItem.call(this, key, value); };
       }
       for (const key of ['energy-devices-graph-chart-type', 'energy-devices-pie-hidden-stats', 'energy-devices-hidden-stats']) localStorage.removeItem(key);
-      // A case's own storage: what an earlier screen's left is gone first, so no other screen draws with it.
-      for (const key of JSON.parse(localStorage.getItem('gwCaseStorage') || '[]')) localStorage.removeItem(key);
-      localStorage.removeItem('gwCaseStorage');
+      // This case's own, over what's set above.
       const caseStorage = JSON.parse(${JSON.stringify(kept)} || '{}');
       if (Object.keys(caseStorage).length) localStorage.setItem('gwCaseStorage', JSON.stringify(Object.keys(caseStorage)));
       for (const [key, value] of Object.entries(caseStorage)) localStorage.setItem(key, value);
