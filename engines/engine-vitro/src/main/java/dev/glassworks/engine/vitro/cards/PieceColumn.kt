@@ -9,6 +9,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import kotlin.math.ceil
 import kotlin.math.max
 
@@ -37,7 +38,7 @@ internal class PieceColumn(context: Context, private val rowPx: Float, private v
 
     /** What's to be seen of it, and a page more each way. */
     private var from = 0
-    private var to = resources.displayMetrics.heightPixels * 2
+    private var to = resources.displayHeightPx * 2
 
     private class Place(val index: Int) : LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
 
