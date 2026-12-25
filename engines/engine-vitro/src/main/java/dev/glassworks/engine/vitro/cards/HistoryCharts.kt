@@ -27,18 +27,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** One line series of a chart: points (ms, value; NaN breaks the line), its color and how it's drawn. */
-class ChartLine(
-    val xs: DoubleArray, val ys: DoubleArray, val color: Int,
-    val width: Float = 1.5f, val step: Boolean = false, val smooth: Double = 0.0,
-    /** A band: the area down to this other line, filled with [areaColor]. */
-    val bandBottom: ChartLine? = null, val areaColor: Int = 0,
-    /** An area down to the value axis' origin (ECharts' `areaStyle` with `origin: auto`), filled with [areaColor]. */
-    val areaToOrigin: Boolean = false,
-    /** Drawn at half opacity before this time (ms): the part of a history from its long-term statistics; NaN for none. */
-    val fadedBefore: Double = Double.NaN,
-)
-
 private fun theme(ctx: VitroCardContext) = ctx.theme
 
 /**
@@ -62,7 +50,7 @@ internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false):
     val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
         ChartLine(b.xs.pick(), b.ys.pick(), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
     }
-    return ChartLine(xs.pick(), ys.pick(), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore)
+    return ChartLine(xs.pick(), ys.pick(), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore, history)
 }
 
 /** [LineChartSpec.lines] as its window keeps them ([inWindow]). */
