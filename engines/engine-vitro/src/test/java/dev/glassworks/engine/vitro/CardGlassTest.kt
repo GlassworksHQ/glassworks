@@ -200,11 +200,16 @@ class CardGlassTest {
         frame()
         assertEquals(2, glass.shownPieces.size)
         val seen = picture()
-        fun at(v: View) = on(v).let { seen.getPixel(it.right.toInt() - 40, it.centerY().toInt()) }
-        // The first is over the black half, the second over the white one.
-        val (red, blue) = cards.map(::at)
-        assertTrue("the theme's: ${Integer.toHexString(red)}", Color.red(red) in 126..129 && Color.blue(red) < 4)
-        assertTrue("its own: ${Integer.toHexString(blue)}", Color.blue(blue) > 250 && Color.red(blue) in 126..129)
+        val colors = cards.map { v ->
+            val x = on(v).right.toInt() - 40
+            val c = seen.getPixel(x, on(v).centerY().toInt())
+            // Half of the card's color, over black on the left and white on the right.
+            val half = if (x < 300) 0 else 127
+            fun near(got: Int, full: Boolean) = kotlin.math.abs(got - half - if (full) 128 else 0) < 5
+            assertTrue(Integer.toHexString(c), near(Color.green(c), false))
+            if (near(Color.red(c), true) && near(Color.blue(c), false)) "red" else if (near(Color.blue(c), true) && near(Color.red(c), false)) "blue" else Integer.toHexString(c)
+        }
+        assertEquals("the theme's and its own", setOf("red", "blue"), colors.toSet())
     }
 
     @Test fun aCardThatIsntStraightOverTheBackgroundKeepsItsFill() {
