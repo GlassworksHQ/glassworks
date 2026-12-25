@@ -237,7 +237,7 @@ class ManageWifiChangeTest {
         assertEquals(303, r.status)
         assertEquals(listOf("Attic"), radio.saved)
         assertFalse(b.get("/network").text().contains("Old Shed"))
-        assertTrue(f.events.any { "ran Network › Saved networks › " in it })
+        assertTrue(f.events.any { "ran Network › saved-networks › " in it })
         assertTrue("no name in the Log", f.events.none { "Shed" in it || "Attic" in it || "Brightside" in it })
     }
 

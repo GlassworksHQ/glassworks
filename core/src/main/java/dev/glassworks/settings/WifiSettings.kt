@@ -33,7 +33,7 @@ object WifiSettings {
      * The saved networks' key. Under it each network goes by a number, never its name: keys go into the Log, and the
      * diagnostics list only how many there are.
      */
-    const val SAVED = "Saved networks"
+    const val SAVED = "saved-networks"
 
     /** A network's number for as long as the app runs, so a page made before the list changed never names another one. */
     private val numbers = HashMap<String, Int>()
