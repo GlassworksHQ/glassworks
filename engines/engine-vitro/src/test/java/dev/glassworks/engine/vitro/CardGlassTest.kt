@@ -194,11 +194,17 @@ class CardGlassTest {
         }
     }
 
-    @Config(sdk = [27])
-    @Test fun anOldAndroidHasNoneOfIt() {
-        show(tiles)
-        assertEquals(0, glass.picturesMade)
-        assertNull(vv.shell.background)
+    /** The theme's color is worked into the picture; a card with another one of its own gets it as the picture is drawn. */
+    @Test fun aCardsOwnColorIsThereLikeTheThemes() {
+        show("""${tile(1)}, ${tile(2, """, "card_mod": {"style": "ha-card { background: rgba(0, 0, 255, 0.5); }"}""")}""")
+        frame()
+        assertEquals(2, glass.shownPieces.size)
+        val seen = picture()
+        fun at(v: View) = on(v).let { seen.getPixel(it.right.toInt() - 40, it.centerY().toInt()) }
+        // The first is over the black half, the second over the white one.
+        val (red, blue) = cards.map(::at)
+        assertTrue("the theme's: ${Integer.toHexString(red)}", Color.red(red) in 126..129 && Color.blue(red) < 4)
+        assertTrue("its own: ${Integer.toHexString(blue)}", Color.blue(blue) > 250 && Color.red(blue) in 126..129)
     }
 
     @Test fun aCardThatIsntStraightOverTheBackgroundKeepsItsFill() {

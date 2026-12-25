@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -24,7 +25,6 @@ import android.view.ViewTreeObserver
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.theme.BackdropFilter
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.platform.Platform
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 
@@ -42,14 +42,18 @@ import java.util.concurrent.Executors
  * A theme without the filter has none of this: no view, no listener, no picture. Main thread, but for [worker].
  */
 internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener {
-    /** What a picture is made of: another one for another background, size or blur. */
-    private data class Key(val of: Any, val w: Int, val h: Int, val deviation: Float)
+    /** What a picture is made of: another one for another background, size, blur or card color. */
+    private data class Key(val of: Any, val w: Int, val h: Int, val deviation: Float, val fill: Int)
+
+    /** The blurred background, and the same with the theme's card color [fill] on it: the cheapest to draw, and what most cards need. */
+    private class Pictures(val plain: GlassPicture, val fill: Int, val filled: Bitmap?)
 
     private var filter: BackdropFilter? = null
     private var css: String? = null
     private var of: Any = this
     private var fresh: (() -> Drawable)? = null
     private var under = 0
+    private var fill = 0
 
     /** The view whose background the pieces are drawn in, over [Pane.picture]. */
     private var space: View? = null
@@ -69,7 +73,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     internal var picturesMade = 0
         private set
     internal val shownPieces: List<RectF> get() = pieces.filter { it.on }.map { it.box }
-    internal val picture: GlassPicture? get() = pane.glass
+    internal val picture: GlassPicture? get() = pane.glass?.plain
 
     /**
      * The page's background is now what [fresh] makes, a new one each time and for any thread, over the color [under]. [of] is equal for
@@ -79,10 +83,11 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     fun follow(theme: ResolvedTheme, of: Any, under: Int, scrolling: View? = null, picture: Drawable? = null, fresh: () -> Drawable): Boolean {
         val value = valueOf(theme)
         if (value != css) { css = value; filter = BackdropFilter.parse(value); trim() }
-        if (filter == null || !supported) { stop(); return false }
+        if (filter == null) { stop(); return false }
         this.fresh = fresh
         this.of = of
         this.under = under
+        fill = theme.cardBackgroundColor
         val where = scrolling ?: host.shell
         if (space !== where) {
             leave()
@@ -139,7 +144,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     private fun make(into: View) {
         val make = fresh ?: return
         val filter = filter ?: return
-        val key = Key(of, into.width, into.height, filter.blurPx * host.dp)
+        val key = Key(of, into.width, into.height, filter.blurPx * host.dp, fill)
         if (key.w == 0 || key.h == 0 || key == made || key == failed) return
         // One at a time: a page that's still growing asks again once this one is here.
         if (making.let { it == key || it != null && it.of == of }) return
@@ -150,11 +155,19 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         worker.execute {
             val now = make().apply { setBounds(0, 0, key.w, key.h) }
             val picture = GlassPicture.draw(now, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
-            host.mainHandler.post { arrived(key, picture) }
+            val both = picture?.let { Pictures(it, key.fill, filled(it.bitmap, key.fill)) }
+            host.mainHandler.post { arrived(key, both) }
         }
     }
 
-    private fun arrived(key: Key, picture: GlassPicture?) {
+    /** [plain] with [fill] over it, or null where that's the same, nothing shows through, or no memory is left: then a filter does it. */
+    private fun filled(plain: Bitmap, fill: Int): Bitmap? = if (Color.alpha(fill) !in 1..254) null else try {
+        plain.copy(Bitmap.Config.ARGB_8888, true)?.also { Canvas(it).drawColor(fill) }
+    } catch (_: OutOfMemoryError) {
+        null
+    }
+
+    private fun arrived(key: Key, picture: Pictures?) {
         if (making != key) return // another background, size or theme by now, or none
         making = null
         if (picture == null) { failed = key; return }
@@ -252,19 +265,21 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 value?.bounds = bounds
                 invalidateSelf()
             }
-        var glass: GlassPicture? = null
+        var glass: Pictures? = null
             private set
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val plain = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val filled = Paint(plain)
         private val fills = HashMap<Int, ColorFilter?>()
 
-        fun set(glass: GlassPicture?) {
+        fun set(glass: Pictures?) {
             if (this.glass === glass) return
             this.glass = glass
-            paint.shader = glass?.run {
-                BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    setLocalMatrix(Matrix().apply { setScale(step.toFloat(), step.toFloat()) })
-                }
+            fun shader(b: Bitmap?) = b?.let {
+                val step = glass!!.plain.step.toFloat()
+                BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(step, step) }) }
             }
+            plain.shader = shader(glass?.plain?.bitmap)
+            filled.shader = shader(glass?.filled)
             fills.clear()
             invalidateSelf()
         }
@@ -273,11 +288,12 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
 
         override fun draw(canvas: Canvas) {
             picture?.draw(canvas)
-            if (glass == null) return
+            val glass = glass ?: return
             for (p in pieces) {
                 if (!p.on) continue
+                val paint = if (glass.filled != null && p.fill == glass.fill) filled else plain
                 paint.alpha = (p.alpha * 255f + 0.5f).toInt()
-                paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
+                if (paint === plain) paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
                 val cut = !p.clip.contains(p.box)
                 if (cut) { canvas.save(); canvas.clipRect(p.clip) }
                 canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
@@ -296,8 +312,6 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         const val VARIABLE = "ha-card-backdrop-filter"
         private const val HUGE = 1e7f
 
-        /** On Android 8.1 and older it cost an NSPanel Pro half its frames: there the cards stay see-through, without a blur. */
-        private val supported: Boolean get() = Platform.apiLevel >= 28
         private val ANY = Regex("""backdrop-filter\s*:\s*(\w+)""")
 
         /**
