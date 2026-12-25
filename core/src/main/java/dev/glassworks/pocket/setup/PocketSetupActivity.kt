@@ -76,6 +76,9 @@ class PocketSetupActivity : Activity() {
     private var adding = false
     private var visible = false
 
+    /** The dashboard's own activity is on its way: this one leaves once that covers it, or a black screen shows between them. */
+    private var covered = false
+
     /** This activity only opened another one: nothing was made. */
     private var handedOver = false
 
@@ -141,6 +144,7 @@ class PocketSetupActivity : Activity() {
     override fun onStop() {
         super.onStop()
         visible = false
+        if (covered) finish()
         stopLooking() // nobody is there to read what it finds
     }
 
@@ -527,7 +531,7 @@ class PocketSetupActivity : Activity() {
         if (started != null && started.secureHosts != KioskPrefs(this).secureHosts()) return restart(PocketActivity::class.java)
         curtain = art
         startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) // in this same task (the manifest)
-        finish()
+        covered = true
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
