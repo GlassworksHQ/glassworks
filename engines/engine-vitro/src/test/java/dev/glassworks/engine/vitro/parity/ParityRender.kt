@@ -776,7 +776,8 @@ class FixtureHttp(
             val path = when (ex.requestURI.toString()) {
                 "/api/brands/integration/daylight/icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand.png"
                 "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
-                else -> imageAt(ex.requestURI.rawPath) ?: ex.requestURI.rawPath
+                // The capture saved the address HA's page asked for: one it got nothing from isn't its fixture's here either.
+                else -> ex.requestURI.rawPath.let { asked -> if (asked in haMissing) asked else imageAt(asked) ?: asked }
             }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
