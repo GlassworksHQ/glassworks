@@ -66,8 +66,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
-        breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-        hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        cssWrap()
     }
     private val labels: LinearLayout
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
