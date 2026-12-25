@@ -97,5 +97,5 @@ internal class PiecedValue(override val ctx: VitroCardContext) : FractionalColum
     }
 
     private fun address(words: String): TextView =
-        text(14f, AttributeLink.color(ctx.theme.dark), Inter.REGULAR, words, end = true, view = LinkCutText(ctx.context).apply { underlineAll = true })
+        AttributeLink.link(text(14f, ctx.theme.primaryTextColor, Inter.REGULAR, words, end = true, view = LinkCutText(ctx.context)), ctx.theme)
 }

@@ -378,6 +378,8 @@ class MoreInfoDetailsTest {
     @Test fun aLinkOpens() {
         val sheet = open(desk)
         val link = all(details(sheet)).filterIsInstance<TextView>().single { "homeassistant.local" in it.text }
+        assertEquals("the browser's own link color", 0xFF00CADB.toInt(), link.currentTextColor)
+        assertTrue("underlined", (link as dev.glassworks.engine.vitro.ui.UnderlinesAll).underlineAll)
         generateSequence(link as View) { it.parent as? View }.first { it.isClickable }.performClick()
         idle()
         assertEquals(listOf("https://homeassistant.local/lamps/desk"), went)
