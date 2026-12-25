@@ -218,6 +218,7 @@ class WifiProvisionerGoBackTest {
         on("Brightside Home", home)
         var got: WifiProvisioner.Outcome? = null
         p.connect("Garden Shed", "a new password") { got = it }
+        on(null, -1) // off the old one, and never up on the new one
         idle(60_000)
         assertEquals(WifiProvisioner.KEPT_PASSWORD, (got as WifiProvisioner.Outcome.Failed).reason)
         assertEquals("on the way back", home, shadowOf(wm).lastEnabledNetwork.first)
