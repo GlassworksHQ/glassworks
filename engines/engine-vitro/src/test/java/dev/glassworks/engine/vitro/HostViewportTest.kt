@@ -178,8 +178,6 @@ class HostViewportTest {
         assertEquals(listOf(50f, 40f, 128f, 80f), listOf(px("10vw", small), px("10vh", small), px("10vw", large), px("10vh", large)))
     }
 
-    /** GeckoView on Android 10: 1080 x 1920 px at 2.625x is a page of 414 x 736. */
-    @Config(qualifiers = "w411dp-h731dp-420dpi")
     /** The rows of a button-card's own grid: 10 and 20 % of the page's height, and again once it has another. */
     @Test fun aButtonCardsGridInVhFollowsItsPage() {
         val vv = page(1280, 800, """{"cards": [{"type": "custom:button-card", "entity": "light.l0", "name": "Lamp", "styles": {"grid": [
@@ -197,6 +195,8 @@ class HostViewportTest {
         assertEquals("and of 400", 60f, apart(), 1.5f)
     }
 
+    /** GeckoView on Android 10: 1080 x 1920 px at 2.625x is a page of 414 x 736. */
+    @Config(qualifiers = "w411dp-h731dp-420dpi")
     @Test fun aPageIsAsLargeInCssPxAsGeckoViewSaysAtAnOddDensity() {
         val page = HostViewport(activity.resources).apply { resized(1080, 1920) }
         assertEquals(414 to 736, page.widthDp to page.heightDp)
