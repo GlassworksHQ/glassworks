@@ -605,8 +605,8 @@ try adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS   # prese
 # Start from boot, the code Manage asks for, and changing Wi-Fi. Read back: Android can refuse it without an error.
 try adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
 if [[ $DRY -eq 0 ]] && ! grep -q 'SYSTEM_ALERT_WINDOW: allow' <<<"$(adb shell appops get "$PKG" SYSTEM_ALERT_WINDOW 2>&1)"; then
-  echo "  WARNING: Glassworks may not draw over other apps. The panel can't show the code Manage asks for or change its" >&2
-  echo "  Wi-Fi until this works: adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow" >&2
+  echo "  WARNING: Android doesn't let Glassworks draw over other apps. The panel can't show the code Manage asks for or" >&2
+  echo "  change its Wi-Fi until this works: adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow" >&2
 fi
 try adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow            # PackageInstaller fallback without root update service
 # Device admin (force-lock only) for instant screen-off. "already active" is fine.

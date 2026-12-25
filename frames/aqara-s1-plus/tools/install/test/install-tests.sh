@@ -427,7 +427,7 @@ echo "== install.sh: Android doesn't allow drawing over other apps"
 panel; printf 0 > "$T/root"; printf refused > "$T/overlay"
 out=$(inst --switch); rc=$?
 check "exit 0: the rest is still set up" test $rc -eq 0
-check "says so" has "$out" "WARNING: Glassworks may not draw over other apps"
+check "says so" has "$out" "WARNING: Android doesn't let Glassworks draw over other apps"
 check "...and how to try again" has "$out" "adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow"
 check "ends as the home app with its admin" test "$(cat "$T/installed") $(cat "$T/disabled") $(cat "$T/admin")" = "release 0 1"
 
