@@ -40,6 +40,7 @@ import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -77,7 +78,10 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     var onPlain: (() -> Unit)? = null
 
     /** What the scene goes on from: the boot screen's stack, its wordmark and the line under it, as they're on screen now. */
-    class Boot(val stack: PlateStack.Place, val word: TextView? = null, val line: TextView? = null)
+    class Boot(val stack: PlateStack.Place, val word: TextView? = null, val line: TextView? = null) {
+        private val at = floatArrayOf(stack.left, stack.top, stack.unit, word?.top?.toFloat() ?: 0f, word?.textSize ?: 0f, line?.top?.toFloat() ?: 0f)
+        internal fun sameAs(o: Boot) = at.indices.all { abs(at[it] - o.at[it]) < 0.5f * if (it == 2) 0.01f else 1f }
+    }
 
     /** It covers what's under it, once its first picture is there. Else it draws no background. */
     var drawsAll = false
@@ -396,6 +400,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             Stage.WAITING -> if (visibility == VISIBLE && w > 0) begin()
             Stage.COMING -> at(time)
             Stage.THERE -> at(IN_MS)
+            Stage.GLASS -> glass?.moved(space()) // another size, or larger letters
             else -> {}
         }
     }
@@ -429,7 +434,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         words.forEach { it.alpha = 0f }
         val at = boot?.invoke() ?: ownBoot()
         from = at
-        val from = SystemClock.uptimeMillis()
+        val asked = SystemClock.uptimeMillis()
         val glass = (warmed?.takeIf { only == null } ?: WelcomeGlass(context)).apply { alpha = 0f }
         if (warmed === glass) warmed = null else cool()
         glass.until = until
@@ -443,19 +448,28 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             addView(letters, 1)
             var made: WelcomeLetters.Made? = null
             var ok = false
-            fun go() {
+            lateinit var go: () -> Unit
+            fun bake() {
+                val word = from?.word?.let(letters::source)
+                val line = from?.line?.let(letters::source)
+                Bakery.bake("the welcome's letters", { letters.make(word, line) }) { made = it; go() }
+            }
+            go = fun() {
                 if (this.glass !== glass || !ok) return
-                letters.use(made ?: return)
+                val m = made ?: return
+                // The window may have grown since (Android's bars went), and the boot screen with it.
+                val now = boot?.invoke()
+                if (now != null && from?.sameAs(now) == false) { made = null; from = now; return bake() }
+                glass.moved(space())
+                letters.use(m)
                 stage = Stage.GLASS
                 letters.visibility = VISIBLE
                 letters.at(WelcomeMotion.START)
                 glass.play()
-                Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - from} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
+                Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - asked} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
                 vsync.postFrameCallback(frames)
             }
-            val word = at.word?.let(letters::source)
-            val line = at.line?.let(letters::source)
-            Bakery.bake("the welcome's letters", { letters.make(word, line) }) { made = it; go() }
+            bake()
             glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain() } }
             glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain() }
         }

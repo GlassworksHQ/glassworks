@@ -135,6 +135,7 @@ class WelcomeMotionTest {
                 most = maxOf(most, m.count)
                 for (k in 0 until m.count * WelcomeShow.FLOATS) assertTrue("$l $w x $h at $t: number $k is ${m.pieces[k]}", m.pieces[k].isFinite())
                 assertTrue((m.rings + m.lights + m.lit).all { it.isFinite() })
+                for (r in 0..3) assertTrue("$l at $t: the picture is divided by ring $r's width", m.rings[r * 4 + 1] > 0f)
             }
             assertTrue("$l: $most", most in 40..WelcomeShow.MOST)
         }

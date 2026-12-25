@@ -359,6 +359,7 @@ class WelcomeMotion : WelcomeShow() {
         ring(0, t - BURST, 2.1f, 34f, 58f, 0.95f, w, hh)
         ring(1, t - BURST - 0.09f, 1.5f, 70f, 26f, 0.22f, w, hh)
         ring(2, t - LOCK, 1.8f, 30f, 0f, 0.30f, w, hh) // only light: nothing jumps as they meet
+        ring(3, -1f, 1f, 1f, 0f, 0f, w, hh)
         flare = if (blown) 1.25f * exp(-3.4f * since) + 0.06f * peak else inhale * inhale * 0.5f
         rays = if (blown) 1.7f * exp(-1.5f * since) * (1f - rest) + 0.34f * peak else inhale * 0.3f
         flash = if (blown) 0.5f * exp(-14f * since) else 0f
