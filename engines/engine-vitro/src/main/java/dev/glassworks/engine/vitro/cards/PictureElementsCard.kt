@@ -335,8 +335,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
     }
 
-    private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)
-
     private fun tintFor(s: EntityState?): Int = s?.lightTintColor() ?: iconColorFor(ctx, s)
 
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
