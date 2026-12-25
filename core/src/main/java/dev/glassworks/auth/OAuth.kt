@@ -390,6 +390,10 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     @Synchronized
     fun secondsLeft(): Long = ((expiresAt - clock()) / 1000L).coerceAtLeast(0L)
 
+    /** Forgets the token, and not the sign-in it's for: the next one comes from a refresh, in the same [generation]. */
+    @Synchronized
+    fun drop() { token = null; expiresAt = 0L }
+
     /** Ends the sign-in's cache (signed out, or a sign-in stored another way): the next [generation] starts. */
     @Synchronized
     fun clear() { token = null; expiresAt = 0L; generation++ }

@@ -137,12 +137,21 @@ internal object ThemeDefaults {
         "rgb-card-background-color" to ("255, 255, 255" to "28,28,28"),
     )
 
-    /** Names HA's page doesn't declare: the card's own CSS defaults, and the active color of a sensor. */
+    /**
+     * Names HA's page doesn't declare: the card's own CSS defaults, and the active color of a sensor. And its YAML editor's, of
+     * which it declares the dark ones alone (color.globals.ts; [HaRootVars] leaves them out): light has codemirror.ts's own.
+     */
     private val OWN: Map<String, Pair<String, String>> = linkedMapOf(
         "ha-card-background" to ("var(--card-background-color)" to "var(--card-background-color)"),
         "ha-card-border-width" to ("1px" to "1px"),
         "ha-card-border-radius" to ("12px" to "12px"),
         "state-sensor-active-color" to ("#2196f3" to "#2196f3"),
+        "codemirror-property" to ("#990055" to "#c792ea"),
+        "codemirror-def" to ("#8da6ce" to "#82aaff"),
+        "codemirror-string" to ("#0077aa" to "#c3e88d"),
+        "codemirror-number" to ("#ca7841" to "#ff5370"),
+        "codemirror-atom" to ("#ff9900" to "#f78c6c"),
+        "codemirror-operator" to ("#cda869" to "#89ddff"),
     )
 
     /** [OWN]'s names, for the test that HA's page declares none of them. */

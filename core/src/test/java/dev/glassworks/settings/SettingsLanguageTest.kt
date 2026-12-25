@@ -117,6 +117,27 @@ class SettingsLanguageTest {
         assertFalse("screensaver_after" in requests.items("screen"))
     }
 
+    @Test fun whatWalkingUpDoesIsAskedOnlyWhereItDoesSomething() {
+        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
+        var senses: ScreenHardware.Presence = ScreenHardware.Presence.Sensor(ranged = false)
+        fun shown() = "screensaver_approach" in requests(prefs) { senses }.items("screen")
+        prefs.screenMode = "presence"
+        assertFalse("no screensaver", shown())
+        prefs.screensaver = "photos"
+        assertTrue(shown())
+        assertFalse("the dashboard, as ever", prefs.approachKeepsSaver)
+        assertEquals(200, requests(prefs) { senses }.post("screen", "screensaver_approach", "saver").status)
+        assertTrue(prefs.approachKeepsSaver)
+        assertEquals(422, requests(prefs) { senses }.post("screen", "screensaver_approach", "both").status)
+        senses = ScreenHardware.Presence.None
+        assertFalse("nothing senses anyone", shown())
+        senses = ScreenHardware.Presence.Sensor(ranged = false)
+        prefs.screenMode = "always"
+        assertFalse("the screen doesn't follow presence", shown())
+        prefs.screensaver = ""
+        assertFalse(prefs.approachKeepsSaver)
+    }
+
     /** #2929: the Screen page (the panel's and Manage's) says when the screen turns off before the screensaver starts, and only then. */
     @Test fun aScreensaverTheScreenOffBeatsIsFlagged() {
         val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
@@ -144,11 +165,16 @@ class SettingsLanguageTest {
         assertFalse("no screensaver", flagged())
     }
 
-    private fun settings(prefs: KioskPrefs, providers: () -> List<Pair<String, String>> = { emptyList() }) = CoreSettings(
+    /** Manage's requests to a panel that has a screensaver, and senses people as [presence] says. */
+    private fun requests(prefs: KioskPrefs, presence: () -> ScreenHardware.Presence) = SettingsRequests {
+        listOf(settings(prefs, presence()) { listOf("photos" to "Photos") }.sections().getValue(SettingsPlace.SCREEN))
+    }
+
+    private fun settings(prefs: KioskPrefs, presence: ScreenHardware.Presence = ScreenHardware.Presence.Sensor(ranged = true), providers: () -> List<Pair<String, String>> = { emptyList() }) = CoreSettings(
         prefs, "1.2", status = { "" }, deviceSettings = null,
         screensavers = providers,
         licences = SettingsItem.Link("", "") {},
-        hardware = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true),
+        hardware = ScreenHardware(presence, light = true, touch = true),
         dashboards = { listOf(Dashboard("house-panel", "House")) },
     )
 

@@ -46,6 +46,30 @@ internal object CardModUnset {
         return if (resolved.lowercase(Locale.ROOT) in RESET) INITIAL[name] ?: resolved else resolved
     }
 
+    private val SHEET_LINE = Regex("""(?<=[;\n{]|^)(\s*)([\w-]+)(\s*:\s*)([^;\n}]+)""")
+    private val SHEET_NAME = Regex("""--([\w-]+)\s*:""")
+
+    /** What a theme's sheet for every card says in place of a line whose variable is missing. */
+    private val IN_A_SHEET = mapOf(
+        "background" to "transparent", "background-color" to "transparent", "border" to "0", "border-width" to "3px",
+        "border-color" to "var(--primary-text-color)", "border-radius" to "0px", "opacity" to "1", "backdrop-filter" to "none",
+    )
+
+    /**
+     * [sheet], a theme's `card-mod-card`, with the lines that need a variable the page doesn't have ([has]) as the browser
+     * works them out. A name the sheet sets somewhere, or a card may set itself, isn't missing.
+     */
+    fun inSheet(sheet: String, has: (String) -> Boolean): String {
+        if ("var(" !in sheet || "{{" in sheet || "{%" in sheet) return sheet
+        val own = SHEET_NAME.findAll(sheet).mapTo(HashSet()) { it.groupValues[1] }
+        return SHEET_LINE.replace(sheet) { m ->
+            val (space, name, colon, value) = m.destructured
+            val unset = IN_A_SHEET[name.lowercase(Locale.ROOT)]
+            if (unset == null || !ThemeResolver.needsMissing(value) { has(it) || it in own || SET_BY_CARDS.matches(it) }) m.value
+            else space + name + colon + unset + if ("!important" in value) " !important" else ""
+        }
+    }
+
     /**
      * [vars] without the defaults Vitro gives names Home Assistant's page declares nowhere ([ThemeDefaults.ownNames], such as
      * `--ha-card-background`), where neither the theme nor a card around sets them: a [css] that names one finds nothing.
