@@ -4,8 +4,11 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 internal object AutoEntitiesConfig {
     private const val MAX_RULE_DEPTH = 32
@@ -35,7 +38,8 @@ internal object AutoEntitiesConfig {
             val entries = filter.optJSONArray(list) ?: continue
             for (i in 0 until entries.length()) {
                 val entry = entries.optJSONObject(i)?.takeUnless { it.has("type") } ?: continue
-                entry.keys().asSequence().firstOrNull { it.trim().substringBefore(' ') !in RULES }?.let { return "Unknown rule \"$it\" in $list filter $i" }
+                entry.keys().asSequence().firstOrNull { it.trim().substringBefore(' ') !in RULES }
+                    ?.let { return T("vitro.error.unknown_rule", "rule" to it, "list" to list, "index" to "$i") }
             }
         }
         return null
