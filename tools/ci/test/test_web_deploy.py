@@ -355,6 +355,19 @@ class Check(InRepo):
 
 
 class Workflow(unittest.TestCase):
+    def test_the_site_builds_once_more_when_github_drops_it_and_for_nothing_else(self):
+        pr = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
+        patterns = [re.findall(r"""grep -qE '(fetch failed\|[^']*)' "\$log" \|\| exit 1""", yml) for yml in (WORKFLOW, pr)]
+        self.assertEqual([len(p) for p in patterns], [1, 1])
+        self.assertEqual(patterns[0], patterns[1])
+        again = re.compile(patterns[0][0])
+        raw = 'https://raw.githubusercontent.com/GlassworksHQ/glassworks/s1-v1.2.0/core/src/main/assets/blueprints.json'
+        api = 'https://api.github.com/repos/GlassworksHQ/glassworks/releases'
+        for line in (f'Error: src/lib/blueprints.ts: {raw}: HTTP 503', f'Error: src/lib/blueprints.ts: {api}: HTTP 502', '[TypeError: fetch failed] {'):
+            self.assertRegex(line, again)
+        for line in (f'Error: src/lib/blueprints.ts: {raw}: HTTP 404', f'Error: src/lib/blueprints.ts: {api}: HTTP 403', 'Error: https://example.com/a: HTTP 503'):
+            self.assertNotRegex(line, again)
+
     def test_each_deploy_job_runs_in_the_environment_the_picker_reads(self):
         for project, env in wd.ENVIRONMENTS.items():
             job = re.search(rf'^  {project}:\n(.*?)(?=^  \S|\Z)', WORKFLOW, re.M | re.S)
