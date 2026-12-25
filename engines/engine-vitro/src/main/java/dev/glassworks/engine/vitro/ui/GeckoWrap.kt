@@ -246,7 +246,10 @@ internal object GeckoWrap {
  * clipped. A centered line ([centerLines]) can't: TextView centers an unbounded line in its whole width and scrolls the
  * first line into view, which moves every other line; those texts keep Android's bounded lines.
  */
-open class GeckoWrapText(context: Context) : TextView(context) {
+open class GeckoWrapText(context: Context) : TextView(context), PicksLigatures {
+    /** Its letters stay apart as GeckoView measures them ([cssNoOptionalLigatures]), picked by [wholeText]. */
+    override var ligatureRule: CssLigatureRule? = null
+
     /** How many lines the block keeps before its clamping "…" (`-webkit-line-clamp`); 0 or less is no clamp, as in CSS. */
     var clampLines: Int = Int.MAX_VALUE
         set(v) { if (field != v) { field = v; relayout() } }
@@ -328,6 +331,8 @@ open class GeckoWrapText(context: Context) : TextView(context) {
     private var callerScrolling = false
     private var wrapScrolling = false
 
+    init { cssNoOptionalLigatures() }
+
     private fun relayout() {
         madeValid = false
         requestLayout()
@@ -337,6 +342,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter)
         if (!setting) {
             wholeText = text ?: ""
+            ligatureRule?.pick(text)
             madeValid = false
             shownLines = null
         }
