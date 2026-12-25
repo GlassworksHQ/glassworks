@@ -62,6 +62,8 @@ class CameraHub(
     private val maxPixels: Int = MAX_PIXELS,
     /** The frame's word on how the sensor sits ([dev.glassworks.frame.Frame.cameraSensorDegrees]), over Android's. */
     private val frameSensorDegrees: Int? = null,
+    /** What earlier starts of the app found out about the cameras; null remembers nothing. */
+    memory: CameraMemory? = null,
     private val log: (String) -> Unit = { Log.i(TAG, it) },
 ) : FrameSource, StillCamera, EncoderInput, CameraFacts {
     private val app = context.applicationContext
@@ -132,7 +134,7 @@ class CameraHub(
      */
     private var streamFloor = 0
     private val connect = ConnectBackoff()
-    private val never = NeverWorked()
+    private val never = NeverWorked(memory)
     override val neverWorked: Boolean get() = never.sure
     /** The cameras Android says somebody else has now: a try to open one of those says nothing about the camera. */
     private val taken = HashSet<String>()
@@ -260,6 +262,7 @@ class CameraHub(
         opening = true
         openId = id
         val elsewhere = id in taken
+        never.trying(id)
         try {
             manager.openCamera(id, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
@@ -281,7 +284,7 @@ class CameraHub(
                     if (released) { thread.quitSafely(); return }
                     val inUse = error == ERROR_CAMERA_IN_USE || error == ERROR_MAX_CAMERAS_IN_USE
                     fail(if (inUse) "another app has the camera (error $error)" else "camera error $error", waitFor = id.takeIf { inUse },
-                        counts = !inUse && !elsewhere && error != ERROR_CAMERA_DISABLED) {
+                        counts = error == ERROR_CAMERA_DEVICE && !elsewhere) {
                         if (inUse) cameraText("camera.problem.busy", "error" to error)
                         else cameraText("camera.problem.error", "error" to error)
                     }
@@ -668,8 +671,8 @@ class CameraHub(
     /**
      * Tells presence the camera is gone, answers waiting stills, and tries again after [ConnectBackoff]'s wait while it
      * is still wanted. [waitFor]: the camera another app holds ([ANY_CAMERA]: none was there), whose freeing ends the wait.
+     * [counts]: it speaks against the camera itself ([NeverWorked]), and isn't another app's, Android's or a permission's doing.
      */
-    /** [counts]: it speaks against the camera itself ([NeverWorked]), not for another app or a permission. */
     private fun fail(why: String, waitFor: String? = null, counts: Boolean = true, display: () -> String) {
         log("camera: $why")
         sizes.drop()
@@ -811,33 +814,6 @@ internal class ConnectBackoff(
         const val FIRST_MS = 5_000L
         const val CAP_MS = 60_000L
         const val MIN_GAP_MS = 2_000L
-    }
-}
-
-/**
- * Whether a camera Android lists has nothing behind it, as on panels whose maker left cameras in Android's list that
- * were never fitted (#2069). [sure] once it failed [TRIES] times over at least [OVER_MS] without one picture: a camera
- * that's only slow after a start isn't taken for one, since Home Assistant forgets a missing entity's name and settings.
- * One picture settles it for the rest of the run. The hub's thread writes; [sure] may be read from any.
- */
-internal class NeverWorked(private val tries: Int = TRIES, private val overMs: Long = OVER_MS) {
-    private var failures = 0
-    private var firstAt = 0L
-    private var worked = false
-    @Volatile var sure = false
-        private set
-
-    fun failed(now: Long) {
-        if (worked) return
-        if (failures++ == 0) firstAt = now
-        if (failures >= tries && now - firstAt >= overMs) sure = true
-    }
-
-    fun works() { worked = true; sure = false }
-
-    companion object {
-        const val TRIES = 3
-        const val OVER_MS = 60_000L
     }
 }
 

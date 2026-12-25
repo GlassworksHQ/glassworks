@@ -80,7 +80,7 @@ class CameraPane(
         val open = streaming
         return CameraReading(
             use = p.use, privacy = p.privacy, onvif = p.onvif && p.stillsMayLeave, signedIn = prefs.signIn != null,
-            running = running, problem = problem?.let { presence?.detail(it) ?: it }, detecting = plan.detect, near = near, nearSince = nearSince,
+            running = running, problem = if (hidden && running && !p.privacy && problem != NOT_ALLOWED) cameraText("camera.problem.never") else problem?.let { presence?.detail(it) ?: it }, detecting = plan.detect, near = near, nearSince = nearSince,
             leaving = egress.leaving, lastStill = egress.lastStillAt, streaming = open,
             watchers = if (open) stream.watchers() else emptyList(),
             // 0 only without facts; null from the camera means its own rate (streaming with no 15 fps range).
@@ -91,8 +91,8 @@ class CameraPane(
 
     override fun address(): StreamAddress? = stream.address()
 
-    /** The snapshot camera is out of [entities]: this device's never worked in this run of the app (#2112). */
-    @Volatile private var hidden = false
+    /** The snapshot camera is out of [entities]: this device's never worked (#2112). */
+    @Volatile private var hidden = facts?.neverWorked == true
 
     override fun entities(): List<ApiEntity> = listOfNotNull(
         if (hidden) null else snapshotCamera(stills, ::stillPolicy, egress),
@@ -152,7 +152,7 @@ class CameraPane(
         val never = facts?.neverWorked == true
         if (never != hidden) {
             hidden = never
-            log(if (never) "the camera never worked: no snapshot camera in Home Assistant until it does, or the app starts again" else "the camera works after all: its snapshot camera is back")
+            log(if (never) "the camera never worked: no snapshot camera in Home Assistant until it does" else "the camera works after all: its snapshot camera is back")
             ctx.entitiesChanged()
         }
     }

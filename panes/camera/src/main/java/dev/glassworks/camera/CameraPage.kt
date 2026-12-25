@@ -24,7 +24,7 @@ interface CameraFacts {
     /** Frames a second asked of the camera now: 0 while nothing asks, null for the camera's own rate. */
     fun frameRate(): Int?
 
-    /** Android lists the camera, but it only ever failed in this run of the app ([NeverWorked]). */
+    /** Android lists a camera, but it has only ever failed ([NeverWorked]). */
     val neverWorked: Boolean get() = false
 }
 

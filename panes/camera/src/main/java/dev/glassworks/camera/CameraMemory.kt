@@ -1,0 +1,95 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.camera
+
+import android.content.SharedPreferences
+
+/**
+ * What this device's cameras have shown over earlier starts of the app (#2097), in a file of its own. A camera that gave
+ * a picture once is there, and is never hidden again, whatever happens to it later: Home Assistant forgets a missing
+ * entity's name, settings and automations. One that only ever failed is counted, once per start of the app ([missed]);
+ * after [STARTS] of those the next start takes it for one that isn't there, until it gives a picture. Another version of
+ * the app ([app]) counts anew, in case it opens the camera better.
+ */
+class CameraMemory(private val file: () -> SharedPreferences, private val app: Int) {
+    private val sp by lazy(file)
+
+    fun hasWorked(id: String): Boolean = id in sp.getStringSet(WORKED, null).orEmpty()
+
+    fun works(id: String) {
+        if (hasWorked(id) && !sp.contains(MISSED)) return
+        sp.edit().putStringSet(WORKED, sp.getStringSet(WORKED, null).orEmpty() + id).remove(MISSED).remove(STARTS_KEY).remove(APP).apply()
+    }
+
+    /** [id] only failed in this start of the app. */
+    fun missed(id: String) {
+        val before = if (sp.getString(MISSED, null) == id && sp.getInt(APP, -1) == app) sp.getInt(STARTS_KEY, 0) else 0
+        sp.edit().putString(MISSED, id).putInt(STARTS_KEY, before + 1).putInt(APP, app).apply()
+    }
+
+    /** The camera taken for one that isn't there, or null for none. Asks no camera service. */
+    fun hidden(): String? = sp.getString(MISSED, null)?.takeIf { sp.getInt(APP, -1) == app && sp.getInt(STARTS_KEY, 0) >= STARTS && !hasWorked(it) }
+
+    companion object {
+        const val FILE = "camera_seen"
+        const val STARTS = 3
+        private const val WORKED = "worked"
+        private const val MISSED = "missed"
+        private const val STARTS_KEY = "missed_starts"
+        private const val APP = "missed_app"
+    }
+}
+
+/**
+ * Whether a camera Android lists has nothing behind it, as on panels whose maker left cameras in Android's list that were
+ * never fitted (#2069). [sure] once it failed [tries] times over at least [overMs] without one picture, ever: a camera
+ * that's only slow after a start isn't taken for one, nor one that worked before and is stuck now ([memory]). One picture
+ * settles it for good. The hub's thread writes; [sure] may be read from any.
+ */
+internal class NeverWorked(private val memory: CameraMemory? = null, private val tries: Int = TRIES, private val overMs: Long = OVER_MS) {
+    private var id: String? = null
+    private var failures = 0
+    private var firstAt = 0L
+    private var worked = false
+
+    /** Null until the first try says which camera this is: then it is what earlier starts found. */
+    @Volatile private var decided: Boolean? = null
+    val sure: Boolean get() = decided ?: (memory?.hidden() != null)
+
+    /** The hub opens camera [id]: another one than before starts from nothing. */
+    fun trying(id: String) {
+        if (id == this.id) return
+        this.id = id
+        failures = 0
+        worked = memory?.hasWorked(id) == true
+        decided = memory?.hidden() == id
+    }
+
+    fun failed(now: Long) {
+        val id = id ?: return
+        if (worked || decided == true) return
+        if (failures++ == 0) firstAt = now
+        if (failures < tries || now - firstAt < overMs) return
+        decided = true
+        memory?.missed(id)
+    }
+
+    private var noted: String? = null
+
+    /** A picture. Called for each one, so it only writes the first. */
+    fun works() {
+        val id = id
+        if (id == noted) return
+        noted = id
+        worked = true
+        decided = false
+        if (id != null) memory?.works(id)
+    }
+
+    companion object {
+        const val TRIES = 3
+        const val OVER_MS = 60_000L
+    }
+}

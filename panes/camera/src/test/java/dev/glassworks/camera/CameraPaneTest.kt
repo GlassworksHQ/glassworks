@@ -62,7 +62,7 @@ class CameraPaneTest {
         override fun setMotion(active: Boolean) { motion += active }
     }
 
-    private inner class Rig(permitted: Boolean = true, roomSensor: Boolean = false, facts: CameraFacts? = null) {
+    private inner class Rig(permitted: Boolean = true, roomSensor: Boolean = false, val facts: CameraFacts? = null) {
         val prefs = CameraPrefs(file)
         val camera = Camera()
         val stream = Stream()
@@ -118,11 +118,15 @@ class CameraPaneTest {
         r.pane.reconcile(); r.pane.reconcile()
         assertEquals("only the snapshot camera goes", all.drop(1), ids())
         assertEquals("the panel is told once", 1, r.entityChanges)
+        assertTrue("the page says why", r.pane.reading().problem!!.startsWith("Android lists a camera here, but it has never opened"))
         assertEquals("it still tries: nothing else would bring it back", 1, r.camera.opens)
         never = false
         r.pane.reconcile()
         assertEquals(all, ids())
         assertEquals(2, r.entityChanges)
+        assertNull(r.pane.reading().problem)
+        never = true
+        assertEquals("hidden from the start, without a change to tell", all.drop(1), Rig(facts = r.facts).pane.entities().map { it.objectId })
     }
 
     @Test fun presenceOnlyWatchesForPeopleAndFeedsTheScreen() {
