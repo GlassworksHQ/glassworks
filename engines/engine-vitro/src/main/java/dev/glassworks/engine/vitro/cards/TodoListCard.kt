@@ -12,6 +12,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
@@ -641,6 +642,8 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         activeRowsCss = fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)
         doneRowsCss = fill(completedBox, done)
+        // A row that was kept says when it's due as of then.
+        if (reorder.on) rows.refreshDue(ctx.now())
         if (active.isEmpty() && open.isEmpty()) {
             activeBox.addView(rows.todoLabel(14f, ctx.theme.primaryTextColor).emptyTodoMessage(ctx, modern))
         }
@@ -656,8 +659,19 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Puts [list]'s rows in [box]; their heights, CSS px. */
     private fun fill(box: LinearLayout, list: List<TodoItem>): FloatArray {
-        box.removeAllViews()
-        list.forEach { box.addView(rows.row(it), LinearLayout.LayoutParams(MATCH_PARENT, rows.rowHeight(it))) }
+        val views = list.map(rows::row)
+        val stay = views.toHashSet()
+        for (i in box.childCount - 1 downTo 0) if (box.getChildAt(i) !in stay) box.removeViewAt(i)
+        for ((i, v) in views.withIndex()) {
+            val height = rows.rowHeight(list[i])
+            // The one that moved on goes, and comes in at its new place. All others stay where they are.
+            if (box.getChildAt(i) !== v && box.getChildAt(i + 1) === v) box.removeViewAt(i)
+            if (box.getChildAt(i) !== v) {
+                (v.parent as? ViewGroup)?.removeView(v)
+                box.addView(v, i, v.layoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, height))
+            }
+            if (v.layoutParams.height != height) { v.layoutParams.height = height; v.requestLayout() }
+        }
         return FloatArray(list.size) { rows.rowHeightCss(list[it]) }
     }
 

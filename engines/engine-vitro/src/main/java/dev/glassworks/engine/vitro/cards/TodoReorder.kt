@@ -113,7 +113,7 @@ internal class TodoReorder(
         val to = from + by
         if (from < 0 || to !in named.indices || drag.active) return false
         move(item.uid, (named - named[from]).getOrNull(to - 1)?.uid)
-        // The rows are new: TalkBack and the keyboard go on from the moved one's handle.
+        // The row was taken out and put back: TalkBack and the keyboard go on from its handle.
         (0 until box.childCount).firstNotNullOfOrNull { handleIn(box.getChildAt(it))?.takeIf { h -> h.uid == item.uid } }?.run {
             if (this@TodoReorder.card.hasWindowFocus()) requestFocus()
             performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)

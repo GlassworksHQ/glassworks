@@ -242,6 +242,53 @@ class TodoReorderTest {
         assertEquals(0, sent.size)
     }
 
+    /** #4355: thirty rows built anew after each move, and once more with Home Assistant's list, stop an S1 for 160 ms each time. */
+    @Test fun onlyAChangedRowIsBuiltAnewWhileTheModeIsOn() {
+        val long = { uid: String -> item(uid, more = """, "description": "Two\\n\\nlines", "due": "2026-11-20"""") }
+        for (v in listOf("2026.12.2", "2026.11.0")) {
+            version = v
+            sent.clear(); answers.clear(); lists.clear()
+            show(list(listOf(item("a"), long("b"), item("c"), long("d"), item("e", "completed"))))
+            val plain = all(card).toList().size
+            menu()
+            fun rows() = handles.associate { it.uid to it.parent as View }
+            val before = rows()
+            move("a", 9f)
+            assertEquals(listOf("b", "c", "d", "a"), handles.map { it.uid })
+            assertEquals("$v: let go", before, rows())
+            comes(list(listOf(long("b"), item("c"), long("d"), item("a"), item("e", "completed"))))
+            answer()
+            assertEquals("$v: Home Assistant's list", before, rows())
+            comes(list(listOf(long("b"), item("c", more = """, "due": "2026-11-21""""), long("d"), item("new"), item("a"), item("e", "completed"))))
+            val after = rows()
+            assertEquals("$v: c changed", setOf("b", "d", "a"), after.filter { (uid, row) -> before[uid] === row }.keys)
+            assertEquals(listOf("b", "c", "d", "new", "a"), handles.map { it.uid })
+            fun places() = handles.map { h -> (h.parent as View).run { Triple(h.uid, top, height) } } + Triple("card", 0, card.height)
+            val kept = places()
+            val words = texts
+            // The same list on a card of its own, every row new.
+            lists.clear()
+            show(list(listOf(long("b"), item("c", more = """, "due": "2026-11-21""""), long("d"), item("new"), item("a"), item("e", "completed"))))
+            menu()
+            assertEquals("$v: as if built anew", places() to texts, kept to words)
+            menu("Exit reorder mode")
+            assertTrue("$v: no row is left behind", all(card).toList().size > plain && names == listOf("b", "c", "d", "new", "a", "e"))
+        }
+    }
+
+    @Test fun aKeptRowGoesWithWhatItShowed() {
+        show(plain("a", "b"))
+        menu()
+        val before = handles.map { it.parent }
+        state("unavailable")
+        idle()
+        assertTrue("grey", handles.none { h -> h.isEnabled || h.parent in before })
+        state()
+        idle()
+        assertTrue(handles.all { it.isEnabled })
+        assertEquals("one row for each", listOf("a", "b"), handles.map { it.uid })
+    }
+
     @Test fun aFrameOfADragLaysNothingOut() {
         show(plain("a", "b", "c", "d"))
         menu()
