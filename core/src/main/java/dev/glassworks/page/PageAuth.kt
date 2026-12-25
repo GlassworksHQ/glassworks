@@ -57,6 +57,9 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     /** The page's home is still the open one: what it says may be kept. */
     val current: Boolean get() = home == null || home == prefs.homeId
 
+    /** The page of [asked] is still the one that's up. Another home is open a moment before its page is ([pageOpened]). */
+    private fun stillUp(asked: String?) = asked == home && current
+
     /** Breaks `/auth/authorize` → `external_auth=1` bounce loops when HA rejects auth without revoking the token. */
     val redirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
@@ -127,7 +130,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                 return@Thread
             }
             Log.w(TAG, "Sign-in on this panel failed: $failed")
-            host.post { if (host.alive && home == this.home) host.signInFailed(loginPage()) }
+            host.post { if (host.alive && stillUp(home)) host.signInFailed(loginPage()) }
         }, "panel-signin").apply { isDaemon = true }.start()
     }
 
@@ -157,8 +160,8 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                 is HaAuth.Access.Failed -> {
                     Log.w(TAG, "getExternalAuth failed: ${a.reason}")
                     // Not over the next home's page, which is on its way: this one is closed.
-                    if (asked == home) redirectGuard.onExternalAuthFailed()
-                    host.post { if (asked == home) host.stopWaiting("external auth failed: ${a.reason}") }
+                    if (stillUp(asked)) redirectGuard.onExternalAuthFailed()
+                    host.post { if (stillUp(asked)) host.stopWaiting("external auth failed: ${a.reason}") }
                     JSONObject().put("success", false)
                 }
             }

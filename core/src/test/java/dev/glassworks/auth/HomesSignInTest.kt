@@ -331,9 +331,12 @@ class HomesSignInTest {
         val replies = LinkedBlockingQueue<JSONObject>()
         auth.accessToken("${x.base}/lovelace/0", topLevel = true, force = true) { replies += it }
         HaAuth.openHome(b)
+        // Asked by the page that's about to close, with the next home open and its page not yet.
+        auth.accessToken("${x.base}/lovelace/0", topLevel = true, force = true) { replies += it }
+        repeat(2) { requireNotNull(replies.poll(10, TimeUnit.SECONDS)) { "no reply" } }
+        assertEquals(listOf("finishing"), around.said.toList())
         auth.pageOpened()
         x.go.countDown()
-        replies.poll(10, TimeUnit.SECONDS)
         Thread.sleep(300)
         assertEquals("no login page, and no uncovering", listOf("finishing"), around.said.toList())
     }
