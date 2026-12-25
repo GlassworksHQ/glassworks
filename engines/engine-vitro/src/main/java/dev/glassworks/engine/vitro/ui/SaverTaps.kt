@@ -82,7 +82,7 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
 
         private fun ids(from: Any?): List<String> = when (from) {
             is String -> from.split(',').map(::plain)
-            is JSONArray -> (0 until from.length()).map { plain(from.optString(it)) }
+            is JSONArray -> (0 until from.length()).map { plain(from.opt(it).toString()) }
             is List<*> -> from.map { plain(it.toString()) }
             else -> emptyList()
         }

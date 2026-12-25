@@ -94,6 +94,9 @@ data class CardScope(
     /** What decides about a tap while the card is [lookOnly]; null when it takes none. */
     internal val taps: SaverTaps? get() = beside?.taps
 
+    /** For what only the dashboard can show, while the card is [lookOnly]: the screensaver closes. */
+    internal val wakes: (String) -> Unit get() = { _ -> taps?.wake() }
+
     /** [act], once [Beside.opens] heard. */
     fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
 
