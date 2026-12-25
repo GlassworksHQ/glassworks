@@ -79,9 +79,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
     internal val featurePausers = ArrayList<(Boolean) -> Unit>()
     /**
-     * What a feature that measures itself once (the playback feature's `_measureCard`) forgets while HA's not-found
-     * warning stands in for the tile: hui-tile-card renders `hui-warning` alone then and drops its features, so the
-     * feature it renders when the entity comes back is a new one, which measures again. Internal for TileCardFeatures.kt.
+     * What a feature forgets while HA's not-found warning stands in for the tile (a trend graph's or a forecast's
+     * subscription that was refused): hui-tile-card renders `hui-warning` alone then and drops its features, so the
+     * feature it renders when the entity comes back is a new one. Internal for TileCardFeatures.kt.
      */
     internal val featureResets = ArrayList<() -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
