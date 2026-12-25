@@ -4,6 +4,8 @@ import type { KilnEntry } from '@glassworks/kiln-core';
 
 /** By frame id; catalog.ts's ENGINE lists the same ids. */
 export const KILN: Record<string, () => Promise<KilnEntry>> = {
+  'apolosign-calendar': () => Promise.all([import('@glassworks/apolosign-calendar-installer/kiln'), import('@glassworks/apolosign-calendar-installer/sim')])
+    .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'aqara-s1-plus': () => import('@glassworks/aqara-s1-plus-installer').then((m) => ({ kind: 'wizard', frame: m.kilnFrame, sim: m.kilnSim })),
   'lululemon-mirror': () => Promise.all([import('@glassworks/lululemon-mirror-installer/kiln'), import('@glassworks/lululemon-mirror-installer/sim')])
     .then(([k, s]) => ({ kind: 'device', frame: k.kilnFrame, sim: s.kilnSim })),

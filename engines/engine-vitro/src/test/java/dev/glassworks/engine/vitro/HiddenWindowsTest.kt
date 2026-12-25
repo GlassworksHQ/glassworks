@@ -313,6 +313,20 @@ class HiddenWindowsTest {
         }
     }
 
+    /** The cards are current before the black clears (#3986), with the waking finger still down: a window waits until it's up. */
+    @Test fun aWindowStaysAwayUntilTheWakingFingerIsUpThoughTheCardsAreBack() {
+        val w = date()
+        val decor = w.dialog!!.window!!.decorView
+        vv.cover.setDark(true); vv.cover.set(true); idle(600)
+        vv.cover.set(false); idle(600)
+        assertFalse("the cards go on", vv.cover.resting)
+        assertFalse("the finger is still down", decor.visibility == View.VISIBLE)
+        vv.cover.setDark(false); idle(600)
+        assertTrue(w.showing())
+        assertEquals("it's up", View.VISIBLE, decor.visibility)
+        w.dialog.dismiss(); one<DateTimeFields>().dialog?.close(); idle(600)
+    }
+
     /** Every touch in a dialog goes by the activity first (#4119), one that's hidden under the black too: neither it nor what it covers acts. */
     @Test fun aHiddenDialogGetsNoTouchByTheActivityEither() {
         val panel = Robolectric.buildActivity(DialogInputTest.Panel::class.java).setup().get()

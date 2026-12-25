@@ -625,6 +625,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** Fills the card with [color] from a cascade that knows its content, keeping its radius and border. */
     protected fun fillFromCascade(color: Int) {
+        borderSurface?.let { if (it !== background) background = it } // a color takes the place of gradients, under the border
         (background as? GradientDrawable)?.let { (it.mutate() as GradientDrawable).setColor(color) }
     }
 

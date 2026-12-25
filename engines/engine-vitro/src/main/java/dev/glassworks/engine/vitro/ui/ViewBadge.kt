@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Color
+import android.graphics.drawable.LayerDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -85,11 +87,13 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         gravity = Gravity.CENTER
         clipToPadding = false // the icon starts 4 px into it
         // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
-        background = HaCardDrawable().apply {
+        val fill = theme.cardBackgroundLayers
+        val pill = HaCardDrawable().apply {
             cornerRadius = 18f * dp
-            setColor(theme.cardBackgroundColor)
+            setColor(if (fill == null) theme.cardBackgroundColor else Color.TRANSPARENT)
             setStroke(ctx.px(1f).coerceAtLeast(1), theme.cardBorderColor)
         }
+        background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, 18f * dp), pill))
         minimumHeight = ctx.px(36f)
         minimumWidth = ctx.px(36f)
         addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)))

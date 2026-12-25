@@ -113,7 +113,35 @@ class DeviceFrame(
             hasAgent = true,
         )
 
-        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1)
+        /**
+         * The Apolosign Digital Calendar family (15.6", 21.5", and 27" FHD/4K; OEM Shenzhen Electron Technology,
+         * Rockchip RK3576, Google EDLA-certified Android 15–16). Every calendar size shares `ro.product.model`
+         * ("Apolosign Calendar", or the model code on select batches) and carries a unique `ro.product.device`
+         * codename verified in Google Play's `supported_devices.csv` (frames/apolosign-calendar/research/hardware.md).
+         * Commercial signage with a camera (`WF3289T`) and battery-powered portable TVs (`PackGo`/`StandMe`) are
+         * intentionally excluded.
+         */
+        val APOLOSIGN_CALENDAR = DeviceFrame(
+            id = "apolosign-calendar",
+            brand = "Apolosign",
+            modelName = "Digital Calendar",
+            mark = { prop ->
+                val device = prop("ro.product.device")
+                val model = prop("ro.product.model")
+                when (device) {
+                    "FA1569T", "WF2189T" -> model == "Apolosign Calendar" || model == device
+                    "FA2169T", "FA2769T", "FA2769T4K" -> model == "Apolosign Calendar"
+                    "FA158AT", "WF1589T" -> model == device
+                    else -> false
+                }
+            },
+            // Corded VESA wall displays with no internal battery (confirmed on live 21.5" hardware logs).
+            mayHaveBattery = false,
+            // G-sensor supports landscape and portrait wall mounting.
+            mayAutoRotate = true,
+        )
+
+        val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR)
 
         /** The device frame whose mark this device carries, by its system properties ([prop]); null for any other device. */
         fun of(prop: (String) -> String): DeviceFrame? = ALL.firstOrNull { it.mark(prop) }
