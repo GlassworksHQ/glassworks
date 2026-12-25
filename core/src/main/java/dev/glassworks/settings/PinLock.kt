@@ -7,6 +7,9 @@ package dev.glassworks.settings
 import android.content.SharedPreferences
 import android.os.SystemClock
 import android.util.Base64
+import dev.glassworks.auth.UrlConnectionPoster
+import dev.glassworks.discovery.HaUrls
+import dev.glassworks.manage.HaSignIn
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -112,10 +115,10 @@ class PinLock(
     /** Whether the panel's Home Assistant is the one the PIN was set with, or none is set: only then its administrators get in without it. */
     fun trustsHome(): Boolean = !isSet || store.getString(HOME, null) == home()
 
-    /** Someone past the PIN changed the panel's Home Assistant address: that one counts from now on. */
+    /** Someone past the PIN changed the panel's Home Assistant address: [to], which [homeProblem] looked at, counts from now on. */
     @Synchronized
-    fun trustHome() {
-        if (isSet) store.edit().putString(HOME, home()).commit()
+    fun trustHome(to: String? = home()) {
+        if (isSet) store.edit().putString(HOME, to).commit()
     }
 
     private fun decode(s: String): Record? = runCatching {
@@ -139,6 +142,23 @@ class PinLock(
         /** The wait after [tries] wrong ones in a row: from the fifth on, each makes the next wait longer, up to 15 min. */
         private fun waitAfter(tries: Int): Long =
             if (tries < FREE_TRIES) 0L else WAITS_S[minOf(tries - FREE_TRIES, WAITS_S.size - 1)] * 1000
+
+        /**
+         * Why Home Assistant at [base] can't be the way back from a forgotten PIN, in words, or null: it's off the network, or
+         * nothing answers there. A set PIN may not go with such an address: one that has changed since the panel found it
+         * would never be the panel's again. Looks a name up and asks the address, so off the main thread.
+         */
+        fun homeProblem(base: String?, local: (String) -> Boolean = { HaSignIn.isLocal(it) }, answers: (String) -> Boolean = ::answersAsHome): String? = when {
+            base != null && !local(base) -> settingsText("settings.pin.homeAway")
+            base == null || !answers(base) -> settingsText("settings.pin.homeSilent")
+            else -> null
+        }
+
+        /** Whether [base] answers as Home Assistant now, as discovery checks it. */
+        private fun answersAsHome(base: String): Boolean {
+            val (status, body) = UrlConnectionPoster(timeoutMs = 5_000).get("$base/manifest.json", 32 * 1024)
+            return HaUrls.looksLikeHaManifest(status, body)
+        }
 
         /** Why [pin] can't be one, in words, or null. */
         fun problem(pin: String): String? =

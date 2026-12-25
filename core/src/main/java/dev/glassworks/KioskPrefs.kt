@@ -104,7 +104,11 @@ class KioskPrefs(
      * configured dashboard [url], else the discovered [haUrl]. Null if neither is known.
      */
     val haBase: String?
-        get() = (if (isAutoUrl) null else OAuth.origin(url)) ?: haUrl.takeIf { it.isNotEmpty() }
+        get() = baseOf(urlSetting)
+
+    /** What [haBase] would be with [setting] as the address, as things are now. */
+    fun baseOf(setting: String): String? =
+        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(route(setting).url)) ?: haUrl.takeIf { it.isNotEmpty() }
 
     /**
      * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address

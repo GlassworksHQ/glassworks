@@ -71,8 +71,8 @@ class CoreSettings(
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
     /** The PIN in front of managing the panel; null leaves its row out. */
     private val pin: PinLock? = null,
-    /** Whether a Home Assistant address is on the local network. */
-    private val localHome: (String) -> Boolean = { dev.glassworks.manage.HaSignIn.isLocal(it) },
+    /** Why a Home Assistant address can't go with a set PIN ([PinLock.homeProblem]). */
+    private val homeProblem: (String?) -> String? = { PinLock.homeProblem(it) },
     /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
     private val wifi: SettingsItem? = null,
 ) {
@@ -110,19 +110,11 @@ class CoreSettings(
             ) { raw, done ->
                 val v = raw.trim()
                 if (v.isEmpty() || v.equals(KioskPrefs.AUTO, ignoreCase = true)) {
-                    pinned(prefs.haUrl, done) {
-                        prefs.urlSetting = KioskPrefs.AUTO
-                        pin?.trustHome()
-                        done(null)
-                    }
+                    pinned(KioskPrefs.AUTO, done)
                 } else {
                     val normalized = HaUrls.normalizeDashboardUrl(v)
                     if (normalized == null) done(HA_ADDRESS_ERROR)
-                    else pinned(normalized, done) {
-                        prefs.urlSetting = normalized
-                        pin?.trustHome()
-                        done(null)
-                    }
+                    else pinned(normalized, done)
                 }
             },
             dashboard(),
@@ -395,14 +387,24 @@ class CoreSettings(
     )
 
     /**
-     * [save] for the Home Assistant address [url], unless a PIN is set and it isn't on the local network: Manage takes no Home
-     * Assistant sign-in through such an address, and that is the way back for whoever forgets the PIN. Finding out can take a
-     * name lookup, so off the main thread.
+     * Saves [setting] as the Home Assistant address, unless a PIN is set and [homeProblem] has something against it: Manage
+     * takes no Home Assistant sign-in there then, and that is the way back for whoever forgets the PIN. What was looked at is
+     * what the PIN counts for, whatever the panel finds next. Off the main thread, since looking takes a moment.
      */
-    private fun pinned(url: String, done: (String?) -> Unit, save: () -> Unit) {
-        if (pin?.isSet != true) return save()
-        val base = dev.glassworks.auth.OAuth.origin(url)
-        Thread({ if (base != null && localHome(base)) save() else done(settingsText("settings.pin.homeAway")) }, "gw-pin-home").start()
+    private fun pinned(setting: String, done: (String?) -> Unit) {
+        if (pin?.isSet != true) {
+            prefs.urlSetting = setting
+            return done(null)
+        }
+        Thread({
+            val base = prefs.baseOf(setting)
+            val problem = homeProblem(base)
+            if (problem == null) {
+                prefs.urlSetting = setting
+                pin.trustHome(base)
+            }
+            done(problem)
+        }, "gw-pin-home").start()
     }
 
     /**

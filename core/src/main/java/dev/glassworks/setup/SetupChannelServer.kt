@@ -154,11 +154,19 @@ object SetupChannelServer {
          * secure-context hosts, or the dashboard's origin (KioskPrefs.engineStart; the legacy engine holds
          * pages to it for the life of the process, #198). The setting is saved first so the reply already has
          * it; the reload/restart runs after the reply.
+         *
+         * With a settings PIN, the setup page gets this far only once someone past it allowed it ([KioskPrefs.lanSetupLimited]),
+         * so the PIN goes with the new address as from the settings, under the same conditions. Over USB nobody was asked for it:
+         * there the PIN stays with the old one.
          */
         override fun setHa(url: String): SetupChannel.Change {
+            val pin = runtime.pinLock(ctx).takeIf { via == ImprovDone.Via.SETUP_PAGE && it.isSet }
+            val base = prefs.baseOf(url)
+            if (pin != null) dev.glassworks.settings.PinLock.homeProblem(base)?.let { return SetupChannel.Change(error = it) }
             val restart = InstallerGlue.onMain {
                 val before = prefs.engineStart()
                 prefs.urlSetting = url
+                pin?.trustHome(base)
                 prefs.engineStart() != before
             } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))
             Log.i(TAG, "Home Assistant address set from the installer: $url${if (restart) " (restarting: the engine starts with it)" else ""}")
