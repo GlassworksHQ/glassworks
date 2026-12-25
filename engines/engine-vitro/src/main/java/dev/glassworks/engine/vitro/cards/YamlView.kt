@@ -16,11 +16,13 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 
 /**
@@ -42,8 +44,8 @@ internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) 
         layoutDirection = LAYOUT_DIRECTION_LTR
         val corner = 4f * ctx.dp
         val top = floatArrayOf(corner, corner, corner, corner, 0f, 0f, 0f, 0f)
-        background = GradientDrawable().apply { cornerRadii = top; setColor(theme.cardBackgroundColor) }
-        val gutter = theme.secondaryBackgroundColor
+        background = GradientDrawable().apply { cornerRadii = top; setColor(own("code-editor-background-color") ?: theme.plainCardColor) }
+        val gutter = own("code-editor-gutter-color") ?: theme.secondaryBackgroundColor
         addView(FrameLayout(ctx.context).apply {
             background = GradientDrawable().apply { cornerRadii = top; setColor(gutter) }
             addView(FrameLayout(ctx.context).apply {
@@ -79,6 +81,9 @@ internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) 
             }, LayoutParams(0, WRAP_CONTENT, 1f))
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
+
+    /** A color the theme gives the editor alone (codemirror.ts, `haTheme`). */
+    private fun own(name: String): Int? = theme.vars[name]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) }
 
     /** The same text again leaves what's there; a new one keeps as many pieces as were shown. */
     fun set(new: List<YamlLines.Piece>) {

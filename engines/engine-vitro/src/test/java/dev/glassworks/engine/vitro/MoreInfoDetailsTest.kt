@@ -10,6 +10,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -23,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.MoreInfoDetailsView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.TextPieces
 import dev.glassworks.engine.vitro.cards.YamlLines
+import dev.glassworks.engine.vitro.cards.YamlView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -168,6 +171,29 @@ class MoreInfoDetailsTest {
             braces(sheet)
             assertEquals("and back", "Entity", texts(details(sheet)).first())
         }
+    }
+
+    /** A theme that makes its cards see-through leaves the editor as it is, and one can color the editor by itself (codemirror.ts, `haTheme`). */
+    @Test fun aGlassThemeLeavesTheEditorReadable() {
+        for (dark in listOf(true, false)) {
+            val solid = if (dark) 0xFF1C1C1C.toInt() else Color.WHITE
+            val glass = ThemeResolver.resolve(ThemeCatalog(), dark).let { it.copy(cardBackgroundColor = 0x33FFFFFF, vars = it.vars + ("ha-card-background" to "rgba(255,255,255,0.2)")) }
+            fun view(vars: Map<String, String> = emptyMap()) = YamlView(testContext(activity, store, theme = glass.copy(vars = glass.vars + vars), viewIndex = -1)) {}
+            fun fill(v: View) = (v.background as GradientDrawable).color!!.defaultColor
+            assertEquals("dark $dark", solid, fill(view()))
+            assertTrue("text on it", contrast(glass.primaryTextColor, solid) > 4.5)
+            val own = view(mapOf("code-editor-background-color" to "#102030", "code-editor-gutter-color" to "var(--my-gutter)", "my-gutter" to "#405060"))
+            assertEquals(0xFF102030.toInt(), fill(own))
+            assertEquals(0xFF405060.toInt(), fill(own.getChildAt(0)))
+            assertEquals(0xFF123456.toInt(), YamlLines.Colors(glass.copy(vars = glass.vars + ("codemirror-property" to "#123456"))).key)
+        }
+    }
+
+    /** WCAG's contrast of two opaque colors. */
+    private fun contrast(a: Int, b: Int): Double {
+        fun light(c: Int) = listOf(Color.red(c) to 0.2126, Color.green(c) to 0.7152, Color.blue(c) to 0.0722).sumOf { (v, w) -> (v / 255.0).let { if (it <= 0.04045) it / 12.92 else Math.pow((it + 0.055) / 1.055, 2.4) } * w }
+        val (x, y) = listOf(light(a), light(b)).sortedDescending()
+        return (x + 0.05) / (y + 0.05)
     }
 
     @Test fun whatsInAKeyOrATextIsNotAMark() {

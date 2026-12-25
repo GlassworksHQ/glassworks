@@ -8,7 +8,6 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
  * YAML as [dev.glassworks.engine.vitro.data.HaYaml] writes it, colored as Home Assistant's editor does (`codemirror.ts`:
@@ -23,15 +22,14 @@ internal object YamlLines {
         override fun hashCode() = numbers.hashCode()
     }
 
-    /** `--codemirror-…`, a theme's own or Home Assistant's for a dark and a light one. */
+    /** `--codemirror-…`, a theme's own or Home Assistant's for a dark and a light one. Made on the main thread. */
     class Colors(theme: ResolvedTheme) {
-        private val of = { name: String, dark: Int, light: Int -> theme.vars["codemirror-$name"]?.let { ThemeResolver.parseColor(it) } ?: if (theme.dark) dark else light }
-        val key = of("property", 0xFFC792EA.toInt(), 0xFF990055.toInt())
-        val mark = of("def", 0xFF82AAFF.toInt(), 0xFF8DA6CE.toInt())
-        val string = of("string", 0xFFC3E88D.toInt(), 0xFF0077AA.toInt())
-        val number = of("number", 0xFFFF5370.toInt(), 0xFFCA7841.toInt())
-        val atom = of("atom", 0xFFF78C6C.toInt(), 0xFFFF9900.toInt())
-        val block = of("operator", 0xFF89DDFF.toInt(), 0xFFCDA869.toInt())
+        val key = theme.color("codemirror-property")
+        val mark = theme.color("codemirror-def")
+        val string = theme.color("codemirror-string")
+        val number = theme.color("codemirror-number")
+        val atom = theme.color("codemirror-atom")
+        val block = theme.color("codemirror-operator")
     }
 
     fun pieces(yaml: String, colors: Colors): List<Piece> {
