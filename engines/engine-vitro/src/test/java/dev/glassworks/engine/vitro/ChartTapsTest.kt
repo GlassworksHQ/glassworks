@@ -596,7 +596,7 @@ class ChartTapsTest {
         sensor("sensor.in", "Inside")
         val u = LineUnit("°C", mutableListOf(entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "90", 1.0 to "21")))
         val spec = stateHistoryLineSpec(ctx, u, now - 4 * hour, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
-        val cut = dev.glassworks.engine.vitro.cards.LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, 10.0, 30.0, windowStart = spec.windowStart)
+        val cut = dev.glassworks.engine.vitro.cards.LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, 10.0, 30.0)
         val scene = HaLineChart.scene(cut, 600f, ctx)
         val words = HistoryLineWords(ctx, u, cut)
         val past = words.at(scene, scene.xOf(now - 2.0 * hour), 100f)!!

@@ -243,7 +243,7 @@ class HistoryWorkTest {
             val history = ReflectionHelpers.getField<HistoryResult>(card, "history")
             val full = stateHistoryLineSpec(ctx, history.line.single(), now - 24 * 3_600_000, now, ReflectionHelpers.callInstanceMethod(card, "chartWidthCss"),
                 ReflectionHelpers.callInstanceMethod(card, "getNames"), emptyMap(), true, "", null, null, false).first
-            assertEquals(full.xMin to full.windowStart, drawn.xMin to drawn.windowStart)
+            assertEquals(full.xMin, drawn.xMin)
             assertEquals(full.lines.size, drawn.lines.size)
             for ((a, b) in full.lines.zip(drawn.lines)) {
                 assertArrayEquals("minute $m", a.xs, b.xs, 0.0)

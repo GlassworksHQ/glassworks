@@ -1,0 +1,46 @@
+{
+ "title": "History graph: a week of a value that changes a lot from hour to hour, with three days in the recorder: the hour before the week reaches in from its left edge (#4429)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "hours_to_show": 168,
+  "entities": [
+   "sensor.attic_temperature"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_temperature": {
+    "state": "20.6",
+    "last_changed": -480,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Attic"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   }
+  ],
+  "history": {
+   "sensor.attic_temperature": {
+    "wave": {
+     "min": 0,
+     "max": 100,
+     "period": "5h",
+     "step": "30m",
+     "decimals": 1
+    },
+    "kept": "-3d"
+   }
+  }
+ }
+}
