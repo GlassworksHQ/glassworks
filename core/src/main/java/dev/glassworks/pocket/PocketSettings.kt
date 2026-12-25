@@ -17,7 +17,6 @@ import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
@@ -36,8 +35,9 @@ import dev.glassworks.ui.OverlayLook
 private val T = Catalog("pocket")
 
 /**
- * Glassworks Pocket's settings, one short page ([PocketMenu] shows it in the side menu): which dashboard opens, what draws
- * it, and the two ways out, a wall panel and signing out. Each asks once more in place, since both end what's on screen.
+ * Glassworks Pocket's settings, one short page ([PocketMenu] shows it in the side menu): which home is open and the others,
+ * which dashboard it opens with, what draws it, and the ways out: a wall panel, signing out, removing the home. Each of
+ * those asks once more in place, since they end what's on screen.
  * It's in the dashboard's own colors ([OverlayLook]), as the sidebar beside it is.
  */
 @SuppressLint("ViewConstructor")
@@ -45,14 +45,17 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
 
     /** What it shows, as it opens. */
     class Now(
-        /** Home Assistant's host, as someone would type it. */
-        val home: String,
+        /** The home that's open, and all of them ([Homes]): asked again as one changes. */
+        val home: () -> Home,
+        val homes: () -> List<Home>,
         /** The dashboard that opens, one of [DashboardOptions.pickerOptions]. */
         val dashboard: (List<Dashboard>) -> String,
         val vitro: Boolean,
         val version: String,
         /** The Home Assistant app is on the phone, and this wasn't opened beside a row for it. */
         val homeAssistantApp: Boolean,
+        /** Another home is signed in, and opens when someone signs out of this one. */
+        val anotherOpens: Boolean,
     )
 
     interface Actions {
@@ -62,6 +65,9 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         fun openHomeAssistantApp()
         fun useAsWallPanel()
         fun signOut()
+        fun openHome(id: String)
+        fun addHome()
+        fun removeHome()
     }
 
     private val ui = Glass(context, look.colors)
@@ -69,9 +75,20 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private val press = OverlayLook.withAlpha(c.tx, 0.12f)
     private fun px(v: Int) = ui.px(v.toFloat())
     private val body = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(14), px(4), px(14), px(20)) }
+    private lateinit var home: Row
     private lateinit var opensWith: Row
-    private var choices: View? = null
-    private val heard: (List<Dashboard>) -> Unit = { post { showDashboard(it) } }
+    private val homes = Choices({ home }) {
+        val open = now.home().id
+        val names = now.homes().names()
+        now.homes().map { h -> Choice(names.getValue(h.id), h.host, h.id == open) { actions.openHome(h.id) } }
+    }
+    private val dashboards = Choices({ opensWith }) {
+        val list = Dashboards.latest.orEmpty()
+        val current = now.dashboard(list)
+        DashboardOptions.pickerOptions(list, current).map { Choice(named(it), "", it == current) { actions.openWith(it) } }
+    }
+    private val heard: (List<Dashboard>) -> Unit = { post(::showDashboard) }
+    private val homesChanged: () -> Unit = { post(::showHome) }
 
     init {
         orientation = VERTICAL
@@ -90,10 +107,14 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; addView(body) }, LayoutParams(MATCH_PARENT, 0, 1f))
 
         group {
-            opensWith = Row(T("pocket.opensWith"), sign = Sign.DOWN) { toggleChoices() }
-            addView(opensWith)
+            home = if (now.homes().size > 1) Row("", sign = Sign.DOWN, wide = true) { homes.toggle() } else Row("", wide = true)
+            addView(home)
             line()
-            addView(Row(T("pocket.connectedTo")).apply { value = now.home })
+            addView(Row(T("pocket.homes.add"), sign = Sign.ADD) { actions.addHome() })
+        }
+        group {
+            opensWith = Row(T("pocket.opensWith"), sign = Sign.DOWN) { dashboards.toggle() }
+            addView(opensWith)
         }
         group {
             addView(drawnBy())
@@ -102,28 +123,41 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         group {
             ask(T("pocket.wall"), c.tx, T("pocket.wall.body"), T("pocket.wall.yes")) { actions.useAsWallPanel() }
             line()
-            ask(T("pocket.signOut"), look.glassRose, T("pocket.signOut.body"), T("pocket.signOut")) { actions.signOut() }
+            ask(T("pocket.signOut"), look.glassRose, if (now.anotherOpens) T("pocket.signOut.body.another") else T("pocket.signOut.body"), T("pocket.signOut")) { actions.signOut() }
+            line()
+            ask(T("pocket.homes.remove"), look.glassRose, T("pocket.homes.remove.body"), T("pocket.homes.remove.yes")) { actions.removeHome() }
         }
         body.addView(ui.text(12.5f, c.mu).apply {
             text = T("pocket.name") + "\n" + T("pocket.version", "version" to now.version)
             gravity = Gravity.CENTER
             setLineSpacing(px(3).toFloat(), 1f)
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(6) })
-        showDashboard(Dashboards.latest.orEmpty())
+        showHome()
+        showDashboard()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Dashboards.addListener(heard)
-        Dashboards.latest?.let(::showDashboard)
+        Homes.addListener(homesChanged)
+        showHome()
+        showDashboard()
     }
 
     override fun onDetachedFromWindow() {
         Dashboards.removeListener(heard)
+        Homes.removeListener(homesChanged)
         super.onDetachedFromWindow()
     }
 
-    // ---- which dashboard opens
+    // ---- which home is open, and which dashboard it opens with
+
+    private fun showHome() {
+        val open = now.home()
+        home.name = now.homes().names()[open.id] ?: open.title
+        home.under = if (home.name == open.host) "" else open.host
+        homes.refresh()
+    }
 
     private fun named(option: String) = when (option) {
         DashboardOptions.DEFAULT -> T("pocket.opensWith.default")
@@ -131,44 +165,54 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         else -> option
     }
 
-    private fun showDashboard(list: List<Dashboard>) {
-        opensWith.value = named(now.dashboard(list))
-        if (choices != null) { closeChoices(); openChoices(list) }
+    private fun showDashboard() {
+        opensWith.value = named(now.dashboard(Dashboards.latest.orEmpty()))
+        dashboards.refresh()
     }
 
-    private fun toggleChoices() {
-        moving()
-        if (choices == null) openChoices(Dashboards.latest.orEmpty()) else closeChoices()
-    }
+    /** One of [Choices]: its words, smaller ones under them or "", and what picking it does. */
+    private class Choice(val words: String, val under: String, val chosen: Boolean, val pick: () -> Unit)
 
-    private fun closeChoices() {
-        choices?.let { (it.parent as LinearLayout).removeView(it) }
-        choices = null
-        opensWith.turned = false
-    }
+    /** What can be picked instead of what [row] says, in a list that opens under it. */
+    private inner class Choices(private val row: () -> Row, private val all: () -> List<Choice>) {
+        private var box: View? = null
 
-    private fun openChoices(list: List<Dashboard>) {
-        val current = now.dashboard(list)
-        val box = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(8), 0, px(8), px(8)) }
-        for (option in DashboardOptions.pickerOptions(list, current)) {
-            val chosen = option == current
-            box.addView(ui.text(15f, if (chosen) c.tx else c.mu, if (chosen) Inter.MEDIUM else Inter.REGULAR).apply {
-                text = named(option)
-                setSingleLine()
-                ellipsize = TextUtils.TruncateAt.END
-                gravity = Gravity.CENTER_VERTICAL
-                minHeight = px(44)
-                setPadding(px(12), 0, px(12), 0)
-                isSelected = chosen
-                isFocusable = true
-                background = ripple(if (chosen) ui.surface(12f, OverlayLook.withAlpha(c.a, 0.16f), Color.TRANSPARENT) else null, 12f)
-                setOnClickListener { if (chosen) toggleChoices() else actions.openWith(option) }
-            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        fun toggle() { moving(); if (box == null) open() else close() }
+
+        fun refresh() { if (box != null) { close(); open() } }
+
+        private fun close() {
+            box?.let { (it.parent as LinearLayout).removeView(it) }
+            box = null
+            row().turned = false
         }
-        val into = opensWith.parent as LinearLayout
-        into.addView(box, into.indexOfChild(opensWith) + 1, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        choices = box
-        opensWith.turned = true
+
+        private fun open() {
+            val list = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(8), 0, px(8), px(8)) }
+            for (choice in all()) list.addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = px(44)
+                setPadding(px(12), px(6), px(12), px(6))
+                addView(line(15f, choice.words, if (choice.chosen) c.tx else c.mu, if (choice.chosen) Inter.MEDIUM else Inter.REGULAR))
+                if (choice.under.isNotEmpty() && choice.under != choice.words) addView(line(12.5f, choice.under, c.mu))
+                isSelected = choice.chosen
+                isFocusable = true
+                saysButton()
+                background = ripple(if (choice.chosen) ui.surface(12f, OverlayLook.withAlpha(c.a, 0.16f), Color.TRANSPARENT) else null, 12f)
+                setOnClickListener { if (choice.chosen) toggle() else choice.pick() }
+            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            val into = row().parent as LinearLayout
+            into.addView(list, into.indexOfChild(row()) + 1, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            box = list
+            row().turned = true
+        }
+    }
+
+    private fun line(sp: Float, words: String, ink: Int, weight: Int = Inter.REGULAR) = ui.text(sp, ink, weight).apply {
+        text = words
+        setSingleLine()
+        ellipsize = TextUtils.TruncateAt.END
     }
 
     // ---- what draws it
@@ -241,13 +285,22 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private fun ripple(under: GradientDrawable?, radius: Float) =
         RippleDrawable(android.content.res.ColorStateList.valueOf(press), under, ui.surface(radius, Color.WHITE, Color.TRANSPARENT))
 
-    /** Its words, what it's set to, and a sign for what a tap does. Without [act] it only tells. */
-    private inner class Row(label: String, ink: Int = c.tx, sign: Int? = null, act: (() -> Unit)? = null) : LinearLayout(context) {
+    /** Its words, what it's set to, and a sign for what a tap does. Without [act] it only tells. [wide]: its words may be long, and it's set to nothing. */
+    private inner class Row(label: String, ink: Int = c.tx, sign: Int? = null, wide: Boolean = false, act: (() -> Unit)? = null) : LinearLayout(context) {
+        private val words = line(15f, label, ink)
+        private val small = line(12.5f, "", c.mu).apply { visibility = View.GONE }
         private val says = ui.text(14f, c.mu).apply { gravity = Gravity.END; setSingleLine(); ellipsize = TextUtils.TruncateAt.MIDDLE }
         private val mark = sign?.let { Sign(context, it, c.mu) }
 
         var value: String = ""
             set(v) { field = v; says.text = v; says.visibility = if (v.isEmpty()) View.GONE else View.VISIBLE }
+
+        var name: String = label
+            set(v) { field = v; words.text = v }
+
+        /** Smaller words under its own. */
+        var under: String = ""
+            set(v) { field = v; small.text = v; small.visibility = if (v.isEmpty()) View.GONE else View.VISIBLE }
 
         /** What it opens is open under it. */
         var turned = false
@@ -258,29 +311,29 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
             minimumHeight = px(52)
             setPadding(px(16), px(8), px(if (sign == null) 16 else 12), px(8))
             // The words keep their own width: what it's set to shortens.
-            addView(ui.text(15f, ink).apply { text = label }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-            addView(FrameLayout(context).apply { addView(says, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL)) }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(14) })
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(words)
+                addView(small, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = px(3) })
+            }, if (wide) LayoutParams(0, WRAP_CONTENT, 1f) else LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            if (!wide) addView(FrameLayout(context).apply { addView(says, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL)) }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = px(14) })
             if (mark != null) addView(mark, LayoutParams(px(20), px(20)).apply { marginStart = px(6) })
             if (act != null) {
                 isFocusable = true
                 background = ripple(null, 0f)
                 setOnClickListener { act() }
-                accessibilityDelegate = object : AccessibilityDelegate() {
-                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                        super.onInitializeAccessibilityNodeInfo(host, info)
-                        info.className = "android.widget.Button"
-                    }
-                }
+                saysButton()
             }
         }
     }
 
     /** One stroked sign on a 24-unit grid. Pointing back follows the reading direction. */
-    private class Sign(context: Context, private val sign: Int, private val ink: Int) : View(context) {
+    internal class Sign(context: Context, private val sign: Int, private val ink: Int) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.8f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = ink }
         private val path = Path().apply {
             when (sign) {
                 BACK -> { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
+                ADD -> { moveTo(12f, 6f); lineTo(12f, 18f); moveTo(6f, 12f); lineTo(18f, 12f) }
                 DOWN -> { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }
                 else -> { moveTo(8f, 16f); lineTo(16.5f, 7.5f); moveTo(9.5f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 14.5f) }
             }
@@ -300,6 +353,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
             const val BACK = 0
             const val DOWN = 1
             const val OUT = 2
+            const val ADD = 3
         }
     }
 }

@@ -132,7 +132,7 @@ object HaDisplay {
     /** Held by [connectionTo] and [reset] (which it calls): a leaf ([OrderedLock.LEAF]). */
     private val connectionLock = OrderedLock(OrderedLock.LEAF, "HaDisplay", leaf = true)
 
-    /** The Home Assistant (its origin) whose data this holds, set by [connectionTo]. */
+    /** The Home Assistant (its origin, and in Pocket its home) whose data this holds, set by [connectionTo]. */
     @Volatile private var origin: String? = null
 
     /**
@@ -142,9 +142,11 @@ object HaDisplay {
      * so every domain's and integration's icons and words are asked for again.
      */
     fun connectionTo(origin: String?) = connectionLock.locked {
-        if (origin == null || origin != this.origin) {
+        // Two homes in Pocket may be at one address. On a wall panel the space is always "".
+        val here = origin?.let { dev.glassworks.web.HaPageData.space + it }
+        if (here == null || here != this.origin) {
             reset()
-            this.origin = origin
+            this.origin = here
             return@locked
         }
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
