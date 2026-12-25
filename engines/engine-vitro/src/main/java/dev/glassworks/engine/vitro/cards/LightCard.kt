@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOr
@@ -91,7 +92,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
     }
-    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.disabledTextColor, ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
+    // `--control-circular-slider-background: var(--slider-track-color)` (hui-light-card.ts), which is `--scrollbar-thumb-color`
+    // where a theme doesn't say otherwise.
+    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
         minSide = ctx.px(100f)
         maxSide = ctx.px(200f)
     }
@@ -333,7 +336,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 internal class BrightnessDialView(
     context: Context,
     private val activeColor: Int,
-    private val trackColor: Int,
+    internal val trackColor: Int,
     private val offIconColor: Int,
     private val handleRingColor: Int,
 ) : View(context) {
@@ -408,6 +411,7 @@ internal class BrightnessDialView(
         on = isOn
         fraction = frac.coerceIn(0f, 1f)
         basePath = MdiIcons.pathFor(iconName)
+        if (basePath.isEmpty) IconSets.await(this, iconName)
         tint = iconColor
         dims = dimmable
         if (!enabled && touchMode != TOUCH_NONE) {

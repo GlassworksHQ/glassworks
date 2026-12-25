@@ -71,10 +71,24 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Reset favorites" and "Copy favorites" in that menu | They change the favorites right there (read in the source, not tried) | They're not there; "Edit favorites" opens Home Assistant's dialog | Home Assistant has no address that leads to them | #2473, `MoreInfoRowsTest` |
 | "Edit person" in that menu, for a person written in YAML | It's there, though the page can't change such a person: the check compares `false` with the word "false" (read in the source, not tried) | It's not there | A row that leads nowhere helps nobody | #2473, `MoreInfoRowsTest` |
 
+## Under the audio tab
+
+While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) sits on the middle of the screen's bottom edge and takes the touches there. Home Assistant has nothing like it.
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| The end of a page while the tab shows | No tab | The page scrolls up to 56 px further, so its last row can stand clear of the tab. A picture that scrolls with the page doesn't reach into that strip | A tap on the last row would open the music's controls | #3996, `BottomCoverTest` |
+| A pinned card, a view's footer, a sidebar's tabs or the History page's zoom bar under the tab | No tab | It moves up over the tab, and back once the tab is gone. One beside the tab stays. Pinned cards right above it move up by as much, and if one of those has no room, none of them moves | The same | #3996, `BottomCoverTest`, `HistoryZoomTest` |
+| A panel view whose card fills the screen, a pinned card as tall as the screen, a web card that fills the view, and Home Assistant's own pages | No tab | They stay as they are, and the tab covers their bottom middle | They'd have to shrink each time a song starts | #3996, `BottomCoverTest` |
+
 ## Styles (card_mod) and layout-card
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A horizontal or vertical stack pinned with `position: fixed` and no `height` | The stack is as tall as the window and lies over the whole page, because its own `:host` has `height: 100%` (seen on its page) | A bar as tall as its cards | Whoever pins a stack wants a bar, and nobody can use the page under the other one | #4016, `HostViewportTest` |
+| A pinned card over other cards | A card that comes later in the YAML can lie over it (seen on its page) | The pinned card is always on top | That's what pinning is for | #3883, no test |
+| `@supports`, an `@media` other than `min-` and `max-` `width` and `height` in px and `orientation`, and any `@media` in a theme's own `card-mod-card` | It applies the styles when the query holds: `(hover: none)`, `(min-width: 40em)` and `(width >= 600px)` too (seen on its page; a theme's read in card_mod's source, not tried) | The styles are left out | Vitro only applies styles when it knows that the query holds | #4016, `CompatCheckerTest` |
+| A layout-card inside another layout-card, or a layout-card with a vertical `layout.margin` in a masonry or sidebar view | Its margins merge with the ones around it, and inside a layout-card it has no top margin unless it's the first card, and no bottom margin unless it's the last (seen on its page) | The margins are added up, so it sits a few pixels lower | We know of no dashboard with it | #3761, no test |
 | A horizontal or vertical stack, a grid card, a thermostat or a weather card in a layout-card's columns, in any of its column layouts (vertical, horizontal and masonry). By its source, a humidifier and an empty state too | Each is as tall as its whole column, with empty room in or under it: 320 px between two entities cards in our test view (seen on its page) | As tall as its content, with the next card right under it | Nobody wants the gap. It comes from `height: 100%` on those cards, meant for other places | #4173, `LayoutCardPutBackTest` |
 | A card whose own padding is wider than its place (`padding-left: 400px` on a card 324 px wide) | The card grows past its place (seen on its page) | It stays inside its place | No card we know of has it: the widest side padding in our sample dashboards is 22 px | #4093, no test |
 
