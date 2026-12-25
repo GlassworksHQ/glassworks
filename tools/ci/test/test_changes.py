@@ -1,5 +1,7 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -635,9 +637,10 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
         self.assertIn('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n', on)
         self.assertIn('set -- "$@" --draft ;;', self.jobs['changes'])
-        picked = subprocess.run(['python3', str(ROOT / 'tools/ci/changes.py'), '--files', 'core/src/main/java/a/B.kt', 'docs/ci.md', '--draft'],
-                                capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(sorted(picked), sorted(f'{key}={"true" if key == "app" else "false"}' for key in changes.RULES))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            changes.main(['--files', 'core/src/main/java/a/B.kt', 'docs/ci.md', '--draft'])
+        self.assertEqual(sorted(out.getvalue().split()), sorted(f'{key}={"true" if key == "app" else "false"}' for key in changes.RULES))
         # With those, every job but `app` and `scripts` is skipped: by its own rule, the event, or a job it needs.
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
