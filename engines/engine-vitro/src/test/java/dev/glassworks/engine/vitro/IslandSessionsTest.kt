@@ -1275,13 +1275,41 @@ class IslandSessionsTest {
         idleFor(1_050)
         assertEquals(listOf(false, true, false), actives.toList())
 
-        // A condition or a closed pop-up hides it: it paints as it shows.
+        // Hidden by a condition or a closed pop-up, it paints as it shows.
         box.visibility = android.view.View.GONE
         island.setShown(false)
         actives.clear()
         island.handleIslandMessage(JSONObject().put("type", "resize").put("height", 500)) {}
         idleFor(30_000)
         assertTrue(actives.none { it })
+    }
+
+    /** The cards further down a view don't all paint as it opens and they learn their heights. */
+    @Test @Config(qualifiers = "mdpi")
+    fun aCardBelowTheWindowSleepsAsItLearnsItsHeightUntilItWasScrolledTo() {
+        val islands = VitroIslandServer(haBase = { base }, accessToken = { null }).also { islandServers += it }
+        val pages = ArrayList<RecordingPage>()
+        val island = WebIslandCardView(context(EntityStore(), islands, false, pages), LovelaceParser.parseCard(JSONObject(cardJson)))
+        val view = FrameLayout(activity).apply {
+            layoutParams = FrameLayout.LayoutParams(300, 4000)
+            addView(island, FrameLayout.LayoutParams(300, FrameLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 3000 })
+        }
+        val port = viewport(view, height = 900)
+        val actives = pages.single().actives
+        assertEquals("below the window from the start", listOf(false), actives.toList())
+        island.grow(400)
+        idleFor(30_000)
+        assertEquals("it learns its height asleep", listOf(false), actives.toList())
+
+        port.move(y = 3000)
+        idleFor(5_000)
+        port.move()
+        idleFor(5_000)
+        assertEquals("nothing was owed", listOf(false, true, false), actives.toList())
+        island.grow(500)
+        assertEquals("now it paints", listOf(false, true, false, true), actives.toList())
+        idleFor(1_050)
+        assertEquals(listOf(false, true, false, true, false), actives.toList())
     }
 
     @Test fun aCardMovedWithinTheLayoutKeepsItsIslandAndOneThatLeavesClosesIt() {

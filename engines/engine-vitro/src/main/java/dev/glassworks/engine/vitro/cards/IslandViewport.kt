@@ -33,6 +33,8 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
         checkPosition(waitForSlide = false)
     }
 
+    /** Laid out in or near the window once, while the host showed it. */
+    private var beenNear = false
     /** The size changed and may not be painted yet; [asleep]: while the page was paused. */
     private var unpainted = false
     private var asleep = false
@@ -108,6 +110,14 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
     // unrelated window layouts and scrolls, must observe the same uninterrupted delay.
     private fun shouldDraw(waitForSlide: Boolean): Boolean {
         if (inRange()) {
+            if (!beenNear && card.isLaidOut && card.width > 0 && card.height > 0) {
+                beenNear = true
+                // The first time a view scrolls to it, it paints whole, whatever its size was before.
+                if (!inSwipe) {
+                    unpainted = false
+                    asleep = false
+                }
+            }
             cancelPause()
             stopPainting()
             return true
@@ -123,11 +133,14 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
      * black when a swipe or a scroll brings it in, until it goes and comes back (#4288): the second card of a swipe-card
      * pauses at the height every island starts with, and learns its own later. GeckoView doesn't say when a new size is
      * painted, so it gets [PAINT_MS] from the last change, [PAINT_MAX_MS] in all, and the next time no sooner than
-     * [PAINT_REST_MS] later: a card that keeps changing its height sleeps most of the time. One that's GONE (a condition,
-     * a closed pop-up, a hidden view) has no surface, and paints whole as it gets a new one: it stays paused.
+     * [PAINT_REST_MS] later: a card that keeps changing its height sleeps most of the time.
+     *
+     * These paint whole as they come into view, and stay paused: a card that's GONE (a condition, a closed pop-up, a
+     * hidden view), as it gets a new surface, and outside a swipe-card one that was never near the window. So the cards
+     * further down a view don't all paint as it opens and they learn their heights.
      */
     private fun paints(): Boolean {
-        if (!unpainted) return false
+        if (!unpainted || !inSwipe && !beenNear) return false
         val now = SystemClock.uptimeMillis()
         val since = paintingSince ?: run {
             // It was awake long enough since.

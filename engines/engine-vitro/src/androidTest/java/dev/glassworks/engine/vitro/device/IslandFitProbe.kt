@@ -230,10 +230,12 @@ class IslandFitProbe {
 
     @Test fun growsWhileScrolledAway() = growsWhilePaused("scrolled")
 
+    @Test fun growsBeforeItsFirstScrollIn() = growsWhilePaused("never near")
+
     /**
      * A web card that grows while it's paused, then comes into view: is the part it gained painted (#4288)? [how] it's
-     * hidden: the second of a swipe-card, GONE (a condition, a closed pop-up, a hidden view), GONE from the start, or
-     * scrolled away.
+     * hidden: the second of a swipe-card, GONE (a condition, a closed pop-up, a hidden view), GONE from the start,
+     * scrolled away, or below the window from the start.
      */
     private fun growsWhilePaused(how: String) = withWindow(zoom = 0f) { activity, server, origin, engine, port ->
         val script = """
@@ -266,9 +268,10 @@ class IslandFitProbe {
                 box.addView(SwipeCardView(ctx, LovelaceParser.parseCard(config)) { WebIslandCardView(ctx, it).also(islands::add) })
             } else {
                 box.addView(WebIslandCardView(ctx, LovelaceParser.parseCard(card)).also(islands::add),
-                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT)
+                        .apply { if (how == "never near") topMargin = 3000 })
             }
-            port.addView(box)
+            port.addView(box, FrameLayout.LayoutParams.MATCH_PARENT, if (how == "never near") 4000 else FrameLayout.LayoutParams.MATCH_PARENT)
         }
         fun show(shown: Boolean) = instrumentation.runOnMainSync {
             box.visibility = if (shown) android.view.View.VISIBLE else android.view.View.GONE
@@ -294,6 +297,7 @@ class IslandFitProbe {
                 send(android.view.MotionEvent.ACTION_UP, 100f)
             }
             "scrolled" -> instrumentation.runOnMainSync { port.scrollTo(0, 0) }
+            "never near" -> instrumentation.runOnMainSync { port.scrollTo(0, 3000) }
             else -> show(true)
         }
         SystemClock.sleep(3000)
