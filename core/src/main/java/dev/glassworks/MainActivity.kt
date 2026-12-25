@@ -45,6 +45,7 @@ import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.engine.hideKeyboard
+import dev.glassworks.engine.isPressOrMove
 import dev.glassworks.engine.isTyped
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
@@ -100,8 +101,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var extensionLayer: PanelExtensions.Layer? = null
     private lateinit var root: android.widget.FrameLayout
 
+    private val behind = dev.glassworks.screen.PageBehind({ page?.view }) { dispatchTouch(it) }
+
     /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
-    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { page?.setDark(it) } }
+    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { behind.dark = it; page?.setDark(it) } }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -433,6 +436,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
+        behind.hide()
         loadDashboard()
     }
 
@@ -547,6 +551,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
         override fun setCovered(covered: Boolean) {
             if (covered) root.hideKeyboard()
+            behind.covered = covered
             page?.setCovered(covered)
         }
 
@@ -1342,6 +1347,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /**
      * A key wakes a screen that sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
      * (ScreenPolicy.blackout). On a keyboard any other press counts as use, as a touch does (#4190); a panel's own buttons don't.
+     * What would move about the page under the photos or press something there brings it back too, a remote's keys as well (#3985).
      */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
@@ -1358,8 +1364,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
         }
-        if (!event.isTyped()) return false
         val photos = extensionLayer?.screensaverShowing == true
+        if (!event.isTyped() && !(photos && event.isPressOrMove())) return false
         glassworks.screen.userActivity()
         if (photos) wakeKeyCode = event.keyCode
         return photos
@@ -1374,7 +1380,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     )
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { dispatchTouch(ev) } finally { blackout.after(ev) }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev) }
 
     private fun dispatchTouch(ev: MotionEvent): Boolean {
         val route = idleTouch.route(ev)
