@@ -367,10 +367,9 @@ class SetupOverlay(
         val shownBefore = shown()
         if (before?.step != m.step && !m.preview) viewing = null // progress: back to the current step
         // Signed in just now, on this screen's own step or on Home Assistant's login page it opened.
-        val asked = (isShowing && before?.preview == false && before.step == SetupFlow.SIGNIN && SetupFlow.SIGNIN !in before.done) || signingInHere
+        val asked = (isShowing && before?.preview == false && before.step == SetupFlow.SIGNIN && SetupFlow.SIGNIN !in before.done) || justSignedIn
         model = m
         if (m.signedIn && !m.preview && asked && SetupFlow.SIGNIN in m.done) hello()
-        if (!m.preview) signingInHere = false
         bind(m, shown() != shownBefore)
         reveal()
     }
@@ -417,8 +416,11 @@ class SetupOverlay(
     /** "That's my home" was tapped, or needn't be. */
     private var homeSeen = false
 
-    /** "Sign in on this panel instead" was chosen: the screen went for Home Assistant's own login page. */
-    private var signingInHere = false
+    /**
+     * The panel was signed in this moment, on Home Assistant's own login page too, which this screen went for: if it comes
+     * back now, it's with "Hi". The activity sets it around that one draw.
+     */
+    var justSignedIn = false
 
     private var helloing = false
     private var person: String? = null
@@ -1076,7 +1078,7 @@ class SetupOverlay(
         showQr("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin")
         cardTitle.text = T("onboarding.signin.title")
         cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
-        plainLeft.shows(T("onboarding.signin.on_panel")) { signingInHere = !m.preview; onUsePanel?.invoke() }
+        plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 
     /**

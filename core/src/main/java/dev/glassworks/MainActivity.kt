@@ -199,7 +199,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signedOutHere = true
             if (!testing) prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
         }
+        setupOverlay.justSignedIn = signedIn
         refreshSetup()
+        setupOverlay.justSignedIn = false
     }
 
     private val setupSignalListener: () -> Unit = { refreshSetup() }
