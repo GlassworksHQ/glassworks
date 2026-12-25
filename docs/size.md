@@ -109,9 +109,12 @@ The `size` job in `.github/workflows/pr.yml` measures what ships:
    manifest's version line differ from the release's. No secret is used. The sisdk runtime is cached
    by its inputs;
 2. builds the release APK of the pull request's branch for `armeabi-v7a` (with the bundle, as the
-   release does) and `arm64-v8a` (without, as the release does);
-3. builds the base commit's the same way, with its own bundle when the bundle's inputs differ.
-   Without a base commit, or for an ABI the base doesn't build, the report says so (`base_missing`:
+   release does) and `arm64-v8a` (without, as the release does), checks that they still update panels in place
+   (`tools/release/check-update-compat.sh`), and checks them against the budget. That verdict is what the
+   required check, `app`, goes by: over the budget it says by how much, and nobody can merge. Only the
+   maintainer raises the budget. What comes after (the base, the change column) can fail without stopping a merge;
+3. on a pull request, builds the commit it merges into the same way, with its own bundle when the bundle's
+   inputs differ. Without a base commit (a run on main), or for an ABI the base doesn't build, the report says so (`base_missing`:
    `no-base-commit` or `base-build-failed`), has no change column for it, and still checks the budget;
 4. runs `tools/size/apksize.py report`, which writes the report. Its exit status is 0, 1 over budget
    or on the assets lint (the report is written either way), or 2 on bad input: a bad argument, a

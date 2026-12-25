@@ -1902,14 +1902,22 @@
         "state": "@autoEntitiesValue",
         "attributes": "any",
         "group": {"entity": ["*"]},
+        "integration": {"pattern": "^(?![0-9a-f]{32}$)[a-z0-9_]+$"},
+        "entity": "any",
         "not": "@autoEntitiesRule",
         "or": {"list": "@autoEntitiesRule"},
         "and": {"list": "@autoEntitiesRule"},
         "options": "any",
         "sort": "@autoEntitiesSort"
-      }
+      },
+      "notNull": ["integration"],
+      "note": "`entity` is no rule of auto-entities 1.16.1 (src/filter.ts, RULES): in an entry's own keys its setConfig throws, and the native card draws that error (AutoEntitiesConfig.unknownRule); inside `not`, `or` and `and` it matches nothing. `integration` matches the entity's platform or its config entry's id: only a plain name that can't be an id (26 capitals and digits, 32 lowercase hex digits in older homes) is claimed."
     },
     "autoEntitiesSort": {
+      "anyOf": ["@autoEntitiesSortBy", "text"],
+      "note": "`sort: name`: src/main.ts of auto-entities 1.16.1 reads `sort.method`, which a text doesn't have, and sorts nothing"
+    },
+    "autoEntitiesSortBy": {
       "by": "method",
       "default": "(unset)",
       "cases": {

@@ -33,6 +33,7 @@
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
 import { cardTap, cardZoom } from './cardtap.mjs';
+import { beforeAsTransition, caseStorage, energyCompare } from './casekeys.mjs';
 import { within } from './localestrings.mjs';
 import { oracleStamp } from './args.mjs';
 
@@ -359,6 +360,9 @@ export function batchKey(c) {
     dark: c.dark !== false, theme: viewThemeOf(c),
     // A single page visits one warm-up view before entering this batch.
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
+    // Asked of the page's energy collections, and kept in its storage: every card on the screen would follow.
+    ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(caseStorage(c) ? { storage: c.storage } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
     ...(fx.components ? { components: fx.components } : {}),
     // The fake serves one HA release at a time (#2882, lib/fakerelease.mjs): a case of another has screens of its own.
@@ -529,10 +533,11 @@ export function islandArea(c, cardHeight, onlyWidth) {
  * can hold one change of an entity, and most transitions change the same few (one light, in 134 of them): without
  * this, each would take a screen of its own. Both engines draw the renamed entity, so what they're compared on is the
  * same; only a text that shows the id itself (HA's "Entity not found" warning) reads the new one. `aliases` records it.
+ * A case with `before` is a transition here ([beforeAsTransition]).
  */
 export function aliasTransitions(cases) {
   const seen = new Map();
-  return cases.map((c) => {
+  return cases.map(beforeAsTransition).map((c) => {
     if (!c.transition) return c;
     const rename = {};
     for (const id of Object.keys(c.transition.states || {}).sort()) {
@@ -737,6 +742,9 @@ export function screenExtras(c) {
     ...(c.popup ? { popup: c.popup } : {}),
     ...(cardTap(c) ? { card_tap: c.card_tap } : {}),
     ...(cardZoom(c) ? { card_zoom: true } : {}),
+    // What the cards' energy period is compared with, once they have drawn (#4229), and what HA's page has kept before it loads.
+    ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(caseStorage(c) ? { storage: c.storage } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -773,6 +781,8 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.popup ? { popup: batch.popup } : {}),
     ...(batch.card_tap ? { card_tap: batch.card_tap } : {}),
     ...(batch.card_zoom ? { card_zoom: true } : {}),
+    ...(batch.energy_compare ? { energy_compare: batch.energy_compare } : {}),
+    ...(batch.storage ? { storage: batch.storage } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),
