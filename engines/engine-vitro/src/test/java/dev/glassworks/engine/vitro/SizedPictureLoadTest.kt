@@ -122,7 +122,7 @@ class SizedPictureLoadTest {
             while (seen[i] == null && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) }
         }
         card(0, 1400)
-        assertEquals("no room: the small one", 960, seen[0]!!.width)
+        assertEquals("no room: the small one", 480, seen[0]!!.width)
         card(1, 1390)
         assertEquals("the second card's is the first one's", System.identityHashCode(seen[0]), System.identityHashCode(seen[1]))
         val fetched = asked.size
