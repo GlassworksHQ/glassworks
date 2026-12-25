@@ -1,0 +1,65 @@
+{
+ "title": "Properties whose variable does not exist, ha-card's own names among them (#4293)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "No background",
+    "icon": "mdi:water-pump",
+    "card_mod": {
+     "style": "ha-card { background: var(--not-there); }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { background: var(--ha-card-background); }"
+    }
+   },
+   {
+    "type": "custom:mushroom-template-card",
+    "primary": "A fallback",
+    "icon": "mdi:water-pump",
+    "card_mod": {
+     "style": "ha-card { background: var(--not-there, #224466); }"
+    }
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ],
+    "card_mod": {
+     "style": "ha-card { background-color: var(--not-there) !important; border-radius: var(--ha-card-border-radius); }"
+    }
+   },
+   {
+    "type": "markdown",
+    "content": "Text color and size",
+    "card_mod": {
+     "style": "ha-card { color: var(--not-there); font-size: var(--not-there); opacity: var(--not-there); }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}

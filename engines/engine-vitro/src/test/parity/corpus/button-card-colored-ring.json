@@ -1,0 +1,50 @@
+{
+ "title": "A filled button-card with a colored ring, and one with a glow (#4293)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "name": "Ring",
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "background-color": "rgba(34, 35, 58, 0.6)"
+      },
+      {
+       "box-shadow": "0px 0px 1px 1px rgb(101, 109, 122)"
+      },
+      {
+       "margin": "6px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "Glow",
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "background-color": "#202020"
+      },
+      {
+       "box-shadow": "0 0 8px 2px #03a9f4"
+      },
+      {
+       "margin": "14px 6px"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

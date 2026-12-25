@@ -79,4 +79,34 @@ class CardModPageVarsTest {
         assertSame(parse("--x: 4px; padding: 3px;", t), parse("--x: 4px; padding: 3px;", t))
         assertSame(parse("--x: var(--ha-space-4);", t), parse("--x: var(--ha-space-4);", t))
     }
+
+    /** `background: var(--not-there)`: invalid at computed-value time, so `unset`, and not a line that isn't there (#4293). */
+    @Test fun aPropertyWhoseVariableIsMissingIsUnset() {
+        for (name in listOf("background", "background-color")) {
+            assertEquals("$name is transparent", 0, parse("$name: var(--not-there);").backgroundColor)
+            assertEquals("$name after another", 0, parse("background: red; $name: var(--not-there) !important;").backgroundColor)
+            assertEquals("$name with a fallback", 0xFFFF0000.toInt(), parse("$name: var(--not-there, red);").backgroundColor)
+            assertEquals("$name set back", 0, parse("$name: unset;").backgroundColor)
+        }
+        assertEquals("a later one wins", 0xFFFF0000.toInt(), parse("background: var(--not-there); background: red;").backgroundColor)
+        assertEquals("one the card sets itself", 0xFFFF0000.toInt(), parse("--x: red; background: var(--x);").backgroundColor)
+        assertEquals("one the theme sets", 0xFFFF0000.toInt(), parse("background: var(--x);", theme(mapOf("x" to "#ff0000"))).backgroundColor)
+        val m = parse("border-radius: var(--no); opacity: var(--no); padding: var(--no); margin: var(--no); box-shadow: var(--no);")
+        assertEquals(listOf(0f, 1f, 0f, 0f, 0f), listOf(m.borderRadiusDp, m.opacity, m.paddingInsets?.left, m.marginInsets?.top, m.elevationDp))
+        assertEquals("an inherited one is the text's around it", CardModStyle(), parse("color: var(--no); font-size: var(--no); font-weight: var(--no); text-align: var(--no);"))
+        assertNull("a variable whose name a template gives", parse("background: var(--{{ 'x' }}-bg);").backgroundColor)
+    }
+
+    /** Home Assistant's page declares none of the names `ha-card` reads with a fallback, so without a theme they're missing too. */
+    @Test fun haCardsOwnNamesAreMissingUntilSomethingSetsThem() {
+        assertEquals(0, parse("background: var(--ha-card-background);").backgroundColor)
+        assertEquals("its fallback", 0xFFFF0000.toInt(), parse("background: var(--ha-card-background, red);").backgroundColor)
+        assertEquals(0f, parse("border-radius: var(--ha-card-border-radius);").borderRadiusDp)
+        val set = theme(mapOf("ha-card-background" to "#102030", "ha-card-border-radius" to "7px"))
+        assertEquals("the theme sets it", 0xFF102030.toInt(), parse("background: var(--ha-card-background);", set).backgroundColor)
+        assertEquals(7f, parse("border-radius: var(--ha-card-border-radius);", set).borderRadiusDp)
+        val theme = theme()
+        assertEquals("a card around it sets it", 0xFF102030.toInt(), parse("background: var(--ha-card-background);", theme, theme.vars + ("ha-card-background" to "#102030")).backgroundColor)
+        assertEquals("a card that names none keeps the card's color", null, parse("opacity: 1;").backgroundColor)
+    }
 }

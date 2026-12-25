@@ -150,4 +150,15 @@ class BoxShadowsTest {
         )
         for ((css, want) in cases) assertEquals(css, want, BoxShadows.parse(css, text))
     }
+
+    /** An elevation has no ring and no color, so a filled card draws such a shadow itself (#4293). */
+    @Test fun aFilledCardDrawsARingAndAGlowOfItsOwn() {
+        val card = tile("ha-card { background: #202020; border: none; border-radius: 0; box-shadow: 0 0 0 3px rgb(255,0,0); }")
+        val bmp = drawn(card)
+        fun red(x: Int, y: Int) = Color.green(bmp.getPixel(x, y)) < 40 && Color.red(bmp.getPixel(x, y)) > 240
+        assertTrue("a 3 px ring", (0..2).all { red(160, 160 + it) } && !red(160, 163) && !red(160, 158))
+        assertEquals(0f, card.elevation, 0f)
+        assertEquals("a glow", 0f, tile("ha-card { background: #202020; box-shadow: 0 0 10px #03a9f4; }").elevation, 0f)
+        assertTrue("a plain dark one stays an elevation", tile("ha-card { background: #202020; box-shadow: 0 2px 8px #000; }").elevation > 0f)
+    }
 }
