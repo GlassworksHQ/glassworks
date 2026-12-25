@@ -368,7 +368,7 @@ class VitroView(
      */
     var session: VitroSession? = null
         set(value) {
-            field = value
+            field = value.also { followIcons(field, it) }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.viewport = viewport
         }
