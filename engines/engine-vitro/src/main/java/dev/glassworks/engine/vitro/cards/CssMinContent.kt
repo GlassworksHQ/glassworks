@@ -58,9 +58,10 @@ interface CssMinContent {
             return 0
         }
 
-        /** Natural unwrapped width of [view] (honoring weighted horizontal LinearLayout children, which UNSPECIFIED gives 0). */
+        /** Natural unwrapped width of [view] (honoring weighted horizontal LinearLayout children and [EntityRowView]). */
         internal fun naturalWidthPx(view: View): Int {
             if (view.visibility == View.GONE) return 0
+            if (view is EntityRowView) return view.naturalWidthPx()
             val u = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
             if (view is android.widget.LinearLayout) {
                 if (view.orientation == android.widget.LinearLayout.HORIZONTAL) {
