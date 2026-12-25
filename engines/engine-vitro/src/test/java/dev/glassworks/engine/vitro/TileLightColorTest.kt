@@ -189,7 +189,7 @@ class TileLightColorTest {
         assertEquals("nor does a slow light's, after both answers", again[1], last[1], 0.0)
     }
 
-    /** Someone else's color, another panel's or an automation's, after Home Assistant took ours: that's what is edited now. */
+    /** Someone else's color, another panel's or an automation's, after ours went out: that's what is edited now. */
     @Test fun aColorFromSomewhereElseCounts() {
         val (_, _, third) = quickEdits { _, second -> answer(); answer(); report(second); idle(); report(listOf(120, 80)) }
         assertEquals("after ours was reported", 80.0, third[1], 0.0)
@@ -197,6 +197,10 @@ class TileLightColorTest {
         answers.clear()
         val (_, _, last) = quickEdits { _, _ -> answer(); answer(); report(listOf(120, 80)) }
         assertEquals("instead of ours", 80.0, last[1], 0.0)
+        calls.clear()
+        answers.clear()
+        val (_, _, early) = quickEdits { _, _ -> report(listOf(120, 80)) }
+        assertEquals("before an answer too: it's what the tile shows", 80.0, early[1], 0.0)
     }
 
     @Test fun oneThatIsRefusedOrNeverReportedIsForgotten() {
@@ -565,7 +569,7 @@ class TileLightColorTest {
         row.size(414)
         hue.tap(180)
         assertEquals(listOf("[30,63.5]", "[30,25]", "[30,25]").map { "light.turn_on light.desk $it" }, calls)
-        store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("hs_color" to listOf(75, 40))))
+        store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [75, 40]}}}}"""))
         sat.performClick()
         row.size(414)
         sat.tap(180)

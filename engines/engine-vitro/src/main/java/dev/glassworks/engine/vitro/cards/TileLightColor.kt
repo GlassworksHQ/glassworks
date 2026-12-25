@@ -59,11 +59,9 @@ internal class TileLightColor(
     /** Those sent before [sent] since Home Assistant last reported one: a report of these is late, not someone else's. */
     private var older = emptyList<List<Number>>()
 
-    /** What Home Assistant had reported as it took [sent]; null before. After that, a color from somewhere else counts. */
-    private var before: Reported? = null
+    /** What Home Assistant had reported last as [sent] went out. Anything else since, but for [older], is from somewhere else, and counts. */
+    private var before: List<*>? = null
     private val forgetSent = Runnable { forget() }
-
-    private class Reported(val hs: List<*>?)
 
     init {
         orientation = HORIZONTAL
@@ -119,10 +117,9 @@ internal class TileLightColor(
     }
 
     private fun checkSent() {
-        val had = before ?: return
-        val now = reported()
         val last = sent ?: return
-        if (isIt(now, last) || now != had.hs && older.none { isIt(now, it) }) forget() else before = Reported(now)
+        val now = reported()
+        if (isIt(now, last) || now != before && older.none { isIt(now, it) }) forget() else before = now
     }
 
     private fun forget() {
@@ -135,10 +132,9 @@ internal class TileLightColor(
     private fun answered(color: List<Number>, ok: Boolean) {
         if (sent !== color) return
         if (!ok) return forget()
-        before = Reported(reported())
         ctx.main.removeCallbacks(forgetSent)
         ctx.main.postDelayed(forgetSent, VitroCardContext.OPTIMISTIC_SETTLE_MS)
-        if (isIt(reported(), color)) forget()
+        checkSent()
     }
 
     fun bind(state: EntityState?) {
@@ -174,6 +170,7 @@ internal class TileLightColor(
         forget()
         sent = color
         older = late
+        before = reported()
         // For a call nobody answers. The answer starts a shorter wait.
         ctx.main.postDelayed(forgetSent, 2 * VitroCardContext.OPTIMISTIC_SETTLE_MS)
         ctx.callOptimistic(

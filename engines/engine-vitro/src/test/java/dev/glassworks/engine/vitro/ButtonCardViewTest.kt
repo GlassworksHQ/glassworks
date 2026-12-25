@@ -115,10 +115,11 @@ class ButtonCardViewTest {
         assertEquals("one button-card sets itself", null, fill(""""background": "rgba(var(--button-card-light-color-x), 0.2)""""))
         assertEquals("no line, the card's own", null, fill(""""opacity": "1""""))
         assertEquals(0f, surface(card(""""border-radius": "var(--not-there)"""")).activeCardMod.borderRadiusDp)
-        val padded = card(""""padding": "20px"""")
+        // Above and below alone: the icon's size goes by the card's width.
+        val padded = card(""""padding": "20px 0"""")
         val bare = card(""""padding": "var(--not-there)"""")
         assertEquals("no padding", padded.height - 40, bare.height)
-        assertEquals("a side of its own", padded.height - 20, card(""""padding": "20px"""", """"padding-top": "var(--not-there)"""").height)
+        assertEquals("a side of its own", padded.height - 20, card(""""padding": "20px 0"""", """"padding-top": "var(--not-there)"""").height)
     }
 
     private fun layout(v: View, width: Int) {
