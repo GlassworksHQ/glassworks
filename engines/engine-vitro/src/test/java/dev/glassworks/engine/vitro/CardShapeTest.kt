@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.ui.withCardShape
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -293,6 +294,15 @@ class CardShapeTest {
             Triple("linear-gradient(90deg, #000000 -100%, #0000c8 100%)", 0, 100), Triple("linear-gradient(90deg, #000000 0%, #0000c8 100%)", 199, 199),
             Triple("radial-gradient(circle closest-side at 0px 100px, #000000, #0000c8)", 199, 200), Triple("radial-gradient(100px 100px at 0px 100px, #000000 0%, #0000c8 200%)", 100, 100),
         )) assertEquals("$css at $x", blue.toFloat(), Color.blue(at(css, x)).toFloat(), 3f)
+    }
+
+    /** It rounds itself: a card clips to its outline for its content alone, as with a color, not for every gradient. */
+    @Test fun aGradientIsRoundWithoutAClip() {
+        val card = themed("linear-gradient(90deg, #ff0000, #000066)", more = arrayOf("ha-card-border-radius" to "20px")).filterIsInstance<CardSurface>().single()
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.GREEN); card.draw(Canvas(it)) }
+        assertEquals("its corner", Color.GREEN, bmp.getPixel(1, 1))
+        assertEquals("inside it", 0, Color.green(bmp.getPixel(20, card.height / 2)))
+        assertFalse("a tile's content stays inside", card.clipToOutline)
     }
 
     @Test fun aThemesGradientFillsItsBadges() {

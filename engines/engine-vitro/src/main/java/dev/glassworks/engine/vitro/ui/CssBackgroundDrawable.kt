@@ -61,7 +61,8 @@ class CssBackgroundDrawable(
     }
 
     override fun draw(canvas: Canvas) {
-        bg.color?.let { c ->
+        // A color nobody sees still costs its paint over the whole card.
+        bg.color?.takeIf { it ushr 24 != 0 }?.let { c ->
             paint.shader = null
             paint.color = c
             paint.alpha = (c ushr 24) * drawableAlpha / 255
