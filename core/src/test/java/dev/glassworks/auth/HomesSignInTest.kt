@@ -5,6 +5,7 @@
 package dev.glassworks.auth
 
 import android.app.Application
+import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
@@ -31,6 +32,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -169,14 +171,47 @@ class HomesSignInTest {
         assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask(force = true).get())
         assertEquals("kept for when the phone is back there", x.signIn("one"), homes.signIn(a))
         assertTrue(HaAuth.signedIn)
+        assertTrue(HaAuth.homeRefused)
+        x.asked.clear()
+        repeat(3) { assertTrue(ask(force = true).get() is HaAuth.Access.Failed) }
+        assertEquals("not sent there over and over", emptyList<String>(), x.asked.toList())
         x.ended.clear()
+        HaAuth.lookAgain()
         assertEquals("x for x-one", token())
+        assertFalse(HaAuth.homeRefused)
 
         // Alone at its address again, a refusal means what it says.
         assertTrue(HaAuth.removeHome(b))
         x.ended += "x-one"
         assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
         assertNull(homes.signIn(a))
+    }
+
+    /** The same answer in the right house, where the sign-in really is over: whoever is there says so, and signs in again. */
+    @Test fun aSignInThatIsOverAtASharedAddressGoesWhenSomeoneSaysSo() {
+        val (a, b) = two()
+        val heard = LinkedBlockingQueue<Boolean>()
+        val listener: (Boolean) -> Unit = { heard += it }
+        HaAuth.addRefusedListener(listener)
+        try {
+            HaAuth.signInAgain()
+            assertEquals("nothing was refused: nothing ends", "x for x-one", token())
+            x.ended += "x-one"
+            ask(force = true).get()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(true, heard.poll())
+            x.asked.clear()
+            HaAuth.signInAgain()
+            until("signed out") { !HaAuth.signedIn }
+            assertNull(homes.signIn(a))
+            assertEquals("the same home, to sign in to", a, prefs.homeId)
+            assertFalse("not someone leaving it", HaAuth.takeLeftHome())
+            assertFalse(HaAuth.homeRefused)
+            assertEquals("the other home's stays", x.signIn("two"), homes.signIn(b))
+            assertEquals("a token nobody knows isn't sent again to be revoked", emptyList<String>(), x.asked.toList())
+        } finally {
+            HaAuth.removeRefusedListener(listener)
+        }
     }
 
     @Test fun aLateListOfDashboardsIsDropped() {

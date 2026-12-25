@@ -54,6 +54,10 @@ object HaAuth {
     /** The answer to a page whose home isn't the open one any more: no token, and no reason to say that it's signed out. */
     private val ANOTHER_HOME = Access.Failed("another_home", signedOut = false)
 
+    /** How long a refused home's token isn't sent again by itself ([homeRefused]). */
+    private const val REFUSED_WAIT_MS = 60_000L
+    private val clock: () -> Long = android.os.SystemClock::elapsedRealtime
+
     /** The Manage log reads it as "Setup" (S1Manage.logSource). */
     private const val LAN_TAG = "Glassworks.SetupChannel"
     /** Tight timeout for the sign-in dashboard lookup so it finishes fast on the LAN and never stalls sign-in. */
@@ -336,6 +340,7 @@ object HaAuth {
         // Another account's dashboards don't stay on the panel; an installer's handover of the same sign-in keeps them.
         signInNow(runCatching { prefs.auth }.getOrNull())
         cache.clear()
+        refused = null
         dashboardsFetchedFor.set(null)
         AuthLog.i("$how${signedInBase?.let { " for $it" } ?: ""}")
         notifyChanged()
@@ -409,8 +414,41 @@ object HaAuth {
         return true
     }
 
+    /**
+     * Pocket: the open home's Home Assistant refused its sign-in, at an address another home has too
+     * ([dev.glassworks.pocket.Homes.sharesAddress]). Either the phone is in the other house, or the sign-in is over: only the
+     * person knows ([signInAgain]). Until a token is given again, or another home opens.
+     */
+    val homeRefused: Boolean get() = refused != null
+    @Volatile private var refused: Long? = null
+    private val refusedListeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
+
+    /** Hears on the main thread when [homeRefused] changes. */
+    fun addRefusedListener(l: (Boolean) -> Unit) { refusedListeners += l }
+    fun removeRefusedListener(l: (Boolean) -> Unit) { refusedListeners -= l }
+
+    private fun refusedNow(home: String, now: Boolean) {
+        val changed = synchronized(homeLock) {
+            if (!stillHome(home)) return
+            val before = refused != null
+            refused = if (now) clock() else null
+            before != now
+        }
+        if (changed) main.post { refusedListeners.forEach { runCatching { it(homeRefused) } } }
+    }
+
+    /** Someone is looking at the app again, maybe in the right house: the next token request asks at once. */
+    fun lookAgain() = synchronized(homeLock) { if (refused != null) refused = clock() - REFUSED_WAIT_MS }
+
+    /** Someone says that it's the right house: the refused sign-in goes, and Home Assistant's login page comes up. */
+    fun signInAgain() {
+        val home = home() ?: return
+        onAuthThread { if (homeRefused) prefs.homes?.signIn(home)?.let { clearHome(home, it) } }
+    }
+
     /** Under [homeLock]: another home is open, and nothing here is about the last one any more. */
     private fun homeChanged() {
+        refused = null
         cache.clear()
         HaPageData.space = prefs.homes?.current?.space.orEmpty()
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
@@ -506,7 +544,9 @@ object HaAuth {
                     a == null -> Access.Failed("not signed in", signedOut = true)
                     // Before the cache: a cached token must not go out either.
                     !a.isFor(prefs.haBase) -> Access.Failed("Home Assistant moved", signedOut = false)
-                    !force -> cache.get()?.let { Access.Ok(it, cache.secondsLeft(), epoch) }
+                    !force && cache.get() != null -> cache.get()?.let { Access.Ok(it, cache.secondsLeft(), epoch) }
+                    // Not over and over to a Home Assistant that may be the other house's.
+                    refused?.let { clock() - it < REFUSED_WAIT_MS } == true -> Access.Failed("invalid_grant", signedOut = false)
                     else -> null
                 }
             }
@@ -516,13 +556,16 @@ object HaAuth {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.
                     val here = synchronized(homeLock) { stillHome(home).also { if (it) cache.putIf(epoch, r.accessToken, r.expiresIn) } }
+                    if (here && home != null) refusedNow(home, false)
                     done(if (here) Access.Ok(r.accessToken, r.expiresIn, epoch) else ANOTHER_HOME)
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
                     val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
                     if (refused && home != null && prefs.homes?.sharesAddress(home) == true) {
-                        // Maybe only the other house's Home Assistant, which never knew it: the sign-in stays for its own.
+                        // Maybe only the other house's Home Assistant, which never knew it: the sign-in stays for its own,
+                        // and whoever is there says which house it is ([homeRefused]).
+                        refusedNow(home, true)
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused) {
                         // invalid_request = client_id mismatch; the token can't be used either way.
@@ -591,6 +634,7 @@ object HaAuth {
     /** Deletes the stored sign-in; false when it couldn't be (the key store is down, so the sealed token stays). */
     private fun clearLocal(): Boolean {
         val had = prefs.hasAuth
+        refused = null
         val cleared = try { prefs.auth = null; true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
         cache.clear()
         dashboardsFetchedFor.set(null)
