@@ -514,7 +514,7 @@ class SetupOverlay(
     /**
      * Shows Done, calls [loaded] (load the dashboard behind it), then unfolds the last plate into the dashboard once
      * that is there, [holdMs] at the least and [OPEN_WAIT_MS] at the most. A preview (`--es setup_step done`) holds Done
-     * until it is closed, like every other step. [restart]: the app has to start again first, which it does once the last
+     * until it is closed or Continue plays that last move. [restart]: the app has to start again first, which it does once the last
      * plate lies there; the new process goes on from the same picture ([resume]).
      */
     fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
@@ -565,8 +565,10 @@ class SetupOverlay(
 
     private fun unfold() {
         if (unfolding) return
+        val preview = model?.preview == true
+        fun over() { gone(); if (preview) onClosePreview?.invoke() }
+        if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
         unfolding = true
-        if (!moves()) return hide()
         column.animate().cancel()
         words.animate().alpha(0f).setDuration(220).start()
         var asked = true
@@ -574,7 +576,7 @@ class SetupOverlay(
             if (!asked) return
             asked = false
             if (!unfolding) return
-            stage.unfold(b, each = { sky.shown = it }, done = { if (unfolding) gone() })
+            stage.unfold(b, each = { sky.shown = it }, done = { if (unfolding) over() })
         }
         postDelayed({ go(null) }, PICTURE_MS)
         takePicture(::go)
@@ -798,6 +800,8 @@ class SetupOverlay(
             cardBody.text = T("onboarding.done.opening")
             status.visibility = View.GONE
             setContent(null)
+            // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
+            if (m.preview && input == Input.TOUCH) primary.shows(T("onboarding.continue")) { unfold() }
             hideKeyboard()
             return
         }

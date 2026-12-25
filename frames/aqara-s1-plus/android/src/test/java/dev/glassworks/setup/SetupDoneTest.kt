@@ -65,6 +65,64 @@ class SetupDoneTest {
         assertEquals(1, closed)
     }
 
+    /** Its Continue plays the last plate becoming the dashboard, and closes the preview with it. */
+    @Test
+    fun aPreviewsContinueOpensTheDashboardAndCloses() {
+        val s = overlay(preview = true)
+        var closed = 0
+        s.onClosePreview = { closed++; s.hide() }
+        after(2)
+        SetupEyes.button(s, "Continue").performClick()
+        after(3)
+        assertEquals(1, closed)
+        assertFalse(s.isShowing)
+    }
+
+    /** The app starts again first where setup changed something only a start applies: once the last plate lies there. */
+    @Test
+    fun aRestartItNeedsComesOnceInsteadOfTheDashboard() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        var restarts = 0
+        s.finish(SetupOverlay.Model(
+            step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null, haSource = "", panelIp = null, signedIn = false,
+        ), restart = { restarts++ }) {}
+        assertEquals("not before the plate has landed", 0, restarts)
+        after(5)
+        assertEquals(1, restarts)
+        assertTrue("the picture stays until the process goes", s.isShowing)
+    }
+
+    /** Done waits for the dashboard behind it, and gives way where that has something of its own to say. */
+    @Test
+    fun doneWaitsForTheDashboard() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        var state = SetupOverlay.PageState.LOADING
+        s.page = { state }
+        val m = SetupOverlay.Model(
+            step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null, haSource = "", panelIp = null, signedIn = false,
+        )
+        s.finish(m) {}
+        after(10)
+        assertTrue("still loading", s.isShowing)
+        state = SetupOverlay.PageState.READY
+        after(3)
+        assertFalse(s.isShowing)
+        state = SetupOverlay.PageState.STUCK
+        s.finish(m) {}
+        after(3)
+        assertFalse("no network: the screen behind says so", s.isShowing)
+        state = SetupOverlay.PageState.LOADING
+        s.finish(m) {}
+        after(40)
+        assertFalse("not forever", s.isShowing)
+    }
+
     /** The relays (#3524) stay away while the panel is being set up, not when a set-up panel only lost its Wi-Fi. */
     @Test
     fun aLostWifiOnASetUpPanelIsNotSettingUp() {
