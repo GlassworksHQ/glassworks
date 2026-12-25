@@ -42,7 +42,7 @@ import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
+import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { screenCompare } from './lib/casekeys.mjs';
@@ -437,6 +437,8 @@ async function main() {
    * broken one fails the run once the summary is written ([brokenHoldFailure]).
    */
   const configHolds = {};
+  /** The screens drawn once more because Vitro left them empty: id -> { cases, again } (lib/redraw.mjs, emptiedNote). */
+  const emptied = {};
   /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
@@ -962,9 +964,14 @@ async function main() {
             batch.redrawn = why;
             queue.unshift(batch);
             console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
+            if (why === 'empty') {
+              emptied[r.batch] = { cases: batch.cases, again: true };
+              console.warn(`::warning title=Vitro device parity::${emptiedNote(r.batch, emptied[r.batch])}`);
+            }
             current = null;
             return send(res, 200, {});
           };
+          if (emptied[batch.id] && r.ready && r.dump?.slots?.length) emptied[batch.id].again = false;
           if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
@@ -1022,7 +1029,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (step === 'islands' || step === 'unsettled') return redraw(step);
+          if (step === 'empty' || step === 'islands' || step === 'unsettled') return redraw(step);
           if (!batch.redrawn && reuse?.wantsAnother(batch.id)) return redraw('reuse');
           batchManifestPath(out, batch.id);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
@@ -1261,6 +1268,7 @@ async function main() {
     skipped, failures, frontend, unsettled, screenMs: done,
     ...(heapFailure ? { heapError: heapFailure.message } : {}),
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
+    ...(Object.keys(emptied).length ? { emptied: Object.entries(emptied).map(([id, e]) => emptiedNote(id, e, true)) } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
     ...(webCacheDir ? { webCache: { mode: webCacheMode, ...webCacheStats } } : {}),

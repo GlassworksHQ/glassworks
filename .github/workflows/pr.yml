@@ -1890,6 +1890,8 @@ jobs:
               wc = d.get("webCache")
               wcn = " (web cache: %d hit(s), %d miss(es), %d s saved, %d written)" % (wc["hits"], wc["misses"], wc["savedMs"] // 1000, wc["written"]) if wc else ""
               print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of, wcn))
+              for note in d.get("emptied", []):
+                  print("- Drawn twice: %s\n" % note)
           PY
           d=engines/engine-vitro/build/reports/vitro-parity-device
           if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
