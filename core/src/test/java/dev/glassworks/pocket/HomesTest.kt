@@ -9,6 +9,8 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.Looper
 import dev.glassworks.KioskPrefs
+import dev.glassworks.pocket.setup.HaAuthForATest
+import dev.glassworks.pocket.setup.SetupHome
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaChoice
@@ -365,6 +367,29 @@ class HomesTest {
         assertEquals("the home it was stays, signed in", signIn("one-again"), prefs().homes!!.signIn(one))
     }
 
+    // ---- a login page before there's a home
+
+    @Test fun aLoginPageHasAPlaceOfItsOwnThatItsHomeKeeps() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        assertEquals("", homes.pageSpace)
+        val space = homes.newSpace()
+        assertEquals(space, homes.pageSpace)
+        assertEquals("not while its page is up", emptyList<String>(), homes.spacesGone)
+        val two = homes.add(local, "manual", signIn = signIn("two"), space = space)!!
+        homes.endSpace()
+        assertEquals(space, two.space)
+        assertEquals(emptyList<String>(), homes.spacesGone)
+        assertEquals("the open home's again", "", homes.pageSpace)
+
+        val left = homes.newSpace()
+        homes.endSpace()
+        assertEquals("nobody signed in, or the app was killed", listOf(left), prefs().homes!!.spacesGone)
+        homes.spacesCleared(listOf(left))
+        assertEquals(emptyList<String>(), homes.spacesGone)
+    }
+
     // ---- cut off anywhere
 
     private class Killed : RuntimeException()
@@ -469,6 +494,34 @@ class HomesTest {
             assertEquals("one home, cut at $cut", 1, prefs().homes!!.all.size)
         }
         assertTrue("$writes writes", writes >= 2)
+    }
+
+    /** Pocket's setup ends, killed before any of its writes. The next start goes on, and someone picks another home then. */
+    @Test fun aFirstRunEndsWithOneHomeWhereverItIsCutOff() {
+        val other = "http://192.0.2.77:8123"
+        fun finish(c: Context, base: String, who: String) {
+            assertTrue(SetupHome.save(c, SetupHome(base, "manual", auth = signIn(who, base), dashboard = "garden")))
+            assertTrue(HomesMove.toPocket(KioskPrefs(c)))
+        }
+        val haAuth = HaAuthForATest(app)
+        val real = SetupHome.revoke
+        SetupHome.revoke = {}
+        try {
+            for (writes in 0..40) {
+                wipe()
+                val whole = try { finish(Dying(app, writes), local, "one"); true } catch (e: Killed) { false }
+                val pocket = KioskPrefs(app).pocket
+                if (!pocket) finish(app, other, "two")
+                val home = KioskPrefs(app).homes!!.all.single()
+                assertEquals("cut at $writes", if (pocket) local else other, home.base)
+                assertEquals("cut at $writes", signIn(if (pocket) "one" else "two", home.base!!), KioskPrefs(app).auth)
+                if (whole) return assertTrue("$writes writes", writes > 4)
+            }
+            throw AssertionError("never got through")
+        } finally {
+            SetupHome.revoke = real
+            haAuth.end()
+        }
     }
 
     @Test fun aHomeNeverHasAnothersSignInWhenAChangeIsCutOff() {

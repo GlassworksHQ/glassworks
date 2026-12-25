@@ -33,6 +33,9 @@ object TargetPickerItems {
     /** A row: a section's title, or a target. */
     sealed class Row {
         data class Title(val text: String) : Row()
+
+        /** Nothing to pick (`NO_ITEMS_AVAILABLE_ID`): of what was searched for ([term]), or with an empty one nothing at all. */
+        data class Nothing(val term: String) : Row()
         data class Item(
             val type: Type,
             /** The target's own id (entity id, device id, area id, floor id, label id). */
@@ -139,6 +142,7 @@ object TargetPickerItems {
             if (term.isNotEmpty()) items = filter(items, term, LABEL_KEYS, sorted = true)
             group(Type.LABEL, "ui.components.target-picker.type.labels", items)
         }
+        if (out.isEmpty()) out += Row.Nothing(term)
         return out
     }
 

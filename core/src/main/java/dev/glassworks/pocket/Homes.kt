@@ -75,6 +75,8 @@ data class Home(
     val space: String = id,
     /** Someone has signed in to it. False for one that was just added, which goes again if nobody does. */
     val used: Boolean = false,
+    /** Someone signed in to it in Pocket's setup, and it hasn't been opened yet: the setup goes on with it, or lets it go. */
+    val adding: Boolean = false,
 ) {
     internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
     internal val address: HomeAddress? get() = addresses.firstOrNull()
@@ -153,15 +155,16 @@ class Homes internal constructor(
     /**
      * Adds a home at [address] (an origin, `HaUrls.normalize`), known as [name] if its Home Assistant has said. Nobody is
      * signed in to it, and it isn't open yet: `HaAuth.openHome` opens it, and Home Assistant's login page comes up. With a
-     * [signIn] made elsewhere it's signed in. Null when it couldn't be saved.
+     * [signIn] made elsewhere it's signed in, and with the [space] that was made in ([newSpace]) it keeps that. Null when it
+     * couldn't be saved. [adding]: see [Home.adding].
      */
-    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, plain: Boolean = false): Home? = synchronized(lock) {
+    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null, adding: Boolean = false, plain: Boolean = false): Home? = synchronized(lock) {
         val s = state()
         val id = UUID.randomUUID().toString()
-        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source, plain = plain)), space = if (s.ownSpaceTaken) id else "", used = signIn != null).placed()
+        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source, plain = plain)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding).placed()
         val kept = if (signIn == null) null else (signIns() ?: return null) + (id to signIn)
         // Never open by itself, so last in line. The very first one is the current one: there's no other.
-        home.takeIf { save(s.with(homes = s.homes + home, recent = s.recent + id), kept) }
+        home.takeIf { save(s.with(homes = s.homes + home, recent = s.recent + id), kept, taken = space) }
     }
 
     /** Changes the home [id]: what [edit] makes of it. False when it's gone, or it couldn't be saved. */
@@ -216,7 +219,9 @@ class Homes internal constructor(
     /** Makes [id] the current home. Only for `HaAuth.openHome`. */
     internal fun open(id: String): Boolean = synchronized(lock) {
         val s = state()
-        s.home(id) != null && (s.recent.firstOrNull() == id || save(s.with(recent = listOf(id) + (s.recent - id))))
+        val home = s.home(id) ?: return false
+        s.recent.firstOrNull() == id && !home.adding ||
+            save(s.with(homes = s.homes.map { if (it.id == id) it.copy(adding = false) else it }, recent = listOf(id) + (s.recent - id)))
     }
 
     /**
@@ -239,12 +244,27 @@ class Homes internal constructor(
         (if (home.isAuto) null else OAuth.origin(LocalName.route(home.dashboard, home.address?.url.orEmpty(), resolvesLocalNames()).url)) ?: home.address?.url?.takeIf { it.isNotEmpty() }
 
     /**
+     * A new place for cookies and page storage, for the login page of a home that isn't there yet: the open home's would get
+     * the other one's. Pages that open from now on use it ([pageSpace]), until [endSpace]. It's down as one to clear from
+     * the start, and stays that unless a home takes it ([add]): nothing is left behind by an app that was killed meanwhile.
+     */
+    internal fun newSpace(): String = synchronized(lock) {
+        UUID.randomUUID().toString().also { stored(sp.edit().putGone(gone + it)); loginSpace = it }
+    }
+
+    internal fun endSpace() { loginSpace = null }
+
+    /** Where a page that opens now keeps its cookies and storage: "" is the app's own place. */
+    val pageSpace: String get() = loginSpace ?: current?.space.orEmpty()
+
+    /**
      * The browser storage of removed homes that is still to be cleared: the browser may not have run since. Apart from the
      * homes, and it outlasts them: after a factory reset the app is a wall panel, whose browser clears them.
      */
-    val spacesGone: List<String> get() = sp.getString(KEY_GONE, null)?.let(::JSONArray).list(JSONArray::getString)
+    val spacesGone: List<String> get() = gone.filter { it != loginSpace }
+    private val gone: List<String> get() = sp.getString(KEY_GONE, null)?.let(::JSONArray).list(JSONArray::getString)
 
-    fun spacesCleared(spaces: List<String>) { synchronized(lock) { stored(sp.edit().putGone(spacesGone - spaces.toSet())) } }
+    fun spacesCleared(spaces: List<String>) { synchronized(lock) { stored(sp.edit().putGone(gone - spaces.toSet())) } }
 
     private fun SharedPreferences.Editor.putGone(gone: List<String>) = if (gone.isEmpty()) remove(KEY_GONE) else putString(KEY_GONE, JSONArray(gone).toString())
 
@@ -269,7 +289,7 @@ class Homes internal constructor(
     internal fun clear(): Boolean = synchronized(lock) {
         val spaces = all.map { it.space }.filter { it.isNotEmpty() }
         spaces.forEach { HaPageData.forgetSpace(app, it) }
-        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(spacesGone + spaces))
+        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces))
     }
 
     // ---- on disk
@@ -304,10 +324,10 @@ class Homes internal constructor(
         return false
     }
 
-    /** [signIns] null leaves them as they are, and [gone] joins [spacesGone]. One commit for all of it. */
-    private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList()): Boolean {
+    /** [signIns] null leaves them as they are, [gone] joins [spacesGone] and [taken] leaves it. One commit for all of it. */
+    private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList(), taken: String? = null): Boolean {
         val e = sp.edit().putString(KEY_HOMES, encode(s))
-        gone.filter { it.isNotEmpty() }.let { if (it.isNotEmpty()) e.putGone(spacesGone + it) }
+        if (taken != null || gone.any { it.isNotEmpty() }) e.putGone(this.gone + gone.filter { it.isNotEmpty() } - setOfNotNull(taken))
         when {
             signIns == null -> Unit
             signIns.isEmpty() -> e.remove(KEY_SIGN_INS)
@@ -332,6 +352,9 @@ class Homes internal constructor(
 
         @Volatile private var read: Pair<String, State>? = null
 
+        /** [newSpace], while its login page may be up. Of the process: that page goes with it. */
+        @Volatile private var loginSpace: String? = null
+
         private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
         private val main = Handler(Looper.getMainLooper())
@@ -350,7 +373,7 @@ class Homes internal constructor(
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
                     .put("addresses", JSONArray(h.addresses.map(::encode)))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
-                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase())
+                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
             }))
             .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
 
@@ -363,7 +386,7 @@ class Homes internal constructor(
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
                         baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
-                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"),
+                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
                     )
                 },
                 recent = o.optJSONArray("recent").list(JSONArray::getString),

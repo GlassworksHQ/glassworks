@@ -211,7 +211,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             if (!save.isEnabled) return
             val urls = TypedAddress.candidates(field.text.toString())
             when {
-                urls.isEmpty() -> return say(T("pocket.homes.notAddress"))
+                urls.isEmpty() -> return say(T("pocket.addresses.notAddress"))
                 where == Where.AWAY && urls.all { HomeFacts.onlyThere(TypedAddress.shown(it)) } -> return say(T("pocket.addresses.homeOnly"))
                 now != null && now in urls && urls.size == 1 && (where == h.where || h.other?.checked == true) -> {
                     // The same one, and now with someone's word that plain http is all right.
@@ -224,7 +224,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
             save.isEnabled = false
             field.isEnabled = false // what's checked is what's saved
-            save.text = T("pocket.homes.checking")
+            save.text = T("pocket.addresses.checking")
             stop = actions.check(where, urls) { found ->
                 save.isEnabled = true
                 field.isEnabled = true
@@ -239,7 +239,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                     Checked.HomeOnly -> say(T("pocket.addresses.localUser"))
                     is Checked.Bound -> { say(T("pocket.addresses.bound", "host" to found.host)); if (used) offer(found.url) }
                     is Checked.CantAsk -> { say(if (used) T("pocket.addresses.moved") else T("pocket.addresses.cantAsk")); if (used) offer(found.url) }
-                    Checked.NoAnswer -> say(if (where == Where.AT_HOME) T("pocket.addresses.noAnswer.home") else T("pocket.homes.noAnswer"))
+                    Checked.NoAnswer -> say(if (where == Where.AT_HOME) T("pocket.addresses.noAnswer.home") else T("pocket.addresses.noAnswer.away"))
                 }
             }
         }

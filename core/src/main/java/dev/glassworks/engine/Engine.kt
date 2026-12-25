@@ -92,6 +92,8 @@ data class EngineSettings(
      * [dashboard].
      */
     val localOrigin: String? = null,
+    /** The log leaves out [secureHosts]: someone's phone, not a panel (dev.glassworks.pocket.PocketMode.keepsQuiet). */
+    val quiet: Boolean = false,
 ) {
     /** [zoom] as Android's `densityDpi`, 0 for the screen's own: every engine draws at this one, so their pages match. */
     val densityDpi: Int get() = if (zoom > 0f) Math.round(zoom * 160f) else 0
@@ -283,6 +285,12 @@ interface PageHost {
      * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
      */
     fun allowsLoad(url: String): Boolean = true
+
+    /**
+     * The page wants [url] in a window of its own (a link's `target`, `window.open`). True when the host opened it
+     * somewhere else, and the page stays where it is. False, as a panel has it: it loads in this page ([allowsLoad]).
+     */
+    fun opensWindow(url: String): Boolean = false
 
     /**
      * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in

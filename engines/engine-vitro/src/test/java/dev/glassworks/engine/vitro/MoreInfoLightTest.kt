@@ -83,6 +83,26 @@ class MoreInfoLightTest {
         return sheet
     }
 
+    /** The empty track, in the light's color at 20 %: gray while it's off, as in Home Assistant (54, 54, 54 on its dark dialog). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anOffLightsSliderIsAsPaleAsHomeAssistants() {
+        fun track(state: String, brightness: Int?): Int {
+            val slider = all(open(state, "supported_color_modes" to listOf("brightness"), "color_mode" to "brightness".takeIf { brightness != null }, "brightness" to brightness)).filterIsInstance<VerticalSliderPillView>().single { it.isShown }
+            ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS) // its color fades in
+            slider.layout(0, 0, 130, 320)
+            val bitmap = Bitmap.createBitmap(130, 320, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(0xFF1C1C1C.toInt())
+            slider.draw(Canvas(bitmap))
+            return bitmap.getPixel(65, 80)
+        }
+        fun near(want: Int, got: Int) = listOf(Color.red(want) to Color.red(got), Color.green(want) to Color.green(got), Color.blue(want) to Color.blue(got))
+            .forEach { (w, g) -> assertEquals("%06X, not %06X".format(want and 0xFFFFFF, got and 0xFFFFFF), w.toFloat(), g.toFloat(), 1f) }
+        near(0xFF363636.toInt(), track("off", null))
+        // --state-light-active-color, amber, over the level.
+        near(0xFF493D18.toInt(), track("on", 26))
+    }
+
     private fun colorButton(mode: String): View {
         val sheet = open("on", "supported_color_modes" to listOf(mode), "color_mode" to mode,
             "brightness" to 200, "rgb_color" to listOf(255, 0, 0))

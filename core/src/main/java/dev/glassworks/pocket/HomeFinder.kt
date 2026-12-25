@@ -7,24 +7,16 @@ package dev.glassworks.pocket
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
-import android.text.InputType
 import android.text.TextUtils
 import android.view.FocusFinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
 import android.widget.ScrollView
-import dev.glassworks.auth.FrontendUrls
-import dev.glassworks.auth.UrlConnectionPoster
-import dev.glassworks.discovery.HaDiscovery
-import dev.glassworks.discovery.HaUrls
-import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.PaneTitle
 import dev.glassworks.ui.Glass
@@ -48,16 +40,12 @@ internal fun View.saysButton() {
 }
 
 /**
- * Where to go when the page can't say it, over the whole screen: to another home, or to a new one. A new one comes from a
- * Home Assistant that answers on this network, or an address typed in. Either has to answer as Home Assistant first.
- *
- * The app's one way to add a home, and as short as it can be until Pocket's own setup takes its place.
+ * Where to go when the page can't say it, over the whole screen: to another home, or on to a new one, which Pocket's setup
+ * adds ([dev.glassworks.pocket.setup.PocketSetupActivity]).
  */
 @SuppressLint("ViewConstructor")
 internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, private val open: Home?, private val homes: List<Home>, private val actions: Actions) : LinearLayout(context) {
     enum class Why {
-        /** Someone wants to add a home. */
-        ADD,
         /** The open home can't be reached. */
         OTHERS,
         /** Back from the open home's login page. */
@@ -70,8 +58,8 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
     }
 
     interface Actions {
-        /** Home Assistant answers at [address], learnt from [source] (`HaDiscovery.SOURCE_*`), and calls itself [name] if it said. */
-        fun add(address: String, source: String, name: String?, plain: Boolean)
+        /** To a new home. */
+        fun add()
         fun open(id: String)
         /** This is the house whose sign-in was refused: that sign-in is over. */
         fun signInAgain()
@@ -83,15 +71,9 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
 
     private val ui = Glass(context, look.colors)
     private val c = ui.colors
-    private val rose = look.glassRose
     private fun px(v: Int) = ui.px(v.toFloat())
     private val body = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(20), px(8), px(20), px(24)) }
-    private var discovery: HaDiscovery? = null
-    private val found = LinkedHashSet<HaDiscovery.Found>()
     private val names = homes.names()
-
-    /** Takes a Home Assistant that answered, while [look] shows. Above init, which opens the first screen. */
-    private var heard: (HaDiscovery.Found) -> Unit = {}
     private val others = homes.filter { it.id != open?.id }
 
     /** The screens someone came through, the one that shows last. */
@@ -111,11 +93,7 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
             setOnClickListener { actions.back() }
         }, LayoutParams(px(48), px(48)).apply { setMargins(px(6), px(6), 0, 0) })
         addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFocusable = false; addView(body) }, LayoutParams(MATCH_PARENT, 0, 1f))
-        go(when {
-            why == Why.REFUSED && open != null -> { { ask(open) } }
-            why == Why.LOGIN && open != null || why == Why.OTHERS && others.isNotEmpty() -> ::list
-            else -> ::look
-        })
+        go(if (why == Why.REFUSED && open != null) { { ask(open) } } else ::list)
     }
 
     /** One screen back. False on the first one. */
@@ -130,7 +108,6 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
 
     private fun show() {
         body.removeAllViews()
-        heard = {}
         steps.last()()
         if (isAttachedToWindow) arrive()
     }
@@ -162,7 +139,7 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
         LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(20) })
 
     private fun home(h: Home) = body.addView(row(names.getValue(h.id), h.host) { actions.open(h.id) })
-    private fun more(words: String = T("pocket.homes.add")) = body.addView(row(words, "") { go(::look) })
+    private fun more(words: String = T("pocket.homes.add")) = body.addView(row(words, "") { actions.add() })
 
     /** The other homes and a new one. From its login page, the open one too: back to that page. */
     private fun list() {
@@ -187,87 +164,6 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
         more(if (here.isEmpty()) T("pocket.homes.add") else T("pocket.homes.none"))
     }
 
-    /** One Home Assistant was picked. A home at that address may be the same one, or another house's: only a person knows. */
-    private fun picked(address: String, source: String, name: String?, plain: Boolean = false) {
-        val same = homes.filter { FrontendUrls.sameOrigin(it.base, address) }
-        if (same.isEmpty()) return actions.add(address, source, name, plain)
-        go {
-            title(T("pocket.homes.already"))
-            says(T("pocket.homes.already.body"))
-            same.forEach(::home)
-            body.addView(row(T("pocket.homes.already.add"), "") { actions.add(address, source, name, plain) })
-        }
-    }
-
-    /** Home Assistants on this network, as they answer, and an address to type. */
-    private fun look() {
-        title(T("pocket.homes.add"))
-        val list = LinearLayout(context).apply { orientation = VERTICAL; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
-        val looking = ui.text(14f, c.mu).apply { text = T("pocket.homes.looking") }
-        body.addView(looking, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(14) })
-        body.addView(list)
-
-        body.addView(ui.text(14f, c.mu).apply { text = T("pocket.homes.type") }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(18); bottomMargin = px(10) })
-        val address = TypingField(context).apply {
-            hint = EXAMPLE
-            contentDescription = T("pocket.homes.type")
-            textSize = 16f
-            typeface = Inter.typeface(context, Inter.REGULAR, 16f)
-            setTextColor(c.tx)
-            setHintTextColor(c.fa)
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            background = ui.surface(14f)
-            setPadding(px(16), px(15), px(16), px(15))
-        }
-        val wrong = ui.text(13.5f, rose).apply { visibility = View.GONE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
-        val go = ui.primary(T("pocket.homes.continue"))
-        fun say(words: String?) { wrong.text = words.orEmpty(); wrong.visibility = if (words == null) View.GONE else View.VISIBLE }
-        fun check() {
-            if (!go.isEnabled) return
-            val typed = address.text.toString()
-            val urls = candidates(typed)
-            if (urls.isEmpty()) return say(T("pocket.homes.notAddress"))
-            say(null)
-            go.isEnabled = false
-            go.text = T("pocket.homes.checking")
-            finder().check(urls) { url ->
-                post {
-                    go.isEnabled = true
-                    go.text = T("pocket.homes.continue")
-                    if (!address.isAttachedToWindow) return@post // gone back meanwhile
-                    if (url == null) say(T("pocket.homes.noAnswer")) else {
-                        context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
-                        picked(url, HaDiscovery.SOURCE_MANUAL, null, plain = typed.trim().startsWith("http://", ignoreCase = true))
-                    }
-                }
-            }
-        }
-        go.setOnClickListener { check() }
-        address.setOnEditorActionListener { _, _, _ -> check(); true }
-        body.addView(address, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        body.addView(wrong, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8) })
-        body.addView(go, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) })
-
-        fun shows(one: HaDiscovery.Found) {
-            looking.text = T("pocket.homes.found")
-            list.addView(row(one.name.ifEmpty { host(one.url) }, host(one.url)) { picked(one.url, HaDiscovery.SOURCE_MDNS, one.name.ifEmpty { null }) })
-        }
-        found.forEach(::shows)
-        heard = { if (found.add(it)) shows(it) }
-        looking.postDelayed({ if (found.isEmpty()) looking.text = T("pocket.homes.nothing") }, HaDiscovery.BROWSE_MS)
-        finder().start()
-    }
-
-    private fun finder() = discovery ?: HaDiscovery(context, UrlConnectionPoster(timeoutMs = 5_000), found = { post { heard(it) } }) { _, _ -> }.also { discovery = it }
-
-    override fun onDetachedFromWindow() {
-        discovery?.stop()
-        discovery = null
-        super.onDetachedFromWindow()
-    }
-
     private fun row(words: String, under: String, act: () -> Unit) = LinearLayout(context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_VERTICAL
@@ -281,15 +177,5 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
         saysButton()
         setOnClickListener { act() }
         layoutParams = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) }
-    }
-
-    companion object {
-        private const val EXAMPLE = "homeassistant.local:8123"
-
-        private fun host(url: String) = Home("", addresses = listOf(HomeAddress(url, ""))).host
-
-        /** Where [typed] may be: as it is, and for a bare name also over https, where a Home Assistant away from home answers. */
-        fun candidates(typed: String): List<String> =
-            listOfNotNull(HaUrls.normalize(typed), if ("://" in typed || typed.isBlank()) null else HaUrls.normalize("https://${typed.trim()}")).distinct()
     }
 }

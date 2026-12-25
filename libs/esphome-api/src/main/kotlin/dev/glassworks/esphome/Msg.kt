@@ -121,12 +121,24 @@ public object Msg {
     public const val DATE_STATE: Int = 101
     /** `DateCommandRequest`. */
     public const val DATE_COMMAND: Int = 102
+    /** `ListEntitiesTimeResponse`. */
+    public const val LIST_ENTITIES_TIME: Int = 103
+    /** `TimeStateResponse`. */
+    public const val TIME_STATE: Int = 104
+    /** `TimeCommandRequest`. */
+    public const val TIME_COMMAND: Int = 105
     /** `VoiceAssistantAudio`. */
     public const val VOICE_ASSISTANT_AUDIO: Int = 106
     /** `ListEntitiesEventResponse`. */
     public const val LIST_ENTITIES_EVENT: Int = 107
     /** `EventResponse`. */
     public const val EVENT_RESPONSE: Int = 108
+    /** `ListEntitiesDateTimeResponse`. */
+    public const val LIST_ENTITIES_DATETIME: Int = 112
+    /** `DateTimeStateResponse`. */
+    public const val DATETIME_STATE: Int = 113
+    /** `DateTimeCommandRequest`. */
+    public const val DATETIME_COMMAND: Int = 114
     /** `VoiceAssistantTimerEventResponse`. */
     public const val VOICE_ASSISTANT_TIMER_EVENT: Int = 115
     /** `ListEntitiesUpdateResponse`. */
