@@ -74,11 +74,12 @@ class ColorNamesTest {
 
     @Test
     fun aCalendarTakesThePlainColorNotTheGraphs() {
-        val ctx = testContext(activity, theme = theme("graph-color-1" to "#ff00ff", "graph-color-3" to "#ff00ff", "color-1" to "#00c853", "color-2" to "red"))
-        val feed = CalendarFeed(ctx, listOf("calendar.a", "calendar.b", "calendar.c")) {}
+        val ctx = testContext(activity, theme = theme("graph-color-1" to "#ff00ff", "graph-color-3" to "#ff00ff", "color-1" to "#00c853", "color-2" to "red", "color-4" to "crimson", "crimson-color" to "#ffffff"))
+        val feed = CalendarFeed(ctx, listOf("calendar.a", "calendar.b", "calendar.c", "calendar.d")) {}
         check("--color-1", 0xFF00C853, feed.colorOf("calendar.a"))
         check("a name", 0xFFF44336, feed.colorOf("calendar.b"))
         check("Home Assistant's default", 0xFFFF725C, feed.colorOf("calendar.c"))
+        check("a name that isn't Home Assistant's, whatever the theme has for it", 0xFFDC143C, feed.colorOf("calendar.d"))
         check("a graph's", 0xFFFF00FF, HaGraphColors.byIndex(ctx.theme, 0))
     }
 

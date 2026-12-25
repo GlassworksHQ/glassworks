@@ -64,7 +64,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | One of the energy cards' reads is refused, such as the comparison, the power or the CO₂ share | Every energy card stays as it was, or empty, until the next hour (read in the source, not tried) | The cards that don't need it have their energy. One that does keeps what it has for that period, or says "Failed to load data". That read is asked again after 30 seconds, 2 minutes, then every 10 | Nobody reloads the page on a wall panel | #3635, `EnergyCollectionTest`, `EnergyChartsTest` |
 | The energy summary of the Home dashboard, beside a card with its `collection_key` (`energy_home_dashboard`) | It shares that collection, so a period picked there is shown as today's energy (read in the source, not tried) | It has a collection of its own, always today's | The summary means today | #4057, `HomeSummaryCardTest` |
-| The power graph with its solar, battery or grid sources drawn as one, in a theme that names their color with a word (`energy-solar-color: red`) | The line has that color, but the area under it has none it can draw (read in the source, not tried) | The area has the line's color | An area without its color looks broken | #4217, `ColorNamesTest` |
+| The power graph with its solar, battery or grid sources drawn as one, in a theme that names their color with a word (`energy-solar-color: red`) | The line has that color, but the area under it has none it can draw (read in the source, not tried) | The area has the line's color | An area without its color looks broken | #4217, `EnergyChartsTest` |
 
 ## Custom cards
 

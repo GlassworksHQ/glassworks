@@ -405,7 +405,7 @@ object HaGraphColors {
     /** `getColorByIndex` as a card draws it (`computeCssColor`): `--color-N` alone, a name in it HA's own palette's. */
     fun plain(ctx: VitroCardContext, index: Int): Int {
         val i = index % PALETTE.size
-        return HaStateColor.cssColor(ctx, ctx.theme.vars["color-${i + 1}"]) ?: (0xFF000000.toInt() or PALETTE[i])
+        return ctx.theme.vars["color-${i + 1}"]?.let { HaStateColor.computed(ctx, it.trim()) } ?: (0xFF000000.toInt() or PALETTE[i])
     }
 
     /** HA's `luminosity` (relative luminance, WCAG). */
