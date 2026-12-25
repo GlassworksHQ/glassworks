@@ -18,6 +18,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -36,6 +37,8 @@ import android.view.View
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import java.io.File
 
 /**
@@ -226,11 +229,34 @@ open class PlatformApi(
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
 
+    /** [title] is what TalkBack says as [view], a screen or a sheet of its own, appears (Android 9). */
+    fun paneTitle(view: View, title: String) { if (hasAccessibilityPaneTitle) Api28.paneTitle(view, title) }
+
+    /** TalkBack can jump to [view] as a heading (Android 9). */
+    fun heading(view: View) { if (hasAccessibilityPaneTitle) Api28.heading(view) }
+
+    /**
+     * An activity that draws under Android's bars, which stay and are see-through, and around the cutout. What it says
+     * keeps clear of them by [safeAreaInsets].
+     */
+    @Suppress("DEPRECATION") // the flags work on every version this runs on
+    fun drawUnderBars(window: Window) {
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (hasDisplayCutoutMode) Api28.aroundCutout(window)
+        if (apiLevel >= 29) Api29.clearNavigationBar(window)
+    }
+
     /**
      * `AccessibilityNodeInfo.setHintText`, which TalkBack reads after a control's name (what selecting it does), exists
      * (Android 8). Below it a node has no hint.
      */
     val hasAccessibilityHintText: Boolean get() = apiLevel >= 26
+
+    /** [text] is what TalkBack says a control is for, after what's in it (Android 8). */
+    fun hintText(info: AccessibilityNodeInfo, text: String) { if (hasAccessibilityHintText) Api26.hintText(info, text) }
 
     /**
      * `AccessibilityNodeInfo.setStateDescription` exists (Android 11): a slider can tell TalkBack what its value reads
@@ -255,6 +281,14 @@ open class PlatformApi(
         // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
         return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
     }
+
+    /**
+     * The keyboard's height above [bottom], the bars' own ([safeAreaInsets]), in a window that draws under them
+     * ([drawUnderBars]) and resizes for the keyboard. Before Android 11 the system window insets take it in.
+     */
+    @Suppress("DEPRECATION")
+    fun keyboardAbove(insets: WindowInsets, bottom: Int): Int =
+        ((if (hasWindowInsetsController) Api30.imeBottom(insets) else insets.systemWindowInsetBottom) - bottom).coerceAtLeast(0)
 
     /** Bottom space occupied by the soft keyboard in these insets. Older releases need the visible window frame. */
     fun imeBottom(insets: WindowInsets): Int = if (hasWindowInsetsController) Api30.imeBottom(insets) else 0
@@ -579,6 +613,10 @@ open class PlatformApi(
         }
     }
 
+    private object Api26 {
+        fun hintText(info: AccessibilityNodeInfo, text: String) { if (Build.VERSION.SDK_INT >= 26) info.hintText = text }
+    }
+
     private object Api28 {
         fun withFallbackSpacing(builder: StaticLayout.Builder): StaticLayout.Builder =
             if (Build.VERSION.SDK_INT >= 28) builder.setUseLineSpacingFromFallbacks(true) else builder
@@ -588,6 +626,18 @@ open class PlatformApi(
             val c = insets.displayCutout ?: return null
             return intArrayOf(c.safeInsetLeft, c.safeInsetTop, c.safeInsetRight, c.safeInsetBottom)
         }
+
+        fun paneTitle(view: View, title: String) { if (Build.VERSION.SDK_INT >= 28) view.accessibilityPaneTitle = title }
+        fun heading(view: View) { if (Build.VERSION.SDK_INT >= 28) view.isAccessibilityHeading = true }
+
+        fun aroundCutout(window: Window) {
+            if (Build.VERSION.SDK_INT < 28) return
+            window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
+        }
+    }
+
+    private object Api29 {
+        fun clearNavigationBar(window: Window) { if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false }
     }
 
     private object Api30 {

@@ -9,7 +9,6 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.text.InputType
 import android.util.TypedValue
 import android.view.Gravity
@@ -25,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
@@ -49,7 +49,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
         unclipped()
         addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = title
+        Platform.paneTitle(this, title)
     }
 
     /** Where what's said begins, from its top. */
@@ -64,7 +64,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         this.text = text
         letterSpacing = -0.028f
         setLineSpacing(0f, 1.06f)
-        if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true
+        Platform.heading(this)
     })
 
     fun sub(text: String, above: Float = 8f) = add(ui.text(15f, ui.colors.mu).apply { this.text = text; setLineSpacing(0f, 1.18f) }, above) as TextView
@@ -130,7 +130,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         accessibilityDelegate = object : View.AccessibilityDelegate() {
             override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
                 super.onInitializeAccessibilityNodeInfo(host, info)
-                info.hintText = T("pocket.setup.address.label")
+                Platform.hintText(info, T("pocket.setup.address.label"))
             }
         }
         setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_NULL) { go(); true } else false }

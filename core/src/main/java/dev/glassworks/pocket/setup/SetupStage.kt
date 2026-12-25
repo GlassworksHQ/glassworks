@@ -195,7 +195,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
     override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val (left, top, right, bottom) = Platform.safeAreaInsets(insets, rootView)
-        val keys = (Platform.imeBottom(insets) - bottom).coerceAtLeast(0)
+        val keys = Platform.keyboardAbove(insets, bottom)
         if (safe.left != left || safe.top != top || safe.right != right || safe.bottom != bottom || keyboard != keys) {
             safe.set(left, top, right, bottom)
             keyboard = keys

@@ -11,7 +11,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.animation.PathInterpolator
@@ -20,6 +19,7 @@ import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
@@ -55,7 +55,7 @@ internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, 
         val r = 26 * ui.dp
         setBackground(GradientDrawable().apply { setColor(ground); cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) })
         visibility = INVISIBLE
-        if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = T("pocket.setup.signIn")
+        Platform.paneTitle(this, T("pocket.setup.signIn"))
         addView(FrameLayout(context).apply {
             contentDescription = T("pocket.setup.signIn.close")
             isFocusable = true
