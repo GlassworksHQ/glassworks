@@ -20,17 +20,18 @@ internal class IconSetStore(private val dir: File) {
 
     /**
      * The prefixes no script has as far as Vitro can read them ([sets]), [among] these resources and by the installed version
-     * [app]: a later one may read more. In a small file of its own, as a view asks for it when it opens.
+     * [app]: a later one may read more. [at]: when they were looked for, epoch milliseconds. In a small file of its own, as a
+     * view asks for it when it opens.
      */
-    data class Unread(val sets: Set<String>, val among: List<String>, val app: String)
+    data class Unread(val sets: Set<String>, val among: List<String>, val app: String, val at: Long = 0L)
 
     fun unread(base: String): Unread? = runCatching {
         val o = JSONObject(file(base, ".sets").readText())
-        Unread(texts(o.getJSONArray("sets")).toSet(), texts(o.getJSONArray("among")), o.getString("app"))
+        Unread(texts(o.getJSONArray("sets")).toSet(), texts(o.getJSONArray("among")), o.getString("app"), o.optLong("at"))
     }.getOrNull()
 
     fun save(base: String, unread: Unread) =
-        write(file(base, ".sets"), JSONObject().put("sets", JSONArray(unread.sets)).put("among", JSONArray(unread.among)).put("app", unread.app).toString())
+        write(file(base, ".sets"), JSONObject().put("sets", JSONArray(unread.sets)).put("among", JSONArray(unread.among)).put("app", unread.app).put("at", unread.at).toString())
 
     private fun texts(a: JSONArray): List<String> = List(a.length(), a::getString)
 

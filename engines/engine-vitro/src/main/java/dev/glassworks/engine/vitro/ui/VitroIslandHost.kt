@@ -55,13 +55,16 @@ private fun VitroView.learnedDecision(view: ViewConfig, resources: List<Lovelace
  */
 internal fun VitroView.fallbackReason(view: ViewConfig, opening: Boolean = true): String? = fallbackDecision(view, opening)?.reason
 
-/** [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]). */
-internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true): WebFallback.Decision? =
+/**
+ * [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]).
+ * [icons]: false for one that's only built again while it's open, which an icon set found missing meanwhile doesn't either.
+ */
+internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true, icons: Boolean = opening): WebFallback.Decision? =
     panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
-        ?: (if (opening) iconSetDecision(view) else null)
+        ?: (if (icons) iconSetReason(view.namedIcons(IslandScripts.of(resourcesList))) else null)?.let { WebFallback.Decision(it) }
         ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
@@ -78,12 +81,9 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
 /** [NewerCards], for a view that isn't open yet. */
 internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
 
-/** An icon [view] names is of a set that isn't there or that Vitro can't read ([IconSets.unread]): Home Assistant's page may show it. */
-private fun VitroView.iconSetDecision(view: ViewConfig): WebFallback.Decision? {
-    if (view.namedIcons.isEmpty()) return null
-    val set = IconSets.unread(view.namedIcons, resourcesList.map { it.url }) ?: return null
-    return WebFallback.Decision(T("vitro.fallback.iconSet", "set" to set))
-}
+/** One of the icons [names] is of a set that isn't there or that Vitro can't read ([IconSets.unread]): Home Assistant's page may show it. */
+internal fun VitroView.iconSetReason(names: Set<String>): String? =
+    if (names.isEmpty()) null else IconSets.unread(names, resourcesList.map { it.url })?.let { T("vitro.fallback.iconSet", "set" to it) }
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
@@ -331,7 +331,7 @@ internal fun VitroView.islandPagesGone(pages: Set<Page>) {
         if (currentLeaves) hit -= currentViewIndex
     }
     for (index in hit) {
-        if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false)
+        if (index == currentViewIndex) renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
         // A hidden view keeps its tree, live islands and all, and is built again when it's shown: they're handed
         // over then, and only the dead card opens a new page.
         else viewCache.staleViews += index

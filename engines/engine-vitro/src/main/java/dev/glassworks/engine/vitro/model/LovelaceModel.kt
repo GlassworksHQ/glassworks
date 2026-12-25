@@ -163,8 +163,11 @@ data class ViewConfig(
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
 
-    /** The icons of other sets than MDI its native cards name themselves, by their keys (`phu:ard`): see [NamedIcons]. */
-    internal val namedIcons: Set<String> by lazy { NamedIcons.of(this) }
+    @Volatile private var iconsNamed: Pair<IslandScripts, Set<String>>? = null
+
+    /** The icons of other sets than MDI its native cards name themselves, by their keys (`phu:ard`): see [NamedIcons]. Kept for the last [scripts]. */
+    internal fun namedIcons(scripts: IslandScripts): Set<String> =
+        (iconsNamed?.takeIf { it.first == scripts } ?: (scripts to NamedIcons.of(this, scripts)).also { iconsNamed = it }).second
 
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }

@@ -13,6 +13,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.View
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import java.io.File
 import java.lang.ref.WeakReference
@@ -60,6 +61,9 @@ internal object IconSets {
 
     /** The sets that weren't found, or that Vitro can't read. Null until a dashboard names an icon. */
     @Volatile private var noSet: IconSetStore.Unread? = null
+
+    /** Those of [noSet] that sent a view to Home Assistant's page, before it asked for an icon. */
+    private val sentAway: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** The names a search has ended for once. */
     private val searched = HashSet<String>()
@@ -126,19 +130,41 @@ internal object IconSets {
 
     /**
      * The set of one of [names] that isn't among [resources], or can't be read: Home Assistant's page may well show it. Null
-     * while that isn't known, and for a set that was read but has no such icon, which nobody shows.
+     * while that isn't known, and for a set that was read but has no such icon, which nobody shows. After [KNOWN_MS] it isn't
+     * known any more: somebody may have repaired the file, and a view that never opens here never asks for its icons. So it
+     * opens here once, and they're looked for as the first time.
      */
     fun unread(names: Collection<String>, resources: List<String>): String? {
         val host = host() ?: return null
         val known = noSet ?: (IconSetStore(host.folder).unread(base) ?: IconSetStore.Unread(emptySet(), emptyList(), "")).also { noSet = it }
-        if (known.sets.isEmpty() || known.among != resources || known.app != host.app) return null
-        return names.map { MdiIcons.keyOf(it).substringBefore(':') }.firstOrNull { it in known.sets }
+        if (known.sets.isEmpty() || known.among != resources || known.app != host.app) {
+            sentAway.clear()
+            return null
+        }
+        val set = names.map { MdiIcons.keyOf(it).substringBefore(':') }.firstOrNull { it in known.sets } ?: return null
+        if (VitroClock.now() - known.at > KNOWN_MS) {
+            forget()
+            return null
+        }
+        sentAway += set
+        return set
     }
 
-    /** The sets of icons asked for since the start that weren't found or can't be read. Any thread. */
+    /** What wasn't found is unknown again, and looked for once a view shows it. */
+    private fun forget() {
+        noSet = noSet?.copy(sets = emptySet())
+        sentAway.clear()
+        searched -= missing
+        wanted += missing
+        missing.clear()
+        fromTheStart()
+        again()
+    }
+
+    /** The sets that weren't found or can't be read, of icons asked for since the start or of a view that went to Home Assistant's page for it. Any thread. */
     fun unreadSets(): List<String> {
         val unread = noSet?.sets.orEmpty()
-        return if (unread.isEmpty()) emptyList() else paths.keys.map { it.substringBefore(':') }.filter { it in unread }.distinct().sorted()
+        return if (unread.isEmpty()) emptyList() else (paths.keys.map { it.substringBefore(':') } + sentAway).filter { it in unread }.distinct().sorted()
     }
 
     /** What was looked for in vain is looked for again once the dashboard has other resources. */
@@ -161,6 +187,7 @@ internal object IconSets {
             for (all in listOf(wanted, missing)) all.clear()
             scripts = emptyMap()
             noSet = null
+            sentAway.clear()
             searched.clear()
             loaded = false
         }
@@ -276,26 +303,33 @@ internal object IconSets {
         }
         when {
             stopped == IconSetFiles.Why.UNANSWERED -> host.onceBack(longer(UNANSWERED_MS, unanswered++)) { main.post { again() } }
-            stopped != null && soon() -> again()
+            // Only a touch: one that reached a limit would read as much again every time.
+            stopped == IconSetFiles.Why.IN_USE && soon() -> again()
             stopped != null -> again(longer(LATER_MS, stops++))
             // What's still missing may be in the one that didn't answer.
             run.nowUnread.isNotEmpty() && wanted.any { it in run.asked } -> {
-                noSet = unfound(run.asked, among, host)
+                noSet = unfound(run, among, host)
                 again(longer(UNANSWERED_MS, unanswered++))
             }
             else -> {
-                val unfound = unfound(run.asked, among, host)
-                if (unfound != noSet && (unfound.sets.isNotEmpty() || noSet?.sets?.isNotEmpty() == true)) inBackground { store.save(from, unfound) }
+                val unfound = unfound(run, among, host)
                 noSet = unfound
+                // Compared with the file: what a search that couldn't read everything came to isn't in there.
+                inBackground {
+                    val kept = store.unread(from)
+                    if (unfound != kept && (unfound.sets.isNotEmpty() || kept?.sets?.isNotEmpty() == true)) store.save(from, unfound)
+                }
                 done(run.asked)
             }
         }
     }
 
     /** The sets of what's still [wanted] that no script has now, and those of an earlier search in the same place. */
-    private fun unfound(asked: Set<String>, among: List<String>, host: Host): IconSetStore.Unread {
-        val before = noSet?.takeIf { it.among == among && it.app == host.app }?.sets.orEmpty()
-        return IconSetStore.Unread(before + wanted.filter { it in asked }.map { it.substringBefore(':') } - scripts.keys, among, host.app)
+    private fun unfound(run: IconSetRun, among: List<String>, host: Host): IconSetStore.Unread {
+        val before = noSet?.takeIf { it.among == among && it.app == host.app && it.sets.isNotEmpty() }
+        // A set whose script is gone from the dashboard isn't there, though its icons were kept.
+        val there = scripts.filterValues { it in run.here }.keys
+        return IconSetStore.Unread(before?.sets.orEmpty() + wanted.filter { it in run.asked }.map { it.substringBefore(':') } - there, among, host.app, before?.at ?: VitroClock.now())
     }
 
     /** [ms], twice as long for each of the [times] before. */
@@ -355,7 +389,7 @@ internal object IconSets {
         missing.clear()
         scripts = emptyMap()
         loaded = false; checked = false; running = false
-        quietSince = 0L; newNames = 0; fromTheStart(); searched.clear(); noSet = null; compared = 0L
+        quietSince = 0L; newNames = 0; fromTheStart(); searched.clear(); noSet = null; sentAway.clear(); compared = 0L
         lookedIn = emptyList()
     }
 
@@ -377,4 +411,7 @@ internal object IconSets {
     private const val UNANSWERED_MS = 10 * 60_000L
     private const val LONGEST_MS = 6 * 60 * 60_000L
     private const val MOST_DOUBLED = 6
+
+    /** How long a set that wasn't found counts as not there. */
+    internal const val KNOWN_MS = 7 * DAY_MS
 }

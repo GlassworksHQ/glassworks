@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.web.HaPageData
 import java.io.File
@@ -19,7 +20,7 @@ private class IconSetPage(view: VitroView, private val session: VitroSession) : 
 
     override val app: String = view.context.run { packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString() }
 
-    override fun named(): Set<String> = view.get()?.let { it.dashboard?.views?.getOrNull(it.currentViewIndex)?.namedIcons }.orEmpty()
+    override fun named(): Set<String> = view.get()?.run { dashboard?.views?.getOrNull(currentViewIndex)?.namedIcons(IslandScripts.of(resourcesList)) }.orEmpty()
 
     override fun quiet(ms: Long): Boolean = session.haConnected() && session.stateDraws.leftAloneFor(ms) &&
         view.get()?.let { it.nativeShown && !it.scheduler.buildInProgress } == true
