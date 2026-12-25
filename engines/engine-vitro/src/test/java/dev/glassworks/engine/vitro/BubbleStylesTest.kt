@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
@@ -208,10 +209,11 @@ class BubbleStylesTest {
         assertEquals("what it's called stays as written", "front-door fan", name.line)
         assertEquals(20f, name.textSize, 0f)
         assertEquals(.05f, name.letterSpacing, 1e-4f)
-        assertEquals(.5f, name.alpha, 0f)
+        // In its color, where the marquee's mask doesn't take it twice (#4408).
+        assertEquals(.5f, Color.alpha(name.currentTextColor) / 255f, .005f)
         assertEquals(10f, state.textSize, 0f)
         assertEquals(.1f, state.letterSpacing, 1e-4f)
-        assertEquals("Bubble's own", .7f, state.alpha, 0f)
+        assertEquals("Bubble's own", .7f, Color.alpha(state.currentTextColor) / 255f, .005f)
         // Larger than its 18 px line, it's drawn past it and the line stays 18 px: the two lines are 36.
         assertEquals(36, (name.parent as View).height)
         assertTrue(name.spill > 0 && name.height == 18 + 2 * name.spill)
