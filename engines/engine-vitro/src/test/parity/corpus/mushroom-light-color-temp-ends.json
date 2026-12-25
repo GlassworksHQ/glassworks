@@ -1,0 +1,71 @@
+{
+ "title": "Mushroom light card: warmest and coldest color temperatures clip indicator pills to slider corners",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.warm": "on",
+  "light.cold": "on"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.warm",
+    "show_color_temp_control": true
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.cold",
+    "show_color_temp_control": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.warm": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp"
+     ],
+     "color_mode": "color_temp",
+     "min_color_temp_kelvin": 2700,
+     "max_color_temp_kelvin": 6500,
+     "color_temp_kelvin": 2700,
+     "brightness": 200,
+     "rgb_color": [
+      255,
+      166,
+      87
+     ],
+     "friendly_name": "Warm Lamp"
+    }
+   },
+   "light.cold": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp"
+     ],
+     "color_mode": "color_temp",
+     "min_color_temp_kelvin": 2700,
+     "max_color_temp_kelvin": 6500,
+     "color_temp_kelvin": 6500,
+     "brightness": 200,
+     "rgb_color": [
+      255,
+      249,
+      253
+     ],
+     "friendly_name": "Cold Lamp"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}
