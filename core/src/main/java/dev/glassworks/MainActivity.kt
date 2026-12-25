@@ -885,7 +885,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         if (asked == WELCOME && intent.getBooleanExtra("show_setup", true)) {
             setupOverlay.hide() // from its start, also when it's up
-            setupOverlay.welcome(only = WelcomeLevel.entries.firstOrNull { it.name == intent.getStringExtra("welcome_level") }, until = intent.getFloatExtra("welcome_until", Float.MAX_VALUE))
+            setupOverlay.welcome(only = WelcomeLevel.entries.firstOrNull { it.name == intent.getStringExtra("welcome_level") }, until = intent.getFloatExtra("welcome_until", Float.MAX_VALUE),
+                untilGone = intent.getFloatExtra("welcome_gone", Float.MAX_VALUE))
             startSetupPreview(SetupFlow.WIFI)
             return
         }

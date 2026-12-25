@@ -22,6 +22,7 @@ import android.text.TextPaint
 import android.text.style.ForegroundColorSpan
 import android.text.style.MetricAffectingSpan
 import android.util.Log
+import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.MotionEvent
@@ -55,7 +56,12 @@ private val T = Catalog("onboarding")
  * on; each turns, lies back and drops onto the one before, and they are the mark. With animations off it's the finished
  * picture at once. Either way the words and the button are ordinary views.
  *
- * It fills whatever it's put in and knows nothing of who shows it. Main thread.
+ * It fills whatever it's put in and knows nothing of who shows it: a panel's setup or the phone's. Main thread. In order:
+ *
+ * 1. [warm], as early as its size is known: the glass gets ready beside the app's own start.
+ * 2. [show], over the boot screen or whatever else has the stack. [onReady]: its words are there. [onStart]: "Get started".
+ * 3. [leave] with the place of the next scene's stack, whose words come at `next`; [mark] is where its own stands until then.
+ * 4. [gone], at any time: nothing of it is left. [onPlain]: it draws no background after all ([drawsAll]).
  */
 class WelcomeScene(context: Context) : ViewGroup(context) {
     /** "Get started" was tapped. */
@@ -109,7 +115,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     /**
      * Sets the words, and plays as soon as it has a size. [button]: someone can tap it. [still]: only the finished picture.
-     * [boot]: what it goes on from, asked once it's laid out; null and it starts with the plain one. [only]: how much of
+     * [boot]: what it goes on from, asked once it's laid out; without one it starts from a stack and wordmark of its own. [only]: how much of
      * the glass to draw, however slow that is, to look at it and to measure. [goesOn]: without a button, how many
      * milliseconds after [onReady] its holder goes on, which a thin bar shows.
      */
@@ -127,7 +133,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         for (v in words) v.translationY = 0f
         this.boot = boot
         this.only = only
-        drawsAll = boot != null && !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
+        drawsAll = !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
         if (!drawsAll) cool()
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
         stage = if (still) Stage.THERE else Stage.WAITING
@@ -146,8 +152,9 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         warmed = WelcomeGlass(context).apply { warm(WelcomeShow.Layout.about(width / dp, height / dp), width, height) }
     }
 
-    /** For the previews: the next one stops here, seconds after the boot screen. */
+    /** For the previews: the next one stops here, seconds after the boot screen, and after "Get started". */
     var until = Float.MAX_VALUE
+    var untilGone = Float.MAX_VALUE
 
     private var warmed: WelcomeGlass? = null
     private fun cool() { warmed?.free(); warmed = null }
@@ -268,6 +275,30 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     // ---- where things are
 
     private var box = PlateStack.Place(0f, 0f, 1f)
+
+    /** Where its mark stands over the words, in this view's pixels, once it's laid out. */
+    val mark: PlateStack.Place get() = box
+
+    /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. */
+    private fun ownBoot(): Boot {
+        val w = width / dp; val h = height / dp
+        val shape = WelcomeShape.of(w, h)
+        val s = shape.scale(w, h)
+        val unit = shape.bootUnit * s * dp
+        val word = TextView(context).apply {
+            text = NAME
+            setTextColor(Glass.TX)
+            includeFontPadding = false
+            letterSpacing = -0.005f
+            setTextSize(TypedValue.COMPLEX_UNIT_PX, 44f * s * dp)
+            typeface = Inter.typeface(context, 200, 44f, opticalSize = 14)
+            val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            measure(any, any)
+            val x = (this@WelcomeScene.width - measuredWidth) / 2; val y = (h * shape.word * dp - measuredHeight / 2f).toInt()
+            layout(x, y, x + measuredWidth, y + measuredHeight)
+        }
+        return Boot(PlateStack.Place((w * dp - BOX * unit) / 2f, h * shape.boot * dp - BOX / 2f * unit, unit), word)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -396,12 +427,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private fun prepare() {
         stage = Stage.PREPARING
         words.forEach { it.alpha = 0f }
-        val at = boot?.invoke() ?: return plain()
+        val at = boot?.invoke() ?: ownBoot()
         from = at
         val from = SystemClock.uptimeMillis()
         val glass = (warmed?.takeIf { only == null } ?: WelcomeGlass(context)).apply { alpha = 0f }
         if (warmed === glass) warmed = null else cool()
         glass.until = until
+        glass.untilGone = untilGone
         val letters = WelcomeLetters(context).apply { visibility = INVISIBLE }
         this.glass = glass
         this.letters = letters

@@ -457,11 +457,12 @@ class SetupOverlay(
      * The next draw is "Welcome to Glassworks": the first scene of a setup, before any step. Everything goes on under it,
      * the steps too. It goes on to them with its button, or by itself: where nobody can tap or somebody sets the panel up
      * from elsewhere [WELCOME_MS] after its words are there, and where nobody taps after a while. [still]: it was there
-     * already, before Android made the screen again. [only]: how much of it to draw, and [until]: where it
-     * stops, for a preview.
+     * already, before Android made the screen again. [only]: how much of it to draw, and [until] and
+     * [untilGone]: where it stops, on its way in and out, for a preview.
      */
-    fun welcome(still: Boolean = false, only: WelcomeLevel? = null, until: Float = Float.MAX_VALUE) {
+    fun welcome(still: Boolean = false, only: WelcomeLevel? = null, until: Float = Float.MAX_VALUE, untilGone: Float = Float.MAX_VALUE) {
         welcome.until = until
+        welcome.untilGone = untilGone
         welcoming = true
         welcomeReady = false
         welcomeSince = SystemClock.uptimeMillis()

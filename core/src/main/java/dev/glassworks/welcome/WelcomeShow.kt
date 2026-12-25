@@ -22,7 +22,7 @@ abstract class WelcomeShow {
             fun about(w: Float, h: Float): Layout {
                 val shape = WelcomeShape.of(w, h)
                 val s = shape.scale(w, h)
-                return Layout(w, h, Spot(w / 2, h * 0.37f, 1.17f * s), Spot(w / 2, h * shape.mark, shape.unit * s), Spot(w / 4, h / 2, 1.9f * s))
+                return Layout(w, h, Spot(w / 2, h * shape.boot, shape.bootUnit * s), Spot(w / 2, h * shape.mark, shape.unit * s), Spot(w / 4, h / 2, 1.9f * s))
             }
         }
     }

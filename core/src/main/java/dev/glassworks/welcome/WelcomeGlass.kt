@@ -41,6 +41,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     /** For the previews: its clock runs up to here and no further. */
     @Volatile var until = Float.MAX_VALUE
+    @Volatile var untilGone = Float.MAX_VALUE
 
     /** Its surface went while it ran (the window was put away): there's nothing left of it. */
     var onLost: (() -> Unit)? = null
@@ -215,7 +216,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             last = now
             val step = (ms / 1000f).coerceAtMost(LONGEST)
             time = (time + step).coerceAtMost(max(until, WelcomeMotion.START))
-            if (leaving) gone = if (gone < 0f) 0f else gone + step
+            if (leaving) gone = (if (gone < 0f) 0f else gone + step).coerceAtMost(untilGone)
             follow(step)
             val flying = time in motion.busy
             if (flying && flown < took.size) { took[flown++] = ms; watch(ms) }
