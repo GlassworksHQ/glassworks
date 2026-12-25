@@ -31,12 +31,14 @@ import kotlin.math.min
  * `statistics-chart` with `chart_type: bar`: each series' bars side by side at each time, from zero (or from the axis'
  * own ends when the card gives one), over [from]..[to] with half a place's room at both ends.
  *
- * Everything that doesn't need the chart's size is worked out when it's made, off the main thread; [scene] places it.
+ * Everything that doesn't need the chart's size is worked out when it's made, off the main thread; [scene] places it. A
+ * zoomed chart's [Part] is worked out when it's drawn: its bars are sampled again from [all], as ECharts samples what its
+ * `dataZoom` leaves, so more of them show the closer it gets.
  */
 class StatisticsBarChart(
-    series: List<Bars>,
-    from: Long,
-    to: Long,
+    private val all: List<Bars>,
+    private val from: Long,
+    private val to: Long,
     private val unit: String?,
     /** The span the time labels are formatted for (`_minutesDifference`). */
     private val labelMinutes: Double,
@@ -45,50 +47,86 @@ class StatisticsBarChart(
     private val minYAxis: Double? = null,
     private val maxYAxis: Double? = null,
     private val fitYData: Boolean = false,
+    /** The grid's width ECharts samples for, device px; 0 for all the bars. */
+    private val gridPx: Float = 0f,
 ) {
-    /** A series' bars: their times, values (NaN: none there) and colors. */
-    class Bars(val xs: DoubleArray, val ys: DoubleArray, val fill: Int, val border: Int) {
-        /** Those in the axis' window, all that ECharts' `dataZoom` keeps (`filterMode: "filter"`). */
-        fun within(from: Long, to: Long): Bars = if (xs.all { it >= from && it <= to }) this else pick(xs.indices.filter { xs[it] >= from && xs[it] <= to }.toIntArray())
+    /** A series' bars: their times, values (NaN: none there) and colors, and whether LTTB samples them or `minmax`. */
+    class Bars(val xs: DoubleArray, val ys: DoubleArray, val fill: Int, val border: Int, private val lttb: Boolean = false) {
+        /** Those in the axis' window, all that ECharts' `dataZoom` keeps (`filterMode: "filter"`, zoomed or not). */
+        fun within(from: Long, to: Long): Bars {
+            // A plain array: a zoom goes through every bar for each frame.
+            val keep = IntArray(xs.size)
+            var n = 0
+            for (i in xs.indices) if (xs[i] >= from && xs[i] <= to) keep[n++] = i
+            return pick(keep.copyOf(n))
+        }
 
-        fun pick(at: IntArray) = Bars(DoubleArray(at.size) { xs[at[it]] }, DoubleArray(at.size) { ys[at[it]] }, fill, border)
+        fun sampled(gridPx: Float): Bars = pick(if (lttb) StatisticsChartData.lttbIndices(ys, gridPx) else minmaxIndices(ys, gridPx))
+
+        /** All of them are these ones, not a copy. */
+        private fun pick(at: IntArray) =
+            if (at.size == xs.size) this else Bars(DoubleArray(at.size) { xs[at[it]] }, DoubleArray(at.size) { ys[at[it]] }, fill, border, lttb)
     }
 
-    val series: List<Bars> = series.map { it.within(from, to) }
-
-    // calcNiceForTimeScale expands a time axis of no length by a day on each side, before the bars' room is added.
-    private val axisMin = if (from == to) from - ECharts.DAY else from
-    private val axisMax = if (from == to) to + ECharts.DAY else to
-
-    /** The shortest time between two bars, a place's width; null when they're all at one time ([LONE_BAR]). */
+    /**
+     * The shortest time between two bars, a place's width; null when they're all at one time ([LONE_BAR]). It's that of
+     * all the data, whatever shows of it (`AXIS_STATISTICS` runs before the zoom and the sampling).
+     */
     private val shortest: Double?
-
-    private val first: Double
-    private val span: Double
-
-    private val scale: ECharts.ValueScale
-    private val labels: List<String>
+    private val none = all.all { it.xs.isEmpty() }
 
     init {
-        val times = DoubleArray(this.series.sumOf { it.xs.size })
+        val times = DoubleArray(all.sumOf { it.xs.size })
         var n = 0
-        for (s in this.series) { s.xs.copyInto(times, n); n += s.xs.size }
+        for (s in all) { s.xs.copyInto(times, n); n += s.xs.size }
         times.sort()
         var gap = Double.MAX_VALUE
         for (i in 1 until n) (times[i] - times[i - 1]).let { if (it > 0 && it < gap) gap = it }
         shortest = gap.takeIf { it != Double.MAX_VALUE }
-        val length = (axisMax - axisMin).toDouble()
-        val place = if (n == 0) 0.0 else shortest ?: (length * LONE_BAR)
-        first = axisMin - place / 2
-        span = (length + place).coerceAtLeast(1.0)
-
-        val y = valueAxis()
-        scale = y.first
-        labels = y.second
     }
 
+    /** What shows of the chart at [zoom]: its bars and both axes. */
+    private inner class Part(val zoom: ChartZoom) {
+        val axisMin: Long
+        val axisMax: Long
+        val series: List<Bars>
+        val first: Double
+        val span: Double
+        val scale: ECharts.ValueScale
+        val labels: List<String>
+
+        init {
+            // calcNiceForTimeScale expands a time axis of no length by a day on each side, before the bars' room is added,
+            // but after the zoom has picked its window: any part of one moment is that moment.
+            val ends = if (from == to) from - ECharts.DAY to to + ECharts.DAY else zoom.axis(from, to)
+            axisMin = ends.first
+            axisMax = ends.second
+            series = all.map { it.within(axisMin, axisMax).sampled(gridPx) }
+            val length = (axisMax - axisMin).toDouble()
+            val room = if (none) 0.0 else (shortest ?: (length * LONE_BAR)) / 2
+            // Only an end the zoom leaves alone has room for half a place (`adoptScaleExtentKindMapping`): at the others
+            // the axis ends where the window does, and cuts the bars there.
+            first = axisMin - if (zoom.start == 0.0) room else 0.0
+            span = (axisMax + (if (zoom.end == 100.0) room else 0.0) - first).coerceAtLeast(1.0)
+            val y = valueAxis(series, axisMin, axisMax)
+            scale = y.first
+            labels = y.second
+        }
+    }
+
+    private val whole = Part(ChartZoom.WHOLE)
+
+    /** The zoomed part drawn last: a tap on it asks for its bars. */
+    private var zoomed: Part? = null
+
+    private fun part(zoom: ChartZoom): Part = if (!zoom.isZoomed) whole else zoomed?.takeIf { it.zoom == zoom } ?: Part(zoom).also { zoomed = it }
+
+    /** All the bars as they're drawn, and those that show at a zoom. */
+    val series: List<Bars> get() = whole.series
+    fun shown(zoom: ChartZoom): List<Bars> = part(zoom).series
+
     /** The value axis and its labels: from zero, with no gap past the data, unless the card gives it an end (`scale`). */
-    private fun valueAxis(): Pair<ECharts.ValueScale, List<String>> {
+    private fun valueAxis(series: List<Bars>, axisMin: Long, axisMax: Long): Pair<ECharts.ValueScale, List<String>> {
         if (minYAxis != null || maxYAxis != null) {
             val lines = series.map { ChartLine(it.xs, it.ys, it.fill) }
             // Only the numbers are wanted here: the labels are measured when the chart is drawn.
@@ -107,21 +145,23 @@ class StatisticsBarChart(
         return scale to scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
     }
 
-    /** The chart, [widthCss] by [heightCss]. */
-    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext): ChartScene {
+    /** What shows of the chart at [zoom], [widthCss] by [heightCss]. */
+    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext, zoom: ChartZoom = ChartZoom.WHOLE): ChartScene = with(part(zoom)) {
         val s = ChartScene()
         val divider = ctx.theme.dividerColor
         val color = ctx.theme.primaryTextColor
         fun share(ms: Double) = (ms - first) / span
         fun raw(ms: Long) = EDGE + share(ms.toDouble()) * (widthCss - 2 * EDGE)
         val period = if (monthly) "month" else null
+        // Written for the part that shows; the least between two marks stays the whole axis'.
+        val shownMinutes = zoom.share * labelMinutes
         val ticks = TimeAxis.timeTicks(axisMin, axisMax, minInterval = if (monthly) MONTH else TimeAxis.minInterval(labelMinutes))
 
         // The grid as configured, 15/1/1/0, less the labels it holds; a time label past it takes it in by its overflow
         // over its share of the axis.
         var left = EDGE + (labels.maxOfOrNull { ChartView.width(it) + ChartText.LABEL_PAD_X + LABEL_GAP } ?: 0f)
         var right = EDGE
-        for (l in timeLabelLayout(ticks, ::raw, labelMinutes, period = period)) {
+        for (l in timeLabelLayout(ticks, ::raw, shownMinutes, period = period)) {
             val p = share(l.tick.value.toDouble())
             val over = EDGE - l.left
             val past = l.right - (widthCss - EDGE)
@@ -145,7 +185,7 @@ class StatisticsBarChart(
         val last = scale.ticks.size - 1
         fun close(a: Int, b: Int) = abs(y(scale.ticks[a]) - y(scale.ticks[b])) < ChartText.LABEL_H - 0.2
         val shown = scale.ticks.indices.filter { i -> last < 1 || !(i == 0 && close(0, 1) || i == last && close(last, last - 1)) }
-        val times = timeLabelLayout(ticks, { x(it.toDouble()) }, labelMinutes, ::raw, period)
+        val times = timeLabelLayout(ticks, { x(it.toDouble()) }, shownMinutes, ::raw, period)
         val marks = Path()
         for (i in shown) snap(y(scale.ticks[i])).let { marks.moveTo(grid.left - MARK, it); marks.lineTo(grid.left, it) }
         for (l in times) snap(x(l.tick.value.toDouble())).let { marks.moveTo(it, grid.bottom); marks.lineTo(it, grid.bottom + MARK) }
@@ -164,7 +204,7 @@ class StatisticsBarChart(
             s.text(ChartScene.Text(unit, grid.left, name, Paint.Align.LEFT, color, false, rtl = pageRtl()))
         }
         for (l in timeLabelTexts(times, grid.bottom + LABEL_GAP + ChartText.X_LABEL_H / 2, color)) s.text(l)
-        return s
+        s
     }
 
     /**
@@ -230,14 +270,11 @@ class StatisticsBarChart(
             if (local == null || period !is String || period == "5minute") range
             else EnergyRange(range.start, EnergyGraphDates(Wall(local)).lastPlace(range.end, period))
 
-        /** [built]'s bars as ECharts samples them for a grid [gridPx] device px wide, over its time axis. */
+        /** [built]'s bars over its time axis, sampled for a grid [gridPx] device px wide. */
         fun of(input: StatisticsChartData.Input, built: StatisticsChartData.Built, gridPx: Float): StatisticsBarChart {
             val minutes = floor(((input.picked?.end ?: input.nowMs) - built.minX) / 60_000.0)
-            val series = built.series.map { s ->
-                val bars = Bars(s.xs, s.ys, s.areaColor, s.color).within(built.minX, built.maxX)
-                bars.pick(if (s.lttb) StatisticsChartData.lttbIndices(bars.ys, gridPx) else minmaxIndices(bars.ys, gridPx))
-            }
-            return StatisticsBarChart(series, built.minX, built.maxX, input.unit, minutes, input.period == "month", input.minYAxis, input.maxYAxis, input.fitYData)
+            val series = built.series.map { Bars(it.xs, it.ys, it.areaColor, it.color, it.lttb) }
+            return StatisticsBarChart(series, built.minX, built.maxX, input.unit, minutes, input.period == "month", input.minYAxis, input.maxYAxis, input.fitYData, gridPx)
         }
 
         /**

@@ -792,6 +792,19 @@ test('panel pages seed or clear HA recorder localStorage keys before HA boots (#
   assert.equal(cleared.context.localStorage.getItem('logbookSourceFilters'), null);
 });
 
+test("a case's own storage is in HA's page before it boots, and gone from the next screen's (#4229)", () => {
+  const storage = { 'energy-default-period-_energy_year': 'this_year' };
+  const first = boot({ search: `?gw_dark=1&gw_storage=${encodeURIComponent(JSON.stringify(storage))}` });
+  assert.equal(first.context.localStorage.getItem('energy-default-period-_energy_year'), 'this_year');
+  const next = boot({
+    search: '?gw_dark=1',
+    localInit: { 'energy-default-period-_energy_year': 'this_year', gwCaseStorage: first.context.localStorage.getItem('gwCaseStorage'), kept: '1' },
+  });
+  assert.equal(next.context.localStorage.getItem('energy-default-period-_energy_year'), null);
+  assert.equal(next.context.localStorage.getItem('gwCaseStorage'), null);
+  assert.equal(next.context.localStorage.getItem('kept'), '1');
+});
+
 test("no page starts from the shape an earlier page's devices chart wrote", () => {
   class Storage {
     getItem(k) { return this[`_${k}`] ?? null; }

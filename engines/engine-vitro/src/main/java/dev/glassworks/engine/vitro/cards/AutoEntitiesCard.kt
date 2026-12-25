@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.jsDateMs
@@ -39,9 +40,11 @@ private val T = Catalog("vitro")
  * auto-entities' filter, sort and value rules over [EntityState]s. Pure, so it is tested off-device.
  *
  * Rules (`filter.include` / `filter.exclude`) match on `domain`, `entity_id`, `state`, `name`, `attributes`,
- * `group`, and the `not` / `or` / `and` combinators. Values are exact, `*` globs, `/regex/`, or a comparison
- * (`< 5`, `>= 20`, `!= off`, `== on`). A rule with a key Vitro can't evaluate (`area`, `device`, `integration`,
- * `label`, `template`, …) matches nothing, so an include never widens to everything.
+ * `group`, `integration`, and the `not` / `or` / `and` combinators. Values are exact, `*` globs, `/regex/`, or a
+ * comparison (`< 5`, `>= 20`, `!= off`, `== on`). A rule with a key Vitro can't evaluate (`area`, `device`, `label`,
+ * `template`, …) matches nothing, so an include never widens to everything. Nor does one with `entity`, a key
+ * auto-entities itself doesn't know (`RULES[rule]?.(…) ?? (() => false)`), and there `not` makes it match everything.
+ * That is inside `not`, `or` and `and`: in an entry's own keys the card refuses it ([AutoEntitiesConfig.unknownRule]).
  *
  * As auto-entities 1.16.1 does (`src/main.ts`, `src/filter.ts`, `src/match.ts`): each include rule walks every
  * entity in the order HA's frontend holds them in `hass.states` ([EntityStore.ordered]), so its matches come in that
@@ -61,7 +64,8 @@ object AutoEntitiesFilter {
     }
 
     /** The rule keys Vitro evaluates; the compatibility check reports the others. */
-    internal val RULE_KEYS = setOf("domain", "entity_id", "state", "name", "attributes", "group", "not", "or", "and", "options", "sort")
+    internal val RULE_KEYS =
+        setOf("domain", "entity_id", "state", "name", "attributes", "group", "integration", "entity", "not", "or", "and", "options", "sort")
 
     /** Sentinel distinguishing a missing attribute/property (`undefined` in JS) from an explicit `null`. */
     internal val UNDEFINED = Any()
@@ -166,6 +170,7 @@ object AutoEntitiesFilter {
                 // The `friendly_name` attribute itself (`entity.attributes?.friendly_name`): an entity without one
                 // has no name to match, never the one Vitro makes up from its id.
                 "name" -> matchValue(v, if (s.attributes.containsKey("friendly_name")) s.attributes["friendly_name"] else UNDEFINED, now)
+                "integration" -> matchValue(v, HaDisplay.platform(s.entityId) ?: UNDEFINED, now)
                 "attributes" -> (v as? JSONObject)?.let { attrs ->
                     attrs.keys().asSequence().all { a -> matchValue(attrs.opt(a), attributeRaw(s, a.substringBefore(' ')), now) }
                 } ?: false
@@ -195,8 +200,8 @@ object AutoEntitiesFilter {
                     "attributes" -> (rule.opt(k) as? JSONObject)?.let { a ->
                         a.keys().asSequence().all { val av = a.opt(it); av == null || av === JSONObject.NULL || isPattern(av) }
                     } ?: false
-                    "options", "sort" -> true
-                    // domain, entity_id, state, name, group: one value to match (`state: null` or an object is no rule).
+                    "options", "sort", "entity" -> true
+                    // domain, entity_id, state, name, group, integration: one value to match (`state: null` or an object is no rule).
                     else -> isPattern(rule.opt(k))
                 }
             }
@@ -766,7 +771,7 @@ internal object AutoEntitiesCardSpec : CardSpec(
     build = { AutoEntitiesCardView(ctx, card, childBuilder) },
     masonry = MasonrySize.Live { autoEntitiesSize() },
     // auto-entities 1.16.1.
-    configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else null },
+    configError = { if (!truthy("filter") && !truthy("entities")) "No filters specified." else AutoEntitiesConfig.unknownRule(raw) },
     optionCheck = {
         if (AutoEntitiesConfig.hasUnsafeRegex(raw)) reasons += T("vitro.fallback.autoEntitiesNestedRegex")
         if (AutoEntitiesConfig.hasDynamicOptions(raw)) reasons += T("vitro.fallback.autoEntitiesDynamicOptions")

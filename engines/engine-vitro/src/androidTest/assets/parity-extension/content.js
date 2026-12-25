@@ -99,6 +99,8 @@
   const batch = keep("gw_batch");
   // A panel case's recorder localStorage preferences (`gw_recorder`, JSON object or `{}` to clear all four keys, #2122).
   const recorder = keep("gw_recorder");
+  // What HA's page has in localStorage for this screen's cases (`storage`, JSON object of strings).
+  const kept = keep("gw_storage");
   // Chrome parity screens (`gw_chrome=1`, `gw_sidebar=docked|auto|always_hidden`, #2211) keep HA's header and sidebar visible.
   const chromeMode = keep("gw_chrome") === "1";
   const sidebarMode = keep("gw_sidebar") || "always_hidden";
@@ -130,6 +132,12 @@
         Storage.prototype.setItem = function (key, value) { if (!String(key).startsWith('energy-devices-')) setItem.call(this, key, value); };
       }
       for (const key of ['energy-devices-graph-chart-type', 'energy-devices-pie-hidden-stats', 'energy-devices-hidden-stats']) localStorage.removeItem(key);
+      // A case's own storage: what an earlier screen's left is gone first, so no other screen draws with it.
+      for (const key of JSON.parse(localStorage.getItem('gwCaseStorage') || '[]')) localStorage.removeItem(key);
+      localStorage.removeItem('gwCaseStorage');
+      const caseStorage = JSON.parse(${JSON.stringify(kept)} || '{}');
+      if (Object.keys(caseStorage).length) localStorage.setItem('gwCaseStorage', JSON.stringify(Object.keys(caseStorage)));
+      for (const [key, value] of Object.entries(caseStorage)) localStorage.setItem(key, value);
       const recorderRaw = ${JSON.stringify(recorder)};
       if (recorderRaw !== null) {
         let values = {};

@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HaSpinner
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -394,6 +395,81 @@ class HistoryPanelViewTest {
         // Followed once: a later state doesn't ask again.
         putDoor()
         assertEquals(listOf(door), watched)
+    }
+
+    private fun awaitThat(what: String, there: () -> Boolean) {
+        repeat(1_000) {
+            idle()
+            if (there()) return
+            Thread.sleep(2)
+        }
+        error("never: $what")
+    }
+
+    /** [from] to [to] seconds before the range's end, a value every four: 2,700 of them fill it. */
+    private fun temps(from: Int, to: Int) = JSONObject().put("states", JSONObject().put(temp, JSONArray((from downTo to step 4).map {
+        JSONObject().put("s", (200 + it % 17) / 10.0).put("lu", rangeEnd / 1000.0 - it)
+    })))
+    private val rangeEnd = java.time.Instant.parse("2025-12-10T16:00:00Z").toEpochMilli()
+
+    private fun waiting(view: HistoryPanelView) =
+        org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.cards.HistoryWork>(view, "work").waiting
+
+    /** A long range's answers are joined, and its lines made, off the main thread: the spinner stays until they're there. */
+    @Test
+    fun aLongRangeLoadsUntilItsLinesAreMadeAndTheOldChartsStayForANewValue() {
+        putTemp()
+        val view = panel("/history?entity_id=$temp&$range")
+        val held = java.util.concurrent.CountDownLatch(1)
+        GraphWork.lines.execute { held.await() }
+        try {
+            subs[0].onEvent(temps(10_800, 8), true)
+            answerStats()
+            awaitThat("the lines are asked for") { waiting(view) }
+            assertTrue("no chart, no empty words", view.isLoading && charts(view).isEmpty())
+            assertFalse(HaText.ui("ui.panel.history.no_results_title") in texts(view))
+        } finally {
+            held.countDown()
+        }
+        awaitThat("the chart") { charts(view).isNotEmpty() }
+        assertFalse(view.isLoading)
+        val first = charts(view).single()
+        val again = java.util.concurrent.CountDownLatch(1)
+        GraphWork.lines.execute { again.await() }
+        try {
+            subs[0].onEvent(temps(4, 0), false)
+            awaitThat("the new lines are asked for") { waiting(view) }
+            assertEquals("the chart stays meanwhile", first, charts(view).single())
+        } finally {
+            again.countDown()
+        }
+        awaitThat("a new one") { charts(view).single() !== first }
+    }
+
+    @Test
+    fun whatComesForALongRangeAfterItFailedOrAfterAnotherWasAskedForIsntShown() {
+        putTemp()
+        for (gone in listOf("failed", "another range")) {
+            val view = panel("/history?entity_id=$temp&$range")
+            val held = java.util.concurrent.CountDownLatch(1)
+            GraphWork.lines.execute { held.await() }
+            try {
+                subs.last().onEvent(temps(10_800, 0), true)
+                answerStats()
+                awaitThat("the lines are asked for") { waiting(view) }
+                if (gone == "failed") subs.last().onError(null) else HistoryPanelView::class.java.getDeclaredMethod("cancelLoad").apply { isAccessible = true }.invoke(view)
+                idle()
+            } finally {
+                held.countDown()
+            }
+            // The lines thread is through with them, and so is the main one.
+            val done = java.util.concurrent.CountDownLatch(1)
+            GraphWork.lines.execute { done.countDown() }
+            done.await()
+            idle()
+            assertTrue(gone, charts(view).isEmpty())
+            if (gone == "failed") assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(view))
+        }
     }
 
     private fun putTemp() {
