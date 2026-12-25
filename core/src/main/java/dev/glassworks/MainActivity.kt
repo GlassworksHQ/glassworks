@@ -76,6 +76,7 @@ import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.welcome.WelcomeGlass
 import dev.glassworks.welcome.WelcomeLevel
+import dev.glassworks.welcome.WelcomeSeen
 import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.provisioning.ImprovController
@@ -328,7 +329,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         restartedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
-        welcomeDue = SetupPrefs(this).let { !it.welcomed } && !HaAuth.signedIn && !setUpBefore()
+        welcomeDue = WelcomeSeen.due(this) { HaAuth.signedIn || setUpBefore() }
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
@@ -678,8 +679,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /**
-     * This start is a setup's first: "Welcome to Glassworks" comes before its first step, once. Not on a panel that shows
-     * any trace of an earlier setup, whatever build that was; a factory reset leaves none.
+     * This start is a setup's first: "Welcome to Glassworks" comes before its first step, unless this install has shown it,
+     * here or before it asked whether it's a panel or a phone ([WelcomeSeen]).
      */
     private var welcomeDue = false
 
@@ -687,7 +688,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun welcome() {
         welcomeDue = false
-        SetupPrefs(this).welcomed = true // on screen now: not again after a restart, whoever made it
+        WelcomeSeen.seen(this)
         Log.i(TAG, "Setup screen: Welcome to Glassworks")
         setupOverlay.welcome()
     }
@@ -755,7 +756,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             val restart = glassworks.restartAfterSetup || (shards?.needsRestart == true && !shards.busy)
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
-        if (welcomeDue && d.step == SetupFlow.DONE) { welcomeDue = false; setupOverlay.noWelcome(); loadingOverlay.release() } // set up without this screen: too late for a welcome
+        if (welcomeDue && d.step == SetupFlow.DONE) { welcomeDue = false; WelcomeSeen.seen(this); setupOverlay.noWelcome(); loadingOverlay.release() } // set up without this screen: too late for a welcome
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
         syncSetupScreenStay()
         syncImprovInline()

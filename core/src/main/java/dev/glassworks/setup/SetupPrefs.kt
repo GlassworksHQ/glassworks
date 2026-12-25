@@ -6,15 +6,11 @@ package dev.glassworks.setup
 
 import android.content.Context
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.welcome.WelcomeSeen
 
 /** Setup's answers to the device's own steps from #403 on, in a file of their own (`setup`). Nothing secret. */
 class SetupPrefs(context: Context) {
     private val sp = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
-
-    /** "Welcome to Glassworks" was shown: it comes once, before a setup's first step. */
-    var welcomed: Boolean
-        get() = sp.getBoolean("welcomed", false)
-        set(v) { sp.edit().putBoolean("welcomed", v).commit() }
 
     /** This device was answered: Continue or Not now, or the device was set up before the step (ThisDeviceStep). */
     var thisDeviceAnswered: Boolean
@@ -64,5 +60,6 @@ class SetupPrefs(context: Context) {
         .putBoolean("this_device_migrated", thisDeviceMigrated)
         .putBoolean("dashboard_answered", false)
         .putBoolean("extras_answered", false)
+        .putBoolean(WelcomeSeen.KEY, false)
         .commit()
 }

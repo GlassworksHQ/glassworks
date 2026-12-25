@@ -568,8 +568,9 @@ last picture: `LoadingOverlay.hold` keeps that one, and `WelcomeScene` takes its
 are. The stack bursts, its pieces come back as the mark, and only then the words come. A finger drawn over it leans the plates. Everything goes on under it: Wi-Fi, discovery and Improv wait for nothing, and a restart that Home Assistant's
 address needs waits until it's over. It leaves with **Get started**. By itself it leaves 3 seconds after its words are there where
 nobody can tap, or where Kiln or a phone is setting the panel up already; and after 20 seconds without a touch (a
-minute with TalkBack). `SetupPrefs.welcomed` remembers it. A panel with any trace of an earlier setup never sees it, and
-one that was reset does.
+minute with TalkBack). `WelcomeSeen` remembers it for the whole install: on the generic app it
+comes before the question whether this is a panel or a phone, and whichever is picked doesn't show it again. A panel
+that was set up before the app had it never sees it, and one that was reset does.
 
 It is drawn with OpenGL ES 3 on a thread of its own (`WelcomeGlass`), from numbers that depend on nothing but the time
 (`WelcomeShow`). Before its first picture it draws its most expensive moment out of sight and takes the most a frame has
