@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -126,7 +127,7 @@ internal class TileLightColor(
         )
     }
 
-    private inner class Axis(val isHue: Boolean) : View(ctx.context) {
+    private inner class Axis(val isHue: Boolean) : View(ctx.context), DragControl {
         private var trackStart = 0.0
         private var exactWidth = Double.NaN
 

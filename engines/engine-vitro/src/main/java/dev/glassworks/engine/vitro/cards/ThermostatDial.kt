@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -144,7 +145,7 @@ internal class ThermostatDialView(
     private val ctx: VitroCardContext,
     private val unit: String,
     private val showCurrentInDial: Boolean = true,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val dp = ctx.dp
     /** ha-control-circular-slider: a 24 / 320 ring at radius 145 / 320 of the dial's size. */
     private var strokeW = 14f * dp

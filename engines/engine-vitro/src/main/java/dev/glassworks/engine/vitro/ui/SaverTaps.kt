@@ -1,0 +1,120 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.os.Handler
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.vitro.data.EntityStore
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * A control that a finger slides, or that takes its value from where a tap lands. Over the screensaver a touch there closes
+ * that instead ([SaverTaps]): a hand that reaches for the panel would change the value by accident.
+ */
+internal interface DragControl {
+    /** A finger that comes down here, in the view's own px: [Finger.SLIDES] the value, [Finger.TAPS] a button in it, or null when it's for what is under it. */
+    fun fingerAt(x: Float, y: Float): Finger? = Finger.SLIDES
+
+    enum class Finger { SLIDES, TAPS }
+}
+
+/**
+ * The taps on a view over the screensaver ([ViewBlock.taps]). A card gets a tap as on the dashboard, and what it then asks
+ * for decides: a command to Home Assistant runs and the screensaver stays; anything that needs the dashboard (More Info,
+ * another page, a dialog), a lock, an alarm or a garage door, and nothing at all, close the screensaver. Main thread.
+ */
+internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.Taps) {
+    private var acted = false
+    private var over = false
+    private val settle = Runnable { if (!acted) wake() }
+
+    /** A finger came down on something that may act. */
+    fun began() {
+        main.removeCallbacks(settle)
+        acted = false
+    }
+
+    /** It lifted. The first tap of two waits for the second before it acts. */
+    fun ended() {
+        main.removeCallbacks(settle)
+        main.postDelayed(settle, SETTLE_MS)
+    }
+
+    /** Closes the screensaver, a turn later: a card may be in the middle of its touch. */
+    fun wake() {
+        main.removeCallbacks(settle)
+        if (!over) main.post { if (!over) asks.wake() }
+    }
+
+    /** The view goes. */
+    fun close() {
+        over = true
+        main.removeCallbacks(settle)
+    }
+
+    /** Whether a card may send this from here. If not, the screensaver closes. */
+    fun sends(domain: String, data: JSONObject?, target: JSONObject?, store: EntityStore): Boolean {
+        acted = !guarded(domain, ids(data) + ids(target), store)
+        if (!acted) wake()
+        return acted
+    }
+
+    companion object {
+        /** Past a double tap's wait, and the turn it takes to run. */
+        const val SETTLE_MS = ActionGestures.DOUBLE_TAP_MS + 100L
+
+        /** What lets somebody in or sets off an alarm, or runs water or gas. */
+        private val GUARDED = setOf("lock", "alarm_control_panel", "valve")
+        private val DOORS = setOf("garage", "gate", "door")
+
+        private fun ids(from: JSONObject?): List<String> = when (val id = from?.opt("entity_id")) {
+            is String -> id.split(',').map { it.trim() }
+            is JSONArray -> (0 until id.length()).map { id.optString(it) }
+            else -> emptyList()
+        }
+
+        private fun guarded(domain: String, ids: List<String>, store: EntityStore): Boolean {
+            // By area, floor or label there's no saying which covers open.
+            if (domain in GUARDED || domain == "cover" && ids.isEmpty()) return true
+            return ids.any { id -> guarded(id, store) || members(id, store).any { guarded(it, store) } }
+        }
+
+        private fun guarded(id: String, store: EntityStore): Boolean = when (id.substringBefore('.')) {
+            in GUARDED -> true
+            "cover" -> store[id]?.attributes?.get("device_class") in DOORS
+            else -> false
+        }
+
+        /** A group's entities. */
+        private fun members(id: String, store: EntityStore): List<String> = when (val all = store[id]?.attributes?.get("entity_id")) {
+            is JSONArray -> (0 until all.length()).map { all.optString(it) }
+            is List<*> -> all.filterIsInstance<String>()
+            else -> emptyList()
+        }
+
+        /** Whether a tap at [x], [y] in [root] is for a card: on something that takes one, and not on a [DragControl]. */
+        fun takes(root: View, x: Float, y: Float): Boolean = at(root, x, y) == true
+
+        /** Null: nothing here takes a touch. */
+        private fun at(v: View, x: Float, y: Float): Boolean? {
+            if (v.visibility != View.VISIBLE || x < 0 || y < 0 || x >= v.width || y >= v.height) return null
+            (v as? DragControl)?.fingerAt(x, y)?.let { return it == DragControl.Finger.TAPS }
+            if (v is ViewGroup) for (i in v.childCount - 1 downTo 0) {
+                val child = v.getChildAt(i)
+                val p = floatArrayOf(x + v.scrollX - child.left, y + v.scrollY - child.top)
+                if (!child.matrix.isIdentity) {
+                    val back = android.graphics.Matrix()
+                    if (!child.matrix.invert(back)) continue
+                    back.mapPoints(p)
+                }
+                at(child, p[0], p[1])?.let { return it }
+            }
+            return true.takeIf { v.isEnabled && v.isClickable && v.hasOnClickListeners() }
+        }
+    }
+}

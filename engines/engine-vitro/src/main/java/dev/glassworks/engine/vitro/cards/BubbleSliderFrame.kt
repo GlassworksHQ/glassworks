@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.BubbleSlider
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -53,7 +54,7 @@ internal class BubbleSliderFrame(
     private val label: () -> CharSequence?,
     /** Its number always shows (a media player's volume), not only while a finger is on it. */
     private val steady: Boolean = false,
-) : FrameLayout(ctx.context) {
+) : FrameLayout(ctx.context), DragControl {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
     internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f) {

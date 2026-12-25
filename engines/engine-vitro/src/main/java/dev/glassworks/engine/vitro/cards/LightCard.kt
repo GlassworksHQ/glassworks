@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.model.actionOr
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -336,7 +337,14 @@ internal class BrightnessDialView(
     private val trackColor: Int,
     private val offIconColor: Int,
     private val handleRingColor: Int,
-) : View(context) {
+) : View(context), DragControl {
+    /** The button in the middle turns the light on and off ([onTouchEvent]). */
+    override fun fingerAt(x: Float, y: Float) = when {
+        !enabled -> null
+        hypot(x - width / 2f, y - height / 2f) <= 0.3f * size -> DragControl.Finger.TAPS
+        else -> DragControl.Finger.SLIDES
+    }
+
     private val dp = resources.displayMetrics.density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

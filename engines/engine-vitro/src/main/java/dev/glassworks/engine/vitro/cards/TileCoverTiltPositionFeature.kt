@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -111,7 +112,7 @@ internal val LEGACY_TILT_SLATS: FloatArray = FloatArray(SLAT_COUNT * 2).also { o
 internal class CoverTiltPositionSlider(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     // Hard-stop CSS linear-gradient slats sample per pixel center without edge anti-aliasing.
     private val slatPaint = Paint().apply { style = Paint.Style.FILL }

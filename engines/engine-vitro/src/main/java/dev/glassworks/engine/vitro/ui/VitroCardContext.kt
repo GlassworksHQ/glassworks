@@ -185,28 +185,35 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     // The page's session.
     val haBase: String get() = session.haBase
+
+    /** For what only the dashboard can show: the screensaver over it closes. */
+    private val wakes: (String) -> Unit get() = { _ -> scope.taps?.wake() }
     val store: EntityStore get() = session.store
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit
-        get() = if (scope.lookOnly) { _, _, _, _ -> } else session.callService
+        get() = if (scope.lookOnly) { domain, service, data, target -> if (sends(domain, data, target)) session.callService(domain, service, data, target) }
+        else session.callService
+
+    /** Whether a card over the screensaver may send this ([SaverTaps]). */
+    private fun sends(domain: String, data: JSONObject?, target: JSONObject?): Boolean = scope.taps?.sends(domain, data, target, store) == true
 
     /**
      * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
      * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
      */
     fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
-        if (scope.lookOnly) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
+        if (scope.lookOnly && !sends(domain, data, target)) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
 
     /** [VitroSession.callServiceWithOutcome] the same way. */
     internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
-        if (scope.lookOnly) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+        if (scope.lookOnly && !sends(domain, data, target)) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
-    val navigate: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigate)
-    val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.openMoreInfo)
-    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.replaceMoreInfo)
+    val navigate: (path: String) -> Unit get() = if (scope.lookOnly) wakes else scope.telling(CardScope.Opens.ADDRESS, session.navigate)
+    val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) wakes else scope.telling(CardScope.Opens.MORE_INFO, session.openMoreInfo)
+    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) wakes else scope.telling(CardScope.Opens.MORE_INFO, session.replaceMoreInfo)
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
@@ -243,7 +250,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchConfig
     val pageStorage: () -> JSONObject? get() = session.pageStorage
     val showToast: (HaToast) -> Unit get() = session.showToast
-    val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
+    val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) wakes else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
 
@@ -274,7 +281,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * a `confirmation` the signed-in user isn't exempt from, HA's confirmation dialog asks first
      * ([dev.glassworks.engine.vitro.cards.HaConfirmDialog]) and the action only runs on its OK.
      */
-    fun performAction(action: ActionConfig, defaultEntityId: String?) = guarded { if (!scope.lookOnly) performActionNow(action, defaultEntityId) }
+    fun performAction(action: ActionConfig, defaultEntityId: String?) = guarded {
+        val asks = action.action != "none" && asks(action.confirmation)
+        if (!scope.lookOnly || scope.taps != null && !asks && action.action != "assist") performActionNow(action, defaultEntityId)
+        else if (asks || action.action == "assist") scope.taps?.wake()
+    }
 
     /**
      * Runs an action. A tap and a dialog's button run in their own messages, outside the card's guards: a throw here is

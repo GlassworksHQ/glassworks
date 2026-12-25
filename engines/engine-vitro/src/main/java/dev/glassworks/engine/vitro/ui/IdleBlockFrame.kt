@@ -13,7 +13,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
+import dev.glassworks.engine.ViewBlock
+import kotlin.math.hypot
 
 /**
  * Holds an [IdleBlock]'s cards [insetPx] from its own edges. Cards taller than the room are shrunk
@@ -27,7 +30,14 @@ internal class IdleBlockFrame(
     private val shaded: Boolean,
     /** What it is, for TalkBack: the view's name in Home Assistant. */
     about: CharSequence?,
-) : ViewGroup(cards.context) {
+    /** What a tap on the cards may do; null when nobody uses them at all. */
+    private val taps: SaverTaps? = null,
+) : ViewGroup(cards.context), ViewBlock.TapTarget {
+    /** A tap one of the cards takes is under way. */
+    private var tapping = false
+    private var downX = 0f
+    private var downY = 0f
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var shade: Bitmap? = null
     private val area = RectF()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = SHADE }
@@ -35,18 +45,64 @@ internal class IdleBlockFrame(
     init {
         setWillNotDraw(!shaded)
         addView(cards)
-        // Nobody uses the cards here. Core takes a gesture that starts on the screensaver, but a second finger, a key and
-        // TalkBack come other ways: all stop at this frame, whatever the cards do with them on a dashboard.
+        // Core takes a gesture that starts on the screensaver, unless a card [takesTap]. A second finger and a key come other
+        // ways, and stop at this frame, whatever the cards do with them on a dashboard. TalkBack finds the cards with [taps].
         descendantFocusability = FOCUS_BLOCK_DESCENDANTS
-        cards.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        if (taps == null) cards.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         contentDescription = about
     }
 
-    @SuppressLint("ClickableViewAccessibility") // nothing here to click
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = true
+    override fun takesTap(x: Float, y: Float): Boolean {
+        val at = IntArray(2).also(::getLocationInWindow)
+        return takes(x - at[0], y - at[1])
+    }
+
+    private fun takes(x: Float, y: Float): Boolean {
+        if (taps == null) return false
+        val scale = cards.scaleX.takeIf { it > 0f } ?: return false
+        return SaverTaps.takes(cards, (x - cards.left - cards.pivotX) / scale + cards.pivotX, (y - cards.top - cards.pivotY) / scale + cards.pivotY)
+    }
+
+    /** The cards get one finger's tap or hold, from its start to its end. One that slides closes the screensaver. */
+    @SuppressLint("ClickableViewAccessibility") // the cards' own clicks
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val taps = taps ?: return true
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                tapping = takes(ev.x, ev.y)
+                if (tapping) {
+                    downX = ev.x
+                    downY = ev.y
+                    taps.began()
+                    super.dispatchTouchEvent(ev)
+                }
+            }
+            MotionEvent.ACTION_MOVE -> if (tapping) {
+                if (hypot(ev.x - downX, ev.y - downY) <= slop) super.dispatchTouchEvent(ev) else {
+                    letGo(ev)
+                    taps.wake()
+                }
+            }
+            MotionEvent.ACTION_UP -> if (tapping) {
+                tapping = false
+                super.dispatchTouchEvent(ev)
+                taps.ended()
+            }
+            else -> if (tapping) letGo(ev)
+        }
+        return true
+    }
+
+    private fun letGo(ev: MotionEvent) {
+        tapping = false
+        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+        super.dispatchTouchEvent(cancel)
+        cancel.recycle()
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = true
-    override fun onInterceptHoverEvent(event: MotionEvent): Boolean = true
+    override fun onInterceptHoverEvent(event: MotionEvent): Boolean = taps == null
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
