@@ -15,56 +15,56 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
+/** A value axis: its scale, its labels, and the room they take where the chart asks. */
+internal typealias ChartAxis = Triple<ECharts.ValueScale, List<String>, Float>
+
 /**
- * How a chart is drawn while fingers move it (#4221, a trial): its lines apart from the rest ([ChartScene.series]), those of
- * the window [drawn], or none of them, on the value axis the last ones were drawn on.
+ * How a chart is drawn while fingers move it (#4221): its lines or bars apart from the rest ([ChartScene.series]), those of
+ * the window [drawn], or none of them, on the value [axis] the last ones were drawn on.
  */
 class ChartPan(val drawn: ChartZoom?, var axis: Triple<ECharts.ValueScale, List<String>, Float>? = null) {
-    /** How far out the window can go before a value drawn beyond it leaves the axis, percent of the time. */
+    /** How far out the window can go before something drawn beyond it leaves the axis, percent of the time. */
     var from = Double.NEGATIVE_INFINITY
+        private set
     var to = Double.POSITIVE_INFINITY
+        private set
 
-    /** Looks through [lines], drawn past the window from [start] to [end] on the axis from [low] to [high]; [percent]: a time's place. */
+    /** Something that isn't on the axis takes the time from [first] to [last]; the window goes from [start] to [end]. [percent]: a time's place. */
+    internal fun leaves(first: Double, last: Double, start: Double, end: Double, percent: (Double) -> Double) {
+        if (first >= end) to = min(to, percent(first)) else if (last <= start) from = max(from, percent(last))
+    }
+
+    /** The same for the values of [lines] off the axis from [low] to [high]: a line starts for one at the value before it. */
     internal fun fits(lines: List<ChartLine>, start: Double, end: Double, low: Double, high: Double, percent: (Double) -> Double) {
         for (l in lines) for (i in l.xs.indices) {
             val v = l.ys[i]
-            if (v.isNaN() || v in low..high) continue
-            // A step holds its value until the next point.
-            val until = if (l.step && i + 1 < l.xs.size) l.xs[i + 1] else l.xs[i]
-            if (l.xs[i] >= end) to = min(to, percent(l.xs[i])) else if (until <= start) from = max(from, percent(until))
+            if (!v.isNaN() && v !in low..high) leaves(l.xs[max(0, i - 1)], l.xs[min(l.xs.size - 1, i + 1)], start, end, percent)
         }
-    }
-
-    internal companion object {
-        /**
-         * The trial's two ways, told apart on a panel by `setprop debug.vitro.stretch late`: lines drawn anew as soon as one of
-         * them would be cut off, or only once they're stretched too far.
-         */
-        fun soon(): Boolean = runCatching {
-            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.vitro.stretch") != "late"
-        }.getOrDefault(true)
     }
 }
 
 /**
- * A chart's lines in a layer of their own over it, which each frame of a pinch only moves and stretches: the render thread
- * then places a picture instead of painting the lines. They're drawn anew once they'd be stretched too far, or an end of them
- * would show. The layer is there only while it's shown.
+ * A chart's lines or bars in a layer of their own over it, which each frame of a pinch only moves and stretches: the render
+ * thread then places a picture instead of painting them. They're drawn anew once they'd be stretched too far, an end of them
+ * would show, or one of them would be cut off at the axis. The layer is there only while it's shown, and TalkBack never
+ * sees it: the chart under it says what it always does.
  */
 internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     private var scene: ChartScene? = null
     private var at = ChartZoom.WHOLE
     private var drawn = ChartZoom.WHOLE
     private var x0 = 0f
+
+    /** The time at [x0]. */
+    private var t0 = 0.0
     private var sx = 1f
     private var sy = 1f
 
-    private var soon = true
     private var from = Double.NEGATIVE_INFINITY
     private var to = Double.POSITIVE_INFINITY
 
     /** The axis the lines were drawn on. */
-    var axis: Triple<ECharts.ValueScale, List<String>, Float>? = null
+    var axis: ChartAxis? = null
         private set
 
     private val lines = object : View(ctx.context) {
@@ -74,26 +74,7 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
             val s = scene ?: return
             canvas.scale(ctx.dp * sx, ctx.dp * sy)
             canvas.translate(-x0, 0f)
-            for (item in s.series) when (item) {
-                is ChartScene.Fill -> {
-                    paint.style = Paint.Style.FILL
-                    paint.color = item.color
-                    canvas.save()
-                    item.clip?.let(canvas::clipRect)
-                    canvas.drawPath(item.path, paint)
-                    canvas.restore()
-                }
-                is ChartScene.Stroke -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = item.width
-                    paint.strokeJoin = Paint.Join.BEVEL
-                    paint.color = item.color
-                    canvas.save()
-                    item.clip?.let(canvas::clipRect)
-                    canvas.drawPath(item.path, paint)
-                    canvas.restore()
-                }
-            }
+            for (item in s.series) ChartScene.paint(canvas, item, paint)
         }
     }
 
@@ -114,7 +95,7 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
     /** Whether the lines drawn last do for [zoom] too. */
     fun does(zoom: ChartZoom): Boolean {
         val k = (at.end - at.start) / (zoom.end - zoom.start)
-        return shows && k in 1 / MOST..MOST && (!soon || zoom.start >= from && zoom.end <= to) && zoom.start >= drawn.start - SLACK && zoom.end <= drawn.end + SLACK
+        return shows && k in 1 / MOST..MOST && zoom.start > from && zoom.end < to && zoom.start >= drawn.start - SLACK && zoom.end <= drawn.end + SLACK
     }
 
     /** The window to draw for [zoom]: a little more than it when it gets narrower, half of it more at both ends when it widens. */
@@ -131,31 +112,30 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
         axis = pan.axis
         from = pan.from
         to = pan.to
-        if (!shows) soon = ChartPan.soon()
         drawings++
         this.sx = sx
         this.sy = sy
         at = zoom
         drawn = pan.drawn!!
         x0 = plot.left - PAD * plot.width()
+        t0 = scene.timeAt(x0)
         lines.layout(0, 0, ceil(plot.width() * (1 + 2 * PAD) * ctx.dp * sx).toInt(), height)
         if (!shows) {
             lines.setLayerType(LAYER_TYPE_HARDWARE, null)
             visibility = VISIBLE
         }
         lines.invalidate()
-        place(scene, zoom)
+        place(scene)
     }
 
-    /** Moves and stretches them to where [zoom] has them on the plot of [now]. */
-    fun place(now: ChartScene, zoom: ChartZoom) {
-        val was = scene?.plot ?: return
+    /** Moves and stretches them to where their times are on the plot of [now]. */
+    fun place(now: ChartScene) {
+        val then = scene ?: return
+        val was = then.plot ?: return
         val plot = now.plot ?: return
-        val span = zoom.end - zoom.start
-        val first = at.start - PAD * (at.end - at.start)
         val px = ctx.dp * sx
-        lines.scaleX = (plot.width() / was.width() * (at.end - at.start) / span).toFloat()
-        lines.translationX = ((plot.left + (first - zoom.start) / span * plot.width()) * px).toFloat()
+        lines.scaleX = (plot.width() / now.span / (was.width() / then.span)).toFloat()
+        lines.translationX = now.xOf(t0) * px
         clipBounds = Rect(floor(plot.left * px).toInt(), 0, ceil(plot.right * px).toInt(), height)
     }
 

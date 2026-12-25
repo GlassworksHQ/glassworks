@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -29,7 +30,7 @@ class ChartScene {
      * graphics driver took 0.3 s (#3954).
      */
     class Lines(val points: FloatArray, val color: Int, val width: Float) {
-        internal fun draw(canvas: android.graphics.Canvas, paint: Paint) {
+        internal fun draw(canvas: Canvas, paint: Paint) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = width
             paint.strokeCap = Paint.Cap.BUTT
@@ -81,7 +82,7 @@ class ChartScene {
     val fills = ArrayList<Fill>()
     val rects = ArrayList<Rect>()
     val texts = ArrayList<Text>()
-    /** Its lines and areas when they are drawn apart ([ChartStretch]), not in [order]. */
+    /** Its lines, areas and bars when they're drawn apart ([ChartStretch]), not in [order]. */
     val series = ArrayList<Any>()
     /** Draw order: fills, rects and strokes interleaved as added. */
     val order = ArrayList<Any>()
@@ -94,4 +95,43 @@ class ChartScene {
 
     /** [t]'s own words behind it in a border, over what it's on: drawn, but not one of the chart's texts. */
     fun halo(t: Text) { order += t }
+
+    internal companion object {
+        /** Draws an [item] of a scene that isn't a text; a line's color under [over] is [lift]ed. */
+        fun paint(canvas: Canvas, item: Any, paint: Paint, over: ChartScene? = null) {
+            when (item) {
+                is Fill -> {
+                    paint.style = Paint.Style.FILL
+                    paint.color = item.color
+                    paint.shader = item.gradient
+                    clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
+                    paint.shader = null
+                }
+                is Rect -> {
+                    paint.style = Paint.Style.FILL
+                    paint.color = item.color
+                    canvas.drawRect(item.rect, paint)
+                }
+                is Stroke -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = item.width
+                    paint.strokeJoin = if (item.miter) Paint.Join.MITER else Paint.Join.BEVEL
+                    paint.strokeCap = Paint.Cap.BUTT
+                    paint.color = over?.lift(item.color) ?: item.color
+                    paint.pathEffect = item.effect
+                    clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
+                    paint.pathEffect = null
+                }
+                is Lines -> item.draw(canvas, paint)
+            }
+        }
+
+        private inline fun clipped(canvas: Canvas, clip: RectF?, draw: () -> Unit) {
+            if (clip == null) return draw()
+            canvas.save()
+            canvas.clipRect(clip)
+            draw()
+            canvas.restore()
+        }
+    }
 }

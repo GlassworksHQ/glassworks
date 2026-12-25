@@ -89,11 +89,12 @@ class StatisticsBarChart(
     private inner class Part(val zoom: ChartZoom) {
         val axisMin: Long
         val axisMax: Long
-        val series: List<Bars>
         val first: Double
         val span: Double
-        val scale: ECharts.ValueScale
-        val labels: List<String>
+
+        /** Both only when they're asked for: a frame of a pinch has them already ([ChartPan]). */
+        val series: List<Bars> by lazy(LazyThreadSafetyMode.NONE) { all.map { it.within(axisMin, axisMax).sampled(gridPx) } }
+        val axis: ChartAxis by lazy(LazyThreadSafetyMode.NONE) { valueAxis(series, axisMin, axisMax).let { Triple(it.first, it.second, 0f) } }
 
         init {
             // calcNiceForTimeScale expands a time axis of no length by a day on each side, before the bars' room is added,
@@ -101,16 +102,12 @@ class StatisticsBarChart(
             val ends = if (from == to) from - ECharts.DAY to to + ECharts.DAY else zoom.axis(from, to)
             axisMin = ends.first
             axisMax = ends.second
-            series = all.map { it.within(axisMin, axisMax).sampled(gridPx) }
             val length = (axisMax - axisMin).toDouble()
             val room = if (none) 0.0 else (shortest ?: (length * LONE_BAR)) / 2
             // Only an end the zoom leaves alone has room for half a place (`adoptScaleExtentKindMapping`): at the others
             // the axis ends where the window does, and cuts the bars there.
             first = axisMin - if (zoom.start == 0.0) room else 0.0
             span = (axisMax + (if (zoom.end == 100.0) room else 0.0) - first).coerceAtLeast(1.0)
-            val y = valueAxis(series, axisMin, axisMax)
-            scale = y.first
-            labels = y.second
         }
     }
 
@@ -145,9 +142,11 @@ class StatisticsBarChart(
         return scale to scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
     }
 
-    /** What shows of the chart at [zoom], [widthCss] by [heightCss]. */
-    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext, zoom: ChartZoom = ChartZoom.WHOLE): ChartScene = with(part(zoom)) {
+    /** What shows of the chart at [zoom], [widthCss] by [heightCss]. [pan]: fingers move it. */
+    fun scene(widthCss: Float, heightCss: Float, ctx: VitroCardContext, zoom: ChartZoom = ChartZoom.WHOLE, pan: ChartPan? = null): ChartScene = with(part(zoom)) {
         val s = ChartScene()
+        s.straight = pan != null
+        val (scale, labels) = pan?.axis ?: axis.also { pan?.axis = it }
         val divider = ctx.theme.dividerColor
         val color = ctx.theme.primaryTextColor
         fun share(ms: Double) = (ms - first) / span
@@ -193,10 +192,19 @@ class StatisticsBarChart(
         s.stroke(ChartScene.Stroke(marks, divider, 1f, null))
 
         val place = (shortest?.div(span) ?: LONE_BAR) * grid.width()
-        val (width, offsets) = barColumns(place.toFloat(), series.size)
+        val (width, offsets) = barColumns(place.toFloat(), all.size)
         // The value axis' zero, or its nearest end's outside: a bar is cut to the grid.
         val zero = y(0.0).toFloat()
-        series.forEachIndexed { i, bars -> draw(s, bars, grid, width, zero, { (x(it) + offsets[i]).toFloat() }, { y(it).toFloat() }) }
+        // Drawn apart, they go on past the plot, as far as their own window does.
+        val wide = pan?.drawn?.let(::Part)
+        val room = wide?.let { RectF(x(it.first).toFloat(), grid.top, x(it.first + it.span).toFloat(), grid.bottom) } ?: grid
+        (if (pan == null) series else wide?.series.orEmpty()).forEachIndexed { i, bars ->
+            draw(s, bars, room, width, zero, { (x(it) + offsets[i]).toFloat() }, { y(it).toFloat() }, apart = pan != null)
+            if (pan != null) for (n in bars.xs.indices) {
+                val v = bars.ys[n]
+                if (!v.isNaN() && v !in scale.min..scale.max) pan.leaves(bars.xs[n], bars.xs[n], axisMin.toDouble(), axisMax.toDouble()) { (it - from) / (to - from).toDouble() * 100 }
+            }
+        }
 
         for (i in shown) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(scale.ticks[i]).toFloat(), Paint.Align.RIGHT, color, false))
         if (!unit.isNullOrBlank()) {
@@ -212,7 +220,7 @@ class StatisticsBarChart(
      * one fill and one border for them all, but for those no wider or higher than their border: a line is all there is
      * of such a bar, and there can be thousands ([ChartScene.Lines]).
      */
-    private fun draw(s: ChartScene, bars: Bars, grid: RectF, width: Float, zero: Float, leftOf: (Double) -> Float, yOf: (Double) -> Float) {
+    private fun draw(s: ChartScene, bars: Bars, grid: RectF, width: Float, zero: Float, leftOf: (Double) -> Float, yOf: (Double) -> Float, apart: Boolean) {
         val path = Path()
         val lines = FloatArray(bars.xs.size * 4)
         var n = 0
@@ -242,10 +250,10 @@ class StatisticsBarChart(
         }
         val seen = Color.alpha(bars.border) != 0
         if (!path.isEmpty) {
-            s.fill(ChartScene.Fill(path, bars.fill, null))
-            if (seen) s.stroke(ChartScene.Stroke(path, bars.border, BORDER, null, miter = true))
+            ChartScene.Fill(path, bars.fill, null).let { if (apart) s.series += it else s.fill(it) }
+            if (seen) ChartScene.Stroke(path, bars.border, BORDER, null, miter = true).let { if (apart) s.series += it else s.stroke(it) }
         }
-        if (n > 0 && seen) s.lines(ChartScene.Lines(lines.copyOf(n), bars.border, BORDER))
+        if (n > 0 && seen) ChartScene.Lines(lines.copyOf(n), bars.border, BORDER).let { if (apart) s.series += it else s.lines(it) }
     }
 
     companion object {

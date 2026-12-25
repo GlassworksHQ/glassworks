@@ -117,6 +117,9 @@ class LineChartSpec(
         lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom, pan,
     )
 
+    /** This as it's drawn while fingers move it, or not ([ChartPan]). */
+    internal fun moved(pan: ChartPan?) = if (pan == null) this else at(zoom, pan = pan)
+
     /** This without the lines the legend has [hidden]: the value axis fits what's left. A climate's fills have no entry, and stay. */
     internal fun without(hidden: Set<String>) = if (hidden.isEmpty()) this else LineChartSpec(
         lines.filter { it.history?.id !in hidden }, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval,

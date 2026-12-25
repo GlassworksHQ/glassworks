@@ -73,9 +73,12 @@ internal class EnergyChart(
     private val hidden: Set<String> = emptySet(),
     val zoom: ChartZoom = ChartZoom.WHOLE,
     private val whole: EnergyChart? = null,
+    /** The value axis it's drawn on whatever shows, while fingers move it ([ChartPan]). */
+    private val held: ChartAxis? = null,
 ) {
     /** This with only [zoom] of its time showing. */
-    fun at(zoom: ChartZoom): EnergyChart = if (zoom == this.zoom) this else EnergyChart(series, axis, unit, hidden, zoom, whole ?: this)
+    fun at(zoom: ChartZoom, held: ChartAxis? = null): EnergyChart =
+        if (zoom == this.zoom && held === this.held) this else EnergyChart(series, axis, unit, hidden, zoom, whole ?: this, held)
 
     /** A series' points in the axis' window, each from the one under it ([from]) to its own value on top ([to]). */
     class Stacked(val series: EnergySeries, val points: List<EnergyPoint>, val from: DoubleArray, val to: DoubleArray)
@@ -129,8 +132,12 @@ internal class EnergyChart(
 
     private val low = min(0.0, drawn.minOfOrNull { it.to.min() } ?: 0.0)
     private val high = max(0.0, drawn.maxOfOrNull { it.to.max() } ?: 0.0)
-    private val scale = ECharts.valueScale(low, high, null, null, 0.0)
+    private val scale = held?.first ?: ECharts.valueScale(low, high, null, null, 0.0)
     private val digits = HaChartFormat.yFractionDigits(low, high, true)
+    private val labels = held?.second ?: if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
+
+    /** Its value axis, for [at]. */
+    val values: ChartAxis get() = Triple(scale, labels, 0f)
 
     /** How wide a bar is where a place is [place] wide, and where each stack's starts from the place's middle. */
     internal fun columns(place: Float): Pair<Float, Map<String, Float>> {
@@ -142,7 +149,6 @@ internal class EnergyChart(
     /** The chart where it's laid out: its grid and what's at each place, CSS px. */
     inner class Layout(val widthCss: Float, val heightCss: Float) {
         val chart: EnergyChart get() = this@EnergyChart
-        private val labels = if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
         private val minutes = floor((axis.max - axis.min) / 60_000.0)
         private val ticks = TimeAxis.timeTicks(
             window.first, window.second, axis.splits ?: TIME_SPLITS, TimeAxis.minInterval(minutes),
@@ -167,7 +173,8 @@ internal class EnergyChart(
             RectF(left, TOP + if (labels.isEmpty()) 0f else ChartText.LABEL_H / 2, widthCss - right, heightCss - LABEL_GAP - ChartText.X_LABEL_H)
         }
 
-        fun x(ms: Long): Float = (grid.left + share(ms) * grid.width()).toFloat()
+        fun x(ms: Long): Float = x(ms.toDouble())
+        private fun x(ms: Double): Float = (grid.left + (ms - first) / span * grid.width()).toFloat()
         fun y(v: Double): Float = (grid.bottom - (v - scale.min) / (scale.max - scale.min) * grid.height()).toFloat()
 
         /** A place's width, and its bars ([columns]). */
@@ -175,31 +182,48 @@ internal class EnergyChart(
 
         val timeLabels = timeLabelLayout(ticks, { x(it).toDouble() }, labelMinutes, ::raw)
 
-        fun scene(ctx: VitroCardContext): ChartScene {
+        /** [pan]: fingers move it, and its series are drawn apart, on past the plot as far as their own window goes. */
+        fun scene(ctx: VitroCardContext, pan: ChartPan? = null): ChartScene {
             val t = ctx.theme
             val s = ChartScene()
+            s.straight = pan != null
             s.plotted(grid, first, span)
             val lines = Path()
             val marks = Path()
             fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
-            if (!empty) for (v in scale.ticks) snap(y(v)).let { lines.moveTo(grid.left, it); lines.lineTo(grid.right, it); marks.moveTo(grid.left - TICK, it); marks.lineTo(grid.left, it) }
+            if (labels.isNotEmpty()) for (v in scale.ticks) snap(y(v)).let { lines.moveTo(grid.left, it); lines.lineTo(grid.right, it); marks.moveTo(grid.left - TICK, it); marks.lineTo(grid.left, it) }
             for (tick in ticks) snap(x(tick.value)).let { lines.moveTo(it, grid.top); lines.lineTo(it, grid.bottom) }
             for (l in timeLabels) snap(x(l.tick.value)).let { marks.moveTo(it, grid.bottom); marks.lineTo(it, grid.bottom + TICK) }
             snap(grid.left).let { marks.moveTo(it, grid.top); marks.lineTo(it, grid.bottom) }
             s.stroke(ChartScene.Stroke(lines, t.dividerColor, 1f, null))
             s.stroke(ChartScene.Stroke(marks, t.dividerColor, 1f, null))
-            // ECharts' order: by `z`, and in one the bars, the areas under lines, then the lines.
-            for (z in drawn.map { it.series.z }.distinct().sorted()) {
-                val here = drawn.filter { it.series.z == z }
-                here.filter { it.series.line == null }.forEach { bars(s, t, it) }
-                val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
-                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(s, t, d, ctx.dp)
-                for ((d, line) in paths) stroke(s, t, d, line)
+            if (pan == null) series(ctx, drawn, grid, s::fill, s::stroke)
+            else pan.drawn?.let { at(it, values) }?.let { wide ->
+                val room = RectF(x(wide.first), grid.top, x(wide.first + wide.span), grid.bottom)
+                series(ctx, wide.drawn, room, { s.series += it }, { s.series += it })
+                for (d in wide.drawn) for ((i, p) in d.points.withIndex()) if (d.to[i] !in scale.min..scale.max) {
+                    val line = d.series.line != null
+                    val from = d.points[if (line) max(0, i - 1) else i].x.toDouble()
+                    val until = d.points[if (line) min(d.points.size - 1, i + 1) else i].x.toDouble()
+                    pan.leaves(from, until, window.first.toDouble(), window.second.toDouble()) { (it - axis.min) / (axis.max - axis.min).toDouble() * 100 }
+                }
             }
-            for ((i, v) in (if (empty) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, t.primaryTextColor, false))
+            for ((i, v) in (if (labels.isEmpty()) emptyList() else scale.ticks).withIndex()) s.text(ChartScene.Text(labels[i], grid.left - LABEL_GAP, y(v), Paint.Align.RIGHT, t.primaryTextColor, false))
             if (!unit.isNullOrBlank()) s.text(ChartScene.Text(unit, grid.left, grid.top - 2f - ChartText.NAME_H / 2, Paint.Align.LEFT, t.primaryTextColor, false, rtl = pageRtl()))
             for (l in timeLabelTexts(timeLabels, grid.bottom + LABEL_GAP + ChartText.X_LABEL_H / 2, t.primaryTextColor)) s.text(l)
             return s
+        }
+
+        /** ECharts' order: by `z`, and in one the bars, the areas under lines, then the lines; all cut to [room]. */
+        private fun series(ctx: VitroCardContext, drawn: List<Stacked>, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit) {
+            val t = ctx.theme
+            for (z in drawn.map { it.series.z }.distinct().sorted()) {
+                val here = drawn.filter { it.series.z == z }
+                here.filter { it.series.line == null }.forEach { bars(t, it, room, fill, stroke) }
+                val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
+                for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(t, d, ctx.dp, room, fill)
+                for ((d, line) in paths) stroke(line(t, d, line, room))
+            }
         }
 
         /** The time of the bar or point nearest to [x], for a tap in the grid; null outside it, or with nothing there. */
@@ -228,16 +252,16 @@ internal class EnergyChart(
             return s
         }
 
-        /** A series' bars, each cut to the grid, half see-through in a 1 px border. */
-        private fun bars(s: ChartScene, t: ResolvedTheme, d: Stacked) {
+        /** A series' bars, each cut to the [room], half see-through in a 1 px border. */
+        private fun bars(t: ResolvedTheme, d: Stacked, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit) {
             val (width, offsets) = bars
             val offset = offsets.getValue(d.series.stack)
             val path = Path()
             val corners = FloatArray(8)
             for ((i, p) in d.points.withIndex()) {
                 if (p.y == 0.0) continue
-                val left = max(x(p.x) + offset, grid.left)
-                val right = min(x(p.x) + offset + width, grid.right)
+                val left = max(x(p.x) + offset, room.left)
+                val right = min(x(p.x) + offset + width, room.right)
                 if (right < left) continue
                 val top = y(max(d.from[i], d.to[i]))
                 val bottom = y(min(d.from[i], d.to[i]))
@@ -248,8 +272,8 @@ internal class EnergyChart(
                 path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
             }
             val color = d.series.color?.of(t) ?: return
-            s.fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))
-            s.stroke(ChartScene.Stroke(path, see(color, if (d.series.compare) 0x7F else 0xFF), 1f, null, miter = true))
+            fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))
+            stroke(ChartScene.Stroke(path, see(color, if (d.series.compare) 0x7F else 0xFF), 1f, null, miter = true))
         }
 
         private fun smooth(line: EnergySeries.Line?) = if (line == EnergySeries.Line.POWER || line == EnergySeries.Line.USAGE) 0.4 else 0.0
@@ -260,7 +284,7 @@ internal class EnergyChart(
         private fun pen(d: Stacked, dpr: Float) = ChartPen(Path(), dpr).also { ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.to[i]).toDouble() }, smooth(d.series.line), it) }
 
         /** The area between a line and the one it's stacked on, fading toward the axis. */
-        private fun area(s: ChartScene, t: ResolvedTheme, d: Stacked, dpr: Float) {
+        private fun area(t: ResolvedTheme, d: Stacked, dpr: Float, room: RectF, fill: (ChartScene.Fill) -> Unit) {
             val pen = pen(d, dpr)
             ECharts.polyline(xs(d), DoubleArray(d.points.size) { i -> y(d.from[i]).toDouble() }, smooth(d.series.line), pen, reverse = true, continuePath = true)
             pen.close()
@@ -270,10 +294,10 @@ internal class EnergyChart(
             val (outer, inner) = if (d.series.stack == "positive") box.top to box.bottom else box.bottom to box.top
             // From 0.75 to 0.25, at the 0.7 ECharts draws an area. One of no height has no gradient to speak of.
             val shader = if (box.height() <= 0f) null else LinearGradient(0f, outer, 0f, inner, see(color, 0x86), see(color, 0x2D), Shader.TileMode.CLAMP)
-            s.fill(ChartScene.Fill(path, if (shader == null) see(color, 0x2D) else color, ECharts.lineClip(grid, 1f), shader))
+            fill(ChartScene.Fill(path, if (shader == null) see(color, 0x2D) else color, ECharts.lineClip(room, 1f), shader))
         }
 
-        private fun stroke(s: ChartScene, t: ResolvedTheme, d: Stacked, line: Path) {
+        private fun line(t: ResolvedTheme, d: Stacked, line: Path, room: RectF): ChartScene.Stroke {
             val color = d.series.color?.of(t) ?: t.primaryTextColor
             val (width, dash) = when (d.series.line) {
                 EnergySeries.Line.FORECAST -> 1.5f to floatArrayOf(7f, 5f)
@@ -281,7 +305,7 @@ internal class EnergyChart(
                 EnergySeries.Line.ZERO -> 1.5f to null
                 else -> 1f to null
             }
-            s.stroke(ChartScene.Stroke(line, color, width, ECharts.lineClip(grid, width), dash))
+            return ChartScene.Stroke(line, color, width, ECharts.lineClip(room, width), dash)
         }
     }
 
