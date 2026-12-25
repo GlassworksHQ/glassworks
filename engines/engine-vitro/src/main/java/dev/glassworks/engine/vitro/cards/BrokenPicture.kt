@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Color
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -27,7 +26,7 @@ internal class BrokenPicture(private val ctx: VitroCardContext, private val card
 
     fun show() {
         val v = view ?: FrameLayout(ctx.context).apply {
-            setBackgroundColor(Color.GRAY)
+            setBackgroundColor(GREY)
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:image-broken", ICON) }, FrameLayout.LayoutParams(ctx.px(36f), ctx.px(36f), Gravity.CENTER))
             card.addView(this, card.indexOfChild(under()) + 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             view = this
@@ -38,6 +37,9 @@ internal class BrokenPicture(private val ctx: VitroCardContext, private val card
     fun hide() { view?.visibility = View.GONE }
 
     private companion object {
+        /** CSS `grey`; Android's own gray is lighter. */
+        const val GREY = 0xFF808080.toInt()
+
         /** `image-broken.svg`'s own fill. */
         const val ICON = 0xFF505050.toInt()
     }

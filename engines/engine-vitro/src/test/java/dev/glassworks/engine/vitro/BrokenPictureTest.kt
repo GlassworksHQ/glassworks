@@ -69,6 +69,8 @@ class BrokenPictureTest {
 
     @After fun stopServer() = server.stop(0)
 
+    private val grey = 0xFF808080.toInt()
+
     private fun ctx(layout: String? = null) = VitroCardContext(
         context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
@@ -103,7 +105,7 @@ class BrokenPictureTest {
             val inner = 320 - card.paddingLeft - card.paddingRight
             assertEquals("$type: 16:9", inner * 9 / 16.0 + 2 * card.paddingTop, card.height.toDouble(), 1.0)
             val bmp = picture(card)
-            assertEquals("$type: gray", Color.GRAY, bmp.getPixel(60, 40))
+            assertEquals("$type: gray", grey, bmp.getPixel(60, 40))
             val icon = (0 until card.height).flatMap { y -> (0 until 320).filter { x -> x in 100..220 && y in 40..140 && bmp.getPixel(x, y) == 0xFF505050.toInt() }.map { it to y } }
             assertTrue("$type: its picture, ${icon.size} px", icon.size > 200)
             assertEquals("$type: in the middle", 160.0, (icon.minOf { it.first } + icon.maxOf { it.first } + 1) / 2.0, 1.5)
@@ -119,16 +121,16 @@ class BrokenPictureTest {
         val card = card("""{"type":"picture-entity","entity":"light.a","image":"/local/gone.png","aspect_ratio":"1:1"}""")
         assertEquals(320, card.height)
         val bmp = picture(card)
-        assertEquals(Color.GRAY, bmp.getPixel(20, 200))
-        assertNotEquals("its bar", Color.GRAY, bmp.getPixel(20, card.height - 10))
+        assertEquals(grey, bmp.getPixel(20, 200))
+        assertNotEquals("its bar", grey, bmp.getPixel(20, card.height - 10))
     }
 
     /** In a section's slot of a fixed height it keeps 16:9 from the top, as hui-image's `.ratio` does before a picture has loaded. */
     @Test fun inATallerSlotItKeepsItsShape() {
         val card = card("""{"type":"picture-entity","entity":"light.a","image":"/local/gone.png","show_name":false,"show_state":false,"grid_options":{"rows":5}}""", height = 312, layout = "grid")
         val bmp = picture(card)
-        assertEquals(Color.GRAY, bmp.getPixel(60, 170))
-        assertNotEquals("the card's own below it", Color.GRAY, bmp.getPixel(60, 190))
+        assertEquals(grey, bmp.getPixel(60, 170))
+        assertNotEquals("the card's own below it", grey, bmp.getPixel(60, 190))
     }
 
     /** `state_image`: broken in the box of the picture before it, and gone when the next one loads. */
@@ -140,7 +142,7 @@ class BrokenPictureTest {
         settle(card, null)
         assertTrue(card.brokenShownForTests)
         assertEquals("the box of the one before", height, card.height)
-        assertEquals("over it all", Color.GRAY, picture(card).getPixel(60, height - 20))
+        assertEquals("over it all", grey, picture(card).getPixel(60, height - 20))
         store.put("on")
         settle(card, null)
         assertFalse("back", card.brokenShownForTests)
