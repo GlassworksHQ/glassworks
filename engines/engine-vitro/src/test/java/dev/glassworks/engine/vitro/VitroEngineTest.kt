@@ -138,6 +138,66 @@ class VitroEngineTest {
         return page
     }
 
+    /** Its OK would act over whatever is there next. At once: the dashboard before stays on screen until the next one's config is here. */
+    @Test fun anotherPageOrASleepUnderBlackCancelsAnOpenConfirmation() {
+        val page = readyPage()
+        val ctx = testContext(activity, session = testSession())
+        val ways = mapOf<String, () -> Unit>(
+            "another dashboard" to { page.load("$base/clarity-ref/typical") },
+            "a page of HA's" to { page.load("$base/config/areas") },
+            "asleep under black" to { host.portMessages.clear(); page.load("$base/wall-test/living"); awaitMain("back") { host.messages("ready").isNotEmpty() }; page.setDark(true) },
+        )
+        for ((how, away) in ways) {
+            val did = ArrayList<String>()
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
+            if (how == "asleep under black") away().also { page.setDark(false); idle() }
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(
+                ctx, dev.glassworks.engine.vitro.cards.HaConfirmDialog.Words("Sure?", "Unlock?", "Cancel", "OK"), onConfirm = { did += "confirmed" }, onDismiss = { did += "cancelled" },
+            )
+            idle()
+            val dialog = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown!!
+            val ok = dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastView!!.confirmButton
+            assertTrue("$how: open", dialog.isShowing)
+            if (how == "asleep under black") page.setDark(true) else away()
+            assertFalse("$how: closed", dialog.isShowing)
+            ok.performClick(); idle()
+            assertEquals(how, listOf("cancelled"), did)
+            if (how == "another dashboard") awaitMain("it's there") { server.commands("lovelace/config").size == 2 && host.messages("ready").size == 2 }
+        }
+    }
+
+    /** The old dashboard can still be tapped until the next one's config is here, and a page can go while the panel sleeps. */
+    @Test fun aWindowOpenedWhileTheNextDashboardLoadsGoesWithTheOldOneAndNoneOutlivesThePage() {
+        val page = readyPage()
+        val ctx = testContext(activity, session = testSession())
+        fun date(): android.app.Dialog {
+            assertTrue(dev.glassworks.engine.vitro.cards.DatePickerDialog(ctx, null, {}).show())
+            return org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        }
+        page.load("$base/clarity-ref/typical")
+        val gap = date()
+        assertTrue("on the old dashboard, still there", gap.isShowing)
+        awaitMain("the next one") { host.messages("ready").size == 2 }
+        assertFalse("not over the next", gap.isShowing)
+        val last = date()
+        page.setDark(true)
+        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page); idle()
+        assertTrue("dismissed with the page, hidden as it was", shadowOf(last).hasBeenDismissed())
+    }
+
+    /** [dev.glassworks.engine.vitro.ui.OpenWindows.page] takes the newest for the page on screen: so no older one may be left. */
+    @Test fun aNewPageEndsTheOneBeforeAndOpensWindowsOfItsOwn() {
+        val engine = vitro()
+        val before = vitroView(readyPage(engine))
+        assertNotNull(before.session)
+        host.portMessages.clear()
+        val now = readyPage(engine)
+        assertNull("the one before has ended", before.session)
+        assertTrue(vitroView(now) !== before && vitroView(now).session != null)
+        assertTrue(dev.glassworks.engine.vitro.cards.DatePickerDialog(testContext(activity, session = testSession()), null, {}).show())
+        assertTrue(org.robolectric.shadows.ShadowDialog.getLatestDialog().isShowing)
+    }
+
     @Test fun theScreensaverOverThePageRestsTheDashboardAndLeavesThePageInUse() {
         val page = readyPage()
         val view = vitroView(page)

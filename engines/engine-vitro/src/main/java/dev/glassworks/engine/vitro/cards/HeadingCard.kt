@@ -353,6 +353,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             unsubs.clear()
         }
         orientation = VERTICAL
+        gravity = Gravity.BOTTOM
         // hui-heading-card's `ha-card { min-height: 24px; justify-content: flex-end }`: with no heading, icon or
         // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
@@ -376,13 +377,18 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `.title` and its icon read `--primary-text-color`, a subtitle `--secondary-text-color`: a card_mod's on this
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
-        val textColor = (if (isSubtitle) null else ctx.cssVarColor("ha-heading-card-title-color")) ?: (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+        val own = if (isSubtitle) "ha-heading-card-subtitle" else "ha-heading-card-title"
+        val textColor = ctx.cssVarColor("$own-color") ?: (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
             ?: ctx.cssVarColor(textVar)
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
 
-        // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size. A subtitle has its own.
-        val sizeCss = if (isSubtitle) 14f else ctx.cssVarFontSize("ha-heading-card-title-font-size") ?: 16f
+        // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size, a subtitle's 1.2, unless a theme
+        // sets the line too.
+        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else 16f
+        val lineRatio = if (isSubtitle) 1.2f else 1.6f
+        val lineCss = ctx.cssVarLine("$own-line-height", sizeCss)
+        val weight = ctx.cssVar("$own-font-weight")?.let(ThemeResolver::parseFontWeight) ?: if (isSubtitle) Inter.MEDIUM else Inter.REGULAR
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -395,7 +401,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             }
             // The heading's icon and a tap_action's chevron (`ha-icon-next`) are 18 px flex items of the row (`--mdc-icon-size`).
             val icons = !config.icon.isNullOrBlank() || ActionConfig.parse(config.raw.actionOf("tap_action"), "none").action != "none"
-            return maxOf(ctx.scaledSp(if (isSubtitle) 16.8f else 1.6f * sizeCss), if (icons) 18f else 0f, badgeHeight)
+            return maxOf(ctx.scaledSp(lineCss ?: (lineRatio * sizeCss)), if (icons) 18f else 0f, badgeHeight)
         }
         var rowHeight = 0f
         minCss = cardMinHeight
@@ -414,7 +420,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
                 LayoutParams(ctx.px(18f), ctx.px(18f)).apply { marginEnd = ctx.px(8f) })
         }
         // `.content .heading`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` (hui-heading-card.ts:238-249).
-        val hView = cutTextView(ctx, sizeCss, textColor, if (isSubtitle) Inter.MEDIUM else Inter.REGULAR).apply {
+        val hView = cutTextView(ctx, sizeCss, textColor, weight).apply {
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setCssLetterSpacing(ctx.spacingEm(0.1f, sizeCss))
@@ -423,7 +429,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // baseline where GeckoView puts it in that line box. The line is centered in the row (a subtitle's 16.8 px line
         // in a 20 px row of badges), so the title's box is the row's, and only the baseline is rounded, once: 2.4 + 19.6
         // px is 22, where rounding each would give 23.
-        val titleLine = hView.textSize * (if (isSubtitle) 1.2f else 1.6f)
+        val titleLine = if (lineCss != null) ctx.scaledSp(lineCss) * ctx.dp else hView.textSize * lineRatio
         val headingAction = ActionConfig.parse(config.raw.actionOf("tap_action"), "none")
         // hui-heading-card inserts the heading as literal text, including braces in a section title.
         if (heading.isNotEmpty() && headingAction.action != "none") {
@@ -587,6 +593,8 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         val disabled = disabledColor(ctx)
         val size = ctx.px(26f)
+        val radius = (ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"])
+            .let { dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(it, 9999f) * ctx.dp }
         // A flex row: from the right in a right-to-left page (#3027).
         val item = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
@@ -596,8 +604,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (text != null) setPadding(ctx.px(8f), 0, ctx.px(8f), 0)
             clipChildren = false
             background = android.graphics.drawable.GradientDrawable().apply {
-                val radius = ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"]
-                cornerRadius = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(radius, 9999f) * ctx.dp
+                cornerRadius = radius
                 // `--control-button-background-opacity: 0.2` over the color: its own alpha kept (a transparent color, none).
                 val base = color ?: disabled
                 setColor(dev.glassworks.engine.vitro.ui.CardSurface.withAlpha(base, 0.2f * android.graphics.Color.alpha(base) / 255f))
@@ -624,6 +631,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             if (tap.action != "none") item.setGuardedClickListener { ctx.performAction(tap, null) }
             if (hold.action != "none") item.bindHoldAction(ctx, hold, null)
             item.bindDoubleTapAction(ctx, doubleTap, null)
+            applyCardRipple(item, radius, ctx.theme.dark) { cardRipple(color ?: ctx.theme.secondaryTextColor) }
             VitroAccess.role(item, A11yRole.BUTTON)
         }
         // `.label=${config.label ?? config.text}`: a label of "" is no name, not the text.
@@ -708,6 +716,8 @@ internal object HeadingCardSpec : CardSpec(
     build = { HeadingCardView(ctx, card) },
     masonry = MasonrySize.Static { 1 },
     gridDefaults = { HaGridSize(null, null) },
+    gridMinimums = { HaGridSize(3, null) },
+    fullHeight = true,
 )
 
 /**

@@ -413,6 +413,7 @@ class WebRTC:
         # Cameras that take an offer as a Nest doorbell does (check_nest_offer) and send a sound.
         self.doorbells = set()
         self.with_sound = set()         # cameras that send their sound to whoever asks for it
+        self.sound_sent = {}            # sound frames per camera, over every session it ever had
         # The peer's only candidate is the media address: aioice's own list would add every
         # interface (and leaves loopback out).
         self.addr = media_address()
@@ -553,7 +554,10 @@ class WebRTC:
             pc.getTransceivers()[0].setCodecPreferences(
                 [c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType == "video/H264"])
             if doorbell or (entity_id in self.with_sound and re.search(r"^m=audio", sdp, re.M)):
-                pc.addTransceiver(_tone_class()(lambda n: s.update(sound=n)), direction="sendonly")
+                def on_sound(n):
+                    s["sound"] = n
+                    self.sound_sent[entity_id] = self.sound_sent.get(entity_id, 0) + 1
+                pc.addTransceiver(_tone_class()(on_sound), direction="sendonly")
             await pc.setRemoteDescription(RTCSessionDescription(sdp=sdp, type="offer"))
 
             @pc.on("iceconnectionstatechange")

@@ -23,8 +23,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * `ha-slider` (Web Awesome's slider, `size="s"`): a 4 px rounded track in `--disabled-color`, the indicator in
- * `--primary-color` from the start to the value, and a 16 px thumb in `--primary-color` centered on the value (the
+ * `ha-slider` (Web Awesome's slider, `size="s"`): a rounded track in `--disabled-color` (4 px, or `--ha-slider-track-size`), the
+ * indicator in `--primary-color` (or `--ha-slider-indicator-color`) from the start to the value, and a 16 px thumb in `--primary-color` centered on the value (the
  * view reaches 8 px past the track on both sides for it). Dragging moves it in steps; letting go sends the value
  * (`set_value`, as HA's `change` event does). Disabled (unavailable), it's drawn at half opacity and doesn't move.
  */
@@ -158,17 +158,19 @@ internal class HaRowSlider(
 
     /** `#thumb`'s color: `--ha-slider-thumb-color`, else the primary color. */
     private val thumb = ctx.cssVarColor("ha-slider-thumb-color") ?: ctx.theme.primaryColor
+    private val indicator = ctx.cssVarColor("ha-slider-indicator-color") ?: ctx.theme.primaryColor
+    private val trackCss = ctx.cssVarSize("ha-slider-track-size") ?: 4f
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val inset = 8f * ctx.dp
         val left = inset
         val right = width - inset
-        val track = 4f * ctx.dp
+        val track = trackCss * ctx.dp
         val cy = height / 2f
         val radius = track / 2f
         trackPaint.color = EntityRowControls.sliderTrack(ctx)
-        fillPaint.color = ctx.theme.primaryColor
+        fillPaint.color = indicator
         rect.set(left, cy - track / 2f, right, cy + track / 2f)
         val colors = gradient
         if (colors != null && shaderWidth != right - left) {

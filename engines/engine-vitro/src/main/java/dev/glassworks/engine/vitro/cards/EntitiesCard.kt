@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -146,6 +147,8 @@ class EntitiesCardView(
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
             setPadding(0, 0, 0, ctx.px(16f))
+            // In a card lower than its rows they run on over the padding, to the card's edge, as `#states`' overflow does.
+            clipToPadding = false
         }.also { column = it }
         // A graph's redraw waits with the card ([onPausedChanged]).
         val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
@@ -170,7 +173,7 @@ class EntitiesCardView(
         val titleKey = config.raw.has("title")
         val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
-            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx, this@EntitiesCardView) else null
+            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx, this@EntitiesCardView, header = true) else null
         fun shownToggleIds(): List<String> = toggleRows.filter { it.second() }.map { it.first }
         fun headerToggleIds(): List<String> = shownToggleIds().filter { ctx.store[it] != null }.distinct()
         fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
@@ -775,6 +778,8 @@ internal object EntitiesCardSpec : CardSpec(
         val rows = raw.optJSONArray("entities")?.length() ?: 0
         (if (raw.text("title") != null || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
     },
+    // hui-entities-card's getGridOptions: 12 columns, at least 3, and rows for its content.
+    gridMinimums = { HaGridSize(3, null) },
     fullHeight = true,
     heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
     optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },

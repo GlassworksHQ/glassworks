@@ -17,7 +17,6 @@ import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
-import dev.glassworks.engine.vitro.cards.CircleCropDrawable
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.MediaControlCardView
@@ -154,7 +153,7 @@ class PicturesAskedAgainTest {
 
     /** Whether [view] shows a picture somewhere. */
     private fun hasPicture(view: View): Boolean = when (view) {
-        is ImageView -> view.isShown && (view.drawable is BitmapDrawable || view.drawable is RoundedCoverDrawable || view.drawable is CircleCropDrawable)
+        is ImageView -> view.isShown && (view.drawable is BitmapDrawable || view.drawable is RoundedCoverDrawable)
         is ViewGroup -> (0 until view.childCount).any { hasPicture(view.getChildAt(it)) }
         else -> false
     }

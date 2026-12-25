@@ -71,6 +71,12 @@
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.light" android:required="false" />
 
+    <!-- Glassworks Pocket opens the Home Assistant app when it's on the phone (dev.glassworks.pocket.HomeAssistantApp). -->
+    <queries>
+        <package android:name="io.homeassistant.companion.android" />
+        <package android:name="io.homeassistant.companion.android.minimal" />
+    </queries>
+
     <application
         android:name="dev.glassworks.generic.GenericApp"
         android:allowBackup="false"

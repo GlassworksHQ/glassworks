@@ -77,6 +77,9 @@ internal class Code(
 
     /** Every method its code names that it doesn't define itself. */
     val calls: Set<MethodRef> = dexes.flatMapTo(HashSet()) { d -> d.methods.filter { it.owner !in defined } }
+
+    /** Every field its code names that it doesn't define itself. */
+    val fields: Set<FieldRef> = dexes.flatMapTo(HashSet()) { d -> d.fields.filter { it.owner !in defined } }
     val types: Set<String> = dexes.flatMapTo(HashSet()) { d -> d.types.map { it.trimStart('[') }.filter { it.startsWith("L") } }
     val imports: Set<String> = natives.values.flatMapTo(HashSet()) { it.imports }
 

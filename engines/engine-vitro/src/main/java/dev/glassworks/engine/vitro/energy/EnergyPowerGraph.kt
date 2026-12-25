@@ -91,7 +91,7 @@ object EnergyPowerGraph {
             if (type in split) of += one(input, type, source, id, idx)
             else {
                 val name = input.say("power_graph.${type.key}", emptyMap())
-                if (of.isEmpty()) of += Group(type.key, ArrayList(), name, name, name, EnergyColor(type.color))
+                if (of.isEmpty()) of += Group(type.key, ArrayList(), name, name, name, EnergyColor(type.color, css = true))
                 of[0].stats += id
             }
         }
@@ -127,10 +127,10 @@ object EnergyPowerGraph {
             }
         }
         val used = input.say("power_graph.usage", emptyMap())
-        series += EnergySeries(USAGE, used, USAGE, EnergyColor("--primary-text-color"), false, usage, EnergySeries.Line.USAGE, 5)
+        series += EnergySeries(USAGE, used, USAGE, EnergyColor("--primary-text-color", css = true), false, usage, EnergySeries.Line.USAGE, 5)
         // Above them all, so that a source at 0 doesn't cover the axis.
         if (usage.isNotEmpty()) {
-            series += EnergySeries("zero-line", "", "zero", EnergyColor("--secondary-text-color"), false, listOf(EnergyPoint(input.start, 0.0), EnergyPoint(input.end, 0.0)), EnergySeries.Line.ZERO, 6)
+            series += EnergySeries("zero-line", "", "zero", EnergyColor("--secondary-text-color", css = true), false, listOf(EnergyPoint(input.start, 0.0), EnergyPoint(input.end, 0.0)), EnergySeries.Line.ZERO, 6)
         }
         val legend = groups.flatMap { (type, of) -> of.map { g -> EnergyGraph.Entry(g.id, if (type == Type.SOLAR) emptyList() else listOf(g.id + NEGATIVE), g.name) } }
         return EnergyGraph(series, input.start, input.end, input.data.compared, legend + EnergyGraph.Entry(USAGE, emptyList(), used), unit = "kW")

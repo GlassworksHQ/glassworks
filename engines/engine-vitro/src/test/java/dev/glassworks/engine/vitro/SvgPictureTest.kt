@@ -57,6 +57,19 @@ class SvgPictureTest {
         assertEquals("outside it: nothing", 0, Color.alpha(bmp.getPixel(160, 100)))
     }
 
+    /** Up to Android 11 a path of one `addRect` box is drawn in whole units of the picture (#4248). AndroidSVG draws its boxes by lines. */
+    @Test
+    @Config(sdk = [29, 34])
+    fun aBoxWithFractionsIsDrawnAndClipsWhereItSays() {
+        val box = """x="0.5" y="0.5" width="1" height="1""""
+        val drawn = draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect $box fill="#ff0000"/></svg>""")
+        val clipped = draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><defs><clipPath id="c"><rect $box/></clipPath></defs><circle cx="1" cy="1" r="3" fill="#ff0000" clip-path="url(#c)"/></svg>""")
+        for ((name, bmp) in listOf("drawn" to drawn, "clipped" to clipped)) {
+            for (at in listOf(54, 100, 145)) assertEquals("$name: inside, $at", "#FF0000", rgb(bmp.getPixel(at, at)))
+            for (at in listOf(44, 156)) assertEquals("$name: outside, $at", 0, Color.alpha(bmp.getPixel(at, at)))
+        }
+    }
+
     @Test fun aStyleSheetOfClassesIsApplied() {
         // ha-floorplan's way: rooms coloured by classes (`.room.on`), presentation attributes overridden by the sheet.
         val bmp = draw("""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50" width="100" height="50">

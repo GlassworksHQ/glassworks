@@ -23,7 +23,7 @@ export default function PrivacyPage() {
           Assistant, on your network, and to the systems you choose to connect it to. None of it comes to us: we run no
           servers that collect it, and there&rsquo;s no account with us.
         </p>
-        <p className={s.small}>Last updated December 10, 2026.</p>
+        <p className={s.small}>Last updated December 24, 2026.</p>
       </header>
 
       <section className={s.section}>
@@ -90,8 +90,8 @@ export default function PrivacyPage() {
       <section className={s.section}>
         <h2>What the apps download</h2>
         <p>
-          A few requests go to the internet, and none of them carry your Home Assistant data. Like any request, they show
-          the server your IP address.
+          A few requests go to the internet. Only one can carry something from your Home Assistant: the lyrics lookup below,
+          which is off until you turn it on. Like any request, they show the server your IP address.
         </p>
         <ul className={s.list}>
           <li>
@@ -101,6 +101,10 @@ export default function PrivacyPage() {
           <li>
             <b>Mozilla&rsquo;s GeckoView</b>, the browser engine that shows your dashboard, may contact Mozilla&rsquo;s
             services for security updates the way Firefox does.
+          </li>
+          <li>
+            <b>LRCLIB</b> (<code>lrclib.net</code>), only if you turn on lyrics in the optional Now Playing shard. It gets
+            the title, artist, album and length of each song the panel shows, to find its lyrics.
           </li>
           <li>
             <b>Google Play</b> installs and updates the Play app, under Google&rsquo;s own privacy policy.

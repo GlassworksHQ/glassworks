@@ -13,6 +13,8 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.SidebarPlace
+import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import dev.glassworks.engine.vitro.panels.nativePanel
@@ -35,6 +37,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     }
 
     var panels: () -> List<SidebarPanel> = { emptyList() }
+    /** The app's own rows ([dev.glassworks.engine.PageHost.sidebarRows]). */
+    var appRows: () -> List<SidebarRow> = { emptyList() }
     private var storage: JSONObject? = null
     private var pending: String? = null
     private var feed: SidebarData? = null
@@ -105,12 +109,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             // While widening, inset still describes the rail. Reverse the requested state.
             pending = if (dock == "auto") "docked" else "auto"
             val base = owner.session?.haBase
-            if (!base.isNullOrBlank()) {
-                // A copy: the storage's own is read by others.
-                val items = JSONObject(owner.session?.pageStorage?.invoke()?.toString() ?: "{}")
-                items.put("dockedSidebar", JSONObject.quote(pending))
-                HaPageStorage.putLater(context, base, items.toString())
-            }
+            if (!base.isNullOrBlank()) HaPageStorage.changeLater(context, base, "dockedSidebar", JSONObject.quote(pending))
         } else if (open) {
             close()
             return
@@ -169,6 +168,13 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     fun editSidebar() {
         close()
         frontendAction(HeaderAction.EDIT_SIDEBAR)
+    }
+
+    /** A tap on one of the app's rows. The drawer stays behind what the app draws over it, unless the row leaves the app. */
+    fun openAppRow(row: SidebarRow) {
+        val view = panelView ?: return
+        if (row.leaves) close()
+        row.open(SidebarPlace(view, ::close))
     }
 
     fun close(): Boolean {
@@ -254,7 +260,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val selected = panel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
         val style = owner.headerTheme()
         val rows = SidebarRows(owner, style, drawer, full, selected, safe)
-        val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null)
+        val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null, appRows())
         // Badge and avatar updates replace the rows. Keep the same position for
         // this user, clamped to the updated list once its children have a height.
         val offset = panelList?.scrollY ?: 0

@@ -22,6 +22,7 @@ android {
 
 shard {
     id = "hello"
+    apiVersion = 1  // it uses nothing newer, so Glassworks 1.2 runs it too
     name = "Hello"
     version = "1.0.0"
     publisher = "Glassworks"
