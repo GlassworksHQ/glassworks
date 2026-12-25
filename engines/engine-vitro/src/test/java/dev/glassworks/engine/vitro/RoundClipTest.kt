@@ -27,7 +27,11 @@ import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -203,16 +207,61 @@ class RoundClipTest {
         val box = FrameLayout(activity).apply { background = GradientDrawable().apply { cornerRadius = 30f }; clipToOutline = true }
         box.addView(v, FrameLayout.LayoutParams(200, 40).apply { topMargin = 32 })
         activity.setContentView(FrameLayout(activity).apply { addView(box, FrameLayout.LayoutParams(200, 104)) })
-        fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-        fun path(): Boolean { idle(); return PanelCanvas(bitmap()).also(v::draw).paths == 1 }
-        assertFalse("between the corners", path())
+        assertFalse("between the corners", v.takesAPath())
         box.layoutParams = box.layoutParams.apply { height = 72 }
         idle()
         assertTrue("the box is shorter: it asks to be drawn", v.isDirty)
-        assertTrue("and is in the corner", path())
+        assertTrue("and is in the corner", v.takesAPath())
         box.layoutParams = box.layoutParams.apply { height = 140 }
-        assertFalse("clear of it again", path())
+        assertFalse("clear of it again", v.takesAPath())
     }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+
+    /** Whether [this] takes a path as it's drawn now, once the page is laid out. */
+    private fun View.takesAPath(): Boolean { idle(); return PanelCanvas(bitmap()).also(::draw).paths == 1 }
+
+    @Config(sdk = [27])
+    @Test fun aCardThatGetsRounderIsNoticed() {
+        val v = Filled { r, c -> r.clip(c, 8f) }
+        val card = object : CardSurface(card()) {}
+        card.addView(v, FrameLayout.LayoutParams(-1, 40).apply { setMargins(6, 6, 6, 0) })
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(200, 104)) })
+        card.applyStyleCss("ha-card { border-radius: 12px; }")
+        assertFalse("inside the card's corners", v.takesAPath())
+        card.applyStyleCss("ha-card { border-radius: 50px; }")
+        assertTrue("in them", v.takesAPath())
+        card.applyStyleCss("ha-card { border-radius: 12px; }")
+        assertFalse("inside again", v.takesAPath())
+    }
+
+    /** What it knew of its old place doesn't count in the new one, off the page or in a pop-up. */
+    @Config(sdk = [27])
+    @Test fun aViewThatMovesElsewhereLooksAgain() {
+        val v = Filled { r, c -> r.clip(c, 8f) }
+        val page = FrameLayout(activity)
+        val popUp = FrameLayout(activity).apply { background = GradientDrawable().apply { cornerRadius = 30f }; clipToOutline = true }
+        activity.setContentView(FrameLayout(activity).apply {
+            addView(page, FrameLayout.LayoutParams(200, 100))
+            addView(popUp, FrameLayout.LayoutParams(200, 100).apply { topMargin = 200 })
+        })
+        page.addView(v, FrameLayout.LayoutParams(200, 40))
+        assertFalse("on the page", v.takesAPath())
+        page.removeView(v)
+        popUp.addView(v)
+        assertTrue("in the pop-up's corner", v.takesAPath())
+        popUp.removeView(v)
+        page.addView(v)
+        assertFalse("back on the page", v.takesAPath())
+        v.draw(PanelCanvas(bitmap()))
+        assertTrue("with its outline", v.clipToOutline)
+    }
+
+    private fun card() = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject() },
+    )
 
     /** What the panel with Android 8.1 was measured with: in cards with Home Assistant's corners, none of these takes a path. */
     @Config(sdk = [27])
