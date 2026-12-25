@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.energy.Sankey
 import dev.glassworks.engine.vitro.energy.SankeyLayout
 import dev.glassworks.engine.vitro.energy.SankeyLink
 import dev.glassworks.engine.vitro.energy.SankeyNode
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.floor
@@ -96,6 +97,7 @@ internal class SankeyChart(
 
     private fun name(s: ChartScene, ctx: VitroCardContext, n: SankeyNode, r: RectF) {
         val text = n.label + if (values) "\n\u200E" + written(n.value).trim() else ""
+        val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
         val size: Float
         val lines: List<String>
         if (vertical) {
@@ -105,11 +107,11 @@ internal class SankeyChart(
             val room = r.width() + 6
             size = min(SIZE, max(room - MARGIN, 1f) / word * SIZE)
             if (size <= 1) return
-            lines = ZrText.wrap(text, room.toDouble()) { ZrText.charWidth(it, size) }
+            lines = ZrText.wrap(text, room.toDouble()) { ZrText.charWidth(it, size, au) }
         } else {
-            size = ZrText.fit(text, SIZE, beside, r.height() + 8)
+            size = ZrText.fit(text, SIZE, beside, r.height() + 8, au)
             if (size <= 0) return
-            lines = ZrText.wrap(text, beside.toDouble()) { ZrText.charWidth(it, size) }
+            lines = ZrText.wrap(text, beside.toDouble()) { ZrText.charWidth(it, size, au) }
         }
         val x = if (vertical) r.centerX() else r.right + DISTANCE
         val top = if (vertical) r.bottom + DISTANCE - 2 else r.centerY() - lines.size * size / 2
