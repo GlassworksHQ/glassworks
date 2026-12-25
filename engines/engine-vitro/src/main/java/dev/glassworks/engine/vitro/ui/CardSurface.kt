@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.IslandSpill
+import dev.glassworks.engine.vitro.cards.NestedOutline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -871,7 +872,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
-        if (theme !== cardTheme || mod.borderRadiusDp != previous.borderRadiusDp) requestLayout()
+        if (theme !== cardTheme) requestLayout()
+        NestedOutline.restyled(this)
         cardTheme = theme
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
             mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null || shaped
