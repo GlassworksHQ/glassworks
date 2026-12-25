@@ -97,7 +97,7 @@ class FakeHomeAssistant {
             return
         }
         pages += p
-        val body = PAGE.replace("PATH", p.replace("<", "&lt;")).toByteArray()
+        val body = (if (p == TYPING_PAGE) TYPING else PAGE.replace("PATH", p.replace("<", "&lt;"))).toByteArray()
         out.write(
             ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n" +
                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray(),
@@ -228,6 +228,15 @@ class FakeHomeAssistant {
         const val TOKEN = "conformance-token"
         const val HA_VERSION = "2026.11.0"
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+        /** Two fields to type in, and one its script writes in five times a second. It says what's in them; of the password, how long it is. */
+        const val TYPING_PAGE = "/auth/typing"
+        private const val TYPING = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, initial-scale=1'>" +
+            "<style>body{margin:0}input{display:block;box-sizing:border-box;width:100%;height:60px;font-size:20px}</style>" +
+            "<input id=text><input id=password type=password><input id=own>" +
+            "<script>const e=(i)=>document.getElementById(i);let n=0,last='';setInterval(()=>{e('own').value=++n;e('own').dispatchEvent(new Event('input',{bubbles:true}));" +
+            "const now='/typed/'+[document.activeElement.id||'none',encodeURIComponent(e('text').value)||'-',e('password').value.length,n>9?'own':'soon'].join('/');" +
+            "if(now!==last){last=now;fetch(now)}},200)</script>"
 
         /** The page a browser engine shows: a colored band and a line of text, so a capture isn't one flat color. */
         private const val PAGE = """<!doctype html><html><head><meta charset="utf-8">

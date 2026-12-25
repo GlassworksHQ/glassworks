@@ -770,6 +770,8 @@ class FakeHaServer {
 
 /** A [PageHost] that records every call. Call it on the main thread, like the real host. */
 class RecordingHost : PageHost {
+    var typed = 0
+    override fun onTyped() { typed++ }
     var assist: (Boolean) -> Boolean = { false }
     override var assistMicMuted = false
         set(value) {

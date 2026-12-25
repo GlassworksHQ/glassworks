@@ -561,6 +561,8 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
+        fb.fallbackOpen().host.onTyped()
+        assertEquals("somebody types in it (#4190)", 1, host.typed)
         assertEquals("painted: its picture", fp.picture, capture(page))
 
         // Back on the native view, it keeps the page itself again.
