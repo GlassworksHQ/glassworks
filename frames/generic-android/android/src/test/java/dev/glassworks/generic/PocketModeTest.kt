@@ -44,6 +44,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 
 /**
@@ -60,6 +61,7 @@ import org.robolectric.shadows.ShadowChoreographer
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
     ],
 )
+@GraphicsMode(GraphicsMode.Mode.NATIVE) // the loading screen starts once it has drawn
 class PocketModeTest {
     private val app get() = RuntimeEnvironment.getApplication() as GenericApp
     private val base = "http://192.0.2.10:8123"

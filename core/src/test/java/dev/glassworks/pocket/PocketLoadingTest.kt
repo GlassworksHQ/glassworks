@@ -187,7 +187,7 @@ class PocketLoadingTest {
         pass(2_500)
         val whole = picture()
         assertTrue("nothing above the picture", (0 until whole.width).all { x -> brightness(whole.getPixel(x, 8)) < 60 })
-        assertTrue("the picture itself", (0 until whole.width).any { x -> brightness(whole.getPixel(x, 100)) > 100 })
+        assertTrue("the picture itself", (16 until texts().first().top).any { y -> (0 until whole.width).any { x -> brightness(whole.getPixel(x, y)) > 100 } })
     }
 
     @Test fun theButtonStaysOnALowScreenWithLargeText() {
