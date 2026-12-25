@@ -62,7 +62,7 @@ class CameraPaneTest {
         override fun setMotion(active: Boolean) { motion += active }
     }
 
-    private inner class Rig(permitted: Boolean = true, roomSensor: Boolean = false, facts: CameraFacts? = null) {
+    private inner class Rig(permitted: Boolean = true, roomSensor: Boolean = false, val facts: CameraFacts? = null) {
         val prefs = CameraPrefs(file)
         val camera = Camera()
         val stream = Stream()
@@ -71,15 +71,17 @@ class CameraPaneTest {
         var room = roomSensor
         var publishes = 0
         var releases = 0
+        var entityChanges = 0
+        @Volatile var stillsTaken = 0
         var now = 0L
         val pane = CameraPane(
             PaneContext(
                 app, prefs = { file },
                 DeviceIdentity("test", "Test", "02:00:00:00:00:01", "x", "x", "x", "x", 0),
-                publishStates = { publishes++ }, emit = {}, entitiesChanged = {}, sendEvent = { _, _ -> },
+                publishStates = { publishes++ }, emit = {}, entitiesChanged = { entityChanges++ }, sendEvent = { _, _ -> },
                 build = AppBuild("1.0.0", 10000, debug = false),
             ),
-            prefs, camera, { byteArrayOf(1) }, stream,
+            prefs, camera, { stillsTaken++; byteArrayOf(1) }, stream,
             FrameEgress({ now }, { _, _ -> }) {},
             permitted = { allowed }, roomSensor = { room }, toScreen = { n, r -> screen += n to r }, exec = exec,
             release = { releases++ },
@@ -99,6 +101,65 @@ class CameraPaneTest {
                 camera.sink!!.frame(LumaFrame(96, 54, 96, ByteArray(96 * 54) { p -> if (i > 0 && p % 96 in (i * 8) until (i * 8 + 16)) 120 else 60 }))
             }
         }
+    }
+
+    /** #2112: Android lists a camera that was never fitted. */
+    @Test fun aCameraThatNeverWorkedLeavesHomeAssistantUntilItDoes() {
+        var never = false
+        val r = Rig(facts = object : CameraFacts {
+            override val lens = CameraFacts.Lens.FRONT
+            override fun frameRate(): Int? = null
+            override val neverWorked get() = never
+        })
+        fun ids() = r.pane.entities().map { it.objectId }
+        r.pane.start()
+        val all = ids()
+        assertEquals(0, r.entityChanges)
+        never = true
+        r.pane.reconcile(); r.pane.reconcile()
+        assertEquals("only the snapshot camera goes", all.drop(1), ids())
+        assertEquals("the panel is told once", 1, r.entityChanges)
+        assertTrue("the page says why", r.pane.reading().problem!!.startsWith("Android lists a camera here, but it has never opened"))
+        assertEquals("it still tries: nothing else would bring it back", 1, r.camera.opens)
+        never = false
+        r.pane.reconcile()
+        assertEquals(all, ids())
+        assertEquals(2, r.entityChanges)
+        assertNull(r.pane.reading().problem)
+        never = true
+        assertEquals("hidden from the start, without a change to tell", all.drop(1), Rig(facts = r.facts).pane.entities().map { it.objectId })
+    }
+
+    /** With a presence sensor and no stream nothing else opens the camera, and Home Assistant no longer asks. */
+    @Test fun aHiddenCameraIsTriedForAWhileWheneverItMayBe() {
+        val facts = object : CameraFacts {
+            override val lens = CameraFacts.Lens.FRONT
+            override fun frameRate(): Int? = null
+            override val neverWorked = true
+        }
+        fun tried(r: Rig): Int { Thread.getAllStackTraces().keys.filter { it.name == "gw-camera-try" }.forEach { it.join(10_000) }; return r.stillsTaken }
+        val r = Rig(roomSensor = true, facts = facts)
+        r.prefs.use = CameraUse.PRESENCE_AND_SNAPSHOTS
+        r.pane.start()
+        assertEquals(0, r.camera.opens)
+        assertEquals(1, tried(r))
+        var before = 0
+        /** How many tries the next [n] periodic checks make. Each try ends before the next check, as on a panel. */
+        fun checks(n: Int): Int { before = tried(r); repeat(n) { r.pane.reconcile(); r.pane.tryHidden(); tried(r) }; return tried(r) - before }
+        assertTrue("longer than the hub's longest wait after a failure", (CameraPane.TRIES - 1) * CameraPane.CHECK_S * 1000 >= ConnectBackoff.CAP_MS)
+        assertEquals("then it gives up", CameraPane.TRIES - 1, checks(20))
+        r.pane.stop(); r.pane.start()
+        assertEquals("the pane off and on again", CameraPane.TRIES - 1, checks(20))
+        r.prefs.privacy = true
+        assertEquals("never with privacy on", 0, checks(20))
+        r.prefs.privacy = false
+        assertEquals("privacy off again", CameraPane.TRIES, checks(20))
+        r.prefs.use = CameraUse.PRESENCE
+        assertEquals("nor when no picture may leave", 0, checks(20))
+        r.prefs.use = CameraUse.PRESENCE_AND_SNAPSHOTS
+        assertEquals("pictures allowed again", CameraPane.TRIES, checks(20))
+        r.pane.stop()
+        assertEquals("not while the pane is off", 0, checks(20))
     }
 
     @Test fun presenceOnlyWatchesForPeopleAndFeedsTheScreen() {

@@ -99,6 +99,25 @@ class CardModPageVarsTest {
             assertNull("before the template's answer: $template", parse(template).backgroundColor)
     }
 
+    /** The same in a theme's sheet for every card, `card-mod-card` (#4293). */
+    @Test fun aThemesSheetWithAMissingVariableIsUnsetToo() {
+        fun sheet(body: String, vararg vars: Pair<String, String>) =
+            theme(mapOf("card-mod-theme" to "T", "ha-card-background" to "#102030", "ha-card-border-radius" to "7px", "card-mod-card" to "ha-card { $body }", *vars))
+        val own = 0xFF102030.toInt()
+        assertEquals("transparent", 0, sheet("background: var(--not-there);").cardBackgroundColor)
+        assertEquals("important too", 0, sheet("background-color: var(--not-there) !important;").cardBackgroundColor)
+        assertEquals("its fallback", 0xFFFF0000.toInt(), sheet("background: var(--not-there, red);").cardBackgroundColor)
+        assertEquals("one the theme sets", 0xFFFF0000.toInt(), sheet("background: var(--bg);", "bg" to "#ff0000").cardBackgroundColor)
+        assertEquals("a line of another kind", own, sheet("transition: var(--not-there);").cardBackgroundColor)
+        assertEquals("one a card sets itself", own, sheet("background: rgba(var(--tile-color), 0.2);").cardBackgroundColor)
+        assertEquals("one the sheet sets, which isn't followed", own, sheet("--x: red; background: var(--x);").cardBackgroundColor)
+        assertEquals("no template is read", own, sheet("background: {{ 'var(--no)' }};").cardBackgroundColor)
+        assertEquals(0f, sheet("border-radius: var(--not-there);").cardBorderRadiusDp)
+        assertEquals("no style, so no border", 0f, sheet("border: var(--not-there);").cardBorderWidthDp)
+        val without = theme(mapOf("card-mod-theme" to "T", "card-mod-card" to "ha-card { background: var(--ha-card-background); }"))
+        assertEquals("a name only ha-card reads", 0, without.cardBackgroundColor)
+    }
+
     /** On the page these have a value, so the card isn't see-through there: without it the line is left out, as before. */
     @Test fun aVariableACardSetsOnItselfIsNotAMissingOne() {
         for (name in listOf("tile-color", "rgb-red", "icon-color", "shape-color", "card-primary-color", "bubble-button-background-color", "button-card-color", "mmp-accent-color"))

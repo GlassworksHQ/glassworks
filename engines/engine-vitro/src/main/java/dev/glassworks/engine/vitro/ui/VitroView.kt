@@ -1143,7 +1143,7 @@ class VitroView(
 
     /**
      * Seconds of the day that `time` conditions start or end at off the minute (`08:00:30`), per check.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
+     * Internal so VitroPeriodicChecks.kt can reach it; VitroView owns it.
      */
     internal val checkBoundaries = HashMap<PeriodicCheck, List<Int>>()
 
@@ -1230,7 +1230,7 @@ class VitroView(
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"
-        /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
+        /** Internal so VitroPeriodicChecks.kt can reach it; VitroView owns it. */
         internal const val PERIODIC_CHECK_MS = 60_000L
         /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
         internal const val DEFAULT_FADE_MS = 300L

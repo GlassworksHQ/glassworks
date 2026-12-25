@@ -107,6 +107,7 @@ While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) s
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 | The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
+| A light's hue and then its saturation (or the other way round), changed quickly in a tile | The second command takes the other value from what the light last reported, so a color picked a moment ago can come back (its handlers sent it in a test) | The color sent last counts until Home Assistant reports it or another one, or refuses it, and for five seconds after its answer at most. Only a late report of an earlier edit is left out. A lamp that reports another color than it was sent, because it can't show that one, can still bring the old value back | What was just picked shouldn't be undone | #2263, `TileLightColorTest` |
 
 ## Energy
 
