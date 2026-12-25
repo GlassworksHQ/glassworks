@@ -52,6 +52,7 @@ export const MAX_UNJUDGED = 0.1;
 export const SAMPLED = [
   'tools/vitro-parity/device.mjs',
   'tools/vitro-parity/lib/batches.mjs',
+  'tools/vitro-parity/lib/casekeys.mjs',
   'tools/vitro-parity/lib/corpus.mjs',
   'tools/vitro-parity/lib/devicepage.mjs',
   'tools/vitro-parity/lib/harness.mjs',

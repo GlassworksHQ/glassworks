@@ -50,6 +50,9 @@ internal fun CardModStyle.panelHeightPx(viewHeight: Int, dp: Float): Int? {
     return Math.round(if (unit == "%") viewHeight * value / 100f else value * dp)
 }
 
+/** Whether [panelHeightPx] has a height for the card that isn't its own: what's in it can be taller. */
+internal fun CardModStyle.setsPanelHeight(): Boolean = panelHeightPx(viewHeight = 0, dp = 1f).let { it != null && it != PanelScrollView.OWN_HEIGHT }
+
 private val PANEL_HEIGHT = Regex("""(\d+(?:\.\d+)?)(px|%)""")
 
 /** A native panel view's scroller: its card is as tall as the view when it fills it ([fill]), and content taller than that scrolls. */
