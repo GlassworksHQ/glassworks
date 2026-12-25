@@ -47,9 +47,9 @@ internal class LoadingClock {
     var said = 0f
         private set
 
-    /** Animations are off: one still picture, then the page. */
+    /** Animations are off: one still picture, then the page. Also from now on, in the middle of one. */
     var still = false
-        set(v) { field = v; if (v) settle() }
+        set(v) { field = v; if (v) { if (ready) finish() else settle() } }
 
     /** What [trouble] and [said] are on their way to. */
     var troubled = false

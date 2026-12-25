@@ -9,6 +9,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.view.WindowManager
 import dev.glassworks.BootReceiver
@@ -44,6 +46,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * Glassworks Pocket (#1878), the app's other mode: what picking it changes, that a wall panel never meets it, and that
@@ -59,6 +63,7 @@ import org.robolectric.annotation.Config
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
     ],
 )
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PocketModeTest {
     private val app get() = RuntimeEnvironment.getApplication() as GenericApp
     private val base = "http://192.0.2.10:8123"
@@ -68,6 +73,8 @@ class PocketModeTest {
     private val handler = Thread.getDefaultUncaughtExceptionHandler()
 
     @Before fun setUp() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         GeckoShadows.reset()
         HaAuth.init(app)
         // HaAuth keeps the first test's prefs for the process.
@@ -77,16 +84,24 @@ class PocketModeTest {
 
     @After fun tearDown() {
         opened?.pause()?.stop()?.destroy()
+        ShadowChoreographer.setPaused(false)
         KioskPrefs(app).auth = null
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */
+    private fun pass(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+
+    /** Long enough for whatever slides or fades. */
+    private fun idle() = pass(480)
     private fun entry(name: String) = app.packageManager.getComponentEnabledSetting(ComponentName(app.packageName, name))
     private fun choose(pocket: Boolean) = PocketMode.choose(app, app.glassworksRuntime, pocket)
     private fun loads() = GeckoShadows.events.filter { ".load " in it }.map { it.substringAfter(".load ") }
     private fun started() = generateSequence { shadowOf(app).nextStartedActivity }.map { it.component?.className }.toList()
+
+    /** On screen for the first time: Robolectric never draws a window, and the loading screen starts once it has drawn. */
+    private fun ActivityController<PocketActivity>.seen() = apply { get().window.decorView.draw(Canvas(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))) }
 
     /** In Pocket on GeckoView alone (the shadows'), signed in to [base] unless [signedIn] is false. */
     private fun pocket(signedIn: Boolean = true, intent: Intent = Intent(app, PocketActivity::class.java)): PocketActivity {
@@ -97,6 +112,8 @@ class PocketModeTest {
         if (signedIn) prefs.auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
         val c = Robolectric.buildActivity(PocketActivity::class.java, intent).setup()
         opened = c
+        pass(48)
+        c.seen()
         idle()
         return c.get()
     }
@@ -299,6 +316,22 @@ class PocketModeTest {
         assertEquals("at once when it's back", 3, loads().size)
     }
 
+    /** Vitro's own connection tries again after 1, 2, 4 and 8 seconds, and says each time that it failed. */
+    @Test fun theCountdownGoesOnWhileVitroFailsAgain() {
+        val a = pocket()
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        session.progressDelegate!!.onPageStop(session, false)
+        fun left() = texts(a).single { it.startsWith("Trying again") }.filter(Char::isDigit).toInt()
+        pass(3_000)
+        val before = left()
+        assertTrue("$before", before in 7..8)
+        session.progressDelegate!!.onPageStop(session, false)
+        pass(1_000)
+        assertEquals("it never jumps back up", before - 1, left())
+        pass(7_000)
+        assertEquals("and the try comes when it said", 2, loads().size)
+    }
+
     @Test fun tryNowTriesAtOnceOnAPageOfItsOwn() {
         val a = pocket()
         val first = session
@@ -366,6 +399,8 @@ class PocketModeTest {
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
         assertFalse(covered(a))
+        pass(1_500)
+        assertEquals("gone, and nothing left over the page", android.view.View.GONE, loading(a).visibility)
         assertEquals("whatever someone opened meanwhile stays", 1, loads().size)
     }
 
@@ -385,7 +420,7 @@ class PocketModeTest {
     @Test fun backOnTheLoginPageLeavesTheAppAndKeepsThePage() {
         val a = vitroPocket()
         fun nativeShown() = views(a.window.decorView).any { it.javaClass.simpleName == "VitroView" && it.isShown }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(15)) // Vitro's own view waits over a page that never says it's ready
+        pass(15_000) // Vitro's own view waits over a page that never says it's ready
         assertFalse("the browser shows the login page", nativeShown())
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()
@@ -523,16 +558,16 @@ class PocketModeTest {
         assertEquals(1, tips().size)
         fun touch(y: Float) = a.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 20f, y, 0))
         touch(400f)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        pass(1_000)
         assertEquals("the page works meanwhile", 1, tips().size)
         touch(20f)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        pass(1_000)
         assertEquals(0, tips().size)
     }
 
     @Test fun theSettingsStayOpenAfterThePhoneWasTurnedWhileTheyWereClosed() {
         val a = pocket()
-        fun wait() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        fun wait() = pass(1_000)
         fun turn(qualifiers: String): Int {
             RuntimeEnvironment.setQualifiers(qualifiers)
             opened!!.configurationChange(app.resources.configuration)
