@@ -79,7 +79,7 @@ class CompatCheckerTest {
         // its entities out, so HA's frontend draws the view.
         val all = card(
             """{"type": "custom:auto-entities", "filter": {"include": [{"area": "kitchen", "domain": "light"},
-                {"or": [{"device": "Lamp"}, {"domain": "switch"}]}], "exclude": [{"integration": "hue"}]}}""",
+                {"or": [{"device": "Lamp"}, {"domain": "switch"}]}], "exclude": [{"integration": "hue*"}]}}""",
         ).unsupportedOptions
         assertTrue(all.toString(), listOf("include[0].area", "include[1].or[0].device", "exclude[0].integration").all { k -> all.any { k in it } })
         assertFalse(all.toString(), all.any { ".domain" in it })
