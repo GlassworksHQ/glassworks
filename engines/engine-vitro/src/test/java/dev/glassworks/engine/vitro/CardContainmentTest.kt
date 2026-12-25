@@ -196,6 +196,26 @@ class CardContainmentTest {
         assertTileStillUpdates(vv)
     }
 
+    @Test fun theErrorCardFillsATallSlotWithItsTitleAtTheTop() {
+        // hui-error-card's ha-card is `height: 100%`, its wash `inset: 0` and its header a block at the top (#4237): the
+        // card's slot is two rows (120 px at 1x), its header 56. A card that fails later turns into the same card.
+        val built = all(view(Boom.BUILD)).filterIsInstance<ErrorCardView>().single()
+        val late = view(Boom.UPDATE)
+        store.putLocal(EntityState("sensor.boom", "boom", emptyMap()))
+        drawAll(late)
+        for (card in listOf(built, boomCard(late))) {
+            val dp = activity.resources.displayMetrics.density
+            assertEquals("the slot's two rows", (120 * dp).roundToInt(), card.height)
+            val inside = card.getChildAt(0) as ViewGroup
+            assertEquals("the wash over the whole slot", card.height, inside.height)
+            assertNotNull(inside.foreground)
+            val header = inside.getChildAt(0)
+            assertEquals(0, header.top)
+            assertTrue("the header only as tall as its title: ${header.height}", header.height < card.height * 2 / 3)
+            assertNull("the wash is drawn once", header.foreground)
+        }
+    }
+
     @Test fun aCardThatFailsAfterItsIslandAnsweredItsGridSizeIsStillTheErrorCardsSize() {
         // The same config answered getGridOptions in an island earlier (a full-width 0.8-row Bubble-like slot): the
         // error card in its place takes hui-error-card's 6 columns, with the config's own grid_options (2 rows) over

@@ -1,0 +1,95 @@
+{
+ "title": "HA in Hebrew: a tile, an alert, a shortcut and discovered devices in a section, each with a Hebrew title, and two of them vertical (#4232)",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.kitchen_ceiling"
+     },
+     {
+      "type": "alert",
+      "entity": "binary_sensor.back_door"
+     },
+     {
+      "type": "shortcut",
+      "label": "מטבח",
+      "description": "אורות",
+      "icon": "mdi:home"
+     },
+     {
+      "type": "discovered-devices"
+     },
+     {
+      "type": "tile",
+      "entity": "light.kitchen_ceiling",
+      "vertical": true
+     },
+     {
+      "type": "discovered-devices",
+      "vertical": true
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "flows": [
+   {
+    "flow_id": "f-zeroconf",
+    "handler": "demo",
+    "step_id": "confirm",
+    "context": {
+     "source": "zeroconf",
+     "title_placeholders": {
+      "name": "Kitchen speaker"
+     }
+    }
+   },
+   {
+    "flow_id": "f-user",
+    "handler": "demo",
+    "step_id": "user",
+    "context": {
+     "source": "user"
+    }
+   }
+  ],
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "מטבח",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "דלת אחורית"
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}
