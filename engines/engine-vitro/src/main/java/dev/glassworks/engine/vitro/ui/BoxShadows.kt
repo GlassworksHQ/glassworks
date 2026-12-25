@@ -62,7 +62,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
 
     /**
      * Whether it shows on this panel's screen: Android has no blur of its own there before 9. A copy needs none, but what a wide
-     * one costs on such a panel hasn't been measured, so only a small one shows there (#4391).
+     * one costs on such a panel hasn't been measured, so only a small one shows there (#4418).
      */
     val shows: Boolean get() = Platform.hasHardwareShapeShadows || !blurred || small
 
@@ -191,7 +191,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
             private set
         val dropped: Boolean get() = bitmap == null
 
-        /** When a card last drew it ([SystemClock.uptimeMillis]). */
+        /** When a card last recorded it ([SystemClock.uptimeMillis]). */
         var lastDrawn = 0L
 
         /** Gives the bitmap up. A card that still has it makes another when it's next drawn. */
@@ -244,7 +244,11 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         /** [MOST_TOGETHER], or a test's. */
         internal var mostTogether = MOST_TOGETHER
 
-        /** How long after it was last drawn a tile can be dropped for another. */
+        /**
+         * How long after it was last drawn a tile can be dropped for another. Drawn means recorded: a card that stands still, or only
+         * scrolls, isn't. Its tile can go while it's on screen, which does no harm: what's recorded keeps the bitmap until the card is
+         * drawn again. Until then more than [MOST_TOGETHER] can be held.
+         */
         internal const val RESTED_MS = 60_000L
 
         /** The most a [small] one takes. */
