@@ -176,6 +176,53 @@ class AbsoluteQueryLinkTest {
         assertFalse("no duplicate history entry on same view", page.canGoBack)
     }
 
+    private fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** `more-info-view=details` is Vitro's for every entity and everybody. Its arrow leads to the entity's dialog, Home Assistant's own for a person. */
+    @Test fun aLinkToAnEntitysDetailsStaysNative() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        val vv = vitroView(page)
+        for (entity in listOf("light.lounge_lamp", "person.alex")) {
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=$entity&more-info-view=details")
+            awaitMain("$entity's details opened") { vv.openSheet != null }
+            assertTrue("no page of Home Assistant's", fb.opens.none { it.background == Color.BLACK })
+            assertTrue("private", dev.glassworks.engine.ShowsPrivate.on(vv.openSheet))
+            val arrow = all(vv.openSheet!!).single { it.isClickable && it.contentDescription == dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.back_to_info") }
+            arrow.performClick()
+            if (entity == "person.alex") break
+            idle()
+            assertNotNull("the dialog itself", vv.openSheet)
+            assertFalse(dev.glassworks.engine.ShowsPrivate.on(vv.openSheet))
+            page.goBack()
+            idle()
+            assertNull(vv.openSheet)
+        }
+        awaitMain("a person's dialog is Home Assistant's") { fb.opens.any { it.background == Color.BLACK } }
+        assertEquals("$living?more-info-entity-id=person.alex", fb.fallbackPage().loads.last())
+    }
+
+    /** A tapped address can carry a signature (an attribute's, #2473): the log has none of it, nor when it can't be opened. */
+    @Test fun aTappedAddressIsInNoLogLine() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        val ctx = vitroView(page).let { it.cardContext(ThemeResolver.resolve(it.themeCatalog, true), it.currentViewIndex)!! }
+        val secret = "not-to-be-seen"
+        val home = start.substringBefore("/wall-test")
+        org.robolectric.shadows.ShadowLog.clear()
+        for (address in listOf(
+            "https://pictures.example/a.jpg?sig=$secret", "https://user:$secret@pictures.example/$secret#$secret", "$home/api/image/$secret?authSig=$secret",
+            "$home/wall-test/living?authSig=$secret", "https://no such place/$secret", "http://[$secret", "https://%$secret",
+        )) {
+            ctx.performAction(ActionConfig("url", urlPath = address), null)
+            idle()
+            fb.opens.lastOrNull { it.background == Color.BLACK }?.host?.let { h -> h.onPageStart(address); h.onLocationChange(address); h.onPageStop(false) }
+            idle()
+        }
+        assertTrue("one of them opened", fb.pages.any { p -> p.loads.any { secret in it } })
+        for (l in org.robolectric.shadows.ShadowLog.getLogs()) assertFalse("${l.tag}: ${l.msg}", secret in l.msg.orEmpty() || secret in l.throwable?.toString().orEmpty())
+    }
+
     @Test fun moreInfoQueryLinkFallsBackViaDashboardHandBackForHaOnlyEntityAndNonInfoView() {
         val fb = RecordingEngine()
         val page = readyPage(fb, start)

@@ -13,6 +13,8 @@ import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.PageCapture
+import dev.glassworks.engine.ShowsPrivate
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +121,53 @@ class ScreenPictureTest {
     @Test fun aMenuThatOpensMeanwhileIsNotInItEither() {
         page.answers = false
         assertSame(PanelScreen.Shot.Private, take(asleep = false) { menu.visibility = View.VISIBLE })
+    }
+
+    private class Details(context: android.content.Context) : FrameLayout(context), ShowsPrivate
+
+    /** A page of Vitro's, which draws itself: an entity's details somewhere on it ([ShowsPrivate]). */
+    private fun details(): Details {
+        val sheet = FrameLayout(activity).also { root.addView(it, 1, FrameLayout.LayoutParams(-1, -1)) }
+        return Details(activity).also { sheet.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+    }
+
+    @Test fun whatSaysItIsPrivateIsNeverInAPicture() {
+        val v = details()
+        assertSame(PanelScreen.Shot.Private, take())
+        assertSame("nor on a dark screen", PanelScreen.Shot.Private, take(asleep = true))
+        val sheet = v.parent as View
+        sheet.alpha = 0.1f
+        assertSame("nor as it fades out", PanelScreen.Shot.Private, take())
+        sheet.visibility = View.GONE
+        assertTrue("gone with what it was on", take() is PanelScreen.Shot.Picture)
+        sheet.visibility = View.VISIBLE
+        root.removeView(sheet)
+        assertTrue(take() is PanelScreen.Shot.Picture)
+    }
+
+    @Test fun norWhenItComesUpAsThePictureIsTaken() {
+        page.answers = false
+        assertSame(PanelScreen.Shot.Private, take { details() })
+    }
+
+    /** The page's own still, which stands behind a notification's view or holds the screen through a page change. */
+    @Test fun thePagesOwnStillLeavesItOutToo() {
+        val whole = object : FrameLayout(activity) {}
+        root.addView(whole)
+        var before: () -> Unit = {}
+        val drawn = object : Page by page { // its view is what counts
+            override val view: View get() = whole
+            override fun capture(done: (Bitmap?) -> Unit) { before(); page.capture(done) }
+        }
+        fun still(): Bitmap? { var got: Bitmap? = null; var answers = 0; PageCapture.capture(drawn) { got = it; answers++ }; assertEquals(1, answers); return got }
+        assertTrue(still() != null)
+        before = { whole.addView(Details(activity)) }
+        assertSame("it came up meanwhile", null, still())
+        before = { error("not even asked for") }
+        assertSame(null, still())
+        whole.removeAllViews()
+        before = {}
+        assertTrue(still() != null)
     }
 
     @Test fun anotherAppInFrontIsNotTheDashboard() {
