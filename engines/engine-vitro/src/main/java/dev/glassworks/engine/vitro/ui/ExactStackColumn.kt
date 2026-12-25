@@ -25,7 +25,9 @@ import android.widget.TextView
  * from them at every measure. Stretched to a height (a sections cell as tall as its row), it holds the same cards, so it
  * reports the same exact height: a parent compares it with the stack's own height ([ExactHeight.of]).
  */
-open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY {
+open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY, HaStack {
+    override var heightIsDefinite = false
+
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]) and optional exact CSS vertical margins. */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f

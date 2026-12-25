@@ -746,6 +746,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             panelIp = dev.glassworks.platform.PanelAddress.now(this),
             signedIn = HaAuth.signedIn,
             signinMoved = !preview && HaAuth.movedAway,
+            signinChosen = prefs.haUrlChosen && prefs.wouldUse(prefs.haUrl),
             preview = preview,
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,

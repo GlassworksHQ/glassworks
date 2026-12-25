@@ -121,13 +121,16 @@ class KioskPrefs(
     /** The id of the Home Assistant at [haUrl], as it announces it on the network; null while that isn't known. */
     val haUrlId: String? get() = homes.let { h -> if (h != null) h.current?.address?.id else sp.getString("ha_url_id", null) }
 
+    /** Somebody chose the Home Assistant at [haUrl] over the panel's earlier one ([dev.glassworks.discovery.HaDiscovery.useOther]). */
+    val haUrlChosen: Boolean get() = homes.let { h -> if (h != null) h.current?.address?.chosen == true else sp.getBoolean("ha_url_chosen", false) }
+
     /**
-     * [id] goes with [url]: without one, an earlier address's isn't kept. [also]: saved in the same step, or not at all. It's
-     * for the panel's own settings, so nothing in Pocket.
+     * [id] and [chosen] go with [url]: without them, an earlier address's aren't kept. [also]: saved in the same step, or not
+     * at all. It's for the panel's own settings, so nothing in Pocket.
      */
-    fun setHaUrl(url: String, source: String, id: String? = null, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
-        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source, id)) + it.addresses.drop(1)) } }
-            ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).also(also).commit()
+    fun setHaUrl(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
+        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source, id, chosen)) + it.addresses.drop(1)) } }
+            ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
