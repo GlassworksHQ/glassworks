@@ -45,7 +45,11 @@ internal fun VitroView.followPeriodicChecks() {
 
 /** Every [VitroView.periodicChecks] alone: one that throws is logged and dropped, and the others and the next tick run. */
 internal fun VitroView.runPeriodicChecks(catchUp: Boolean) {
-    for (check in periodicChecks.toList()) try { check(catchUp) } catch (e: Exception) { VitroFailures.report("tick", null, e) }
+    for (check in periodicChecks.toList()) runCatching { check(catchUp) }.onFailure { e ->
+        // An Error is the app's and goes on, a stack overflow too: VitroFailures.containOrThrow would keep that one.
+        if (e !is Exception) throw e
+        VitroFailures.report("tick", null, e)
+    }
 }
 
 /** The `time` bounds in [conds] (nested ones too) that don't fall on a minute: the minute tick would miss them. */
