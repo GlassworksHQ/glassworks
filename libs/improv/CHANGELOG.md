@@ -20,6 +20,9 @@ publish the matching section below as the release notes.
   words are the same as before.
 
 ### Fixed
+- **A network another app saved can be joined with its password sent again.** Android doesn't let an app change such a
+  network, so `WifiProvisioner.connect` fell back to a suggestion, which never moves a device off a network that works.
+  It now selects the saved network, with the password it has. When that doesn't connect, the reason is `KEPT_PASSWORD`.
 - **Serial clears its last error when a command arrives.** After a failed join or a malformed command, the next valid Improv Serial command now sends error `0x00` first, as the spec asks, so a browser stops showing the old error. A session with no earlier error sends nothing extra.
 - **`ImprovBleServer` keeps advertising after a failed refresh on Android 6 and 7.** Below Android 8, a refresh of
   the advertisement that failed left nothing advertised, and no later state change tried again, so a phone could no

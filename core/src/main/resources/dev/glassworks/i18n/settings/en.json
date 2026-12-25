@@ -301,6 +301,7 @@
   "settings.wifi.stuck": "{target} didn't work, and {previous} didn't come back. If the panel stays offline, it opens its setup hotspot",
   "settings.wifi.whyPassword": "the password was wrong",
   "settings.wifi.whyConnection": "the panel couldn't connect",
+  "settings.wifi.whyKeptPassword": "it was saved outside Glassworks, so Android kept its old password, and that one didn't work",
   "settings.wifi.whyMaybePassword": "the panel couldn't connect, maybe because of a wrong password",
   "settings.wifi.whyHomeAssistant": "Home Assistant didn't answer there",
   "settings.wifi.whyTime": "it took too long",

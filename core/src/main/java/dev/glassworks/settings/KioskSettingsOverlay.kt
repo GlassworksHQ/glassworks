@@ -75,7 +75,7 @@ import kotlin.math.roundToInt
  * the list. Which one it is follows the screen as it turns (a phone turns without a new activity).
  *
  * While a PIN is set ([lock]), every opening starts at its keypad ([PinPad]) and the menu is drawn only after it.
- * Closing the menu locks it again, and so does leaving it alone ([IDLE_MS]).
+ * Closing the menu locks it again, and so do leaving it alone ([IDLE_MS]) and the screen going off ([screenOff]).
  *
  * A full-screen overlay in MainActivity's window, above the setup screen. Main thread only.
  */
@@ -346,6 +346,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         hideKeyboard()
         findFocus()?.clearFocus()
         animate().alpha(0f).setDuration(200).withEndAction { if (!isShowing) visibility = View.GONE }.start()
+    }
+
+    /** The screen went off: with a PIN the menu closes at once, without a fade that would show it as the panel wakes. */
+    fun screenOff() {
+        if (!isShowing || lock?.isSet != true) return
+        hide()
+        animate().cancel()
+        alpha = 0f
+        visibility = View.GONE
     }
 
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */

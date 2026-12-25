@@ -190,6 +190,7 @@
   "onboarding.wifi.reason.radio_didnt_come_back": "The Wi-Fi radio didn't come back. Try again",
   "onboarding.wifi.reason.unusable_password": "Android can't use that password for this network. Check it, and send it again",
   "onboarding.wifi.reason.wrong_password": "wrong password (authentication failed)",
+  "onboarding.wifi.reason.kept_password": "it was saved outside Glassworks, so Android kept its old password, and that one didn't work",
   "onboarding.wifi.reason.timed_out": "timed out",
   "onboarding.wifi.reason.wifi_off": "Wi-Fi is turned off",
   "onboarding.wifi.reason.wifi_wont_turn_on": "Wi-Fi is turned off and could not be turned on",

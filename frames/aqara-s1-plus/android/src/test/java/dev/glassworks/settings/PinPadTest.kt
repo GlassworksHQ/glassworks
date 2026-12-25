@@ -120,6 +120,19 @@ class PinPadTest {
         assertTrue(words(o).toString(), lock.isSet && "Settings PIN" in words(o))
     }
 
+    /** Whoever wakes the panel next isn't the person who typed the PIN. */
+    @Test fun theScreenGoingOffLocksAnOpenMenu() {
+        val o = menu()
+        o.screenOff()
+        assertTrue("without a PIN it stays where it was", o.isShowing)
+        lock.set("2580")
+        o.screenOff()
+        assertFalse(o.isShowing)
+        assertEquals("gone at once, with nothing fading as the panel wakes", View.GONE, o.visibility)
+        o.show(o.reload!!()); Mockup.idle()
+        assertTrue(words(o).toString(), "Enter the PIN" in words(o) && o.alpha == 1f)
+    }
+
     /** Something else closed the menu (a notification) while a PIN was being chosen: the next opening is whole. */
     @Test fun closedWhileChoosingTheMenuOpensAsUsual() {
         val o = menu()
