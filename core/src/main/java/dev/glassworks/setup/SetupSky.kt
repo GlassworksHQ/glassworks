@@ -30,6 +30,9 @@ class SetupSky(private val dp: Float) : Drawable() {
     private var from: Glows? = null
     private var to = Glows(SetupLight.BRAND)
 
+    /** The light it's in, or turning to. */
+    val light: SetupLight get() = to.light
+
     /** How far the new light has come in, 0 to 1. */
     var mix = 1f
         set(v) { field = v; invalidateSelf() }

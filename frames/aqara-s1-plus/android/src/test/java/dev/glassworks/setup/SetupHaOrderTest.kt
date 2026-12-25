@@ -74,6 +74,18 @@ class SetupHaOrderTest {
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
     }
 
+    /** Android makes the screen again when Glassworks becomes the home screen: it's in the home's light, not the brand's. */
+    @Test fun aScreenMadeAgainKeepsTheLight() {
+        try {
+            val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
+                .greet("Alex Rivera", dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"))
+            val b = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val again = HaOrderCases.screen(b, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
+            assertEquals(dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"), (again.background as SetupSky).light)
+        } finally { dev.glassworks.ui.SetupLight.now = dev.glassworks.ui.SetupLight.BRAND }
+    }
+
     /**
      * Right after the app's restart the page has the dashboard's address, though Home Assistant is about to send it to its
      * login page: "Say yes on your phone" doesn't flash by before the code. A page that did have a session goes on to it.

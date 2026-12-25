@@ -295,6 +295,9 @@ class SetupOverlay(
         addView(back)
         addView(previewChip)
         stage.tiles(choices.size)
+        // The app may make this screen again halfway: Android does when Glassworks becomes the home screen. It goes on in the
+        // light it had.
+        if (SetupLight.now != SetupLight.BRAND) { sky.turnTo(SetupLight.now); sky.mix = 1f; stage.turnTo(SetupLight.now) }
         visibility = View.GONE
     }
 
