@@ -949,6 +949,21 @@ class HomesSignInTest {
         }
     }
 
+    /** Someone takes the second address out while its answer is on its way: it's not the home's to say that the sign-in is over. */
+    @Test fun aLateRefusalFromAnAddressThatWasTakenOutEndsNothing() {
+        val a = twoWays()
+        net = away
+        look()
+        x.slow = "x-one"
+        x.ended += "x-one"
+        val late = ask(force = true)
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        homes.change(a) { it.copy(other = null) }
+        x.go.countDown()
+        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), late.get())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+    }
+
     /** Home Assistant refuses the old sign-in at the second address, and by then someone has made a new one that it takes. */
     @Test fun aLateRefusalOfAReplacedSignInLeavesTheSecondAddressAlone() {
         val a = twoWays()

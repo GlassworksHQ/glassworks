@@ -241,6 +241,24 @@ class HomesTest {
         assertEquals(2, prefs().homes!!.all.size)
     }
 
+    @Test fun whatSomeoneChoseIsKeptUntilAnotherHomeOpens() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!.id
+        homes.add(local, "manual")
+        assertEquals("only those someone is signed in to, the open one first", listOf(one, two), homes.signedIn.map { it.id })
+        homes.open(two)
+        homes.pick(Picked("look", 7, 42))
+        assertEquals(Picked("look", 7, 42), prefs().homes!!.picked)
+        assertEquals(listOf(two, one), prefs().homes!!.signedIn.map { it.id })
+        homes.open(two)
+        assertEquals("still that one", Picked("look", 7, 42), prefs().homes!!.picked)
+        homes.open(one)
+        assertNull(prefs().homes!!.picked)
+    }
+
     @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
         setUp()
         HomesMove.toPocket(prefs())

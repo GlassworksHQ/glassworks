@@ -86,6 +86,9 @@ object HomeReach {
         else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
     }
 
+    /** [learnt] for a new [home] that was signed in to [on] that network, if it goes by its address at home. */
+    fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && inside(home) == home.base) learnt(home, on) else home
+
     /** [home] as one that was signed in to somewhere. If nobody can say what that network looks like, that isn't a reason to take the next one for the home's ([first]). */
     fun known(home: Home): Home = if (home.networks.isEmpty()) home.copy(networks = listOf(NO_LOOK)) else home
 
@@ -126,6 +129,20 @@ object HomeReach {
 
     @Volatile private var silent: Silent? = null
 
+    /** The connection on which another Home Assistant said that it is the one at the home's address: another house, that only looks the same. */
+    @Volatile private var another: Pair<String, Long>? = null
+
+    /** Another Home Assistant announces itself at [home]'s own address. */
+    internal fun anotherHere(context: Context, home: Home) { another = home.id to HomeNetwork.now(context).which }
+
+    /** Someone says that this is the home all the same: another one may be set up there. */
+    internal fun thisIsIt() { another = null }
+
+    /** [mayCarry] now, on the network the phone is on. */
+    internal fun allowed(context: Context, home: Home, url: String): Boolean = HomeNetwork.now(context).let { net -> mayCarry(home, url, net.seenBy(home)) }
+
+    private fun HomeNetwork.seenBy(home: Home) = if (another == home.id to which) copy(look = null, local = false, vpn = false) else this
+
     /** The way to [home] that's in use, or the one that's right now if none is yet. */
     internal fun inUse(context: Context, homes: Homes, home: Home): Way =
         using?.takeIf { it.home == home.id && it.fits(homes, home) }?.way ?: settle(context, homes, home)
@@ -141,7 +158,7 @@ object HomeReach {
 
     internal fun look(context: Context, homes: Homes, home: Home): Way {
         val net = HomeNetwork.now(context)
-        return way(home, homes.reach(home), net, silent?.takeIf { it.counts(home, net) }?.inside)
+        return way(home, homes.reach(home), net.seenBy(home), silent?.takeIf { it.counts(home, net) }?.inside)
     }
 
     /** The phone is on another network than when [settle] looked, and [home] is reached another way there. Never with none at all. */
@@ -152,13 +169,12 @@ object HomeReach {
 
     /** The app uses an address that its sign-in may not go to any more: whatever still talks to it has to stop. With no network at all nothing goes anywhere. */
     internal fun noLonger(context: Context, home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { at ->
-        val net = HomeNetwork.now(context)
-        net.any && !mayCarry(home, at.url, net)
+        HomeNetwork.now(context).any && !allowed(context, home, at.url)
     } == true
 
     /** Whether what's in use still may be: [mayCarry] now. */
     internal fun stillGood(context: Context, homes: Homes, home: Home): Boolean =
-        (inUse(context, homes, home) as? Way.At)?.let { mayCarry(home, it.url, HomeNetwork.now(context)) } == true
+        (inUse(context, homes, home) as? Way.At)?.let { allowed(context, home, it.url) } == true
 
     /**
      * Nobody answers at the address in use. True when the other one may be used here too: that's next, for a while. When
@@ -186,7 +202,7 @@ object HomeReach {
     }
 
     /** Forgets what's in use: another home opens. */
-    internal fun reset() { using = null; silent = null }
+    internal fun reset() { using = null; silent = null; another = null }
 
     /** In [Home.networks]: a network that hadn't said what it looks like. None that has looks like this. */
     private const val NO_LOOK = ""

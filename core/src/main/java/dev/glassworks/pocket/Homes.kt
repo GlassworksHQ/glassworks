@@ -72,6 +72,8 @@ data class Home(
     val askedOn: List<String> = emptyList(),
     /** Someone said that the phone's VPN leads home. */
     val vpnHome: Boolean = false,
+    /** The id its Home Assistant announces on the network, once it was heard at [atHome]. */
+    val haId: String? = null,
     /** Whether Vitro draws it, or null while nobody has said: then it does. */
     val vitro: Boolean? = null,
     /** Its dashboard's colors ([KioskPrefs.haColors]), as `Themes.encode` writes them. */
@@ -111,6 +113,9 @@ data class Home(
     /** To be saved: [where] is settled from here on. */
     internal fun placed() = if (baseAt == null && base != null) copy(baseAt = where) else this
 
+    /** The ids it's known by: the one heard here, and the one a wall panel found it with. */
+    internal val ids: Set<String> get() = setOfNotNull(haId, address?.id)
+
     /** What it's called on screen. */
     val title: String get() = name?.takeIf { it.isNotBlank() } ?: host
 }
@@ -142,9 +147,11 @@ class Homes internal constructor(
         val lent: String? = null,
         /** A home has had the app's own space: the next one gets its own. */
         val ownSpaceTaken: Boolean = false,
+        /** Someone chose the current home ([HomeNear.holds]). */
+        val picked: Picked? = null,
     ) {
-        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent) =
-            State(homes, recent, lent, ownSpaceTaken || homes.any { it.space.isEmpty() })
+        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent, picked: Picked? = this.picked) =
+            State(homes, recent, lent, ownSpaceTaken || homes.any { it.space.isEmpty() }, picked)
 
         fun home(id: String?) = homes.firstOrNull { it.id == id }
         val current: Home? get() = home(recent.firstOrNull())
@@ -167,13 +174,14 @@ class Homes internal constructor(
     /**
      * Adds a home at [address] (an origin, `HaUrls.normalize`), known as [name] if its Home Assistant has said. Nobody is
      * signed in to it, and it isn't open yet: `HaAuth.openHome` opens it, and Home Assistant's login page comes up. With a
-     * [signIn] made elsewhere it's signed in, and with the [space] that was made in ([newSpace]) it keeps that. Null when it
-     * couldn't be saved. [adding]: see [Home.adding].
+     * [signIn] made elsewhere it's signed in, and with the [space] that was made in ([newSpace]) it keeps that. The network it
+     * was made [on] is written with it: a home with a sign-in and no network would take the next one for its own
+     * ([HomeReach.signedIn]). Null when it couldn't be saved. [adding]: see [Home.adding].
      */
-    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null, adding: Boolean = false, plain: Boolean = false): Home? = synchronized(lock) {
+    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null, adding: Boolean = false, plain: Boolean = false, on: HomeNetwork? = null): Home? = synchronized(lock) {
         val s = state()
         val id = UUID.randomUUID().toString()
-        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source, plain = plain)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding).placed()
+        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source, plain = plain)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding).placed().let { if (signIn == null) it else HomeReach.signedIn(it, on) }
         val kept = if (signIn == null) null else (signIns() ?: return null) + (id to signIn)
         // Never open by itself, so last in line. The very first one is the current one: there's no other.
         home.takeIf { save(s.with(homes = s.homes + home, recent = s.recent + id), kept, taken = space) }
@@ -229,12 +237,21 @@ class Homes internal constructor(
         save(s.with(homes = s.homes.map { if (it.id == id) next else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
     }
 
+    /** The homes someone is signed in to, by when they were last open, the current one first. */
+    val signedIn: List<Home> get() = state().let { s -> val kept = signIns().orEmpty(); s.recent.filter(kept::containsKey).mapNotNull(s::home).filter { !it.adding } }
+
+    /** What someone chose, if it's still the home that's open, or null. */
+    val picked: Picked? get() = state().picked
+
+    /** Someone chose the open home, or [picked] was seen again; null once it's over. */
+    fun pick(picked: Picked?) = synchronized(lock) { state().let { if (it.picked != picked) save(it.with(picked = picked)) } }
+
     /** Makes [id] the current home. Only for `HaAuth.openHome`. */
     internal fun open(id: String): Boolean = synchronized(lock) {
         val s = state()
         val home = s.home(id) ?: return false
         s.recent.firstOrNull() == id && !home.adding ||
-            save(s.with(homes = s.homes.map { if (it.id == id) it.copy(adding = false) else it }, recent = listOf(id) + (s.recent - id)))
+            save(s.with(homes = s.homes.map { if (it.id == id) it.copy(adding = false) else it }, recent = listOf(id) + (s.recent - id), picked = null))
     }
 
     /**
@@ -300,9 +317,16 @@ class Homes internal constructor(
     /**
      * The store's first state: [first], the app's one Home Assistant until now, or none. The panel has its settings until the
      * move is done, so it's noted as [lent]: cut off here, the next try finds it again, also with no sign-in to know it by.
+     * What a first run noted of it goes along ([firstRun]), for the same reason as in [add].
      */
     internal fun start(first: Home?, signIn: StoredAuth?): Boolean =
-        save(State().with(homes = listOfNotNull(first?.placed()), recent = listOfNotNull(first?.id), lent = first?.id), if (first != null && signIn != null) mapOf(first.id to signIn) else null)
+        save(State().with(homes = listOfNotNull(first?.placed()?.let { if (signIn == null) it else asSetUp(it) }), recent = listOfNotNull(first?.id), lent = first?.id), if (first != null && signIn != null) mapOf(first.id to signIn) else null)
+
+    private fun asSetUp(home: Home): Home {
+        val (look, plain) = firstRun ?: return home
+        val h = home.copy(addresses = home.addresses.map { it.copy(plain = plain) })
+        return if (h.base == null || HomeReach.inside(h) != h.base) h else HomeReach.known(if (look == null) h else h.copy(networks = listOf(look)))
+    }
 
     /** Notes that the wall panel has [id]'s settings and sign-in from now on. */
     internal fun lend(id: String?): Boolean = synchronized(lock) { save(state().with(lent = id)) }
@@ -414,9 +438,10 @@ class Homes internal constructor(
                     .put("addresses", JSONArray(h.addresses.map(::encode)))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
-                    .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray))
+                    .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray)).putOpt("ha_id", h.haId)
             }))
-            .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
+            .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken)
+            .putOpt("picked", s.picked?.let { JSONObject().putOpt("look", it.look).put("which", it.which).put("seen", it.seen) }).toString()
 
         private fun decode(text: String): State = JSONObject(text).let { o ->
             State(
@@ -426,7 +451,7 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
                         baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
-                        networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString),
+                        networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String,
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
                     )
@@ -434,6 +459,7 @@ class Homes internal constructor(
                 recent = o.optJSONArray("recent").list(JSONArray::getString),
                 lent = o.opt("lent") as? String,
                 ownSpaceTaken = o.optBoolean("own_space_taken"),
+                picked = o.optJSONObject("picked")?.let { Picked(it.opt("look") as? String, it.optLong("which"), it.optLong("seen")) },
             )
         }
     }

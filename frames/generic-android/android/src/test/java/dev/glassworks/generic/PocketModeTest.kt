@@ -20,6 +20,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.PanelDevice
+import dev.glassworks.discovery.HaService
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
@@ -27,6 +28,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.pocket.HomeAddress
 import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeProof
 import dev.glassworks.pocket.PocketActivity
@@ -88,6 +90,7 @@ class PocketModeTest {
         KioskPrefs(app).auth = null
         on("home")
         exit.set(null, { throw AssertionError("the app ended itself: that's for countingEnds") })
+        listen.set(null, { _: android.content.Context, heard: (HaService) -> Unit -> announced = heard; { announced = null } })
     }
 
     /** The app starts again in a new process. Here that would end the tests, and Gradle calls it a success. */
@@ -102,10 +105,16 @@ class PocketModeTest {
     private val network = HomeNetwork::class.java.getDeclaredField("read").apply { isAccessible = true }
     private val realNetwork = network.get(null)
 
+    /** Hears what's announced on the network, while the app listens. */
+    private var announced: ((HaService) -> Unit)? = null
+    private val listen = HomeNear::class.java.getDeclaredField("listen").apply { isAccessible = true }
+    private val realListen = listen.get(null)
+
     @After fun tearDown() {
         opened?.pause()?.stop()?.destroy()
         network.set(null, realNetwork)
         exit.set(null, realExit)
+        listen.set(null, realListen)
         // HaAuth lives as long as the process, as here it doesn't between two tests: a home refused in this one isn't in the next.
         KioskPrefs(app).homeId?.let(HaAuth::openHome)
         ShadowChoreographer.setPaused(false)
@@ -1441,6 +1450,7 @@ class PocketModeTest {
         leaveAndComeBack { on(null) }
         assertEquals(1, loads().size)
         assertTrue(texts(a).toString(), "You're away from Harbour House" in texts(a) && "Add an address" in texts(a))
+        assertFalse("one button: the other one would open the same", "Addresses" in texts(a))
         pass(12_000)
         assertEquals("nor by itself later", 1, loads().size)
         tap(a, "Add an address")
@@ -1607,7 +1617,7 @@ class PocketModeTest {
     @Test fun onANetworkThatLooksLikeHomeItStartsOutsideAndMovesInOnceItsSure() = withBothAddresses { ha ->
         val a = atHome(sure = false, wait = 48) // it moves in by itself only for someone who just came
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
-        drawn()
+        ready() // it may have moved in by the end of that
         await("moved in: ${loads()}") { idle(); true.takeIf { loads().last().startsWith("$local/") } }
         assertTrue("not before it was sure: ${ha.sent}", ha.sent.all { it.startsWith(remote) })
         assertFalse("nobody was asked", texts(a).any { it.startsWith("Are you at") })
@@ -1802,6 +1812,51 @@ class PocketModeTest {
         assertEquals("on the same page", "$local/lovelace/garden?external_auth=1", loads().last())
     }
 
+    /** The question comes and goes with the Wi-Fi, also with the screen open. */
+    @Test fun theAddressesFollowTheWifi() {
+        val a = atHome()
+        drawn()
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        assertFalse("sure to be home", "I'm home here" in texts(a))
+        on("cafe")
+        networkSays()
+        pass(1_300)
+        assertTrue(texts(a).toString(), "I'm home here" in texts(a))
+        on("elsewhere")
+        networkSays()
+        pass(1_300)
+        tapOnce(a, "I'm home here")
+        assertEquals("that finger was on its way for the last one", HOME, KioskPrefs(app).homes!!.current!!.sure)
+        on(null)
+        networkSays()
+        pass(1_300)
+        assertFalse("mobile data is nobody's home", "I'm home here" in texts(a))
+    }
+
+    /** The page is only at the address at home because of that word. */
+    @Test fun aVpnThatNoLongerLeadsHomeTakesThePageWithIt() {
+        on(null, vpn = true)
+        atHome().finish()
+        opened!!.pause().stop().destroy()
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(vpnHome = true) }
+        val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
+        opened = c
+        val a = c.get()
+        pass(48)
+        c.seen()
+        pass(1_000)
+        assertTrue(loads().last(), loads().last().startsWith("$local/"))
+        drawn()
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        val before = closes()
+        tap(a, "My VPN leads home")
+        assertEquals("at once", before + 1, closes())
+        back(a)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+    }
+
     /** Asked about one Wi-Fi, and on another by the tap: that one is asked about first. */
     @Test fun imHomeHereIsAboutTheWifiItWasAskedOn() {
         val a = atHome()
@@ -1901,6 +1956,169 @@ class PocketModeTest {
         back(a)
         leaveAndComeBack {}
         assertTrue(loads().last(), loads().last().startsWith("$local/"))
+    }
+
+    // ---- the home the phone is at
+
+    /** [atHome]'s, and a cabin with its own network, "cabin", in the browser too. */
+    private fun twoPlaces(): Pair<String, String> {
+        val homes = KioskPrefs(app).homes!!
+        val cabin = homes.add("http://cabin.local:8123", "manual", "Cabin", signIn = StoredAuth("http://cabin.local:8123", "http://cabin.local:8123/glassworks/", "made-up-cabin"))!!
+        homes.change(cabin.id) { it.copy(vitro = false, networks = listOf("cabin"), haId = "cabins", other = HomeAddress("https://cabin.example", "manual", checked = true)) }
+        return homes.current!!.id to cabin.id
+    }
+    private val open get() = KioskPrefs(app).homeId
+
+    @Test fun comingToAnotherHomeOpensItAndSaysSo() = countingEnds {
+        val a = atHome()
+        drawn()
+        val (house, cabin) = twoPlaces()
+        leaveAndComeBack { on(null) }
+        assertEquals("mobile data: the one used last", house, open)
+        drawn()
+        leaveAndComeBack { on("cabin") }
+        assertEquals(cabin, open)
+        assertTrue("until it's sure, over https: ${loads().last()}", loads().last().startsWith("https://cabin.example/"))
+        drawn()
+        assertTrue(anywhere(a).toString(), "Cabin, you're on its Wi-Fi" in anywhere(a))
+        pass(5_000)
+        assertFalse("and it goes by itself", "Cabin, you're on its Wi-Fi" in anywhere(a))
+    }
+
+    @Test fun aHomeSomeoneChoseStaysUntilTheyGoSomewhereElse() = countingEnds {
+        val a = atHome()
+        drawn()
+        val (house, cabin) = twoPlaces()
+        settings("$local/lovelace/0")
+        tap(a, "Harbour House")
+        tap(a, "Cabin")
+        assertEquals(cabin, open)
+        assertTrue("out, so over https: ${loads().last()}", loads().last().startsWith("https://cabin.example/"))
+        drawn()
+        leaveAndComeBack {}
+        assertEquals("still at the house, and still the one they chose", cabin, open)
+        leaveAndComeBack { on(null) }
+        assertEquals(cabin, open)
+        leaveAndComeBack { on("home") }
+        assertEquals("the same Wi-Fi a moment later", cabin, open)
+        leaveAndComeBack { on("elsewhere") }
+        leaveAndComeBack { on("home") }
+        assertEquals("home again", house, open)
+    }
+
+    /** The app is in front for hours, and the Wi-Fi drops for a moment. */
+    @Test fun aMomentWithoutTheWifiDoesntUndoWhatSomeoneChose() = countingEnds {
+        val a = atHome()
+        drawn()
+        val (_, cabin) = twoPlaces()
+        settings("$local/lovelace/0")
+        tap(a, "Harbour House")
+        tap(a, "Cabin")
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        homes.pick(homes.picked!!.copy(seen = 0))
+        pass(500)
+        assertEquals("nothing is written while nothing happens", 0L, homes.picked!!.seen)
+        on(null)
+        networkSays()
+        pass(1_300)
+        val left = homes.picked!!
+        assertTrue("until now", System.currentTimeMillis() - left.seen < 60_000)
+        pass(500)
+        assertEquals("once", left, homes.picked)
+        on("home", which = 5)
+        networkSays()
+        pass(1_300)
+        assertEquals(cabin, open)
+        assertFalse(anywhere(a).toString(), "You're at Harbour House" in anywhere(a))
+    }
+
+    /** With a page in use it's a small offer, and once. */
+    @Test fun whoeverUsesTheAppIsOnlyAsked() = countingEnds {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        fun changed() { shadowOf(cm).networkCallbacks.toList().forEach { it.onLost(cm.activeNetwork!!) }; pass(1_500) }
+        on(null)
+        val a = atHome()
+        drawn()
+        val (house, cabin) = twoPlaces()
+        pass(6_000) // or it would open by itself, for someone who only just came
+        on("cabin")
+        changed()
+        assertEquals(house, open)
+        assertTrue(anywhere(a).toString(), "You're at Cabin" in anywhere(a))
+        pass(11_000)
+        changed()
+        assertFalse("not again", "You're at Cabin" in anywhere(a))
+        on(null)
+        changed()
+        on("cabin", which = 4)
+        changed()
+        assertTrue("there again", "You're at Cabin" in anywhere(a))
+        on(null)
+        changed()
+        idle()
+        assertFalse("it goes when the phone does", "You're at Cabin" in anywhere(a))
+        on("cabin", which = 5)
+        changed()
+        pass(1_100)
+        views(a.window.decorView).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == "Open" }.performClick()
+        idle()
+        assertEquals(cabin, open)
+    }
+
+    /** On a network the app doesn't know, Home Assistant's own id says whose house it is. It vouches for nothing: https alone goes out. */
+    @Test fun anAnnouncedHomeOpensAtItsOutsideAddress() = countingEnds {
+        on("new")
+        atHome()
+        val first = session
+        val (house, cabin) = twoPlaces()
+        announced!!(HaService("stranger", "Someone's", listOf("http://192.0.2.77:8123")))
+        idle()
+        assertEquals(house, open)
+        announced!!(HaService("cabins", "Cabin", listOf("http://cabin.local:8123")))
+        idle()
+        assertEquals("nobody has got anywhere yet", cabin, open)
+        assertTrue("the first one's page is closed: ${GeckoShadows.events}", GeckoShadows.events.any { it.endsWith("close") })
+        first.progressDelegate!!.onPageStop(first, false)
+        pass(4_000)
+        assertFalse("and says nothing any more", texts(opened!!.get()).any { it.startsWith("Can't reach") || it.startsWith("Are you at") })
+        assertTrue(loads().last(), loads().last().startsWith("https://cabin.example/"))
+    }
+
+    /** Anyone may say the same id. So the home's own, at its own address, makes the app sure of nothing. */
+    @Test fun whoeverAnnouncesTheHomesIdGetsNoSignIn() {
+        atHome(sure = false)
+        KioskPrefs(app).homes!!.change(open!!) { it.copy(haId = "ours") }
+        assertTrue(loads().last().startsWith("$remote/"))
+        for (look in listOf("home", "elsewhere")) {
+            on(look)
+            leaveAndComeBack {}
+            announced!!(HaService("ours", "Harbour House", listOf(local)))
+            pass(2_000)
+            assertNull(KioskPrefs(app).homes!!.current!!.sure)
+            assertTrue(loads().toString(), loads().none { it.startsWith("$local/") })
+        }
+    }
+
+    /** Two houses with the same router and the same `homeassistant.local`. */
+    @Test fun anotherHomeAssistantAtTheHomesAddressGetsNothingMore() {
+        val a = atHome(outside = null)
+        drawn()
+        announced!!(HaService("ours", "Harbour House", listOf(local)))
+        idle()
+        assertEquals("ours", KioskPrefs(app).homes!!.current!!.haId)
+        leaveAndComeBack {}
+        assertEquals(1, loads().size)
+        announced!!(HaService("another", "Someone's", listOf(local)))
+        idle()
+        assertTrue(texts(a).toString(), "Are you at Harbour House?" in texts(a))
+        val done = java.util.concurrent.LinkedBlockingQueue<HaAuth.Access>()
+        HaAuth.accessToken(force = true) { done += it }
+        assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), done.poll(10, java.util.concurrent.TimeUnit.SECONDS))
+        pass(1_100) // the button takes no tap that was on its way as it came up
+        tap(a, "I'm home here")
+        assertNull("the one there now", KioskPrefs(app).homes!!.current!!.haId)
+        assertTrue(loads().last().startsWith("$local/"))
     }
 
     // ---- a way out of every screen
@@ -2144,11 +2362,16 @@ class PocketModeTest {
 
     /** The dashboard says that it's drawn, and the loading screen opens into it. */
     private fun drawn() {
+        ready()
+        assertFalse(covered(opened!!.get()))
+    }
+
+    /** [drawn], for a page that may go again as soon as it's there. */
+    private fun ready() {
         val port = GeckoShadows.FakePort("${KioskPrefs(app).haBase}/", true)
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
         pass(1_500)
-        assertFalse(covered(opened!!.get()))
     }
 
     /** Home Assistant's own row for the app's settings, tapped on [url]'s page: there's none to tap before it's drawn. */

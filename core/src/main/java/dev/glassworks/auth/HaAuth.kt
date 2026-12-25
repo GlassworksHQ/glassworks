@@ -698,7 +698,7 @@ object HaAuth {
     internal fun stillFor(a: Access.Ok, base: String?, home: String? = home()): Boolean =
         home == null || FrontendUrls.sameOrigin(a.base, base) && prefs.homes?.get(home)?.let { mayCarry(it, a.base) } == true
 
-    private fun mayCarry(home: Home, url: String) = app?.let { HomeReach.mayCarry(home, url, HomeNetwork.now(it)) } == true
+    private fun mayCarry(home: Home, url: String) = app?.let { HomeReach.allowed(it, home, url) } == true
 
     /** Revokes the sign-in of [home], which the app has let go of already, on a thread of its own: [home] is as it was, and may be gone. */
     private fun revokeApart(auth: StoredAuth, base: String?, home: Home, reason: String) {
@@ -843,11 +843,12 @@ object HaAuth {
     }
 
     /**
-     * Whether a refusal from [url] ends the home [home]'s sign-in. Over https the certificate says who answered. Never at the
-     * home's second address: there the same Home Assistant may take a sign-in less gladly than where it was made.
+     * Whether a refusal from [url] ends the home [home]'s sign-in. Over https the certificate says who answered. Only at the
+     * address the home goes by: at its second one the same Home Assistant may take a sign-in less gladly than where it was
+     * made, and one that was taken out while its answer was on its way is nobody's to say so.
      */
     private fun proves(home: String, url: String): Boolean =
-        url.startsWith("https://") && !FrontendUrls.sameOrigin(url, prefs.homes?.get(home)?.other?.url)
+        url.startsWith("https://") && prefs.homes?.let { homes -> homes.get(home)?.let { h -> FrontendUrls.sameOrigin(url, h.base) || FrontendUrls.sameOrigin(url, homes.reach(h)) } } == true
 
     /** The home [home]'s Home Assistant doesn't take this account, or a sign-in made elsewhere, at its second address: that one is out of use. Not for [signIn] once it was replaced: the new one may be taken there. */
     private fun notThere(home: String, signIn: StoredAuth, code: String): Boolean = synchronized(homeLock) {
@@ -907,7 +908,9 @@ object HaAuth {
      */
     fun imHome(on: HomeNetwork): Boolean {
         val home = home() ?: return false
-        if (!on.local || !stillOn(on) || prefs.homes?.change(home) { HomeReach.learnt(it, on) } != true) return false
+        // Whatever was announced there is no longer what the home is known by: another Home Assistant may be set up at its address.
+        if (!on.local || !stillOn(on) || prefs.homes?.change(home) { HomeReach.learnt(it, on).let { h -> h.copy(haId = null, addresses = h.addresses.map { a -> a.copy(id = null) }) } } != true) return false
+        HomeReach.thisIsIt()
         lookedOn = null // its Home Assistant may still have to say that the address there is its own
         return true
     }
