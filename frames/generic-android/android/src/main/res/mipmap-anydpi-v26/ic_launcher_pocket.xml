@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by branding/boot/pocket_icon.py; don't edit. -->
+<!-- Glassworks Pocket's launcher icon: a plate standing in a pocket, on the same night as the wall panel's icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_pocket_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_pocket_monochrome" />
+</adaptive-icon>

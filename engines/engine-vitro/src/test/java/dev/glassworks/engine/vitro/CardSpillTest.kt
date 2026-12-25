@@ -9,6 +9,7 @@ import android.app.Application
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.CardSpill
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +39,34 @@ class CardSpillTest {
             assertTrue(column.clipChildren)
             assertFalse("as it was", column.clipToPadding)
         }
+    }
+
+    /** A container that takes a card out and puts the same one back (layout-card's columns): nothing in it is measured again. */
+    @Test fun aViewThatComesBackSpillsAgainWhereItIsNow() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val row = View(activity)
+        val card = FrameLayout(activity).apply { addView(row) }
+        val (first, second) = List(2) { FrameLayout(activity) }
+        activity.setContentView(FrameLayout(activity).apply { addView(first); addView(second) })
+        fun clips() = listOf(card, first, second).map { it.clipChildren && it.clipToPadding }
+        val spill = CardSpill(row)
+        first.addView(card)
+        spill.spill()
+        assertEquals(listOf(false, false, true), clips())
+        first.removeView(card)
+        assertEquals("out of the window it holds nothing", listOf(true, true, true), clips())
+        second.addView(card)
+        assertEquals(listOf(false, true, false), clips())
+        // It fits by then: it stays that way, here and the next time.
+        spill.unspill()
+        assertEquals(listOf(true, true, true), clips())
+        second.removeView(card)
+        first.addView(card)
+        assertEquals(listOf(true, true, true), clips())
+        // Measured before it's in the window, it knew only its card.
+        first.removeView(card)
+        spill.spill()
+        first.addView(card)
+        assertEquals(listOf(false, false, true), clips())
     }
 }

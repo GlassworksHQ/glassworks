@@ -55,10 +55,10 @@ class LayoutCardGridRowTest {
         }
     }
 
-    private fun grid(vararg heights: Int): Pair<LayoutCardView, List<View>> {
+    private fun grid(vararg heights: Int, layout: String = """"grid-template-columns": "1fr 1fr""""): Pair<LayoutCardView, List<View>> {
         val cards = heights.joinToString(",") { """{"type": "tile", "entity": "light.h$it"}""" }
         val cfg = LovelaceParser.parseCard(
-            JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "1fr 1fr"}, "cards": [$cards]}"""),
+            JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {$layout}, "cards": [$cards]}"""),
         )
         val built = ArrayList<View>()
         val build: (CardConfig) -> View = { c -> Block(ctx.context, c.entity!!.removePrefix("light.h").toInt()).also { built += it } }
@@ -81,5 +81,14 @@ class LayoutCardGridRowTest {
         // The third card starts a row of its own beside a filler, at its own height.
         val (_, three) = grid(120, 90, 150)
         assertEquals(listOf(120, 120, 150), three.map { it.height })
+    }
+
+    /** `margin: 4px 4px 8px` round every card: the space is the same between any two of them. */
+    @Test fun everyCardKeepsBothItsSideMargins() {
+        fun between(cards: List<View>) = cards.zipWithNext { a, b -> b.left - a.right }
+        val (_, three) = grid(50, 50, 50, layout = """"grid-template-columns": "300px 300px 300px"""")
+        assertEquals(listOf(8, 8), between(three))
+        val (_, four) = grid(50, 50, 50, 50, layout = """"grid-template-columns": "repeat(4, 200px)", "grid-gap": "10px"""")
+        assertEquals(listOf(18, 18, 18), between(four))
     }
 }

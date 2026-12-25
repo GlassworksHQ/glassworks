@@ -36,6 +36,9 @@ android {
     testOptions { execution = "ANDROIDX_TEST_ORCHESTRATOR" }
 }
 
+// WindowLikeTheAppsTest reads the emulator test's manifest.
+tasks.withType<Test>().configureEach { inputs.file("src/androidTest/AndroidManifest.xml").withPathSensitivity(PathSensitivity.RELATIVE) }
+
 configurations.configureEach {
     resolutionStrategy.eachDependency {
         // The engines' GeckoView, at the same version, built for the emulator's ABI.

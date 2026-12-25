@@ -11,7 +11,10 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.AlertCardView
+import dev.glassworks.engine.vitro.cards.ShortcutCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.ToggleGroupCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -75,6 +78,37 @@ class TileLikeLineBoxTest {
         assertEquals("127 device px, as GeckoView's line box", 127f, box(secondary), 0.01f)
         val primary = all(card).filterIsInstance<GeckoCutText>().single { it.text == "Back Door" }
         assertEquals(127f, box(primary), 0.01f)
+    }
+
+    /** Where [card] draws each of its lines' baselines, px from its top. */
+    private fun baselines(card: View): List<Int> {
+        shadowOf(Looper.getMainLooper()).idle()
+        lay(card, 225)
+        return all(card).filterIsInstance<GeckoCutText>().map { t ->
+            var y = t.drawnBaseline
+            var v: View = t
+            while (v !== card) {
+                y += v.top
+                v = v.parent as View
+            }
+            y
+        }
+    }
+
+    @Test fun aHebrewTitleStandsOnALatinTitlesBaseline() {
+        // Hebrew letters come from a fallback font taller than Roboto. Its height moved the title down 2 px in a card
+        // like a tile (#4232), where the line box is HA's `line-height` whatever font draws it.
+        for (vertical in listOf(true, false)) {
+            fun shortcut(label: String, description: String) = baselines(ShortcutCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                """{"type": "shortcut", "icon": "mdi:home", "label": "$label", "description": "$description", "vertical": $vertical}""",
+            ))))
+            fun tile(name: String) = baselines(TileCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                """{"type": "tile", "entity": "light.kitchen", "name": "$name", "vertical": $vertical}""",
+            ))))
+            assertEquals("a shortcut, vertical: $vertical", shortcut("Kitchen", "Lights"), shortcut("מטבח", "אורות"))
+            store.putLocal(EntityState("light.kitchen", "off", emptyMap()))
+            assertEquals("a tile, vertical: $vertical", tile("Kitchen"), tile("מטבח"))
+        }
     }
 
     @Test fun theToggleGroupKeepsTheBoxItsRowGives() {

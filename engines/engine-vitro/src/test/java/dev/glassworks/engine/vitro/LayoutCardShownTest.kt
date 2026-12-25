@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
-import android.content.res.Configuration
 import android.os.Looper
 import android.view.View
 import android.view.View.MeasureSpec
@@ -26,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import dev.glassworks.engine.vitro.ui.HostViewport
 
 /**
  * Which cards layout-card 2.4.7 shows: `_shouldShow` in base-layout.ts, grid.ts and base-column-layout.ts, never a
@@ -93,10 +93,9 @@ class LayoutCardShownTest {
                 val placed = view.tracks.flatMap { t -> List(t.childCount) { t.getChildAt(it) } }
                 return made.filterValues { it in placed }.keys.joinToString("")
             }
+            val page = HostViewport(view.resources).also { ctx.session.viewport = it; it.roots += view }
             fun turn(width: Int) {
-                val c = Configuration(ctx.context.resources.configuration).apply { screenWidthDp = width }
-                ctx.context.resources.updateConfiguration(c, ctx.context.resources.displayMetrics)
-                view.dispatchConfigurationChanged(c)
+                page.resized(ctx.px(width.toFloat()), ctx.px(700f))
             }
             assertEquals(type, "AWS", now())
             turn(600)

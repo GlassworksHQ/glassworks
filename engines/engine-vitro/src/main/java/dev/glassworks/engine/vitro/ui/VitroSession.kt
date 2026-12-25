@@ -243,6 +243,9 @@ class VitroSession(
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
 ) {
+    /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
+    internal var viewport: HostViewport? = null
+
     /** Calls a service. A lock's takes back an earlier request for it that still waits ([LockRequests.called]). */
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit = { domain, service, data, target ->
         LockRequests.called(store, domain, data, target)

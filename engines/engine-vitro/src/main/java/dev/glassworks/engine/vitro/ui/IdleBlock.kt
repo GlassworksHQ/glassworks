@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
+import java.lang.ref.WeakReference
 
 /**
  * A dashboard view as one see-through block over the screensaver (#3923), or in a notification, where people use it
@@ -239,8 +240,12 @@ internal class IdleBlock(
     private fun build(view: ViewConfig): View? {
         val session = page.session ?: return null
         stale = false
-        val h = VitroView(page.context, page.store, Color.TRANSPARENT)
+        val own = BesideContext(page.context)
+        val h = VitroView(own, page.store, Color.TRANSPARENT)
+        own.view = WeakReference(h)
         h.removeAllViews() // the header, sidebar and toasts: only the cards go in
+        h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
+        page.viewport.roots += h
         h.session = session
         // Setting it said that sheets open over the block: they open over the page.
         session.stateDraws.sheetOpen = { page.sheetOpen }
@@ -271,7 +276,10 @@ internal class IdleBlock(
         }
         pinned.forEach { (card, _) -> releaseBuildListeners(card) }
         shown = now
-        if (block.use != null) return h // as tall as its cards: whoever placed it scrolls what doesn't fit
+        if (block.use != null) {
+            OpenWindows.use(h, page)
+            return h // as tall as its cards: whoever placed it scrolls what doesn't fit
+        }
         return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null })
     }
 
@@ -310,8 +318,10 @@ internal class IdleBlock(
     }
 
     private fun release(it: Shown) {
+        OpenWindows.letGo(it.host)
         it.cards.forEach(::releaseBuildListeners)
         releaseBuildListeners(it.host)
+        page.viewport.roots -= it.host
         it.host.cancelPendingBuilds()
         WebFonts.removeListener(it.host.fontListener)
         it.host.session = null
@@ -365,6 +375,7 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
     cardElevationDp = 0f,
     primaryTextColor = ink.text,
     secondaryTextColor = ink.quiet,
+    solidCardColor = ink.ground ?: Color.TRANSPARENT,
 )
 
 private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

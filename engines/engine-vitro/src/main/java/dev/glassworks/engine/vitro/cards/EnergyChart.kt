@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.energy.EnergyColor
 import dev.glassworks.engine.vitro.energy.EnergyPoint
 import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.abs
@@ -36,10 +35,10 @@ internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphCol
     // The color of one of several is only the theme's own; the base has HA's default.
     val key = name.removePrefix("--")
     when {
-        name != prop -> theme.vars[key]?.let(ThemeResolver::parseColor)
+        name != prop -> HaStateColor.chart(theme, key)
         // HA's default is the disabled text's color.
         key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
-        else -> theme.color(key)
+        else -> (if (css) null else HaStateColor.chart(theme, key)) ?: theme.color(key)
     }
 })
 
@@ -62,6 +61,9 @@ internal fun barColumns(place: Float, count: Int, widest: Float = Float.MAX_VALU
  * HA's energy charts as ECharts 6.1.0 lays them out: stacks of bars side by side at each period (`layout/barGrid.ts`,
  * `chart/bar/BarView.ts`), or stacked lines, on a value axis from zero and a time axis with half a bar's room at both
  * ends (`coord/scaleRawExtentInfo.ts`' `containShape`), in `getCommonOptions`' grid.
+ *
+ * Zoomed ([at], #3830) it's the same sums and the same places for the bars, as ECharts works both out before its `dataZoom`
+ * filters the points. An end that's zoomed is where the window ends, without a bar's room, and the value axis fits what shows.
  */
 internal class EnergyChart(
     val series: List<EnergySeries>,
@@ -69,11 +71,16 @@ internal class EnergyChart(
     val unit: String?,
     /** The series the legend hides: still there, with no data. */
     private val hidden: Set<String> = emptySet(),
+    val zoom: ChartZoom = ChartZoom.WHOLE,
+    private val whole: EnergyChart? = null,
 ) {
+    /** This with only [zoom] of its time showing. */
+    fun at(zoom: ChartZoom): EnergyChart = if (zoom == this.zoom) this else EnergyChart(series, axis, unit, hidden, zoom, whole ?: this)
+
     /** A series' points in the axis' window, each from the one under it ([from]) to its own value on top ([to]). */
     class Stacked(val series: EnergySeries, val points: List<EnergyPoint>, val from: DoubleArray, val to: DoubleArray)
 
-    val stacked: List<Stacked> = run {
+    private val all: List<Stacked> = whole?.all ?: run {
         // By stack: the running sum at each time, up and down (ECharts' `samesign`).
         val up = HashMap<String, HashMap<Long, Double>>()
         val down = HashMap<String, HashMap<Long, Double>>()
@@ -92,16 +99,33 @@ internal class EnergyChart(
         }
     }
 
+    /** The first and last ms that show. */
+    private val window: Pair<Long, Long> = zoom.axis(axis.min, axis.max)
+
+    /** The points that show: a chart of bars has those in the window (`filter`), one of lines the next past each end too (`boundaryFilter`). */
+    val stacked: List<Stacked> = if (!zoom.isZoomed) all else {
+        val edges = all.none { it.series.line == null }
+        all.map { s ->
+            val last = s.points.lastIndex
+            var from = s.points.indexOfFirst { it.x >= window.first }.let { if (it < 0) last + 1 else it }
+            var to = s.points.indexOfLast { it.x <= window.second }
+            if (edges) { from = max(0, from - 1); to = min(last, to + 1) }
+            if (from > to) Stacked(s.series, emptyList(), DoubleArray(0), DoubleArray(0))
+            else Stacked(s.series, s.points.subList(from, to + 1), s.from.copyOfRange(from, to + 1), s.to.copyOfRange(from, to + 1))
+        }
+    }
+
     private val drawn = stacked.filter { it.points.isNotEmpty() }
     val empty: Boolean get() = drawn.isEmpty()
 
     /** The shortest time between two bars, which is as wide as a bar's place is; 0.8 of the axis when all are at one. */
-    private val band: Double = run {
-        val times = drawn.filter { it.series.line == null }.flatMap { s -> s.points.map { it.x } }.distinct().sorted()
-        if (times.isEmpty()) 0.0 else times.zipWithNext { a, b -> (b - a).toDouble() }.minOrNull() ?: ((axis.max - axis.min) * LONE_BAR)
+    private val gap: Double = whole?.gap ?: run {
+        val times = all.filter { it.series.line == null }.flatMap { s -> s.points.map { it.x } }.distinct().sorted()
+        if (times.isEmpty()) 0.0 else times.zipWithNext { a, b -> (b - a).toDouble() }.minOrNull() ?: Double.NaN
     }
-    private val first = axis.min - band / 2
-    private val span = (axis.max + band / 2 - first).coerceAtLeast(1.0)
+    private val band: Double = if (gap.isNaN()) (window.second - window.first) * LONE_BAR else gap
+    private val first = window.first - if (zoom.start == 0.0) band / 2 else 0.0
+    private val span = (window.second + (if (zoom.end == 100.0) band / 2 else 0.0) - first).coerceAtLeast(1.0)
 
     private val low = min(0.0, drawn.minOfOrNull { it.to.min() } ?: 0.0)
     private val high = max(0.0, drawn.maxOfOrNull { it.to.max() } ?: 0.0)
@@ -117,10 +141,11 @@ internal class EnergyChart(
 
     /** The chart where it's laid out: its grid and what's at each place, CSS px. */
     inner class Layout(val widthCss: Float, val heightCss: Float) {
+        val chart: EnergyChart get() = this@EnergyChart
         private val labels = if (empty) emptyList() else scale.ticks.map { HaChartFormat.number(it, if (it == 0.0) 0 else digits, digits) }
         private val minutes = floor((axis.max - axis.min) / 60_000.0)
         private val ticks = TimeAxis.timeTicks(
-            axis.min, axis.max, axis.splits ?: TIME_SPLITS, TimeAxis.minInterval(minutes),
+            window.first, window.second, axis.splits ?: TIME_SPLITS, TimeAxis.minInterval(minutes),
         )
 
         // Months are named whatever the axis' length.
@@ -153,6 +178,7 @@ internal class EnergyChart(
         fun scene(ctx: VitroCardContext): ChartScene {
             val t = ctx.theme
             val s = ChartScene()
+            s.plotted(grid, first, span)
             val lines = Path()
             val marks = Path()
             fun snap(at: Float) = ECharts.subPixel(at.toDouble(), 1f)
@@ -185,9 +211,13 @@ internal class EnergyChart(
         /** Every time the chart has a point at, in order. */
         val times: List<Long> get() = drawn.filter { it.series.line != EnergySeries.Line.ZERO }.flatMap { d -> d.points.map { it.x } }.distinct().sorted()
 
+        /** Whether [time] is in the grid: the point past a zoomed chart's end isn't. */
+        fun shows(time: Long): Boolean = x(time).let { it >= grid.left - 0.5f && it <= grid.right + 0.5f }
+
         /** ECharts' axis pointer at [time], a dashed line, with a dot on each of the lines there. */
         fun pointer(time: Long, t: ResolvedTheme): ChartScene {
             val s = ChartScene()
+            if (!shows(time)) return s
             val at = ECharts.subPixel(x(time).toDouble(), 1f)
             s.stroke(ChartScene.Stroke(Path().apply { moveTo(at, grid.top); lineTo(at, grid.bottom) }, t.color("info-color"), 1f, null, floatArrayOf(4f, 2f)))
             for (d in drawn) {
@@ -203,15 +233,19 @@ internal class EnergyChart(
             val (width, offsets) = bars
             val offset = offsets.getValue(d.series.stack)
             val path = Path()
+            val corners = FloatArray(8)
             for ((i, p) in d.points.withIndex()) {
                 if (p.y == 0.0) continue
                 val left = max(x(p.x) + offset, grid.left)
                 val right = min(x(p.x) + offset + width, grid.right)
                 if (right < left) continue
-                val box = RectF(left, y(max(d.from[i], d.to[i])), right, y(min(d.from[i], d.to[i])))
-                val r = if (p.cap == EnergyCap.TOP || p.cap == EnergyCap.BOTTOM) min(CORNER, min(box.width() / 2, box.height())) else 0f
+                val top = y(max(d.from[i], d.to[i]))
+                val bottom = y(min(d.from[i], d.to[i]))
+                val r = if (p.cap == EnergyCap.TOP || p.cap == EnergyCap.BOTTOM) min(CORNER, min((right - left) / 2, bottom - top)) else 0f
+                // Also with no corner to round: up to Android 11 a Path piles boxes added by addRect up in a Region.
                 val up = p.cap == EnergyCap.TOP
-                path.addRoundRect(box, if (up) floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) else floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
+                for (c in corners.indices) corners[c] = if (up == c < 4) r else 0f
+                path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
             }
             val color = d.series.color?.of(t) ?: return
             s.fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))

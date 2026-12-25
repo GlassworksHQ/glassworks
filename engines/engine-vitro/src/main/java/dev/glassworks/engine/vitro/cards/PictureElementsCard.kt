@@ -46,6 +46,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
@@ -54,7 +55,7 @@ import kotlin.math.roundToInt
  * to HA's `translate(-50%, -50%)`), plus `conditional` elements' children. The background image is `image`, else the
  * `camera_image` entity's picture.
  */
-class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
     private val floorplan = FloorplanLayout(ctx.context)
     private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val sized = SizedPicture(ctx, imageView) {
@@ -85,6 +86,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun checkScreen() {
         if (screenChecks.isNotEmpty()) runGuarded("resize") { screenChecks.forEach { it() } }
     }
+
+    override fun viewportChanged() = checkScreen()
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
@@ -341,8 +344,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         view.bindHoldAction(ctx, hold, entityFor(hold)) { !missing() }
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
     }
-
-    private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)
 
     private fun tintFor(s: EntityState?): Int = s?.lightTintColor() ?: iconColorFor(ctx, s)
 

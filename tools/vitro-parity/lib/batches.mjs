@@ -32,7 +32,8 @@
 //     ([batch.more_info]). A case with its own stylesheets (`resources`) shares a screen only with cases of the same
 //     ones (its batch key): the fake HA lists them as Lovelace resources for that screen, and both sides load them as
 //     a panel does. One HA's frontend draws (route frontend) isn't run on the device.
-import { cardTap } from './cardtap.mjs';
+import { cardTap, cardZoom } from './cardtap.mjs';
+import { beforeAsTransition, caseStorage, energyCompare } from './casekeys.mjs';
 import { within } from './localestrings.mjs';
 import { oracleStamp } from './args.mjs';
 
@@ -352,11 +353,16 @@ export function batchKey(c) {
   if (c.popup) return `popup:${c.id}`;
   // One finger, one touched card on the page.
   if (cardTap(c)) return `tap:${c.id}`;
+  // A zoomed timeline is taller than the screen planned for it.
+  if (cardZoom(c)) return `zoom:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
     dark: c.dark !== false, theme: viewThemeOf(c),
     // A single page visits one warm-up view before entering this batch.
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
+    // Asked of the page's energy collections, and kept in its storage: every card on the screen would follow.
+    ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(caseStorage(c) ? { storage: c.storage } : {}),
     user_data: fx.user_data ?? null, admin: fx.admin ?? null,
     ...(fx.components ? { components: fx.components } : {}),
     // The fake serves one HA release at a time (#2882, lib/fakerelease.mjs): a case of another has screens of its own.
@@ -527,10 +533,11 @@ export function islandArea(c, cardHeight, onlyWidth) {
  * can hold one change of an entity, and most transitions change the same few (one light, in 134 of them): without
  * this, each would take a screen of its own. Both engines draw the renamed entity, so what they're compared on is the
  * same; only a text that shows the id itself (HA's "Entity not found" warning) reads the new one. `aliases` records it.
+ * A case with `before` is a transition here ([beforeAsTransition]).
  */
 export function aliasTransitions(cases) {
   const seen = new Map();
-  return cases.map((c) => {
+  return cases.map(beforeAsTransition).map((c) => {
     if (!c.transition) return c;
     const rename = {};
     for (const id of Object.keys(c.transition.states || {}).sort()) {
@@ -617,7 +624,7 @@ export function planBatches(cases, {
     }
     // These widths would otherwise be sections of the same viewport. A fixed bar would
     // cover its own siblings, and a touch on one ends the one before it. A view or dialog has a single comparison of its own.
-    if (!c.view_config && !c.more_info && !c.dialog && (hasFixedOverlay(c.card) || cardTap(c))) {
+    if (!c.view_config && !c.more_info && !c.dialog && (hasFixedOverlay(c.card) || cardTap(c) || cardZoom(c))) {
       for (const onlyWidth of widthsOf(c)) {
         out.push({ key, cases: [c], fixture: mergeIn({}, c.fixture), height: h, onlyWidth,
           transition: c.transition ? { ...c.transition.states } : null });
@@ -734,6 +741,10 @@ export function screenExtras(c) {
     ...(c.toast ? { toast: c.toast } : {}),
     ...(c.popup ? { popup: c.popup } : {}),
     ...(cardTap(c) ? { card_tap: c.card_tap } : {}),
+    ...(cardZoom(c) ? { card_zoom: true } : {}),
+    // What the cards' energy period is compared with, once they have drawn (#4229), and what HA's page has kept before it loads.
+    ...(energyCompare(c) ? { energy_compare: c.energy_compare } : {}),
+    ...(caseStorage(c) ? { storage: c.storage } : {}),
     ...(Array.isArray(c.regions) && c.regions.length ? { regions: c.regions } : {}),
   };
 }
@@ -769,6 +780,9 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     ...(batch.toast ? { toast: batch.toast } : {}),
     ...(batch.popup ? { popup: batch.popup } : {}),
     ...(batch.card_tap ? { card_tap: batch.card_tap } : {}),
+    ...(batch.card_zoom ? { card_zoom: true } : {}),
+    ...(batch.energy_compare ? { energy_compare: batch.energy_compare } : {}),
+    ...(batch.storage ? { storage: batch.storage } : {}),
     ...(batch.resources ? { resources: batch.resources } : {}),
     ...(batch.redrawn ? { redrawn: batch.redrawn } : {}),
     ...(batch.loads !== undefined ? { load: batch.loads } : {}),

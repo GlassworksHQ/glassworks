@@ -163,6 +163,14 @@
   // dock it hid once Hide sidebar is off again (#2890).
   let dockWhenReady = null;
   let configApplied = false;
+  let onConfig = [];
+  /** Runs [run] once the app's settings are here, or after [ms] without them. Never before the caller is done. */
+  function onceConfigured(run, ms) {
+    let done = false;
+    const go = () => { if (!done) { done = true; run(); } };
+    if (!configApplied) onConfig.push(go);
+    setTimeout(go, configApplied ? 0 : ms);
+  }
   let lastEditing = false;
   function apply() {
     const ha = document.querySelector("home-assistant");
@@ -620,8 +628,12 @@
       if (!msg || typeof msg.id !== "number" || msg.type === "result") return;
       let reply = null;
       if (msg.type === "frontend/loaded") readyAfterPaint("frontend/loaded"); // fire-and-forget
+      // Home Assistant's row for the app's own settings.
+      if (msg.type === "config_screen/show") { try { port?.postMessage({ type: "settings" }); } catch (e) { /* the app is gone */ } }
       if (msg.type === "config/get") {
-        reply = { id: msg.id, type: "result", success: true, result: CONFIG };
+        // The app's settings are normally here long before the frontend asks. If not, it waits a moment for them.
+        onceConfigured(() => callPage("externalBus", { id: msg.id, type: "result", success: true,
+          result: Object.assign({}, CONFIG, { hasSettingsScreen: cfg.settingsScreen === true }) }), 500);
       } else if (NEEDS_ANSWER.includes(msg.type)) {
         reply = { id: msg.id, type: "result", success: false,
           error: { code: "not_supported", message: "Not supported by Glassworks" } };
@@ -640,6 +652,9 @@
     if (!config || typeof config !== "object") return;
     cfg = Object.assign(cfg, config);
     configApplied = true;
+    const waiting = onConfig;
+    onConfig = [];
+    for (const run of waiting) setTimeout(run, 0);
     hideSidebar(currentEditing());
     apply();
     watchStorageIfWanted();
@@ -657,7 +672,8 @@
   // As the frontend's own navigate() does (history.pushState, then "location-changed"), so the S1
   // doesn't load the whole frontend again for a doorbell view and again for the way back. Only on this
   // page's own origin; the app checked the URL already (HaUrls). The app opens a notification's view
-  // and goes back with `replace`, so the view doesn't stay in the history for Back to find later.
+  // and goes back with `replace`, so the view doesn't stay in the history for Back to find later. The address the page
+  // is at already is no new step either, as when a browser follows a link to its own page (#3919).
   portListeners.push((m) => {
     if (!m || m.type !== "navigate" || window !== window.top) return;
     let target;
@@ -665,7 +681,8 @@
     if (target.origin !== location.origin) return;
     const path = target.pathname + target.search + target.hash;
     if (document.querySelector("home-assistant")) {
-      if (m.replace) history.replaceState(null, "", path); else history.pushState(null, "", path);
+      if (m.replace) history.replaceState(null, "", path);
+      else if (path !== location.pathname + location.search + location.hash) history.pushState(null, "", path);
       window.dispatchEvent(new CustomEvent("location-changed"));
     } else if (m.replace) {
       location.replace(path);

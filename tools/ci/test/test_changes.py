@@ -1,5 +1,7 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -88,7 +90,7 @@ class PrTypes(unittest.TestCase):
         self.assertEqual(running('frames/aqara-s1-plus/tools/root/s1kiosk_root.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frames/shelly-wall-display-xl/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
         self.assertEqual(running('frames/sonoff-nspanel-pro-120/tools/root/glassworks_agent.sh'), {'root', 'web', 'site'})
-        self.assertEqual(running('frame-agent/glassworks_agent_lib.sh'), {'root', 'size', 'web'})
+        self.assertEqual(running('frame-agent/glassworks_agent_lib.sh'), {'app', 'root', 'size', 'web'})
 
     def test_every_frames_root_shell_suite_runs_in_the_root_job(self):
         # Mirror 1.1's suite existed for weeks without CI running it: neither the root job nor its path rule knew it.
@@ -117,7 +119,7 @@ class PrTypes(unittest.TestCase):
         self.assertIn('root', running('frames/lululemon-mirror-1.1/FRAME-CHANGELOG.md'))
 
     def test_the_radio_also_runs_the_s1_size_check_which_bundles_it(self):
-        self.assertEqual(running('frames/aqara-s1-plus/tools/radio/firmware/x.gbl'), {'root', 'size', 'web', 'site'})
+        self.assertEqual(running('frames/aqara-s1-plus/tools/radio/firmware/x.gbl'), {'app', 'root', 'size', 'web', 'site'})
 
     def test_the_radio_helper_also_runs_the_unit_tests_that_pin_its_ports(self):
         # CaptivePortalTest (#197): the app's portal ports are the helper's PORTAL_DNS and PORTAL_HTTP.
@@ -125,14 +127,14 @@ class PrTypes(unittest.TestCase):
                          {'app', 'app_others', 'root', 'size', 'web', 'site'})
 
     def test_a_frame_module_runs_the_android_jobs(self):
-        self.assertTrue({'app', 'app_kiosk', 'app_others', 'app_apk', 'api23', 'size'} <=
+        self.assertTrue({'app', 'app_kiosk', 'app_others', 'api23', 'size'} <=
                         running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
         self.assertNotIn('app_vitro', running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
 
     def test_core_kotlin_runs_the_android_jobs_but_not_the_libraries_or_web(self):
         # And Vitro's tests and device parity, which draw in the core.
         self.assertEqual(running('core/src/main/java/dev/glassworks/setup/SetupOverlay.kt'),
-                         {'app', 'app_others', 'app_kiosk', 'app_vitro', 'app_apk', 'api23', 'size', 'size_generic', 'vitro_parity'})
+                         {'app', 'app_others', 'app_kiosk', 'app_vitro', 'api23', 'size', 'size_generic', 'vitro_parity'})
 
     def test_unit_test_edits_skip_apk_builds_size_and_lint(self):
         self.assertEqual(running('engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/TileCardTest.kt'),
@@ -173,7 +175,7 @@ class PrTypes(unittest.TestCase):
     def test_a_library_runs_its_own_checks(self):
         # libs/voice runs wake_word but skips Vitro's 6 runners and unrelated library interop tests.
         self.assertEqual(running('libs/voice/src/main/java/dev/glassworks/voice/WakeWords.kt'),
-                         {'app', 'app_others', 'app_kiosk', 'app_apk', 'libs_api23', 'api23', 'libs_publish', 'wake_word', 'size', 'size_generic'})
+                         {'app', 'app_others', 'app_kiosk', 'libs_api23', 'api23', 'libs_publish', 'wake_word', 'size', 'size_generic'})
         self.assertIn('esphome', running('libs/esphome-api/src/main/kotlin/dev/glassworks/esphome/ApiServer.kt'))
         self.assertNotIn('urlcast', running('libs/esphome-api/src/main/kotlin/dev/glassworks/esphome/ApiServer.kt'))
         self.assertIn('urlcast', running('libs/urlcast/src/main/java/dev/glassworks/urlcast/Receiver.kt'))
@@ -266,7 +268,7 @@ class PrTypes(unittest.TestCase):
         self.assertNotEqual(running('core/build.gradle.kts'), set(changes.RULES))
 
     def test_the_s1_hotspot_name_overlay_runs_app_and_its_release_build(self):
-        self.assertTrue({'app', 'app_apk'} <= running('frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh'))
+        self.assertTrue({'app', 'size'} <= running('frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh'))
 
     def test_a_packaged_licence_runs_the_publishing_dry_run(self):
         self.assertIn('libs_publish', running('LICENSES/BSD-3-Clause.txt'))
@@ -349,7 +351,7 @@ class AWorkflowChange(unittest.TestCase):
     yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
     # Every job nothing else needs or takes text from.
     ALONE = {'libs-api23', 'api23', 'api23-generic-lint', 'vitro-parity-coverage', 'vitro-parity-issues', 'libs-publish', 'intercom', 'wake-word', 'web', 'refract',
-             'scripts', 'vitro-parity-web-cache', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size', 'size-generic', 'branding', 'site'}
+             'scripts', 'vitro-parity-web-cache', 'vitro-parity-kept', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size-generic', 'branding', 'site'}
 
     def edited(self, *jobs, line='    # edited'):
         text = self.yml
@@ -397,7 +399,8 @@ class AWorkflowChange(unittest.TestCase):
                 return ''
             if job == 'changes':
                 return 'true' if what.removeprefix('outputs.') in on else 'false'
-            return {'outputs.mode': 'selected', 'outputs.big': 'true' if big else 'false', 'outputs.web_cache_key': 'k'}[what]
+            return {'outputs.mode': 'selected', 'outputs.big': 'true' if big else 'false', 'outputs.web_cache_key': 'k',
+                    'outputs.web_prove': 'true', 'outputs.web_fresh': ''}[what]
 
         def judge(text):
             """GitHub's expression, of what the jobs' conditions use: names, 'strings', ==, !=, &&, ||, ! and brackets."""
@@ -499,8 +502,8 @@ class AWorkflowChange(unittest.TestCase):
     def test_a_job_others_need_or_take_text_from_runs_them_too(self):
         touched = lambda *jobs: changes.workflow_jobs(self.yml, self.edited(*jobs))
         # The app check gates the big draw, whose job runs vitro-parity's steps, and the reporter reads both.
-        self.assertEqual(touched('app-apk'), {'app-apk', 'app', 'vitro-parity-go', 'vitro-parity-big', 'vitro-parity-issues'})
-        self.assertEqual(touched('vitro-parity'), {'vitro-parity', 'vitro-parity-big', 'vitro-parity-issues', 'vitro-parity-web-cache'})
+        self.assertEqual(touched('app-apk'), {'app-apk', 'app', 'vitro-parity-go', 'vitro-parity-big', 'vitro-parity-kept', 'vitro-parity-issues'})
+        self.assertEqual(touched('vitro-parity'), {'vitro-parity', 'vitro-parity-big', 'vitro-parity-kept', 'vitro-parity-issues', 'vitro-parity-web-cache'})
         self.assertLess(touched('vitro-parity'), touched('vitro-parity-select'))
         # An anchor the change adds, or one it takes away, with another job using it.
         shared = self.edited('root', line='    env: &mine').replace('\n  site:\n', '\n  site:\n    env: *mine\n')
@@ -525,9 +528,10 @@ class AWorkflowChange(unittest.TestCase):
         files = ['docs/ci.md', 'tools/vitro-parity/device.mjs', 'tools/vitro-parity/select-ci.sh', 'tools/vitro-parity/test/test_affected.py',
                  'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt']
         ran, _ = self.runs(self.edited('vitro-parity-select', 'vitro-parity', 'vitro-parity-big'), *files)
-        # The big draw waits for the app check, so the app's switches are on too; root, sizes, lint and the rest aren't.
-        self.assertLessEqual({'app', 'app_others', 'app_vitro', 'vitro_parity', 'web', 'site', 'parity_ffmpeg'}, ran)
-        self.assertFalse(ran & {'root', 'size', 'size_generic', 'api23', 'libs_api23', 'libs_publish', 'branding', 'intercom', 'perf_webrtc',
+        # The big draw waits for the app check, so the app's switches are on too, `size` with its release
+        # build among them; root, lint and the rest aren't.
+        self.assertLessEqual({'app', 'app_others', 'app_vitro', 'size', 'vitro_parity', 'web', 'site', 'parity_ffmpeg'}, ran)
+        self.assertFalse(ran & {'root', 'size_generic', 'api23', 'libs_api23', 'libs_publish', 'branding', 'intercom', 'perf_webrtc',
                                 'immich_contract', 'nspanel_radio', 'refract', 'wake_word', 'perf'})
 
     def test_only_a_pull_request_is_narrowed(self):
@@ -594,7 +598,7 @@ class PrYmlFollowsTheTable(unittest.TestCase):
                 if job == 'app-apk':
                     # app-apk also hosts the per-library interop checks (esphome, raop, urlcast, avtransport).
                     expected = (
-                        "${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false' "
+                        "${{ !cancelled() && (needs.changes.result != 'success' "
                         "|| needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' "
                         "|| needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}"
                     )
@@ -629,23 +633,36 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             self.assertIn("(github.event_name != 'push' || github.ref != 'refs/heads/main')", job_if, job)
         self.assertIn('Device parity skipped: push to main', self.jobs['changes'])
 
-    def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
+    def test_a_draft_runs_only_scripts_and_ready_for_review_runs_the_rest(self):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
         self.assertIn('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n', on)
+        self.assertIn('set -- "$@" --draft ;;', self.jobs['changes'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            changes.main(['--files', 'core/src/main/java/a/B.kt', 'docs/ci.md', '--draft'])
+        self.assertEqual(sorted(out.getvalue().split()), sorted(f'{key}={"true" if key == "app" else "false"}' for key in changes.RULES))
+        # With those, every job but `app` and `scripts` is skipped: by its own rule, the event, or a job it needs.
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
             self.assertIn('github.event.pull_request.draft != true', job_if, job)
+        for job, body in self.jobs.items():
+            if job not in ('changes', 'app', 'scripts'):
+                self.assertRegex(re.search(r'^    if: (.*)$', body, re.M).group(1), r'needs\.changes\.outputs|github\.ref|needs\.vitro-parity-', job)
         for job in ('vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
             self.assertIn("needs.vitro-parity-select.outputs.mode != 'skip'", job_if, job)
-        self.assertIn('Device parity skipped: draft PR. Mark it ready for review to run it.', self.jobs['changes'])
-        # Required checks and host parity jobs still run on drafts and never wait on the device run.
+        # The required checks never wait on the device run.
         for job in ('app', 'web', 'scripts', 'root', 'wake-word', 'app-tests-vitro', 'vitro-parity-generated', 'vitro-parity-coverage'):
-            body = self.jobs[job]
-            self.assertNotIn('pull_request.draft', body, job)
-            needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', body, re.M).group(1))
+            needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', self.jobs[job], re.M).group(1))
             for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity', 'vitro-parity-go', 'vitro-parity-big'):
                 self.assertNotIn(dev_job, needs, f'{job} must not depend on {dev_job}')
+        # A draft's size comment stays: nobody said that its change no longer touches the APKs.
+        self.assertEqual(self.jobs['changes'].count("github.event.pull_request.draft != true && steps.pick.outputs.size == 'false'"), 2)
+
+    def test_the_base_is_built_without_lint_and_the_branch_with_it(self):
+        for job, module in (('size', ':kiosk'), ('size-generic', ':generic-android')):
+            calls = re.findall(rf'\./gradlew --stacktrace {module}:assembleRelease[^\n;]*', self.jobs[job])
+            self.assertEqual([' -x lintVitalRelease ' in c for c in calls], [False, True], job)
 
     def test_a_pull_requests_big_draw_waits_for_the_app_tests(self):
         def job_if(job):
@@ -724,6 +741,12 @@ class WhatAPushIsComparedWith(unittest.TestCase):
                 FINISHED=finished, FETCHES=' '.join(fetches), GITHUB_OUTPUT=str(tmp / 'out'), GITHUB_STEP_SUMMARY=str(tmp / 'md')))
             return (tmp / 'out').read_text().split(' --summary')[0]
 
+    def test_only_a_draft_asks_for_nothing_but_scripts(self):
+        for draft, args in (('true', '--base HEAD^1 --pull-request --draft'), ('false', '--base HEAD^1 --pull-request')):
+            with patch.dict(os.environ, DRAFT=draft):
+                self.assertEqual(self.picked('pull_request'), args)
+                self.assertEqual(self.picked('schedule'), '--all')
+
     def test_main_compares_with_its_last_finished_run_or_runs_everything(self):
         self.assertEqual(self.picked('push', finished='done', fetches=('done', 'before')), '--base done')
         # The push before may be a merge whose own run never started, so it's no base on main.
@@ -743,7 +766,7 @@ class WhatAPushIsComparedWith(unittest.TestCase):
         yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
         self.assertIn("GENERIC: ${{ steps.pick.outputs.size_generic != 'false' }}", yml)
         comment = (ROOT / '.github/workflows/size-comment.yml').read_text(encoding='utf-8')
-        read = re.search(r"skipped=\$\((python3 -c '.*') \"\$in/pr\.json\"\)", comment)[1]
+        read = re.search(r"skipped=\$\((python3 -c '.*') \"\$who\"\)", comment)[1]
         for generic, skipped in ((True, 'False'), (False, 'True')):
             with tempfile.TemporaryDirectory() as tmp:
                 pr = Path(tmp) / 'pr.json'
@@ -871,18 +894,60 @@ class PrYmlSpeedUps(unittest.TestCase):
         self.assertEqual(set(others_cmd[2::2]), {kiosk_task} | {tasks.split()[0] for tasks in vitro_shards.values()})
         self.assertIn('    strategy:\n      fail-fast: false\n', self.jobs['app-tests-vitro'])
 
-    def test_the_release_build_and_update_check_run_beside_the_tests(self):
-        apk = self.jobs['app-apk']
-        self.assertIn('        run: ./gradlew --stacktrace :kiosk:assembleRelease\n', apk)
-        self.assertIn('tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/'
-                      'kiosk-release-unsigned.apk\n', apk)
+    def test_the_s1s_release_is_built_once_and_checked_before_the_base(self):
+        size = self.jobs['size']
+        own, base = size.split('      - name: Release APKs of the base\n', 1)
+        for step in (':kiosk:assembleRelease', 'tools/release/check-update-compat.sh "$RUNNER_TEMP/apk/head-$abi.apk"', '        id: own\n'):
+            self.assertIn(step, own)
+        self.assertIn('        id: base\n        continue-on-error: true\n', base)
+        for name, job in self.jobs.items():
+            self.assertTrue(name == 'size' or ':kiosk:assembleRelease' not in job, name)
+
+    def step(self, job, name):
+        """The step's script, as it runs."""
+        body = self.jobs[job].split(f'      - name: {name}\n', 1)[1].split('\n      - ', 1)[0].split('        run: |\n', 1)[1]
+        return ''.join(line[10:] if line.strip() else '\n' for line in body.split('\n\n  ', 1)[0].splitlines(True)) + '\n'
+
+    def test_the_app_check_stops_on_the_sizes_own_verdict_and_not_on_its_report(self):
+        script = self.step('app', 'Every shard passed')
+        def gate(size, outputs=None, draft='false', **others):
+            needs = {'changes': {'result': 'success', 'outputs': {}}, 'app-tests-kiosk': {'result': 'success', 'outputs': {}}, 'app-apk': {'result': 'skipped', 'outputs': {}},
+                     'size': {'result': size, 'outputs': outputs or {}}}
+            needs |= {k.replace('_', '-'): {'result': v, 'outputs': {}} for k, v in others.items()}
+            done = subprocess.run(['bash', '-e', '-c', script], env={**os.environ, 'NEEDS': json.dumps(needs), 'DRAFT': draft}, capture_output=True, text=True)
+            return done.returncode == 0, done.stdout
+        self.assertTrue(gate('success', {'own': 'ok'})[0])
+        self.assertTrue(gate('skipped')[0])
+        passed, says = gate('skipped', draft='true')
+        self.assertFalse(passed, 'a skipped or green check would let a draft just marked ready be merged')
+        self.assertIn('Mark it ready for review', says)
+        self.assertTrue(gate('failure', {'own': 'ok', 'over': ''})[0], 'the base or the report failed, not this branch')
+        self.assertFalse(gate('failure')[0], "the release build or the update check didn't get through")
+        self.assertFalse(gate('cancelled')[0])
+        self.assertFalse(gate('failure', {'own': 'ok'}, app_tests_kiosk='failure')[0])
+        passed, says = gate('failure', {'over': 'arm64-v8a: the APK is 121.50 MB, 1.50 MB over its budget of 120.00 MB. Only the maintainer raises the budget.'})
+        self.assertFalse(passed)
+        self.assertIn('::error::Gate: arm64-v8a: the APK is 121.50 MB, 1.50 MB over its budget', says)
+
+    def test_the_size_job_says_what_is_wrong_and_what_stops_a_merge(self):
+        script = self.step('size', 'Within the budget, and everything measured')
+        def end(over='', bundle='success', base='success'):
+            done = subprocess.run(['bash', '-e', '-c', script], env={**os.environ, 'OVER': over, 'BUNDLE': bundle, 'BASE': base}, capture_output=True, text=True)
+            return done.returncode, done.stdout
+        self.assertEqual(end(), (0, ''))
+        code, says = end('1.50 MB over its budget')
+        self.assertEqual((code, says), (1, '::error::1.50 MB over its budget\n'))
+        for one in ({'bundle': 'failure'}, {'base': 'failure'}):
+            code, says = end(**one)
+            self.assertEqual(code, 1)
+            self.assertIn("This alone doesn't stop a merge.", says)
 
     def test_a_failed_app_build_says_why(self):
         """#3623: `:kiosk:packageRelease` failed twice with no cause in the log. Every job that packages the app prints
         the stack trace, and the machine's disk and memory after a failure."""
         packages = re.compile(r':(?:kiosk|generic-android|engine-vitro):(?:assemble|bundle)')
         jobs = {name for name, job in self.jobs.items() if packages.search(job)}
-        self.assertEqual(jobs, {'app-apk', 'size', 'size-generic', 'vitro-parity-apk'})
+        self.assertEqual(jobs, {'size', 'size-generic', 'vitro-parity-apk'})
         for name in jobs:
             for call in re.findall(r'\./gradlew [^\n]*', self.jobs[name]):
                 if packages.search(call):
@@ -930,9 +995,8 @@ class PrYmlSpeedUps(unittest.TestCase):
     def test_app_passes_only_when_every_shard_did(self):
         """`app` is the required check: a failed or cancelled shard must fail it, whatever ran around it."""
         app = self.jobs['app']
-        self.assertIn('    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk]\n', app)
+        self.assertIn('    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk, size]\n', app)
         self.assertIn('NEEDS: ${{ toJSON(needs) }}', app)
-        self.assertIn('\'del(.changes) | [.[].result] | all(IN("success", "skipped"))\'', app)
         self.assertNotIn('continue-on-error', app)
 
     def test_the_generated_parity_cases_run_whenever_vitro_tests_do(self):
@@ -954,9 +1018,10 @@ class PrYmlSpeedUps(unittest.TestCase):
             'libs/raop/src/main/java/a/B.kt', 'libs/urlcast/src/main/java/a/B.kt',
             'libs/avtransport/src/main/java/a/B.kt', 'THIRD-PARTY-NOTICES.md',
             'tools/release/check-update-compat.sh', 'frames/aqara-s1-plus/tools/radio/hotspot-name/build.sh',
-            'tools/vitro-parity/cards.json', 'tools/perf/test/stats-cases.json', 'CHANGELOG.md',
+            'tools/vitro-parity/cards.json', 'tools/perf/test/stats-cases.json', 'CHANGELOG.md', 'frames/aqara-s1-plus/budgets.json',
+            'frame-agent/x', 'tools/size/parts.json', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio/firmware/x.gbl',
         ]
-        children = ('app_others', 'app_kiosk', 'app_vitro', 'app_apk', 'esphome', 'raop', 'urlcast', 'avtransport')
+        children = ('app_others', 'app_kiosk', 'app_vitro', 'size', 'esphome', 'raop', 'urlcast', 'avtransport')
         for f in samples:
             r = running(f)
             if r & set(children):
@@ -1119,6 +1184,61 @@ esac
     'dpkg-deb': 'case "$3" in Package) echo ffmpeg ;; Version) echo 7 ;; esac\n',
     'dpkg-query': 'printf 7\n',
 }
+
+
+@unittest.skipUnless(shutil.which('bash') and os.name == 'posix', 'runs the step\'s own script')
+class ImmichPull(unittest.TestCase):
+    """pr.yml's pull of Immich's images: many short tries at the registry's rate limit, one more at anything else."""
+    step = re.search(r"      - name: Pull the server, Postgres and Redis\n(?:        .*\n)*?        run: \|\n((?:          .*\n)+)",
+                     (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')).group(1)
+    REFUSED = 'Error response from daemon: toomanyrequests: retry-after: 493.168µs, allowed: 44000/minute'
+    GONE = 'Error response from daemon: manifest unknown'
+
+    def pull(self, *answers):
+        """Runs the step; docker fails with each of [answers] in turn, the last one again and again, or works on None."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            for i, a in enumerate(answers):
+                (tmp / f'answer{i + 1}').write_text(f'{a}\n' if a else '')
+            (tmp / 'docker').write_text('#!/usr/bin/env bash\ncd "$ANSWERS"; echo x >> calls; n=$(wc -l < calls); [ -e "answer$n" ] || n=$(ls answer* | wc -l)\n'
+                                        'if [ -s "answer$n" ]; then cat "answer$n" >&2; exit 1; fi; echo Pulled\n')
+            (tmp / 'sleep').write_text('#!/usr/bin/env bash\necho "$1" >> "$ANSWERS/slept"\n')
+            for f in ('docker', 'sleep'):
+                (tmp / f).chmod(0o755)
+            p = subprocess.run(['bash', '-e', '-c', re.sub('(?m)^ {10}', '', self.step)], cwd=tmp, capture_output=True, text=True, timeout=30,
+                               env=dict(os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', ANSWERS=str(tmp)))
+            slept = [int(x) for x in (tmp / 'slept').read_text().split()] if (tmp / 'slept').exists() else []
+            return p.returncode, len((tmp / 'calls').read_text().split()), slept, p.stdout
+
+    def test_a_pull_that_works_is_one_try(self):
+        self.assertEqual(self.pull(None)[:3], (0, 1, []))
+
+    def test_a_refused_pull_is_tried_often_with_short_uneven_waits(self):
+        code, tries, slept, _ = self.pull(*[self.REFUSED] * 6, None)
+        self.assertEqual((code, tries, len(slept)), (0, 7, 6))
+        waits = [s for _ in range(4) for s in self.pull(self.REFUSED)[2]]
+        self.assertEqual(set(waits), {5, 6, 7})
+
+    def test_it_gives_up_after_twelve_and_the_rerun_knows_why(self):
+        code, tries, _, out = self.pull(self.REFUSED)
+        self.assertEqual((code, tries), (1, 12))
+        self.assertIn("::error::couldn't pull Immich's images after 12 tries", out)
+        spec = importlib.util.spec_from_file_location('rerun_flakes', ROOT / 'tools/ci/rerun_flakes.py')
+        flakes = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(flakes)
+        # As GitHub's log shows it.
+        log = '##[group]Run pull\n##[endgroup]\n' + out.replace('::error::', '##[error]').replace('::warning::', '##[warning]') + '##[error]Process completed with exit code 1.\n'
+        self.assertRegex(flakes.download_failure(log) or '', '^Docker: the registry refused')
+        _, _, _, gone = self.pull(self.GONE)
+        self.assertIsNone(flakes.download_failure(log.replace(out.replace('::error::', '##[error]').replace('::warning::', '##[warning]'), gone.replace('::error::', '##[error]'))))
+
+    def test_anything_else_shows_after_a_second_try(self):
+        code, tries, _, out = self.pull(self.GONE)
+        self.assertEqual((code, tries), (1, 2))
+        self.assertIn('manifest unknown', out)
+        self.assertIn('after 2 tries', out)
+        self.assertEqual(self.pull(self.GONE, None)[:2], (0, 2))
+        self.assertEqual(self.pull(self.GONE, self.REFUSED, self.REFUSED, self.GONE)[:2], (1, 4))
 
 
 class AptInstall(unittest.TestCase):

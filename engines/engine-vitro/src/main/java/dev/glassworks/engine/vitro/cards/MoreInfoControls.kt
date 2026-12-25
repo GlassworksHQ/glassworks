@@ -19,6 +19,7 @@ import android.view.View
 import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
+import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -28,6 +29,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -121,6 +123,7 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
     var host = context
     while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
     asksForInput(context)
+    dev.glassworks.engine.vitro.ui.OpenDialogs.add(this)
     val owner = (host as? android.app.Activity)?.window ?: return false
     if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
         return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)
@@ -134,28 +137,7 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
  * Keeps a fullscreen dialog's content above the soft keyboard when [Window.keepPanelFullscreen] returned true
  * (fullscreen windows ignore `adjustResize` and may pan the focused field while leaving actions behind the keyboard).
  */
-internal fun View.avoidKeyboard() {
-    if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
-        setOnApplyWindowInsetsListener { _, insets ->
-            setPadding(0, 0, 0, dev.glassworks.platform.Platform.imeBottom(insets))
-            insets
-        }
-    } else {
-        val visible = android.graphics.Rect()
-        val listener = android.view.ViewTreeObserver.OnGlobalLayoutListener {
-            getWindowVisibleDisplayFrame(visible)
-            if (!visible.isEmpty) {
-                val overlap = (height - visible.height()).coerceAtLeast(0)
-                if (paddingBottom != overlap) setPadding(0, 0, 0, overlap)
-            }
-        }
-        if (isAttachedToWindow) viewTreeObserver.addOnGlobalLayoutListener(listener)
-        addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) = viewTreeObserver.addOnGlobalLayoutListener(listener)
-            override fun onViewDetachedFromWindow(v: View) = viewTreeObserver.removeOnGlobalLayoutListener(listener)
-        })
-    }
-}
+internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 
 /**
  * HA's dialog surface: `--ha-dialog-surface-background`, else `--card-background-color` (never `--ha-card-background`).
@@ -163,7 +145,7 @@ internal fun View.avoidKeyboard() {
 internal fun dialogSurface(theme: ResolvedTheme): Int =
     ThemeResolver.parseColor(theme.vars["ha-dialog-surface-background"])
         ?: ThemeResolver.parseColor(theme.vars["card-background-color"])
-        ?: theme.cardBackgroundColor
+        ?: theme.plainCardColor
 
 /**
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px

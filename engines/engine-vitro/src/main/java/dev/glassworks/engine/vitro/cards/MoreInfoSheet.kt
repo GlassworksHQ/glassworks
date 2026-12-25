@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -44,6 +45,8 @@ import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261125.1): `ha-adaptive-dialog`'s
@@ -63,7 +66,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
     // Seed before layout. GeckoView's vh then follows the page offer, including in split windows.
-    private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+    private var controlHeightDp = ctx.context.resources.displayHeightPx / ctx.dp
 
     // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
     private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
@@ -394,10 +397,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
-                    val scale = runCatching {
-                        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-                    }.getOrDefault(1f)
-                    t.entered(wide, (duration * scale).toLong())
+                    t.entered(wide, (duration * AnimatorScale.reader(context)).toLong())
                     anim.withEndAction { t.shown() }
                 }
                 anim.start()
@@ -1196,6 +1196,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ctx.callService("alarm_control_panel", service, data, null)
         }
         if (!AlarmModes.needsCode(s, mode)) return send(null)
+        val over = OpenWindows.spot(ctx.context)
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
             val defaultCode = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
                 ?.opt("default_code")?.takeIf { it != JSONObject.NULL && it.toString().isNotEmpty() }
@@ -1203,7 +1204,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (dismissed) return@post revert()
                 if (defaultCode != null) return@post send(null)
                 val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
-                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert) { send(it) }
+                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert, over = over) { send(it) }
             }
         }
     }
@@ -1486,8 +1487,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     return (b.width() / dp) to (b.height() / dp)
                 }
             }
-            val dm = context.resources.displayMetrics
-            return (dm.widthPixels / dp) to (dm.heightPixels / dp)
+            val r = context.resources
+            return (r.displayWidthPx / dp) to (r.displayHeightPx / dp)
         }
 
         /** `<ha-relative-time capitalize>` of the last change ("Now", "5 minutes ago"); empty without a timestamp. */

@@ -74,6 +74,13 @@ class ButtonCardViewTest {
     @After
     fun stopIcons() = icons.stop(0)
 
+    /** One it asked would answer for the next test's in this process. */
+    @After
+    fun noQuestionOpen() {
+        dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown?.dismiss()
+        dev.glassworks.engine.vitro.cards.HaConfirmDialog.forget()
+    }
+
     private fun ctx(admin: Boolean = false) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),

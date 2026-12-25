@@ -42,7 +42,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     // Before anything is built: the header, the sidebar and the sections all check `view_columns` against it.
     ctx.scope.viewColumns = maxColumns
     // hui-view-header.ts uses a viewport media query. Only the grid loses the dock width.
-    val viewport = (resources.displayMetrics.widthPixels / dp).toInt()
+    val viewport = this.viewport.widthDp
     val header = buildViewHeader(view, ctx, viewport)
     // The sidebar's cards below the first screen wait for chunks as the sections' do ([SectionSlices]): planned as one
     // column of its sections, stacked, their chunks queued with the sections' by their tops. Planned where it is: beside
@@ -131,7 +131,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         if (asked) return@addOnLayoutChangeListener
         val w = sectionsWidthDp()
-        val viewportNow = (resources.displayMetrics.widthPixels / dp).toInt()
+        val viewportNow = this@buildSectionsView.viewport.widthDp
         val headerChanged = view.header.layout == "responsive" && (viewport >= 768) != (viewportNow >= 768)
         if (w <= 0 || (!headerChanged && sectionsMaxColumns(view, ctx, w) == maxColumns)) return@addOnLayoutChangeListener
         asked = true
@@ -221,7 +221,7 @@ internal fun VitroView.rebuildForColumns(index: Int) {
 }
 
 // Subtract physical pixels before rounding once, both at construction and on resize.
-private fun VitroView.sectionsWidthDp() = ((resources.displayMetrics.widthPixels - sidebar.inset) / dp).toInt()
+private fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
 internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {
@@ -671,6 +671,7 @@ internal class SectionsViewLayout(
                 t.measure(exactly(0), exactly(0))
             }
         }
+        ownHeight = y
         val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(y, MeasureSpec.getSize(heightMeasureSpec)) else y
         setMeasuredDimension(width, height)
     }
@@ -692,14 +693,26 @@ internal class SectionsViewLayout(
             }
         }
         if (footerShown()) {
-            val flowTop = (b - t) - footer!!.measuredHeight
-            footer.layout(innerLeft, flowTop, innerLeft + footer.measuredWidth, b - t)
+            val flowTop = footerTop(footer!!, b - t)
+            footer.layout(innerLeft, flowTop, innerLeft + footer.measuredWidth, flowTop + footer.measuredHeight)
         } else {
             // Clear `PFLAG_FORCE_LAYOUT` while hidden so a later visibility change on the footer card bubbles
             // `requestLayout()` up to this container and `ViewRootImpl`.
             footer?.layout(0, 0, 0, 0)
         }
         updateStickyFooter()
+    }
+
+    /** What the view's own parts take, px, whatever height it's given. */
+    private var ownHeight = 0
+
+    /**
+     * Where [f] stands in a view [high] px tall: at its end, or at the screen's under a shorter one. Not at the end of what is
+     * scrolled on for a card that runs past it ([ReachingScrollView]): Home Assistant's footer then passes over that card.
+     */
+    private fun footerTop(f: View, high: Int): Int {
+        val screen = (parent as? android.widget.ScrollView)?.let { it.height - it.paddingTop - it.paddingBottom } ?: high
+        return min(high, max(ownHeight, screen)) - f.measuredHeight
     }
 
     /**
@@ -719,7 +732,7 @@ internal class SectionsViewLayout(
             return
         }
         val viewportH = scroller?.height?.takeIf { it > 0 } ?: height
-        val flowTop = height - f.measuredHeight
+        val flowTop = footerTop(f, height)
         val stickyTop = scrollY + viewportH - rowGap - f.measuredHeight
         val renderedTop = min(flowTop, stickyTop).coerceAtLeast(0)
         f.translationY = (renderedTop - flowTop).toFloat()

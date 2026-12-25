@@ -314,14 +314,6 @@
     "border-left-color"
   ],
   "noSideBorderTypes": [
-    "tile",
-    "toggle-group",
-    "shortcut",
-    "alert",
-    "home-summary",
-    "updates",
-    "repairs",
-    "discovered-devices",
     "iframe"
   ],
   "stackProperties": [
@@ -378,7 +370,23 @@
     "ha-tile-info-secondary-color",
     "ha-tile-icon-border-radius",
     "ha-card-features-border-radius",
-    "ha-picture-border-radius"
+    "ha-picture-border-radius",
+    "ha-switch-thumb-box-shadow",
+    "ha-entity-toggle-switch-size",
+    "ha-entity-toggle-switch-width",
+    "ha-entity-toggle-switch-thumb-size",
+    "ha-slider-indicator-color",
+    "ha-slider-track-size",
+    "ha-heading-card-title-font-weight",
+    "ha-heading-card-title-line-height",
+    "ha-heading-card-subtitle-color",
+    "ha-heading-card-subtitle-font-size",
+    "ha-heading-card-subtitle-font-weight",
+    "ha-heading-card-subtitle-line-height",
+    "ha-picture-card-background-color",
+    "ha-picture-card-text-color",
+    "ha-picture-icon-button-color",
+    "ha-picture-icon-button-on-color"
   ],
   "cardVariableReaders": {
     "ha-card-header-font-family": [
@@ -413,11 +421,21 @@
     "ha-switch-": [
       "entities"
     ],
-    "ha-slider-thumb-color": [
+    "ha-entity-toggle-switch-": [
       "entities"
     ],
-    "ha-heading-card-title-": [
+    "ha-slider-": [
+      "entities"
+    ],
+    "ha-heading-card-": [
       "heading"
+    ],
+    "ha-picture-card-": [
+      "picture-entity",
+      "picture-glance"
+    ],
+    "ha-picture-icon-button-": [
+      "picture-glance"
     ],
     "ha-tile-icon-border-radius": [
       "tile",
@@ -6136,6 +6154,10 @@
               "*"
             ]
           },
+          "integration": {
+            "pattern": "^(?![0-9a-f]{32}$)[a-z0-9_]+$"
+          },
+          "entity": "any",
           "not": "@autoEntitiesRule",
           "or": {
             "list": "@autoEntitiesRule"
@@ -6145,9 +6167,20 @@
           },
           "options": "any",
           "sort": "@autoEntitiesSort"
-        }
+        },
+        "notNull": [
+          "integration"
+        ],
+        "note": "`entity` is no rule of auto-entities 1.16.1 (src/filter.ts, RULES): in an entry's own keys its setConfig throws, and the native card draws that error (AutoEntitiesConfig.unknownRule); inside `not`, `or` and `and` it matches nothing. `integration` matches the entity's platform or its config entry's id: only a plain name that can't be an id (26 capitals and digits, 32 lowercase hex digits in older homes) is claimed."
       },
       "autoEntitiesSort": {
+        "anyOf": [
+          "@autoEntitiesSortBy",
+          "text"
+        ],
+        "note": "`sort: name`: src/main.ts of auto-entities 1.16.1 reads `sort.method`, which a text doesn't have, and sorts nothing"
+      },
+      "autoEntitiesSortBy": {
         "by": "method",
         "default": "(unset)",
         "cases": {
@@ -6952,6 +6985,20 @@
           "others": "any"
         }
       },
+      "layoutCardTracks": {
+        "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
+        "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
+        "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
+      },
+      "layoutCardGap": {
+        "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
+        "why": "one px value, or two (the rows' gap, then the columns')"
+      },
+      "layoutCardQuery": {
+        "pattern": "^(?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*(?:, (?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*)*$",
+        "why": "a width or a height in whole px and the orientation, written as the browser writes a media query",
+        "note": "layout-card looks a query's layout up by the text the browser gives back (`mediaquery[q.media]`, 2.4.7 src/layouts/grid.ts), so `(max-width:600px)` without the space finds none there and its script throws. Vitro reads the same queries as a `screen` condition does (evaluateMediaQuery)"
+      },
       "layoutCardGrid": {
         "keys": {
           "grid_columns": "any",
@@ -6960,14 +7007,20 @@
           "grid_max_columns": "any",
           "grid_min_rows": "any",
           "grid_max_rows": "any",
-          "grid-template-columns": {
-            "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
-            "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
-          },
-          "grid-gap": {
-            "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
-            "why": "one px value, or two (the rows' gap, then the columns')"
+          "grid-template-columns": "@layoutCardTracks",
+          "grid-gap": "@layoutCardGap",
+          "mediaquery": {
+            "keys": {},
+            "names": "@layoutCardQuery",
+            "others": {
+              "keys": {
+                "grid-template-columns": "@layoutCardTracks",
+                "grid-gap": "@layoutCardGap",
+                "margin": "any",
+                "padding": "any"
+              },
+              "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin or padding there does nothing"
+            }
           },
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
@@ -11530,26 +11583,32 @@
             }
           },
           "idle_view": {
-            "keys": {
-              "when_idle": {
-                "values": [
-                  true,
-                  false
-                ]
+            "anyOf": [
+              {
+                "keys": {
+                  "when_idle": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "when_paused": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "when_standby": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  }
+                }
               },
-              "when_paused": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "when_standby": {
-                "values": [
-                  true,
-                  false
-                ]
-              }
-            }
+              "text"
+            ],
+            "note": "mini-media-player 1.16.12 (src/model.ts:30,197-214; src/main.ts:418): primitives (true/false/null/string/number) leave idle?.when_* and idle?.after undefined so idleView and trackIdle are false; arrays and objects with `after` still fall back"
           },
           "tap_action": {
             "by": "action",

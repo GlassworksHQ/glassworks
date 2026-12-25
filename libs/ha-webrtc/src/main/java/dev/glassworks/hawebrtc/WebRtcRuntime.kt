@@ -158,6 +158,14 @@ internal class Playout {
         if (audible) heard++
     }
 
+    /** One that's there is heard from now on, or not any more. */
+    @Synchronized
+    fun change(audible: Boolean, set: (Boolean) -> Unit) {
+        if (audible) {
+            if (heard++ == 0) set(true)
+        } else if (--heard == 0) set(false)
+    }
+
     /** It goes, while its connection still works. */
     @Synchronized
     fun leave(audible: Boolean, set: (Boolean) -> Unit) {

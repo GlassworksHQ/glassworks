@@ -52,6 +52,7 @@ import kotlin.math.roundToInt
 class VitroFallbackReturnTest {
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+    @get:org.junit.Rule val clockMoves = ClockMoves()
 
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
@@ -94,6 +95,14 @@ class VitroFallbackReturnTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+    /** To where the veil has only just begun to come up. Not a set time: each frame of anything else that moves (a toast) takes 15 ms of it. */
+    private fun veilComesUp(page: Page) {
+        repeat(40) {
+            if ((page.view as ViewGroup).run { (0 until childCount).any { getChildAt(it) is HandoffVeil } }) return
+            after(HandoffCurtain.FRAME_MS)
+        }
+        throw AssertionError("no veil came up")
+    }
     /** To where the veil hides the native view whole. */
     private fun solidVeil() = after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
@@ -560,6 +569,8 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
+        fb.fallbackOpen().host.onTyped()
+        assertEquals("somebody types in it (#4190)", 1, host.typed)
         assertEquals("painted: its picture", fp.picture, capture(page))
 
         // Back on the native view, it keeps the page itself again.
@@ -688,10 +699,12 @@ class VitroFallbackReturnTest {
         val page = readyPage(fb, wall)
         awaitMain("an island") { fb.islandPages().isNotEmpty() }
         val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
+        // A toast moves meanwhile: it comes up a second from now, in the second pass.
+        vitroView(page).setConnectionBanner("Connection lost. Reconnecting…")
         // Ready while the veil still comes up, then ready under the solid one.
         for (solid in listOf(false, true)) {
             page.load("$base/energy")
-            after(HandoffCurtain.VEIL_DELAY_MS + 50)
+            veilComesUp(page)
             assertEquals("the veil comes up: the island still shows on the native view", View.VISIBLE, surface.visibility)
             if (solid) {
                 solidVeil()
@@ -728,7 +741,7 @@ class VitroFallbackReturnTest {
         val surface = (fb.islandPages().single().view as ViewGroup).getChildAt(0) as SurfaceView
         for (solid in listOf(false, true)) {
             page.load("$base/energy")
-            if (solid) solidVeil() else after(HandoffCurtain.VEIL_DELAY_MS + 50)
+            if (solid) solidVeil() else veilComesUp(page)
             fb.fallbackOpen().host.run { onFirstPaint(); readyPage(fb.fallbackPage().loads.last()) }
             idle()
             assertEquals("fading out: the island's surface gone", View.INVISIBLE, surface.visibility)

@@ -197,6 +197,8 @@ data class ParityCase(
     val resources: List<LovelaceResource> = emptyList(),
     /** `card_tap`: where a finger taps the card once it has drawn, before the picture (tools/vitro-parity/lib/cardtap.mjs). */
     val cardTap: CardTapStep? = null,
+    /** `card_zoom`: every chart of the card, or of its More Info's history, shows 40 to 60 % of its time ([CardZoomStep]). */
+    val cardZoom: Boolean = false,
     /** A whole view (`view_config`), for the view layouts: drawn as written, and compared slot by slot and as a page. */
     val viewConfig: JSONObject? = null,
     /**
@@ -460,6 +462,7 @@ data class ParityCase(
                     require(o.optString("dashboard").isBlank()) { "$id: `button_card_templates` is for a card or a view_config; a dashboard has its own" }
                 },
                 cardTap = o.optJSONObject("card_tap")?.let(CardTapStep::of),
+                cardZoom = o.optBoolean("card_zoom", false),
                 frames = frames,
                 dark = o.optBoolean("dark", true),
                 theme = o.optString("theme").ifBlank { null },

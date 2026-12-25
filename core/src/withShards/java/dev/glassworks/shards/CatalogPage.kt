@@ -21,9 +21,9 @@ private val T = Catalog("shards")
  * "Add a shard" (#2483): the official shards from the catalog ([OfficialCatalog]), each with what it is and what it
  * uses, and what this panel can do about it: install it, update it, nothing (it's installed), or why it can't run here.
  * The same rows on the panel's Shards page and on Manage's, as the rest of [ShardsPage]. Installing asks first on both;
- * on Manage it also needs a Home Assistant administrator and the code the panel shows, as removing a shard does. The
- * panel itself asks only the question, as turning a shard on does: the catalog's pinned SHA-256 and Glassworks' key
- * are the trust.
+ * on Manage it also needs a Home Assistant administrator. Neither asks for the code the panel shows, so that one person
+ * can add a shard to every panel from All panels (maintainer, 2026-12-24): the catalog's pinned SHA-256 and Glassworks'
+ * key are the trust. An upload or a link has neither, and does ask ([dev.glassworks.manage.ManageShards]).
  *
  * An entry not released yet ([OfficialCatalog.Entry.gwp] null) is a preview with no install action.
  */
@@ -40,6 +40,7 @@ class CatalogPage(
     private fun description(e: OfficialCatalog.Entry): String = when (e.id) {
         "photos" -> T("shards.add.description.photos")
         "intercom" -> T("shards.add.description.intercom")
+        "gestures" -> T("shards.add.description.gestures")
         "nowplaying" -> T("shards.add.description.nowplaying")
         else -> e.description
     }
@@ -68,6 +69,7 @@ class CatalogPage(
                 SettingsItem.Note { description(e) },
                 SettingsItem.Info(title = { T("shards.add.uses") }, detail = { ShardsPage.uses(e.uses) }),
                 state(e),
+                working = { installer.working == e.id },
             )
         }
         val intro = SettingsItem.Note {
@@ -89,7 +91,7 @@ class CatalogPage(
         }
         if (e.gwp == null) return SettingsItem.Info(title = { T("shards.add.notReleased") }, detail = { "" })
         val update = installed != null
-        // Named, as the code the panel shows for it on Manage says what it's for.
+        // Named with its version: All panels sends it back, so what installs is what the person saw.
         val title = if (update) T("shards.add.updateRow", "name" to e.name, "version" to e.version)
             else T("shards.add.installRow", "name" to e.name, "version" to e.version)
         return SettingsItem.Action(
@@ -111,8 +113,7 @@ class CatalogPage(
                 "${T("shards.add.installDetail")} ${ShardsPage.TRUST}",
                 T("shards.add.install"),
             ),
-            // On Manage: a Home Assistant administrator, and the code the panel shows. On the panel: the question.
-            needsCode = true,
+            // On Manage: a Home Assistant administrator. On the panel: the question.
             needsHomeAssistant = true,
         ) { done -> installer.install(listOf(e), update, restart, done) }.keyed(if (update) UPDATE else INSTALL)
     }

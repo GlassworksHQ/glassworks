@@ -30,11 +30,14 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.endsPress
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Inter
 import java.time.LocalDate
@@ -92,11 +95,15 @@ internal class DateRangePicker(
     private val onClosed: () -> Unit,
 ) {
     private var dialog: Dialog? = null
+
+    /** Not once Back closed it, or its dashboard did, for a tap on a button that was on its way. */
+    private val isOpen: Boolean get() = dialog?.isShowing == true
+
     internal var view: Layer? = null
         private set
 
     /** False when it can't open. */
-    fun show(): Boolean = runCatching {
+    fun show(): Boolean = OpenWindows.canOpen(ctx.context, anchor) && runCatching {
         val root = anchor.rootView
         val width = root.width / ctx.dp
         val short = root.height / ctx.dp <= SHEET_MAX_HEIGHT
@@ -113,16 +120,18 @@ internal class DateRangePicker(
         dialog = d
         view = v
         v.enter()
+        OpenWindows.add(OpenWindows.Window(ctx.context, anchor, input = true, dialog = d) { close(now = true) })
     }.isSuccess
 
-    fun close() {
+    fun close(now: Boolean = false) {
         val d = dialog ?: return
         val v = view
         dialog = null
         view = null
         onClosed()
-        val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
-        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
+        // Always: a hidden one says it isn't showing.
+        val dismiss = { runCatching { d.dismiss() }; Unit }
+        if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
     }
 
     /** The window over the page: the backdrop, and the popover or the sheet on it. */
@@ -202,7 +211,7 @@ internal class DateRangePicker(
 
         private fun picks(v: View, i: Int) {
             VitroAccess.role(v, A11yRole.BUTTON, presets[i])
-            v.setGuardedClickListener { close(); onPreset(i) }
+            v.setGuardedClickListener { if (isOpen) { close(); onPreset(i) } }
         }
 
         /** `ha-list-item-button`s, 48 px each with 16 px beside their name. */
@@ -267,7 +276,7 @@ internal class DateRangePicker(
                 setGuardedClickListener { run() }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)))
             add(accent = false, "ui.common.cancel") { close() }
-            add(accent = true, "ui.components.date-range-picker.select") { close(); onRange(days.first, days.last) }
+            add(accent = true, "ui.components.date-range-picker.select") { if (isOpen) { close(); onRange(days.first, days.last) } }
         }
 
         private fun render() {
@@ -333,7 +342,7 @@ internal class DateRangePicker(
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
+            if (endsPress(event)) close()
             return true
         }
 
@@ -346,7 +355,7 @@ internal class DateRangePicker(
             alpha = 0f
             animate().alpha(1f).setDuration(if (sheet) SHEET_MS else POPOVER_MS).start()
             if (sheet) {
-                surface.translationY = resources.displayMetrics.heightPixels.toFloat()
+                surface.translationY = resources.displayHeightPx.toFloat()
                 surface.animate().translationY(0f).setDuration(SHEET_MS).setInterpolator(HaMotion.decelerate()).start()
             }
         }

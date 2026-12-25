@@ -6,10 +6,10 @@
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
 #            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro-0 and
 #            engine-vitro-1, Vitro's other tests split by class hash; others, every other module)
-#   app-apk  an unsigned release build and tools/release/check-update-compat.sh (the APK still updates panels
-#            in place), beside the tests. When the libraries change, also the ESPHome tests against the real
-#            aioesphomeapi client
-#   app      the required check: passes only when every app-tests shard and app-apk passed (app-apk may skip)
+#   app-apk  when the libraries change: the ESPHome tests against the real aioesphomeapi client, and AirPlay, FCast
+#            and DLNA against real senders
+#   app      the required check: passes only when every app-tests shard, app-apk and size passed (each may
+#            skip; a size report that couldn't be made doesn't count, an app over its budget does)
 #   libs-api23  the libraries' lint (NewApi at minSdk 23, #151). Their androidTest checks on an API 23 emulator
 #            run in core-emulators.yml, on main and nightly only, like every emulator test (docs/ci.md)
 #   api23    the legacy build's floor (#198): lint's NewApi over the core, the pane API, the panes and the
@@ -43,7 +43,8 @@
 #            relay (the peer, the relay, Chrome and Firefox) and dialogs (HA's more-info dialogs)
 #   root     the root side (radio helper, bundle checks, s1kiosk_verify) in a 32-bit ARM container, on an
 #            Arm runner (under QEMU only when its CPU can't run 32-bit ARM)
-#   size     builds the release APKs (one per frame ABI) of this branch and of its base, splits them into the
+#   size     builds the release APKs (one per frame ABI) of this branch, checks that they still update panels in place
+#            (tools/release/check-update-compat.sh), builds a pull request's base, splits the APKs into the
 #            engine, the core, each pane and the shared libraries (tools/size/apksize.py), shows the
 #            change and fails over the frame's size budget (frames/<id>/budgets.json). The report is
 #            the job summary, and size-comment.yml posts it on the PR (docs/size.md)
@@ -63,8 +64,8 @@
 name: PR checks
 
 on:
-  # ready_for_review too: draft PRs skip the Vitro device parity run, and marking a draft ready starts a run with it.
-  # converted_to_draft: a new run in the same concurrency group cancels the device run already going.
+  # ready_for_review too: a draft runs only `scripts`, and marking it ready starts the full run.
+  # converted_to_draft: a new run in the same concurrency group cancels the full run already going.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
@@ -126,7 +127,6 @@ jobs:
       app_others: ${{ steps.pick.outputs.app_others }}
       app_kiosk: ${{ steps.pick.outputs.app_kiosk }}
       app_vitro: ${{ steps.pick.outputs.app_vitro }}
-      app_apk: ${{ steps.pick.outputs.app_apk }}
       esphome: ${{ steps.pick.outputs.esphome }}
       raop: ${{ steps.pick.outputs.raop }}
       urlcast: ${{ steps.pick.outputs.urlcast }}
@@ -170,6 +170,7 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           DISPATCH_BASE: ${{ inputs.base }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
           base=""
           if [ "$EVENT" = push ]; then
@@ -185,18 +186,17 @@ jobs:
           fi
           case "$EVENT" in
             # Only here: main, the nightly and a manual run check everything a pr.yml change could touch.
-            pull_request) set -- --base HEAD^1 --pull-request ;;
+            pull_request) set -- --base HEAD^1 --pull-request; [ "$DRAFT" != true ] || set -- "$@" --draft ;;
             push|dispatch-base) if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
 
-      # Draft PRs and pushes to main skip the Vitro device parity run (PRs and the nightly run cover it).
-      - name: Device parity skipped on draft PR
-        if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+      - name: Only `scripts` runs on a draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
         run: |
-          printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nThis is a draft: only `scripts` runs. Mark it ready for review to run the rest.\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Device parity skipped on push to main
         if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
         run: |
@@ -205,7 +205,7 @@ jobs:
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
       - name: No size check for this PR
-        if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true && steps.pick.outputs.size == 'false'
         env:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -215,7 +215,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/size"
           printf '{"pr": %d, "head_sha": "%s", "skipped": true, "generic": %s}\n' "$PR" "$HEAD_SHA" "$GENERIC" > "$RUNNER_TEMP/size/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true && steps.pick.outputs.size == 'false'
         with:
           name: apk-size
           path: ${{ runner.temp }}/size/pr.json
@@ -569,7 +569,7 @@ jobs:
   # beside the unit tests rather than after them, plus each library's interop check gated on its own library.
   app-apk:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.esphome != 'false' || needs.changes.outputs.raop != 'false' || needs.changes.outputs.urlcast != 'false' || needs.changes.outputs.avtransport != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -597,15 +597,6 @@ jobs:
 
       - name: Android SDK platform
         run: sdkmanager --install "platforms;android-37.2"
-
-      - name: Release build (unsigned)
-        if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
-        run: ./gradlew --stacktrace :kiosk:assembleRelease
-
-      - name: Still updates panels in place
-        if: needs.changes.result != 'success' || needs.changes.outputs.app_apk != 'false'
-        run: |
-          tools/release/check-update-compat.sh frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk
 
       # Interop tests against real external clients: each gated on its own library so a change in one library doesn't
       # build Rust or install Python venvs for the others. Pip wheels and Cargo artifacts are cached.
@@ -694,9 +685,11 @@ jobs:
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
   # The check branch protection requires (its name stays `app`). It runs when any Android test or APK check does,
-  # and passes only when every non-skipped child passed; a failed or cancelled child fails it.
+  # and passes only when every non-skipped child passed; a failed or cancelled child fails it. Except `size`: what counts
+  # is what it says about this branch's own APKs (they build, update panels in place and keep to the budget), so a base or
+  # a report it couldn't make doesn't stop a merge.
   app:
-    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk]
+    needs: [changes, app-tests-kiosk, app-tests-others, app-tests-vitro, vitro-parity-generated, app-apk, size]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -704,12 +697,18 @@ jobs:
       - name: Every shard passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
+          # A draft ran only `scripts`. Red, not skipped: GitHub counts a skipped required check as passed, and a pull request just
+          # marked ready would look green until its full run appears.
+          [ "$DRAFT" != true ] || { echo "::error::Gate: this is a draft. Mark it ready for review to run the checks."; exit 1; }
           # Every job under `app` must have passed or been skipped by its own scoped rule; any failure or cancellation
           # fails this required check. "Gate: " marks this as a gate for tools/ci/rerun_flakes.py.
           jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          jq -e 'del(.changes) | [.[].result] | all(IN("success", "skipped"))' <<< "$NEEDS" > /dev/null \
-            || { echo "::error::Gate: a unit test shard, a generated parity shard or the release build didn't pass."; exit 1; }
+          over=$(jq -r '.size.outputs.over // ""' <<< "$NEEDS")
+          [ -z "$over" ] || { echo "::error::Gate: $over"; exit 1; }
+          jq -e 'del(.changes) | to_entries | all((.value.result | IN("success", "skipped")) or (.key == "size" and .value.outputs.own == "ok"))' <<< "$NEEDS" > /dev/null \
+            || { echo "::error::Gate: a unit test shard, a generated parity shard, an interop test or the release build didn't pass."; exit 1; }
 
   # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
   # transitions t-*), beside app-tests-vitro, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188).
@@ -894,7 +893,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.api23 != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20 # good runs take 7 to 14; a frozen runner is let go sooner
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1086,13 +1085,15 @@ jobs:
       # The hello shard (shards/hello, #940), built as a third-party author builds one: its own Gradle build, with the
       # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
       # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
-      # will (HelloPackageTest).
+      # will (HelloPackageTest). Every official shard runs checkShard too, as the marketplace does.
       - name: The hello shard builds against them
-        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test the photo screensaver against the published SDK
-        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest checkShard
+      - name: Build and test the gestures shard against the published SDK
+        run: ./gradlew -p shards/gestures --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test Now Playing against the published SDK
-        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
 
       # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
       # checked (checkShard) as its author would.
@@ -1163,7 +1164,7 @@ jobs:
       - name: The shard libraries to mavenLocal
         run: ./gradlew --no-daemon publishToMavenLocal
       - name: The intercom shard builds, and its tests pass
-        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest checkShard
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -1542,9 +1543,13 @@ jobs:
       smoke: ${{ steps.pick.outputs.smoke }}
       affected_cases: ${{ steps.pick.outputs.affected_cases }}
       web_cache_key: ${{ steps.webcache.outputs.key }}
+      web_cache_own: ${{ steps.webcache.outputs.own }}
+      web_prove: ${{ steps.webcache.outputs.prove }}
+      kept_sample: ${{ steps.pick.outputs.kept_sample }}
       web_set: ${{ steps.webcache.outputs.set }}
       web_set_digest: ${{ steps.webcache.outputs.digest }}
       web_set_run: ${{ steps.webcache.outputs.run }}
+      replaced_key: ${{ steps.webcache.outputs.replaced }}
       web_fresh: ${{ steps.pick.outputs.web_fresh }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
@@ -1555,12 +1560,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+      # The set this run may use: its own key's, or an older one proved to fit.
       - name: The stored pictures of Home Assistant's page
         id: webcache
         env:
+          EVENT: ${{ github.event_name }}
+          DISPATCH_BASE: ${{ inputs.base }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: node tools/vitro-parity/lib/webset.mjs find >> "$GITHUB_OUTPUT"
+        run: node tools/vitro-parity/lib/keptset.mjs find >> "$GITHUB_OUTPUT"
       - name: Say when this pull request changes the stored pictures' key
         if: github.event_name == 'pull_request'
         run: |
@@ -1582,6 +1590,7 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_BASE: ${{ inputs.base }}
           WEB_SET: ${{ steps.webcache.outputs.set }}
+          PROVE: ${{ steps.webcache.outputs.prove }}
         run: bash tools/vitro-parity/select-ci.sh
 
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
@@ -1635,6 +1644,21 @@ jobs:
         with:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
+          retention-days: 1
+      # The community cards, once for all shards: the cache entry they are in is often evicted, and then every shard asked
+      # GitHub for them at the same moment, which it answered with 503. A shard gets itself what isn't here.
+      - name: The pinned community cards
+        id: parity-cards
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python3 tools/vitro-parity/cards.py fetch
+          cp -r "$HOME/.cache/glassworks-perf/cards" "$RUNNER_TEMP/parity-cards"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.parity-cards.outcome == 'success'
+        with:
+          name: parity-cards
+          path: ${{ runner.temp }}/parity-cards
           retention-days: 1
       # Prefix `compile-cache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips this.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -1747,6 +1771,13 @@ jobs:
           path: ~/.cache/pip
           key: pip-vitro-parity-${{ runner.os }}-${{ hashFiles('tools/vitro-parity/requirements.txt') }}
           restore-keys: pip-vitro-parity-${{ runner.os }}-
+      # The run's own copy (vitro-parity-apk); cards.py checks every file's hash and gets what's missing.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.parity-fake.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          name: parity-cards
+          path: ~/.cache/glassworks-perf/cards
       - name: The fake Home Assistant
         run: |
           python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
@@ -1812,6 +1843,8 @@ jobs:
           WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
           WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
           WEB_CACHE_FROM: ${{ needs.vitro-parity-select.outputs.web_set_run }}
+          WEB_CACHE_KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          WEB_CACHE_PROVE: ${{ needs.vitro-parity-select.outputs.web_prove }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
@@ -1828,6 +1861,18 @@ jobs:
       - name: Reused pictures
         if: ${{ !cancelled() && hashFiles('build/vitro-parity-device/reuse-check/driver.json') != '' }}
         run: node tools/vitro-parity/lib/reusecheck.mjs build/vitro-parity-device
+      - name: What this shard says about the stored pictures
+        if: ${{ !cancelled() && needs.vitro-parity-select.outputs.web_prove == 'true' && steps.webcache-mode.outputs.mode == 'read' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kept"
+          node tools/vitro-parity/lib/keptset.mjs part build/vitro-parity-device ${{ matrix.shard }} > "$RUNNER_TEMP/kept/part-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && needs.vitro-parity-select.outputs.web_prove == 'true' && steps.webcache-mode.outputs.mode == 'read' }}
+        with:
+          name: kept-part-${{ matrix.shard }}
+          path: ${{ runner.temp }}/kept
+          retention-days: 1
+          overwrite: true
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
       # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
       # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
@@ -1923,6 +1968,40 @@ jobs:
     env: *draw-env
     steps: *draw-steps
 
+  # A pull request that changes the stored pictures' key: leaves a note that the older set still fits the new key, when
+  # every shard's check says so (lib/keptset.mjs). Runs with that key, this one's reruns or main's after the merge, find it.
+  vitro-parity-kept:
+    needs: [changes, vitro-parity-select, vitro-parity, vitro-parity-big]
+    if: ${{ !cancelled() && needs.vitro-parity-select.outputs.web_prove == 'true' && needs.vitro-parity-select.outputs.web_fresh != 'true' && (needs.vitro-parity.result != 'skipped' || needs.vitro-parity-big.result != 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: kept-part-*
+          path: ${{ runner.temp }}/parts
+      - name: Do the stored pictures still fit?
+        id: kept
+        env:
+          SHARDS: ${{ needs.vitro-parity-select.outputs.count }}
+          SAMPLE_CASES: ${{ needs.vitro-parity-select.outputs.kept_sample }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_own }}
+          FROM: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          SET: ${{ needs.vitro-parity-select.outputs.web_set }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/parts" "$RUNNER_TEMP/note"
+          node tools/vitro-parity/lib/keptset.mjs decide "$RUNNER_TEMP/parts" "$RUNNER_TEMP/note/kept.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kept-pictures-${{ needs.vitro-parity-select.outputs.web_cache_own }}
+          path: ${{ runner.temp }}/note/kept.json
+          retention-days: 3
+          if-no-files-found: ignore
+          overwrite: true
+
   # Merges the per-shard web render caches written by nightly and full manual runs on main into one artifact
   # (lib/webset.mjs reads it, whatever else is red in the run). If this job fails, "Re-run failed jobs" does it again within
   # a day. A shard whose part is missing only leaves its screens to be drawn afresh.
@@ -1931,6 +2010,9 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1954,6 +2036,21 @@ jobs:
           compression-level: 0 # pictures don't shrink
           retention-days: 2
           overwrite: true # a rerun of this job
+      # What the set this one replaces would have shown: it says over time whether a kept set misses a change. It only counts.
+      - name: Compare with the set before
+        if: needs.vitro-parity-select.outputs.web_set != ''
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          SET: ${{ needs.vitro-parity-select.outputs.web_set }}
+          DIGEST: ${{ needs.vitro-parity-select.outputs.web_set_digest }}
+          FROM: ${{ needs.vitro-parity-select.outputs.replaced_key }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/vitro-parity/lib/webset.mjs fetch "$RUNNER_TEMP/set-before"
+          node tools/vitro-parity/lib/keptset.mjs compare "$RUNNER_TEMP/set-before" "$RUNNER_TEMP/web-cache"
 
   perf-webrtc:
     needs: changes
@@ -2036,8 +2133,7 @@ jobs:
           sed -i "s#^IMMICH_VERSION=.*#IMMICH_VERSION=$IMMICH_VERSION#" .env
           echo "IMMICH_MACHINE_LEARNING_ENABLED=false" >> .env
 
-      # Pulled on their own, with time to spare, so a registry's rate limit ("toomanyrequests") is waited out instead of
-      # failing the run. Immich's own images are on ghcr.io, pulled signed in; Valkey is on Docker Hub, pulled through
+      # Pulled on their own, so a registry's rate limit ("toomanyrequests") is tried again instead of failing the run. Immich's own images are on ghcr.io, pulled signed in; Valkey is on Docker Hub, pulled through
       # Google's mirror of it (the same digest the compose file pins), with Docker Hub itself behind it.
       - name: Docker Hub through its mirror, ghcr.io signed in
         env:
@@ -2056,13 +2152,21 @@ jobs:
         env:
           COMPOSE_PARALLEL_LIMIT: 1   # one image at a time, as the layers are
         run: |
-          for wait in 30 60 120 0; do
-            docker compose pull immich-server database redis && exit 0
-            [ "$wait" = 0 ] && break
+          # ghcr.io asks for a wait of under a millisecond, but Docker gives up on the whole pull at one refused request.
+          # Layers that came through are kept, so many short tries get further than a few long waits (2026-12-24: 6 of 20
+          # pulls needed more than one). A second or two at random, so jobs that start together don't ask together.
+          # Anything but the rate limit gets one more try: an image that is gone shows at once.
+          other=0
+          for try in $(seq 12); do
+            if docker compose pull immich-server database redis > pull.log 2>&1; then cat pull.log; exit 0; fi
+            cat pull.log
+            grep -q toomanyrequests pull.log || other=$((other + 1))
+            if [ "$try" = 12 ] || [ "$other" = 2 ]; then break; fi
+            wait=$((5 + RANDOM % 3))
             echo "::warning::pulling Immich's images failed; trying again in $wait s"
             sleep "$wait"
           done
-          echo "::error::couldn't pull Immich's images after 4 tries"
+          echo "::error::couldn't pull Immich's images after $try tries"
           exit 1
 
       - name: Start the server, Postgres and Redis
@@ -2251,6 +2355,9 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.size != 'false') }}
     runs-on: ubuntu-24.04
+    outputs:
+      own: ${{ steps.own.outputs.own }}    # ok: this branch's APKs are all right, whatever comes after
+      over: ${{ steps.own.outputs.over }}  # by how much they are over the budget, in words
     timeout-minutes: 90   # two ABIs on two commits, plus the radio bundle's sisdk build on a cache miss
     env:
       # Each JVM's garbage collections, for tools/ci/gradle-failure-facts.sh (#3623).
@@ -2288,11 +2395,15 @@ jobs:
           path: ~/sisdk-cache
           key: sisdk-${{ hashFiles('frames/aqara-s1-plus/tools/radio/build-sisdk-runtime.sh', 'frames/aqara-s1-plus/tools/radio/sisdk-runtime.sha256', 'frames/aqara-s1-plus/tools/radio/sisdk/**') }}
 
+      # Without it (a download that failed) the APK is measured without its bundle, and the job ends red, but `app` goes on.
       - name: Radio bundle, as the release builds it
+        id: bundle
+        continue-on-error: true
         run: SISDK_DIR="$HOME/sisdk-cache" tools/size/radio-bundle.sh "$GITHUB_WORKSPACE" "$RUNNER_TEMP/bundle-head"
 
       # The S1's setup hotspot name (#197): the overlay in that bundle names the hotspot Glassworks, statically.
       - name: Hotspot name overlay in the bundle
+        if: steps.bundle.outcome == 'success'
         run: |
           apk="$RUNNER_TEMP/bundle-head/radio-bundle/hotspot-name.apk"
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)/aapt2"
@@ -2308,49 +2419,39 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/apk" "$RUNNER_TEMP/size"
           for abi in $ABIS; do
-            bundle="$RUNNER_TEMP/bundle-head"; [ "$abi" = armeabi-v7a ] || bundle=""   # as release.yml
+            bundle="$RUNNER_TEMP/bundle-head"; { [ "$abi" = armeabi-v7a ] && [ -d "$bundle/radio-bundle" ]; } || bundle=""   # as release.yml
             S1_RADIO_BUNDLE_ASSETS="$bundle" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"
             cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/head-$abi.apk"
           done
 
-      # Look up a cached size.json from the base commit's last APK-affecting commit (saved by pushes/nightly on main).
-      # On a hit (and when tools/size/parts.json didn't change), skip the base git worktree and base APK builds (~4 m).
-      - name: Base size cache key
-        id: base-key
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          parts_hash=$(sha256sum tools/size/parts.json | cut -c1-16)
-          inputs=(libs core pane-api engines panes build-logic frames/*/android frames/*/panes frames/*/design/frame.json frame-agent frames/aqara-s1-plus/tools/radio kiln/assets.lock.json THIRD-PARTY-NOTICES.md LICENSE LICENSES settings.gradle.kts build.gradle.kts gradle.properties gradle)
-          head_sha=$(git log -n 1 --format=%H HEAD -- "${inputs[@]}" 2>/dev/null || git rev-parse HEAD)
-          echo "head_key=apk-size-v1-s1-$head_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- tools/size/parts.json; then
-            base_sha=$(git log -n 1 --format=%H "$BASE" -- "${inputs[@]}" 2>/dev/null || echo "$BASE")
-            echo "base_key=apk-size-v1-s1-$base_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-            git show "$BASE:frames/aqara-s1-plus/budgets.json" > "$RUNNER_TEMP/size/base-budgets.json" 2>/dev/null || true
-          fi
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: base-cache
-        if: steps.base-key.outputs.base_key != ''
-        with:
-          path: ${{ runner.temp }}/base-size
-          key: ${{ steps.base-key.outputs.base_key }}
-      - name: Validate cached base size
-        id: base-size
-        if: steps.base-cache.outputs.cache-hit == 'true'
-        run: |
-          if python3 -c 'import json,os,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2].split(); sys.exit(0 if d.get("frame")=="aqara-s1-plus" and all(a in d.get("abis",{}) for a in want) else 1)' \
-              "$RUNNER_TEMP/base-size/size.json" "$ABIS"; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-            echo "Using cached base size report (${{ steps.base-key.outputs.base_key }}); skipping base APK builds."
-          fi
+      - name: Still updates panels in place
+        run: for abi in $ABIS; do tools/release/check-update-compat.sh "$RUNNER_TEMP/apk/head-$abi.apk"; done
 
-      # The base: the PR's base commit, or the commit before a push. Skipped when the cached base size.json hit above.
-      - name: Release APKs of the base
-        if: steps.base-size.outputs.hit != 'true'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+      # From this branch's APKs alone, before anything that can fail for a reason of its own. Over the budget, the job goes on
+      # to the change column, which says where it grew, and fails at its end.
+      - name: This branch's APKs against the budget
+        id: own
         run: |
+          args=""; for abi in $ABIS; do args="$args --apk $abi=$RUNNER_TEMP/apk/head-$abi.apk"; done
+          rc=0
+          # shellcheck disable=SC2086 # $args is a list of options
+          python3 tools/size/apksize.py report --frame aqara-s1-plus $args \
+            --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md" || rc=$?
+          case "$rc" in
+            0) echo "own=ok" >> "$GITHUB_OUTPUT" ;;
+            1) echo "over=$(python3 tools/size/apksize.py why "$RUNNER_TEMP/size/size.json")" >> "$GITHUB_OUTPUT" ;;
+            *) exit "$rc" ;;
+          esac
+
+      # The base: the commit a pull request merges into, which the changes job compares with too. Elsewhere nobody reads
+      # the change column, so there is none, and the budget is checked all the same.
+      - name: Release APKs of the base
+        id: base
+        continue-on-error: true
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          BASE=""; if [ "$EVENT" = pull_request ]; then BASE=$(git rev-parse HEAD^1); fi
           missing="$RUNNER_TEMP/size/base-missing"; : > "$missing"
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             echo "No base commit ($BASE); no change column."
@@ -2371,7 +2472,8 @@ jobs:
               echo "The base's radio bundle didn't build; no change column for $abi."
               echo "$abi=base-build-failed" >> "$missing"; continue
             fi
-            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"; then
+            # Without lint: it changes nothing in the APK, and the base had its own when it merged.
+            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --stacktrace :kiosk:assembleRelease -x lintVitalRelease -Ps1Abi="$abi"; then
               cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/base-$abi.apk"
             else
               "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
@@ -2380,35 +2482,19 @@ jobs:
             fi
           done
 
-      - name: Size, change and budget
+      - name: Size and change
         run: |
           args=""
           for abi in $ABIS; do
             args="$args --apk $abi=$RUNNER_TEMP/apk/head-$abi.apk"
             [ -f "$RUNNER_TEMP/apk/base-$abi.apk" ] && args="$args --base-apk $abi=$RUNNER_TEMP/apk/base-$abi.apk"
           done
-          [ -f "$RUNNER_TEMP/base-size/size.json" ] && args="$args --base-json $RUNNER_TEMP/base-size/size.json"
           [ -f "$RUNNER_TEMP/size/base-missing" ] && while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/size/base-missing"
           base_budgets="$RUNNER_TEMP/base/frames/aqara-s1-plus/budgets.json"
-          [ -f "$base_budgets" ] || base_budgets="$RUNNER_TEMP/size/base-budgets.json"
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame aqara-s1-plus $args \
-            --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md"
-
-      - name: Stage size.json for base cache
-        if: github.event_name != 'pull_request'
-        run: |
-          if [ -f "$RUNNER_TEMP/size/size.json" ]; then
-            mkdir -p "$RUNNER_TEMP/save-base-size"
-            cp "$RUNNER_TEMP/size/size.json" "$RUNNER_TEMP/save-base-size/size.json"
-          fi
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: github.event_name != 'pull_request' && steps.base-key.outputs.head_key != ''
-        continue-on-error: true
-        with:
-          path: ${{ runner.temp }}/save-base-size
-          key: ${{ steps.base-key.outputs.head_key }}
+            --json "$RUNNER_TEMP/size/size.json" --md "$RUNNER_TEMP/size/size.md" || [ $? = 1 ]   # 1: over, said below
 
       - name: Job summary
         if: always()
@@ -2434,6 +2520,18 @@ jobs:
             ${{ runner.temp }}/size/pr.json
           retention-days: 7
           if-no-files-found: ignore
+
+      - name: Within the budget, and everything measured
+        if: ${{ !cancelled() && steps.own.outcome == 'success' }}
+        env:
+          OVER: ${{ steps.own.outputs.over }}
+          BUNDLE: ${{ steps.bundle.outcome }}
+          BASE: ${{ steps.base.outcome }}
+        run: |
+          [ -z "$OVER" ] || echo "::error::$OVER"
+          [ "$BUNDLE" = success ] || echo "::error::The radio bundle couldn't be made, so the armeabi-v7a APK is measured without it. This alone doesn't stop a merge."
+          [ "$BASE" = success ] || echo "::error::The base couldn't be measured, so there may be no change column. This alone doesn't stop a merge."
+          [ -z "$OVER" ] && [ "$BUNDLE" = success ] && [ "$BASE" = success ]
 
       - name: The machine after a failed build
         if: failure()
@@ -2509,46 +2607,12 @@ jobs:
             fi
           done
 
-      # Look up a cached size.json from the base commit's last generic-APK-affecting commit (saved by main/nightly).
-      # On a hit (and when tools/size/parts.json didn't change), skip the base worktree and base APK builds (~5 m).
-      - name: Base size cache key
-        id: base-key
-        env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          parts_hash=$(sha256sum tools/size/parts.json | cut -c1-16)
-          inputs=(frames/generic-android/android frames/generic-android/design/frame.json core pane-api panes libs engines build-logic LICENSE LICENSES THIRD-PARTY-NOTICES.md settings.gradle.kts build.gradle.kts gradle.properties gradle)
-          head_sha=$(git log -n 1 --format=%H HEAD -- "${inputs[@]}" 2>/dev/null || git rev-parse HEAD)
-          echo "head_key=apk-size-v1-generic-$head_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-          if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null && git diff --quiet "$BASE" HEAD -- tools/size/parts.json; then
-            base_sha=$(git log -n 1 --format=%H "$BASE" -- "${inputs[@]}" 2>/dev/null || echo "$BASE")
-            echo "base_key=apk-size-v1-generic-$base_sha-$parts_hash" >> "$GITHUB_OUTPUT"
-            mkdir -p "$RUNNER_TEMP/generic-base"
-            git show "$BASE:frames/generic-android/budgets.json" > "$RUNNER_TEMP/generic-base/budgets.json" 2>/dev/null || true
-          fi
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: base-cache
-        if: steps.base-key.outputs.base_key != ''
-        with:
-          path: ${{ runner.temp }}/generic-base-size
-          key: ${{ steps.base-key.outputs.base_key }}
-      - name: Validate cached base size
-        id: base-size
-        if: steps.base-cache.outputs.cache-hit == 'true'
-        run: |
-          abis="$(jq -r '.abis[]' frames/generic-android/design/frame.json | paste -sd' ' -)"
-          if python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); want=sys.argv[2].split(); sys.exit(0 if d.get("frame")=="generic-android" and all(a in d.get("abis",{}) for a in want) else 1)' \
-              "$RUNNER_TEMP/generic-base-size/size.json" "$abis"; then
-            echo "hit=true" >> "$GITHUB_OUTPUT"
-            echo "Using cached base size report (${{ steps.base-key.outputs.base_key }}); skipping base APK builds."
-          fi
-
-      # The base, as the size job builds it: for the change column. Skipped when the cached base size.json hit above.
+      # The base, as the size job builds it: for a pull request's change column.
       - name: Release APKs of the base
-        if: steps.base-size.outputs.hit != 'true'
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
         run: |
+          BASE=""; if [ "$EVENT" = pull_request ]; then BASE=$(git rev-parse HEAD^1); fi
           mkdir -p "$RUNNER_TEMP/generic-base"; missing="$RUNNER_TEMP/generic-base/missing"; : > "$missing"
           abis="$(jq -r '.abis[]' frames/generic-android/design/frame.json)"
           if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
@@ -2557,7 +2621,7 @@ jobs:
           git worktree add -q "$RUNNER_TEMP/generic-base/src" "$BASE"
           cd "$RUNNER_TEMP/generic-base/src"
           for a in $abis; do
-            if ./gradlew --stacktrace :generic-android:assembleRelease -Ps1Abi="$a"; then
+            if ./gradlew --stacktrace :generic-android:assembleRelease -x lintVitalRelease -Ps1Abi="$a"; then   # no lint, as in size
               cp frames/generic-android/android/build/outputs/apk/release/generic-android-release-unsigned.apk "$RUNNER_TEMP/generic-base/$a.apk"
             else
               "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
@@ -2605,40 +2669,34 @@ jobs:
             args="$args --apk $a=$apk"
             [ -f "$RUNNER_TEMP/generic-base/$a.apk" ] && args="$args --base-apk $a=$RUNNER_TEMP/generic-base/$a.apk"
           done
-          [ -f "$RUNNER_TEMP/generic-base-size/size.json" ] && args="$args --base-json $RUNNER_TEMP/generic-base-size/size.json"
           [ -f "$RUNNER_TEMP/generic-base/missing" ] && while IFS= read -r m; do [ -n "$m" ] && args="$args --base-missing $m"; done < "$RUNNER_TEMP/generic-base/missing"
           base_budgets="$RUNNER_TEMP/generic-base/src/frames/generic-android/budgets.json"
-          [ -f "$base_budgets" ] || base_budgets="$RUNNER_TEMP/generic-base/budgets.json"
           [ -f "$base_budgets" ] && args="$args --base-budgets $base_budgets"
           # shellcheck disable=SC2086 # $args is a list of options
           python3 tools/size/apksize.py report --frame generic-android $args \
             --json "$RUNNER_TEMP/generic/size.json" --md "$RUNNER_TEMP/generic/size.md"
-
-      - name: Stage size.json for base cache
-        if: github.event_name != 'pull_request'
-        run: |
-          if [ -f "$RUNNER_TEMP/generic/size.json" ]; then
-            mkdir -p "$RUNNER_TEMP/save-generic-base-size"
-            cp "$RUNNER_TEMP/generic/size.json" "$RUNNER_TEMP/save-generic-base-size/size.json"
-          fi
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: github.event_name != 'pull_request' && steps.base-key.outputs.head_key != ''
-        continue-on-error: true
-        with:
-          path: ${{ runner.temp }}/save-generic-base-size
-          key: ${{ steps.base-key.outputs.head_key }}
 
       - name: Job summary
         if: always()
         run: |
           [ -f "$RUNNER_TEMP/generic/size.md" ] && cat "$RUNNER_TEMP/generic/size.md" >> "$GITHUB_STEP_SUMMARY" || true
 
-      # For size-comment.yml, next to the size job's apk-size (which says which PR).
+      # For size-comment.yml, next to the size job's apk-size. It says which PR too, for a run whose size job left nothing.
+      - name: Which PR
+        if: always() && github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/generic"
+          printf '{"pr": %d, "head_sha": "%s"}\n' "$PR" "$HEAD_SHA" > "$RUNNER_TEMP/generic/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always() && github.event_name == 'pull_request'
         with:
           name: apk-size-generic
-          path: ${{ runner.temp }}/generic/size.json
+          path: |
+            ${{ runner.temp }}/generic/size.json
+            ${{ runner.temp }}/generic/pr.json
           retention-days: 7
           if-no-files-found: ignore
 

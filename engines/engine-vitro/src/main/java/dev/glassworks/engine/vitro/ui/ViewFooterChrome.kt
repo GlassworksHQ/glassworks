@@ -82,8 +82,7 @@ internal fun VitroView.buildViewFooter(view: ViewConfig, ctx: VitroCardContext):
         viewportHeightPx = {
             when {
                 measuredViewportHeightPx > 0 -> measuredViewportHeightPx
-                height > 0 -> height
-                else -> resources.displayMetrics.heightPixels
+                else -> viewport.heightPx
             }
         },
     )

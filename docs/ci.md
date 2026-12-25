@@ -46,11 +46,10 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | Job or step | Runs when a PR changes |
 |---|---|
 | every job | `.github/workflows/pr.yml`, `.github/actions`, `tools/ci/*.py`, `tools/ci/*.sh`, `settings.gradle.kts`, `build.gradle.kts`, `gradle.properties`, `gradlew`, `gradlew.bat`, `gradle`, `frames/*/design/frame.json`, `package.json`, `package-lock.json` |
-| app: required gate for Android unit tests and release build | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `tools/i18n/message-vectors.json`, `.github/workflows/release.yml`, `.github/workflows/test-build.yml`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh`, `frames/aqara-s1-plus/design/render.webp`, `kiln/assets.lock.json`, `!tools/vitro-parity/test`, `!tools/vitro-parity/**/*.md`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/late-texts.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs`, `tools/vitro-parity/test/page-script.mjs` |
+| app: required gate for Android unit tests and release build | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `tools/i18n/message-vectors.json`, `.github/workflows/release.yml`, `.github/workflows/test-build.yml`, `frame-agent`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh`, `frames/aqara-s1-plus/design/render.webp`, `!tools/vitro-parity/test`, `!tools/vitro-parity/**/*.md`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/late-texts.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs`, `tools/vitro-parity/test/page-script.mjs` |
 | app-tests-others: core, panes, libs and other frames' unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/*/android`, `frames/*/panes`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `CHANGELOG.md`, `README.md`, `docs/**/*.md`, `frames/*/README.md`, `frames/**/blueprints/*.yaml`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `tools/voice/fetch-models.sh`, `kiln/packages/brand/src/tokens.css`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/bracket/base_emulator.py`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/generic-android/installer/src/devices.ts`, `frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh`, `**/sh/edm/**`, `tools/i18n/message-vectors.json`, `.github/workflows/release.yml`, `.github/workflows/test-build.yml`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `!engines/engine-vitro/src/{test,androidTest}/**` |
 | app-tests-kiosk: S1 kiosk unit tests | `libs`, `core`, `pane-api`, `engines`, `panes`, `testing`, `build-logic`, `frames/aqara-s1-plus/panes`, `frames/shelly-wall-display-xl/panes`, `!{libs,core,pane-api,engines,panes}/**/src/{test,androidTest}/**`, `!engines/conformance`, `frames/aqara-s1-plus/android`, `!**/*.md`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `frames/**/blueprints/*.yaml`, `kiln/packages/setup-channel/test/aqara-s1-plus-transcript.json`, `branding/glass-tile/bootanimation.zip`, `frames/aqara-s1-plus/tools/debloat/debloat.sh`, `frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh`, `frames/aqara-s1-plus/design/render.webp`, `kiln/assets.lock.json`, `frames/aqara-s1-plus/tools/radio/hotspot-name`, `**/sh/edm/**` |
 | app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests | `engines/engine-vitro`, `core/src/main`, `core/build.gradle.kts`, `pane-api/src/main`, `pane-api/build.gradle.kts`, `libs/esphome-api`, `libs/esphome-api-android`, `libs/improv`, `libs/sendspin`, `libs/synced-audio`, `testing`, `build-logic`, `tools/vitro-parity`, `tools/perf/test/stats-cases.json`, `!**/*.md`, `!libs/*/src/{test,androidTest}/**`, `!tools/vitro-parity/test`, `tools/vitro-parity/test/rest-history-urls.json`, `tools/vitro-parity/test/capture-env.e2e.test.mjs`, `tools/vitro-parity/test/apexsettle.e2e.test.mjs`, `tools/vitro-parity/test/confighold.e2e.test.mjs`, `tools/vitro-parity/test/devicepage.e2e.test.mjs`, `tools/vitro-parity/test/graphsettle.e2e.test.mjs`, `tools/vitro-parity/test/hassettle.e2e.test.mjs`, `tools/vitro-parity/test/late-texts.e2e.test.mjs`, `tools/vitro-parity/test/masonry.e2e.test.mjs`, `tools/vitro-parity/test/popup.e2e.test.mjs`, `tools/vitro-parity/test/texts.e2e.test.mjs`, `tools/vitro-parity/test/page-script.mjs` |
-| app-apk: release build, update check | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio/hotspot-name` |
 | app-apk: aioesphomeapi tests | `libs/esphome-api`, `libs/bluetooth-proxy`, `build-logic`, `!**/*.md` |
 | app-apk: AirPlay receiver interop (pyatv) | `libs/raop`, `libs/synced-audio`, `build-logic`, `!**/*.md` |
 | app-apk: FCast receiver interop (FUTO SDK) | `libs/urlcast`, `build-logic`, `!**/*.md` |
@@ -70,8 +69,8 @@ A pattern matches a path and everything under it. `*` stays within one folder, `
 | immich-contract | `libs/immich`, `shards/photos`, `!**/*.md` |
 | nspanel-radio | `frames/sonoff-nspanel-pro-120/tools/radio`, `frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh`, `kiln/assets.lock.json` |
 | root | `frame-agent`, `frames/aqara-s1-plus/tools/root`, `frames/aqara-s1-plus/tools/radio`, `frames/lululemon-mirror-1.1/tools/root`, `frames/shelly-wall-display-x1i/tools/root`, `frames/shelly-wall-display-xl/tools/root`, `frames/sonoff-nspanel-pro-120/tools/root`, `frames/sonoff-nspanel-pro-120/tools/serial-bridge`, `frames/sonoff-nspanel-pro-gen2/tools/root`, `frames/*/installer/src/overlay.ts`, `frames/*/installer/src/recipe.ts`, `kiln/scripts/stage-assets.mjs`, `kiln/packages/bootpatch/src/frame-agent.ts`, `kiln/apps/kiln/test/frame-updates-contract.test.ts`, `frames/*/FRAME-CHANGELOG.md` |
-| size | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `frame-agent`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
-| size-generic | `frames/generic-android/android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `build-logic`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `frames/generic-android/budgets.json`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh`, `tools/release/check-play-bundle.sh`, `tools/release/check_shard_dex.py`, `shards/photos/src/main`, `shards/nowplaying/src/main`, `shards/intercom/src/main`, `shards/intercom/native`, `tools/release/check_play_natives.py`, `tools/release/check_jni_names.py` |
+| size: release build, update check, budget | `libs`, `core`, `pane-api`, `engines`, `panes`, `build-logic`, `frames/*/android`, `frames/*/panes`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `frame-agent`, `frames/*/budgets.json`, `tools/size`, `tools/release/frame-abis.sh`, `tools/release/check-update-compat.sh`, `frames/aqara-s1-plus/tools/radio`, `kiln/assets.lock.json` |
+| size-generic | `frames/generic-android/android`, `core`, `pane-api`, `panes`, `libs`, `engines`, `build-logic`, `!**/*.md`, `!**/src/test/**`, `!**/src/androidTest/**`, `THIRD-PARTY-NOTICES.md`, `LICENSE`, `LICENSES`, `shards/catalog.json`, `frames/generic-android/budgets.json`, `tools/size`, `tools/legacy/apk-icons.py`, `tools/release/check-update-compat.sh`, `tools/release/check-play-bundle.sh`, `tools/release/check_shard_dex.py`, `shards/photos/src/main`, `shards/nowplaying/src/main`, `shards/intercom/src/main`, `shards/gestures/src/main`, `shards/intercom/native`, `tools/release/check_play_natives.py`, `tools/release/check_jni_names.py` |
 | branding | `branding/boot`, `branding/glass-tile`, `branding/lululemon-mirror`, `branding/bootlogos.json`, `branding/shelly-wall-display-x1i`, `frames/shelly-wall-display-x1i/design/frame.json`, `branding/sonoff-nspanel-pro-120`, `frames/sonoff-nspanel-pro-120/design/frame.json`, `branding/sonoff-nspanel-pro-gen2`, `frames/sonoff-nspanel-pro-gen2/design/frame.json`, `frames/aqara-s1-plus/design/frame.json`, `frames/lululemon-mirror/design/frame.json` |
 | site | `site`, `packages`, `frames`, `docs`, `tools/perf/grade.ts`, `tools/perf/page/rubric.json`, `**/*.md`, `libs/*/build.gradle.kts`, `libs/*/gradle.properties`, `kiln/packages/i18n`, `shards/catalog.json`, `marketplace/shards`, `shards/*/src/main/shard/icon.svg`, `core/src/main/resources/dev/glassworks/i18n/shards`, `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/model/LovelaceModel.kt`, `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/VitroSupport.kt`, `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/AutoEntitiesCard.kt`, `engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json`, `engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json`; or deletes or renames any file |
 
@@ -87,7 +86,7 @@ Some rows need explaining.
 - **app-tests** reads more than the modules. The unit tests read `docs/**/*.md`, `CHANGELOG.md`, `README.md`
   and a few files from Kiln and the frames (their list is `Test.readsRepoFiles` in
   `build-logic/src/main/kotlin/glassworks.android.gradle.kts`). So a docs-only PR still runs the unit tests.
-  It skips the release build (app-apk), which reads none of them.
+  It skips the release build (`size`), which reads none of them.
 - **web** works the other way round. The npm workspaces read across the repo (the frames, the panes'
   `pane.json` and icons, the core's setup page and font, `RepoFiles.kt`). The row lists what can't reach
   them, and `web` runs for anything else.
@@ -98,6 +97,10 @@ Some rows need explaining.
   `installer.json` `releases`, so a change there runs `web`, whose `refract-releases.test.ts` fails until
   `releases.json` is written again; that change then runs `refract` too. Once merged, `web-deploy.yml` deploys
   Refract before Kiln ([its README](../kiln/workers/refract/README.md#deploying)).
+- **size** builds the S1's release APKs, the only ones a pull request gets, so the update check runs on them there and `app`
+  waits for it. An app that is over its size budget can't merge: the check says by how much, and only the maintainer raises
+  the budget. That verdict needs only the pull request's own APKs. When the radio bundle or the base can't be made, `size`
+  is red but `app` isn't.
 - **size-generic** builds from no S1 module, so an S1-only change skips it.
 
 ## Emulator tests
@@ -118,10 +121,9 @@ One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's devic
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
 free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws on API 29 emulators, every
 card at four card widths on one canvas, in shards that each build, draw and compare on their own, behind the `changes`
-job like every PR job. Draft pull requests skip the device parity run (`vitro-parity-select`, `vitro-parity-apk` and
-`vitro-parity`) while still running unit tests, generated host parity, and every required check; `changes` notes the
-skip in its job summary. Marking a draft PR ready for review (`ready_for_review`) triggers a fresh run that includes
-the device parity run, or you can run it on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
+job like every PR job. A draft pull request runs only `scripts`, and `app` is red on it so that nobody merges it by
+mistake. Marking it ready for review (`ready_for_review`) starts the full run, the device parity run included, or you can
+run everything on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
 cases its change can affect and a smoke set, in as few shards as they need,
 or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)). A shared change on a PR also runs its directly
@@ -135,6 +137,20 @@ is red says that the stored set is out of date, not that Vitro differs. Add the 
 jobs**: every screen is then drawn afresh, in as many shards as that takes. Remove the label afterward. The set stays bad
 for other pull requests until the nightly, or a full manual run on main, saves a new one. **Re-run failed jobs** checks the
 same screens again, so it doesn't clear a true red.
+
+**A set can outlive a change of its key** (`tools/vitro-parity/lib/keptset.mjs`). A pull request that changes the code that
+drives or reads the page also draws the day's sample of 40 screens, which turns daily until every screen had its turn.
+Every screen it draws that has a stored picture is compared with it. When all match, `vitro-parity-kept` leaves a note, and
+runs with the new key use the old set; the job summary names the key the pictures were drawn with. Any difference, a shard
+that didn't report, or too few judged screens leaves no note, and runs with that key draw every screen afresh. A change to
+what the pictures are drawn from (the fake home, Home Assistant's frontend, the pins, the fixtures) always ends the set, and
+no set older than 36 hours is used. A change that
+alters how one kind of screen is captured (one dialog, one panel) can slip past the sample, unless the pull request's own
+cases show it: put the `device-fresh` label on such a pull request before its draw, and it leaves no note. A note that is
+already there counts until the next full run on main, and the label then only makes the runs of the pull request that has it
+draw afresh. Two such pull requests merged one after the other give a key neither of them proved. The
+nightly draws everything afresh all the same, and `vitro-parity-web-cache` counts how many of its pictures differ from the set
+before it: that shows over time whether a kept set misses a change.
 
 A pull request's draw of 10 shards or more starts only once `app` is green (`vitro-parity-go`). When `app` isn't, that
 job is red and says the pictures weren't drawn. **Re-run failed jobs** runs the failed app test again and then starts
@@ -299,7 +315,7 @@ home to restore. `core-emulators.yml` only reads too.
 
 ## When a build fails
 
-The jobs that package the app (`app-apk`, `size`, `size-generic`, `vitro-parity-apk`) run Gradle with `--stacktrace` and
+The jobs that package the app (`size`, `size-generic`, `vitro-parity-apk`) run Gradle with `--stacktrace` and
 log each JVM's garbage collections. After a failure, `tools/ci/gradle-failure-facts.sh` prints the free disk and memory,
 the heap of each daemon still running, what the daemons' logs say about memory or disk, and the last collections.
 
@@ -330,7 +346,7 @@ its last try. Every failed step must show a download failure and nothing else, a
 each of its `* What went wrong:` blocks must be a download, or a test task's failing tests that all failed on
 Robolectric's fetch. If every failed job passes that, it reruns the failed jobs once (`gh run rerun --failed`). It writes one line in its job summary and posts nothing on the PR.
 
-A gate job, such as `app` over the `app-tests` shards and `app-apk`, fails whenever a job it needs fails. It prints `::error::Gate: …`, and the script leaves it out of the judgment, so a download flake in a shard still reruns, and `--failed` reruns the gate with it. A gate that failed with no failed job under it is a real failure.
+A gate job, such as `app` over the `app-tests` shards, `app-apk` and `size`, fails whenever a job it needs fails (for `size`, only when the pull request's own APKs are at fault). It prints `::error::Gate: …`, and the script leaves it out of the judgment, so a download flake in a shard still reruns, and `--failed` reruns the gate with it. A gate that failed with no failed job under it is a real failure.
 
 | A download failure | What the log says |
 |---|---|
@@ -341,6 +357,8 @@ A gate job, such as `app` over the `app-tests` shards and `app-apk`, fails whene
 | Robolectric's jars | `java.lang.AssertionError at MavenArtifactFetcher.java:130` |
 | apt | `Failed to fetch … 503  Service Unavailable`, `Unable to fetch some archives` |
 | apt, a mirror that hangs | `::error::apt-install: the download timed out after 120 s` |
+| Community cards, a busy server | `lovelace-auto-entities/auto-entities.js: HTTP Error 503: Backend.max_conn reached; not cached` |
+| Docker, a refused pull | `toomanyrequests: …`, then `::error::couldn't pull Immich's images after 12 tries` |
 | A dropped connection | `TypeError: fetch failed` with `other side closed`, `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN` |
 
 It doesn't rerun:

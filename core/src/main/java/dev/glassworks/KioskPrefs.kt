@@ -104,7 +104,19 @@ class KioskPrefs(
      * configured dashboard [url], else the discovered [haUrl]. Null if neither is known.
      */
     val haBase: String?
-        get() = (if (isAutoUrl) null else OAuth.origin(url)) ?: haUrl.takeIf { it.isNotEmpty() }
+        get() = baseOf(urlSetting)
+
+    /** What [haBase] would be with [setting] as the address, as things are now. */
+    fun baseOf(setting: String): String? =
+        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(route(setting).url)) ?: haUrl.takeIf { it.isNotEmpty() }
+
+    /**
+     * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
+     * that java.net.URI reads no host from (`home_assistant`) as Android's Uri reads it. "" when one is set and nothing
+     * reads it: that isn't "no address yet", which null is.
+     */
+    val haToReach: String?
+        get() = if (isAutoUrl) haUrl.takeIf { it.isNotEmpty() } else dev.glassworks.auth.FrontendUrls.originOf(url) ?: haUrl
 
     /**
      * [haBase] as the setting names it: a `.local` host stays one. For what compares with the setting or writes it
@@ -125,26 +137,58 @@ class KioskPrefs(
      * Home Assistant button or the installer's USB op re-arm it (dev.glassworks.setup.LanSetup, #34). 0 = not armed.
      */
     var lanSetupUntil: Long
-        get() = sp.getLong("lan_setup_until", 0L)
+        get() = open("lan_setup_until")
         private set(v) = sp.edit().putLong("lan_setup_until", v).apply()
 
-    /** Pairing over the LAN is open: Home Assistant hasn't adopted the panel yet, or it was re-armed lately. */
+    /** [key]'s end, or 0 once it isn't one from the last half hour: a clock that starts years ago opens no old window again. */
+    private fun open(key: String): Long = sp.getLong(key, 0L).takeIf { it - System.currentTimeMillis() <= dev.glassworks.setup.LanSetup.ARM_MS } ?: 0L
+
+    /**
+     * Pairing over the LAN closes until it's re-armed: Home Assistant adopted the panel, or a PIN is set
+     * ([dev.glassworks.settings.PinLock]), which anyone at the panel could get around by setting it up again.
+     */
+    val lanSetupOver: Boolean
+        get() = haSeen || sp.contains(dev.glassworks.settings.PinLock.PIN)
+
+    /** Pairing over the LAN is open: the panel is still being set up ([lanSetupOver]), or it was re-armed lately. */
     val lanPairingOpen: Boolean
-        get() = !haSeen || System.currentTimeMillis() < lanSetupUntil
+        get() = !lanSetupOver || System.currentTimeMillis() < lanSetupUntil
 
     /** Opens pairing over the LAN for [dev.glassworks.setup.LanSetup.ARM_MS] from now. */
     fun armLanSetup() {
         lanSetupUntil = System.currentTimeMillis() + dev.glassworks.setup.LanSetup.ARM_MS
     }
 
+    /**
+     * [armLanSetup] from the panel's own settings or its Manage page, which a PIN guards: the setup page may change more
+     * than the Wi-Fi until then ([lanSetupLimited]).
+     */
+    fun armLanSetupFully() {
+        val until = System.currentTimeMillis() + dev.glassworks.setup.LanSetup.ARM_MS
+        sp.edit().putLong("lan_setup_until", until).putLong("lan_setup_settings_until", until).apply()
+    }
+
+    /**
+     * The setup page over the network changes nothing but Wi-Fi now: a PIN is set, and nobody past it allowed more. Its code
+     * is on the panel's screen, so anyone there could otherwise change the panel, its Home Assistant included.
+     */
+    val lanSetupLimited: Boolean
+        get() = System.currentTimeMillis() >= open("lan_setup_settings_until") && sp.contains(dev.glassworks.settings.PinLock.PIN)
+
     /** Ends a re-arm now: pairing over the LAN is closed again once Home Assistant has the panel. */
     fun closeLanSetup() {
         lanSetupUntil = 0L
+        sp.edit().remove("lan_setup_settings_until").apply()
     }
+
+    /** A Home Assistant administrator may control this panel from its Manage page ([dev.glassworks.manage.ManageRemote]). Off until someone at the panel says so. */
+    var remoteControl: Boolean
+        get() = sp.getBoolean("remote_control", false)
+        set(v) = sp.edit().putBoolean("remote_control", v).apply()
 
     /** Pairing over the LAN is open because someone re-armed it, not only because Home Assistant hasn't added the panel. */
     val lanSetupArmed: Boolean
-        get() = haSeen && System.currentTimeMillis() < lanSetupUntil
+        get() = lanSetupOver && System.currentTimeMillis() < lanSetupUntil
 
     /**
      * The app runs as Glassworks Pocket (dev.glassworks.pocket.PocketMode, which alone sets it) and not as a wall panel.
@@ -159,6 +203,11 @@ class KioskPrefs(
                 .remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
                 .commit()
         }
+
+    /** Pocket has said once where its settings are ([dev.glassworks.pocket.PocketTip]). */
+    var pocketTipShown: Boolean
+        get() = sp.getBoolean(KEY_POCKET_TIP_SHOWN, false)
+        internal set(v) = sp.edit().putBoolean(KEY_POCKET_TIP_SHOWN, v).apply()
 
     /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own. */
     private val vitroKey: String get() = if (pocket) KEY_POCKET_VITRO_ENABLED else KEY_VITRO_ENABLED
@@ -775,6 +824,7 @@ class KioskPrefs(
         private const val KEY_POCKET = "pocket"
         const val KEY_VITRO_ENABLED = "vitro_enabled"
         private const val KEY_POCKET_VITRO_ENABLED = "pocket_vitro_enabled"
+        private const val KEY_POCKET_TIP_SHOWN = "pocket_tip_shown"
         private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"
         private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"
         private const val KEY_VITRO_OFF_REASON = "vitro_off_reason"

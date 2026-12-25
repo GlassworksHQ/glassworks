@@ -34,11 +34,16 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
+import dev.glassworks.engine.vitro.ui.endsPress
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -114,7 +119,7 @@ internal class TodoItemEditDialog(
             ((canSetDueDate || canSetDueDateTime) && (hasTime != initialHasTime || dueDate != initialDueDate || dueTime != initialDueTime)) ||
             view?.timeField?.hasPendingEdit == true
 
-    fun show(): Boolean = runCatching {
+    fun show(): Boolean = OpenWindows.canOpen(ctx.context) && runCatching {
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         val v = EditorView()
         d.setContentView(v)
@@ -137,11 +142,12 @@ internal class TodoItemEditDialog(
         dialog = d
         view = v
         v.playEnter()
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, unsaved = ::hasChanges, dialog = d) { close(now = true) })
     }.isSuccess
 
     /** Closes the editor and any picker or delete confirmation it opened, without sending unsaved edits. */
-    fun close() {
-        datePicker?.close()
+    fun close(now: Boolean = false) {
+        datePicker?.close(now)
         datePicker = null
         HaConfirmDialog.closeFor(ctx.context)
         val d = dialog ?: return
@@ -149,8 +155,9 @@ internal class TodoItemEditDialog(
         dialog = null
         view = null
         onClosed()
-        val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
-        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.playExit(dismiss)
+        // Always: a hidden one says it isn't showing.
+        val dismiss = { runCatching { d.dismiss() }; Unit }
+        if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.playExit(dismiss)
     }
 
     private fun saveItem() {
@@ -283,7 +290,7 @@ internal class TodoItemEditDialog(
     @SuppressLint("ViewConstructor")
     internal inner class EditorView : FrameLayout(ctx.context) {
         private val theme = ctx.theme
-        private val whole = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
+        private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
         private val radius = if (whole) 0f else 24f * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
@@ -375,7 +382,7 @@ internal class TodoItemEditDialog(
             panel.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
             panel.addView(footer(), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-            val screenW = resources.displayMetrics.widthPixels
+            val screenW = resources.displayWidthPx
             addView(panel, LayoutParams(if (whole) MATCH_PARENT else min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), WRAP_CONTENT, Gravity.CENTER))
             bindFields()
             render()
@@ -603,7 +610,7 @@ internal class TodoItemEditDialog(
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) {
+            if (endsPress(event)) {
                 timeField?.commitPending()
                 if (!hasChanges) close()
             }

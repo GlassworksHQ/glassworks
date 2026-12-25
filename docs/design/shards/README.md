@@ -3,7 +3,7 @@
 **Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. None of the libraries is on Maven Central yet: they're published with 1.2. Authors start at [Writing a shard](../../shards-authoring.md).
 
 **Distribution.** The Google Play version of the Android app loads no shard package: Play's policy lets an app run
-only code that came with it from Play (#2286). Instead it carries the official shards, Photos and Intercom, compiled
+only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom and Gestures, compiled
 in, and they arrive with each Play update (#2483). Its Shards page, on the panel and in Manage, lists them with an On
 switch, and nothing is installed, uploaded or removed there. Manage refuses installs before reading the upload. Core
 compiles the host that runs a shard (`src/shardHost`) into every build, and the loader, package store, link fetcher and
@@ -82,7 +82,7 @@ A shard can crash the panel app. Glassworks already guards Vitro this way ([`Vit
 
 ## The SDK
 
-`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned as `apiVersion = 1` from day one.
+`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned with an `apiVersion`, 1 from day one and 2 since touch gestures (#3919).
 
 ```kotlin
 interface Shard {
@@ -190,7 +190,7 @@ Manage has a **Shards** page, and the panel's settings have the same page ([pari
 4. **Updates:** a shard installed from a link checks that link when Manage opens. An update installs only with the same key, and asks again if what it uses grows.
 5. **Remove** stops the shard and deletes its files, settings and entities.
 
-**Official shards from the catalog (#2483, decided 2026-12-14).** The app ships the official catalog ([`shards/catalog.json`](../../../shards/catalog.json), [releasing](../../releasing.md#3e-official-shards)). Under **Add a shard**, the Shards page lists each released official shard with what it uses and what this panel can do about it: install it, update it, nothing (it's installed), or why it can't run here (a newer Glassworks or Android, another processor, no microphone or speaker). The panel downloads the package from the shard's GitHub release itself, refuses any bytes but the catalog's (SHA-256 and size), then installs it as any package: signature and publisher key pin. In 1.2 the explicit **Install and enable** action starts a new official shard after the app restarts. An update preserves the existing on/off choice. Kiln offers compatible new official installs over USB during setup. Uploaded packages still install off. On Manage, installing one still needs an HA admin and the panel's code. On the panel it asks only the question, as turning a shard on does: the pinned SHA-256 and Glassworks' key are the trust, and only catalog entries install this way. An update comes with the app release that carries a newer catalog; there are no background checks for them.
+**Official shards from the catalog (#2483, decided 2026-12-14).** The app ships the official catalog ([`shards/catalog.json`](../../../shards/catalog.json), [releasing](../../releasing.md#3e-official-shards)). Under **Add a shard**, the Shards page lists each released official shard with what it uses and what this panel can do about it: install it, update it, nothing (it's installed), or why it can't run here (a newer Glassworks or Android, another processor, no microphone or speaker). The panel downloads the package from the shard's GitHub release itself, refuses any bytes but the catalog's (SHA-256 and size), then installs it as any package: signature and publisher key pin. In 1.2 the explicit **Install and enable** action starts a new official shard after the app restarts. An update preserves the existing on/off choice. Kiln offers compatible new official installs over USB during setup. Uploaded packages still install off. On Manage, installing an official shard needs an HA admin but no code from the panel (decided 2026-12-24), so one person can add it to every panel from All panels. An HA admin's stolen browser session could then install an official shard, but nothing else: only catalog entries go this way, and uploads and links still take the code. On the panel it asks only the question, as turning a shard on does: the pinned SHA-256 and Glassworks' key are the trust, and only catalog entries install this way. An update comes with the app release that carries a newer catalog; there are no background checks for them.
 
 ## Publishing official shards
 
@@ -206,11 +206,12 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 
 1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay. Video goes both ways with Android's own H.264 codecs ([`shards/intercom`](../../../shards/intercom)), and this panel's camera only when its owner turned it on for calls. It claims the microphone and the speaker from voice while a call is on, and shares the camera while its video goes out. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
 2. **Photo screensaver** ([`shards/photos`](../../../shards/photos)), showing a clock over a folder in Home Assistant’s My media or an Immich album. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access.
-3. **Now Playing** ([`shards/nowplaying`](../../../shards/nowplaying)), what a Home Assistant media player plays, full screen, while
-   music plays. It brought `apiVersion` 2: a full screen, and media players over the panel's ESPHome connection
+3. **Gestures** ([`shards/gestures`](../../../shards/gestures)): corner taps, holds and sequences and multi-finger touches that fire an event in Home Assistant, change the view or start Assist (#3919). Core recognizes them and never intercepts a touch.
+4. **Now Playing** ([`shards/nowplaying`](../../../shards/nowplaying)), what a Home Assistant media player plays, full screen, while
+   music plays. It uses a full screen and media players over the panel's ESPHome connection
    ([how](../../research/ha-esphome-media-players.md)). A dashboard card can show the same song, but can't take over the
    screen when music starts and give it back after, which is why it's a shard.
-4. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
+5. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
 
 ## How it gets built
 
