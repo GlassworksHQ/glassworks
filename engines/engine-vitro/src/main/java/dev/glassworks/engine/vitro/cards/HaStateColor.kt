@@ -139,11 +139,16 @@ internal object HaStateColor {
     }
 
     /**
-     * HA's `theme2hex`, which its graphs and energy charts read a theme's variable with: a name of HA's palette first
-     * (`--graph-color-1: red` is `--red-color`), then the browser's. Anywhere else a variable is plain CSS.
+     * A theme's variable as HA's graphs and energy charts read it, with [theme2hex]: a name of HA's palette is its
+     * `--<name>-color`, read the same way again (`red` where the theme has `red-color: blue` is `--blue-color`), and any
+     * other word the browser's. What it can't make a hex of (`transparent`, `hsl()`) stays CSS. Anywhere else a
+     * variable is plain CSS.
      */
-    fun chart(theme: ResolvedTheme, variable: String): Int? =
-        theme.vars[variable]?.trim()?.let { palette(theme, it.lowercase(Locale.ROOT)) ?: ThemeResolver.parseColor(it) }
+    fun chart(theme: ResolvedTheme, variable: String): Int? {
+        val v = theme.vars[variable]?.trim() ?: return null
+        val name = v.lowercase(Locale.ROOT)
+        return theme2hex(theme, v) ?: ThemeResolver.parseColor(if (name in BADGE_THEME_NAMES || name in NAMED) theme.vars["$name-color"] else v)
+    }
 
     /** Raw CSS color (including `var(...)` resolved against theme/root/card vars), without HA theme color names. */
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
@@ -168,7 +173,7 @@ internal object HaStateColor {
      * digits, dropping alpha), HA theme color names (`--<name>-color` recursively), CSS named colors (`color-name`,
      * excluding `transparent`), and comma integer `rgb()`/`rgba()` (dropping alpha) into an opaque `#rrggbb` color.
      */
-    fun theme2hex(ctx: VitroCardContext, value: String?, depth: Int = 0): Int? {
+    fun theme2hex(theme: ResolvedTheme, value: String?, depth: Int = 0): Int? {
         if (depth > 4) return null
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (v.startsWith("#")) {
@@ -189,22 +194,22 @@ internal object HaStateColor {
         val key = v.lowercase(Locale.ROOT)
         // HA theme color names: resolve --<name>-color from theme/root and recurse (opaque).
         if (key in BADGE_THEME_NAMES || key in NAMED) {
-            val rawVar = ctx.theme.vars["$key-color"] ?: HaRootVars.of(ctx.theme.dark)["$key-color"]
+            val rawVar = theme.vars["$key-color"] ?: HaRootVars.of(theme.dark)["$key-color"]
             val resolved = rawVar?.let {
-                ThemeResolver.resolveValue(it, HaRootVars.of(ctx.theme.dark) + ctx.theme.vars, 0)
+                ThemeResolver.resolveValue(it, HaRootVars.of(theme.dark) + theme.vars, 0)
             }
             if (!resolved.isNullOrEmpty() && !resolved.equals(v, ignoreCase = true)) {
-                theme2hex(ctx, resolved, depth + 1)?.let { return it }
+                theme2hex(theme, resolved, depth + 1)?.let { return it }
                 if (resolved.equals("transparent", ignoreCase = true)) return null
                 CssColors.parse(resolved)?.let { return it or 0xFF000000.toInt() }
-                if (ctx.theme.vars.containsKey("$key-color")) return null
+                if (theme.vars.containsKey("$key-color")) return null
             }
             val fallback = when (key) {
-                "primary" -> ctx.theme.primaryColor
-                "accent" -> ctx.theme.accentColor
-                "primary-text" -> ctx.theme.primaryTextColor
-                "secondary-text" -> ctx.theme.secondaryTextColor
-                else -> haNamed(ctx.theme, key)
+                "primary" -> theme.primaryColor
+                "accent" -> theme.accentColor
+                "primary-text" -> theme.primaryTextColor
+                "secondary-text" -> theme.secondaryTextColor
+                else -> haNamed(theme, key)
             }
             if (fallback != null) return fallback or 0xFF000000.toInt()
         }

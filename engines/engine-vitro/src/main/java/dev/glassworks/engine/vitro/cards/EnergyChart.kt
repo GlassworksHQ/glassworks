@@ -36,6 +36,7 @@ internal fun EnergyColor.of(theme: ResolvedTheme): Int = graph?.let { HaGraphCol
     val key = name.removePrefix("--")
     when {
         name != prop -> HaStateColor.chart(theme, key)
+        css && key in theme.vars -> theme.color(key)
         // HA's default is the disabled text's color.
         key == "state-unavailable-color" && key !in theme.vars -> theme.disabledTextColor
         else -> HaStateColor.chart(theme, key) ?: theme.color(key)

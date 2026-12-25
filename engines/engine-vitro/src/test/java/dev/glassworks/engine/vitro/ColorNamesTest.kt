@@ -70,4 +70,37 @@ class ColorNamesTest {
         check("--energy-gas-color", 0xFFDC143C, EnergyColor("--energy-gas-color").of(named))
         check("the same variable where a card reads it as CSS", 0xFF0000FF, named.color("energy-solar-color"))
     }
+
+    @Test
+    fun aChartLooksUpOnlyHomeAssistantsOwnNames() {
+        // `THEME_COLORS` (compute-color.ts): a theme's variable of another name's color isn't asked.
+        val own = theme("graph-color-1" to "transparent", "transparent-color" to "#ffffff", "graph-color-2" to "crimson", "crimson-color" to "#ffffff")
+        check("transparent", 0, HaGraphColors.byIndex(own, 0))
+        check("crimson", 0xFFDC143C, HaGraphColors.byIndex(own, 1))
+        val ctx = testContext(activity, theme = own)
+        check("a card's color option still asks the theme", 0xFFFFFFFF, HaStateColor.cssColor(ctx, "crimson"))
+    }
+
+    @Test
+    fun aChartFollowsAPaletteNameToTheThemesOwn() {
+        // theme2hex reads `--red-color` and starts over with what it says.
+        val named = theme("graph-color-1" to "red", "graph-color-2" to "var(--red-color)", "red-color" to "blue", "energy-solar-color" to "red")
+        check("red, which is blue", 0xFF2196F3, HaGraphColors.byIndex(named, 0))
+        check("the same by var()", 0xFF2196F3, HaGraphColors.byIndex(named, 1))
+        check("an energy chart's", 0xFF2196F3, EnergyColor("--energy-solar-color").of(named))
+        check("a hex", 0xFF800000, HaGraphColors.byIndex(theme("graph-color-1" to "red", "red-color" to "#800000"), 0))
+        check("none", 0, HaGraphColors.byIndex(theme("graph-color-1" to "red", "red-color" to "transparent"), 0))
+        check("its own name is the browser's", 0xFFFF0000, HaGraphColors.byIndex(theme("graph-color-1" to "red", "red-color" to "red"), 0))
+    }
+
+    @Test
+    fun aColorHomeAssistantReadsStraightIsTheBrowsers() {
+        // `getPropertyValue("--primary-color")`: an energy flow's home, its sources drawn as one, a power graph's lines.
+        val named = theme("primary-color" to "red", "energy-solar-color" to "blue")
+        check("straight", 0xFFFF0000, EnergyColor("--primary-color", css = true).of(named))
+        check("by getEnergyColor", 0xFFF44336, EnergyColor("--primary-color").of(named))
+        check("one source of several", 0xFF2196F3, EnergyColor("--energy-solar-color", 0).of(named))
+        check("the sources as one", 0xFF0000FF, EnergyColor("--energy-solar-color", css = true).of(named))
+        check("a theme without it", theme().primaryColor.toLong() and 0xFFFFFFFF, EnergyColor("--primary-color", css = true).of(theme()))
+    }
 }

@@ -91,7 +91,7 @@ class EnergyFlowsTest {
     private val ctx: VitroCardContext by lazy {
         VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(themes = mapOf("T" to ThemeCatalog.ThemeDefinition(base = themed))), true, "T"), resources = emptyList(),
             haConfig = { JSONObject().put("time_zone", "America/Chicago").put("location_name", "Home").put("currency", "USD").put("unit_system", JSONObject().put("length", if (metric) "km" else "mi").put("volume", "L")) },
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = { opened += it },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer, now = { now },
@@ -99,6 +99,7 @@ class EnergyFlowsTest {
     }
 
     private var metric = false
+    private var themed = emptyMap<String, String>()
     private val zone = java.util.TimeZone.getDefault()
 
     @Before
@@ -294,6 +295,20 @@ class EnergyFlowsTest {
     }
 
     // ------------------------------------------------------------------ the flows
+
+    @Test
+    fun aFlowsHomeAndPowerSourcesTakeANamedColorAsCss() {
+        // hui-energy-sankey-card.ts and hui-power-sankey-card.ts read `--primary-color` straight, and a source drawn alone
+        // by getEnergyColor (theme2hex), so `red` is the browser's for the home and Home Assistant's own for the sun.
+        themed = mapOf("primary-color" to "red", "energy-solar-color" to "blue")
+        for (type in listOf("energy-sankey", "power-sankey")) {
+            val card = show(card(type))
+            val drawn = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+            val seen = IntArray(card.width * card.height).also { drawn.getPixels(it, 0, card.width, 0, 0, card.width, card.height) }.toSet()
+            assertTrue("$type: the home is CSS red", 0xFFFF0000.toInt() in seen)
+            assertTrue("$type: and not the palette's", 0xFFF44336.toInt() !in seen)
+        }
+    }
 
     @Test
     fun aTapOnAFlowSaysWhatItCarries() {
