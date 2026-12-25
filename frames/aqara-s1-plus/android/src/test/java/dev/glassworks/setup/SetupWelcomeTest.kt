@@ -1,0 +1,143 @@
+package dev.glassworks.setup
+
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.Mockup
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** "Welcome to Glassworks" (#1878): one tap to the first step, and never a place to be stuck in. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class SetupWelcomeTest {
+    private val title = "Welcome to Glassworks"
+    private val offline = SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
+        haUrl = null, haSource = "", panelIp = null, signedIn = false)
+    private val found = offline.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10",
+        wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"))
+
+    private fun after(ms: Long) = repeat((ms / 100).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+
+    private fun up(m: SetupOverlay.Model = offline, touch: Boolean = true): SetupOverlay {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        s.welcome()
+        s.render(m)
+        after(300)
+        return s
+    }
+
+    @Test fun itComesFirstAndOneTapLeadsToTheFirstStep() {
+        val s = up()
+        assertEquals(listOf(title, "Let's get it ready for your home.", "Get started"), SetupEyes.texts(s))
+        SetupEyes.button(s, "Get started").performClick()
+        after(1_500)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))
+        assertFalse(SetupEyes.sees(s, title))
+        s.render(offline)
+        assertFalse("once", SetupEyes.sees(s, title))
+    }
+
+    /** The steps go on under it: whatever setup is at by then is what comes. */
+    @Test fun theStepsGoOnUnderIt() {
+        val s = up()
+        s.render(found)
+        assertTrue(SetupEyes.sees(s, title))
+        SetupEyes.button(s, "Get started").performClick()
+        after(1_500)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "There it is"))
+        assertEquals("its plate landed", 1, SetupEyes.views(s).filterIsInstance<SetupStage>().single().plates)
+    }
+
+    @Test fun withoutTouchItGoesOnByItself() {
+        val s = up(touch = false)
+        assertFalse("nothing to tap", SetupEyes.views(s).any { it !== s && it.isShown && it.isClickable })
+        after(2_500)
+        assertTrue(SetupEyes.sees(s, title))
+        after(2_500)
+        assertFalse(SetupEyes.sees(s, title))
+        assertTrue("a step is there", SetupEyes.texts(s).isNotEmpty())
+    }
+
+    /** Kiln over USB, a phone on the setup page, Bluetooth: somebody is busy elsewhere, and not in front of it. */
+    @Test fun whoeverSetsItUpFromElsewhereNeedntTap() {
+        for (m in listOf(offline.copy(helped = true), offline.copy(installer = InstallerWifi("Example-WiFi", InstallerWifi.Phase.CONNECTING)),
+            offline.copy(improv = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = dev.glassworks.improv.ImprovState.PROVISIONING))))) {
+            val s = up()
+            after(3_000)
+            assertTrue(SetupEyes.sees(s, title))
+            s.render(m)
+            after(2_500)
+            assertFalse("${m.helped} ${m.installer} ${m.improv.phase}", SetupEyes.sees(s, title))
+        }
+    }
+
+    @Test fun nobodyTapsForAWhile() {
+        val s = up()
+        repeat(8) { after(2_000); s.render(offline) } // the app's own refresh doesn't start its time again
+        assertTrue(SetupEyes.sees(s, title))
+        repeat(3) { after(2_000); s.render(offline) }
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))
+    }
+
+    /** The restart that Home Assistant's address needs comes in the next scene's place, not in the middle of this one. */
+    @Test fun whatWaitsForItComesInTheNextScenesPlace() {
+        val s = up()
+        var ran = 0
+        assertTrue(s.afterWelcome { ran++ })
+        after(3_000)
+        assertEquals(0, ran)
+        SetupEyes.button(s, "Get started").performClick()
+        after(1_500)
+        assertEquals(1, ran)
+        assertEquals("nothing in between", emptyList<String>(), SetupEyes.texts(s))
+        assertFalse("not up any more: whoever asks now does it at once", s.afterWelcome { ran++ })
+    }
+
+    /** All of setup was done from a computer meanwhile. */
+    @Test fun theEndOfSetupWaitsForIt() {
+        val s = up()
+        s.finish(found) {}
+        after(2_000)
+        assertTrue(SetupEyes.sees(s, title))
+        after(3_000)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "You're all set"))
+        after(5_000)
+        assertFalse(s.isShowing)
+    }
+
+    @Test fun hiddenItComesToNothing() {
+        val s = up()
+        var ran = 0
+        s.afterWelcome { ran++ }
+        s.hide()
+        after(30_000)
+        assertFalse(s.isShowing || s.welcoming)
+        assertEquals(0, ran)
+        s.render(offline)
+        after(500)
+        assertTrue(SetupEyes.sees(s, "Let's get you online"))
+        assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
+    }
+
+    /** A screen reader reads the title as it comes, and has a name for the button. */
+    @Test fun itIsReadOut() {
+        val s = up()
+        val t = Mockup.label(s, title)
+        assertTrue(t.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE)
+        val b = SetupEyes.button(s, "Get started")
+        assertTrue(b.isFocusable && b.height >= 48 * s.resources.displayMetrics.density)
+        SetupEyes.assertWhole("welcome", s, s.width, s.height)
+    }
+}

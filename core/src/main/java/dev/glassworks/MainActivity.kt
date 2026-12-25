@@ -63,6 +63,7 @@ import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.PaneStepFacts
+import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
 import dev.glassworks.setup.SetupOverlay
@@ -324,6 +325,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         restartedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
+        welcomeDue = SetupPrefs(this).let { !it.welcomed } && !HaAuth.signedIn && !setUpBefore()
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
@@ -383,6 +385,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onStepDone = { refreshSetup() }
             page = ::dashboardState
             takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
+            if (recreated?.getBoolean(STATE_WELCOMING) == true) welcome(still = true)
         }
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
@@ -663,8 +666,23 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 haKnown = prefs.haBase != null, haSeen = prefs.haSeen || SetupSignals.haSubscribed,
                 apiKeySet = prefs.apiEncryption, haSkipped = prefs.haSetupSkipped, paneStepDone = steps.any { it.done },
                 signedIn = HaAuth.signedIn,
-            ),
+            ) || welcomeDue,
         )
+    }
+
+    /**
+     * This start is a setup's first: "Welcome to Glassworks" comes before its first step, once. Not on a panel that shows
+     * any trace of an earlier setup, whatever build that was; a factory reset leaves none.
+     */
+    private var welcomeDue = false
+
+    private fun setUpBefore() = SetupState.setUpBefore(prefs.haBase != null, prefs.haSeen, prefs.apiEncryption, prefs.haSetupSkipped)
+
+    private fun welcome() {
+        welcomeDue = false
+        SetupPrefs(this).welcomed = true // on screen now: not again after a restart, whoever made it
+        Log.i(TAG, "Setup screen: Welcome to Glassworks")
+        setupOverlay.welcome()
     }
 
     /** Re-evaluates the setup screen; cheap, called on every relevant change and every 2 s. */
@@ -715,6 +733,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (d.show) {
             VitroSentinel.setupShown() // no dashboard on this start: its end isn't a Vitro failure
             glassworks.afterFirstFrame.reached("setup screen")
+            if (welcomeDue) welcome()
             setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
             if (HaAuth.signedIn) greetInSetup()
         } else if (setupOverlay.isShowing && setupOverlay.model?.step != SetupFlow.DONE) {
@@ -729,6 +748,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             val restart = glassworks.restartAfterSetup || (shards?.needsRestart == true && !shards.busy)
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
+        if (d.step == SetupFlow.DONE) welcomeDue = false // set up without this screen: too late for a welcome
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
         syncSetupScreenStay()
         syncImprovInline()
@@ -790,6 +810,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
             signinChecking = d.signinChecking,
+            helped = SetupChannelServer.inUse,
         )
 
     // ---- setup: the panel's own Wi-Fi (#197)
@@ -845,11 +866,17 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /**
      * `--ez show_setup true [--es setup_step <id>]` (a core step, wifi|signin|ha|panes|done, a pane's step such as `radio`,
-     * or a device step such as `silent_updates`), `--ez show_signin true` (= signin).
+     * a device step such as `silent_updates`, or `welcome`: the scene before them), `--ez show_signin true` (= signin).
      */
     private fun applySetupPreview(intent: Intent) {
         val asked = intent.getStringExtra("setup_step")
         val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps())
+        if (asked == WELCOME && intent.getBooleanExtra("show_setup", true)) {
+            setupOverlay.hide() // from its start, also when it's up
+            setupOverlay.welcome()
+            startSetupPreview(SetupFlow.WIFI)
+            return
+        }
         if (asked != null && step == null) Log.e(TAG, "setup_step '$asked' is not a step: ${previewFlow()}")
         when {
             intent.getBooleanExtra("show_signin", false) -> startSetupPreview(SetupFlow.SIGNIN)
@@ -1170,7 +1197,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (engineStartWanted() != KioskPrefs.engineStart(started?.secureHosts.orEmpty(), started?.dashboard)) {
             // The HA host must be in dom.securecontext.allowlist (mic), which Gecko reads at startup, and the legacy
             // engine holds every page to the dashboard's origin, which it takes once (#198).
-            restartProcess()
+            // Not in the middle of the welcome, which is over in moments: then in the next scene's place.
+            if (!setupOverlay.afterWelcome(::restartProcess)) restartProcess()
             return
         }
         loadDashboard()
@@ -1358,6 +1386,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         outState.putInt(STATE_PID, android.os.Process.myPid())
         outState.putBoolean(STATE_SETUP_UP, setupCarried || (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview))
         outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
+        outState.putBoolean(STATE_WELCOMING, ::setupOverlay.isInitialized && setupOverlay.welcoming && !setupPreview)
     }
 
     private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -2065,8 +2094,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         /** Above every layer, the camera's dot (30 dp) included. */
         private const val BLACKOUT_ELEVATION_DP = 40f
         private const val SETUP_NO_TOUCH = "setup without touch"
+        /** `--es setup_step welcome`. */
+        private const val WELCOME = "welcome"
+
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"
+        private const val STATE_WELCOMING = "dev.glassworks.welcoming"
         private const val STATE_PID = "dev.glassworks.pid"
     }
 }

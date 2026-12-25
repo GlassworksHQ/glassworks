@@ -77,6 +77,9 @@ class SetupStage(context: Context) : ViewGroup(context) {
         requestLayout()
     }
 
+    /** Where the mark's box is, for what flies here ([WelcomeScene.leave]). */
+    val box: PlateStack.Place get() = PlateStack.Place(boxLeft, boxTop, unit)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)

@@ -1,4 +1,7 @@
 {
+  "onboarding.welcome.title": "Welcome to Glassworks",
+  "onboarding.welcome.body": "Let's get it ready for your home.",
+  "onboarding.welcome.go": "Get started",
   "onboarding.preview.close": "Preview · Close",
   "onboarding.continue": "Continue",
   "onboarding.skip": "Skip",

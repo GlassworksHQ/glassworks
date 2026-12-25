@@ -11,6 +11,11 @@ import dev.glassworks.ui.SetupLight
 class SetupPrefs(context: Context) {
     private val sp = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
 
+    /** "Welcome to Glassworks" was shown: it comes once, before a setup's first step. */
+    var welcomed: Boolean
+        get() = sp.getBoolean("welcomed", false)
+        set(v) { sp.edit().putBoolean("welcomed", v).commit() }
+
     /** This device was answered: Continue or Not now, or the device was set up before the step (ThisDeviceStep). */
     var thisDeviceAnswered: Boolean
         get() = sp.getBoolean("this_device_answered", false)

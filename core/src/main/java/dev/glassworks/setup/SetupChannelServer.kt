@@ -21,6 +21,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 private val T = Catalog("onboarding")
@@ -42,10 +43,20 @@ object SetupChannelServer {
 
     private var server: AdbSocketServer? = null
 
+    private val connections = AtomicInteger()
+
+    /** Somebody sets the panel up from a computer or a phone right now: Kiln over USB, or the setup page. Any thread. */
+    val inUse: Boolean get() = connections.get() > 0
+
+    private inline fun used(serve: () -> Unit) {
+        connections.incrementAndGet()
+        try { serve() } finally { connections.decrementAndGet() }
+    }
+
     fun start(context: Context, runtime: Glassworks) {
         if (server != null) return
         val app = context.applicationContext
-        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output -> usb(app, runtime).serve(input, output) }.also { it.start() }
+        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output -> used { usb(app, runtime).serve(input, output) } }.also { it.start() }
     }
 
     /** A connection over USB: Kiln's. Public for tests. */
@@ -71,7 +82,7 @@ object SetupChannelServer {
         val app = context.applicationContext
         return { input, output, mayChange ->
             val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
-            channels(app, runtime, backend)(mayChange).serve(input, output)
+            used { channels(app, runtime, backend)(mayChange).serve(input, output) }
         }
     }
 
