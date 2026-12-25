@@ -52,12 +52,39 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
-      "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. On shipping Shelly 2.7.4, run `adb reboot loader` over USB. During Undo, Kiln restarts into Loader over ADB automatically. Note: cold-boot recovery via a 220–270 kΩ resistor across DOWN and GND on the rear 12-pin connector is disassembly-verified in U-Boot but not yet bench-tested on hardware."
+      "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. During Undo, Kiln restarts into Loader over ADB automatically."
     },
+    "recoveryMethods": [
+      {
+        "id": "adb",
+        "title": "Shelly firmware before 2.8.6 (USB only)",
+        "detail": "No tools needed. Enable USB debugging on the panel, then let Kiln restart it into recovery mode.",
+        "action": "adb-loader",
+        "showRecovery": false,
+        "steps": [
+          "**Detach the display from its power base** and connect a **USB-C to USB-A data cable** from this computer into the right-edge port (USB-C to USB-C cables will not work).",
+          "**Unlock Developer options** (skip on stock 2.7.4 if USB debugging is already on): in Shelly Settings open **General → About device**, then tap **Firmware version (F)** and **Hardware revision (H)** under 2 s apart — **Before 2.8.4:** `F H F F H F H H` · **2.8.4–2.8.5:** `H F H H F F F F`.",
+          "**Turn on USB debugging:** open the newly unlocked Android **Developer options** menu and enable **USB debugging** (accept any prompt on the panel).",
+          "**Click Restart into Loader** below and pick `Jenna (2207:0006)`. Wait ~2 seconds for the screen to go dark in Rockchip Loader (`2207:330d`), then click **Connect**."
+        ]
+      },
+      {
+        "id": "bridge",
+        "title": "Any firmware version (requires a 240 kΩ resistor)",
+        "detail": "Works on 2.8.6+ or if Android won't start. Bridges DOWN and GND on the rear 12-pin connector (disassembly-verified, untested on hardware).",
+        "showRecovery": true,
+        "steps": [
+          "**Detach the display from its power base** so only USB powers the panel (do not use bottom pinhole G — it is hardware reset only).",
+          "**Hold a 240 kΩ resistor** (220–270 kΩ) between the **DOWN** and **GND** pins on the rear 12-pin power-base connector.",
+          "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port while holding the resistor in place.",
+          "**Wait ~2 seconds, then remove the resistor.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
+        ]
+      }
+    ],
     "recoverySteps": [
       "**Detach the display from its power base** so only USB powers the panel.",
       "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port.",
-      "**Enter RockUSB Loader:** on shipping Shelly 2.7.4 with USB debugging on, run `adb reboot loader` (cold recovery via a **220–270 kΩ resistor** across **DOWN** and **GND** on the rear 12-pin connector is U-Boot disassembly-verified only and untested on hardware).",
+      "**Enter RockUSB Loader:** on Shelly firmware before 2.8.6 enable USB debugging (tap **F H F F H F H H** before 2.8.4, or **H F H H F F F F** on 2.8.4–2.8.5) and click **Restart into Loader**, or bridge **DOWN** to **GND** with a **240 kΩ resistor** (untested on hardware).",
       "**Wait ~2 seconds.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
     ],
     "felPick": "Rockchip Loader (2207:330d)",
@@ -111,7 +138,7 @@
   "picker": {
     "needs": [
       "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
-      "Shipping Shelly 2.7.4 with USB debugging enabled (cold ~240 kΩ DOWN-pin recovery is untested)"
+      "Shelly firmware before 2.8.6 (USB only), or a 240 kΩ resistor for 2.8.6+ (disassembly-verified, untested on hardware)"
     ],
     "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots into Loader over ADB to restore its original software (alpha: full stock boot restore pending final bench check).",
     "why": "The picker's What you'll need bar: adb reboot loader and live DOWN/SARADC CH1 2 kΩ calibration verified on a real X2i on 2026-12-25; 240 kΩ cold-boot resistor path is disassembly-verified only (untested)."
