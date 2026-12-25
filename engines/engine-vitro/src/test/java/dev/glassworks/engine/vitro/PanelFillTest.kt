@@ -208,6 +208,27 @@ class PanelFillTest {
         assertEquals(setOf("ha-card-border-radius", "vertical-stack-card-gap"), mod("entities").customProperties.keys)
     }
 
+    /** The same inside `@media`: the block's own `ha-card` rule finds nothing on a stack, its `:host` one is the stack's. */
+    @Test
+    fun aRuleForHaCardInAMediaQueryDoesNothingOnAStackEither() {
+        val two = """[{"type":"entities","entities":["light.a"]},{"type":"entities","entities":["light.a"]}]"""
+        fun height(css: String): Int {
+            var h = 0
+            panel("""{"type":"horizontal-stack","card_mod":{"style":"$css"},"cards":$two}""") { h = cards(it).first().height }
+            return h
+        }
+        val holds = "@media (min-width: 1px)"
+        val not = "@media (max-width: 1px)"
+        assertEquals(480, height("$holds { ha-card { height: 90px !important; } }"))
+        assertEquals(200, height("$holds { :host { height: 200px !important; } }"))
+        assertEquals(200, height("$holds { ha-card { height: 90px !important; } :host { height: 200px !important; } }"))
+        assertEquals(200, height("$holds { :host { height: 200px !important; } ha-card { height: 90px !important; } }"))
+        assertEquals(200, height("$holds { @media (min-height: 1px), (orientation: portrait) { :host, ha-card { height: 200px !important; } ha-card { height: 90px !important; } } }"))
+        assertEquals(480, height("$not { ha-card { height: 90px !important; } :host { height: 200px !important; } }"))
+        assertEquals(200, height("$not { :host { height: 90px !important; } } ha-card { height: 70px !important; } :host { height: 200px !important; }"))
+        panel("""{"type":"entities","entities":["light.a"],"card_mod":{"style":"$holds { ha-card { height: 200px !important; } }"}}""") { assertEquals("a card with one", 200, cards(it).single().height) }
+    }
+
     @Test
     fun aLowCardCutsItsRowsAndKeepsTheirHeight() {
         val five = List(5) { "\"light.a\"" }.joinToString()

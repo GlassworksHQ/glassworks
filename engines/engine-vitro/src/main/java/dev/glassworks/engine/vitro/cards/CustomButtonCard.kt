@@ -94,9 +94,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardPadding: List<ButtonCardCss.Length> = DEFAULT_PADDING
     private var translate: Pair<ButtonCardCss.Length, ButtonCardCss.Length>? = null
     private var pictureUrl: String? = null
-    private var pictureLoading = false
-    private var pictureLoaded = false
-    private var pictureFailures = 0
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
@@ -519,24 +516,14 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     }
 
     private fun loadPicture(url: String) {
-        // Once loaded (or loading), the same address isn't fetched again; a failed load may be retried a few times.
-        if (url == pictureUrl && (pictureLoaded || pictureLoading)) return
-        if (url != pictureUrl) pictureFailures = 0
-        if (pictureFailures >= MAX_PICTURE_RETRIES) return
+        // Asked for once, as the browser does with an unchanged `src`; one that got no answer comes from the loader later.
+        if (url == pictureUrl) return
         pictureUrl = url
-        pictureLoading = true
-        pictureLoaded = false
         picture.setImageDrawable(null)
         surface.load(url) { bmp: Bitmap? ->
-            if (pictureUrl != url) return@load
-            pictureLoading = false
-            if (bmp == null) {
-                pictureFailures++
-                return@load
-            }
-            pictureLoaded = true
+            if (pictureUrl != url || bmp == null) return@load
             picture.setImageBitmap(bmp)
-            imgCell.pictureAspect = bmp?.let { it.height.toFloat() / it.width.coerceAtLeast(1) }
+            imgCell.pictureAspect = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
             requestLayout()
         }
     }
@@ -845,16 +832,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val picture = ButtonCardPicture.Behind(this, ctx) { applyBoth() }
 
         override fun onMadeBorderless() = picture.borderless()
-
-        override fun onAttachedToWindow() {
-            super.onAttachedToWindow()
-            picture.again()
-        }
-
-        override fun onDetachedFromWindow() {
-            super.onDetachedFromWindow()
-            picture.away()
-        }
 
         private fun applyBoth() {
             applying = true
@@ -1236,8 +1213,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         private const val UNLOCKED_LABEL = "Unlocked"
         private const val UNLOCK_LABEL = "Unlock"
 
-        /** How often a picture that failed to load is asked for again (at the next renders). */
-        private const val MAX_PICTURE_RETRIES = 3
         private val LOCK_PADDING = listOf(
             ButtonCardCss.Length(8f, "px"), ButtonCardCss.Length(7f, "px"), ButtonCardCss.Length(8f, "px"), ButtonCardCss.Length(7f, "px"),
         )

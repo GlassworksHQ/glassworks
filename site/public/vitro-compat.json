@@ -1702,7 +1702,7 @@
       "rowConfig": {
         "by": "type",
         "default": "(entity)",
-        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
+        "why": "a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row)",
         "own": {
           "alert": "toggle",
           "automation": "toggle",
@@ -1912,6 +1912,16 @@
               "icon": "@icon",
               "new_tab": "@bool",
               "download": "@bool"
+            }
+          },
+          "cast": {
+            "keys": {
+              "type": "any",
+              "name": "text",
+              "icon": "@icon",
+              "view": "any",
+              "dashboard": "any",
+              "hide_if_unavailable": "any"
             }
           },
           "buttons": {

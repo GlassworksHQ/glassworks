@@ -232,6 +232,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertTrue(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "color"))
         self.assertFalse(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "mix"), "a card's config has no theme behind it")
 
+    def test_media_queries_in_a_sheet_are_read_as_the_engine_does(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-media-cases.json"
+        for case in json.loads(cases_path.read_text(encoding="utf-8"))["cases"]:
+            with self.subTest(what=case["what"]):
+                self.assertEqual(auditor.resolve_media(case["css"], case["holds"].__contains__), case["out"])
+
     def test_color_cases_match_engine_shared_cases(self):
         # #3425: the shared HA color and bar-card color rules, value for value with the panel and the site.
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
@@ -373,7 +379,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ('ha-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) }', False),
             ('ha-card { position: fixed; left: 50%; transform: translateX(-50%) translateX(-50%) }', True),
             ('ha-card { position: fixed; left: 50%; width: 40% !important } :host { width: auto; transform: translateX(-50%) }', False),
-            ('ha-card { position: absolute; left: 0; right: 0 }', True),
+            ('ha-card { position: absolute; left: 0; right: 0 }', False),
+            ('ha-card { position: absolute; top: 0; bottom: 0 }', True),
             ('ha-card { position: fixed; transform: translateX(-50%) }', True),
         ):
             with self.subTest(css=css):
