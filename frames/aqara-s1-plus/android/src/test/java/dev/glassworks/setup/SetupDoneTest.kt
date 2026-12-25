@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 
@@ -145,6 +146,9 @@ class SetupDoneTest {
     /** Wi-Fi goes while the last plate becomes the dashboard: setup is back, with all its words and buttons. */
     @Test
     fun setupThatComesBackWhileItUnfoldsHasItsWords() {
+        // Frames 16 ms apart: by itself a test's animation runs to its end at once.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         for (touch in listOf(true, false)) for (ms in listOf(1_350L, 1_500L, 1_800L, 2_100L, 2_300L)) {
             val a = Mockup.activity()
             val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
@@ -158,6 +162,7 @@ class SetupDoneTest {
             s.finish(m) {}
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
             assertTrue("$ms ms: still there", s.isShowing)
+            if (ms > 1_300L) assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
             s.render(m.copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
             after(3)
             assertTrue("$ms ms: up", s.isShowing)

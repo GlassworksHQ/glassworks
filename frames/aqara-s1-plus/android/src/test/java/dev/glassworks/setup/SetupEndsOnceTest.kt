@@ -4,6 +4,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

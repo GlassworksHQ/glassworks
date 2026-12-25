@@ -73,7 +73,7 @@ class SetupWaysBackTest {
         fun title() = SetupEyes.views(s).filterIsInstance<TextView>().first { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE && it.isShown }.text.toString()
 
         /** The button that goes on: the one white one. */
-        fun go() = SetupEyes.shown(s).first { it.isClickable && it.isEnabled && (it.text.startsWith("Continue") || it.text.startsWith("Open")) }
+        fun go() = SetupEyes.shown(s).filter { it.isClickable && it.isEnabled }.toList().let { b -> b.firstOrNull { it.text.toString() == "Continue" } ?: b.first { it.text.startsWith("Open") } }
 
         fun back() { SetupEyes.button(s, "Back").performClick(); settle() }
 
