@@ -19,6 +19,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.ui.IconHost
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -193,6 +194,7 @@ internal class EntityRowView(
         val mayBeStandIn = MdiIcons.isLoading
         val path = MdiIcons.pathFor(name)
         if (mayBeStandIn) MdiIcons.redrawWhenReady(this)
+        if (path.isEmpty) IconSets.await(this, name)
         if (path === iconPath && name == iconName && color == iconTint) return
         iconName = name
         iconPath = path

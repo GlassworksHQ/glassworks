@@ -146,6 +146,7 @@ class SettingsWifiRadio(
             reason == "cancelled" -> WifiChange.Joined.Failed(WifiChange.Why.TIMED_OUT)
             // An authentication failure, a password Android refuses, or one that doesn't fit the network's security.
             reason in PASSWORDS -> WifiChange.Joined.Failed(WifiChange.Why.PASSWORD)
+            reason == WifiProvisioner.KEPT_PASSWORD -> WifiChange.Joined.Failed(WifiChange.Why.KEPT_PASSWORD)
             reason == WifiProvisioner.TIMED_OUT && secured -> WifiChange.Joined.Failed(WifiChange.Why.MAYBE_PASSWORD)
             else -> WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION)
         }

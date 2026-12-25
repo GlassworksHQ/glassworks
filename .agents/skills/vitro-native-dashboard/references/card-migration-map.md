@@ -87,7 +87,7 @@ Two cases need extra care.
 
 **Plain row domains** — any domain
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -390,7 +390,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowCardMod.why` | a row's card_mod Vitro doesn't draw |
-| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row) |
+| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row) |
 | `defs.sliderRow.keys.entity.why` | slider-entity-row takes no other domain |
 | `defs.sliderRow.keys.attribute.why` | an attribute slider-entity-row doesn't slide |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |

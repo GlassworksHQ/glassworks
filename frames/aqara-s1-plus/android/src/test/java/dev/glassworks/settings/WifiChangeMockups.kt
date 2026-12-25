@@ -96,6 +96,7 @@ class WifiChangeMockups {
         KioskPrefs(app).urlSetting = "http://homeassistant.local:8123/lovelace/panel"
         both("wifi-01-network")
         panel("wifi-02-sheet") { it.previewEdit(WifiSettings.TITLE) }
+        panel("wifi-10-sheet-above-the-keyboard") { it.previewEdit(WifiSettings.TITLE, "Garden Shed"); Mockup.layout(it); it.previewKeyboard(400) }
         val csrf = browser.csrf()
         html("wifi-02-sheet", browser.post("/settings", mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to "Wi-Fi")))
 

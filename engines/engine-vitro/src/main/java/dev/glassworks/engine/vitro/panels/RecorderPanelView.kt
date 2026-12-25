@@ -11,7 +11,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.baselineAt
@@ -25,7 +24,9 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.EndRoom
 import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
+import dev.glassworks.engine.vitro.ui.RoomyScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.headerSurface
 import dev.glassworks.engine.vitro.ui.headerText
@@ -145,9 +146,16 @@ internal abstract class RecorderPanelView(
         insetScroller?.let { s ->
             s.setPadding(s.paddingLeft, s.paddingTop, s.paddingRight, s.paddingBottom - scrollInset + safe.bottom)
             scrollInset = safe.bottom
-            s.clipToPadding = safe.bottom == 0
+            s.clipToPadding = safe.bottom == 0 && endRoom?.px == 0
         }
         requestLayout()
+    }
+
+    private val endRoom by lazy { insetScroller?.let { (it as? RoomyScrollView)?.endRoom ?: EndRoom(it) { scrollInset } } }
+
+    /** What the app draws over the bottom edge ([dev.glassworks.engine.vitro.ui.BottomCover]): the last row scrolls clear of it. */
+    open fun applyBottomCover(area: android.graphics.Rect?) {
+        endRoom?.cover(area)
     }
 
     /** A control went to HA's frontend: once its page covers the panel ([onVisibilityChanged]), the panel goes. */
@@ -189,7 +197,7 @@ internal abstract class RecorderPanelView(
         toolbarBarView = barFrame
         column.addView(barFrame, LayoutParams(MATCH_PARENT, ctx.px(56f)))
         // Logbook's virtualized list owns its scrolling. History scrolls the entire column of charts.
-        val content = if (query.isLogbook) results else ScrollView(ctx.context).apply {
+        val content = if (query.isLogbook) results else object : RoomyScrollView(ctx.context) { override val insetPx get() = scrollInset }.apply {
             isFillViewport = true
             val side = ctx.px(if (wide) 16f else 8f)
             results.setPadding(side, ctx.px(16f), side, ctx.px(16f))

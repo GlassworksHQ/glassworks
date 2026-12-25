@@ -275,7 +275,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         val passFrom = split?.now() ?: 0L
         android.os.Trace.beginSection("Vitro first pass")
         val built = try {
-            buildViewTree(viewCfg, cardCtx)
+            buildViewForSize(viewCfg, cardCtx)
         } finally {
             android.os.Trace.endSection()
             if (split != null) split.firstPassNs += split.now() - passFrom
@@ -291,10 +291,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
         contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (pinned.isNotEmpty()) {
-            val frame = FrameLayout(context).apply {
-                clipChildren = false
-                clipToPadding = false
-            }
+            val frame = PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }
             pinned.forEach { (v, lp) -> frame.addView(v, lp) }
             layers.roots += frame
             viewCache.overlayFrames[index] = frame
