@@ -167,6 +167,9 @@ interface Frame {
 
     fun systemSettingsIntents(): List<Intent>
 
+    /** [wifiSettingsIntents] lead to settings that drop the device's saved networks, so only a panel without one is sent there. */
+    val wifiSettingsForget: Boolean get() = false
+
     /** Where to choose a Wi-Fi network, best first (the setup screen's "Choose network"). */
     fun wifiSettingsIntents(): List<Intent> = listOfNotNull(
         if (Platform.hasSettingsPanel) Intent(Settings.Panel.ACTION_WIFI) else null,

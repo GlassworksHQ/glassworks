@@ -56,6 +56,9 @@ describe('Glassworks over adb', () => {
     expect(overlayAllowed('Uid mode: SYSTEM_ALERT_WINDOW: ignore\nSYSTEM_ALERT_WINDOW: allow\n')).toBe(false);
     expect(overlayAllowed('Uid mode: SYSTEM_ALERT_WINDOW: allow\r\nSYSTEM_ALERT_WINDOW: ignore\r\n')).toBe(true);
     expect(overlayAllowed('SYSTEM_ALERT_WINDOW: ignore\n')).toBe(false);
+    // What an S1 Plus printed before and after it was allowed (2026-12-25).
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: default; time=+9d19h39m25s325ms ago; rejectTime=+11m8s415ms ago; duration=+4ms\n')).toBe(false);
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: allow; time=+10s824ms ago; rejectTime=+676ms ago; duration=+4ms\n')).toBe(true);
     expect(overlayAllowed('No operations.\nDefault mode: default\n')).toBe(false);
     expect(overlayAllowed('')).toBe(false);
   });

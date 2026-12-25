@@ -83,7 +83,7 @@ You can move a panel that is already set up to another Wi-Fi network from **Sett
 > Manage runs over plain HTTP, so someone on your network could read the Wi-Fi password as your browser sends it. To keep it off the network, change Wi-Fi on the panel's screen instead ([what plain HTTP doesn't protect](#what-plain-http-on-a-lan-does-not-protect)).
 
 > [!WARNING]
-> **On the Aqara S1 Plus, don't open the WLAN page in Aqara's own settings app.** As soon as it opens, the panel forgets every saved Wi-Fi network except the one it's on. That includes the network it would go back to. Change Wi-Fi on the **Network** page instead.
+> **On the Aqara S1 Plus, don't open the WLAN page in Aqara's own settings app.** As soon as it opens, the panel forgets every saved Wi-Fi network except the one it's on, and selecting **Connect** there drops that one too, before the new network is up. With a mistyped password, the panel can be left with no network at all. Change Wi-Fi on the **Network** page instead.
 
 The panel keeps its current network saved the whole time, so a mistake can't strand it:
 

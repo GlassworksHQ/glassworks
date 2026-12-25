@@ -19,6 +19,10 @@ publish the matching section below as the release notes.
   `TIMED_OUT`, `WAITING_FOR_WIFI`, `PREVIOUS_NETWORK` and the rest), so an app can show them in its own words. The
   words are the same as before.
 
+### Changed
+- **No lengths in the logs.** `WifiProvisioner` and the requests' `toString()` no longer say how long a network's name
+  or its password is.
+
 ### Fixed
 - **A network another app saved can be joined with its password sent again.** Android doesn't let an app change such a
   network, so `WifiProvisioner.connect` fell back to a suggestion, which never moves a device off a network that works.
