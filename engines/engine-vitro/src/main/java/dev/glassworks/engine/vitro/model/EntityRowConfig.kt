@@ -294,7 +294,7 @@ data class EntityRowConfig(
                 // Its setConfig throws without an entity, and HA draws its error card as the row.
                 MULTI_ROW -> item.str("entity")?.let { entityRowConfig(it, item, if (item.opt("name") == false) "" else name, nameSpec, icon, type) }
                     // A `time_format` that is the card's own `format`, renamed by HA's editor, isn't the second line's.
-                    ?.let { it.copy(timeFormat = it.timeFormat?.takeIf(MULTI_TIMES::contains)) } ?: errorRow(T("vitro.row.main_entity"), item)
+                    ?.let { it.copy(timeFormat = it.timeFormat?.takeIf(MULTI_TIMES::contains)) } ?: errorRow(T("vitro.error.main_entity"), item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.
