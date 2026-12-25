@@ -44,6 +44,9 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A size, shadow or color no browser can read, such as `--ha-entity-toggle-switch-size: banana`, on switches, sliders, headings or a tile's text | A switch shrinks to a line, a slider loses its track or its color, and a shadow is gone (measured on its page) | What Home Assistant draws without the variable. The log names an unreadable size or shadow once | A typo in a theme shouldn't make a switch hard to use | #3878, `ThemeSwitchesTest` |
+| A theme's blur behind its cards (`--ha-card-backdrop-filter`), as in Frosted Glass and visionOS | Each card blurs whatever is behind it, on every frame | The page's background is blurred once, and each card shows its piece of it. A card on another card, on a section with a color, or pinned over the page shows its color without a blur. So does every card on Android 8.1 and older | Blurring on every frame is too much for a wall panel, and on an NSPanel Pro the blur alone cost half the frames | #4227, `CardGlassTest` |
+| The edge of a blurred card | The card's own piece is mirrored at its edges (read in GeckoView's source) | A little of what's just outside the card shows in it, for a few pixels | Another picture for each place a card can have would be work on every frame of a scroll | #4227, `GlassPictureTest` |
+| A card's own blur (`backdrop-filter` in its card_mod) | It blurs what's behind that card | The card shows its color without a blur | Only the theme's blur is one picture for all cards | #4227 |
 
 ## Text
 
