@@ -733,7 +733,7 @@ private fun otherViewSlots(viewRoot: View): List<View>? {
     }
     views.filterIsInstance<dev.glassworks.engine.vitro.cards.LayoutCardView>().firstOrNull()
         ?.takeIf { it.parent is android.widget.ScrollView }
-        ?.let { grid -> return grid.slotViews().filter(::shown) }
+        ?.let { grid -> return grid.tracks.flatMap { kids(it) }.filter(::shown) }
     return null
 }
 

@@ -48,17 +48,12 @@ class LayoutCardView(
     private val fixedWidthDp = widthDp
     private val widthDp: Int get() = fixedWidthDp ?: ctx.viewport.widthDp
 
-    /** Each built row (grid) or column (horizontal / vertical layouts), for tests. */
-    val tracks = ArrayList<LinearLayout>()
+    /** Each built row (grid), 2D area grid, or column (horizontal / vertical layouts), for tests and parity dumps. */
+    val tracks = ArrayList<ViewGroup>()
 
     /** The 2D grid child when this layout-card uses `grid-template-areas`, `grid-template-rows`, `grid-area`, or `auto` columns. */
     internal var areaGrid: LayoutCardAreaGrid? = null
         private set
-
-    /** The placed card views of this layout-card (whether in [areaGrid] or [tracks]), for parity dumps. */
-    internal fun slotViews(): List<View> =
-        areaGrid?.let { g -> (0 until g.childCount).map(g::getChildAt) }
-            ?: tracks.flatMap { t -> (0 until t.childCount).map(t::getChildAt) }
 
     /**
      * A row of the grid layout. A grid item is `align-self: stretch`: its cards are measured at their own height, then
@@ -515,6 +510,7 @@ class LayoutCardView(
             }
             gridView.requestMinContentForAuto()
             areaGrid = gridView
+            tracks += gridView
             addView(gridView, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT))
             return
         }
