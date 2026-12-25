@@ -309,7 +309,7 @@ class ChartTapsTest {
     private fun statistics(at: Long, result: JSONObject, types: List<String>, period: String? = "hour", bars: Boolean = false, names: Map<String, String> = mapOf("sensor.in" to "Inside", "sensor.out" to "Outside")): ChartTapWords.Tapped? {
         val input = StatisticsChartData.Input(ids = listOf("sensor.in", "sensor.out").filter { result.has(it) }, result = result, statTypes = types, hideLegend = false, names = names,
             current = emptyMap(), statUnits = emptyMap(), unit = "kWh", colors = listOf(0xFF0000FF.toInt(), 0xFFFF0000.toInt()), nowMs = now, minYAxis = null, maxYAxis = null, fitYData = false, period = period, bars = bars)
-        val out = StatisticsChartData.prepare(input, 600f, 1f, null)
+        val out = StatisticsChartData.prepare(input, 600f, 1f)
         val scene = out.bars?.scene(600f, 300f, ctx) ?: HaLineChart.scene(out.spec(300f), 600f, ctx)
         return StatisticsWords(ctx, out).at(scene, scene.xOf(at.toDouble()), 100f)
     }
@@ -520,6 +520,40 @@ class ChartTapsTest {
         card.visibility = View.GONE
         idle()
         assertNull("it would float over the next view", showing())
+    }
+
+    /** A finger on [v] that goes through [xs] at [y], px, and lifts unless it's [taken]. What [said] after each step. */
+    private fun drag(v: View, xs: List<Float>, y: Float, taken: Boolean = false, said: () -> String?): List<String?> {
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) { android.view.MotionEvent.obtain(at, at, action, x, y, 0).let { v.dispatchTouchEvent(it); it.recycle() }; idle() }
+        send(android.view.MotionEvent.ACTION_DOWN, xs[0])
+        val out = xs.drop(1).map { send(android.view.MotionEvent.ACTION_MOVE, it); said() }
+        send(if (taken) android.view.MotionEvent.ACTION_CANCEL else android.view.MotionEvent.ACTION_UP, xs.last())
+        return out
+    }
+
+    /** #4045, on a chart that doesn't zoom. */
+    @Test fun aSidewaysFingerTakesAStatisticsBoxAlongFrom202611() {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
+        for (v in listOf("2026.10.3", "2026.12.1")) {
+            version = v
+            val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{\"type\": \"statistics-graph\", \"chart_type\": \"bar\", \"days_to_show\": 1, \"stat_types\": \"change\", \"entities\": [\"sensor.in\"]}")))
+            show(card)
+            waitFor { charts(card).single().builtScene?.plot != null }
+            val chart = charts(card).single()
+            val scene = chart.builtScene!!
+            val xs = listOf(5.0, 4.0, 3.0, 2.0).map { scene.xOf(now - it * hour + 5 * 60_000) }
+            val said = drag(chart, xs, 100f) { showing()?.lines()?.get(0) }
+            if (v == "2026.10.3") assertEquals(v, listOf(null, null, null), said)
+            else {
+                assertEquals("each bar in turn: $said", 3, said.filterNotNull().distinct().size)
+                assertEquals("it stays as the finger lifts", said.last(), showing()?.lines()?.get(0))
+                drag(chart, xs, 100f, taken = true) { null }
+                assertNull("and goes with a touch that's taken away", showing())
+            }
+            ChartTips.close()
+        }
     }
 
     @Test fun anHoursBarStandsInItsMiddleOnlyWhenTheCardSaysHour() {

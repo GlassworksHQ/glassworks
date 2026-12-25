@@ -21,15 +21,21 @@ import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
+import dev.glassworks.engine.vitro.cards.ChartZoom
+import dev.glassworks.engine.vitro.cards.ChartZoomSlider
 import dev.glassworks.engine.vitro.cards.DeviceBars
 import dev.glassworks.engine.vitro.cards.DevicePie
 import dev.glassworks.engine.vitro.cards.DeviceSlice
+import dev.glassworks.engine.vitro.cards.EnergyChart
 import dev.glassworks.engine.vitro.cards.EnergyDevicesGraphCardView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGraphCardView
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.EnergyTip
 import dev.glassworks.engine.vitro.cards.HaAlert
+import dev.glassworks.engine.vitro.cards.ZoomableChart
+import dev.glassworks.engine.vitro.cards.energyChip
+import dev.glassworks.engine.vitro.cards.Chips
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -38,6 +44,10 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.CompareMode
+import dev.glassworks.engine.vitro.energy.EnergyAxis
+import dev.glassworks.engine.vitro.energy.EnergyColor
+import dev.glassworks.engine.vitro.energy.EnergyPoint
+import dev.glassworks.engine.vitro.energy.EnergySeries
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -137,6 +147,8 @@ class EnergyChartsTest {
 
     @After
     fun home() {
+        held.forEach { it.countDown() }
+        idle()
         ChartTips.close()
         EnergyTip.close()
         HaLocale.set(FrontendLocale(), notify = false)
@@ -167,6 +179,14 @@ class EnergyChartsTest {
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString().replace('\u00A0', ' ').replace('\u202F', ' ') }
     private fun chart(v: View) = all(v).filterIsInstance<ChartView>().single()
 
+    private val held = ArrayList<java.util.concurrent.CountDownLatch>()
+
+    /** Keeps the graph thread busy until it's counted down, or the test is over: a failed one would hang all that follow. */
+    private fun busy() = java.util.concurrent.CountDownLatch(1).also { latch ->
+        held += latch
+        GraphWork.run(ctx.main, { latch.await() }) {}
+    }
+
     private fun <T : View> show(card: T, width: Float = 480f): T {
         (card.parent as? ViewGroup)?.removeView(card)
         activity.setContentView(LinearLayout(activity).apply { addView(card, LinearLayout.LayoutParams(ctx.px(width), LinearLayout.LayoutParams.WRAP_CONTENT)) })
@@ -176,8 +196,10 @@ class EnergyChartsTest {
     }
 
     /** A finger at [x] and [y], CSS px in the chart. */
-    private fun tap(card: View, x: Float, y: Float) {
+    private fun tap(card: View, x: Float, y: Float, after: Long = 400) {
         val chart = chart(card)
+        // Two within 300 ms zoom.
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(after))
         val at = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(at, at, action, x * ctx.dp, y * ctx.dp, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
         idle()
@@ -271,6 +293,33 @@ class EnergyChartsTest {
         idle()
         assertNull("the box goes with its card", tip())
         assertNull(chart(c).over)
+    }
+
+    /** #4045. The devices as bars have their time nowhere, so there a finger does nothing. */
+    @Test
+    fun aSidewaysFingerTakesTheBoxAlong() {
+        fun drag(card: View): List<String?> {
+            val chart = chart(card)
+            val at = SystemClock.uptimeMillis()
+            val y = 60 * ctx.dp
+            fun send(action: Int, x: Float) { MotionEvent.obtain(at, at, action, x, y, 0).let { chart.dispatchTouchEvent(it); it.recycle() }; idle() }
+            // Over the two hours that have something, a day being 24 of them.
+            val xs = (21..35 step 2).map { chart.width * it / 100f }
+            send(MotionEvent.ACTION_DOWN, xs[0])
+            val said = xs.drop(1).map { send(MotionEvent.ACTION_MOVE, it); tip() }
+            send(MotionEvent.ACTION_UP, xs.last())
+            return said
+        }
+        val usage = show(card("energy-usage-graph"))
+        val said = drag(usage)
+        assertTrue("$said", said.filterNotNull().distinct().size >= 2)
+        assertTrue("$said", said.last() != null)
+        assertEquals("it stays as the finger lifts", said.last(), tip())
+        ChartTips.close()
+        devices = JSONArray().put(JSONObject().put("stat_consumption", "sensor.car"))
+        growth = growth + ("sensor.car" to listOf(1.0, 2.0))
+        val bars = show(card("energy-devices-graph", ",collection_key:'energy_bars'"))
+        assertEquals(emptyList<String>(), drag(bars).filterNotNull())
     }
 
     @Test
@@ -690,8 +739,7 @@ class EnergyChartsTest {
         fun highest() = chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.max()
         assertTrue("up to 1.7 kW: ${highest()}", highest() < 5)
         // The graph thread is busy as new data comes and somebody hides the sun.
-        val busy = java.util.concurrent.CountDownLatch(1)
-        GraphWork.run(ctx.main, { busy.await() }) {}
+        val busy = busy()
         growth = growth + ("sensor.grid_power" to listOf(4.0, 9.0))
         ctx.session.energyCollection("energy_lovelace").refresh()
         shadowOf(Looper.getMainLooper()).idle()
@@ -710,8 +758,7 @@ class EnergyChartsTest {
         sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
         growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
         put("sensor.grid_power", "Grid power", "400", "W")
-        val busy = java.util.concurrent.CountDownLatch(1)
-        GraphWork.run(ctx.main, { busy.await() }) {}
+        val busy = busy()
         val c = card("power-sources-graph")
         val box = android.widget.FrameLayout(activity)
         activity.setContentView(box)
@@ -739,6 +786,314 @@ class EnergyChartsTest {
         tap(c, 200f, 60f)
         // The time alone, without the day a chart with two of them says.
         assertTrue("${tip()}", tip().orEmpty().lines().first().matches(Regex("\\d+:\\d\\d [AP]M")))
+    }
+
+    /** In a 150 px card a total's chip runs into the header's padding, whole. */
+    @Test
+    fun aChipThatRunsIntoThePaddingIsWhole() {
+        growth = growth + ("sensor.in" to listOf(1234.5, 6789.25))
+        val c = show(card("energy-usage-graph", ",title:'Energy usage'"), 150f)
+        val chip = all(c).filterIsInstance<TextView>().first { "kWh" in it.text && (it.parent as? View)?.javaClass?.simpleName == "Chips" }
+        val at = android.graphics.Rect(0, 0, chip.width, chip.height).also { (c as ViewGroup).offsetDescendantRectToMyCoords(chip, it) }
+        assertTrue("it's past the content: $at of ${c.width}", at.right > c.width - ctx.px(16f))
+        val b = Bitmap.createBitmap(c.width, c.height, Bitmap.Config.ARGB_8888).also { c.draw(Canvas(it)) }
+        val y = at.centerY()
+        fun at(x: Int) = b.getPixel(x.coerceIn(0, b.width - 1), y)
+        // Its border's 1 px (2 at most) against the padding just past it.
+        assertTrue("its end border is drawn", (1..2).any { at(at.right - it) != at(at.right - 6) })
+    }
+
+    /** 64.4 + 12 + 39.2 px at a density of 1.5: the chart starts 116 px under the chips' top, not 64 + 12 + 39. */
+    @Test
+    fun theChipsHeightsAreAddedUpBeforeTheyreRounded() {
+        val chips = Chips(ctx)
+        for (words in listOf("8.45 kWh", "$0.67")) chips.addView(energyChip(ctx, words, words))
+        chips.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(52f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        chips.layout(0, 0, chips.measuredWidth, chips.measuredHeight)
+        val of = (0 until chips.childCount).map { chips.getChildAt(it) as TextView }
+        assertEquals("two lines over one", listOf(2, 1), of.map { it.lineCount })
+        val line = 1f
+        var end = 0f
+        for ((i, v) in of.withIndex()) {
+            assertEquals("chip $i", Math.round(end), v.top)
+            end += v.lineCount * 16.8f * ctx.dp + 8 * ctx.dp + 2 * line
+            assertEquals("chip $i", Math.round(end), v.bottom)
+            if (i < of.size - 1) end += 8 * ctx.dp
+        }
+        assertEquals(Math.round(end), chips.height)
+        assertEquals("the emulator's own page", 116, chips.height)
+    }
+
+    // ------------------------------------------------------------------ zoomed (#3830)
+
+    private fun host(v: View) = all(v).filterIsInstance<ZoomableChart>().single()
+    private fun top(v: View) = chart(v).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.max()
+
+    @Test
+    fun twoTapsZoomAnEnergyChartAndTheNextTwoShowAllOfIt() {
+        for (type in listOf("energy-usage-graph", "energy-solar-graph", "energy-gas-graph", "energy-water-graph", "energy-devices-detail-graph")) {
+            val c = show(card(type, ",collection_key:'energy_${type.replace('-', '_')}'"))
+            val bottom = chart(c).builtScene!!.plot!!.bottom
+            tap(c, 200f, 60f)
+            tap(c, 200f, 60f, after = 50)
+            assertTrue(type, host(c).zoom.isZoomed)
+            assertNull("$type: no box over it", tip())
+            assertTrue("$type: the slider", all(c).any { it is ChartZoomSlider && it.isShown })
+            assertEquals("$type: the plot gives it its room", 36f, bottom - chart(c).builtScene!!.plot!!.bottom, 0.01f)
+            tap(c, 200f, 60f)
+            tap(c, 200f, 60f, after = 50)
+            assertEquals(type, ChartZoom.WHOLE, host(c).zoom)
+            assertEquals(type, bottom, chart(c).builtScene!!.plot!!.bottom, 0.01f)
+        }
+    }
+
+    /** The devices as bars have their amounts across, and as a donut no axis: neither zooms. */
+    @Test
+    fun theDevicesChartDoesntZoom() {
+        withDevices()
+        val c = show(card("energy-devices-graph"))
+        assertEquals(0, all(c).count { it is ZoomableChart })
+    }
+
+    @Test
+    fun whatShowsSetsTheAxisAndTheBoxAndNewDataKeepsTheZoom() {
+        growth = growth + ("sensor.in" to listOf(20.0, 1.0))
+        val c = show(card("energy-usage-graph"))
+        assertTrue("${top(c)}", top(c) >= 20)
+        // From a quarter to seven: the hour with 20 kWh is past the start.
+        host(c).show(28.0, 45.0)
+        idle()
+        assertTrue("3.5 kWh at most: ${top(c)}", top(c) < 5)
+        assertEquals("still from zero", 0.0, chart(c).builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }.filter { it >= 0 }.min(), 0.0)
+        assertTrue(at(c, 1)!!.startsWith("7:00 AM"))
+        assertNull("the hour before isn't there", at(c, 0))
+        ChartTips.close()
+        growth = growth + ("sensor.in" to listOf(20.0, 9.0))
+        ctx.session.energyCollection("energy_lovelace").refresh()
+        idle()
+        assertEquals(ChartZoom(28.0, 45.0), host(c).zoom)
+        assertTrue("${top(c)}", top(c) > 9)
+    }
+
+    /** `AXIS_STATISTICS` comes before `dataZoom` filters: a bar's place is by all the bars, also with one of them showing. */
+    @Test
+    fun aBarsPlaceIsByAllOfThemAndAZoomedEndHasNoRoom() {
+        val hour = 3_600_000L
+        val bars = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false, (0..23).map { EnergyPoint(six + it * hour + hour / 2, 1.0 + it) })
+        val chart = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh")
+        val whole = chart.Layout(480f, 240f)
+        val perHour = { l: EnergyChart.Layout -> l.x(six + 11 * hour) - l.x(six + 10 * hour) }
+        assertEquals("half a bar's room at the start", perHour(whole) / 2, whole.x(six) - whole.grid.left, 0.01f)
+        // Five past ten to a quarter past eleven: the bar of ten to eleven, 11 kWh.
+        val one = chart.at(ChartZoom(42.0, 47.0)).Layout(480f, 240f)
+        assertEquals(1, one.chart.stacked.single().points.size)
+        assertEquals("no room at a zoomed end", one.grid.left, one.x(six + Math.round(24 * hour * 0.42)), 0.01f)
+        assertEquals("as wide as an hour allows", chart.columns(perHour(one)).first, one.bars.first, 0.01f)
+        val end = chart.at(ChartZoom(50.0, 100.0)).Layout(480f, 240f)
+        assertEquals(end.grid.left, end.x(six + 12 * hour), 0.01f)
+        assertEquals("an end that isn't zoomed keeps it", perHour(end) / 2, end.grid.right - end.x(six + 24 * hour), 0.01f)
+        assertTrue("only what shows sets the axis", one.y(11.0) > one.grid.top - 1 && whole.y(24.0) > whole.grid.top - 1 && one.y(24.0) < one.grid.top)
+    }
+
+    /**
+     * Up to Android 11 a path of nothing but `addRect` boxes is drawn as a Region of whole px, without its outline, and each box
+     * added costs more than the last. A series of bars with no rounded corner is one path of many boxes.
+     */
+    @Test
+    @Config(sdk = [29])
+    fun barsWithoutCornersAreDrawnAsTheirOwnShape() {
+        val hour = 3_600_000L
+        val bars = EnergySeries("a", "A", "s", EnergyColor("--energy-solar-color"), false, (0..23).map { EnergyPoint(six + it * hour + hour / 2, 1.0 + it) })
+        val scene = EnergyChart(listOf(bars), EnergyAxis(six, six + 24 * hour, null), "kWh").Layout(480f, 240f).scene(chartTestContext(six + 24 * hour))
+        val path = scene.fills.single().path
+        assertFalse(path.isEmpty)
+        val simple = android.graphics.Path::class.java.getField("isSimplePath").getBoolean(path)
+        val region = android.graphics.Path::class.java.getField("rects").get(path)
+        assertFalse("a Region of whole px", simple && region != null)
+        assertNull(region)
+    }
+
+    /** `boundaryFilter`: a chart of lines keeps the next point past each end, so they reach both sides. */
+    @Test
+    fun aZoomedPowerLineReachesBothSides() {
+        val hour = 3_600_000L
+        val line = EnergySeries("a", "A", "positive", EnergyColor("--energy-solar-color"), false, (0..24).map { EnergyPoint(six + it * hour, 1.0 + it) }, EnergySeries.Line.POWER)
+        val l = EnergyChart(listOf(line), EnergyAxis(six, six + 24 * hour, null), "kW").at(ChartZoom(42.0, 60.0)).Layout(480f, 240f)
+        // From ten past ten to twenty past two: the full hours from 11 to 14, and 10 and 15.
+        assertEquals((10..15).map { six + it * hour }, l.times)
+        assertEquals("a pointer only in the plot", listOf(false, true, true, true, true, false), l.times.map { l.pointer(it, ctx.theme).strokes.isNotEmpty() })
+    }
+
+    /** Its data is there before its place is: the first frame has the chart, whatever the graph thread is at. */
+    @Test
+    fun aPowerCardThatOpensFilledIsNeverEmpty() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val c = card("power-sources-graph")
+        var lays = false
+        // In the window, without a size yet.
+        val box = object : ViewGroup(activity) {
+            override fun onMeasure(w: Int, h: Int) {
+                if (lays) getChildAt(0).measure(MeasureSpec.makeMeasureSpec(ctx.px(480f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                setMeasuredDimension(ctx.px(480f), ctx.px(500f))
+            }
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                if (lays) getChildAt(0).let { it.layout(0, 0, it.measuredWidth, it.measuredHeight) }
+            }
+        }.apply { addView(c) }
+        activity.setContentView(box)
+        idle()
+        assertNull("nowhere to draw yet", chart(c).builtScene)
+        val busy = busy()
+        lays = true
+        box.requestLayout()
+        box.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(480f), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(ctx.px(500f), View.MeasureSpec.EXACTLY))
+        box.layout(0, 0, box.measuredWidth, box.measuredHeight)
+        val first = chart(c).builtScene
+        busy.countDown()
+        assertTrue("drawn with its first layout", first != null && first.strokes.isNotEmpty())
+    }
+
+    /** Seen on an S1: for 0.3 s the legend stood under an empty chart, its "no data" words already gone. */
+    @Test
+    fun aPowerCardChangesOnceItsFirstLinesAreThere() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val c = show(card("power-sources-graph", ",collection_key:'energy_empty'"))
+        // Another card, laid out before its data comes.
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        val words = HaText.ui("ui.panel.lovelace.cards.energy.no_data")
+        val next = card("power-sources-graph", ",collection_key:'energy_filled'")
+        (c.parent as ViewGroup).addView(next, LinearLayout.LayoutParams(ctx.px(480f), LinearLayout.LayoutParams.WRAP_CONTENT))
+        val busy = busy()
+        shadowOf(Looper.getMainLooper()).idle()
+        // The words are broken into lines on the card.
+        fun said() = texts(next).map { it.replace('\n', ' ') }
+        assertTrue("${said()}", words in said())
+        assertTrue("no legend yet: ${said()}", "400 W" !in said())
+        busy.countDown()
+        idle()
+        assertTrue("${said()}", words !in said() && "400 W" in said() && chart(next).builtScene!!.strokes.isNotEmpty())
+    }
+
+    /** `ha-chart-base` stays as the period changes, and its new options say nothing of a window: ECharts keeps the percentages. */
+    @Test
+    fun anotherPeriodKeepsTheZoom() {
+        val c = show(card("energy-usage-graph"))
+        host(c).show(25.0, 50.0)
+        idle()
+        val from = chart(c).builtScene!!.from
+        val day = 86_400_000L
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        collection.setPeriod(six - 6 * 3_600_000L - day, six - 6 * 3_600_000L - 1)
+        collection.refresh()
+        idle()
+        assertEquals(ChartZoom(25.0, 50.0), host(c).zoom)
+        assertEquals("the same hours, a day before", from - day, chart(c).builtScene!!.from, 3_600_000.0)
+    }
+
+    /** A step of the power chart's zoom doesn't wait for its lines, and shows the last one asked for once they come. */
+    @Test
+    fun thePowerChartsStepsAreDrawnAside() {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))
+        put("sensor.grid_power", "Grid power", "400", "W")
+        val c = show(card("power-sources-graph"))
+        val before = chart(c).builtScene
+        val busy = busy()
+        for (to in listOf(60.0, 50.0, 40.0)) {
+            host(c).show(20.0, to)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40))
+        }
+        assertSame("what was drawn stays", before, chart(c).builtScene)
+        busy.countDown()
+        idle()
+        val day = before!!.span
+        assertEquals("a fifth of the day", 0.2, chart(c).builtScene!!.span / day, 0.01)
+    }
+
+    /** The graph thread at a stop: [reached] once it has done all it was given before, going on with [free]. */
+    private inner class Stop {
+        private val here = java.util.concurrent.CountDownLatch(1)
+        private val on = java.util.concurrent.CountDownLatch(1).also { held += it }
+        init { GraphWork.run(ctx.main, { here.countDown(); on.await() }) {} }
+        fun reached() = assertTrue("the graph thread came", here.await(20, java.util.concurrent.TimeUnit.SECONDS))
+        fun free() = on.countDown()
+    }
+
+    /** What has come from the graph thread is taken in, and a step of a zoom gets its frame. */
+    private fun frame() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40))
+
+    private fun powerCard(): CardSurface {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to List(48) { 0.4 + it / 100.0 })
+        put("sensor.grid_power", "Grid power", "400", "W")
+        return show(card("power-sources-graph"))
+    }
+
+    /** A step of the old day's zoom that's drawn as the new day comes is too late: the old day isn't seen again. */
+    @Test
+    fun aLateStepOfThePeriodBeforeIsntShown() {
+        val c = powerCard()
+        val today = chart(c).builtScene!!.from
+        var stop = Stop()
+        /** The graph thread does what it has, and the main thread what comes of it. */
+        fun step() { val next = Stop(); stop.free(); next.reached(); stop = next; frame() }
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        val day = 86_400_000L
+        collection.setPeriod(six - 6 * 3_600_000L - day, six - 6 * 3_600_000L - 1)
+        collection.refresh()
+        frame()
+        // Its sums, then its series. Its lines are next, and a finger zooms the day that still shows.
+        step()
+        step()
+        assertEquals("still today", today, chart(c).builtScene!!.from, 0.0)
+        host(c).show(20.0, 60.0)
+        frame()
+        step()
+        assertTrue("the day before from now on", chart(c).builtScene!!.from < today - day / 2)
+        stop.free()
+        idle()
+        assertTrue(chart(c).builtScene!!.from < today - day / 2)
+    }
+
+    /** While a step waits for its lines, the box is by what shows. */
+    @Test
+    fun theBoxIsByTheStepThatShows() {
+        val c = powerCard()
+        fun said(x: Float): String { tapOnly(c, x); return tip().orEmpty().lines().first() }
+        val whole = said(200f)
+        host(c).show(20.0, 60.0)
+        idle()
+        val part = said(200f)
+        assertTrue("$whole, $part", whole != part && part.isNotEmpty())
+        host(c).show(0.0, 100.0)
+        idle()
+        assertEquals(whole, said(200f))
+        val first = Stop()
+        first.reached()
+        host(c).show(20.0, 60.0)
+        frame()
+        val second = Stop()
+        host(c).show(20.0, 40.0)
+        frame()
+        first.free()
+        second.reached()
+        frame()
+        val shows = chart(c).builtScene!!
+        assertEquals("two fifths of the day show, the last step is still to come", 0.4, shows.span / 86_400_000.0, 0.02)
+        assertEquals(part, said(200f))
+        second.free()
+        idle()
+    }
+
+    /** [tap] that doesn't wait for the graph thread. */
+    private fun tapOnly(card: View, x: Float) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        val at = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(at, at, action, x * ctx.dp, 60f * ctx.dp, 0).let { chart(card).dispatchTouchEvent(it); it.recycle() }
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     @Test

@@ -29,6 +29,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -185,7 +186,7 @@ internal class EnterCodeView(
     val columns = if (config.screenHeightDp <= 450) 6 else 3
 
     /** The masked field, as typed or keyed. */
-    val codeInput: EditText = EditText(ctx.context)
+    val codeInput: EditText = TypingField(ctx.context)
     private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(14f, labelColor())
     private var raisedLabel: Boolean? = null

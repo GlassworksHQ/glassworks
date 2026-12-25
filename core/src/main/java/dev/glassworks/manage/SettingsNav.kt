@@ -11,7 +11,7 @@ import dev.glassworks.settings.CoreSettings
 /**
  * The settings sidebar, the same on the panel's menu and on the Manage page: Overview, then Panel (the
  * core's own sections), Panes (each with its state; the ones turned off fold under "Off · N"), then Shards (all of
- * them on one page, then each shard's own settings) and System (Log, Security, Vitro details, About). Only its foot differs: Done
+ * them on one page, then each shard's own settings) and System (Log, Backup, Security, Vitro details, About). Only its foot differs: Done
  * on the panel, who is signed in on the Manage page.
  */
 data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: List<Item>, val system: List<Item>, val shards: List<Item> = emptyList()) {
@@ -25,13 +25,13 @@ data class SettingsNav(val panel: List<Item>, val panes: List<Item>, val off: Li
         /** The Shards page's row, first under [shardsTitle]: every installed shard (dev.glassworks.shards.ShardsPage). */
         val allShardsTitle: String get() = manageText("manage.nav.allShards")
         /** The pages under System, in their order: sections of the core's, or pages of a surface's own. */
-        val SYSTEM = listOf("log", "security", CoreSettings.VITRO_DETAILS, "about")
+        val SYSTEM = listOf("log", ManagePages.BACKUP, "security", CoreSettings.VITRO_DETAILS, "about")
     }
 }
 
 /**
  * The sidebar from the panel's [sections] and its [panes] (each from its section, [paneRow]). [systemPages]:
- * System pages a surface has besides the sections (the Manage page's Security), titled by id.
+ * System pages a surface has besides the sections (the Manage page's Backup and Security), titled by id.
  */
 fun settingsNav(sections: List<SettingsSection>, panes: List<PaneRow>, systemPages: Map<String, String> = emptyMap()): SettingsNav {
     val paneIds = panes.mapNotNull { it.sectionId }.toSet()

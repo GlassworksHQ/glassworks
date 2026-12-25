@@ -9,6 +9,7 @@ import android.app.Application
 import android.app.Dialog
 import android.content.res.Configuration
 import android.view.View.MeasureSpec
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
@@ -96,16 +97,24 @@ class AndroidDarkModeTest {
     @Test fun nothingChangesUnderSomebodyWhoTypes() = withTodo { owner, android ->
         val field = field(owner)
         field.requestFocus()
-        field.setText("Mil")
+        val keyboard = field.onCreateInputConnection(EditorInfo())!!
+        keyboard.commitText("Mil", 1)
         android(true)
         seconds(100)
-        field.setText("Milk")
+        keyboard.commitText("k", 1)
         seconds(100)
         assertFalse("still typing", owner.darkMode)
         assertSame(field, field(owner))
         seconds(30)
         assertTrue("a field left alone holds nothing up", owner.darkMode)
         assertEquals("and its text stays", "Milk", field(owner).text.toString())
+    }
+
+    @Test fun aFieldWithTheFocusAndNobodyTypingHoldsNothingUp() = withTodo { owner, android ->
+        field(owner).requestFocus()
+        field(owner).setText("the app's")
+        android(true)
+        assertTrue(owner.darkMode)
     }
 
     @Test fun textInAnotherViewStaysToo() = withTodo { owner, android ->

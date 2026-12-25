@@ -29,6 +29,7 @@ class RecordingHost : PageHost {
         events += e
     }
 
+    override fun onTyped() = note(Event(TYPED, null))
     override fun onPageStart(url: String) = note(Event(START, url))
     override fun onPageStop(success: Boolean) = note(Event(STOP, success.toString()))
     override fun onFirstPaint() = note(Event(PAINT, null))
@@ -57,6 +58,7 @@ class RecordingHost : PageHost {
 
     companion object {
         const val START = "start"
+        const val TYPED = "typed"
         const val STOP = "stop"
         const val PAINT = "paint"
         const val LOCATION = "location"
