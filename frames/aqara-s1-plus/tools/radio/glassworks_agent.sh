@@ -756,6 +756,7 @@ AA_LFIXED=${GWA_AA_LFIXED:-df98428d6f6298a45efa2b27406b2e975ff3eac029da5aff3b5fa
 AA_LAT=171230                        # 0x29cde: confirm_key's bne past its claim, after "str r2,[sp,#0x14]"
 AA_STAGE=$DIR/adbd-auth-module.new
 AA_FAILED=$DIR/adbd-auth-failed
+AA_WATCHER=$DIR/adbd-auth-watch       # the newest watch's mark
 AA_PROP=persist.glassworks.adb_auth
 AA_STATUS=sys.glassworks.adb.auth
 AA_WAIT=${GWA_AA_WAIT:-120}; AA_STEADY=${GWA_AA_STEADY:-4}
@@ -815,10 +816,15 @@ aa_apply() {
   else aa_say "on after a restart"; fi
 }
 aa_watch() { # the patched adbd is mounted: if adb is on and adbd doesn't run, take the module out and Aqara's adbd back
+  parent_=$$; mark_=$$.$(date +%s); ( umask 077; echo "$mark_" > "$AA_WATCHER" )
   ( i_=0; up_=0
     while [ $i_ -lt "$AA_WAIT" ]; do
-      # adb on: over USB (sys.usb.config lists adb) or TCP (a port set). Off, adbd isn't meant to run.
-      case ",$(getprop sys.usb.config)," in *,adb,*) ;; *) case "$(getprop service.adb.tcp.port)" in [1-9]*) ;; *) exit 0 ;; esac ;; esac
+      # adb on: over USB (sys.usb.config lists adb) or TCP (a port set, which adb_net_apply does after this starts).
+      # Off, adbd isn't meant to run: wait for it to come on, however long, and give it the full time from then.
+      case ",$(getprop sys.usb.config)," in *,adb,*) ;; *) case "$(getprop service.adb.tcp.port)" in [1-9]*) ;; *)
+        # Not left behind: the agent can go, or run again in the same process (after a radio flash), with a new watch.
+        kill -0 "$parent_" 2>/dev/null && [ "$(cat "$AA_WATCHER" 2>/dev/null)" = "$mark_" ] || exit 0
+        i_=0; up_=0; sleep ${GWA_AA_EVERY:-5}; continue ;; esac ;; esac
       # Running at several checks in a row, so an adbd that crashes and init restarts doesn't pass on one look.
       if [ "$(getprop init.svc.adbd)" = running ]; then up_=$((up_ + 1)); [ $up_ -ge "$AA_STEADY" ] && exit 0; else up_=0; fi
       sleep ${GWA_AA_EVERY:-5}; i_=$((i_ + ${GWA_AA_EVERY:-5}))

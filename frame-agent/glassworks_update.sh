@@ -87,6 +87,7 @@ VERIFY=$BOOT/glassworks_verify           # the boot image's, also when this scri
 # tests (the .rc sets no environment); a panel runs the defaults, and anything else is logged below.
 COMPILE_OFF=persist.glassworks.compile_after_update
 COMPILE_STATUS=sys.glassworks.compile.status
+COMPILE_NEWER="skipped: a newer update was requested"
 COMPILE_DELAY=${GWU_COMPILE_DELAY:-60}    # s after the update before anything: the kiosk's first start
 COMPILE_RETRY=${GWU_COMPILE_RETRY:-60}    # s between checks while memory is low or an update runs
 COMPILE_TRIES=${GWU_COMPILE_TRIES:-10}    # checks before giving up for this update
@@ -104,7 +105,12 @@ SELF=$0                                   # this script, to run again for a newe
 # Only our own files: $SRC belongs to the app (it clears files/update/ itself), and a root rm
 # through a path the app controls could be redirected.
 cleanup() { rm -f "$STAGE" "$STAGE_DIR/before.txt" "$STAGE_DIR/after.txt"; }
-fail() { status "error: $*"; cleanup; exit 1; }
+# A newer update that stopped the last one's compile and is refused itself: no compile follows, so its status says that.
+# Only then: a refused request (any app may start this service) mustn't wipe the result of a compile that ran.
+fail() {
+  [ "$(getprop "$COMPILE_STATUS")" = "$COMPILE_NEWER" ] && cstatus "skipped: the newer update was refused"
+  status "error: $*"; cleanup; exit 1
+}
 
 # "package:<name> versionCode:<n> uid:<n>" for exactly $PKG (pm's filter is a substring match).
 pkg_line() {
@@ -127,10 +133,10 @@ requested() { case "$(getprop sys.glassworks.update.status)" in requested*) retu
 # the loader's GW_* environment. Never returns.
 again() { # <when>
   say "a newer update was requested $1; running the update service again for it"
-  [ -r "$SELF" ] || { status "error: cannot run $SELF again for the newer update"; exit 1; }
+  [ -r "$SELF" ] || fail "cannot run $SELF again for the newer update"
   exec /system/bin/sh "$SELF"
 }
-newer() { cstatus "skipped: a newer update was requested"; again "$1"; } # <when>, from the compile
+newer() { cstatus "$COMPILE_NEWER"; again "$1"; } # <when>, from the compile
 # <s>: sleeps a second at a time and stops early for a newer update (status 1).
 nap() { n_=0; while [ "$n_" -lt "$1" ]; do requested && return 1; sleep 1; n_=$((n_ + 1)); done; ! requested; }
 mem_mb() { m_=$(sed -n 's/^MemAvailable: *\([0-9]*\) kB.*/\1/p' "$MEMINFO" 2>/dev/null | head -n 1); num "$m_" && echo $((m_ / 1024)); }

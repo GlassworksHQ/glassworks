@@ -101,6 +101,17 @@ class AgentAdbComputersTest {
         assertEquals(State.Off, computers.state())
     }
 
+    /** The agent leaves out a name it can't show and publishes the key alone (glassworks_agent_lib.sh, adb_line). */
+    @Test fun `keys published without a name are listed and can ask`() {
+        fun key(seed: Int) = java.util.Base64.getEncoder().encodeToString(
+            kotlin.random.Random(seed).nextBytes(524).also { it[0] = 64; it[1] = 0; it[2] = 0; it[3] = 0 })
+        val (a, b, c) = listOf(AdbKey.parse(key(1))!!, AdbKey.parse(key(2) + " ana@laptop")!!, AdbKey.parse(key(3))!!)
+        File(pub, "adb-keys").writeText("installer ${a.fingerprint} ${a.base64}\nadded ${b.fingerprint} ${b.base64} ana@laptop\n")
+        assertEquals(listOf(a to null, b to "ana@laptop"), computers.list().map { it.key to it.key.name })
+        File(pub, "adb-asking").writeText("${nowMs / 1000} ${c.fingerprint} ${c.base64}\n")
+        assertEquals(c, computers.asking())
+    }
+
     @Test fun `enable sends exact seconds for all 5 durations and logs admin username and duration`() {
         for (d in Duration.entries) {
             assertEquals(Outcome.ENABLED, computers.enable(d, "Alex"))
