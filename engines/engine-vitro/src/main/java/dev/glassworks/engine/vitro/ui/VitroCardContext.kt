@@ -266,6 +266,12 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         return if (font === scope) this else VitroCardContext(session, font)
     }
 
+    /** This context for a dialog the card opens: in the page's theme ([CardScope.forDialog]). */
+    internal fun forDialog(): VitroCardContext {
+        val dialog = scope.forDialog()
+        return if (dialog === scope) this else VitroCardContext(session, dialog)
+    }
+
     /** [sp] scaled by the theme's text size ([ResolvedTheme.fontScale]); pass the result to `setTextSize(SP, …)`. */
     fun scaledSp(sp: Float): Float = sp * theme.fontScale
 
