@@ -1,0 +1,144 @@
+{
+ "title": "Graphs, a logbook, a calendar and a clock whose title is a space: the graphs' and the logbook's links are alone in their headers, at the start",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "history-graph",
+    "hours_to_show": 168,
+    "entities": [
+     "sensor.attic_temperature"
+    ],
+    "title": " "
+   },
+   {
+    "type": "logbook",
+    "target": {
+     "entity_id": [
+      "button.doorbell_test"
+     ]
+    },
+    "hours_to_show": 24,
+    "title": " "
+   },
+   {
+    "type": "calendar",
+    "entities": [
+     "calendar.family"
+    ],
+    "initial_view": "listWeek",
+    "title": " "
+   },
+   {
+    "type": "clock",
+    "clock_size": "large",
+    "time_format": "24",
+    "title": " "
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_temperature": {
+    "state": "20.6",
+    "last_changed": -480,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Attic"
+    }
+   },
+   "button.doorbell_test": {
+    "state": "2026-11-12T14:40:00+00:00",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Test chime"
+    }
+   },
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Recycling pickup",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Family"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   },
+   {
+    "ei": "button.doorbell_test",
+    "en": "Test chime",
+    "ai": "hall"
+   },
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   }
+  ],
+  "history": {
+   "sensor.attic_temperature": {
+    "wave": {
+     "min": 17,
+     "max": 24,
+     "period": "24h",
+     "step": "30m",
+     "decimals": 1
+    },
+    "kept": "-3d"
+   }
+  },
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-20h",
+    "entity_id": "button.doorbell_test",
+    "state": "2026-11-11T20:08:00+00:00"
+   },
+   {
+    "when": "-3h30m",
+    "entity_id": "button.doorbell_test",
+    "state": "2026-11-12T12:38:00+00:00"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Window cleaner",
+     "start": "@D-6 11:00",
+     "end": "@D-6 12:00"
+    }
+   ]
+  }
+ }
+}

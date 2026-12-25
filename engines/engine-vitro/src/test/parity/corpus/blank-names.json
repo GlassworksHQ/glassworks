@@ -1,0 +1,123 @@
+{
+ "title": "Cards whose name is a space, as people write one to have none: CSS collapses it, so no card has a line for it",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "gauge",
+    "entity": "sensor.tank",
+    "color": null,
+    "name": " "
+   },
+   {
+    "type": "light",
+    "entity": "light.kitchen_pendant",
+    "name": " "
+   },
+   {
+    "type": "plant-status",
+    "entity": "plant.fern",
+    "name": " "
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.hall",
+    "name": " "
+   },
+   {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.house_alarm",
+    "name": " "
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.tank": {
+    "state": "65",
+    "attributes": {
+     "friendly_name": "Tank",
+     "unit_of_measurement": "%"
+    }
+   },
+   "light.kitchen_pendant": {
+    "state": "on",
+    "last_changed": "-285m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Kitchen Pendant",
+     "supported_features": 0
+    }
+   },
+   "plant.fern": {
+    "state": "ok",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Fern",
+     "problem": "none",
+     "sensors": {
+      "moisture": "sensor.fern_moisture"
+     },
+     "unit_of_measurement_dict": {
+      "moisture": "%"
+     },
+     "moisture": 40
+    }
+   },
+   "sensor.fern_moisture": {
+    "state": "40",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Fern moisture",
+     "unit_of_measurement": "%"
+    }
+   },
+   "sensor.hall": {
+    "state": "21.5",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Hall",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   },
+   "alarm_control_panel.house_alarm": {
+    "state": "armed_away",
+    "last_changed": "-25m",
+    "attributes": {
+     "code_format": "number",
+     "changed_by": null,
+     "code_arm_required": false,
+     "friendly_name": "House Alarm",
+     "supported_features": 63
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_pendant",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "template",
+    "en": "House Alarm"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}
