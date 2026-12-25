@@ -112,6 +112,7 @@ class VitroView(
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
     internal val keptViews = KeptViews(this)
+    internal val typedFields = TypedFields(this)
     private val androidTheme = AndroidTheme(this) { updateTheme(themeCatalog) }
 
     /**
@@ -683,6 +684,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         dashboard = config
+        viewCache.keepSureDrafts()
         themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
