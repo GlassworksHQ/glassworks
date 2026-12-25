@@ -155,9 +155,16 @@ class FirstRunTest {
     }
 
     @Test fun anUpdatedAppNeverIs() {
-        shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).apply { firstInstallTime = 1_000; lastUpdateTime = 2_000 }
+        update()
         assertFalse(tapIcon())
+        assertEquals("its icons are as they were", listOf(0, 0), entries())
     }
+
+    private fun update() = shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).run { firstInstallTime = 1_000; lastUpdateTime = 2_000 }
+    /** The panel's launcher entry and Pocket's, as Android has them: 0 untouched, 1 on, 2 off. */
+    private fun entries() = listOf(GenericParts.LAUNCHER, GenericParts.POCKET).map { app.packageManager.getComponentEnabledSetting(ComponentName(app.packageName, it)) }
+    /** Android's "Clear storage": every setting goes, and what's on the launcher stays. */
+    private fun clearStorage() = listOf("kiosk", "auth", "setup").forEach { app.getSharedPreferences(it, 0).edit().clear().commit() }
 
     @Test fun aPanelThatRanBeforeNeverIs() {
         KioskPrefs(app).deviceStepsMigrated = true // left by every version's first start, set up or not
@@ -195,7 +202,7 @@ class FirstRunTest {
     @Test fun theLegacyBuildHasNoSuchScreen() {
         val manifest = RepoFiles.file("frames/generic-android/android/src/legacy/AndroidManifest.xml").readText()
         assertTrue(Regex("""android:name="${Regex.escape(PocketSetupActivity::class.java.name)}"\s+tools:node="remove"""").containsMatchIn(manifest))
-        assertTrue("the others do", app.offersPocket)
+        assertEquals("the others do", GenericParts.POCKET, app.pocket?.pocketEntry)
         assertFalse(GenericApp.offersPocket(GenericApp.LEGACY_APPLICATION_ID))
         assertFalse(GenericApp.offersPocket("${GenericApp.LEGACY_APPLICATION_ID}.debug"))
         assertTrue(GenericApp.offersPocket(GenericApp.PLAY_APPLICATION_ID))
@@ -274,11 +281,51 @@ class FirstRunTest {
         assertEquals(names.toList(), texts(setup()).filter { it in names })
     }
 
-    /** Android's "Clear storage" on a phone that was Pocket: its icon is still Pocket's. */
+    /** On a phone that was Pocket, and had an update since as every phone has: its icon is still Pocket's. */
     @Test fun clearedStorageAsksAgain() {
+        wasPocketAndUpdated()
+        BootReceiver().onReceive(app, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertNull("a restart first makes it no panel", shadowOf(app).nextStartedService)
         val a = Robolectric.buildActivity(PocketActivity::class.java).also { open += it }.create().get()
         assertTrue(a.isFinishing)
         assertEquals(listOf(PocketSetupActivity::class.java.name), started())
+    }
+
+    private fun wasPocketAndUpdated() {
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))
+        update()
+        clearStorage()
+    }
+
+    @Test fun aWallPanelPickedAfterThatIsOneForGood() {
+        wasPocketAndUpdated()
+        tap(setup(), "Wall panel")
+        assertEquals("the panel's own entry is back, and it's how it can be the home screen", listOf(1, 2), entries())
+        clearStorage()
+        assertFalse("an updated panel, cleared", tapIcon())
+    }
+
+    @Test fun aPanelThatWasPocketOnceIsAPanel() {
+        KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
+        assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))
+        assertTrue(PocketMode.choose(app, app.glassworks, pocket = false))
+        update()
+        clearStorage()
+        assertFalse(tapIcon())
+    }
+
+    @Test fun aScreenLeftOpenDoesntUndoAPanel() {
+        assertTrue(tapIcon())
+        val c = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java)).setup().also { open += it }
+        c.pause().stop()
+        assertFalse(main(Intent(app, MainActivity::class.java))) // adb, by its name
+        FirstRun.pickPocket(app, true)
+        assertFalse(FirstRun.pocketPicked(app))
+        c.restart().resume()
+        idle()
+        assertTrue(c.get().isFinishing)
+        assertEquals(listOf(MainActivity::class.java.name), started())
     }
 
     /** Android ends the task that began at a launcher entry once that entry is off, and picking Pocket switches the panel's off. */

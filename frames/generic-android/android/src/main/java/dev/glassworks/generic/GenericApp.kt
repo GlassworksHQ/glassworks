@@ -38,7 +38,7 @@ class GenericApp : Application(), GlassworksApp {
     val build = AppBuild(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE, BuildConfig.DEBUG, BuildConfig.TEST_BUILD, product = PRODUCT,
         notificationIcon = R.drawable.ic_notification)
 
-    override val offersPocket get() = offersPocket(BuildConfig.APPLICATION_ID)
+    override val pocket get() = GenericParts.POCKET_PARTS.takeIf { offersPocket(BuildConfig.APPLICATION_ID) }
 
     override val glassworks: GlassworksRuntime by lazy {
         val frame = frame(this)

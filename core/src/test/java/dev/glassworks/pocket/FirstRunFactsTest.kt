@@ -12,8 +12,8 @@ import org.junit.Test
 class FirstRunFactsTest {
     private fun facts(
         offered: Boolean = true, touch: Boolean = true, recognized: Boolean = false, updated: Boolean = false,
-        ranBefore: Boolean = false, setUp: Boolean = false, prepared: Boolean = false,
-    ) = FirstRun.Facts(offered, touch, recognized, updated, ranBefore, setUp, prepared)
+        ranBefore: Boolean = false, setUp: Boolean = false, prepared: Boolean = false, wasPocket: Boolean = false,
+    ) = FirstRun.Facts(offered, touch, recognized, updated, ranBefore, setUp, prepared, wasPocket)
 
     @Test fun oneReasonNotToIsEnough() {
         assertTrue(FirstRun.asks(facts()))
@@ -24,6 +24,14 @@ class FirstRunFactsTest {
         assertFalse("opened before", FirstRun.asks(facts(ranBefore = true)))
         assertFalse("set up", FirstRun.asks(facts(setUp = true)))
         assertFalse("Kiln's", FirstRun.asks(facts(prepared = true)))
+    }
+
+    @Test fun aPhoneThatWasPocketMayHaveBeenUpdatedAndNothingElse() {
+        assertTrue(FirstRun.asks(facts(updated = true, wasPocket = true)))
+        for (f in listOf(
+            facts(offered = false, wasPocket = true), facts(touch = false, wasPocket = true), facts(recognized = true, wasPocket = true),
+            facts(ranBefore = true, wasPocket = true), facts(setUp = true, wasPocket = true), facts(prepared = true, wasPocket = true),
+        )) assertFalse(FirstRun.asks(f))
     }
 
     @Test fun wallPanelsAreKnownByTheirMaker() {

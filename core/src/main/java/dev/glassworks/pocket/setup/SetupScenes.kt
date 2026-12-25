@@ -170,13 +170,6 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
     private fun ripple(content: android.graphics.drawable.Drawable?, radius: Float, press: Int) =
         RippleDrawable(android.content.res.ColorStateList.valueOf(press), content, GradientDrawable().apply { cornerRadius = radius * ui.dp; setColor(Color.WHITE) })
 
-    private object AsButton : View.AccessibilityDelegate() {
-        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-            super.onInitializeAccessibilityNodeInfo(host, info)
-            info.className = Button::class.java.name
-        }
-    }
-
     companion object {
         private const val SEMIBOLD = 650
         private const val EXAMPLE = "https://home.example.com"
@@ -314,5 +307,13 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
     companion object {
         fun nameOf(h: HaDiscovery.Found): String = h.name.ifEmpty { T("pocket.setup.homeAssistant") }
         fun titleOf(d: HomeAccount.Dashboard): String = d.title.ifEmpty { if (d.at == HomeAccount.OVERVIEW) T("pocket.setup.pick.overview") else T("pocket.setup.pick.home") }
+    }
+}
+
+/** TalkBack says "button" for a view that's one by what it does. */
+internal object AsButton : View.AccessibilityDelegate() {
+    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(host, info)
+        info.className = Button::class.java.name
     }
 }

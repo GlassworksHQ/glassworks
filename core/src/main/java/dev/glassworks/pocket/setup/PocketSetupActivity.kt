@@ -14,6 +14,7 @@ import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,11 +27,14 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
+import dev.glassworks.auth.HaSocket
 import dev.glassworks.auth.HaTokenClient
+import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.PanelSignIn
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.auth.TokenResult
 import dev.glassworks.auth.UrlConnectionPoster
+import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
@@ -66,7 +70,7 @@ class PocketSetupActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "pocket-setup").apply { isDaemon = true } }
-    private val tokens = HaTokenClient(UrlConnectionPoster())
+    private val tokens = HaTokenClient(http(10_000))
     private val signIn = PanelSignIn(tokens)
     private lateinit var stage: SetupStage
     private lateinit var scenes: SetupScenes
@@ -78,6 +82,9 @@ class PocketSetupActivity : Activity() {
 
     /** The dashboard's own activity is on its way: this one leaves once that covers it, or a black screen shows between them. */
     private var covered = false
+
+    /** What waits for someone to look again ([whenSeen]). */
+    private var waiting: (() -> Unit)? = null
 
     /** This activity only opened another one: nothing was made. */
     private var handedOver = false
@@ -96,6 +103,9 @@ class PocketSetupActivity : Activity() {
     private var pick: SetupScenes.Pick? = null
     private var page: Page? = null
     private var loginFailed = false
+
+    /** Home Assistant sent the page back, and its code is being traded for a sign-in: the page under the sheet's word is empty. */
+    private var finishing = false
 
     private val night get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val moves get() = Motion.animatorsOn(this)
@@ -138,7 +148,15 @@ class PocketSetupActivity : Activity() {
     override fun onStart() {
         super.onStart()
         visible = true
-        if (!handedOver && step in SEARCHES) look()
+        if (handedOver) return
+        if (covered) return openPocket() // it was on its way, and this came back instead
+        if (!adding && !FirstRun.open(this)) { // made a wall panel over adb while this was in the background
+            startActivity(Intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
+            finish()
+            return
+        }
+        if (step in SEARCHES) look()
+        waiting?.also { waiting = null }?.invoke()
     }
 
     override fun onStop() {
@@ -158,6 +176,12 @@ class PocketSetupActivity : Activity() {
         }
         super.onDestroy()
     }
+
+    /**
+     * Runs [block] now, or once someone looks again: Android lets no app open a screen from the background, and nobody
+     * should miss the dashboard unfold.
+     */
+    private fun whenSeen(block: () -> Unit) { if (visible) block() else waiting = block }
 
     /** Back, one step. From the first, out of the app, which waits where it is. */
     @Deprecated("Deprecated in Java")
@@ -187,6 +211,7 @@ class PocketSetupActivity : Activity() {
     private fun go(to: Step) {
         step = to
         turn++
+        waiting = null
         if (to != Step.LOST) { lost = null; hideKeyboard() }
         if (to != Step.SIGN) { sheet.close(); closePage() }
         Platform.darkNavigationButtons(window, dark = to == Step.SIGN && !night) // the sheet goes down under them
@@ -196,6 +221,7 @@ class PocketSetupActivity : Activity() {
             Step.FIND -> {
                 stage.show(scenes.find(), Pose.FIND)
                 searchingSince = SystemClock.uptimeMillis()
+                search?.findAgain() // the one from the first question ends after a minute
                 heard()
                 later(if (onHomeNetwork()) GIVE_UP_MS else AWAY_MS) { showLost(if (onHomeNetwork()) T("pocket.setup.lost.sub") else T("pocket.setup.lost.away")) }
             }
@@ -215,12 +241,12 @@ class PocketSetupActivity : Activity() {
         handler.postDelayed({ if (turn == asked && !isDestroyed) block() }, ms)
     }
 
-    /** Runs [ask] off the main thread, and [then] with its answer unless something else has come up. */
-    private fun <R> ask(ask: () -> R, then: (R) -> Unit) {
+    /** Runs [ask] off the main thread, and [then] with its answer, or [late] if something else has come up. */
+    private fun <R> ask(ask: () -> R, late: (R) -> Unit = {}, then: (R) -> Unit) {
         val asked = turn
         work.execute {
             val answer = ask()
-            handler.post { if (turn == asked && !isDestroyed) then(answer) }
+            handler.post { if (turn == asked && !isDestroyed) then(answer) else late(answer) }
         }
     }
 
@@ -259,7 +285,7 @@ class PocketSetupActivity : Activity() {
      */
     private fun look() {
         if (search != null) return
-        search = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 4_000), found = { f ->
+        search = HaDiscovery(this, http(4_000), found = { f ->
             handler.post {
                 if (isDestroyed || search == null) return@post
                 homes[f.url] = f
@@ -310,23 +336,30 @@ class PocketSetupActivity : Activity() {
         val form = lost ?: return
         typed = text
         val candidates = HomeAddress.candidates(text)
-        if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong"))
+        if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong", "example" to example))
         form.checking(true)
         look()
         val asked = turn
         search?.check(candidates) { url ->
             handler.post {
                 if (turn != asked || isDestroyed) return@post
-                if (url == null) form.says(T("pocket.setup.address.noAnswer", "host" to HomeAddress.shown(candidates.first())))
+                if (url == null) form.says(when {
+                    HomeAddress.localName(candidates.first()) && !Platform.resolvesLocalNames -> T("pocket.setup.address.noLocalNames", "example" to example)
+                    else -> T("pocket.setup.address.noAnswer", "host" to HomeAddress.shown(candidates.first()))
+                })
                 else useHome(HaDiscovery.Found("", url), HaDiscovery.SOURCE_MANUAL)
             }
         }
     }
 
+    /** An address like the one to type: a name only where Android can look it up ([Platform.resolvesLocalNames]). */
+    private val example get() = if (Platform.resolvesLocalNames) "homeassistant.local" else "192.168.1.20"
+
     private fun useHome(found: HaDiscovery.Found, source: String) {
         val before = home
         if (before?.auth != null && before.auth.isFor(found.url)) return go(Step.HELLO) // back from the dashboards, and still signed in
         account = null
+        pick = null
         if (adding) before?.auth?.let(::giveUp)
         keep(SetupHome(found.url, source, found.name))
         go(Step.SIGN)
@@ -353,6 +386,7 @@ class PocketSetupActivity : Activity() {
 
     private fun loadLogin(url: String) {
         loginFailed = false
+        finishing = false
         sheet.waiting()
         if (page == null) {
             engineMade = true
@@ -381,14 +415,17 @@ class PocketSetupActivity : Activity() {
 
     private fun loginProblem(text: String) {
         if (step != Step.SIGN) return
+        finishing = false
         loginFailed = true
         sheet.failed(text)
     }
 
     /** Home Assistant sent the page back with a code: the app takes it, and the page never loads it. */
     private fun signedIn(url: String) {
+        if (finishing) return // twice from the page: the first one has the code
+        finishing = true
         sheet.finishing()
-        ask({ signIn.finish(url) }) { outcome ->
+        ask({ signIn.finish(url) }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth) } }) { outcome ->
             when (outcome) {
                 is PanelSignIn.Outcome.Failed -> {
                     Log.w(TAG, "Pocket setup: the sign-in failed: ${outcome.reason}")
@@ -396,7 +433,11 @@ class PocketSetupActivity : Activity() {
                 }
                 is PanelSignIn.Outcome.SignedIn -> {
                     val signed = home?.with(auth = outcome.auth) ?: return@ask
-                    if (!keep(signed)) return@ask loginProblem(T("pocket.setup.signIn.notStored"))
+                    if (!keep(signed)) {
+                        giveUp(outcome.auth)
+                        home = signed.with(auth = null)
+                        return@ask loginProblem(T("pocket.setup.signIn.notStored"))
+                    }
                     token = outcome.first.accessToken
                     go(Step.HELLO)
                 }
@@ -423,12 +464,12 @@ class PocketSetupActivity : Activity() {
                 is TokenResult.Ok -> r.accessToken
                 is TokenResult.Error -> { signedOut = r.isRevoked; null }
             }
-            Asked(access?.let { HomeAccount.ask(at.url, it, dark) }, signedOut)
+            Asked(access?.let { HomeAccount.ask(at.url, it, dark, connect) }, signedOut)
         }) { a ->
             when {
                 a.signedOut -> { keep(SetupHome(at.url, at.source, at.name)); go(Step.SIGN) }
                 a.account == null -> stage.show(scenes.noAnswer(HomeAddress.shown(at.url)), Pose.HELLO)
-                else -> { account = a.account; greet(a.account) }
+                else -> { account = a.account; pick = null; greet(a.account) }
             }
         }
     }
@@ -436,7 +477,7 @@ class PocketSetupActivity : Activity() {
     private fun greet(who: HomeAccount) {
         stage.sky.light(who.look.primary, who.look.accent)
         stage.show(scenes.hello(who, who.homeName.ifEmpty { home?.name.orEmpty() }.ifEmpty { T("pocket.setup.homeAssistant") }), Pose.HELLO)
-        later(HELLO_MS) { if (who.dashboards.size > 1) go(Step.PICK) else launch() }
+        later(HELLO_MS) { if (who.dashboards.size > 1) go(Step.PICK) else whenSeen(::launch) }
     }
 
     // ---- the dashboard
@@ -461,12 +502,12 @@ class PocketSetupActivity : Activity() {
         if (step == Step.LAUNCH) return
         val who = account ?: return
         val i = pick?.row?.chosen?.coerceAtLeast(0) ?: 0
-        val chosen = who.dashboards[i]
+        val chosen = who.dashboards.getOrNull(i) ?: who.dashboards.first()
         val card = pick?.row?.card(i)
         step = Step.LAUNCH
         turn++
         val art = OutlineArt(this, SetupScenes.titleOf(chosen), chosen.outline, who.look)
-        if (!moves) return finishSetup(chosen.path, art)
+        if (!moves) return whenSeen { finishSetup(chosen.path, art) }
         val leaf = DashboardLeaf(this, art)
         val spot = IntArray(2)
         val from = IntArray(2)
@@ -490,7 +531,7 @@ class PocketSetupActivity : Activity() {
                 later(POP_MS) {
                     stage.clear()
                     leaf.arrive = 0f
-                    run(leaf, plate, leaf.open(), 900, arrives = true) { finishSetup(chosen.path, art) }
+                    run(leaf, plate, leaf.open(), 900, arrives = true) { whenSeen { finishSetup(chosen.path, art) } }
                 }
             }
         }
@@ -530,8 +571,13 @@ class PocketSetupActivity : Activity() {
         val started = glassworksRuntime.engine.started
         if (started != null && started.secureHosts != KioskPrefs(this).secureHosts()) return restart(PocketActivity::class.java)
         curtain = art
-        startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) // in this same task (the manifest)
         covered = true
+        openPocket()
+    }
+
+    /** In this same task (the manifest). */
+    private fun openPocket() {
+        startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
@@ -560,14 +606,15 @@ class PocketSetupActivity : Activity() {
 
     /** Once it's the page itself: Vitro has a word of its own over one the browser still opens, with a way back that isn't this screen's. */
     private fun revealLogin() {
-        if (step != Step.SIGN || loginFailed) return
+        if (step != Step.SIGN || loginFailed || finishing) return
         if (page?.showsLoading == true) later(LOOK_AGAIN_MS) { revealLogin() } else sheet.reveal()
     }
 
     private val loginHost = object : PageHost {
         override fun redirect(url: String): String? {
             if (!signIn.isCallback(url, home?.url)) return null
-            handler.post { if (step == Step.SIGN && !isDestroyed) signedIn(url) }
+            val asked = turn
+            handler.post { if (turn == asked && !isDestroyed) signedIn(url) }
             return "about:blank"
         }
 
@@ -575,10 +622,17 @@ class PocketSetupActivity : Activity() {
         override fun onFirstPaint() = revealLogin()
         override fun onPageStop(success: Boolean) {
             if (success) later(PAINTED_MS) { revealLogin() }
-            else loginProblem(T("pocket.setup.signIn.noAnswer"))
+            else if (!finishing) loginProblem(T("pocket.setup.signIn.noAnswer"))
         }
-        override fun onLocationChange(url: String?) = Unit
-        override fun onContentGone(killed: Boolean) { handler.post { loginProblem(T("pocket.setup.signIn.noAnswer")) } }
+
+        /** A login may go through another site, a single sign-on's. The sheet says which one asks. */
+        override fun onLocationChange(url: String?) { if (url != null && !finishing) sheet.at(url) }
+
+        /** "Forgot password?" and the like: in the phone's own browser, so that it's plain this isn't the login any more. */
+        override fun opensWindow(url: String): Boolean = (url.startsWith("https://") || url.startsWith("http://")) &&
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+
+        override fun onContentGone(killed: Boolean) { handler.post { if (!finishing) loginProblem(T("pocket.setup.signIn.noAnswer")) } }
         override fun onBlocked(reason: String) = sheet.reveal()
 
         /** A login page needs none of the phone's own things. */
@@ -619,6 +673,10 @@ class PocketSetupActivity : Activity() {
 
         /** A card's width by its height. */
         private const val CARD = 190f / 372f
+
+        /** Home Assistant over the network, with this many ms to answer. Tests have one of their own. */
+        internal var http: (Int) -> HttpPoster = { UrlConnectionPoster(timeoutMs = it) }
+        internal var connect: (String) -> HaSocket = { WsHaSocket.connect(it) }
 
         /** Ends this process ([restart]); tests see it instead. */
         internal var exit: () -> Unit = { exitProcess(0) }

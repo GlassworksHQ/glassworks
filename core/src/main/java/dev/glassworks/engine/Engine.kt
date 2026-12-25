@@ -263,6 +263,12 @@ interface PageHost {
      */
     fun allowsLoad(url: String): Boolean = true
 
+    /**
+     * The page wants [url] in a window of its own (a link's `target`, `window.open`). True when the host opened it
+     * somewhere else, and the page stays where it is. False, as a panel has it: it loads in this page ([allowsLoad]).
+     */
+    fun opensWindow(url: String): Boolean = false
+
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)
 

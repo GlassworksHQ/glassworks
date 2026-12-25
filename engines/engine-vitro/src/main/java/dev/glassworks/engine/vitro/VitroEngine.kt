@@ -363,6 +363,7 @@ class VitroEngine(
                 host.onLocationChange(url)
             }
             override fun redirect(url: String): String? = host.redirect(url)
+            override fun opensWindow(url: String): Boolean = host.opensWindow(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.

@@ -83,7 +83,7 @@ import dev.glassworks.assist.wakeChime
  */
 class GenericParts(pocketOffered: Boolean = true) : AppParts {
 
-    override val pocket = if (pocketOffered) PocketParts(PocketActivity::class.java, panelEntry = LAUNCHER, pocketEntry = POCKET) else null
+    override val pocket = POCKET_PARTS.takeIf { pocketOffered }
 
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
@@ -340,6 +340,9 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
 
         /** Glassworks Pocket's way in from the launcher (AndroidManifest.xml), off until someone picks it. */
         const val POCKET = "dev.glassworks.generic.Pocket"
+
+        /** What this app declares for Pocket, in every build but the legacy one ([GenericApp.pocket]). */
+        internal val POCKET_PARTS = PocketParts(PocketActivity::class.java, panelEntry = LAUNCHER, pocketEntry = POCKET)
 
         /** The panes this app has settings for. */
         val PANES = setOf("assist", "sendspin", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics")

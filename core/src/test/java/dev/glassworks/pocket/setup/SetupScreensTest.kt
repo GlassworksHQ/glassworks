@@ -19,6 +19,8 @@ import dev.glassworks.GlassworksApp
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.PocketActivity
+import dev.glassworks.pocket.PocketParts
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -42,7 +44,7 @@ import java.time.Duration
 /** The app as it is before it knows what it is: nobody may ask it for its runtime yet. */
 class FreshApp : Application(), GlassworksApp {
     override val glassworks: Glassworks get() = error("nothing of the panel or of Pocket is made before the answer")
-    override val offersPocket get() = true
+    override val pocket = PocketParts(PocketActivity::class.java, panelEntry = "dev.glassworks.Panel", pocketEntry = "dev.glassworks.Pocket")
 }
 
 /**
@@ -154,6 +156,10 @@ class SetupScreensTest {
         field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
         go("SIGN")
         pass(640)
+        val dp = activity.resources.displayMetrics.density
+        for (v in views(views(window).filterIsInstance<SignInSheet>().single()).filter { it.isShown && it.hasOnClickListeners() }) {
+            assertTrue("$kind sign in: ${v.contentDescription} is ${v.height / dp} dp high", v.height >= 47.5 * dp)
+        }
         save("7-sign-in")
         field("account").set(activity, alex())
         go("HELLO")

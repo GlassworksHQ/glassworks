@@ -11,6 +11,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.animation.PathInterpolator
@@ -27,8 +28,8 @@ import dev.glassworks.ui.Motion
 private val T = Catalog("pocket")
 
 /**
- * Home Assistant's own login page, in a sheet over the plates. The sheet's edge says whose page it is, by its address: a
- * password goes to nobody else. It covers the page with a word of its own until the page has drawn.
+ * Home Assistant's own login page, in a sheet over the plates. The sheet's edge says whose page it is by the address the
+ * page has now, also where a login goes through another site. It covers the page with a word of its own until the page has drawn.
  */
 @SuppressLint("ViewConstructor")
 internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, private val again: () -> Unit) : LinearLayout(context) {
@@ -36,7 +37,10 @@ internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, 
     private val ground = if (night) 0xFF111318.toInt() else Color.WHITE
     private val ink = if (night) Glass.TX else 0xFF1C1C1C.toInt()
     private val quiet = if (night) 0xFFA1A1AA.toInt() else 0xFF5F6368.toInt()
-    private val address = ui.text(12.5f, quiet).apply { setSingleLine() }
+    private val address = ui.text(12.5f, quiet).apply {
+        setSingleLine()
+        ellipsize = TextUtils.TruncateAt.START // a long name's end says whose it is
+    }
     private val lock = Lock(context, quiet)
     private val body = FrameLayout(context)
     private val cover = LinearLayout(context)
@@ -59,16 +63,17 @@ internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, 
         addView(FrameLayout(context).apply {
             contentDescription = T("pocket.setup.signIn.close")
             isFocusable = true
+            accessibilityDelegate = AsButton
             setOnClickListener { close() }
             addView(View(context).apply { background = GradientDrawable().apply { cornerRadius = 2 * ui.dp; setColor(if (night) 0xFF3A3D48.toInt() else 0xFFD5D5D8.toInt()) } },
-                FrameLayout.LayoutParams(ui.px(38f), ui.px(4f), Gravity.CENTER))
-        }, LayoutParams(MATCH_PARENT, ui.px(28f)))
+                FrameLayout.LayoutParams(ui.px(38f), ui.px(4f), Gravity.CENTER_HORIZONTAL).apply { topMargin = ui.px(12f) })
+        }, LayoutParams(MATCH_PARENT, ui.px(48f)))
         addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER
             setPadding(ui.px(24f), 0, ui.px(24f), ui.px(12f))
             addView(lock, LayoutParams(ui.px(13f), ui.px(13f)).apply { marginEnd = ui.px(7f) })
             addView(address, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = -ui.px(20f) }) // over the lower part of what closes it
         addView(View(context).apply { setBackgroundColor(if (night) 0xFF24262E.toInt() else 0xFFECECEF.toInt()) }, LayoutParams(MATCH_PARENT, ui.px(1f).coerceAtLeast(1)))
         cover.apply {
             orientation = VERTICAL
@@ -100,12 +105,18 @@ internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, 
 
     /** Opens on [url]'s own name. */
     fun open(url: String) {
-        address.text = HomeAddress.shown(url)
-        lock.visibility = if (url.startsWith("https://")) VISIBLE else GONE // nothing locks a plain connection
+        at(url)
         waiting()
         isOpen = true
         visibility = VISIBLE
         move(0f, 650)
+    }
+
+    /** The page in it is at [url] now. Nothing for the empty one between two pages. */
+    fun at(url: String) {
+        if (!url.startsWith("https://") && !url.startsWith("http://")) return
+        address.text = HomeAddress.shown(url)
+        lock.visibility = if (url.startsWith("https://")) VISIBLE else GONE // nothing locks a plain connection
     }
 
     fun close() {
