@@ -51,7 +51,7 @@ class ShardsStepTest {
         var next = 0
         val step = ShardsStep(shards, { answered }, { answered = true })
         val card = Card()
-        private val screen = step.screen(RuntimeEnvironment.getApplication(), object : SetupHost {
+        private val screen: dev.glassworks.pane.SetupScreen = step.screen(RuntimeEnvironment.getApplication(), object : SetupHost {
             override val preview = preview
             override fun redraw() = draw()
             override fun next() { next++ }
