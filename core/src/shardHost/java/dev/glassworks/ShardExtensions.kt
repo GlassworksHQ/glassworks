@@ -185,11 +185,13 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 replaced = { fullScreens.showing },
                 above = { layer -> page?.let { dev.glassworks.shards.IdleView(prefs, it).open(layer) } },
             )
+            runtime.screen.saverShowing = { screensaverShowing }
             runtime.screen.onIdle = display?.let { it::idle }
         }
 
         override fun pause() {
             runtime.screen.onIdle = null
+            runtime.screen.saverShowing = { false }
             dismiss()
             display = null
         }

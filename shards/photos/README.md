@@ -8,7 +8,7 @@ or an **Immich** album, with an optional clock, or just a large clock on a black
 1. Open **Shards** in the panel's settings or in Manage, and choose **Install and enable** for Photos. Glassworks restarts to run it. In the Google Play version Photos is already in the app: just turn it on. (To install a copy you built yourself, see [Writing a shard](../../docs/shards-authoring.md#install).)
 2. Under **Shards → Photos**, choose the source: **Home Assistant (My media)**, the default, **Immich**, or **No photos, just a clock**. Set it up as below.
 3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock. Without photos there's neither to set.
-4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). Someone walking up ends the screensaver only while **Screen follows presence** is on. The screensaver never keeps the screen awake.
+4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). If the screen wakes when someone's near, **When someone walks up** decides what they find: the dashboard, or the screensaver until they touch it. The screensaver never keeps the screen awake.
 
 To show weather, a calendar or other cards over the photos, choose a [dashboard view for the screensaver](../../docs/vitro.md#show-a-dashboard-view-over-the-screensaver). Glassworks draws it, so Photos never sees what's on it.
 
@@ -83,7 +83,7 @@ night. For a clock that stays on all night, leave out the panel's **Idle timeout
 
 ## How it works
 
-The host calls the factory only while the panel is idle. Touch, presence, voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock, its worker, the light sensor and a video when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels, and only one video plays at a time, with Android's own player.
+The host calls the factory only while the panel is idle. Touch, presence (unless **When someone walks up** keeps it), voice, a timer, a notification or another shard overlay dismisses it. The shard stops its clock, its worker, the light sensor and a video when hidden. It reads image dimensions before decoding, limits decoded pixels to the screen area or two megapixels, whichever is smaller, and rotates and crops while drawing. Only the current photo and its replacement need decoded pixels, and only one video plays at a time, with Android's own player.
 
 The clock moves a little each minute, as it draws the new time, so bright digits don't stay in one place all night.
 

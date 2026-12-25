@@ -146,6 +146,29 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `a screen that went dark can come back to the screensaver`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var now = 60_000L
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, { false }, { now })
+        display.idle(60_000)
+        assertTrue(display.showing)
+        display.idle(0)
+        assertFalse(display.showing)
+        now += 5_000
+        display.idle(65_000)
+        assertTrue("still due", display.showing)
+        display.dismiss()
+        display.idle(65_000)
+        assertFalse("a touch starts the delay again", display.showing)
+        p.stop()
+    }
+
     @Test fun `the page rests only while the screensaver covers it and is awake before that goes`() {
         val root = android.widget.FrameLayout(app)
         val told = ArrayList<String>()

@@ -132,8 +132,13 @@ internal class IdleDisplay(
             leave()
             return
         }
-        if (interrupted() || elapsed < delayMs) {
+        if (interrupted()) {
             dismiss()
+            return
+        }
+        if (elapsed < delayMs) {
+            // The count itself says when it's due again: a screen that went dark can come back to the screensaver.
+            leave()
             return
         }
         val provider = selected()
