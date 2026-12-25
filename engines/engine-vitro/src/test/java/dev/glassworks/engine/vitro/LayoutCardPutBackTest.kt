@@ -58,7 +58,7 @@ class LayoutCardPutBackTest {
             """{"type": "custom:mushroom-chips-card", "chips": [{"type": "template", "content": "One<br>Two<br>Three"}]}""",
             """{"type": "entities", "title": "Beside", "entities": [], "view_layout": {"show": {"sidebar": "shown"}}}""",
         )
-        val config = layoutCardConfig(LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "vertical", "layout": {"max_cols": 1}, "cards": $cards}""")))
+        val config = layoutCardConfig(LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "vertical", "layout": {"width": 140, "max_cols": 1}, "cards": $cards}""")))
         val view = LayoutCardView(ctx, config, { c: CardConfig ->
             when (c.type) {
                 "history-graph" -> HistoryGraphCardView(ctx, c)
