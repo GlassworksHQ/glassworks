@@ -190,7 +190,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.orientation = LinearLayout.VERTICAL
         panel.isClickable = true // swallows taps so only the scrim dismisses
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
-        panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
+        panel.style(theme, wide, (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp)
         panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
 
         val scroll = ScrollView(ctx.context).apply {
@@ -247,7 +247,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             viewportDp = w to h
             header.resize(wideHeader)
             if (!wide && lastWidth > 0) resetSheetMotion()
-            if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
+            if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DialogCorners.dialog(theme) * ctx.dp)
             if (wide) panel.layoutParams = panelParams()
             (body.getChildAt(0) as? CameraViewport)?.resize()
             logbookView?.setHeightCap(!smallWindow)
@@ -511,7 +511,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) }
 
     private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
 
@@ -1428,8 +1428,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val DIALOG_WIDTH = 580f
 
         const val DIALOG_MARGIN = 80f
-        const val DIALOG_RADIUS = 24f
-        const val SHEET_RADIUS = 20f
 
         /** The bottom sheet's top gap: `100vh - max(var(--safe-area-inset-top), 48px)`. */
         const val SHEET_TOP = 48f

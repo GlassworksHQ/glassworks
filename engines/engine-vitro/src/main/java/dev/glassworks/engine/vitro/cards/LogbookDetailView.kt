@@ -67,7 +67,7 @@ internal class LogbookDetailView(
     private val theme = ctx.theme
     internal val wide = resources.configuration.let { it.screenWidthDp > 870 && it.screenHeightDp > 500 }
     private val scrim = MoreInfoScrim(theme.vars, wide)
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
     private var fade: ValueAnimator? = null
     internal val panel = CappedColumn(ctx)
     private val content = FractionalColumn(ctx.context)
@@ -88,7 +88,7 @@ internal class LogbookDetailView(
         isClickable = true
         setOnClickListener { onClose() }
         VitroAccess.notAControl(this)
-        val radius = (if (wide) 24f else 20f) * ctx.dp
+        val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp
         panel.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true

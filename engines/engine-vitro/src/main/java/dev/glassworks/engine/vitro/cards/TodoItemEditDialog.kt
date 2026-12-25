@@ -288,7 +288,7 @@ internal class TodoItemEditDialog(
     internal inner class EditorView : FrameLayout(ctx.context) {
         private val theme = ctx.theme
         private val whole = resources.configuration.let { it.screenWidthDp <= 450 || it.screenHeightDp <= 500 }
-        private val radius = if (whole) 0f else 24f * ctx.dp
+        private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
         private var fade: android.animation.ValueAnimator? = null

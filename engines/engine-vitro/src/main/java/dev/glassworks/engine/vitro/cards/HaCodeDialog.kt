@@ -177,7 +177,7 @@ internal class EnterCodeView(
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
     val wide = config.screenWidthDp > SHEET_MAX_WIDTH && config.screenHeightDp > SHEET_MAX_HEIGHT
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
     val autofocus = !(config.screenWidthDp <= 450 || config.screenHeightDp <= 500)
@@ -228,8 +228,7 @@ internal class EnterCodeView(
         VitroAccess.notAControl(this)
 
         val dp = ctx.dp
-        // `--ha-border-radius-3xl` on the dialog, `--ha-border-radius-2xl` on the sheet's top corners.
-        val radius = (if (wide) 24f else 20f) * dp
+        val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * dp
         panel.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
