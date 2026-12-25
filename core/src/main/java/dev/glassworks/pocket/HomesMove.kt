@@ -55,7 +55,7 @@ internal object HomesMove {
             val (home, auth) = panels(prefs)
             if (!(if (homes.started) takeBack(homes, home, auth) else homes.start(home, auth))) return false
         }
-        prefs.pocket = true
+        if (!prefs.savePocket(true)) return false
         ready(prefs)
         true
     }
@@ -81,8 +81,7 @@ internal object HomesMove {
                 else prefs.signInFile.edit().putString(REFRESH_TOKEN, auth.refreshToken).putString(HA_BASE, auth.haBase).putString(CLIENT_ID, auth.clientId).commit()
             if (!saved) return false
         }
-        prefs.pocket = false
-        true
+        prefs.savePocket(false)
     }
 
     /** The panel's Home Assistant, [now] with [auth], back among [homes]: usually the one the panel was given ([toPanel]). */

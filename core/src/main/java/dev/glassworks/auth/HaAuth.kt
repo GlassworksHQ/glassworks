@@ -549,17 +549,20 @@ object HaAuth {
     fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
 
     /** [accessToken] for the page of [home] ([KioskPrefs.homeId] as it opened): never another home's token. */
-    internal fun accessToken(force: Boolean, home: String?, done: (Access) -> Unit) {
+    internal fun accessToken(force: Boolean, asked: String?, done: (Access) -> Unit) {
         onAuthThread {
             var epoch = 0L
             var auth: StoredAuth? = null
+            var owner: String? = null
             val at = synchronized(homeLock) {
-                if (!stillHome(home)) return@synchronized ANOTHER_HOME
+                if (!stillHome(asked)) return@synchronized ANOTHER_HOME
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
                 // refresh caches its answer only while this is still the sign-in (putIf).
                 epoch = cache.generation()
                 val a = prefs.auth
                 auth = a
+                // Asked for with no home while the key store was out: the sign-in may have moved to its home since.
+                owner = asked ?: home()
                 if (a != null && knownRefreshToken == null) knownRefreshToken = a.refreshToken
                 when {
                     a == null -> Access.Failed("not signed in", signedOut = true)
@@ -572,6 +575,7 @@ object HaAuth {
                 }
             }
             val signIn = auth
+            val home = owner
             if (at != null || signIn == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
             when (val r = tokens.refresh(signIn)) {
                 is TokenResult.Ok -> {
@@ -583,7 +587,7 @@ object HaAuth {
                         !here -> ANOTHER_HOME
                         // Pocket doesn't wait for this thread to sign out: this sign-in may be over by now, and its token
                         // reaches nobody. A wall panel's ends on this thread, before or after.
-                        !kept && home != null -> Access.Failed("the sign-in changed", signedOut = false)
+                        !kept && home != null -> Access.Failed("sign_in_changed", signedOut = false)
                         else -> Access.Ok(r.accessToken, r.expiresIn, epoch)
                     })
                 }
@@ -623,8 +627,9 @@ object HaAuth {
                 !auth.isFor(prefs.haBase) -> notRevoked(reason)
                 else -> revoke(auth, reason)
             }
-            // Pocket gave the panel this sign-in: someone who signs out here is signed out there too.
-            done(clearLocal() && (auth == null || HomesMove.signedOutAsPanel(prefs, auth)))
+            // Pocket gave the panel this sign-in: someone who signs out here is signed out there too. That one goes first:
+            // if the app ends in between, or it can't be deleted, the panel's is still there to sign out of again.
+            done((auth == null || HomesMove.signedOutAsPanel(prefs, auth)) && clearLocal())
         }
     }
 
