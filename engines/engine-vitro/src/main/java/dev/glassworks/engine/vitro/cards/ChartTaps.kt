@@ -58,7 +58,9 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     fun add(chart: ChartView, of: String, words: ChartTapWords, touches: Boolean = true) {
         charts += Chart(chart, of, words)
         if (!listening.add(chart)) return
-        if (touches) chart.onTapAt { x, y -> tap(chart, x, y) } else chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
+        if (touches) return chart.onTapAt { x, y -> tap(chart, x, y) }
+        chart.setOnClickListener { tap(chart, Float.NaN, Float.NaN) }
+        VitroAccess.role(chart, A11yRole.IMAGE)
     }
 
     /** The charts are all there: an open box follows once they have their places. */
@@ -110,22 +112,28 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
 /** It has drawn something with a plot, which a tap can be on. */
 internal val ChartView.plotted: Boolean get() = builtScene?.plot != null
 
+/** How long after a finger's lift its click may come, on a busy panel. */
+private const val CLICK_MS = 1_000L
+
 /** Runs [onTap] with where in the chart (CSS px) a tap was: NaN for TalkBack's, which is nowhere. */
 @SuppressLint("ClickableViewAccessibility")
 internal fun ChartView.onTapAt(onTap: (Float, Float) -> Unit) {
     val at = FloatArray(2)
     val dp = resources.displayMetrics.density
     var touched = false
+    var up = 0L
     setOnTouchListener { _, e ->
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { at[0] = e.x; at[1] = e.y; touched = true }
             // Taken over by a scroll: the next click may be TalkBack's.
             MotionEvent.ACTION_CANCEL -> touched = false
+            MotionEvent.ACTION_UP -> up = e.eventTime
         }
         false
     }
     setOnClickListener {
-        if (!touched) at.fill(Float.NaN)
+        // A finger's click comes with its lift. One that lifted off the chart made none, and its place isn't TalkBack's.
+        if (!touched || android.os.SystemClock.uptimeMillis() - up > CLICK_MS) at.fill(Float.NaN)
         touched = false
         onTap(at[0] / dp, at[1] / dp)
     }

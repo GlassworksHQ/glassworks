@@ -17,7 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.ChartZoomTouch
-import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ZoomedWords
 import dev.glassworks.engine.vitro.cards.ChartTapWords
 import dev.glassworks.engine.vitro.cards.ChartTaps
 import dev.glassworks.engine.vitro.cards.ChartTips
@@ -259,13 +259,6 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         if (d.shown == now) return
         d.shown = now
         d.draw(now.first, now.second)
-    }
-
-    /** A chart's words for the window it shows, made when it's tapped. */
-    private class ZoomedWords(private val zoom: () -> ChartZoom, private val words: (ChartZoom) -> ChartTapWords) : ChartTapWords {
-        override fun at(scene: ChartScene, x: Float, y: Float) = words(zoom()).at(scene, x, y)
-        override fun last(scene: ChartScene) = words(zoom()).last(scene)
-        override fun entityAt(scene: ChartScene, x: Float, y: Float) = words(zoom()).entityAt(scene, x, y)
     }
 
     private val at = IntArray(2)
