@@ -11,13 +11,16 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardCss
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HostViewport
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MasonryColumnsLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
@@ -177,6 +180,23 @@ class HostViewportTest {
 
     /** GeckoView on Android 10: 1080 x 1920 px at 2.625x is a page of 414 x 736. */
     @Config(qualifiers = "w411dp-h731dp-420dpi")
+    /** The rows of a button-card's own grid: 10 and 20 % of the page's height, and again once it has another. */
+    @Test fun aButtonCardsGridInVhFollowsItsPage() {
+        val vv = page(1280, 800, """{"cards": [{"type": "custom:button-card", "entity": "light.l0", "name": "Lamp", "styles": {"grid": [
+            {"grid-template-areas": "\"i\" \"n\""}, {"grid-template-columns": "50vw"}, {"grid-template-rows": "10vh 20vh"}]}}]}""")
+        fun middle(v: View) = IntArray(2).also(v::getLocationInWindow).let { it[0] + v.width / 2f to it[1] + v.height / 2f }
+        /** From the icon's middle to the name's: half of each row. In CSS px. */
+        fun apart(): Float {
+            val card = all(vv).filterIsInstance<CustomButtonCardView>().single()
+            val name = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Lamp" }
+            val icon = all(card).filterIsInstance<MdiIconView>().single { it.isShown }
+            return (middle(name).second - middle(icon).second) / 1.5f
+        }
+        assertEquals("10vh / 2 + 20vh / 2 of 800", 120f, apart(), 1.5f)
+        vv.resize(1280, 400)
+        assertEquals("and of 400", 60f, apart(), 1.5f)
+    }
+
     @Test fun aPageIsAsLargeInCssPxAsGeckoViewSaysAtAnOddDensity() {
         val page = HostViewport(activity.resources).apply { resized(1080, 1920) }
         assertEquals(414 to 736, page.widthDp to page.heightDp)
