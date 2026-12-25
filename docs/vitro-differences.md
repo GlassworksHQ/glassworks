@@ -65,6 +65,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 | The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
+| The playback buttons of a media player's tile | Previous and next go when the row is under 200 px wide, but the width is read once, before the dashboard has its columns. So when it loads on a panel, a wide tile has lost them too | They go by the row's real width, whenever it changes | Nobody should lose two buttons to a wrong measurement | #4287, `CoreParityTest` |
 
 ## Energy
 
