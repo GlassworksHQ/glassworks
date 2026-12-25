@@ -21,6 +21,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -169,7 +170,7 @@ internal class TodoReorder(
             val place = m.before.withIndex().associate { (i, uid) -> uid to i }
             host.items = host.items.sortedBy { place[it.uid] ?: Int.MAX_VALUE }
             host.render()
-            ctx.showToast(HaToast(listOf(HaText.ui(FAILED), error?.optString("message").orEmpty()).filter { it.isNotEmpty() }.joinToString(". "), durationMs = ServiceCallFailure.TOAST_MS))
+            ctx.showToast(HaToast(listOf(HaText.ui(FAILED), error?.text("message").orEmpty()).filter { it.isNotEmpty() }.joinToString(". "), durationMs = ServiceCallFailure.TOAST_MS))
             host.read()
         } else if (list != null) {
             host.items = list
