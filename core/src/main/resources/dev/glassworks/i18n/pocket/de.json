@@ -69,5 +69,10 @@
   "pocket.setup.pick.open": "{name} öffnen",
   "pocket.setup.opening": "{name} wird geöffnet",
   "pocket.setup.homeAssistant": "Home Assistant",
-  "pocket.setup.pick.overview": "Übersicht"
+  "pocket.setup.pick.overview": "Übersicht",
+  "pocket.loading.connecting": "Verbindung mit {home} wird hergestellt",
+  "pocket.loading.unreachable": "{home} ist nicht erreichbar",
+  "pocket.loading.retryIn": "Neuer Versuch in {seconds, plural, one {# Sekunde} other {# Sekunden}}",
+  "pocket.loading.retrying": "Neuer Versuch…",
+  "pocket.loading.tryNow": "Jetzt versuchen"
 }

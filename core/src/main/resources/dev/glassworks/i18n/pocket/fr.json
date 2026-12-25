@@ -69,5 +69,10 @@
   "pocket.setup.pick.open": "Ouvrir {name}",
   "pocket.setup.opening": "Ouverture de {name}",
   "pocket.setup.homeAssistant": "Home Assistant",
-  "pocket.setup.pick.overview": "Aperçu"
+  "pocket.setup.pick.overview": "Aperçu",
+  "pocket.loading.connecting": "Connexion à {home}",
+  "pocket.loading.unreachable": "Impossible de joindre {home}",
+  "pocket.loading.retryIn": "Nouvelle tentative dans {seconds, plural, one {# seconde} many {# secondes} other {# secondes}}",
+  "pocket.loading.retrying": "Nouvelle tentative…",
+  "pocket.loading.tryNow": "Réessayer"
 }

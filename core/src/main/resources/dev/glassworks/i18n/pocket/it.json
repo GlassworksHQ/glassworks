@@ -69,5 +69,10 @@
   "pocket.setup.pick.open": "Apri {name}",
   "pocket.setup.opening": "Apro {name}",
   "pocket.setup.homeAssistant": "Home Assistant",
-  "pocket.setup.pick.overview": "Panoramica"
+  "pocket.setup.pick.overview": "Panoramica",
+  "pocket.loading.connecting": "Connessione a {home}",
+  "pocket.loading.unreachable": "{home} non è raggiungibile",
+  "pocket.loading.retryIn": "Nuovo tentativo tra {seconds, plural, one {# secondo} many {# secondi} other {# secondi}}",
+  "pocket.loading.retrying": "Nuovo tentativo…",
+  "pocket.loading.tryNow": "Riprova ora"
 }

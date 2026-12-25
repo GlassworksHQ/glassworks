@@ -69,5 +69,10 @@
   "pocket.setup.pick.open": "Öppna {name}",
   "pocket.setup.opening": "Öppnar {name}",
   "pocket.setup.homeAssistant": "Home Assistant",
-  "pocket.setup.pick.overview": "Översikt"
+  "pocket.setup.pick.overview": "Översikt",
+  "pocket.loading.connecting": "Ansluter till {home}",
+  "pocket.loading.unreachable": "Kan inte nå {home}",
+  "pocket.loading.retryIn": "Försöker igen om {seconds, plural, one {# sekund} other {# sekunder}}",
+  "pocket.loading.retrying": "Försöker igen…",
+  "pocket.loading.tryNow": "Försök nu"
 }

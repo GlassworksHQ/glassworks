@@ -17,6 +17,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.KioskPrefs
@@ -41,7 +42,6 @@ import dev.glassworks.page.PageMessages
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.setup.LoadingBar
-import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Motion
@@ -65,7 +65,7 @@ class PocketActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var prefs: KioskPrefs
     private lateinit var root: FrameLayout
-    private lateinit var loading: LoadingOverlay
+    private lateinit var loading: PocketLoading
     private lateinit var bar: LoadingBar
     private lateinit var menu: PocketMenu
     private var tip: PocketTip? = null
@@ -110,20 +110,19 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        // Its layout follows a wall panel's screen: at least the phone's density, or its one line of text is too small to read.
-        loading = LoadingOverlay(this, scaleFloor = resources.displayMetrics.density)
+        loading = PocketLoading(this, page = { page?.view }, tryNow = ::open)
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
         menu = PocketMenu(this)
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
-        root.addView(loading, FrameLayout.LayoutParams(-1, -1))
-        curtain = PocketSetupActivity.takeCurtain(this)?.also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
+        addContentView(loading, FrameLayout.LayoutParams(-1, -1)) // over the whole screen, Android's bars too
+        loading.startFrom(this)
+        PocketSetupActivity.takeCurtain(this)?.let { drawCurtain(it, barHeight) }
         showConnecting(prefs.url)
-        if (curtain != null) handler.postDelayed({ if (curtain != null) bar.show() }, CURTAIN_BAR_MS)
         HaAuth.addListener(authListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
@@ -363,14 +362,13 @@ class PocketActivity : Activity() {
     }
     private var currentUrl: String? = null
 
-    private fun showConnecting(url: String) = cover(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
+    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHost(url)) }
 
-    private fun cover(state: LoadingOverlay.State) {
+    private fun cover(show: () -> Unit) {
         menu.finish()
-        if (state !is LoadingOverlay.State.Connecting) liftCurtain()
         pageShown = false
         hideBar()
-        loading.show(state)
+        show()
     }
 
     private fun hideBar() {
@@ -393,15 +391,27 @@ class PocketActivity : Activity() {
         pageShown = shown
         hideBar()
         if (loading.isShowing) Log.i(TAG, "Pocket: page shown ($why)")
+        if (curtain != null) loading.clock.still = true // nobody sees it unfold behind the curtain
         loading.hide()
         liftCurtain()
     }
 
-    /** Away over the page, once what's under it has gone too. */
+    /** Keeps [picture] over everything until [liftCurtain], with a bar over it that says a slow start is still one. */
+    private fun drawCurtain(picture: View, barHeight: Int) {
+        val slow = LoadingBar(this)
+        curtain = InsetFrame(this).apply {
+            setBackgroundColor(BACKGROUND)
+            addView(picture, FrameLayout.LayoutParams(-1, -1))
+            addView(slow, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
+        }.also { addContentView(it, FrameLayout.LayoutParams(-1, -1)) }
+        handler.postDelayed({ if (curtain != null) slow.show() }, CURTAIN_BAR_MS)
+    }
+
     private fun liftCurtain() {
         val v = curtain ?: return
         curtain = null
-        v.animate().alpha(0f).setStartDelay(if (Motion.animatorsOn(this)) CURTAIN_WAITS_MS else 0).setDuration(300).withEndAction { root.removeView(v) }.start()
+        loading.clock.still = !Motion.animatorsOn(this)
+        v.animate().alpha(0f).setDuration(300).withEndAction { (v.parent as? ViewGroup)?.removeView(v) }.start()
     }
 
     /** The page that said it's drawn failed, went or starts over: what covers the next one stays. */
@@ -460,7 +470,8 @@ class PocketActivity : Activity() {
             handler.removeCallbacks(showAnyway)
             failed = true
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
-            cover(LoadingOverlay.State.Unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS))
+            liftCurtain()
+            cover { loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS) }
             handler.removeCallbacks(retry)
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
@@ -531,8 +542,6 @@ class PocketActivity : Activity() {
         private const val REQ_PAGE = 1
         private const val RETRY_MS = 10_000L
 
-        /** The loading screen under the curtain takes this long to go. The bar over it says that a slow start is still one. */
-        private const val CURTAIN_WAITS_MS = 420L
         private const val CURTAIN_BAR_MS = 1_500L
         private const val SETTLE_MAX_MS = 1_000L
 
