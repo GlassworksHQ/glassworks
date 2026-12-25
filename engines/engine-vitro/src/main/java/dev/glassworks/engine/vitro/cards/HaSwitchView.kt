@@ -60,7 +60,7 @@ internal class HaSwitchView(
     /** Whether the thumb or its shadow runs out of the view: nothing round it clips it then. */
     private val spills = thumbCss > heightCss ||
         casts.any { it.reach + maxOf(abs(it.dx), abs(it.dy)) > heightCss / 2f + SPILL_FROM }
-    private val spill = CardSpill(this)
+    private val spill = CardSpill(this).also { if (spills) it.spill() }
 
     private var endTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -134,13 +134,7 @@ internal class HaSwitchView(
         animator?.cancel()
         animator = null
         progress = if (on) 1f else 0f
-        spill.unspill()
         super.onDetachedFromWindow()
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (spills) spill.spill()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

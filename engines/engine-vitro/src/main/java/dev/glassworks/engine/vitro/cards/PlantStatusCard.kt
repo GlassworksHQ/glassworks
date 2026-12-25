@@ -316,17 +316,6 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
 
     private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
 
-    // A cached view comes back at the same size, with nothing in it measured again.
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateSpill()
-    }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val avail = (width - paddingLeft - paddingRight).toFloat()

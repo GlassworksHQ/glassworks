@@ -287,9 +287,4 @@ private class Header(ctx: VitroCardContext, private val title: String?) : Mirror
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (paddingLeft + word + button > width) spill.spill() else spill.unspill()
     }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
 }
