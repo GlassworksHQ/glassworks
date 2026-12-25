@@ -436,9 +436,10 @@ class SetupOverlay(
 
     private fun moment(m: Model): Moment? = when {
         helloing -> Moment.HELLO
-        // Only before the first sign-in: a panel that signs in again knows its home.
+        // Only while the panel is being set up, also again after a reset, when Home Assistant still has it: one that only
+        // has to sign in again has every other step done, and knows its home.
         input == Input.TOUCH && !homeSeen && shown() == SetupFlow.SIGNIN && m.haUrl != null && !m.signinMoved &&
-            SetupFlow.SIGNIN !in m.done && SetupFlow.HA !in m.done -> Moment.FOUND
+            SetupFlow.SIGNIN !in m.done && flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done } -> Moment.FOUND
         else -> null
     }
 
