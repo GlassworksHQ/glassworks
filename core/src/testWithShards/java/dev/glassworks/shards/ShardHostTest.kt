@@ -7,6 +7,10 @@ package dev.glassworks.shards
 import android.app.Application
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.shard.ShardSdk
+import dev.glassworks.shard.format.ShardManifest
+import dev.glassworks.shard.format.ShardPackage
+import dev.glassworks.shard.format.ShardSigningKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -67,6 +71,28 @@ class ShardHostTest {
         host.store.remove("photos")
         assertEquals("", prefs.screensaver)
         files.forEach { assertFalse(it.contains("marker")) }
+    }
+
+    @Test fun `a shard for a newer SDK, there since before a downgrade, isn't loaded`() {
+        fun start(apiVersion: Int): Set<String> {
+            val dir = File(app.filesDir, "${ShardHost.ROOT}/hello/1.0.0-x").apply { mkdirs() }
+            File(dir, ShardPackage.MANIFEST).writeText(
+                ShardManifest("hello", "Hello", "1.0.0", "Example", "com.example.Hello", apiVersion, "1.2.0", 26, emptyList(), emptyList()).toJson(),
+            )
+            app.getSharedPreferences(ShardHost.STATE, 0).edit().putStringSet("installed", setOf("hello")).putString("hello.current", "1.0.0-x")
+                .putBoolean("hello.enabled", true).putString("hello.key", ShardSigningKey.generate().publicKey.toString()).commit()
+            val host = ShardHost(app, AppBuild("1.2.0", 10200, debug = false))
+            assertEquals("it has no code to load", emptyList<ShardPane>(), host.panes(services))
+            assertEquals("still on, for when Glassworks is updated", setOf("hello"), host.store.enabledIds())
+            return host.loaded
+        }
+        val crashes = Thread.getDefaultUncaughtExceptionHandler()
+        try {
+            assertEquals("this SDK's is tried", setOf("hello"), start(ShardSdk.API_VERSION))
+            assertEquals(emptySet<String>(), start(ShardSdk.API_VERSION + 1))
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(crashes)
+        }
     }
 
     @Test fun `a shard that's installed but off still loads nothing`() {
