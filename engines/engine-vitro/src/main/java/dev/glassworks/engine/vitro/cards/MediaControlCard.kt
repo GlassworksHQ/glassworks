@@ -655,19 +655,16 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             return true
         }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val clip = Path()
+        private val round = RoundClip(this)
         private val rect = RectF()
 
         override fun onDraw(canvas: Canvas) {
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
-            val r = h / 2f
             rect.set(0f, 0f, w, h)
-            clip.reset()
-            clip.addRoundRect(rect, r, r, Path.Direction.CW)
             canvas.save()
-            canvas.clipPath(clip)
+            round.clip(canvas, h / 2f)
             paint.color = TRACK
             canvas.drawRect(rect, paint)
             paint.color = indicator

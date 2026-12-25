@@ -1,5 +1,5 @@
 // The Shelly Wall Display X1i for Kiln's wizard, over its RockUSB Loader (legacy LOADER U-Boot + Android 11 boot v2).
-import { isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
+import { bootSecond, isMagiskPatched, isRsce, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceLogos, type PatchInput, type PatchResult } from '@glassworks/bootpatch';
 import {
   BackupRefused, RockUsbLoader, copyAName,
   type AppResult, type LoaderDevice, type MakeLoader, type PatchContext, type Recipe, type RockUsbLayout,
@@ -106,6 +106,16 @@ export function x1iRecipe(o: X1iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       });
       let boot = backup.get('boot');
       if (!boot || boot.length === 0) throw new Error('The boot backup is missing or empty; refusing to patch.');
+      if (boot.length >= 2048) {
+        let sec: Uint8Array | undefined;
+        try { sec = bootSecond(boot); } catch { sec = undefined; }
+        if (sec && isRsce(sec)) {
+          const present = new Set(readBootRsce(boot).entries.map((e) => e.path));
+          if (!present.has('logo_kernel.bmp') && present.has('logo90.bmp')) {
+            throw new Error('This boot image has X2i orientation logos without logo_kernel.bmp (looks like a Shelly Wall Display X2i, not an X1i). Use the X2i installer — nothing was written.');
+          }
+        }
+      }
       if (branding && (await has('x1i-splash'))) {
         boot = await (o.splash ?? replaceBootRsceLogos)(boot, await asset('x1i-splash'));
         log('splash: logo.bmp and logo_kernel.bmp replaced in the boot image\'s resources');

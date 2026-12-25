@@ -19,9 +19,9 @@ private val T = Catalog("vitro")
  * from the community cards' at the releases `tools/vitro-parity/cards.json` pins. JavaScript's truthiness is kept: an
  * empty string is unset, an empty list is set.
  *
- * Each card type's check is in its spec (CardSpec.configError), next to its view. Cards that check their own config
- * where they're built (tile, entity-button, statistic, date, alert, iframe, plant status, toggle group) keep doing so
- * in their spec's build. A Mushroom card without an entity isn't here: it doesn't throw, it renders nothing.
+ * Each card type's check is in its spec (CardSpec.configError), next to its view, so [HaCardSize], [HaGridSize], and
+ * `VitroCardBuilder` all size and render rejected configs as `hui-error-card`. A Mushroom card without an entity isn't
+ * here: it doesn't throw, it renders nothing.
  */
 object HaConfigErrors {
     /** `isValidEntityId`: `/^(\w+)\.(\w+)$/`, with JavaScript's ASCII `\w`. */
@@ -56,6 +56,8 @@ object HaConfigErrors {
 
     /** What a card spec's `configError` reads: [of]'s parameters, the checks every card's shares, and this object's helpers. */
     internal class ConfigProbe(val type: String, val raw: JSONObject) {
+        /** Trimmed non-empty `entity` string, matching `CardConfig.entity`. */
+        val entity: String? get() = (raw.opt("entity") as? String)?.trim()?.ifEmpty { null }
         fun truthy(key: String): Boolean = when (val v = raw.opt(key)) {
             null, JSONObject.NULL, false -> false
             is String -> v.isNotEmpty()

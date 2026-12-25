@@ -234,8 +234,7 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
     override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { onSeek != null && y >= height - strip }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val clip = Path()
-    private val rect = RectF()
+    private val round = RoundClip(this)
     var heightCss = 6f
     var fill: Int = Color.RED
     var fraction = 0f
@@ -294,11 +293,8 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         val w = width.toFloat()
         val bottom = height.toFloat()
         val h = heightCss * ctx.dp
-        clip.reset()
-        rect.set(0f, 0f, w, bottom)
-        clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
         canvas.save()
-        canvas.clipPath(clip)
+        round.clip(canvas, radiusPx)
         paint.color = TRACK
         canvas.drawRect(0f, bottom - h, w, bottom, paint)
         paint.color = fill

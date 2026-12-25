@@ -301,7 +301,8 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
 internal object StatisticCardSpec : CardSpec(
     type = "statistic",
-    build = { SmallCardConfigs.statisticError(card)?.let { HaErrorCardView(ctx, it) } ?: StatisticCardView(ctx, card) },
+    configError = { SmallCardConfigs.statisticError(raw, entity) },
+    build = { StatisticCardView(ctx, card) },
     masonry = MasonrySize.Static { 2 + (if (has("footer")) 3 else 0) },
     // hui-statistic-card: 6 columns, 2 rows, and never less.
     gridDefaults = { HaGridSize(6, 2) },

@@ -151,6 +151,7 @@ internal class TileLightColor(
         private var shaderInactive = false
         private var shaderHue: Float? = null
         private val cursor = if (isHue) null else ColorSliderCursor(ctx)
+        private val round = RoundClip(this)
         private val window = if (isHue) HueWindow(ctx) else null
         private val mirrored get() = !isHue && pageRtl(this)
         private val trackWidth get() = maxOf(width * 12f * featureColumns / columnSize.coerceAtLeast(1), height * 3f, 1f)
@@ -308,12 +309,16 @@ internal class TileLightColor(
                 else -> 255
             }
             box.set(0f, 0f, w, h)
-            ctx.featureCorners().draw(canvas, box, ctx.dp, gradient)
+            canvas.save()
+            // The hue's window casts its shadow past the corners.
+            if (isHue) ctx.featureCorners().draw(canvas, box, ctx.dp, gradient)
+            else round.fill(canvas, ctx.featureCorners(), ctx.dp, gradient)
             val handle = !preview && reported != null
             if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f
             val position = if (!handle) null else if (mirrored) 1f - fraction else fraction
             cursor?.draw(canvas, w, h, position, trackStart, exactWidth, thickness)
+            canvas.restore()
         }
     }
 

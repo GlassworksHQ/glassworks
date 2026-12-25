@@ -64,7 +64,8 @@ All libraries share one banner drawing, so only its name and one-line descriptio
    with the file name swapped for `banner-library-<name>`.
 
 CI checks step 3: `tools/check-brand-images.py` (in the scripts job) fails while a README points at
-a banner or badge that glassworks.dev doesn't serve yet.
+a banner or badge that glassworks.dev doesn't serve yet. On a pull request, only an image on a line it
+adds or changes fails; one that's missing already is a warning there, and fails on `main` and in the nightly.
 
 Don't draw a banner or badge by hand, and don't recolour one. If one is missing, add it to the
 generator.
