@@ -57,7 +57,14 @@ internal object ClimateRowState {
         fun unit(text: String) = if (pageRtl(target)) "\u2066$text\u2069" else text
         return EntityRowControls.Control(EventEndBox(ctx, target, current, wraps = false), update = { s ->
             val lines = s?.let { of(it, humidifier, ctx.haConfig()) }
-            val words = listOfNotNull(lines?.state, lines?.target?.let(::unit)).filter { it.isNotEmpty() }.joinToString(" ").ifEmpty { "…" }
+            val words = when {
+                lines == null -> "…"
+                lines.state.isEmpty() -> unit(lines.target)
+                // `.unit` is there without a target too, empty, and the space before it stays: "Off" ends a space in. One that
+                // Android doesn't leave out at a line's end.
+                lines.target.isEmpty() -> lines.state + "\u00A0"
+                else -> lines.state + " " + unit(lines.target)
+            }
             // hui-generic-entity-row puts a climate's in its `.value { direction: ltr }`, so on a right-to-left page its
             // target still follows its state from the left. A humidifier, one of DOMAINS_INPUT_ROW, has no such wrapper.
             val ltr = !humidifier && pageRtl(target)

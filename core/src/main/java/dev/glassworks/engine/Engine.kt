@@ -194,8 +194,39 @@ interface PagePort {
     fun post(message: JSONObject)
 }
 
+/**
+ * A row of the app's own in Home Assistant's sidebar ([PageHost.sidebarRows]): Glassworks Pocket's settings, and the way
+ * to the Home Assistant app.
+ */
+class SidebarRow(
+    /** Names the row among the app's: "settings". */
+    val key: String,
+    /** The row's words, in the panel's language. */
+    val label: String,
+    /** Its icon: SVG path data on a 24-unit grid, drawn in the theme's color. */
+    val icon: String,
+    /** It opens another app: the sidebar closes behind it. Otherwise the sidebar stays, for [open] to draw over. */
+    val leaves: Boolean = false,
+    /** Someone tapped it. */
+    val open: (SidebarPlace) -> Unit,
+)
+
+/** The sidebar a [SidebarRow] was tapped in: where it is, for the app to draw something of its own in the same place. */
+class SidebarPlace(
+    /** The sidebar on screen: the open drawer, the dock, or the narrow rail of icons. */
+    val view: View,
+    /** Closes the drawer. False for a sidebar that stays beside the page, and for one that's closed already. */
+    val close: () -> Boolean,
+)
+
 /** What a [Page] reports. Every call comes on the main thread. */
 interface PageHost {
+    /**
+     * The app's own rows in Home Assistant's sidebar, under its notifications, or none. Only an engine that draws that
+     * sidebar itself (Vitro) has room for them. Asked each time it draws the sidebar, so it must be quick.
+     */
+    fun sidebarRows(): List<SidebarRow> = emptyList()
+
     /** The panel's microphone switch applies to both the pane and the browser dialog. */
     val assistMicMuted: Boolean get() = false
     /**

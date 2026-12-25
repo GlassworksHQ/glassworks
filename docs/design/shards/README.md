@@ -3,7 +3,7 @@
 **Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. None of the libraries is on Maven Central yet: they're published with 1.2. Authors start at [Writing a shard](../../shards-authoring.md).
 
 **Distribution.** The Google Play version of the Android app loads no shard package: Play's policy lets an app run
-only code that came with it from Play (#2286). Instead it carries the official shards, Photos and Intercom, compiled
+only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom and Gestures, compiled
 in, and they arrive with each Play update (#2483). Its Shards page, on the panel and in Manage, lists them with an On
 switch, and nothing is installed, uploaded or removed there. Manage refuses installs before reading the upload. Core
 compiles the host that runs a shard (`src/shardHost`) into every build, and the loader, package store, link fetcher and
@@ -82,7 +82,7 @@ A shard can crash the panel app. Glassworks already guards Vitro this way ([`Vit
 
 ## The SDK
 
-`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned as `apiVersion = 1` from day one.
+`dev.glassworks:shard-sdk` is a small, MIT-licensed library of interfaces that Core implements. It's versioned with an `apiVersion`, 1 from day one and 2 since touch gestures (#3919).
 
 ```kotlin
 interface Shard {
@@ -206,11 +206,12 @@ Glassworks publishes some shards itself, starting with the [first shards](#the-f
 
 1. **SIP intercom**, on [baresip](https://github.com/baresip/baresip) (BSD-3-Clause). It answers and places calls with a door station or another panel, and shows a call overlay. Video goes both ways with Android's own H.264 codecs ([`shards/intercom`](../../../shards/intercom)), and this panel's camera only when its owner turned it on for calls. It claims the microphone and the speaker from voice while a call is on, and shares the camera while its video goes out. HA starts and ends calls with ESPHome actions. This is the shard that proves the native path: baresip, re and a TLS library are built for both ABIs. We pick codecs with licenses we can ship (no GPL builds of FFmpeg).
 2. **Photo screensaver** ([`shards/photos`](../../../shards/photos)), showing a clock over a folder in Home Assistant’s My media or an Immich album. A shard registers a view factory. Core chooses one, places its view below overlays, and calls the shard when it goes away. The screen policy still owns sleep. Core alone handles the panel’s sign-in for read-only photo access.
-3. **Now Playing** ([`shards/nowplaying`](../../../shards/nowplaying)), what a Home Assistant media player plays, full screen, while
-   music plays. It brought `apiVersion` 2: a full screen, and media players over the panel's ESPHome connection
+3. **Gestures** ([`shards/gestures`](../../../shards/gestures)): corner taps, holds and sequences and multi-finger touches that fire an event in Home Assistant, change the view or start Assist (#3919). Core recognizes them and never intercepts a touch.
+4. **Now Playing** ([`shards/nowplaying`](../../../shards/nowplaying)), what a Home Assistant media player plays, full screen, while
+   music plays. It uses a full screen and media players over the panel's ESPHome connection
    ([how](../../research/ha-esphome-media-players.md)). A dashboard card can show the same song, but can't take over the
    screen when music starts and give it back after, which is why it's a shard.
-4. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
+5. **Hello shard**, the template for authors: one entity, one setting, one overlay, words in two languages.
 
 ## How it gets built
 
