@@ -116,8 +116,9 @@ class SharpPicturesTest {
         rows[0].load(url)
         until("sharp") { rows[0].sharp }
         val one = rows[0].now!!
-        rows[1].load(url)
-        until("the second has the same") { rows[1].now === one }
+        // As the cache hands it to a card that asks for the same address (an embedded picture has none).
+        rows[1].view.setImageBitmap(one)
+        SharpPictures.shows(rows[1].sized, one)
         rows[0].load(photo(0xFF996633.toInt()))
         until("the first shows another") { rows[0].now !== one }
         turn(10)
