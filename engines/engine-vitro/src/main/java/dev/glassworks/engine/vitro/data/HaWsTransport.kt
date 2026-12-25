@@ -271,7 +271,7 @@ internal class HaWsTransport(
                 if (!closed.get()) events.onAuthRequired()
                 return
             } catch (e: Exception) {
-                if (!closed.get()) contained("disconnect") { callingOut("a disconnect"); events.onDisconnected(e.message ?: e.javaClass.simpleName) }
+                if (!closed.get()) contained("disconnect") { callingOut("a disconnect"); events.onDisconnected(whyEnded(ws, e)) }
             } finally {
                 watchdog?.interrupt()
                 runCatching { ws?.close() }
@@ -339,8 +339,9 @@ internal class HaWsTransport(
             orphaned = ArrayList(pending.keys)
             subscriptions.clear()
         }
+        val end = "the end of a connection"
         // Outside queueLock, before the callbacks: what the client held for the ended connection goes first.
-        callingOut("the end of a connection")
+        callingOut(end)
         events.onGenerationEnded(ended)
         for (id in orphaned) {
             // Claimed with remove: the writer's send_failed path may have taken it already, and only one may call it.
@@ -353,12 +354,20 @@ internal class HaWsTransport(
             }
         }
         // After the callbacks, outside queueLock: the client resets what it counted for this connection.
-        callingOut("the end of a connection")
+        callingOut(end)
         events.onConnectionEnded(ended)
     }
 
     /** When the reader last got a message from Home Assistant ([System.nanoTime]). */
     @Volatile private var lastHeard = 0L
+
+    /** The socket a write failed on, and how: its reader only sees that it was closed, as if Home Assistant had. */
+    @Volatile private var brokenSend: Pair<HaSocket, Exception>? = null
+
+    private fun whyEnded(ws: HaSocket?, e: Exception): String {
+        val send = brokenSend?.takeIf { it.first === ws }?.second ?: return e.message ?: e.javaClass.simpleName
+        return "Sending failed: ${send.javaClass.simpleName}: ${send.message}"
+    }
 
     /** The socket [keepAlive] gave up on: its reader reports the drop as [NO_ANSWER]. */
     @Volatile private var silent: HaSocket? = null
@@ -563,6 +572,7 @@ internal class HaWsTransport(
                                 .put("error", JSONObject().put("code", SEND_FAILED).put("message", e.message ?: "Send failed")),
                         )
                         subscriptions.remove(id)
+                        brokenSend = ws to e
                         runCatching { ws.close() } // a dead write ends the connection; the reader loop reconnects
                     }
                 }
