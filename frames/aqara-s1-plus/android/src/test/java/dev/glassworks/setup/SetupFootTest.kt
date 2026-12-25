@@ -40,7 +40,7 @@ class SetupFootTest {
         wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
         haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = true)
 
-    private fun box(v: View) = Rect().also { v.getGlobalVisibleRect(it) }
+    private fun box(s: View, v: View) = SetupEyes.seen(s, v)
 
     @Test fun continueIsUnderTheCode() {
         val a = Mockup.activity()
@@ -50,8 +50,8 @@ class SetupFootTest {
         s.render(model(SilentUpdatesStep.ID, SetupFlow.ids(true).toSet()))
         Mockup.idle()
         Mockup.layout(s)
-        val qr = box(views(s).filterIsInstance<ImageView>().single { it.isShown && it.drawable is BitmapDrawable }.parent as View)
-        val go = box(button(s, "Continue"))
+        val qr = box(s, views(s).filterIsInstance<ImageView>().single { it.isShown && it.drawable is BitmapDrawable }.parent as View)
+        val go = box(s, button(s, "Continue"))
         assertTrue("Continue $go under the code $qr", go.top >= qr.bottom)
         SetupEyes.assertWhole("S1", s, Mockup.W, Mockup.H)
     }
@@ -72,13 +72,13 @@ class SetupFootTest {
         RuntimeEnvironment.setFontScale(1.6f)
         val s = thisDevice()
         val go = button(s, "Continue")
-        assertEquals("Continue is whole", go.height, box(go).height())
+        assertEquals("Continue is whole", go.height, box(s, go).height())
         val rows = scroll(s)
         assertTrue("the rows scroll", rows.canScrollVertically(1))
         // Scrolled to the end, the screen row's last line (how to undo it) is in view.
         rows.scrollTo(0, rows.getChildAt(0).height)
         Mockup.layout(s)
-        assertTrue("the undo line ends in view", box(Mockup.label(s, ThisDeviceStep.SCREEN_OFF)).bottom <= box(rows).bottom)
+        assertTrue("the undo line ends in view", box(s, Mockup.label(s, ThisDeviceStep.SCREEN_OFF)).run { height() > 0 && bottom <= box(s, rows).bottom })
         SetupEyes.assertWhole("S1 at 1.6", s, Mockup.W, Mockup.H)
     }
 

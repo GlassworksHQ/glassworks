@@ -97,7 +97,7 @@ class DeviceSetupStepsTest {
         r.paneDefinitions(app)
         r.settleDeviceSteps(app)
         assertFalse(KioskPrefs(app).silentUpdatesAnswered)
-        assertFalse("it still asks once it's read", r.deviceSetupSteps(app).last().done())
+        assertFalse("it still asks once it's read", r.deviceSetupSteps(app).single { it.id == SilentUpdatesStep.ID }.done())
     }
 
     @Test fun theEndOfSetupAnswersThisDeviceToo() {

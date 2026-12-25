@@ -128,9 +128,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         AlarmDefaultCode(ctx, eid) { ctx.store[eid]?.let(::render) }
     }
 
+    private fun keyShape() = GradientDrawable().apply { cornerRadius = 28f * ctx.dp }
+
     /** The clear key ([renderClearKey]): its icon, its disabled and `.clear` fills, and the key once built. */
     private val clearIcon = MdiIconView(ctx.context)
-    private val clearFill = TileCardView.featureFill(ctx).apply { cornerRadius = 28f * ctx.dp }
+    private val clearFill = TileCardView.featureFill(ctx, keyShape())
     private val clearRed = ctx.theme.color("red-color")
     private val clearRedFill = GradientDrawable().apply { cornerRadius = 28f * ctx.dp; setColor(CardSurface.withAlpha(clearRed, 0.2f)) }
     private var clearKey: KeyFrame? = null
@@ -209,7 +211,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                         // `.button ::slotted(*) { opacity: 0.95 }`: the icon is a slotted element (a digit is a text node).
                         addView(clearIcon.apply { alpha = 0.95f }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                     }
-                    else -> KeyFrame(ctx.context, TileCardView.featureFill(ctx).apply { cornerRadius = 28f * ctx.dp }).apply {
+                    else -> KeyFrame(ctx.context, TileCardView.featureFill(ctx, keyShape())).apply {
                         addView(extLabel(ctx, 24f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
                             text = key
                             gravity = Gravity.CENTER

@@ -20,7 +20,7 @@ import dev.glassworks.ui.SetupLight
  * [SetupLight]. A new light comes in over the old one ([mix]). Its shaders are made for a size and a light, never for a
  * frame.
  */
-internal class SetupSky(private val dp: Float) : Drawable() {
+class SetupSky(private val dp: Float) : Drawable() {
     private class Glows(val light: SetupLight) {
         val top = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
         val bottom = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
@@ -29,6 +29,9 @@ internal class SetupSky(private val dp: Float) : Drawable() {
     private val night = Paint().apply { color = Glass.BG }
     private var from: Glows? = null
     private var to = Glows(SetupLight.BRAND)
+
+    /** The light it's in, or turning to. */
+    val light: SetupLight get() = to.light
 
     /** How far the new light has come in, 0 to 1. */
     var mix = 1f

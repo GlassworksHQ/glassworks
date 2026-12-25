@@ -127,6 +127,8 @@ class PrefsPinTest {
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
+        // The end of setup across the restart it needs (#1878): the light the stack had, taken once.
+        dev.glassworks.setup.SetupPrefs(ctx).run { markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
         kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
         kiosk.turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
@@ -284,7 +286,7 @@ class PrefsPinTest {
         val COMPOSITE = setOf(
             "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
-            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
+            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening",
             "KioskPrefs.checkCornerHint",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",

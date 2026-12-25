@@ -8,6 +8,10 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import org.json.JSONObject
 
 /**
  * hui-picture-entity-card's footer with both the name and the state (`.footer.both`, hui-picture-entity-card.ts:142-146
@@ -48,6 +52,7 @@ internal class PictureFooterBoth(context: Context) : ViewGroup(context) {
             v.layout(left, paddingTop, left + v.measuredWidth, paddingTop + v.measuredHeight)
             x += v.measuredWidth + gap
         }
+        mirrorChildren(this)
     }
 }
 
@@ -99,8 +104,9 @@ internal class GlanceBar(context: Context) : ViewGroup(context) {
             c.measure(MeasureSpec.makeMeasureSpec((avail - used).coerceAtLeast(0), MeasureSpec.AT_MOST), unbounded)
             if (present(c)) tallest = maxOf(tallest, c.measuredHeight)
         }
-        val height = maxOf(tallest + paddingTop + paddingBottom, minimumHeight)
-        setMeasuredDimension(width, resolveSize(height, heightMeasureSpec))
+        // `.box` hangs from the card's bottom (`position: absolute; bottom: 0`): one taller than a low card runs past its top,
+        // where the card cuts it, and keeps its state lines.
+        setMeasuredDimension(width, maxOf(tallest + paddingTop + paddingBottom, minimumHeight))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -116,5 +122,25 @@ internal class GlanceBar(context: Context) : ViewGroup(context) {
             c.layout(left, top, left + c.measuredWidth, top + c.measuredHeight)
             x += c.measuredWidth + if (gaps > 0 && i < gaps) free.toFloat() / gaps else 0f
         }
+        mirrorChildren(this)
     }
+}
+
+/**
+ * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
+ * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
+ */
+internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
+    val attr = entry.attribute
+    if (attr != null) {
+        val raw = s.attributes[attr]
+        val value = when {
+            raw == null || raw === JSONObject.NULL -> ""
+            raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && kotlin.math.abs(raw) < 1e15 -> raw.toLong().toString()
+            raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && kotlin.math.abs(raw) < 1e7 -> raw.toLong().toString()
+            else -> raw.toString()
+        }
+        return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
+    }
+    return s.plainState()
 }

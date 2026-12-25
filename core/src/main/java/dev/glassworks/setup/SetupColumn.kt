@@ -78,6 +78,8 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
         val under = if (footScrolls || !foot.shown()) 0 else foot.measuredHeight + gap
         val top = ((b - t - scroll.measuredHeight - under) / 2).coerceAtLeast(0)
         scroll.layout(0, top, r - l, top + scroll.measuredHeight)
+        // What scrolls ends at the buttons. What doesn't may glow past its edges: a code's light does.
+        clipChildren = words.measuredHeight > scroll.measuredHeight
         if (!footScrolls) (top + scroll.measuredHeight + gap).let { y -> foot.layout(0, y, r - l, y + foot.measuredHeight) }
     }
 
@@ -86,7 +88,18 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
         var room = 0
         var footGap = 0
         private var beside = false
-        private val rows get() = listOf(head, qr, tail).filter { it.visibility != View.GONE && (it !is LinearLayout || it.shown()) }
+        /**
+         * An empty one is measured and laid out too: a view left out of a layout keeps asking for one, and what's added to it
+         * later then never reaches the screen.
+         */
+        private val rows get() = listOf(head, qr, tail).filter { it.visibility != View.GONE }
+
+        /** The gap over [v], the [i]th of [rows]: only around the code, and only to something. */
+        private fun gapOver(rows: List<View>, i: Int) = when {
+            i == 0 || rows[i].let { it is LinearLayout && !it.shown() } -> 0
+            rows[i] === qr || rows[i - 1] === qr -> px(QR_GAP)
+            else -> 0
+        }
 
         init { clipChildren = false; addView(head); addView(qr); addView(tail) }
 
@@ -97,9 +110,10 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
             val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             var h = 0
             beside = false
+            val rows = rows
             rows.forEachIndexed { i, v ->
                 v.measure(if (v === qr) MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST) else exactly(w), free)
-                h += v.measuredHeight + if (i > 0 && v === qr || i > 0 && rows[i - 1] === qr) px(QR_GAP) else 0
+                h += v.measuredHeight + gapOver(rows, i)
             }
             if (qr.visibility != View.GONE && h > room && w - qr.measuredWidth - px(BESIDE_GAP) >= px(LEAST_WORDS)) {
                 beside = true
@@ -113,6 +127,7 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             val w = r - l
+            val rows = rows
             var y = 0
             if (beside) {
                 val h = measuredHeight - if (withFoot) footGap + foot.measuredHeight else 0
@@ -122,7 +137,7 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
                 qr.layout(w - qr.measuredWidth, (h - qr.measuredHeight) / 2, w, (h + qr.measuredHeight) / 2)
                 y = h
             } else rows.forEachIndexed { i, v ->
-                if (i > 0 && (v === qr || rows[i - 1] === qr)) y += px(QR_GAP)
+                y += gapOver(rows, i)
                 v.layout(0, y, v.measuredWidth, y + v.measuredHeight)
                 y += v.measuredHeight
             }

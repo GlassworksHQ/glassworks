@@ -1,0 +1,47 @@
+The video sender's thread always hears that it should stop
+
+Upstream: baresip 4.14.0 (https://github.com/baresip/baresip, tag v4.14.0), BSD-3-Clause.
+Functions: src/video.c vtx_thread(), video_stop_source(), video_destructor().
+
+vtx_thread() reads vtx->run, takes lock_tx, finds its queue empty and waits. video_stop_source() cleared run and
+signalled without that lock, so a stop between the read and the wait was missed: the thread waited for good, and
+thrd_join() held re's loop with it. The flag now changes under lock_tx, and the thread reads it again there before it
+waits. Generic, so it could go upstream. The intercom only runs this thread since it sends video.
+
+Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh after 0002, its sha256 pinned
+there, no fuzz.
+
+--- a/src/video.c
++++ b/src/video.c
+@@ -283,8 +283,10 @@
+ 
+ 	/* transmit */
+ 	if (re_atomic_rlx(&vtx->run)) {
++		mtx_lock(vtx->lock_tx);
+ 		re_atomic_rlx_set(&vtx->run, false);
+ 		cnd_signal(&vtx->wait);
++		mtx_unlock(vtx->lock_tx);
+ 		thrd_join(vtx->thrd, NULL);
+ 	}
+ 	mtx_lock(vtx->lock_tx);
+@@ -541,7 +543,8 @@
+ 	while (re_atomic_rlx(&vtx->run)) {
+ 		mtx_lock(vtx->lock_tx);
+ 		if (!vtx->sendq.head) {
+-			cnd_wait(&vtx->wait, vtx->lock_tx);
++			if (re_atomic_rlx(&vtx->run))
++				cnd_wait(&vtx->wait, vtx->lock_tx);
+ 			qent = NULL;
+ 			mtx_unlock(vtx->lock_tx);
+ 			continue;
+@@ -1482,8 +1485,10 @@
+ 	v->vtx.vsrc = mem_deref(v->vtx.vsrc);
+ 
+ 	if (re_atomic_rlx(&v->vtx.run)) {
++		mtx_lock(v->vtx.lock_tx);
+ 		re_atomic_rlx_set(&v->vtx.run, false);
+ 		cnd_signal(&v->vtx.wait);
++		mtx_unlock(v->vtx.lock_tx);
+ 		thrd_join(v->vtx.thrd, NULL);
+ 	}
+ 

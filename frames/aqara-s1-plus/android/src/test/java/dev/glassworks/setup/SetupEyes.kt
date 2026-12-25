@@ -40,6 +40,16 @@ internal object SetupEyes {
     fun tile(s: View, name: String): ChoiceTile = up(Mockup.label(s, name)).filterIsInstance<ChoiceTile>().first()
     fun tiles(s: View) = views(s).filterIsInstance<ChoiceTile>().filter { it.isShown }.toList()
 
+    /** Where [v] is on the setup screen [s], as far as its scroll shows it. The test's window is smaller than the screen. */
+    fun seen(s: View, v: View): Rect {
+        fun box(x: View) = IntArray(2).also(x::getLocationInWindow).let { at -> IntArray(2).also(s::getLocationInWindow).let { o -> Rect(at[0] - o[0], at[1] - o[1], at[0] - o[0] + x.width, at[1] - o[1] + x.height) } }
+        val r = box(v)
+        for (p in up(v).drop(1).takeWhile { it !== s }.filterIsInstance<ScrollView>()) if (!r.intersect(box(p))) return Rect()
+        return if (r.intersect(0, 0, s.width, s.height)) r else Rect()
+    }
+
+    fun whole(s: View, v: View) = seen(s, v).let { it.height() == v.height && it.width() == v.width }
+
     /** Every step scrolls in the one scroll there is, over its buttons. */
     fun scroll(s: View): ScrollView = views(s).filterIsInstance<ScrollView>().first { it.isShown }
 
@@ -68,7 +78,7 @@ internal object SetupEyes {
         val taps = views(s).filter { it !== s && it.isShown && it.isClickable }.toList()
         for ((i, a) in taps.withIndex()) for (b in taps.drop(i + 1)) {
             if (up(a).any { it === b } || up(b).any { it === a }) continue
-            val ra = Rect().also(a::getGlobalVisibleRect); val rb = Rect().also(b::getGlobalVisibleRect)
+            val ra = seen(s, a); val rb = seen(s, b)
             assertTrue("$at: two things to tap overlap, $ra and $rb", ra.isEmpty || rb.isEmpty || !Rect.intersects(ra, rb))
         }
     }

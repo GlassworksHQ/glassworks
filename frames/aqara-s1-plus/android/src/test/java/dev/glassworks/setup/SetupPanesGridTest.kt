@@ -1,8 +1,6 @@
 package dev.glassworks.setup
 
 import android.app.Application
-import android.graphics.Rect
-import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
@@ -54,13 +52,11 @@ class SetupPanesGridTest {
         return s
     }
 
-    private fun rect(v: View) = Rect().also { v.getGlobalVisibleRect(it) }
-    private fun whole(v: View) = rect(v).height() == v.height
 
     @Test fun nothingIsCutAndContinueStaysWhateverTheNumberOfPanes() {
         for (n in 1..8) {
             val s = step(n)
-            assertTrue("$n panes: Continue cut off", whole(button(s, "Continue")))
+            assertTrue("$n panes: Continue cut off", SetupEyes.whole(s, button(s, "Continue")))
             SetupEyes.assertWhole("$n panes", s, Mockup.W, Mockup.H)
         }
     }
@@ -84,16 +80,16 @@ class SetupPanesGridTest {
 
     @Test fun eightPanesScrollToTheLastOne() {
         val s = step(8)
-        assertFalse("the last one starts out of view", whole(tile(s, "Matter")))
+        assertFalse("the last one starts out of view", SetupEyes.whole(s, tile(s, "Matter")))
         scroll(s).scrollTo(0, scroll(s).getChildAt(0).height)
         Mockup.layout(s)
-        assertTrue("the last one in full", whole(tile(s, "Matter")))
-        assertTrue("Continue still in full", whole(button(s, "Continue")))
+        assertTrue("the last one in full", SetupEyes.whole(s, tile(s, "Matter")))
+        assertTrue("Continue still in full", SetupEyes.whole(s, button(s, "Continue")))
     }
 
     @Test fun fourPanesNeedNoScroll() {
         val s = step(4)
         assertFalse(scroll(s).canScrollVertically(1))
-        for ((t, _) in names.take(4)) assertTrue("$t in full", whole(tile(s, t)))
+        for ((t, _) in names.take(4)) assertTrue("$t in full", SetupEyes.whole(s, tile(s, t)))
     }
 }

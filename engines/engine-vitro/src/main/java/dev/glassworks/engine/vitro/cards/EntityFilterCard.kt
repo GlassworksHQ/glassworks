@@ -150,7 +150,7 @@ class EntityFilterCardView(
                 entitiesView.setExternalRowFilter(mask)
             }
             onInnerBuilt?.invoke(inner)
-            addView(inner, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             ViewportCull.contentChanged(this)
             return
         }
@@ -167,7 +167,7 @@ class EntityFilterCardView(
         val innerConfig = EntityFilterConfig.buildInnerCard(config.raw, passing)
         val inner = build(innerConfig)
         onInnerBuilt?.invoke(inner)
-        addView(inner, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         ViewportCull.contentChanged(this)
     }
 

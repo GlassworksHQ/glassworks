@@ -142,6 +142,11 @@ class ShardHost(
         val panes = on.mapNotNull { id ->
             try {
                 val installed = store.installed(id) ?: run { EspHomeLog.w("Shard $id is on but its files are gone"); return@mapNotNull null }
+                // An older Glassworks than the one that installed it: its code may call what this one doesn't have.
+                if (installed.manifest.apiVersion > panel.apiVersion) {
+                    EspHomeLog.w("Shard $id didn't load: it needs shard SDK apiVersion ${installed.manifest.apiVersion}, and this Glassworks has ${panel.apiVersion}")
+                    return@mapNotNull null
+                }
                 // From here its class loader may exist until the app ends: removal waits for a start.
                 this.loaded += id
                 val loaded = loader.load(installed) { classLoader -> sentinel.track(classLoader, id) }

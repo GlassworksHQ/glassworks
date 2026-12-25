@@ -82,6 +82,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val meter: EnergyMeter? get() = when (this) { SOLAR -> EnergyMeter.SOLAR; GAS -> EnergyMeter.GAS; WATER -> EnergyMeter.WATER; else -> null }
     }
 
+    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    override val noticeSpot get() = column
     private val chart = ChartView(ctx.context, ctx.dp)
     private val legend = ChartLegendView(ctx)
     private val chips = Chips(ctx)
@@ -100,7 +102,6 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     @Volatile private var live: Set<String> = emptySet()
 
     init {
-        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.raw.truthyText("title")
         if (title != null) column.addView(energyChartHeader(ctx, title, chips), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val content = LinearLayout(ctx.context).apply {
@@ -514,24 +515,28 @@ internal object EnergyUsageGraphCardSpec : CardSpec(
     type = "energy-usage-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.USAGE) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergySolarGraphCardSpec : CardSpec(
     type = "energy-solar-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergyGasGraphCardSpec : CardSpec(
     type = "energy-gas-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.GAS) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergyWaterGraphCardSpec : CardSpec(
     type = "energy-water-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.WATER) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergyDevicesDetailGraphCardSpec : CardSpec(
@@ -544,4 +549,5 @@ internal object PowerSourcesGraphCardSpec : CardSpec(
     type = "power-sources-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.POWER) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )

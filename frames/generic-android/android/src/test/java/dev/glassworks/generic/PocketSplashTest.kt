@@ -21,7 +21,6 @@ import java.io.File
 import java.time.Duration
 import kotlin.math.abs
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -92,17 +91,15 @@ class PocketSplashTest {
             File(dir).mkdirs()
             for ((name, b) in listOf("splash" to splash, "first" to first)) File(dir, "pocket-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
-        var sum = 0L
-        var most = 0
-        for (y in 0 until first.height) for (x in 0 until first.width) {
-            val a = first.getPixel(x, y)
-            val b = splash.getPixel(x, y)
-            val d = maxOf(abs(Color.red(a) - Color.red(b)), abs(Color.green(a) - Color.green(b)), abs(Color.blue(a) - Color.blue(b)))
-            sum += d
-            most = maxOf(most, d)
+        // Dithering and the curves' edges come out a little apart. A pixel to one side, or another size, is thousands of these.
+        val apart = (0 until first.height).sumOf { y ->
+            (0 until first.width).count { x ->
+                val a = first.getPixel(x, y)
+                val b = splash.getPixel(x, y)
+                maxOf(abs(Color.red(a) - Color.red(b)), abs(Color.green(a) - Color.green(b)), abs(Color.blue(a) - Color.blue(b))) > 8
+            }
         }
-        assertEquals("on average, of 255", 0.0, sum.toDouble() / (first.width * first.height), 0.05)
-        assertTrue("$most of 255 at an edge", most < 40)
+        assertTrue("$apart pixels aren't the splash's", apart < 400)
 
         pass(1_200)
         assertTrue("with no splash to go, it starts by itself", !picture().sameAs(first))

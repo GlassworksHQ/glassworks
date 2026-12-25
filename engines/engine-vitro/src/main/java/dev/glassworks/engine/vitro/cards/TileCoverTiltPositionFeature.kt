@@ -262,10 +262,8 @@ internal class CoverTiltPositionSlider(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        val radius = 12f * ctx.dp
         bounds.set(0f, 0f, w, h)
-        clipPath.reset()
-        clipPath.addRoundRect(bounds, radius, radius, Path.Direction.CW)
+        ctx.featureCorners().path(bounds, ctx.dp, clipPath)
         canvas.save()
         canvas.clipPath(clipPath)
 

@@ -1,6 +1,6 @@
 # What a shard is checked for
 
-`./gradlew checkShard` opens the package you built and reads its code, without running it. The marketplace (#941) will run the same checks on every submission.
+`./gradlew checkShard` (or `npx @glassworks/shard check`) opens the package you built and reads its code, without running it. The [marketplace](marketplace.md) runs the same checks on every submission.
 
 **The checks find mistakes, not malice.** A shard has the same access as Glassworks, and code that means to hide what it does can. Passing means the manifest matches what the code plainly does. It doesn't mean anyone reviewed the shard.
 
@@ -16,8 +16,8 @@ An **error** stops the build and a submission. A **warning** is probably a mista
 | `unclaimed-microphone` | It records without taking the microphone, and fights the wake word for it. | `context.microphone.take()` before, `release()` after. |
 | `own-camera` | It opens the camera itself, and takes it from presence and streaming. | `context.camera` and its `analyze()`. |
 | `panel-internals` | It uses a class of Glassworks that isn't in the SDK. A panel won't load it. | Use the SDK. If something's missing, open an issue. |
-| `sdk-version` | It calls something its `apiVersion` doesn't have. | Raise `shard { apiVersion }`, or don't call it. |
-| `packs-provided` | The SDK or Kotlin's standard library is in the package. | `compileOnly` for the SDK. |
+| `sdk-version` | It uses something its `apiVersion` doesn't have. | Raise `shard { apiVersion }`, or don't use it. |
+| `packs-provided` | The SDK, of any version, or Kotlin's standard library is in the package. | `compileOnly` for the SDK. |
 | `missing-class` | A Kotlin class that's neither in the package nor on a panel. | Declare its library with `implementation`. |
 | `secret` | A token or a private key is in the package. Anyone can read it. | Remove it and revoke it. Ask owners for theirs with `Setting.Password`. |
 | `native-abi` | A library is in the wrong processor's folder. | Move it. |
