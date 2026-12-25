@@ -36,6 +36,6 @@ internal object SaverRow {
             settingsText("settings.screen.saver"),
             if (chosen) settingsText("settings.shards.saver", screen) else settingsText("settings.shards.saverUnused", screen),
             section = CoreSettings.SCREEN,
-        ).keyed("panel_screensaver")
+        ).keyed("panel:screensaver") // no shard's own key has a colon
     }
 }
