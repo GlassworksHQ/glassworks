@@ -592,6 +592,23 @@ class ChartTapsTest {
         }
     }
 
+    /** Beside the left edge the nearest point is the one outside it (#4429): the line is under the finger then, with no dot. */
+    @Test fun thePointOutsideTheLeftEdgeHasItsWordsToo() {
+        sensor("sensor.in", "Inside")
+        val u = LineUnit("°C", mutableListOf(entity("sensor.in", "Inside", 1.0 to "22", stats = listOf(5.0 to "18", 4.25 to "19", 3.0 to "20"))))
+        val spec = stateHistoryLineSpec(ctx, u, now - 4 * hour, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val scene = HaLineChart.scene(spec, 600f, ctx)
+        val x = scene.plot!!.left + 4f
+        val outside = HistoryLineWords(ctx, u, spec).at(scene, x, 100f)!!
+        assertTrue(said(outside)!!, said(outside)!!.startsWith("December 10, 2025 at 5:45:00 AM\nInside: 19 °C\n     Source: Long term statistics"))
+        assertEquals("no dot out there", 0, outside.marks.fills.size)
+        assertEquals("the line's under the finger", x, outside.marks.strokes.single().path.approximate(0.1f)[1], 1f)
+        assertEquals("as faded as its line", 128f, android.graphics.Color.alpha(outside.tip.parts.single().rows[1].color!!).toFloat(), 1f)
+        val inside = HistoryLineWords(ctx, u, spec).at(scene, scene.xOf(now - 1.0 * hour), 100f)!!
+        assertEquals(1, inside.marks.fills.size)
+        assertEquals("a state's isn't", 255, android.graphics.Color.alpha(inside.tip.parts.single().rows[1].color!!))
+    }
+
     @Test fun aValuePastTheAxisHasItsWordsAndNoDot() {
         sensor("sensor.in", "Inside")
         val u = LineUnit("°C", mutableListOf(entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "90", 1.0 to "21")))

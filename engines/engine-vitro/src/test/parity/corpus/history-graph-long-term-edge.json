@@ -13,7 +13,7 @@
  "fixture": {
   "states": {
    "sensor.heater_power": {
-    "state": "45.3",
+    "state": "46.7",
     "last_changed": -480,
     "attributes": {
      "unit_of_measurement": "W",
