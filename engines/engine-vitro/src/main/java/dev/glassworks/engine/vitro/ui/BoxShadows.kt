@@ -349,7 +349,7 @@ internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: 
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
     (background as? HaCardDrawable)?.let { surface ->
         surface.boxShadows = layers?.let { BoxShadows(it, dp, radiusDp * dp) }
-        if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
+        if (layers?.isNotEmpty() == true) surface.drawOpaqueBoxShadows = true // measuring: filled cards too
     }
     elevation = if (drawsShadow) 0f else elevationDp * dp
     if (was == drawsShadow) return

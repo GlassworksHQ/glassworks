@@ -38,9 +38,13 @@ import org.robolectric.shadows.ShadowLooper
 class ShadowPaneTest {
     private val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp"))) }
 
-    @Test fun shadowsBehindAndLayersBack() = Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+    @Test fun seeThrough() = shadowsBehindAndLayersBack("transparent")
+
+    @Test fun filled() = shadowsBehindAndLayersBack("rgb(30, 44, 66)")
+
+    private fun shadowsBehindAndLayersBack(fill: String) = Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
         val tile = """{"type":"tile","entity":"light.a"}"""
-        val theme = ThemeCatalog("ring", themes = mapOf("ring" to ThemeCatalog.ThemeDefinition(mapOf("ha-card-background" to "transparent", "ha-card-box-shadow" to "0 0 0 6px rgb(255,0,0)", "ha-card-border-width" to "0px"))))
+        val theme = ThemeCatalog("ring", themes = mapOf("ring" to ThemeCatalog.ThemeDefinition(mapOf("ha-card-background" to fill, "ha-card-box-shadow" to "0 0 0 6px rgb(255,0,0)", "ha-card-border-width" to "0px"))))
         val v = VitroView(activity.get(), store, 0xFF000000.toInt()).apply {
             holdFirstBuildForStatesMs = 0
             layerPool.cardLayers = LayerPool.CardLayers.ALL
@@ -57,6 +61,7 @@ class ShadowPaneTest {
         }
         val cards = ParityViews.all(v).filterIsInstance<CardSurface>().filter { it.cardType == "tile" }.toList()
         assertEquals(5, cards.size)
+        assertTrue("no elevation", cards.all { it.elevation == 0f })
         assertTrue("none draws its own", cards.none { it.drawsShadow })
         val bmp = Bitmap.createBitmap(960, 1200, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
         for (c in cards) {
