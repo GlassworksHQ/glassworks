@@ -1,0 +1,23 @@
+{
+  "pocket.name": "Glassworks Pocket",
+  "pocket.glassworks": "Glassworks",
+  "pocket.haApp": "Home Assistant-app",
+  "pocket.back": "Terug naar het menu",
+  "pocket.opensWith": "Opent met",
+  "pocket.opensWith.default": "Standaard",
+  "pocket.opensWith.other": "Een andere pagina",
+  "pocket.connectedTo": "Verbonden met",
+  "pocket.drawnBy": "Getekend door",
+  "pocket.drawnBy.vitro": "Vitro",
+  "pocket.drawnBy.browser": "Browser",
+  "pocket.drawnBy.note": "Glassworks start hiervoor opnieuw.",
+  "pocket.wall": "Als wandpaneel gebruiken",
+  "pocket.wall.body": "Glassworks start opnieuw als altijd ingeschakeld wandpaneel, met spraak en sensoren. Je dashboard en je aanmelding blijven.",
+  "pocket.wall.yes": "Wisselen",
+  "pocket.signOut": "Afmelden",
+  "pocket.signOut.body": "Je meldt je weer aan op de pagina van Home Assistant.",
+  "pocket.notNow": "Niet nu",
+  "pocket.version": "Versie {version}",
+  "pocket.tip": "De instellingen van Home Assistant en van Glassworks staan allebei in dit menu.",
+  "pocket.haApp.failed": "De Home Assistant-app ging niet open"
+}
