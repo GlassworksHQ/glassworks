@@ -84,7 +84,8 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     override val noticeSpot get() = column
-    private val chart = ChartView(ctx.context, ctx.dp)
+    private val host = ZoomableChart(ctx)
+    private val chart = host.chart
     private val legend = ChartLegendView(ctx)
     private val chips = Chips(ctx)
     private val words = energyMessage(ctx, "")
@@ -107,7 +108,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         val content = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(16f))
-            addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(host, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(legend, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -123,7 +124,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `_getDefaultHeight`: half its width, 200 px at least and `--chart-max-height` (350) at most.
         val width = (MeasureSpec.getSize(widthMeasureSpec) - drawnBorderAcrossPx) / ctx.dp - 32f
-        chart.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
+        host.sizeInCard(this, (width / 2).coerceIn(200f, 350f))
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -185,7 +186,6 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     /** What [make] gives is drawn at once, or for the power chart when the graph thread has it. */
     private fun made(g: EnergyGraph, d: EnergyData, input: EnergyGraphInput) {
-        val meter = kind.meter
         graph = g
         choices?.let { c -> hidden = g.legend.filter { EnergyDeviceGraphs.statistic(it.id) in c.hiddenByHour }.flatMapTo(HashSet()) { listOf(it.id) + it.secondary } }
         val axis = input.axis(fine = kind == Kind.POWER)
@@ -194,8 +194,17 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         if (kind == Kind.POWER) live = d.prefs.sources.mapNotNull { it.stat("stat_rate")?.ifEmpty { null } }.toSet().also { it.forEach(ctx.watchEntity) }
         showChips(g, d)
         showChart()
+        sayNoData(g, d)
+    }
+
+    /** The power chart's first lines aren't here yet: the card stays as it was, or its legend would stand under an empty chart. */
+    private val awaited: Boolean get() = kind == Kind.POWER && onChart == null
+
+    /** The "no data" words, while there is none. */
+    private fun sayNoData(g: EnergyGraph, d: EnergyData) {
+        if (awaited) return
         // HA's solar, gas and water cards say so only until their first data: they always have a series, empty or not.
-        message.visibility = if (meter == null && kind != Kind.DEVICES && g.series.all { it.points.isEmpty() }) View.VISIBLE else View.GONE
+        message.visibility = if (kind.meter == null && kind != Kind.DEVICES && g.series.all { it.points.isEmpty() }) View.VISIBLE else View.GONE
         say(d.start)
     }
 
@@ -226,27 +235,79 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         showLegend()
         aside(lines, make) { drawn ->
             // Text is measured on the main thread only, which is quick; the lines are made aside again.
-            val at = chart.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.Layout(w, h) } ?: return@aside place(drawn, null, null)
-            aside(lines, { at.scene(ctx) }) { place(drawn, at, it) }
+            val layout = host.sceneSize()?.takeIf { kind == Kind.POWER }?.let { (w, h) -> drawn.at(host.zoom).Layout(w, h) } ?: return@aside place(drawn)
+            aside(lines, { layout.scene(ctx) }) {
+                last = Drawn(drawn, layout, it)
+                place(drawn)
+            }
         }
     }
 
-    /** [drawn] is on the chart from now on, as [scene] where it's laid out as [at]. */
-    private fun place(drawn: EnergyChart, at: EnergyChart.Layout?, scene: ChartScene?) {
-        chart.setSizedScene { w, h ->
-            if (scene != null && at != null && at.widthCss == w && at.heightCss == h) scene.also { laidOut = at }
-            else drawn.Layout(w, h).also { laidOut = it }.scene(ctx)
+    /** [drawn] is on the chart from now on, with the zoom the chart has. */
+    private fun place(drawn: EnergyChart) {
+        val listens = onChart != null
+        val waited = awaited
+        onChart = drawn
+        if (waited) {
+            showLegend()
+            graph?.let { g -> data?.let { sayNoData(g, it) } }
         }
-        chart.onTapAt(this) { x, y ->
-            val layout = laidOut ?: return@onTapAt
-            val said = tips
-            // A tap that's nowhere asks for the last period there's something to say of.
-            val time = if (x.isNaN()) layout.times.lastOrNull { said?.tip(drawn, it) != null } else layout.timeAt(x, y)
-            val tip = time?.let { said?.tip(drawn, it) }
-            if (tip == null) ChartTips.close()
-            else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
-            else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme))
+        host.draw(chart.heightCss) { z, w, h -> scene(drawn, z, w, h) }
+        // Once: a finger may be on it as it's drawn again.
+        if (listens) return
+        chart.setOnClickListener { guardedCallback("energy") { box(Float.NaN, Float.NaN, dragged = false) } }
+        VitroAccess.role(chart, A11yRole.IMAGE)
+        host.listen(ChartDrag.on(ctx, chart) { x, y -> guardedCallback("energy") { box(x, y, dragged = true) } }) { x, y -> guardedCallback("energy") { box(x, y, dragged = false) } }
+    }
+
+    private var onChart: EnergyChart? = null
+
+    /** The power chart as the graph thread last drew it. */
+    private class Drawn(val of: EnergyChart, val layout: EnergyChart.Layout, val scene: ChartScene)
+
+    private var last: Drawn? = null
+    private var drawing = false
+
+    /**
+     * What shows of [drawn]. Each step of a zoom wants another one. The power chart's lines come from the graph thread, one
+     * at a time: until they're here what was drawn stays, and a step that's passed by then is left out. A card that has its
+     * data before its place draws the first one at once, or it would open empty.
+     */
+    private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
+        if (kind != Kind.POWER) return drawn.at(zoom).Layout(w, h).also { laidOut = it }.scene(ctx)
+        val had = last ?: drawn.at(zoom).Layout(w, h).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
+        if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) {
+            laidOut = had.layout
+            return had.scene
         }
+        if (!drawing) {
+            drawing = true
+            val turn = lines.last
+            val layout = drawn.at(zoom).Layout(w, h)
+            GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
+                drawing = false
+                guarded("energy") {
+                    // Another period or legend may be on the chart since, with this step still on its way.
+                    if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
+                    if (isAttachedToWindow) host.again()
+                }
+            }
+        }
+        // What shows, for the box too.
+        laidOut = had.layout
+        return had.scene
+    }
+
+    /** The box for a tap at [x] and [y], or for a finger that takes it along. */
+    private fun box(x: Float, y: Float, dragged: Boolean) {
+        val layout = laidOut ?: return
+        val said = tips
+        // A tap that's nowhere asks for the last period there's something to say of.
+        val time = if (x.isNaN()) layout.times.lastOrNull { layout.shows(it) && said?.tip(layout.chart, it) != null } else layout.timeAt(x, y)
+        val tip = time?.let { said?.tip(layout.chart, it) }
+        if (tip == null) ChartTips.close()
+        else if (x.isNaN()) ChartTips.show(ctx, chart, tip, layout.x(time), layout.grid.centerY(), layout.pointer(time, ctx.theme))
+        else ChartTips.show(ctx, chart, tip, x, y, layout.pointer(time, ctx.theme), again = dragged)
     }
 
     private var tips: EnergyChartWords? = null
@@ -263,6 +324,7 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
 
     private fun showLegend() {
         val g = graph ?: return
+        if (awaited) return
         if (kind.meter != null || kind != Kind.DEVICES && config.raw.opt("show_legend") == false) return
         val theme = ctx.theme
         val now = if (kind == Kind.POWER) EnergyPowerGraph.now(data?.prefs ?: return, combined(), ::watts).mapValues { EnergyPowerGraph.short(it.value, HaLocale.current) } else emptyMap()
@@ -407,6 +469,8 @@ private class ChartHeader(ctx: VitroCardContext, private val title: TextView, pr
 
     init {
         setPadding(ctx.px(16f), top, ctx.px(16f), 0)
+        // A chip that's wider than its room runs into the padding.
+        clipToPadding = false
         addView(title)
         addView(chips)
     }
@@ -477,22 +541,32 @@ internal class Chips(private val ctx: VitroCardContext) : ViewGroup(ctx.context)
         val w = MeasureSpec.getSize(widthMeasureSpec)
         // One wider than the row gives way to it, down to its longest word.
         for (v in all) v.measure(MeasureSpec.makeMeasureSpec(ceil(min(whole(v), max(w.toFloat(), least(v)))).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        val rows = rows(w)
-        setMeasuredDimension(w, rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * max(0, rows.size - 1))
+        setMeasuredDimension(w, tops(rows(w)).last().roundToInt())
+    }
+
+    /** A chip's height as a page has it, unrounded: its lines, 4 px over and under them, and its border. */
+    private fun tall(v: TextView) = v.lineCount * 1.2f * 14f * ctx.theme.fontScale * ctx.dp + 8f * ctx.dp + 2 * dev.glassworks.engine.vitro.ui.CardSurface.borderPx(1f, ctx.dp)
+
+    /** Where each of [rows] starts, and at the end where the last one ends: only the sums are rounded, as on a page. */
+    private fun tops(rows: List<List<TextView>>): List<Float> {
+        val out = arrayListOf(0f)
+        for ((i, r) in rows.withIndex()) out += out.last() + r.maxOf(::tall) + if (i < rows.size - 1) 8f * ctx.dp else 0f
+        return out
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val rtl = pageRtl(this)
-        var y = 0
-        for (row in rows(r - l)) {
+        val rows = rows(r - l)
+        val tops = tops(rows)
+        for ((i, row) in rows.withIndex()) {
+            val y = tops[i].roundToInt()
             // From the page's end back.
             var x = 0
             for (v in row.asReversed()) {
                 val left = if (rtl) x else r - l - x - v.measuredWidth
-                v.layout(left, y, left + v.measuredWidth, y + v.measuredHeight)
+                v.layout(left, y, left + v.measuredWidth, (tops[i] + tall(v)).roundToInt())
                 x += v.measuredWidth + gap
             }
-            y += row.maxOf { it.measuredHeight } + gap
         }
     }
 }

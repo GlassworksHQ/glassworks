@@ -606,6 +606,47 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 1, out)
                 self.assertIn("TIER 3 [HA FRONTEND]", out)
 
+    def test_mini_media_player_primitive_idle_view_and_template_card_font_weight(self):
+        for val in (True, False, None, "on", 5):
+            with self.subTest(idle_view=val):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+                    {"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": val}
+                ]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+        for val in ([], {"after": 5}):
+            with self.subTest(idle_view_fallback=val):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+                    {"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": val}
+                ]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [GECKOVIEW]", out)
+
+        fw = {"style": "ha-card { font-weight: 600; }"}
+        for label, card in [
+            ("plain", {"type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "Check", "card_mod": fw}),
+            ("vertical-multiline-badge", {
+                "type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "A\nB",
+                "vertical": True, "multiline_secondary": True, "icon": "mdi:alert", "badge_text": "!",
+                "card_mod": {"style": "ha-card { font-weight: bold; }"},
+            }),
+            ("empty-features", {"type": "custom:mushroom-template-card", "primary": "Empty", "features": [], "card_mod": fw}),
+        ]:
+            with self.subTest(template_fw_native=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+            {"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp",
+             "features": [{"type": "toggle"}], "card_mod": fw}
+        ]}]})
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TIER 3 [GECKOVIEW]", out)
+
 
 if __name__ == "__main__":
     unittest.main()

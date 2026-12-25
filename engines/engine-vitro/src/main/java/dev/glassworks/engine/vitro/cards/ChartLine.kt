@@ -18,8 +18,8 @@ class ChartLine(
     val history: HistoryPoints? = null,
 )
 
-/** A history line's entity and name, and all its points, of which the chart has room for some. */
-class HistoryPoints(val entity: LineEntity, val name: String, private val xs: DoubleArray, private val ys: DoubleArray) {
+/** A history line's entity, its [id] in the legend and its name, and all its points, of which the chart has room for some. */
+class HistoryPoints(val entity: LineEntity, val id: String, val name: String, private val xs: DoubleArray, private val ys: DoubleArray) {
     /** The last number at or before [time], and its time. */
     fun before(time: Double): Pair<Double, Double>? {
         for (i in xs.indices.reversed()) if (xs[i] <= time && !ys[i].isNaN()) return xs[i] to ys[i]

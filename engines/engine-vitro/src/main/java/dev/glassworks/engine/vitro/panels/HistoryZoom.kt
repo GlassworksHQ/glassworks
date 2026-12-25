@@ -136,14 +136,14 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         draw(now.first, now.second)
         charts += Drawn(chart, draw, now)
         tips.add(chart, of, ZoomedWords({ zoom }, words), touches = false)
-        val touch = ChartZoomTouch(chart, pans = !hasBar, plot = {
+        val touch = ChartZoomTouch(chart, pansNow = { !hasBar }, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
         }, zoom = { zoom }, onZoom = {
             // `_chartsZoomChanged`: the bar is let go of, whatever has the focus.
             held = false
             change(it)
-        }, onEnd = { touched -= chart; ended() }, taps = taps, place = charts.size, onTap = { x, y -> tips.tap(chart, x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched -= chart; ended() }, taps = taps, place = charts.size, drag = tips.finger(chart), onTap = { x, y -> tips.tap(chart, x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             // Only a finger that goes down: a chart taken off the page under one gets a cancel, even once it's gone.
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched += chart
@@ -255,8 +255,15 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         bar?.slider?.keepFromBackSwipe()
     }
 
-    private fun draw(d: Drawn, now: Pair<ChartZoom, Float>) {
-        if (d.shown == now) return
+    /** Every chart again at the same window: the legend has hidden a line, or shown one. */
+    fun redraw() {
+        measured = null
+        val now = zoom to labelWidth(zoom)
+        for (d in charts) draw(d, now, anew = true)
+    }
+
+    private fun draw(d: Drawn, now: Pair<ChartZoom, Float>, anew: Boolean = false) {
+        if (d.shown == now && !anew) return
         d.shown = now
         d.draw(now.first, now.second)
     }

@@ -1257,6 +1257,27 @@ class CompatCheckerTest {
         assertTrue(VitroSupport.BENIGN_PROPERTIES.keys.none { it in VitroSupport.CASCADE_PROPERTIES })
         assertFalse(VitroSupport.UNDRAWN_MARKDOWN_TAGS.keys.any { it !in dev.glassworks.engine.vitro.cards.MdHtml.WHITELIST })
     }
+
+    @Test
+    fun miniMediaPlayerPrimitiveIdleViewStaysNativeAndArrayOrAfterFallsBack() {
+        for (raw in listOf("true", "false", "null", "\"on\"", "5")) {
+            assertNative("""{"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": $raw}""")
+        }
+        assertIsland("""{"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": []}""", "`idle_view`")
+        assertIsland("""{"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": {"after": 5}}""", "`idle_view.after`")
+    }
+
+    @Test
+    fun mushroomTemplateCardIgnoresHaCardFontWeightOnlyWithoutFeatures() {
+        val css = style("ha-card { font-weight: 600; }")
+        assertNative("""{"type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "Check", "card_mod": {"style": $css}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "A\nB", "vertical": true, "multiline_secondary": true, "icon": "mdi:alert", "badge_text": "1", "card_mod": {"style": ${style("ha-card { font-weight: bold; }")}}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "primary": "Empty", "features": [], "card_mod": {"style": $css}}""")
+        // Same sheet with features must NOT hit the cached no-features entry.
+        assertIsland("""{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp", "features": [{"type": "toggle"}], "card_mod": {"style": $css}}""", "font-weight")
+        // Other cards still don't ignore ha-card font-weight.
+        assertIsland("""{"type": "custom:mushroom-entity-card", "entity": "light.a", "card_mod": {"style": $css}}""", "font-weight")
+    }
 }
 
 /**
@@ -1265,6 +1286,7 @@ class CompatCheckerTest {
  * configs never need to be in the repo.
  */
 class CompatCheckerLocalDashboardsTest {
+
     @Test
     fun realDashboardsRenderFullyNative() {
         val env = System.getenv("VITRO_PARITY_DIR")

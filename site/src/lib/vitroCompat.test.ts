@@ -1336,4 +1336,31 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(safe.ok).toBe(true);
     expect(safe.triggers).toHaveLength(0);
   });
+
+  it("keeps primitive mini-media-player idle_view and featureless mushroom-template-card ha-card font-weight native", () => {
+    for (const idle of [true, false, null, "on", 5]) {
+      native({ type: "custom:mini-media-player", entity: "media_player.kitchen", idle_view: idle });
+    }
+    island({ type: "custom:mini-media-player", entity: "media_player.kitchen", idle_view: [] }, "`idle_view`");
+    island({ type: "custom:mini-media-player", entity: "media_player.kitchen", idle_view: { after: 5 } }, "`idle_view.after`");
+
+    const fw = { style: "ha-card { font-weight: 600; }" };
+    native({ type: "custom:mushroom-template-card", primary: "Alert", secondary: "Check", card_mod: fw });
+    native({
+      type: "custom:mushroom-template-card",
+      primary: "Alert",
+      secondary: "A\nB",
+      vertical: true,
+      multiline_secondary: true,
+      icon: "mdi:alert",
+      badge_text: "!",
+      card_mod: { style: "ha-card { font-weight: bold; }" },
+    });
+    native({ type: "custom:mushroom-template-card", primary: "Empty", features: [], card_mod: fw });
+    island(
+      { type: "custom:mushroom-template-card", entity: "light.a", primary: "Lamp", features: [{ type: "toggle" }], card_mod: fw },
+      "font-weight",
+    );
+    island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
 });

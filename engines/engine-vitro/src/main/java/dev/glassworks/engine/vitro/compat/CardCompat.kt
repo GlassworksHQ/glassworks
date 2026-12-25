@@ -364,10 +364,16 @@ object CardCompat {
             ThemeResolver.cardStyle(card.raw, emptyMap(), rawCss)
         } else null
         val own = MushroomParts.ownClasses(card.raw.optJSONObject("card_mod"))
-        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own)
+        // Mushroom 5.3.0 template-card renders primary/secondary inside `<ha-tile-info>` (which sets font-weight on
+        // `.primary`/`.secondary`) and badge text with explicit `font-weight: bold`, so `ha-card { font-weight }` is a
+        // CSS no-op unless `features:` is present (a feature may inherit font-weight).
+        val ignoresFontWeight = type == "custom:mushroom-template-card" && card.raw.opt("features").let {
+            it == null || it === JSONObject.NULL || (it is org.json.JSONArray && it.length() == 0)
+        }
+        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own, ignoresFontWeight)
         val adds = synchronized(sheetCache) { sheetCache[cacheKey] } ?: run {
             val log = ArrayList<Pair<Int, String>>()
-            checkSheetUncached(type, own, key, rawCss, selected, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
+            checkSheetUncached(type, own, key, rawCss, selected, sheet, ignoresFontWeight, AddLog(0, log), AddLog(1, log), AddLog(2, log))
             synchronized(sheetCache) { sheetCache[cacheKey] = log }
             log
         }
@@ -404,6 +410,7 @@ object CardCompat {
         rawCss: String,
         selected: String?,
         sheet: Sheet,
+        ignoresFontWeight: Boolean,
         reasons: MutableSet<String>,
         propertyReasons: MutableSet<String>,
         notes: MutableSet<String>,
@@ -460,7 +467,7 @@ object CardCompat {
             val honored = verdicts.filterIsInstance<Sel.Honored>()
             if (honored.isEmpty()) continue
             val host = honored.any { it.host }
-            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), propertyReasons, notes)
+            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
         }
     }
 
@@ -641,6 +648,7 @@ object CardCompat {
         sheet: Sheet,
         host: Boolean,
         hostPlacement: Map<String, String>,
+        ignoresFontWeight: Boolean,
         reasons: MutableSet<String>,
         notes: MutableSet<String>,
     ) {
@@ -682,6 +690,7 @@ object CardCompat {
                     name in VitroSupport.KNOWN_GAP_PROPERTIES -> notes += gap(name, shown())
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
+                    name == "font-weight" && surface && ignoresFontWeight -> Unit
                     else -> reasons += unsupportedHere(key, shown())
                 }
                 continue

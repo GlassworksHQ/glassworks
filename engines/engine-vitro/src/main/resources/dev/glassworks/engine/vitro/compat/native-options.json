@@ -3633,7 +3633,13 @@
             "sound_mode": {"values": [true]}
           }
         },
-        "idle_view": {"keys": {"when_idle": {"values": [true, false]}, "when_paused": {"values": [true, false]}, "when_standby": {"values": [true, false]}}},
+        "idle_view": {
+          "anyOf": [
+            {"keys": {"when_idle": {"values": [true, false]}, "when_paused": {"values": [true, false]}, "when_standby": {"values": [true, false]}}},
+            "text"
+          ],
+          "note": "mini-media-player 1.16.12 (src/model.ts:30,197-214; src/main.ts:418): primitives (true/false/null/string/number) leave idle?.when_* and idle?.after undefined so idleView and trackIdle are false; arrays and objects with `after` still fall back"
+        },
         "tap_action": {
           "by": "action",
           "default": "more-info",

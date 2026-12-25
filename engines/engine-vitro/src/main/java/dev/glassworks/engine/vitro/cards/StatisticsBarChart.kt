@@ -63,9 +63,9 @@ class StatisticsBarChart(
 
         fun sampled(gridPx: Float): Bars = pick(if (lttb) StatisticsChartData.lttbIndices(ys, gridPx) else minmaxIndices(ys, gridPx))
 
-        /** All of them are these ones, not a copy. */
+        /** All of them are these ones, not a copy. As many aren't yet: the sampling can take one twice. */
         private fun pick(at: IntArray) =
-            if (at.size == xs.size) this else Bars(DoubleArray(at.size) { xs[at[it]] }, DoubleArray(at.size) { ys[at[it]] }, fill, border, lttb)
+            if (at.size == xs.size && at.indices.all { at[it] == it }) this else Bars(DoubleArray(at.size) { xs[at[it]] }, DoubleArray(at.size) { ys[at[it]] }, fill, border, lttb)
     }
 
     /**

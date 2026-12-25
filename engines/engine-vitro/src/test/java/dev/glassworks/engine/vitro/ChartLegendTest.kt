@@ -368,4 +368,70 @@ class ChartLegendTest {
         box.scrollTo(0, legend.height - box.height)
         assertTrue("the Less chip scrolls into view", less.bottom - box.scrollY <= box.height && less.top - box.scrollY >= 0)
     }
+
+    /** By where a finger lands, at an S1's density: 9.25 px are 1 mm there. The name's letters are only 2 mm high (#4220). */
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun aTapBesideTheLettersMeansTheNameAndOnTheCircleTheCircle() {
+        for (rtl in listOf(false, true)) {
+            val ctx = ctx(touch = true)
+            val activity = ctx.context as Activity
+            if (rtl) activity.applicationInfo.flags = activity.applicationInfo.flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+            val did = ArrayList<String>()
+            val legend = ChartLegendView(ctx).apply {
+                onLabel = { did += "open $it" }
+                onToggle = { id, solo -> did += (if (solo) "only " else "toggle ") + id }
+                setItems(listOf(LegendItem("a", "Living room", -1, "21 °C"), LegendItem("b", "Bedroom", -1, "19 °C"), LegendItem("c", "Untracked", -1, null, opens = false)))
+            }
+            val host = android.widget.FrameLayout(activity).apply { if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            host.addView(legend, android.widget.FrameLayout.LayoutParams(700, ViewGroup.LayoutParams.WRAP_CONTENT))
+            activity.setContentView(host)
+            val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            looper.idle()
+            fun entry(name: String) = (0 until legend.childCount).map { legend.getChildAt(it) as ViewGroup }.first { (it.getChildAt(1) as? TextView)?.text?.toString() == name }
+            fun touch(x: Float, y: Float, ms: Long = 40): List<String> {
+                did.clear()
+                val t = android.os.SystemClock.uptimeMillis()
+                fun send(action: Int, at: Long) = android.view.MotionEvent.obtain(t, at, action, x, y, 0).let { legend.dispatchTouchEvent(it); assertEquals("given back as it came", x, it.x, 0.01f); it.recycle() }
+                send(android.view.MotionEvent.ACTION_DOWN, t)
+                looper.idleFor(java.time.Duration.ofMillis(ms))
+                send(android.view.MotionEvent.ACTION_UP, t + ms)
+                looper.idle()
+                return did.toList()
+            }
+            val mm = 9.25f
+            val a = entry("Living room")
+            val b = entry("Bedroom")
+            assertEquals("one row", a.top, b.top)
+            assertEquals("side by side", rtl, a.left > b.left)
+            fun x(v: View) = (v.parent as View).left + v.x + v.width / 2f
+            fun y(v: View) = (v.parent as View).top + v.y + v.height / 2f
+            val name = a.getChildAt(1) as TextView
+            for (part in listOf(name, a.getChildAt(2))) for (off in listOf(-1.5f, 0f, 1.5f)) {
+                val at = y(part) + off * mm
+                assertEquals("$off mm from the ${(part as TextView).text}, rtl $rtl", listOf("open a"), touch(x(part), at))
+            }
+            assertTrue("that's past the letters", 1.5f * mm > name.height / 2f)
+            assertEquals("the row's edge", listOf("open a"), touch(x(name), a.top + 1f))
+            val circle = a.getChildAt(0)
+            for (off in listOf(-1.5f, 0f, 1.5f)) {
+                assertEquals("$off mm above or below the circle", listOf("toggle a"), touch(x(circle), y(circle) + off * mm))
+                assertEquals("$off mm beside it", listOf("toggle a"), touch(x(circle) + off * mm, y(circle)))
+            }
+            // The 12 px between two entries: the half at a value's side is its name's, the other one the next circle's.
+            val away = if (rtl) -1 else 1
+            val end = (if (rtl) a.left else a.right).toFloat()
+            val start = (if (rtl) b.right else b.left).toFloat()
+            assertEquals(listOf("open a"), touch(end + away * 3, y(name)))
+            assertEquals(listOf("toggle b"), touch(start - away * 3, y(name)))
+            for (part in listOf(name, circle, a.getChildAt(2))) assertEquals("held", listOf("only a"), touch(x(part), y(part) + 1.5f * mm, 700))
+            // A name that opens nothing hides its series wherever it's touched.
+            val c = entry("Untracked").getChildAt(1)
+            for (off in listOf(0f, 1.5f)) assertEquals(listOf("toggle c"), touch(x(c), y(c) + off * mm))
+            touch(x(name), y(name))
+            did.clear()
+            a.performClick()
+            assertEquals("TalkBack's click on the entry", listOf("toggle a"), did)
+        }
+    }
 }
