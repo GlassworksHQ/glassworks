@@ -290,7 +290,7 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
             val d = dashboards[i]
             name.text = titleOf(d)
             note.text = when {
-                d.path == null -> T("pocket.setup.pick.default")
+                d.default -> T("pocket.setup.pick.default")
                 d.outline.views > 1 -> T("pocket.setup.pick.views", "count" to d.outline.views)
                 else -> ""
             }

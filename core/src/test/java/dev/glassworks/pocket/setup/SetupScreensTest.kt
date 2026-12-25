@@ -113,17 +113,17 @@ class SetupScreensTest {
         save(name)
     }
 
-    private val sunset = JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"#f59e5b","accent-color":"#2dd4bf"}}}""")
+    private val sunset = JSONObject("""{"default_theme":"Sunset","themes":{"Sunset":{"primary-color":"#f59e5b","accent-color":"#2dd4bf","modes":{"dark":{},"light":{}}}}}""")
     private fun outline(json: String) = DashboardOutline.of(JSONObject("""{"views":[{"sections":[$json]},{"title":"More"}]}"""))
     private fun alex(dashboards: Int = 3) = HomeAccount("Alex", "Maple Street", HomeLook.of(sunset, null, night = true), listOf(
-        HomeAccount.Dashboard(null, "home-main", "Home", outline("""{"cards":[{"type":"heading","heading":"Living room"},{"type":"tile","entity":"light.ceiling"},
+        HomeAccount.Dashboard("home-main", "Home", default = true, outline = outline("""{"cards":[{"type":"heading","heading":"Living room"},{"type":"tile","entity":"light.ceiling"},
             {"type":"tile","entity":"light.reading_lamp"},{"type":"tile","entity":"cover.blinds"},{"type":"tile","entity":"media_player.speaker"}]},
             {"cards":[{"type":"heading","heading":"Front door"},{"type":"tile","entity":"lock.front_door","grid_options":{"columns":12}}]},
             {"cards":[{"type":"heading","heading":"Climate"},{"type":"tile","entity":"climate.thermostat","grid_options":{"columns":12}},{"type":"history-graph","title":"Temperature today"}]}""")),
-        HomeAccount.Dashboard("upstairs", "upstairs", "Upstairs", outline("""{"cards":[{"type":"heading","heading":"Bedroom"},{"type":"tile","entity":"light.bedside"},
+        HomeAccount.Dashboard("upstairs", "Upstairs", outline("""{"cards":[{"type":"heading","heading":"Bedroom"},{"type":"tile","entity":"light.bedside"},
             {"type":"tile","entity":"cover.blinds"},{"type":"tile","entity":"light.wardrobe"},{"type":"tile","entity":"climate.radiator"},{"type":"picture-entity","entity":"camera.landing"}]},
             {"cards":[{"type":"heading","heading":"Study"},{"type":"tile","entity":"light.desk_lamp","grid_options":{"columns":12}},{"type":"entities","title":"Desk","entities":["switch.fan","switch.printer"]}]}""")),
-        HomeAccount.Dashboard("energy", "energy", "Energy", outline("""{"cards":[{"type":"heading","heading":"Today"},{"type":"history-graph","title":"Solar"},
+        HomeAccount.Dashboard("energy", "Energy", outline("""{"cards":[{"type":"heading","heading":"Today"},{"type":"history-graph","title":"Solar"},
             {"type":"history-graph","title":"Used"},{"type":"tile","entity":"weather.home"},{"type":"markdown","title":"Tariff"}]}""")),
     ).take(dashboards))
 

@@ -57,6 +57,7 @@ class HomeAccountTest {
         assertEquals("Alex", a.firstName)
         assertEquals("Maple Street", a.homeName)
         assertEquals(listOf(null, "attic", "upstairs"), a.dashboards.map { it.path })
+        assertEquals(listOf(true, false, false), a.dashboards.map { it.default })
         assertEquals("Home Assistant's own name for it is a word of its translations", listOf("", "Attic", "Upstairs"), a.dashboards.map { it.title })
         assertSame("no config to read: made up as it goes", DashboardOutline.GENERIC, a.dashboards[0].outline)
         assertEquals(2, a.dashboards[2].outline.views)
@@ -66,7 +67,7 @@ class HomeAccountTest {
 
     @Test fun aDefaultSomeoneChoseIsNotThereTwice() {
         val a = ask(Ha(answers("frontend/get_user_data core" to JSONObject().put("value", JSONObject().put("default_panel", "upstairs")))))!!
-        assertEquals(listOf(null, "attic"), a.dashboards.map { it.path })
+        assertEquals("by its own path: the bare address is the Overview to Vitro", listOf("upstairs", "attic"), a.dashboards.map { it.path })
         assertEquals("Upstairs", a.dashboards[0].title)
     }
 
@@ -95,12 +96,15 @@ class HomeAccountTest {
 
     @Test fun theThemeSomeoneChoseGivesTheGlow() {
         val themes = JSONObject("""{"default_theme":"default","themes":{"Sunset":{"primary-color":"#f59e5b","accent-color":"var(--my-teal)","my-teal":"rgb(45, 212, 191)",
-            "modes":{"dark":{"primary-background-color":"#101010"},"light":{"primary-background-color":"#fefefe"}}}}}""")
+            "modes":{"dark":{"primary-background-color":"#101010"},"light":{"primary-background-color":"#fefefe"}}},
+            "Plain":{"primary-color":"#123456"},"Night":{"modes":{"dark":{}}}}}""")
         val look = HomeLook.of(themes, JSONObject().put("theme", "Sunset"), night = true)
         assertEquals(0xFFF59E5B.toInt(), look.primary)
         assertEquals(0xFF2DD4BF.toInt(), look.accent)
         assertEquals(0xFF101010.toInt(), look.page)
         assertEquals("their own choice over the phone's", 0xFFFEFEFE.toInt(), HomeLook.of(themes, JSONObject().put("theme", "Sunset").put("dark", false), night = true).page)
+        fun dark(theme: String, wants: Boolean) = HomeLook.of(themes, JSONObject().put("theme", theme).put("dark", wants), night = wants).dark
+        assertEquals("a theme with no modes is light, one with one is in it", listOf(false, true), listOf(dark("Plain", true), dark("Night", false)))
         assertEquals("a loop ends", HomeLook.of(null, null, true).primary, HomeLook.of(JSONObject("""{"default_theme":"L","themes":{"L":{"primary-color":"var(--primary-color)"}}}"""), null, true).primary)
         assertNull("no picture is read as a color", HomeLook.parse("url(/local/me.jpg)"))
     }

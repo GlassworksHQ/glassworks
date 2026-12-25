@@ -522,7 +522,10 @@ class PocketSetupActivity : Activity() {
         val started = glassworksRuntime.engine.started
         if (started != null && started.secureHosts != KioskPrefs(this).secureHosts()) return restart(PocketActivity::class.java)
         curtain = art
-        startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        // In a task of its own: this one began at the panel's launcher entry, which is off now, and Android ends such a
+        // task a moment later, with whatever is in it.
+        startActivity(Intent(this, PocketActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
         finish()
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }

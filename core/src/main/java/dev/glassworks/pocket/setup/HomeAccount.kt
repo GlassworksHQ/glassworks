@@ -20,11 +20,14 @@ internal class HomeAccount(
     /** Their own default first. Never empty. */
     val dashboards: List<Dashboard>,
 ) {
-    /**
-     * [path] null: Home Assistant's default, whichever that is when it opens, and [at] now. [title] "": one of Home
-     * Assistant's own, whose name is a word of its translations.
-     */
-    class Dashboard(val path: String?, val at: String, val title: String, val outline: DashboardOutline)
+    /** At [at], its path. [title] "": one of Home Assistant's own, whose name is a word of its translations. */
+    class Dashboard(val at: String, val title: String, val outline: DashboardOutline, val default: Boolean = false) {
+        /**
+         * What to open it by. Null for the default when it's one of Home Assistant's own: that's what its bare address
+         * opens. One someone chose goes by its own path, since Vitro takes the bare address for the Overview.
+         */
+        val path get() = at.takeUnless { default && (at == HOME || at == OVERVIEW) }
+    }
 
     companion object {
         /** Someone with more has a sidebar to find the rest in. */
@@ -100,9 +103,8 @@ internal class HomeAccount(
                 val p = lovelace(path)
                 p != null && path != default && path != OVERVIEW && (admin || !p.optBoolean("require_admin")) && p.opt("show_in_sidebar") != false && title(path).isNotEmpty()
             }.sortedBy { title(it).lowercase() }.take(MAX_DASHBOARDS - 1).toList()
-            return (listOf<String?>(null) + listOfNotNull(overview) + others).map { path ->
-                val at = path ?: default
-                Dashboard(path, at, title(at), if (lovelace(at) == null) DashboardOutline.GENERIC else outline(at))
+            return (listOf(default) + listOfNotNull(overview) + others).map { at ->
+                Dashboard(at, title(at), if (lovelace(at) == null) DashboardOutline.GENERIC else outline(at), default = at == default)
             }
         }
 
@@ -123,12 +125,15 @@ internal class HomeLook(val primary: Int, val accent: Int, val page: Int, val ca
 
         /** [themes]: what "frontend/get_themes" answers. [user]: the person's own choice, the user data under "theme". */
         fun of(themes: JSONObject?, user: JSONObject?, night: Boolean): HomeLook {
-            val dark = user?.opt("dark") as? Boolean ?: night
-            val base = if (dark) DARK else LIGHT
-            val name = listOf(user?.opt("theme"), if (dark) themes?.opt("default_dark_theme") else null, themes?.opt("default_theme"))
+            val wants = user?.opt("dark") as? Boolean ?: night
+            val name = listOf(user?.opt("theme"), if (wants) themes?.opt("default_dark_theme") else null, themes?.opt("default_theme"))
                 .firstNotNullOfOrNull { (it as? String)?.takeIf { n -> n.isNotBlank() && n != "Backend-selected" } }
             val theme = name?.let { themes?.optJSONObject("themes")?.optJSONObject(it) }
-            val mode = theme?.optJSONObject("modes")?.optJSONObject(if (dark) "dark" else "light")
+            // Home Assistant's rule (themes-mixin.ts): a theme with one mode is always in it, and one with none is light.
+            val modes = theme?.optJSONObject("modes")
+            val dark = if (theme == null) wants else if (modes?.has("dark") != true) false else if (!modes.has("light")) true else wants
+            val base = if (dark) DARK else LIGHT
+            val mode = modes?.optJSONObject(if (dark) "dark" else "light")
             fun value(key: String): String? = ((mode?.opt(key) ?: theme?.opt(key)) as? String)?.trim()
             fun color(key: String, depth: Int = 0): Int? {
                 val v = value(key) ?: return null

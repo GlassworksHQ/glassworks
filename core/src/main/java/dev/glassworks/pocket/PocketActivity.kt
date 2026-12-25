@@ -96,11 +96,12 @@ class PocketActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!PocketMode.on(this)) {
-            // The settings were wiped, or a stale icon: the panel's entry back on, and the panel.
-            Log.i(TAG, "Pocket: not the app's mode, opening the panel")
+            // The settings were wiped, or a stale icon: the panel's entry back on, and the panel, or the question which it is.
+            val asks = FirstRun.open(this)
+            Log.i(TAG, "Pocket: not the app's mode, ${if (asks) "asking" else "opening the panel"}")
             handedOver = true
-            runtime.app.pocket?.let { PocketMode.syncEntries(this, it) }
-            startActivity(Intent(this, runtime.components.mainActivity))
+            if (!asks) runtime.app.pocket?.let { PocketMode.syncEntries(this, it) }
+            startActivity(Intent(this, if (asks) PocketSetupActivity::class.java else runtime.components.mainActivity))
             finish()
             return
         }

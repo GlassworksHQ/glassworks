@@ -274,6 +274,13 @@ class FirstRunTest {
         assertEquals(names.toList(), texts(setup()).filter { it in names })
     }
 
+    /** Android's "Clear storage" on a phone that was Pocket: its icon is still Pocket's. */
+    @Test fun clearedStorageAsksAgain() {
+        val a = Robolectric.buildActivity(PocketActivity::class.java).also { open += it }.create().get()
+        assertTrue(a.isFinishing)
+        assertEquals(listOf(PocketSetupActivity::class.java.name), started())
+    }
+
     @Test fun anOldEntryInRecentsOpensTheApp() {
         KioskPrefs(app).setHaUrl(base, HaDiscovery.SOURCE_MANUAL)
         assertTrue(PocketMode.choose(app, app.glassworks, pocket = true))
