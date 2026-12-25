@@ -57,7 +57,7 @@ class WelcomeRenderer {
     private val instances: FloatBuffer = ByteBuffer.allocateDirect(4 * WelcomeShow.FLOATS * WelcomeShow.MOST).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var level = WelcomeLevel.FULL
     private lateinit var piece: Program
-    private lateinit var blur: Program
+    private lateinit var soften: Program
     private lateinit var calm: Program
     private lateinit var burst: Program
     private val burstOf = HashMap<WelcomeLevel, Program>()
@@ -72,7 +72,7 @@ class WelcomeRenderer {
     /** Makes what doesn't depend on the size. False, with [problem], where the chip or its driver won't. */
     fun make(): Boolean = try {
         piece = program(WelcomeShaders.pieceVertex(), WelcomeShaders.piece())
-        blur = program(WelcomeShaders.wholeVertex(), WelcomeShaders.blur())
+        soften = program(WelcomeShaders.wholeVertex(), WelcomeShaders.blur())
         calm = program(WelcomeShaders.wholeVertex(), WelcomeShaders.light(burst = false))
         GLES30.glGenBuffers(3, buffers, 0)
         GLES30.glGenVertexArrays(2, arrays, 0)
@@ -166,7 +166,7 @@ class WelcomeRenderer {
 
         GLES30.glDisable(GLES30.GL_BLEND)
         GLES30.glBindVertexArray(arrays[1])
-        GLES30.glUseProgram(blur.id)
+        GLES30.glUseProgram(soften.id)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         val (n0, n1) = set.near
         blur(set.scene, n0, 1f, 0f, bright = true); blur(n0, n1, 0f, 1f); blur(n1, n0, 2f, 0f); blur(n0, n1, 0f, 2f)
@@ -205,8 +205,8 @@ class WelcomeRenderer {
     private fun blur(from: Sheet, to: Sheet, x: Float, y: Float, bright: Boolean = false) {
         to.into()
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, from.texture)
-        GLES30.glUniform2f(blur["S"], x / to.width, y / to.height)
-        GLES30.glUniform1f(blur["K"], if (bright) 1f else 0f)
+        GLES30.glUniform2f(soften["S"], x / to.width, y / to.height)
+        GLES30.glUniform1f(soften["K"], if (bright) 1f else 0f)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
     }
 
@@ -242,7 +242,7 @@ class WelcomeRenderer {
         set?.free()
         set = null
         if (::piece.isInitialized) GLES30.glDeleteProgram(piece.id)
-        if (::blur.isInitialized) GLES30.glDeleteProgram(blur.id)
+        if (::soften.isInitialized) GLES30.glDeleteProgram(soften.id)
         if (::calm.isInitialized) GLES30.glDeleteProgram(calm.id)
         burstOf.values.forEach { GLES30.glDeleteProgram(it.id) }
         burstOf.clear()
