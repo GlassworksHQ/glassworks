@@ -107,7 +107,7 @@ class MoreInfoActionsTest {
         assertEquals(listOf("light.desk at info"), tap("light.desk", word("light.edit_mode")))
         assertEquals(listOf("/config/devices/device/lamp"), tap("light.desk", word("device_info")))
         assertEquals(listOf("light.desk at related"), tap("light.desk", word("related")))
-        assertEquals(listOf("light.desk at details"), tap("light.desk", word("details")))
+        assertEquals("the details are Vitro's own", emptyList<String>(), tap("light.desk", word("details")))
         assertEquals("a service has its own word", listOf("/config/devices/device/met"), tap("weather.home", word("service_info")))
         assertEquals(listOf("/config/automation/edit/17"), tap("automation.lights", word("edit_domain.automation")))
     }
@@ -117,8 +117,13 @@ class MoreInfoActionsTest {
             assertEquals(why, null, button(sheet, word("settings")))
             assertEquals(why, null, button(sheet, HaText.ui("ui.common.menu")))
         }
-        none("no sidebar", open("light.desk", sidebar = false))
-        none("no way to Home Assistant's pages", open("light.desk", frontend = false))
+        for (sidebar in listOf(false, true)) {
+            val sheet = open("light.desk", sidebar = sidebar, frontend = !sidebar)
+            assertEquals("no way into Home Assistant's settings", null, button(sheet, word("settings")))
+            val popup = menu(sheet)
+            assertEquals("only what Vitro shows itself", listOf(word("details")), rows(popup))
+            popup.dismiss()
+        }
         admin = false
         none("not an administrator", open("light.desk"))
     }

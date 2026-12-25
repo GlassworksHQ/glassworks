@@ -152,6 +152,9 @@ public final class GeckoShadows {
         protected void setPermission(GeckoSession.PermissionDelegate.ContentPermission perm, int value) {
             permissionsSet.add(perm.uri + " " + perm.permission + " " + value);
         }
+
+        @Implementation
+        protected void clearDataForSessionContext(String context) { events.add("storage.clear " + context); }
     }
 
     @Implements(WebExtensionController.class)

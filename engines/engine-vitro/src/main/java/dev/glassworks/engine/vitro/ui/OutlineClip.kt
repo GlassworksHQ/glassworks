@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -153,6 +154,22 @@ internal object OutlineClip {
             return true
         }
     }
+
+    /** The radius of the outline [v] clips to; 0 for none, or one Android can't clip to. Android 6 tells a card's alone: else the largest there can be. */
+    fun clipRadius(v: View): Float {
+        // After a layout these are still the bounds of the last draw. They're set to what the view's next draw sets them to anyway:
+        // it keeps its own note that its size changed, so that draw still sets them and builds the outline anew.
+        v.background?.let { b -> if (b.bounds.width() != v.width || b.bounds.height() != v.height) b.setBounds(0, 0, v.width, v.height) }
+        outline.setEmpty()
+        v.outlineProvider?.getOutline(v, outline)
+        if (outline.isEmpty || !outline.canClip()) return 0f
+        if (Platform.hasGradientDrawableGetters) return outline.radius
+        return (v.background as? HaCardDrawable)?.takeIf { v.outlineProvider === ViewOutlineProvider.BACKGROUND }?.evenRadius ?: (min(v.width, v.height) / 2f)
+    }
+
+    /** Whether [part], itself a rounded rect of [partRadius], is inside [box] with corners of [radius]. */
+    fun holds(box: RectF, radius: Float, part: RectF, partRadius: Float): Boolean = Box(box.width(), box.height(), radius)
+        .containsRoundRect(part.left - box.left, part.top - box.top, part.right - box.left, part.bottom - box.top, partRadius)
 
     /** Null when [v] (at [ox], [oy] in the card) draws nothing outside the card's rounded rect; else why. */
     private fun viewInside(v: View, ox: Float, oy: Float, box: Box): String? {

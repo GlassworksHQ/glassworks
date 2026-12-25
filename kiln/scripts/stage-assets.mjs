@@ -32,6 +32,7 @@ const MAGISK_SHA256 = '89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c
 const KIOSK = env('KIOSK_APK', join(REPO, 'frames/aqara-s1-plus/android/build/outputs/apk/debug/kiosk-debug.apk'));
 const XL_APK = env('XL_APK', join(REPO, 'frames/shelly-wall-display-xl/android/build/outputs/apk/debug/shelly-xl-debug.apk'));
 const X1I_APK = env('X1I_APK', join(REPO, 'frames/shelly-wall-display-x1i/android/build/outputs/apk/debug/shelly-x1i-debug.apk'));
+const X2I_APK = env('X2I_APK', join(REPO, 'frames/shelly-wall-display-x2i/android/build/outputs/apk/debug/shelly-x2i-debug.apk'));
 const NSPANEL_APK = env('NSPANEL_APK', join(REPO, 'frames/sonoff-nspanel-pro-120/android/build/outputs/apk/debug/nspanel-pro-120-debug.apk'));
 const apkPath = (envKey, fallback) => {
   const raw = process.env[envKey]?.trim();
@@ -95,6 +96,12 @@ const assets = [
   { name: 'x1i-agent-sh', file: repo('frames/shelly-wall-display-x1i/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
   { name: 'x1i-bootanimation', file: repo('branding/shelly-wall-display-x1i/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-x1i` },
   { name: 'x1i-splash', file: repo('branding/shelly-wall-display-x1i/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-x1i` },
+  // Shelly Wall Display X2i: frame config, init services, agent, 1440x720 boot animation, and rotated RSCE bootloader splash (shares xl-verify and Android 11 xl-rro-* overlays)
+  { name: 'x2i-rc', file: repo('frames/shelly-wall-display-x2i/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'x2i-frame-sh', file: repo('frames/shelly-wall-display-x2i/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'x2i-agent-sh', file: repo('frames/shelly-wall-display-x2i/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'x2i-bootanimation', file: repo('branding/shelly-wall-display-x2i/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-x2i` },
+  { name: 'x2i-splash', file: repo('branding/shelly-wall-display-x2i/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/shelly-wall-display-x2i` },
   // SONOFF NSPanel Pro 120: frame config, init services, agent, radio bridge, boot animation, and the uncompressed RSCE bootloader splash
   { name: 'ns-rc', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
   { name: 'ns-frame-sh', file: repo('frames/sonoff-nspanel-pro-120/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
@@ -131,6 +138,8 @@ const assets = [
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated X2I_APK developer override
+  ...(process.env.X2I_APK || existsSync(X2I_APK) ? [{ name: 'x2i-apk', file: X2I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x2i/android` }] : []),
   ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated GEN2_APK developer override
   ...(existsSync(GEN2_APK) ? [{ name: 'gen2-apk', file: GEN2_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-gen2/android` }] : []),

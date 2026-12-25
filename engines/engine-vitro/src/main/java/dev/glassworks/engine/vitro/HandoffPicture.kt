@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.os.Handler
 import android.view.View
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.ShowsPrivate
 import dev.glassworks.engine.vitro.ui.VitroView
 
 /**
@@ -39,11 +40,11 @@ internal class HandoffPicture(
         }
     }
 
-    /** The native dashboard as it is drawn now, or null with no size yet (or no memory for one). */
+    /** The native dashboard as it is drawn now, or null with no size yet (or no memory for one), or while something [ShowsPrivate] is on it. */
     fun draw(): Bitmap? {
         val w = container.width
         val h = container.height
-        if (w <= 0 || h <= 0) return null
+        if (w <= 0 || h <= 0 || ShowsPrivate.on(container)) return null
         return runCatching {
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { b ->
                 // With the screen off the cards wait: they're brought up to date for this picture alone.

@@ -6,6 +6,7 @@ package dev.glassworks.camera
 
 import android.app.Application
 import android.content.Context
+import android.hardware.camera2.CameraAccessException
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.MediaCodecInfo
@@ -23,6 +24,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowCameraCharacteristics
@@ -97,6 +100,184 @@ class CameraHubTest {
     private fun presence(lost: CountDownLatch = CountDownLatch(1)) = object : FrameSink {
         override fun frame(frame: LumaFrame) {}
         override fun lost(why: String) = lost.countDown()
+    }
+
+    // ---- a camera that never works (#2112)
+
+    @Test fun onlyFailuresOverAWhileWithoutAPictureCount() {
+        val n = NeverWorked()
+        n.trying("0")
+        for (t in listOf(0L, 5_000L, 15_000L, 35_000L)) { n.failed(t); assertFalse("slow after a start at $t", n.sure) }
+        n.failed(75_000)
+        assertTrue(n.sure)
+        n.works()
+        assertFalse("a picture after all", n.sure)
+        for (t in 100_000L..400_000L step 50_000L) n.failed(t)
+        assertFalse("it worked once: it's there", n.sure)
+        val two = NeverWorked()
+        two.trying("0"); two.failed(0); two.failed(3_600_000)
+        assertFalse("two tries an hour apart aren't enough", two.sure)
+    }
+
+    /**
+     * Waits for [times] failed tries, the clock moved on past each wait. The hub logs a failure before it queues the next
+     * try, so it finishes that first: moved on in between, the clock would put the next try past the end of its wait.
+     */
+    private fun failed(hub: CameraHub, times: Int) {
+        for (n in 1..times) {
+            eventually("try $n") { synchronized(logs) { logs.any { it.startsWith("camera: try $n failed") } } }
+            settled(hub)
+            advance(hub, 61_000)
+        }
+    }
+
+    /** Opens until Android has refused [times] times, the clock moved on past each wait; whether the hub is sure then. */
+    private fun refused(reason: Int, times: Int = 6, taken: Boolean = false, memory: CameraMemory? = null): Boolean {
+        logs.clear()
+        RefusingCameras.reason = reason
+        if ("0" !in app.getSystemService(CameraManager::class.java).cameraIdList) camera("0", CameraCharacteristics.LENS_FACING_FRONT)
+        val hub = CameraHub(app, memory = memory, log = { logs += it }).also { hubs += it }
+        if (taken) onHubThread(hub) { RefusingCameras.callback!!.onCameraUnavailable("0") }
+        hub.open(5f, presence()).use { failed(hub, times) }
+        return hub.neverWorked
+    }
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraThatOnlyFailsNeverWorked() = assertTrue(refused(CameraAccessException.CAMERA_ERROR))
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraAnotherAppHoldsForHoursIsStillThere() = assertFalse(refused(CameraAccessException.CAMERA_IN_USE, times = 12))
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraAndroidTurnedOffIsStillThere() = assertFalse(refused(CameraAccessException.CAMERA_DISABLED))
+
+    /** An old camera service may give a plain error for a camera another app has; Android's list of taken ones says so. */
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aPlainErrorWhileSomebodyElseHasTheCameraDoesntCount() = assertFalse(refused(CameraAccessException.CAMERA_ERROR, taken = true))
+
+    private fun memory(version: Int = 1) = CameraMemory({ app.getSharedPreferences(CameraMemory.FILE, Context.MODE_PRIVATE) }, version)
+
+    /** It worked before; today its driver hangs until the next reboot. Its entity's name and automations stay. */
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun aCameraThatWorkedOnceIsNeverHidden() {
+        memory().works("0")
+        assertFalse("an hour of failures", refused(CameraAccessException.CAMERA_ERROR, times = 60, memory = memory()))
+    }
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun afterThreeStartsThatOnlyFailedTheNextOneStartsHidden() {
+        for (start in 1..CameraMemory.STARTS) {
+            val n = NeverWorked(memory())
+            assertFalse("start $start begins with the camera", n.sure)
+            assertTrue(refused(CameraAccessException.CAMERA_ERROR, memory = memory()))
+        }
+        val next = NeverWorked(memory())
+        assertTrue("before anything asks for a camera", next.sure)
+        next.trying("0"); next.failed(0); next.failed(100_000); next.failed(200_000)
+        assertTrue(next.sure)
+        assertFalse("another version of the app tries it afresh", NeverWorked(memory(version = 2)).sure)
+        val swapped = NeverWorked(memory()); swapped.trying("1")
+        assertFalse("another camera is another one", swapped.sure)
+        next.works()
+        assertFalse("one picture undoes it", next.sure)
+        assertFalse(NeverWorked(memory()).sure)
+        assertTrue("for good", memory().hasWorked("0"))
+    }
+
+    @Config(shadows = [RefusingCameras::class])
+    @Test fun startsWithTheCameraInUseAreNotCounted() {
+        repeat(CameraMemory.STARTS + 1) { refused(CameraAccessException.CAMERA_IN_USE, memory = memory()) }
+        assertFalse(NeverWorked(memory()).sure)
+    }
+
+    /** Two cameras in turn (a USB one coming and going) in one start: each counts once, and one that gave a picture stays. */
+    @Test fun goingToAnotherCameraAndBackForgetsNothing() {
+        fun NeverWorked.fails(id: String, from: Long) { trying(id); for (n in 0..2) failed(from + n * 40_000L) }
+        val n = NeverWorked(memory())
+        for (round in 0L..3L) { n.fails("0", round * 1_000_000); assertTrue(n.sure); n.trying("1"); assertFalse(n.sure) }
+        assertFalse("one start is one, however often it came back", NeverWorked(memory()).sure)
+        val bare = NeverWorked()
+        bare.trying("0"); bare.works()
+        bare.trying("1"); bare.fails("0", 0)
+        assertFalse("it gave a picture in this start, with nothing stored", bare.sure)
+    }
+
+    /** The hub went to another camera in between: each keeps its own count. */
+    @Test fun startsAreCountedForEachCamera() {
+        for (id in listOf("0", "1", "0", "1")) memory().missed(id)
+        assertEquals(emptySet<String>(), memory().hidden())
+        memory().missed("0")
+        assertEquals(setOf("0"), memory().hidden())
+        memory(version = 2).missed("1")
+        assertEquals("another version forgets them all", emptySet<String>(), memory(version = 2).hidden())
+        assertEquals(emptySet<String>(), memory().hidden())
+    }
+
+    /** What was stored is about another camera than the one that worked here: nothing starts hidden on a guess. */
+    @Test fun whereACameraWorkedNoneStartsHidden() {
+        memory().works("1")
+        repeat(CameraMemory.STARTS) { memory().missed("0") }
+        assertFalse(NeverWorked(memory()).sure)
+    }
+
+    /** The camera opens and each session fails with [failure], with the stream's encoder or without. */
+    private fun sessionsFail(failure: Exception, encoder: Boolean): Boolean {
+        logs.clear()
+        RefusingSessions.failure = failure
+        camera("0", CameraCharacteristics.LENS_FACING_FRONT)
+        val hub = hub()
+        if (encoder) hub.setEncoder(object : StreamEncoder {
+            override val surface = android.view.Surface(android.graphics.SurfaceTexture(0))
+            override fun requestKeyFrame() {}
+            override fun release() {}
+        })
+        hub.open(5f, presence()).use { failed(hub, 6) }
+        assertTrue(synchronized(logs) { logs.any { it.startsWith("camera session failed") || it.startsWith("camera: camera session failed") } })
+        return hub.neverWorked
+    }
+
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraThatRefusesPicturesNeverWorked() =
+        assertTrue(sessionsFail(IllegalArgumentException("no such picture size"), encoder = false))
+
+    /** It may refuse the stream and still give pictures. */
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraThatRefusesTheStreamIsStillThere() =
+        assertFalse(sessionsFail(IllegalArgumentException("no such picture size"), encoder = true))
+
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraServiceThatDiesDuringTheSessionDoesntCount() =
+        assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_DISCONNECTED), encoder = false))
+
+    /** The session hears of the dead service as a plain error, before the callback that says it was the service. */
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aPlainErrorDuringTheSessionDoesntCount() =
+        assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_ERROR), encoder = false))
+
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraClosedDuringTheSessionDoesntCount() =
+        assertFalse(sessionsFail(IllegalStateException("closed"), encoder = false))
+
+    /** Privacy goes on after a still was asked for and before the hub gets to it: the camera stays closed. */
+    @Test fun aStillTheHubReachesAfterPrivacyWentOnOpensNothing() {
+        val hub = silentCamera()
+        val busy = CountDownLatch(1)
+        Handler(hub.looper).post { busy.await(5, TimeUnit.SECONDS) }
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        val got = java.util.concurrent.atomic.AtomicReference<ByteArray?>(byteArrayOf(9))
+        val still = Thread { got.set(hub.jpeg { allowed.get() }) }.apply { start() }
+        eventually("the still waits") { still.state == Thread.State.TIMED_WAITING }
+        allowed.set(false)
+        hub.idle() // what the pane does when privacy goes on
+        busy.countDown()
+        still.join(5_000)
+        settled(hub)
+        assertEquals(null, got.get())
+        advance(hub, 1_000)
+        assertFalse("never opened", synchronized(logs) { logs.any { it.startsWith("camera 0 open (") } })
+        allowed.set(true)
+        Thread { hub.jpeg { allowed.get() } }.start()
+        opened()
     }
 
     @Test fun withoutACameraTheStreamIsRefused() {
@@ -572,5 +753,36 @@ class CameraHubTest {
         })
         onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), blank = true, luma = noLuma, jpeg = noStill) { yuvFrame(4) } }
         assertTrue(got.isEmpty())
+    }
+}
+
+/** A camera that opens, and fails every session with [failure]. */
+@Implements(className = "android.hardware.camera2.impl.CameraDeviceImpl")
+class RefusingSessions : org.robolectric.shadows.ShadowCameraDeviceImpl() {
+    @Implementation
+    override fun createCaptureSession(targets: List<android.view.Surface>, callback: android.hardware.camera2.CameraCaptureSession.StateCallback, handler: Handler?) {
+        throw failure
+    }
+
+    companion object {
+        var failure: Exception = IllegalStateException()
+    }
+}
+
+/** Android's camera service refusing every open with [reason]. */
+@Implements(CameraManager::class)
+class RefusingCameras : org.robolectric.shadows.ShadowCameraManager() {
+    @Implementation
+    protected fun openCamera(id: String, callback: android.hardware.camera2.CameraDevice.StateCallback, handler: Handler?) { throw CameraAccessException(reason) }
+
+    @Implementation
+    override fun registerAvailabilityCallback(callback: CameraManager.AvailabilityCallback, handler: Handler?) {
+        RefusingCameras.callback = callback
+        super.registerAvailabilityCallback(callback, handler)
+    }
+
+    companion object {
+        var reason = CameraAccessException.CAMERA_ERROR
+        var callback: CameraManager.AvailabilityCallback? = null
     }
 }

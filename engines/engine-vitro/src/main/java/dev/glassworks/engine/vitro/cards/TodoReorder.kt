@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.FrameLayout
@@ -113,7 +114,7 @@ internal class TodoReorder(
         val to = from + by
         if (from < 0 || to !in named.indices || drag.active) return false
         move(item.uid, (named - named[from]).getOrNull(to - 1)?.uid)
-        // The rows are new: TalkBack and the keyboard go on from the moved one's handle.
+        // The row was taken out and put back: TalkBack and the keyboard go on from its handle.
         (0 until box.childCount).firstNotNullOfOrNull { handleIn(box.getChildAt(it))?.takeIf { h -> h.uid == item.uid } }?.run {
             if (this@TodoReorder.card.hasWindowFocus()) requestFocus()
             performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
@@ -162,7 +163,7 @@ internal class TodoReorder(
         if (moves.firstOrNull() !== m) return
         moves.removeFirst()
         // Another connection by now, or none: it may be another user's or another Home Assistant's. What wasn't sent is dropped.
-        val lost = ok && moves.isNotEmpty() && moves.first().on != ctx.connection()
+        val lost = ok && moves.isNotEmpty() && moves.first().on.let { it == null || it != ctx.connection() }
         if (ok && moves.isNotEmpty() && !lost) return send()
         if (lost) moves.clear()
         val list = came
@@ -175,20 +176,24 @@ internal class TodoReorder(
             host.render()
             ctx.showToast(HaToast(listOf(HaText.ui(FAILED), error?.text("message").orEmpty()).filter { it.isNotEmpty() }.joinToString(". "), durationMs = ServiceCallFailure.TOAST_MS))
             host.read()
-        } else if (!lost && list != null && sameOrder(list, host.items)) {
-            host.items = list
-            host.render()
-        } else if (lost || list != null || missed) {
+        } else if (!lost && list != null) {
             // Another order may be the one from before the last move, and nothing newer has to come.
+            val now = inOrder(list, host.items)
+            host.items = now
+            host.render()
+            if (now != list) host.read()
+        } else if (lost || missed) {
             host.read()
         }
         missed = false
     }
 
-    /** Whether what's in both lists stands in the same order in them. */
-    private fun sameOrder(a: List<TodoItem>, b: List<TodoItem>): Boolean {
-        val both = a.mapTo(HashSet()) { it.uid }.apply { retainAll(b.mapTo(HashSet()) { it.uid }) }
-        return a.map { it.uid }.filter { it in both } == b.map { it.uid }.filter { it in both }
+    /** [list] with those of its items that are in [order] too in that one's order. The others keep their places. */
+    private fun inOrder(list: List<TodoItem>, order: List<TodoItem>): List<TodoItem> {
+        val place = HashMap<String, Int>()
+        for ((i, item) in order.withIndex()) place[item.uid] = i
+        val both = list.filter { it.uid in place }.sortedBy { place.getValue(it.uid) }.iterator()
+        return list.map { if (it.uid in place) both.next() else it }
     }
 
     // --- the handle
@@ -286,6 +291,9 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
     private var from = 0
     private var to = 0
     private var rows: List<View> = emptyList()
+
+    /** How far each of [rows] is on its way to make room, px. */
+    private var room = IntArray(0)
     private var plain: Look? = null
 
     /** What a dragged row looked like before. */
@@ -344,6 +352,7 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
 
     private fun start(v: View) {
         rows = (0 until box.childCount).map(box::getChildAt)
+        room = IntArray(rows.size)
         from = rows.indexOf(v).takeIf { it >= 0 } ?: return
         to = from
         row = v
@@ -351,9 +360,11 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         grip = downY - at[1] - v.top
         plain = Look(v.background, v.foreground, v.layerType)
         val radius = 4f * ctx.dp
-        // `.sortable-drag`: on the card's color, with a shadow; the ring is `.sortable-ghost`'s.
+        // `.sortable-drag`'s card color and `.sortable-ghost`'s ring. No shadow: with a finger Home Assistant shows none either.
         v.background = GradientDrawable().apply { setColor(ctx.theme.plainCardColor); cornerRadius = radius }
         v.foreground = GradientDrawable().apply { setStroke(ctx.px(2f), ctx.theme.primaryColor); cornerRadius = radius }
+        // Over the others all the same.
+        v.outlineProvider = null
         v.elevation = 6f * ctx.dp
         // Its texts are drawn once, however far it goes.
         v.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -367,6 +378,7 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         row?.run {
             plain?.let { background = it.background; foreground = it.foreground; setLayerType(it.layer, null) }
             elevation = 0f
+            outlineProvider = ViewOutlineProvider.BACKGROUND
         }
         rows = emptyList()
         row = null
@@ -386,6 +398,9 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         for ((i, r) in rows.withIndex()) {
             if (r === v) continue
             val by = if (i in to until from) v.height else if (i in from + 1..to) -v.height else 0
+            // Only one that has somewhere to go: thirty animations at a time cost an S1 frames (#4355).
+            if (by == room[i]) continue
+            room[i] = by
             r.animate().translationY(by.toFloat()).setDuration(ROOM_MS).start()
         }
     }

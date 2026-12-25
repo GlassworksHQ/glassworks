@@ -225,6 +225,8 @@
   "settings.shards.official": "Van Glassworks",
   "settings.shards.on": "Aan",
   "settings.shards.onHint": "Actief. Uitzetten herstart Glassworks.",
+  "settings.shards.saver": "Wanneer hij start en meer, op de pagina {screen}",
+  "settings.shards.saverUnused": "Niet in gebruik. Kies hem op de pagina {screen}.",
   "settings.shards.paused": "Glassworks heeft de shards die aan stonden gepauzeerd, omdat het twee keer achter elkaar niet kon starten. {why} Zet ze een voor een weer aan wanneer je wilt.",
   "settings.shards.publisher": "Uitgever",
   "settings.shards.publisherClaims": "{publisher} · sleutel {fingerprint} · niet ondertekend door Glassworks",

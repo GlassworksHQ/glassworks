@@ -149,22 +149,28 @@ class PanelManageParityTest {
     }
 
     /**
-     * Walks every section of the menu with [running] panes on both surfaces; the sections with a native view.
+     * Walks every section of the menu with [running] panes on both surfaces; the sections with a native view. Both draw
+     * each section from one reading of the settings: with one each, a pane that starts or stops between the two makes
+     * them differ, though neither is wrong (#3228).
      */
     private fun parity(running: List<dev.glassworks.pane.Pane>): Set<String> {
         val model = panes.model(running)
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
-        o.reload = model
-        o.show(model())
+        var read = model()
+        o.reload = { read }
+        o.show(read)
         Mockup.idle()
 
         val f = ManageFixture()
-        f.statusFn = { model().let { m -> f.status.copy(panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }, sections = m.sections) } }
+        f.statusFn = { read.let { m -> f.status.copy(panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }, sections = m.sections) } }
         val b = f.Browser().also { it.signInWithHa() }
         val natives = HashSet<String>()
         var changed = 0
 
-        for (sec in model().sections) {
+        for (id in read.sections.map { it.id }) {
+            read = model()
+            o.show(read)
+            val sec = read.sections.firstOrNull { it.id == id } ?: continue
             o.previewSection(sec.id)
             Mockup.idle()
             val path = "/" + sec.id

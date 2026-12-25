@@ -1,8 +1,8 @@
 # Shared Shelly WallDisplayV2 (Stargate) root helper, sourced by Shelly frames' glassworks_frame.sh and
-# glassworks_agent.sh (e.g. frames/shelly-wall-display-x1i/tools/root).
+# glassworks_agent.sh (e.g. frames/shelly-wall-display-x1i and frames/shelly-wall-display-x2i).
 #
 # Caller must set:
-#   PKG       Glassworks app package name (e.g. dev.glassworks.shelly_x1i)
+#   PKG       Glassworks app package name (e.g. dev.glassworks.shelly_x1i or dev.glassworks.shelly_x2i)
 #   DIR       Agent state directory (used by stargate_owner_cleanup; defaults to ${GWA_DIR:-/data/glassworks/agent})
 #
 # Handles Shelly Stargate 2.7.1+/2.8.5+ Device Owner persistence on Android 11 WallDisplayV2 panels:

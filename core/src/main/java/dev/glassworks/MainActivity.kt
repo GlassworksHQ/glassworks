@@ -259,7 +259,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
             ?: return OfflineStatus(unreachable, OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
         return when (s) {
-            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "")),
+            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "", other = false)),
                 OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
             is LoadingOverlay.State.Offline -> OfflineStatus(LoadingOverlay.lineOf(s), s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
             is LoadingOverlay.State.Connecting -> OfflineStatus(LoadingOverlay.lineOf(s))
@@ -340,12 +340,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
             }
         }
-        // The baked frame only lines up in the screen's original orientation.
+        // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
             else -> ScreenRotation.LANDSCAPE
         }
-        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == bootRotation }
+        val bootRest = glassworks.frame.bootRest.takeIf {
+            (rotation == ScreenRotation.DEFAULT && (orientation != Orientation.ANY || real.x >= real.y)) ||
+                rotation == bootRotation
+        }
         loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
@@ -743,6 +746,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             panelIp = dev.glassworks.platform.PanelAddress.now(this),
             signedIn = HaAuth.signedIn,
             signinMoved = !preview && HaAuth.movedAway,
+            signinChosen = prefs.haUrlChosen && prefs.wouldUse(prefs.haUrl),
             preview = preview,
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
@@ -1372,11 +1376,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     // ---- hidden settings gesture (doesn't consume the touch)
 
     private val screenPicture by lazy {
-        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = blackout::cover, private = ::showsPrivate)
+        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = blackout::cover, private = ::ownPrivate)
     }
 
     /** What proves someone stands at the panel is on screen: its menu, setup, a QR code. Never in a picture of it. */
-    private fun showsPrivate() =
+    private fun showsPrivate() = ownPrivate() || dev.glassworks.engine.ShowsPrivate.on(root)
+
+    /** The panel's own screens for the person in front of it. */
+    private fun ownPrivate() =
         // Home Assistant's login page, where someone types their name and password: setup's, or after a sign-out.
         (usePanelLogin && !HaAuth.signedIn) || FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase) ||
             // On screen, not only open: each of them fades out after it's closed, and shows all it had until then.
@@ -1388,7 +1395,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** A browser's touches ([dev.glassworks.manage.ManageRemote]), on this activity's layers. */
-    private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = ::refusesRemote) }
+    private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = { refusesRemote() }) }
 
     private val remoteHands = object : dev.glassworks.manage.AppScreen.Hands {
         override fun release() = remoteTouch.release()
@@ -1406,21 +1413,18 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 // A list or a dialog of a card's own is in front, in a window no touch here reaches: Back closes it, as at the panel.
                 return dev.glassworks.platform.AppWindows.back(window.decorView) { closed -> done(if (closed) null else manageText("manage.remote.covered")) }
             }
-            refusesRemote()?.let { return done(it) }
+            refusesRemote(key)?.let { return done(it) }
             glassworks.screen.userActivity()
             if (key == dev.glassworks.manage.PanelScreen.Key.BACK) onBackPressed() else goHome()
             done(null)
         }
     }
 
-    /** Why a browser's touch does nothing now, or null: the panel's own screens are for the person in front of it. */
-    private fun refusesRemote(): String? = when {
-        !runtime.panelScreen.inControl -> manageText("manage.remote.ended")
-        showsPrivate() -> manageText("manage.remote.private")
-        !screenLit() -> manageText("manage.remote.dark")
-        !resumed || !hasWindowFocus() -> manageText("manage.remote.covered")
-        else -> null
-    }
+    /** Why a browser's touch or [key] does nothing now, or null: the panel's own screens are for the person in front of it. */
+    private fun refusesRemote(key: dev.glassworks.manage.PanelScreen.Key? = null): String? = dev.glassworks.manage.RemoteView(
+        inControl = runtime.panelScreen.inControl, ownPrivate = ownPrivate(), pagePrivate = dev.glassworks.engine.ShowsPrivate.on(root),
+        lit = screenLit(), front = resumed && hasWindowFocus(),
+    ).refuses(key)
 
     private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
@@ -1877,7 +1881,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 notDrawnAfterAll()
                 if (hasNetwork()) {
                     offlineShown = false
-                    showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS))
+                    showLoadingScreen(LoadingOverlay.State.Unreachable(dashboardHost(), SystemClock.elapsedRealtime() + RETRY_MS,
+                        other = glassworks.discovery?.other?.let { prefs.wouldUse(it.url) } == true))
                     offlineRelays.pageFailed()
                     if (prefs.loadsFoundAddress) glassworks.discovery?.findAgain() // DHCP may have moved Home Assistant (#449)
                 } else {

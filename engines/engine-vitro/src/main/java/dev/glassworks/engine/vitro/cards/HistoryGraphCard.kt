@@ -517,7 +517,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             host.says(taps, "timeline") { TimelineWords(ctx, rows, bars, names, showNames, insideLabels) }
         }
         fun line(host: ZoomableChart, i: Int, spec: LineChartSpec) {
-            host.draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) }
+            host.draw(spec.heightCss) { z, w, h, pan -> HaLineChart.scene(spec.at(z, pan = pan), w, ctx, h) }
             host.says(taps, chartKey(history.line[i])) { z -> HistoryLineWords(ctx, history.line[i], spec.at(z)) }
         }
         taps.begin()

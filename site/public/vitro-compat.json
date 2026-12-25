@@ -3266,13 +3266,7 @@
           "update-actions": {
             "keys": {
               "type": "any",
-              "backup": {
-                "values": [
-                  "yes",
-                  "no"
-                ],
-                "why": "HA asks about the backup in a dialog of its own"
-              }
+              "backup": "any"
             }
           },
           "vacuum-fan-speed": {

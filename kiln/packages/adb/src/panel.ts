@@ -25,6 +25,8 @@ export interface PanelShell {
   pull?(path: string, o?: { signal?: AbortSignal; maxBytes?: number }): Promise<Uint8Array>;
   /** Restarts the device into its bootloader (adb's `reboot:bootloader` service, as `adb reboot bootloader`), if the transport can. */
   rebootToBootloader?(): Promise<void>;
+  /** Restarts the device into Rockchip's RockUSB Loader (adb's `reboot:loader` service, as `adb reboot loader`), if the transport can. */
+  rebootToLoader?(): Promise<void>;
   /** Lets go of the connection, so the next connect to the same device starts clean. */
   close?(): Promise<void>;
 }
@@ -222,6 +224,29 @@ export class Panel implements PanelShell {
     // a reply that never comes counts as done too (the device may be gone already), after REBOOT_MS
     await Promise.race([this.adb.power.bootloader().catch(() => {}), new Promise((r) => setTimeout(r, REBOOT_MS))]);
     await Promise.race([this.adb.close().catch(() => {}), new Promise((r) => setTimeout(r, RELEASE_MS))]);
+  }
+
+  /**
+   * adb's `reboot:loader` (Rockchip RockUSB Loader). Propagates errors where adbd refused to open the reboot
+   * service (`Socket open failed`); a lost reply after command acceptance counts as done, with bounded cleanup.
+   */
+  async rebootToLoader(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        this.adb.power.reboot('loader').catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          if (/Socket open failed/i.test(msg)) throw err;
+        }),
+        new Promise<void>((r) => { timer = setTimeout(() => { r(); }, REBOOT_MS); }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      await Promise.race([
+        this.adb.close().catch(() => {}),
+        new Promise<void>((r) => { setTimeout(() => { r(); }, RELEASE_MS); }),
+      ]);
+    }
   }
 
   /** Lets go of the connection; WebUSB's close has no deadline, so it waits at most RELEASE_MS. */

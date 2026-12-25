@@ -34,12 +34,13 @@ internal class MoreInfoRows private constructor(
         /**
          * An administrator gets all of them where Home Assistant's sidebar is in view. Without one, as a panel is by default,
          * none that leads into Home Assistant's settings, which its owner has put out of reach (docs/vitro-differences.md):
-         * its own dialog does at every view. Anybody has a camera's snapshot, as in Home Assistant.
+         * the details stay, which Vitro shows itself and which lead nowhere. Anybody has a camera's snapshot, as in Home Assistant.
          */
         fun of(about: About, admin: Boolean, sidebarHidden: Boolean): MoreInfoRows {
             val snapshot = if (about.domain == "camera") listOf(Row.SNAPSHOT) else emptyList()
             val groups = when {
-                !admin || sidebarHidden -> listOf(snapshot)
+                !admin -> listOf(snapshot)
+                sidebarHidden -> listOf(snapshot, listOf(Row.DETAILS))
                 else -> listOf(
                     snapshot, listOf(Row.ADD_TO),
                     if (about.favorites) listOf(Row.EDIT_FAVORITES) else emptyList(),

@@ -53,8 +53,8 @@ class LoadingOverlay(
         /** Nothing to wait for (Wi-Fi off, no network): dimmed plates and, when given, one way to fix it. */
         data class Offline(val title: String, val detail: String, val action: String? = null) : State
 
-        /** Home Assistant doesn't answer: the top plate rose and dashed, and when it tries again. */
-        data class Unreachable(val host: String, val retryAt: Long) : State
+        /** Home Assistant doesn't answer: the top plate rose and dashed, and when it tries again. [other]: another one does. */
+        data class Unreachable(val host: String, val retryAt: Long, val other: Boolean = false) : State
     }
 
     /** The [State.Offline] button. */
@@ -127,8 +127,9 @@ class LoadingOverlay(
         stack.measure(MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(side, MeasureSpec.EXACTLY))
         rest.drawable?.let { d -> rest.measure(MeasureSpec.makeMeasureSpec(d.intrinsicWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(d.intrinsicHeight, MeasureSpec.EXACTLY)) }
         measureExact(word, w, (WORD_CSS * WORD_LINE * scale).toInt())
-        // Offline can have more to say than fits beside each other: two lines, clear of the edges.
-        if (state is State.Offline && line.paint.measureText(line.text.toString()) > w * 0.96f) {
+        // Some have more to say than fits beside each other: more lines, clear of the edges.
+        val words = line.text.toString()
+        if (line.maxLines != 1 && ('\n' in words || line.paint.measureText(words) > w * 0.96f)) {
             line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             // The same room around them as around one line: without font padding, letters reach past the text's own height.
             measureExact(line, line.measuredWidth, line.measuredHeight + (LINE_CSS * 0.6f * scale).toInt())
@@ -149,7 +150,8 @@ class LoadingOverlay(
         word.layout(0, wordTop, w, wordTop + word.measuredHeight)
         // The status line takes the device line's place, near the bottom: the same centre line.
         val deviceMid = (viewH - DEVICE_BOTTOM - DEVICE_CSS / 2) * scale
-        val lineTop = (deviceMid - line.measuredHeight / 2f).toInt()
+        // More lines on a narrow screen grow upwards from the edge's own margin.
+        val lineTop = (deviceMid - line.measuredHeight / 2f).coerceAtMost(h - LINE_CSS * 0.6f * scale - line.measuredHeight).toInt()
         val lineLeft = (w - line.measuredWidth) / 2
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
         // Offline's one way out: between the wordmark and the line.
@@ -226,8 +228,9 @@ class LoadingOverlay(
         shownSince = now
         removeCallbacks(tick)
         action.visibility = View.GONE
-        line.setSingleLine(s !is State.Offline)
-        if (s is State.Offline) line.maxLines = 2
+        val lines = if (s is State.Offline) 2 else if (s is State.Unreachable && s.other) 4 else 1
+        line.setSingleLine(lines == 1)
+        if (lines > 1) line.maxLines = lines
         line.text = lineOf(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
@@ -390,7 +393,7 @@ class LoadingOverlay(
         const val BOOT_GLOW = 0.90f
 
         private fun sameKind(a: State?, b: State?): Boolean = when {
-            a is State.Unreachable && b is State.Unreachable -> a.host == b.host
+            a is State.Unreachable && b is State.Unreachable -> a.host == b.host && a.other == b.other
             else -> false
         }
 
@@ -398,7 +401,7 @@ class LoadingOverlay(
         fun lineOf(s: State, now: Long = SystemClock.elapsedRealtime()): String = when (s) {
             is State.Connecting -> if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
             is State.Offline -> if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
-            is State.Unreachable -> "$UNREACHABLE · ${unreachableLine(s, now)}"
+            is State.Unreachable -> "$UNREACHABLE · ${unreachableLine(s, now)}" + if (s.other) "\n" + T("onboarding.loading.other") else ""
         }
 
         /** "Trying again in 4 s · homeassistant.local"; "Trying again…" once the time has come. */
