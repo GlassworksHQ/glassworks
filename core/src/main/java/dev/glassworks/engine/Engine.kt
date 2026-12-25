@@ -92,7 +92,10 @@ data class EngineSettings(
      * [dashboard].
      */
     val localOrigin: String? = null,
-)
+) {
+    /** [zoom] as Android's `densityDpi`, 0 for the screen's own: every engine draws at this one, so their pages match. */
+    val densityDpi: Int get() = if (zoom > 0f) Math.round(zoom * 160f) else 0
+}
 
 /** A page in one activity. Call it on the main thread. */
 interface Page {
