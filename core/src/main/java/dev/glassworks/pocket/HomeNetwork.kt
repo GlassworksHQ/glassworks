@@ -1,0 +1,117 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import dev.glassworks.platform.Platform
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.security.MessageDigest
+
+/** What the phone is connected to, as far as that says in which house it is. */
+data class HomeNetwork(
+    /** Connected to anything at all. */
+    val any: Boolean,
+    /** Over a Wi-Fi or a cable, which a house has, and not over mobile data. */
+    val local: Boolean = false,
+    /**
+     * What this Wi-Fi or cable looks like ([lookOf]), or null while it hasn't said. Two networks may look the same: with
+     * this, nobody is told apart from someone who wants to be mistaken for them. With a VPN on, the same Wi-Fi has another
+     * one: what's sent may go through the VPN then, and not to the house.
+     */
+    val look: String? = null,
+    val vpn: Boolean = false,
+    /** This Wi-Fi wants someone to sign in on a page of its own first. Until then that page answers for everyone. */
+    val portal: Boolean = false,
+    /** This connection, and with a VPN on another one. The same Wi-Fi is another one the next time, also after the phone was started again. */
+    val which: Long = 0,
+) {
+    /** Hears when the phone is on another network, or this one changed, on the main thread and once it's settled. */
+    class Watch(private val context: Context, private val changed: () -> Unit) {
+        private val main = Handler(Looper.getMainLooper())
+        private val tell = Runnable { changed() }
+        private var callback: ConnectivityManager.NetworkCallback? = null
+
+        fun start() {
+            if (callback != null) return
+            val heard = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) = soon()
+                override fun onLost(network: Network) = soon()
+                override fun onLinkPropertiesChanged(network: Network, properties: LinkProperties) = soon()
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) = soon()
+            }
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+            runCatching { Platform.registerDefaultNetworkCallback(cm, heard) }.onSuccess { callback = heard }
+        }
+
+        /** Leaving the Wi-Fi, a phone is on none for a moment, and then on mobile data. */
+        private fun soon() { main.removeCallbacks(tell); main.postDelayed(tell, SETTLED_MS) }
+
+        fun stop() {
+            main.removeCallbacks(tell)
+            callback?.let { c -> runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(c) } }
+            callback = null
+        }
+    }
+
+    companion object {
+        private const val SETTLED_MS = 1_200L
+        private const val VPN = "+vpn"
+
+        /** Replaceable in tests. */
+        @Volatile internal var read: (Context) -> HomeNetwork = ::readNow
+
+        fun now(context: Context): HomeNetwork = read(context)
+
+        @Suppress("DEPRECATION") // allNetworks: there's no other way to ask at once
+        private fun readNow(context: Context): HomeNetwork {
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return HomeNetwork(any = false)
+            return runCatching {
+                val active = cm.activeNetwork ?: return HomeNetwork(any = false)
+                val now = cm.getNetworkCapabilities(active) ?: return HomeNetwork(any = false)
+                val vpn = now.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                fun house(c: NetworkCapabilities) = !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                    (c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))
+                // Under a VPN the Wi-Fi is still there.
+                val here = if (house(now)) active else if (vpn) cm.allNetworks.firstOrNull { n -> cm.getNetworkCapabilities(n)?.let(::house) == true } else null
+                val caps = here?.let(cm::getNetworkCapabilities)
+                HomeNetwork(
+                    any = true, local = here != null, look = here?.let(cm::getLinkProperties)?.let(::lookOf)?.let { if (vpn) "$it$VPN" else it }, vpn = vpn,
+                    portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true, which = (here ?: active).networkHandle xor (Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong() shl 48) xor (if (vpn) 1 else 0),
+                )
+            }.getOrDefault(HomeNetwork(any = false))
+        }
+
+        private fun lookOf(p: LinkProperties): String? = lookOf(
+            gateways = p.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway },
+            addresses = p.linkAddresses.map { it.address to it.prefixLength }, dns = p.dnsServers, domains = p.domains.orEmpty(),
+        )
+
+        /**
+         * A network by its router, its range of addresses, its name servers and its domain, which any app may read. Only a
+         * digest of them: the app never needs to know them again. Without the phone's own address, which changes. In two
+         * parts, the router and the range first: a router that names another name server is still the same house's.
+         */
+        internal fun lookOf(gateways: List<InetAddress>, addresses: List<Pair<InetAddress, Int>>, dns: List<InetAddress>, domains: String): String? {
+            fun text(a: InetAddress) = a.hostAddress.orEmpty().substringBefore('%')
+            val routers = gateways.filter { !it.isAnyLocalAddress }.map(::text).sorted()
+            val ranges = addresses.filter { it.first is Inet4Address }.map { (a, bits) -> "${range(a.address, bits)}/$bits" }.sorted()
+            if (routers.isEmpty() && ranges.isEmpty()) return null
+            return digest("$routers $ranges") + "." + digest("${dns.map(::text).sorted()} ${domains.lowercase()}")
+        }
+
+        private fun range(address: ByteArray, bits: Int): String =
+            address.mapIndexed { i, b -> val left = (bits - 8 * i).coerceIn(0, 8); b.toInt() and 0xff and (0xff shl (8 - left)) and 0xff }.joinToString(".")
+
+        private fun digest(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).take(8).joinToString("") { "%02x".format(it) }
+    }
+}

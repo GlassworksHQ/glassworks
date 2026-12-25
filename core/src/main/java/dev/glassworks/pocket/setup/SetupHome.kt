@@ -52,7 +52,7 @@ internal class SetupHome(
          * be saved.
          */
         fun add(context: Context, home: SetupHome, space: String?): SetupHome? =
-            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true, plain = home.plain)?.let { home.with(id = it.id) }
+            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true, plain = home.plain)?.let { HaAuth.signedInAt(it.id, home.url); home.with(id = it.id) }
 
         /** Pocket: the home that was [add]ed and never opened, or null. Also null while the key store can't open its sign-in. */
         fun unfinished(context: Context): SetupHome? {
@@ -87,6 +87,7 @@ internal class SetupHome(
             FirstRun.done(context)
             val homes = KioskPrefs(context).homes
             homes?.current?.let { now -> homes.change(now.id) { h -> h.copy(name = home.name.ifEmpty { h.name }, addresses = h.addresses.map { if (it.url == home.url) it.copy(plain = home.plain) else it }) } }
+            homes?.current?.takeIf { it.used }?.let { HaAuth.signedInAt(it.id, home.url) }
             return true
         }
 

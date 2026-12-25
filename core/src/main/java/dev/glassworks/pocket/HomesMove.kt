@@ -67,7 +67,7 @@ internal object HomesMove {
         if (homes != null) {
             if (!homes.signInsReadable) return false
             val home = homes.current
-            val auth = home?.let { homes.signIn(it.id) }
+            val auth = home?.let { homes.signInAt(it, homes.reach(it)) } // a panel has the one address
             if (!homes.lend(home?.id)) return false
             val e = prefs.settingsFile.edit()
             fun put(key: String, value: String?) { if (value.isNullOrEmpty()) e.remove(key) else e.putString(key, value) }

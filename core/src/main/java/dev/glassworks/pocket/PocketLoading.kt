@@ -79,7 +79,11 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     /** The seconds to the next try, under [line] and apart from it: TalkBack says what's wrong once, and not every second. */
     private val wait = text(15f, Inter.REGULAR, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
-    private val again = button(T("pocket.loading.tryNow")) { retrying(); changed(); tryNow() }
+    private val again = button(T("pocket.loading.tryNow")) { stuck?.invoke() ?: run { retrying(); changed(); tryNow() } }
+
+    /** What [again] does while waiting is no use ([stuck]). */
+    private var stuck: (() -> Unit)? = null
+    val isStuck get() = stuck != null
 
     /** Another way than waiting, beside [again] or under it: [elsewhere]. */
     private val other = button("") { leave() }
@@ -141,6 +145,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     fun connecting(home: String) {
         this.home = home
         opened = null
+        unstuck()
         clock.cover()
         if (unreachable) {
             retrying()
@@ -159,6 +164,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         this.home = home
         this.retryAt = retryAt
         opened = null
+        unstuck()
         clock.cover()
         removeCallbacks(late)
         timed = false
@@ -170,6 +176,27 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         removeCallbacks(count)
         count.run()
         changed()
+    }
+
+    /** Nothing gets through by waiting: it says [words] and [why], and [act] is on the button, which does [then]. */
+    fun stuck(words: String, why: String, act: String, then: () -> Unit) {
+        startOver()
+        opened = null
+        clock.cover()
+        clock.troubled = true
+        clock.says = true
+        says(words)
+        wait.text = why
+        again.text = act
+        stuck = then
+        changed()
+    }
+
+    private fun unstuck() {
+        if (stuck == null) return
+        stuck = null
+        clock.troubled = false
+        again.text = T("pocket.loading.tryNow")
     }
 
     private fun connectingTo() = if (home.isEmpty()) LoadingOverlay.CONNECTING else T("pocket.loading.connecting", "home" to home)
@@ -203,6 +230,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     /** Another home opens: nothing that was said of the last one is about it. */
     fun startOver() {
+        unstuck()
         for (r in listOf(late, settle, count)) removeCallbacks(r)
         unreachable = false
         timed = false
@@ -478,7 +506,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         other.translationX = aloneX * (1 - bad)
         other.translationY = aloneY * (1 - bad)
         other.isEnabled = offered && open < 0f
-        again.isEnabled = clock.troubled && open < 0f && retryAt > 0 // not while it's trying already
+        again.isEnabled = clock.troubled && open < 0f && (retryAt > 0 || stuck != null) // not while it's trying already
 
         night = span(clock.passed, 0f, 400f)
         hole = clear > 0f
