@@ -18,6 +18,7 @@
   "vitro.handoff.page_tab": "More Info ({tab})",
   "vitro.handoff.pop_up": "a Bubble Card pop-up",
   "vitro.handoff.slow": "This is taking longer than usual",
+  "vitro.row.main_entity": "Please define a main entity.",
   "vitro.styles.at_rule": "an `@` rule",
   "vitro.styles.character": "a character it doesn't read",
   "vitro.styles.declaration": "a declaration it doesn't read",

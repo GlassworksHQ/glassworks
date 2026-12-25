@@ -1059,7 +1059,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "custom:clock-feature" }] }, "`features[0].type: custom:clock-feature`");
-    frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
+    frontend({ type: "entities", entities: [{ type: "custom:template-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:template-entity-row`");
     native({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] });
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     native({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png", style: { left: "50%", top: "50%", width: "25%", transform: "translate(-50%, -50%) rotate(-15deg)" } }] });

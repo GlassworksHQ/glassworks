@@ -1,0 +1,121 @@
+{
+ "title": "multiple-entity-row: values beside a switch or a state, with headers, units and rounded numbers",
+ "frames": [],
+ "card": {
+  "type": "entities",
+  "title": "Garden",
+  "entities": [
+   {
+    "type": "custom:multiple-entity-row",
+    "entity": "switch.pump",
+    "toggle": true,
+    "state_color": true,
+    "secondary_info": "last-changed",
+    "entities": [
+     {
+      "entity": "sensor.pump_power",
+      "name": "Power",
+      "format": "precision0"
+     },
+     {
+      "entity": "sensor.pump_energy",
+      "name": "Energy",
+      "unit": "kWh"
+     }
+    ]
+   },
+   {
+    "type": "custom:multiple-entity-row",
+    "entity": "sensor.greenhouse_temperature",
+    "name": "Greenhouse",
+    "state_header": "Now",
+    "entities": [
+     {
+      "entity": "sensor.greenhouse_humidity",
+      "name": "Air"
+     }
+    ]
+   },
+   {
+    "type": "custom:multiple-entity-row",
+    "entity": "binary_sensor.greenhouse_door",
+    "show_state": false,
+    "name": "Door and probe",
+    "icon": "mdi:greenhouse",
+    "entities": [
+     "sensor.old_probe",
+     {
+      "entity": "binary_sensor.greenhouse_door",
+      "name": "Door"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.pump_power": {
+    "state": "1234.5",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Pump power",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.pump_energy": {
+    "state": "8.421",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Pump energy",
+     "unit_of_measurement": "kWh",
+     "device_class": "energy",
+     "state_class": "total"
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Garden pump"
+    }
+   },
+   "sensor.greenhouse_temperature": {
+    "state": "21.46",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Greenhouse",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   },
+   "sensor.greenhouse_humidity": {
+    "state": "58",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Greenhouse humidity",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "state_class": "measurement"
+    }
+   },
+   "binary_sensor.greenhouse_door": {
+    "state": "off",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Greenhouse door",
+     "device_class": "door"
+    }
+   },
+   "sensor.old_probe": {
+    "state": "unavailable",
+    "last_changed": "-25m",
+    "attributes": {
+     "friendly_name": "Old probe"
+    }
+   }
+  }
+ }
+}
