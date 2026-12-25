@@ -200,6 +200,10 @@ class VitroEngine(
     /** The fallback's: GeckoView may have opened (a dashboard Vitro hands to it), and Vitro saves nothing it would lose. */
     override fun beforeRestart(done: () -> Unit) = fallback.beforeRestart(done)
 
+    /** Vitro takes its dashboard once, so its app restarts; one whose engine is only the browser needn't. */
+    override fun readdress(context: Context, done: (Boolean) -> Unit) =
+        if (activeInProcess == true) done(false) else fallback.readdress(context, done)
+
     /** HA's profile language as Vitro's own connection hears it, live: one listener per engine ([VitroLanguageWatch]). */
     override fun watchLanguage(changed: (String) -> Unit): AutoCloseable = languageWatch.watch(changed)
     private val languageWatch = VitroLanguageWatch()

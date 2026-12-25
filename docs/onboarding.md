@@ -266,8 +266,8 @@ line, both ways:
   (root helper installed) and `radio.answered` (the panel's radio step is answered; an app that doesn't
   send `answered` restarts the radio on a same-mode request). Unknown optional fields are left out.
 - `ha.set_url` (first name `set_ha`, which still works) with `url` (http/https only): applied on the main thread exactly as the `url` intent extra
-  (dashboard URL setting saved, then the dashboard reloads, or the process restarts when the
-  secure-context hosts or the dashboard's origin (scheme, host or port) change, after the reply). The panel's setup screen moves on by itself.
+  (dashboard URL setting saved, then the dashboard loads, after the reply. The app only restarts for it
+  on Vitro and the legacy engine, when the dashboard's host or origin changes). The panel's setup screen moves on by itself.
 - `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place. An optional `engine` changes the display mode. Older clients leave the current mode alone.
 - `shards.install` takes an array of official catalog `ids` over USB. The panel verifies each package before installing and enabling it. Engine changes and newly enabled shards share one app restart after the channel closes.
 - `radio.set_mode` (first name `set_radio`) with `mode`: through `RadioController.request`, like the
@@ -385,13 +385,23 @@ A dashboard URL set by hand on a `.local` host (`http://homeassistant.local:8123
 the address discovery stored, on Android 6 to 11, whose resolver can't look up `.local` names (#449).
 The setting keeps the name; the engine's secure-context host, the sign-in base and relative media URLs
 use the address. A failed load browses for Home Assistant again, in case DHCP moved it, and a new
-address restarts the app onto it. `https://` URLs keep the name, since the certificate is for it.
+address is loaded like any new one (below). `https://` URLs keep the name, since the certificate is for it.
 Android 12 and later load the URL as set.
 
-Finding Home Assistant restarts the app: Gecko reads the Home Assistant host into its secure-context
-allowlist only at startup, and the legacy engine holds every page to the origin it starts with. When the
-setup screen is up at that restart, the new process puts it up again at once (`setup_up_at_restart`, read
-once), and for its first 20 s the Sign in step says *Connecting to Home Assistant…* until the page shows
+Finding Home Assistant doesn't restart the app on GeckoView. Its host has to be on Gecko's list of secure
+contexts (the microphone over plain http), and Gecko takes a new list while it runs (`GeckoEngine.readdress`,
+`SecureHosts`): `dom.securecontext.allowlist`, on the **default** branch only. A value on the user branch is
+saved in Gecko's profile and would count for more than the app's own list at every later start. The same list
+goes into the prefs file. The page loads once Gecko has confirmed it, and if it doesn't within 2 seconds the
+app restarts as before. Verified on GeckoView 159 on an Android 10 emulator (2026-12-25) with Gecko's default
+processes, with Fission and with everything in one process: the microphone, AudioWorklet and service workers
+work after the next load, and other hosts stay off.
+
+It does restart the app on Vitro, which takes its dashboard once, and on the legacy engine, which holds every
+page to the origin it starts with. When the setup screen is up at that restart, the new process puts it up
+again at once (`setup_up_at_restart`, read once).
+
+Either way, for the first 20 s the Sign in step says *Connecting to Home Assistant…* until the page shows
 whether a sign-in is needed: Home Assistant's login page asks for one, and a session the page already has
 goes on. So Home Assistant's page never shows between the Wi-Fi step and the sign-in (a Mirror run,
 2026-11-20). On a frame without touch, the screen stays on for as long as the setup screen is up.
