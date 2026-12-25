@@ -870,9 +870,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    private fun hasStates(case: ParityCase): Boolean = File(root, "corpus/${case.id}.json").takeIf(File::isFile)
+        ?.let { JSONObject(it.readText()).optJSONObject("fixture")?.optJSONObject("states")?.length() ?: 0 } ?: 0 > 0
+
     /** Runs after each layout pass of the view, as a global layout listener does on the device. */
     internal var afterLayout: ((View) -> Unit)? = null
 
+    /** [render] for [ParityHarnessCase], which reports a case without a reference itself, and draws a new one to learn what to ask HA for. */
+    fun renderForHarness(case: ParityCase, ref: ParityReference?): VitroRender = render(case, ref, bare = ref == null)
+
+    /**
+     * [case] as Vitro draws it. Its entities' states come with [ref]: without them most cards say their entity isn't there, and two
+     * such drawings are alike whatever changed (#3493). So a case whose fixture has states needs its reference, unless the caller says [bare].
+     */
     fun render(
         case: ParityCase,
         ref: ParityReference?,
@@ -880,7 +890,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         drawIslands: Boolean = true,
         probeDisabledTaps: Boolean = true,
         keepServing: Boolean = false,
+        bare: Boolean = false,
     ): VitroRender {
+        check(bare || ref != null || case.frontendFixture != null || !hasStates(case)) { "${case.id}: its fixture has states, and without its reference none of them get here" }
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
         caseId = case.id
