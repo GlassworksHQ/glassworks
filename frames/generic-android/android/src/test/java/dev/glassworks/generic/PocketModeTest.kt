@@ -9,6 +9,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.view.WindowManager
 import dev.glassworks.BootReceiver
@@ -61,7 +63,7 @@ import org.robolectric.shadows.ShadowChoreographer
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
     ],
 )
-@GraphicsMode(GraphicsMode.Mode.NATIVE) // the loading screen starts once it has drawn
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PocketModeTest {
     private val app get() = RuntimeEnvironment.getApplication() as GenericApp
     private val base = "http://192.0.2.10:8123"
@@ -98,6 +100,9 @@ class PocketModeTest {
     private fun loads() = GeckoShadows.events.filter { ".load " in it }.map { it.substringAfter(".load ") }
     private fun started() = generateSequence { shadowOf(app).nextStartedActivity }.map { it.component?.className }.toList()
 
+    /** On screen for the first time: Robolectric never draws a window, and the loading screen starts once it has drawn. */
+    private fun ActivityController<PocketActivity>.seen() = apply { get().window.decorView.draw(Canvas(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))) }
+
     /** In Pocket on GeckoView alone (the shadows'), signed in to [base] unless [signedIn] is false. */
     private fun pocket(signedIn: Boolean = true, intent: Intent = Intent(app, PocketActivity::class.java)): PocketActivity {
         val prefs = KioskPrefs(app)
@@ -107,6 +112,8 @@ class PocketModeTest {
         if (signedIn) prefs.auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
         val c = Robolectric.buildActivity(PocketActivity::class.java, intent).setup()
         opened = c
+        pass(48)
+        c.seen()
         idle()
         return c.get()
     }
