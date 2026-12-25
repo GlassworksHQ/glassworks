@@ -258,28 +258,30 @@ internal class LayoutCardAreaGrid(
         private val EM_VAL = Regex("""^([0-9]+(?:\.[0-9]+)?)em$""", RegexOption.IGNORE_CASE)
         private val MODELLED_ROW_ATOM = Regex("""^(?:auto|0|0fr|[0-9]+(?:\.[0-9]+)?(?:px|em)|fit-content\(\s*100%\s*\))$""", RegexOption.IGNORE_CASE)
 
+        /** Splits [text] on ASCII whitespace outside parentheses. */
+        internal fun splitTopLevel(text: String): List<String> {
+            val parts = ArrayList<String>()
+            val cur = StringBuilder()
+            var depth = 0
+            for (c in text.trim()) {
+                when {
+                    c == '(' -> { depth++; cur.append(c) }
+                    c == ')' -> { depth--; cur.append(c) }
+                    c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
+                    else -> cur.append(c)
+                }
+            }
+            if (cur.isNotEmpty()) parts += cur.toString()
+            return parts
+        }
+
         /** True when every token of [raw] is a row track [parseRowTracks] models accurately. */
         internal fun isModelledRowTracks(raw: String): Boolean {
             val s = raw.trim()
             if (s.isEmpty() || s.equals("none", ignoreCase = true)) return true
-            fun split(text: String): List<String> {
-                val parts = ArrayList<String>()
-                val cur = StringBuilder()
-                var depth = 0
-                for (c in text) {
-                    when {
-                        c == '(' -> { depth++; cur.append(c) }
-                        c == ')' -> { depth--; cur.append(c) }
-                        c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
-                        else -> cur.append(c)
-                    }
-                }
-                if (cur.isNotEmpty()) parts += cur.toString()
-                return parts
-            }
-            return split(s).all { tok ->
+            return splitTopLevel(s).all { tok ->
                 val m = REPEAT.find(tok)
-                if (m != null) split(m.groupValues[2].trim()).all { MODELLED_ROW_ATOM.matches(it) }
+                if (m != null) splitTopLevel(m.groupValues[2]).all { MODELLED_ROW_ATOM.matches(it) }
                 else MODELLED_ROW_ATOM.matches(tok)
             }
         }
@@ -342,32 +344,17 @@ internal class LayoutCardAreaGrid(
             val s = raw?.trim().orEmpty()
             if (s.isEmpty() || s.equals("none", ignoreCase = true)) return emptyList()
             val out = ArrayList<RowTrack>()
-            fun split(text: String): List<String> {
-                val parts = ArrayList<String>()
-                val cur = StringBuilder()
-                var depth = 0
-                for (c in text) {
-                    when {
-                        c == '(' -> { depth++; cur.append(c) }
-                        c == ')' -> { depth--; cur.append(c) }
-                        c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
-                        else -> cur.append(c)
-                    }
-                }
-                if (cur.isNotEmpty()) parts += cur.toString()
-                return parts
-            }
             fun parseOne(tok: String): RowTrack = when {
                 tok == "0" || tok.equals("0px", ignoreCase = true) || tok.equals("0em", ignoreCase = true) -> RowTrack(0f)
                 PX_VAL.matches(tok) -> RowTrack(PX_VAL.find(tok)!!.groupValues[1].toFloat())
                 EM_VAL.matches(tok) -> RowTrack(EM_VAL.find(tok)!!.groupValues[1].toFloat() * emFontDp)
                 else -> RowTrack(null) // auto, 0fr, fit-content(100%)
             }
-            for (tok in split(s)) {
+            for (tok in splitTopLevel(s)) {
                 val m = REPEAT.find(tok)
                 if (m != null) {
                     val n = m.groupValues[1].toInt().coerceIn(1, 24)
-                    val inner = split(m.groupValues[2].trim()).map(::parseOne)
+                    val inner = splitTopLevel(m.groupValues[2]).map(::parseOne)
                     repeat(n) { out += inner }
                 } else {
                     out += parseOne(tok)

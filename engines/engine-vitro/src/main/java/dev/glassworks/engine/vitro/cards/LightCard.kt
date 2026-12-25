@@ -64,7 +64,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /** `hui-light-card`: `#controls` (16 px padding) around `#slider` (`min-width: 100px`, `max-width: 200px`), or the name if wider. */
     override fun minContentWidthPx(): Int {
         if (col.visibility == GONE) return 0
-        val nameMin = if (nameView.visibility == GONE) 0 else PlantReadingsRow.minContent(nameView) + ctx.px(32f)
+        val nameMin = if (nameView.visibility == GONE) 0 else kotlin.math.ceil(PlantReadingsRow.minContent(nameView)).toInt() + ctx.px(32f)
         return maxOf(ctx.px(132f), nameMin) + paddingLeft + paddingRight
     }
 

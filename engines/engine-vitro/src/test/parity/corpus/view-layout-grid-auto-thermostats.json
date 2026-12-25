@@ -1,0 +1,122 @@
+{
+ "title": "layout-card grid view: multi-column auto tracks with thermostats and 50% 50% mediaquery",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "auto",
+   "grid-template-rows": "auto",
+   "grid-template-areas": "\"one two three\"\n\"footer footer footer\"",
+   "mediaquery": {
+    "(max-width: 1055px)": {
+     "grid-template-columns": "50% 50%",
+     "grid-template-areas": "\"one two\"\n\"three .\"\n\"footer footer\""
+    }
+   }
+  },
+  "cards": [
+   {
+    "type": "thermostat",
+    "entity": "climate.living",
+    "name": "Living",
+    "view_layout": {
+     "grid-area": "one"
+    }
+   },
+   {
+    "type": "thermostat",
+    "entity": "climate.kitchen",
+    "name": "Kitchen",
+    "view_layout": {
+     "grid-area": "two"
+    }
+   },
+   {
+    "type": "thermostat",
+    "entity": "climate.bedroom",
+    "name": "Bedroom",
+    "view_layout": {
+     "grid-area": "three"
+    }
+   },
+   {
+    "type": "entities",
+    "title": "Overrides",
+    "show_header_toggle": false,
+    "entities": [
+     "light.hall_lamp"
+    ],
+    "view_layout": {
+     "grid-area": "footer"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.living": {
+    "state": "heat",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Living",
+     "current_temperature": 21.5,
+     "temperature": 22,
+     "min_temp": 10,
+     "max_temp": 30,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ]
+    }
+   },
+   "climate.kitchen": {
+    "state": "cool",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Kitchen",
+     "current_temperature": 20.0,
+     "temperature": 19,
+     "min_temp": 10,
+     "max_temp": 30,
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ]
+    }
+   },
+   "climate.bedroom": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "current_temperature": 18.5,
+     "temperature": 18,
+     "min_temp": 10,
+     "max_temp": 30,
+     "hvac_modes": [
+      "off",
+      "heat"
+     ]
+    }
+   },
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

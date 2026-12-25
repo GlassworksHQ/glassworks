@@ -151,8 +151,6 @@ object NativeOptions {
         }.reasons.toList()
 
     private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
-    private val QUOTED_AREA_ROW = Regex("\"([^\"]*)\"|'([^']*)'")
-    private val AREA_WS = Regex("[ \\t\\r\\n\\f]+")
     private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
 
     private fun autoGridColumnReason(subject: String, layout: JSONObject?, cards: JSONArray?): String? {
@@ -171,15 +169,15 @@ object NativeOptions {
             }
         }
         for (eff in layouts) {
-            val areas = parseAreaInfo(eff.optString("grid-template-areas", ""))
+            val areas = dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.parseAreas(eff.optString("grid-template-areas", ""))
             val colTokens = expandColumnTokens(eff.optString("grid-template-columns", ""))
-            val areaCols = areas?.first ?: 0
+            val areaCols = areas?.firstOrNull()?.size ?: 0
             val totalCols = maxOf(colTokens.size, areaCols)
             val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
             if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
                 return "$subject `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
             }
-            val names = areas?.second.orEmpty()
+            val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
             for (c in cardObjs) {
                 val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
                 val t = ga.trim()
@@ -209,56 +207,16 @@ object NativeOptions {
         }
     }
 
-    private fun parseAreaInfo(raw: String): Pair<Int, Set<String>>? {
-        val s = raw.trim()
-        if (s.isEmpty() || s == "none") return null
-        val rows = QUOTED_AREA_ROW.findAll(s).map { m ->
-            (m.groupValues[1].ifEmpty { m.groupValues[2] }).trim().split(AREA_WS).filter { it.isNotEmpty() }
-        }.toList()
-        if (rows.isEmpty() || rows.any { it.isEmpty() } || QUOTED_AREA_ROW.replace(s, "").isNotBlank()) return null
-        val cols = rows[0].size
-        if (rows.any { it.size != cols }) return null
-        val names = LinkedHashSet<String>()
-        for (name in rows.flatten().toSet()) {
-            if (name.all { it == '.' }) continue
-            val cells = rows.flatMapIndexed { r, row -> row.mapIndexedNotNull { c, n -> if (n == name) r to c else null } }
-            val r0 = cells.minOf { it.first }; val r1 = cells.maxOf { it.first }
-            val c0 = cells.minOf { it.second }; val c1 = cells.maxOf { it.second }
-            if (cells.size != (r1 - r0 + 1) * (c1 - c0 + 1)) return null
-            names += name
-        }
-        return cols to names
-    }
-
-    private fun expandColumnTokens(raw: String): List<String> {
-        val out = ArrayList<String>()
-        fun split(s: String): List<String> {
-            val parts = ArrayList<String>()
-            val cur = StringBuilder()
-            var depth = 0
-            for (c in s) {
-                when {
-                    c == '(' -> { depth++; cur.append(c) }
-                    c == ')' -> { depth--; cur.append(c) }
-                    c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
-                    else -> cur.append(c)
-                }
-            }
-            if (cur.isNotEmpty()) parts += cur.toString()
-            return parts
-        }
-        for (tok in split(raw.trim())) {
+    private fun expandColumnTokens(raw: String): List<String> =
+        dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.splitTopLevel(raw).flatMap { tok ->
             val m = AREA_REPEAT.find(tok)
             if (m != null) {
-                val n = m.groupValues[1].toInt().coerceIn(1, 24)
-                val inner = split(m.groupValues[2].trim())
-                repeat(n) { out += inner }
+                val inner = dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.splitTopLevel(m.groupValues[2])
+                List(m.groupValues[1].toInt().coerceIn(1, 24)) { inner }.flatten()
             } else {
-                out += tok
+                listOf(tok)
             }
         }
-        return out
-    }
 
     /**
      * One check: the reasons it found, worded for [subject] (the card's type, or the view). [read]: the keys HA reads
