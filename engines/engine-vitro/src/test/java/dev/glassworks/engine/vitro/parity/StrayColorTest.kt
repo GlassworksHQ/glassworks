@@ -77,6 +77,19 @@ class StrayColorTest {
         assertTrue("$what under a mask isn't read: ${masked.strayAt}", masked.strayAt == null || !Rect.intersects(masked.strayAt!!, at))
     }
 
+    @Test
+    fun aSquareAtEitherEdgeCounts() {
+        // A 4 px square alone in each corner, and in the middle: all on the 2 px grid the squares are taken on.
+        val w = 40
+        val h = 30
+        for ((x, y) in listOf(0 to 0, w - 4 to 0, 0 to h - 4, w - 4 to h - 4, 18 to 14)) {
+            val b = IntArray(w * h) { i -> if (i % w in x until x + 4 && i / w in y until y + 4) Color.MAGENTA else Color.BLACK }
+            val (stray, at) = StrayColor.worst(IntArray(w * h) { Color.BLACK }, b, w, h)
+            assertEquals("($x, $y)", Rect(x, y, x + 4, y + 4), at)
+            assertEquals(Math.sqrt(ParityDiff.yiq(Color.MAGENTA, Color.BLACK)), stray, 1e-9)
+        }
+    }
+
     @Test fun aBarInAnotherColorIsSeen() = check("a bar card's bar", "bar-card", Color.rgb(34, 197, 94), Color.rgb(245, 158, 11))
 
     @Test fun aDotInAnotherColorIsSeen() = check("a calendar's dot", "calendar-list-events", Color.rgb(66, 105, 208), Color.rgb(255, 114, 92))

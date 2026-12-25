@@ -61,7 +61,7 @@ object StrayColor {
         var at: Rect? = null
         for (y in 0 until down step STEP) for (x in 0 until across step STEP) {
             val i = y * across + x
-            if (hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
+            if (own[i] == other[i] || hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
             val best = nearest(own[i], other, across, down, hidden, x, y, worst)
             if (best > worst) {
                 worst = best
@@ -97,18 +97,30 @@ object StrayColor {
         return highR - lowR <= FLAT && highG - lowG <= FLAT && highB - lowB <= FLAT
     }
 
-    /** The mean color of the [SQUARE] px square at each px. */
+    /** The mean color of the [SQUARE] px square at each px, from running sums: along each row, then down each column. */
     private fun means(px: IntArray, w: Int, h: Int): IntArray {
         val across = w - SQUARE + 1
         val out = IntArray(across * (h - SQUARE + 1))
         val area = SQUARE * SQUARE
-        for (y in 0..h - SQUARE) for (x in 0..w - SQUARE) {
+        // The sums of the last SQUARE rows' runs that start at each column, by row and in all.
+        val rows = Array(SQUARE) { IntArray(across * 3) }
+        val sum = IntArray(across * 3)
+        for (y in 0 until h) {
+            val row = rows[y % SQUARE]
             var r = 0; var g = 0; var b = 0
-            for (yy in y until y + SQUARE) for (xx in x until x + SQUARE) {
-                val p = px[yy * w + xx]
-                r += Color.red(p); g += Color.green(p); b += Color.blue(p)
+            for (x in 0 until w) {
+                val p = px[y * w + x]
+                r += p shr 16 and 0xFF; g += p shr 8 and 0xFF; b += p and 0xFF
+                if (x >= SQUARE) {
+                    val gone = px[y * w + x - SQUARE]
+                    r -= gone shr 16 and 0xFF; g -= gone shr 8 and 0xFF; b -= gone and 0xFF
+                }
+                val i = (x - SQUARE + 1) * 3
+                if (i < 0) continue
+                sum[i] += r - row[i]; sum[i + 1] += g - row[i + 1]; sum[i + 2] += b - row[i + 2]
+                row[i] = r; row[i + 1] = g; row[i + 2] = b
+                if (y >= SQUARE - 1) out[(y - SQUARE + 1) * across + i / 3] = Color.rgb(sum[i] / area, sum[i + 1] / area, sum[i + 2] / area)
             }
-            out[y * across + x] = Color.rgb(r / area, g / area, b / area)
         }
         return out
     }
