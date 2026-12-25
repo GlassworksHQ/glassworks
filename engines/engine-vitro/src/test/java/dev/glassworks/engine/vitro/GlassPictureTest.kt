@@ -45,7 +45,7 @@ class GlassPictureTest {
     private fun picture(d: Drawable, filter: String, width: Int = 960, height: Int = 480, under: Int = Color.BLACK): GlassPicture {
         d.setBounds(0, 0, width, height)
         val f = BackdropFilter.parse(filter)!!
-        return GlassPicture.blur(GlassPicture.draw(d, under, f.blurPx)!!, f, f.blurPx)
+        return GlassPicture.blur(GlassPicture.draw(d, under, f.blurPx)!!, f, f.blurPx)!!
     }
 
     @Test fun theValuesOfRealThemesAreRead() {
@@ -85,6 +85,40 @@ class GlassPictureTest {
         }
     }
 
+    /** The page is drawn 64 of the small picture's rows at a time: an edge right between two of them, and one inside, look the same. */
+    @Test fun thePartsItIsDrawnInDontShow() {
+        fun levels(edge: Float): List<Int> {
+            val made = picture(object : Drawable() {
+                override fun draw(canvas: Canvas) {
+                    canvas.drawColor(Color.BLACK)
+                    canvas.drawRect(0f, edge, 960f, 480f, Paint().apply { color = Color.WHITE })
+                }
+
+                override fun setAlpha(alpha: Int) = Unit
+                override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+                @Deprecated("Deprecated in Java")
+                override fun getOpacity(): Int = PixelFormat.OPAQUE
+            }, "blur(12px)")
+            return (-12 until 12).map { Color.red(made.bitmap.getPixel(100, (edge / made.step).toInt() + it)) }
+        }
+        val between = levels(256f)
+        assertEquals(levels(160f), between)
+        assertEquals("softer from one row to the next", between.sorted(), between)
+        assertEquals(0 to 255, between.first() to between.last())
+    }
+
+    @Test fun aPictureItCantDrawOrMakeRoomForIsNoBlur() {
+        fun failing(with: () -> Throwable) = object : Drawable() {
+            override fun draw(canvas: Canvas) = throw with()
+            override fun setAlpha(alpha: Int) = Unit
+            override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = PixelFormat.OPAQUE
+        }.apply { setBounds(0, 0, 960, 480) }
+        assertNull(GlassPicture.draw(failing { IllegalArgumentException("Software rendering doesn't support hardware bitmaps") }, Color.BLACK, 12f))
+        assertNull(GlassPicture.draw(failing { OutOfMemoryError() }, Color.BLACK, 12f))
+    }
+
     @Test fun aFlatColorStaysAndTheColorsAreTheFilters() {
         val blue = Color.rgb(20, 60, 120)
         val plain = picture(ColorDrawable(blue), "blur(12px)")
@@ -104,6 +138,8 @@ class GlassPictureTest {
             val made = picture(ColorDrawable(Color.RED), "blur(${deviation}px)", 1440, 720)
             assertEquals("$deviation px", bytes, made.bitmap.byteCount)
         }
+        // 1280 x 800 px at 1x, the narrowest blur there.
+        assertEquals(320 * 200 * 4, picture(ColorDrawable(Color.RED), "blur(8px)", 1280, 800).bitmap.byteCount)
         // A width the step doesn't divide: the last pixel stands for the rest.
         val odd = picture(Edge(0f), "blur(12px)", 961, 479)
         assertTrue(odd.bitmap.width * odd.step in 961 until 961 + odd.step && odd.bitmap.height * odd.step in 479 until 479 + odd.step)

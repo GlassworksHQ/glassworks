@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.theme.BackdropFilter
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.exp
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -22,12 +23,15 @@ import kotlin.math.roundToInt
  * just outside it: another picture for each place a card can have would be work on every frame of a scroll.
  */
 internal class GlassPicture private constructor(val bitmap: Bitmap, val step: Int) {
-    /** The page's background at twice the size it's blurred at, so that a photo's detail is averaged and not skipped. */
-    class Source(val bitmap: Bitmap, val step: Int)
+    /** The page's background, [w] by [h] px, not blurred yet. No bitmap: it can be dropped at any time, on any thread. */
+    class Source(val px: IntArray, val w: Int, val h: Int, val step: Int)
 
     companion object {
         /** How wide a blur is at most in the small picture, px: past it, a picture half the size can't be told apart. */
-        private const val MAX_DEVIATION = 4f
+        private const val MAX_DEVIATION = 3f
+
+        /** How many of the small picture's rows are drawn at a time: a whole Shelly Wall Display XL's would be 4 MB for a moment. */
+        private const val STRIP = 64
 
         /** The page's px for one of the small picture's, for a blur of [deviation] of them: at least 2, so it's a quarter of the page's memory at most. */
         fun stepFor(deviation: Float): Int {
@@ -38,60 +42,86 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
 
         /**
          * The first half, on the main thread, where drawables are drawn: [background], whose bounds are the page's, over the
-         * page's own color [under]. Null for an empty page.
+         * page's own color [under]. It's drawn at twice the small size, so that a photo's detail is averaged and not skipped.
+         * Null, and so no blur, for an empty page, with no memory left, and for a picture only the GPU can draw.
          */
         fun draw(background: Drawable, under: Int, deviation: Float): Source? {
             val b = background.bounds
             if (b.isEmpty) return null
             val step = stepFor(deviation)
-            val small = Bitmap.createBitmap(ceil(b.width() / step.toFloat()).toInt() * 2, ceil(b.height() / step.toFloat()).toInt() * 2, Bitmap.Config.ARGB_8888)
-            Canvas(small).apply {
-                drawColor(OPAQUE or under)
-                scale(2f / step, 2f / step)
-                translate(-b.left.toFloat(), -b.top.toFloat())
-                background.draw(this)
+            val w = ceil(b.width() / step.toFloat()).toInt()
+            val h = ceil(b.height() / step.toFloat()).toInt()
+            var strip: Bitmap? = null
+            return try {
+                val px = IntArray(w * h)
+                val bitmap = Bitmap.createBitmap(w * 2, min(STRIP, h) * 2, Bitmap.Config.ARGB_8888).also { strip = it }
+                for (top in 0 until h step STRIP) {
+                    Canvas(bitmap).apply {
+                        drawColor(OPAQUE or under)
+                        translate(0f, -2f * top)
+                        scale(2f / step, 2f / step)
+                        translate(-b.left.toFloat(), -b.top.toFloat())
+                        background.draw(this)
+                    }
+                    halve(bitmap, px, w, top, min(STRIP, h - top))
+                }
+                Source(px, w, h, step)
+            } catch (_: OutOfMemoryError) {
+                null
+            } catch (_: IllegalArgumentException) {
+                null // Canvas: "Software rendering doesn't support hardware bitmaps"
+            } finally {
+                strip?.recycle()
             }
-            return Source(small, step)
         }
 
-        /** The other half, on any thread. It recycles [from]'s picture. [deviation]: the filter's blur in the page's px. */
-        fun blur(from: Source, filter: BackdropFilter, deviation: Float): GlassPicture {
-            val w = from.bitmap.width / 2
-            val h = from.bitmap.height / 2
-            val px = halved(from.bitmap, w, h)
-            from.bitmap.recycle()
-            var bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            fun colored(steps: List<android.graphics.ColorMatrix>) {
-                val now = CssFilter.applySteps(bitmap, steps)
-                if (now !== bitmap) bitmap.recycle()
-                bitmap = now
+        /** The other half, on any thread, once: it works in [from]'s own pixels. [deviation]: the filter's blur in the page's px. Null with no memory left. */
+        fun blur(from: Source, filter: BackdropFilter, deviation: Float): GlassPicture? {
+            val w = from.w
+            val h = from.h
+            val bitmap = try {
+                Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            } catch (_: OutOfMemoryError) {
+                return null
             }
+            return try {
+                val weights = weights(deviation / from.step)
+                val px = from.px
+                color(px, bitmap, w, h, filter.before)
+                val turned = IntArray(px.size)
+                pass(px, turned, w, h, weights)
+                pass(turned, px, h, w, weights)
+                color(px, bitmap, w, h, filter.after)
+                bitmap.setPixels(px, 0, w, 0, 0, w, h)
+                GlassPicture(bitmap, from.step)
+            } catch (_: OutOfMemoryError) {
+                bitmap.recycle()
+                null
+            }
+        }
+
+        /** Puts [px] through the color functions [steps], worked out in [bitmap]. */
+        private fun color(px: IntArray, bitmap: Bitmap, w: Int, h: Int, steps: List<android.graphics.ColorMatrix>) {
+            if (steps.isEmpty()) return
             bitmap.setPixels(px, 0, w, 0, 0, w, h)
-            if (filter.before.isNotEmpty()) {
-                colored(filter.before)
-                bitmap.getPixels(px, 0, w, 0, 0, w, h)
-            }
-            val weights = weights(deviation / from.step)
-            bitmap.setPixels(pass(pass(px, w, h, weights), h, w, weights), 0, w, 0, 0, w, h)
-            colored(filter.after)
-            return GlassPicture(bitmap, from.step)
+            val now = CssFilter.applySteps(bitmap, steps)
+            now.getPixels(px, 0, w, 0, 0, w, h)
+            if (now !== bitmap) now.recycle()
         }
 
-        /** Each four pixels' average. The page's background is opaque. */
-        private fun halved(from: Bitmap, w: Int, h: Int): IntArray {
-            val rows = IntArray(w * 4)
-            val out = IntArray(w * h)
-            for (y in 0 until h) {
-                from.getPixels(rows, 0, w * 2, 0, y * 2, w * 2, 2)
+        /** Each four pixels' average of [from]'s first [rows] pairs of rows, into [out] from its row [top] on. The page's background is opaque. */
+        private fun halve(from: Bitmap, out: IntArray, w: Int, top: Int, rows: Int) {
+            val two = IntArray(w * 4)
+            for (y in 0 until rows) {
+                from.getPixels(two, 0, w * 2, 0, y * 2, w * 2, 2)
                 for (x in 0 until w) {
-                    val a = rows[x * 2]
-                    val b = rows[x * 2 + 1]
-                    val c = rows[w * 2 + x * 2]
-                    val d = rows[w * 2 + x * 2 + 1]
-                    out[y * w + x] = OPAQUE or (average(a, b, c, d, 16) shl 16) or (average(a, b, c, d, 8) shl 8) or average(a, b, c, d, 0)
+                    val a = two[x * 2]
+                    val b = two[x * 2 + 1]
+                    val c = two[w * 2 + x * 2]
+                    val d = two[w * 2 + x * 2 + 1]
+                    out[(top + y) * w + x] = OPAQUE or (average(a, b, c, d, 16) shl 16) or (average(a, b, c, d, 8) shl 8) or average(a, b, c, d, 0)
                 }
             }
-            return out
         }
 
         private fun average(a: Int, b: Int, c: Int, d: Int, shift: Int): Int =
@@ -104,9 +134,8 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
             return FloatArray(half.size) { half[it] / sum }
         }
 
-        /** Blurs the lines of a [w] by [h] picture, mirrored at their ends, and turns it over its diagonal: twice is the whole blur. */
-        private fun pass(px: IntArray, w: Int, h: Int, weights: FloatArray): IntArray {
-            val out = IntArray(px.size)
+        /** Blurs the lines of [px], [w] by [h], mirrored at their ends, into [out], turned over its diagonal: twice is the whole blur. */
+        private fun pass(px: IntArray, out: IntArray, w: Int, h: Int, weights: FloatArray) {
             for (y in 0 until h) for (x in 0 until w) {
                 var r = 0f
                 var g = 0f
@@ -120,7 +149,6 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
                 }
                 out[x * h + y] = OPAQUE or (r.roundToInt() shl 16) or (g.roundToInt() shl 8) or b.roundToInt()
             }
-            return out
         }
 
         private fun mirrored(i: Int, n: Int): Int {
