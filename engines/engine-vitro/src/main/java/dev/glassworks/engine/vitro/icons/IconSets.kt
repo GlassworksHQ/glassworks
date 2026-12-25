@@ -36,9 +36,13 @@ internal object IconSets {
     interface Host {
         val base: String
         val folder: File
+        /** The installed version of the app. */
+        val app: String
         fun resources(): List<String>
-        /** Whether nobody uses the panel, nor does it build a view. Any thread. */
-        fun quiet(): Boolean
+        /** The icons the view on screen names itself, by their keys: whoever looks at it waits for them. */
+        fun named(): Set<String>
+        /** Whether nobody has used the panel for [ms], nor does it build a view. Any thread. */
+        fun quiet(ms: Long): Boolean
         /** [then] once the connection to Home Assistant is back, or [atMost] ms went by with it. */
         fun onceBack(atMost: Long, then: () -> Unit)
     }
@@ -53,6 +57,12 @@ internal object IconSets {
     private val missing = HashSet<String>()
     private val icons = LinkedHashMap<String, SetIcon>()
     private var scripts = emptyMap<String, String>()
+
+    /** The sets that weren't found, or that Vitro can't read. Null until a dashboard names an icon. */
+    @Volatile private var noSet: IconSetStore.Unread? = null
+
+    /** The names a search has ended for once. */
+    private val searched = HashSet<String>()
 
     private var hosts = emptyList<WeakReference<Host>>()
     private var base = ""
@@ -107,6 +117,30 @@ internal object IconSets {
         if (key in missing) otherResources()
     }
 
+    /** The first search for names of the dashboard's own, as long as only a touch stops it: it's read as soon as the view is built. */
+    private fun soon(): Boolean {
+        if (stops > 0 || unanswered > 0 || wanted.isEmpty()) return false
+        val named = host()?.named().orEmpty()
+        return named.isNotEmpty() && wanted.any { it in named && it !in searched }
+    }
+
+    /**
+     * The set of one of [names] that isn't among [resources], or can't be read: Home Assistant's page may well show it. Null
+     * while that isn't known, and for a set that was read but has no such icon, which nobody shows.
+     */
+    fun unread(names: Collection<String>, resources: List<String>): String? {
+        val host = host() ?: return null
+        val known = noSet ?: (IconSetStore(host.folder).unread(base) ?: IconSetStore.Unread(emptySet(), emptyList(), "")).also { noSet = it }
+        if (known.sets.isEmpty() || known.among != resources || known.app != host.app) return null
+        return names.map { MdiIcons.keyOf(it).substringBefore(':') }.firstOrNull { it in known.sets }
+    }
+
+    /** The sets of icons asked for since the start that weren't found or can't be read. Any thread. */
+    fun unreadSets(): List<String> {
+        val unread = noSet?.sets.orEmpty()
+        return if (unread.isEmpty()) emptyList() else paths.keys.map { it.substringBefore(':') }.filter { it in unread }.distinct().sorted()
+    }
+
     /** What was looked for in vain is looked for again once the dashboard has other resources. */
     private fun otherResources() {
         val now = SystemClock.uptimeMillis()
@@ -115,7 +149,7 @@ internal object IconSets {
         if (host()?.resources().let { it == null || it == lookedIn }) return
         wanted += missing
         missing.clear()
-        again(QUIET_MS)
+        again()
     }
 
     /** [host]'s dashboards ask from now on, before any other's. */
@@ -126,13 +160,15 @@ internal object IconSets {
             for (all in listOf(paths, waiting, icons)) all.clear()
             for (all in listOf(wanted, missing)) all.clear()
             scripts = emptyMap()
+            noSet = null
+            searched.clear()
             loaded = false
         }
         checked = false
         fromTheStart()
         wanted += missing
         missing.clear()
-        again(QUIET_MS)
+        again()
     }
 
     /** Every script is looked into again. */
@@ -151,7 +187,7 @@ internal object IconSets {
     private fun ask(key: String) {
         icons.remove(key)?.let { icons[key] = it } ?: run { if (wanted.add(key)) fromTheStart() }
         if (!loaded) return load()
-        again(QUIET_MS)
+        again()
     }
 
     /** What was kept, once the first name is asked for. */
@@ -173,12 +209,15 @@ internal object IconSets {
                     for ((name, icon) in kept.icons.entries.reversed()) if (name !in icons) icons[name] = icon
                     for (name in wanted.toList()) drawn[name]?.let { arrived(name, icons.getValue(name), it) }
                 }
-                again(QUIET_MS)
+                again()
             }
         }
     }
 
-    private fun again(delay: Long) {
+    /** Whether icons the view on screen names are still to come. Main thread. */
+    internal val reading: Boolean get() = soon()
+
+    private fun again(delay: Long = if (soon()) SOON_MS else QUIET_MS) {
         main.removeCallbacks(lookAgain)
         if (running || paths.isEmpty() || wanted.isEmpty() && checked) return
         main.postDelayed(lookAgain, delay)
@@ -189,8 +228,9 @@ internal object IconSets {
         val host = host() ?: return
         if (!loaded) return load()
         val now = SystemClock.uptimeMillis()
-        if (!host.quiet()) quietSince = 0L else if (quietSince == 0L) quietSince = now
-        if (quietSince == 0L || now - quietSince < QUIET_MS) return again(QUIET_MS)
+        val still = if (soon()) SOON_MS else QUIET_MS
+        if (!host.quiet(still)) quietSince = 0L else if (quietSince == 0L) quietSince = now
+        if (quietSince == 0L || now - quietSince < still) return again()
         run(host)
     }
 
@@ -204,7 +244,8 @@ internal object IconSets {
         val unread = unread.toSet()
         val store = IconSetStore(host.folder)
         val resources = host.resources()
-        val files = IconSetFiles(from, resources, host::quiet)
+        val still = if (soon()) SOON_MS else QUIET_MS
+        val files = IconSetFiles(from, resources, { host.quiet(still) })
         inBackground {
             val run = IconSetRun(files, known, asked, used, seen, unread)
             val stopped = try { run.read(); null } catch (e: IconSetFiles.Stopped) { e }
@@ -212,12 +253,12 @@ internal object IconSets {
             main.post {
                 running = false
                 lookedIn = resources
-                if (from == base) finished(host, store, run, drawn, stopped?.why)
+                if (from == base) finished(host, store, run, drawn, stopped?.why, resources)
             }
         }
     }
 
-    private fun finished(host: Host, store: IconSetStore, run: IconSetRun, drawn: Map<String, Path>, stopped: IconSetFiles.Why?) {
+    private fun finished(host: Host, store: IconSetStore, run: IconSetRun, drawn: Map<String, Path>, stopped: IconSetFiles.Why?, among: List<String>) {
         for ((name, path) in drawn) arrived(name, run.icons.getValue(name), path)
         val from = base
         val all = scripts + run.scripts
@@ -234,12 +275,27 @@ internal object IconSets {
             unread += run.nowUnread
         }
         when {
-            stopped == IconSetFiles.Why.UNANSWERED -> host.onceBack(longer(UNANSWERED_MS, unanswered++)) { main.post { again(QUIET_MS) } }
+            stopped == IconSetFiles.Why.UNANSWERED -> host.onceBack(longer(UNANSWERED_MS, unanswered++)) { main.post { again() } }
+            stopped != null && soon() -> again()
             stopped != null -> again(longer(LATER_MS, stops++))
             // What's still missing may be in the one that didn't answer.
-            run.nowUnread.isNotEmpty() && wanted.any { it in run.asked } -> again(longer(UNANSWERED_MS, unanswered++))
-            else -> done(run.asked)
+            run.nowUnread.isNotEmpty() && wanted.any { it in run.asked } -> {
+                noSet = unfound(run.asked, among, host)
+                again(longer(UNANSWERED_MS, unanswered++))
+            }
+            else -> {
+                val unfound = unfound(run.asked, among, host)
+                if (unfound != noSet && (unfound.sets.isNotEmpty() || noSet?.sets?.isNotEmpty() == true)) inBackground { store.save(from, unfound) }
+                noSet = unfound
+                done(run.asked)
+            }
         }
+    }
+
+    /** The sets of what's still [wanted] that no script has now, and those of an earlier search in the same place. */
+    private fun unfound(asked: Set<String>, among: List<String>, host: Host): IconSetStore.Unread {
+        val before = noSet?.takeIf { it.among == among && it.app == host.app }?.sets.orEmpty()
+        return IconSetStore.Unread(before + wanted.filter { it in asked }.map { it.substringBefore(':') } - scripts.keys, among, host.app)
     }
 
     /** [ms], twice as long for each of the [times] before. */
@@ -251,7 +307,8 @@ internal object IconSets {
         fromTheStart()
         missing += wanted.filter { it in asked }
         wanted -= missing
-        again(QUIET_MS)
+        searched += asked
+        again()
     }
 
     /** [path] is the icon of [name]: into the one everybody holds, and the views that show it draw again. */
@@ -298,7 +355,7 @@ internal object IconSets {
         missing.clear()
         scripts = emptyMap()
         loaded = false; checked = false; running = false
-        quietSince = 0L; newNames = 0; fromTheStart(); compared = 0L
+        quietSince = 0L; newNames = 0; fromTheStart(); searched.clear(); noSet = null; compared = 0L
         lookedIn = emptyList()
     }
 
@@ -315,6 +372,7 @@ internal object IconSets {
      * and after one something didn't answer in. Both double each time, up to [LONGEST_MS].
      */
     internal const val QUIET_MS = 10_000L
+    internal const val SOON_MS = 2_000L
     private const val LATER_MS = 60_000L
     private const val UNANSWERED_MS = 10 * 60_000L
     private const val LONGEST_MS = 6 * 60 * 60_000L

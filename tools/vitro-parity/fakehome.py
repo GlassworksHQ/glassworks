@@ -176,15 +176,15 @@ def fixture():
 
 
 def case_resources(items):
-    """A case's own stylesheets as HA's `lovelace/resources` lists them (`{id, type, url}`): only `type: css` files
-    under FIXTURE_PREFIX, with no query and no step out of it (lib/fixtures.mjs checks the corpus the same way)."""
+    """A case's own stylesheets and scripts as HA's `lovelace/resources` lists them (`{id, type, url}`): only `type: css`
+    files and `type: module` ones (`.js`, #3350) under FIXTURE_PREFIX, with no query and no step out of it (lib/fixtures.mjs checks the corpus the same way)."""
     out = []
     for i, r in enumerate(items or []):
         url = r.get("url") if isinstance(r, dict) else None
         rest = url[len(FIXTURE_PREFIX):] if isinstance(url, str) and url.startswith(FIXTURE_PREFIX) else ""
-        if not isinstance(r, dict) or r.get("type") != "css" or not rest or any(c in url for c in "?#%\\") or any(p in ("", ".", "..") for p in rest.split("/")):
-            raise ValueError(f"a case resource is a type: css file under {FIXTURE_PREFIX}, not {r!r}")
-        out.append({"id": f"vitro-parity-case-{i}", "type": "css", "url": url})
+        if not isinstance(r, dict) or r.get("type") not in ("css", "module") or (r["type"] == "module") != rest.endswith(".js") or not rest or any(c in url for c in "?#%\\") or any(p in ("", ".", "..") for p in rest.split("/")):
+            raise ValueError(f"a case resource is a type: css file or a type: module .js file under {FIXTURE_PREFIX}, not {r!r}")
+        out.append({"id": f"vitro-parity-case-{i}", "type": r["type"], "url": url})
     return out
 
 

@@ -190,7 +190,7 @@ data class ParityCase(
      */
     val masks: List<Pair<CssRect, String>>,
     /**
-     * Lovelace resources the case's page loads (`type: css` only), each a file of the corpus's `fixtures/` folder at
+     * Lovelace resources the case's page loads (`type: css`, and `module` in a case for the device alone), each a file of the corpus's `fixtures/` folder at
      * [FIXTURE_PREFIX]: HA's page gets them from the capture (it never writes a resource to HA), Vitro from the
      * fixture server.
      */
@@ -474,10 +474,13 @@ data class ParityCase(
                         val url = r.getString("url")
                         val rest = url.removePrefix(FIXTURE_PREFIX)
                         val plain = rest.isNotEmpty() && '%' !in rest && '\\' !in rest && rest.split('/').none { it.isEmpty() || it == "." || it == ".." }
-                        require(r.optString("type") == "css" && url.startsWith(FIXTURE_PREFIX) && plain) {
-                            "$id: a resource is a `type: css` file under $FIXTURE_PREFIX (corpus fixtures/), not $url"
+                        // The device's run alone loads a script: its page is the fake HA's.
+                        val type = r.optString("type")
+                        val module = type == "module" && url.endsWith(".js") && o.optJSONArray("frames")?.length() == 0
+                        require((type == "css" || module) && url.startsWith(FIXTURE_PREFIX) && plain) {
+                            "$id: a resource is a `type: css` file, or with no frames a `type: module` script, under $FIXTURE_PREFIX (corpus fixtures/), not $url"
                         }
-                        LovelaceResource(url = url, type = "css")
+                        LovelaceResource(url = url, type = type)
                     }
                 }.orEmpty(),
             )

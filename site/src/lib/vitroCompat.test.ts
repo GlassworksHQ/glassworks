@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
   MATCHED_ROWS_NOTE,
+  NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
@@ -696,6 +697,17 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+  });
+
+  it("says what a native card with an icon of another set is native on, as the engine's report does", () => {
+    const view = (card: object) => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] }));
+    expect(view({ type: "tile", entity: "light.a", icon: "phu:ceiling" }).warnings).toContain(`view_0/card[0]: ${NAMED_ICON_NOTE}`);
+    expect(view({ type: "tile", entity: "light.a", icon: "mdi:lamp" }).warnings).toEqual([]);
+    const stack = view({ type: "vertical-stack", cards: [{ type: "entities", entities: [{ entity: "light.a", icon: "tst:b" }] }] });
+    expect(stack.warnings).toEqual([expect.stringMatching(/^view_0\/card\[0\]\.vertical-stack\[0\]: /)]);
+    const words = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/main/resources/dev/glassworks/i18n/vitro/en.json"), "utf8"));
+    expect(words["vitro.note.namedIcon"]).toBe(NAMED_ICON_NOTE);
+    expect(python.replace(/"\n\s+"/g, "")).toContain(`NAMED_ICON_NOTE = ("${NAMED_ICON_NOTE}")`);
   });
 
   it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {

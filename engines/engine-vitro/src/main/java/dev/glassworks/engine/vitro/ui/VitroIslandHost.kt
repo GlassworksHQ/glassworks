@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -60,6 +61,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
         ?: view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
+        ?: (if (opening) iconSetDecision(view) else null)
         ?: analogFaceThemeDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
@@ -75,6 +77,13 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
 
 /** [NewerCards], for a view that isn't open yet. */
 internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
+
+/** An icon [view] names is of a set that isn't there or that Vitro can't read ([IconSets.unread]): Home Assistant's page may show it. */
+private fun VitroView.iconSetDecision(view: ViewConfig): WebFallback.Decision? {
+    if (view.namedIcons.isEmpty()) return null
+    val set = IconSets.unread(view.namedIcons, resourcesList.map { it.url }) ?: return null
+    return WebFallback.Decision(T("vitro.fallback.iconSet", "set" to set))
+}
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
