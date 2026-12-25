@@ -330,10 +330,34 @@ test("the frontend's own frontend/loaded says ready the same way, once", () => {
 test("config/get tells the frontend the app has its own splash screen", () => {
   const p = page();
   p.window.externalApp.externalBus(JSON.stringify({ id: 1, type: "config/get" }));
+  p.send({ type: "config", config: {} });
   p.advance(0);
   const reply = p.toPage.find((m) => m.id === 1);
   assert.equal(reply.success, true);
   assert.equal(reply.result.hasSplashscreen, true);
+  assert.equal(reply.result.hasSettingsScreen, false); // a wall panel has its own way to them
+});
+
+test("config/get waits for the app's settings, but not for long", () => {
+  const p = page();
+  p.window.externalApp.externalBus(JSON.stringify({ id: 1, type: "config/get" }));
+  p.advance(400);
+  assert.equal(p.toPage.length, 0);
+  p.advance(100);
+  assert.deepEqual(p.toPage.map((m) => m.id), [1]);
+  p.send({ type: "config", config: {} });
+  p.advance(1000);
+  assert.equal(p.toPage.length, 1); // answered once
+});
+
+test("Glassworks Pocket's settings open from Home Assistant's own row for them", () => {
+  const p = page();
+  p.send({ type: "config", config: { settingsScreen: true } });
+  p.window.externalApp.externalBus(JSON.stringify({ id: 1, type: "config/get" }));
+  p.advance(0);
+  assert.equal(p.toPage.find((m) => m.id === 1).result.hasSettingsScreen, true);
+  p.window.externalApp.externalBus(JSON.stringify({ id: 2, type: "config_screen/show" }));
+  assert.equal(p.posted.filter((m) => m.type === "settings").length, 1);
 });
 
 test("a start Home Assistant can't finish says so once, and never why", () => {
