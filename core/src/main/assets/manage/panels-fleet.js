@@ -257,8 +257,8 @@ export function fileName(name, taken) {
   return file;
 }
 
-/** The CRC-32 polynomial zip uses (edb88320 in hex), as the signed number JavaScript's bit operations work with. */
-const POLYNOMIAL = -306674912;
+/** The CRC-32 polynomial zip uses, edb88320 in hex, put together from its two halves. */
+const POLYNOMIAL = (0xedb8 << 16) | 0x8320;
 
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   let c = n;
