@@ -233,6 +233,13 @@ ${foot(viewer)}"""
          * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back.
          */
         class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String) : Dialog
+
+        /**
+         * The Wi-Fi sheet for [key] (#660): a network nearby or a typed one, its password, and, when [code], the code the
+         * panel shows now. [answer]: the one-shot token the form sends back. [typed]: the name sent last time, shown
+         * again; the password never is.
+         */
+        class Wifi(override val key: String, val answer: String, val code: Boolean, val problem: String? = null, val typed: String? = null) : Dialog
     }
 
     private fun fields(v: Viewer, section: String, key: String) =
@@ -273,6 +280,13 @@ ${foot(viewer)}"""
             is SettingsItem.Choice -> item.swatch?.let { sw -> themes(v, section, key, item, sw) }
                 ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
+            // As the panel: its line (amber when the last change didn't work) and Change, which opens the sheet behind the
+            // panel's code (ManageServer); no button while a change is under way.
+            is SettingsItem.Wifi -> {
+                val line = WIFI.fill(if (runCatching { item.problem() }.getOrDefault(false)) "fix" else "line", "text" to safe { item.detail() })
+                if (!runCatching { item.open() }.getOrDefault(false)) WIFI.fill("static", "id" to anchor(key), "title" to item.title, "line_html" to line)
+                else WIFI.fill("row", "id" to anchor(key), "fields_html" to fields(v, section, key), "title" to item.title, "line_html" to line, "label" to item.label)
+            }
             // As the panel: a line that says what's missing and can be set is amber (fixable).
             // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab (the address on its own line, as there).
             is SettingsItem.Info -> if (safe { item.title() } == CoreSettings.STAR_TITLE) {
@@ -440,6 +454,7 @@ ${foot(viewer)}"""
             """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
         } + "</div>"
         return when (d) {
+            is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d, ::sheet) }.orEmpty()
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
                 """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">""", d.ask.action, null)
             is Dialog.Edit -> when (item) {
@@ -483,6 +498,26 @@ ${foot(viewer)}"""
                 else -> ""
             }
         }
+    }
+
+    /**
+     * The Wi-Fi sheet's fields: the networks nearby in a `<select>` (the page has no scripts), a name typed instead,
+     * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and the
+     * panel's code as the code dialog asks for it.
+     */
+    private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String?, String?, String) -> String): String {
+        val near = runCatching { item.nearby() }.getOrDefault(emptyList())
+        val typed = d.typed.orEmpty()
+        val nearby = manageText("manage.wifi.nearby")
+        val pick = if (near.isEmpty()) "" else WIFI.fill("pick", "label" to nearby, "options_html" to near.joinToString("") { n ->
+            WIFI.fill("option", "name" to n, "selected" to if (n == typed) " selected" else "") })
+        val body = WIFI.fill(
+            "fields", "answer" to d.answer, "pick_html" to pick, "network" to if (typed in near) "" else typed, "label" to SettingsChange.WIFI_NAME,
+            "hint" to if (near.isEmpty()) SettingsChange.WIFI_NAME else manageText("manage.wifi.other"),
+            "password" to manageText("manage.edit.password"), "passwordHint" to SettingsChange.WIFI_PASSWORD, "plain" to manageText("manage.wifi.plain"),
+        )
+        val code = if (d.code) WIFI.fill("code", "text" to manageText("manage.wifi.code"), "label" to manageText("manage.code.label")) else ""
+        return sheet(item.title, item.hint, body + code, SettingsChange.WIFI_JOIN, d.problem, "")
     }
 
     /**
@@ -630,6 +665,9 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     companion object {
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
         val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
+
+        /** The Wi-Fi row's and sheet's markup (#660). */
+        private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -814,7 +852,7 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
 .pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.row .dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.row .dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
