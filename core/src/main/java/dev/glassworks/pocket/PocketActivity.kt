@@ -19,6 +19,7 @@ import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.GlassworksRuntime
@@ -43,7 +44,6 @@ import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.setup.LoadingBar
-import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.OverlayLook
@@ -66,7 +66,7 @@ class PocketActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var prefs: KioskPrefs
     private lateinit var root: FrameLayout
-    private lateinit var loading: LoadingOverlay
+    private lateinit var loading: PocketLoading
     private lateinit var bar: LoadingBar
     private lateinit var menu: PocketMenu
     private var tip: PocketTip? = null
@@ -96,8 +96,11 @@ class PocketActivity : Activity() {
      * its own, or a new process if this one's engine isn't the home's.
      */
     private fun changeHome(change: () -> Unit) {
+        // Nothing the loading screen says of the last home is about the next one.
         failed = false
-        notSlow()
+        retryAt = 0
+        currentUrl = null
+        loading.startOver()
         closeFinder()
         tip?.goAway()
         closePage()
@@ -140,24 +143,27 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        // Its layout follows a wall panel's screen: at least the phone's density, or its one line of text is too small to read.
-        loading = LoadingOverlay(this, scaleFloor = resources.displayMetrics.density)
+        loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, slow = ::showWayOut, over = { finderFrame })
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
         menu = PocketMenu(this)
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
-        root.addView(loading, FrameLayout.LayoutParams(-1, -1))
-        root.addView(wayOut, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (OTHERS_BOTTOM_DP * resources.displayMetrics.density).toInt() })
+        root.addView(backToQuestion, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (QUESTION_BOTTOM_DP * resources.displayMetrics.density).toInt() })
         val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
+        addContentView(loading, FrameLayout.LayoutParams(-1, -1)) // over the whole screen, Android's bars too
+        loading.startFrom(this, splash = lastNonConfigurationInstance == null)
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
     }
+
+    /** Says to the next one, made for another language or font size, that no splash comes before it. */
+    override fun onRetainNonConfigurationInstance(): Any = javaClass
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -211,7 +217,6 @@ class PocketActivity : Activity() {
         auth.pageOpened()
         if (hosts?.first !== runtime) hosts = runtime to prefs.engineHosts() // the browser reads them once
         page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
-        finder?.let { hush?.end(); hush = Hush(it) } // the new page too
     }
 
     private fun closePage() {
@@ -245,6 +250,13 @@ class PocketActivity : Activity() {
         }
         auth.redirectGuard.onDashboardLoad()
         p.load(auth.externalize(url))
+    }
+
+    /** At once, on a page of its own: the old one's connection may be waiting up to 10 s before its next try. */
+    private fun tryNow() {
+        HaAuth.lookAgain() // a refused home too
+        newPage()
+        open()
     }
 
     override fun onStart() {
@@ -375,6 +387,9 @@ class PocketActivity : Activity() {
     // ---- several homes ([Homes])
 
     private var finder: HomeFinder? = null
+
+    /** [finder] over the whole window, the loading screen too, and clear of Android's bars and the keyboard. */
+    private var finderFrame: InsetFrame? = null
     private var hush: Hush? = null
 
     /** Whoever answers at the open home's address refused its sign-in: which house is this? Or it works again. */
@@ -388,7 +403,8 @@ class PocketActivity : Activity() {
         closeFinder()
         menu.finish()
         val homes = prefs.homes
-        val view = HomeFinder(this, OverlayLook(NIGHT), why, homes?.current, homes?.all.orEmpty(), object : HomeFinder.Actions {
+        val look = OverlayLook(NIGHT)
+        val view = HomeFinder(this, look, why, homes?.current, homes?.all.orEmpty(), object : HomeFinder.Actions {
             override fun open(id: String) = changeHome { HaAuth.openHome(id) }
             override fun signInAgain() = HaAuth.signInAgain() // its login page comes as it's signed out
             override fun close() = closeFinder()
@@ -398,16 +414,20 @@ class PocketActivity : Activity() {
                 if (home == null) toast(T("pocket.homes.notSaved")) else changeHome { HaAuth.openHome(home.id) }
             }
         })
+        val frame = InsetFrame(this).apply { setBackgroundColor(look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
         finder = view
-        root.addView(view, FrameLayout.LayoutParams(-1, -1))
-        hush = Hush(view)
+        finderFrame = frame
+        addContentView(frame, FrameLayout.LayoutParams(-1, -1))
+        frame.requestApplyInsets()
+        hush = Hush.behind(frame)
         showWayOut()
     }
 
     private fun closeFinder() {
         hush?.end()
         hush = null
-        finder?.let(root::removeView)
+        finderFrame?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        finderFrame = null
         finder = null
         showWayOut()
     }
@@ -434,34 +454,33 @@ class PocketActivity : Activity() {
         return true
     }
 
-    /**
-     * On the loading screen, and wherever a refused home leaves someone: the way to another home. The side menu isn't there
-     * then. With other homes it doesn't wait for the page to fail, which takes long where nothing answers at all.
-     */
-    private val wayOut by lazy {
+    /** The other way than waiting, on the loading screen ([PocketLoading.elsewhere]): the side menu isn't there then. */
+    private fun leaveHome() = findHome(if (HaAuth.homeRefused) HomeFinder.Why.REFUSED else HomeFinder.Why.OTHERS)
+
+    /** Over Home Assistant's own page once it gave up on a refused sign-in: back to the question where this is. */
+    private val backToQuestion by lazy {
         val ui = Glass(this)
         ui.ghost("").apply {
             visibility = View.GONE
-            // Its own ground under the glass: after a refusal it's over Home Assistant's own page, which may be white.
+            // Its own ground under the glass: that page may be white.
             background = LayerDrawable(arrayOf(ui.surface(999f, BACKGROUND, Color.TRANSPARENT), background))
-            setOnClickListener { findHome(if (HaAuth.homeRefused) HomeFinder.Why.REFUSED else HomeFinder.Why.OTHERS) }
+            setOnClickListener { leaveHome() }
         }
     }
 
-    /** The page has kept someone waiting for [SLOW_MS]. */
-    private var slow = false
-    private val slowly = Runnable { slow = true; showWayOut() }
-
+    /** With other homes the way out doesn't wait for the page to fail, which takes long where nothing answers at all. */
     private fun showWayOut() {
         val several = prefs.homes?.all.orEmpty().size > 1
         val refused = HaAuth.homeRefused
-        wayOut.text = when {
+        val words = when {
             refused && several -> T("pocket.homes.which")
             refused -> T("pocket.homes.notHere")
             several -> T("pocket.homes.others")
             else -> T("pocket.homes.otherAddress")
         }
-        wayOut.visibility = if (finder == null && (refused || loading.isShowing && (failed || slow && several))) View.VISIBLE else View.GONE
+        loading.elsewhere(words, offered = finder == null && (refused || failed || several && loading.saysWhy))
+        backToQuestion.text = words
+        backToQuestion.visibility = if (finder == null && refused && !loading.isShowing) View.VISIBLE else View.GONE
     }
 
     /** Once ever, on the first dashboard Vitro draws with a menu button: with a wider screen the sidebar already shows. */
@@ -496,6 +515,9 @@ class PocketActivity : Activity() {
     /** The last load failed and [loading] says so. */
     private var failed = false
 
+    /** When [retry] comes, in SystemClock.elapsedRealtime. */
+    private var retryAt = 0L
+
     /** The page's process is gone, and nothing can load in it any more: the next [open] makes a new one. */
     private var pageGone = false
 
@@ -518,23 +540,14 @@ class PocketActivity : Activity() {
     }
     private var currentUrl: String? = null
 
-    private fun showConnecting(url: String) = cover(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
+    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHost(url)) }
 
-    private fun cover(state: LoadingOverlay.State) {
+    private fun cover(show: () -> Unit) {
         menu.finish()
         pageShown = false
         hideBar()
-        loading.show(state)
-        if (!waiting) { waiting = true; handler.postDelayed(slowly, SLOW_MS) }
-    }
-
-    /** [slowly] is on its way, or was: once for a wait, however often it tries. */
-    private var waiting = false
-
-    private fun notSlow() {
-        handler.removeCallbacks(slowly)
-        waiting = false
-        slow = false
+        show()
+        showWayOut()
     }
 
     private fun hideBar() {
@@ -558,7 +571,6 @@ class PocketActivity : Activity() {
         hideBar()
         if (loading.isShowing) Log.i(TAG, "Pocket: page shown ($why)")
         loading.hide()
-        notSlow()
         showWayOut()
     }
 
@@ -630,10 +642,14 @@ class PocketActivity : Activity() {
             if (success) return waitForPage()
             notDrawnAfterAll()
             handler.removeCallbacks(showAnyway)
+            // Vitro also says it for each try of its own connection, seconds apart: the countdown goes on from where it is.
+            val counting = failed && visible && SystemClock.elapsedRealtime() < retryAt
             failed = true
-            Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
-            cover(LoadingOverlay.State.Unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS))
             showWayOut()
+            if (counting) return
+            Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
+            retryAt = SystemClock.elapsedRealtime() + RETRY_MS
+            cover { loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt) }
             handler.removeCallbacks(retry)
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
@@ -676,7 +692,7 @@ class PocketActivity : Activity() {
                 drawn = null
                 reveal("ready, ${why.ifEmpty { "page" }}", shown = !signInPage)
                 VitroSentinel.pageDrawn()
-                if (!signInPage) showTip()
+                if (!signInPage) loading.afterwards { if (!isDestroyed) showTip() } // a tap meant for this screen would dismiss it
             }
             drawn = show
             handler.postDelayed(show, settleMs.coerceIn(0L, SETTLE_MAX_MS))
@@ -703,9 +719,6 @@ class PocketActivity : Activity() {
         private const val MODE_PANEL = "panel"
         private const val REQ_PAGE = 1
         private const val RETRY_MS = 10_000L
-
-        /** This long at a loading screen, and the other homes are offered. */
-        private const val SLOW_MS = 3_000L
         private const val SETTLE_MAX_MS = 1_000L
 
         /** Home Assistant's narrow layout, with a menu button and no sidebar beside the page, up to this width. */
@@ -715,8 +728,8 @@ class PocketActivity : Activity() {
         private const val HEADER_DP = 52
         private const val TIP_START_DP = 4
 
-        /** [wayOut], clear of the loading screen's line near the bottom. */
-        private const val OTHERS_BOTTOM_DP = 112
+        /** [backToQuestion], clear of what Home Assistant has at the bottom of that page. */
+        private const val QUESTION_BOTTOM_DP = 112
 
         /** The addresses this process's browser started with as safe ones, by the runtime it's in. */
         private var hosts: Pair<GlassworksRuntime, List<String>>? = null

@@ -47,5 +47,10 @@
   "pocket.notNow": "Inte nu",
   "pocket.version": "Version {version}",
   "pocket.tip": "Inställningarna för Home Assistant och Glassworks finns båda i den här menyn.",
-  "pocket.haApp.failed": "Home Assistant-appen öppnades inte"
+  "pocket.haApp.failed": "Home Assistant-appen öppnades inte",
+  "pocket.loading.connecting": "Ansluter till {home}",
+  "pocket.loading.unreachable": "Kan inte nå {home}",
+  "pocket.loading.retryIn": "Försöker igen om {seconds, plural, one {# sekund} other {# sekunder}}",
+  "pocket.loading.retrying": "Försöker igen…",
+  "pocket.loading.tryNow": "Försök nu"
 }

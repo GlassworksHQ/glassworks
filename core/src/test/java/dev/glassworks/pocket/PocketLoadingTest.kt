@@ -1,0 +1,504 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.app.Application
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
+import android.os.SystemClock
+import android.provider.Settings
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Inter
+import java.io.File
+import java.time.Duration
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
+
+/** Pocket's loading screen (#1878) in a window: what it says when, and that it gets out of the way. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h767dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PocketLoadingTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private var tries = 0
+    private lateinit var page: Page
+    private lateinit var loading: PocketLoading
+
+    @Before fun setUp() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
+        Inter.load = { font.readBytes() }
+    }
+
+    @After fun tearDown() {
+        ShadowChoreographer.setPaused(false)
+        animations(1f)
+        animatorScale(1f)
+    }
+
+    private fun animations(scale: Float) = Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+
+    /** What a battery saver may do to this process alone, whatever the setting says. */
+    private fun animatorScale(scale: Float) = ValueAnimator::class.java.getMethod("setDurationScale", Float::class.java).invoke(null, scale)
+
+    /** Frame by frame, and nothing else: whatever ends a frame loop in between has to be seen. */
+    private fun pass(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+
+    /** On screen as in the app, with no splash before it. */
+    private fun shown(): PocketLoading {
+        added()
+        pass(48)
+        loading.connecting("homeassistant.local")
+        loading.clock.start()
+        loading.connecting("homeassistant.local")
+        return loading
+    }
+
+    private fun added(): Activity {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        page = Page(activity)
+        loading = PocketLoading(activity, { page }, { tries++ })
+        activity.setContentView(FrameLayout(activity).apply { addView(page); addView(loading) }, ViewGroup.LayoutParams(-1, -1))
+        return activity
+    }
+
+    private fun said() = texts().filter { it.isShown && it.alpha > 0.5f }.map { it.text.toString() }
+    private fun texts() = (0 until loading.childCount).map(loading::getChildAt).filterIsInstance<TextView>().filter { it.text.isNotEmpty() }
+    private val name = "Glassworks Pocket"
+
+    @Test fun onlyASlowConnectionNeedsWords() {
+        shown()
+        pass(2_500)
+        assertEquals(listOf(name), said())
+        pass(1_500)
+        assertEquals(listOf(name, "Connecting to homeassistant.local"), said())
+    }
+
+    @Test fun aHomeThatDoesntAnswerSaysSoAndCountsDown() {
+        shown()
+        pass(2_000)
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(1_100)
+        assertEquals(listOf(name, "Can't reach homeassistant.local", "Trying again in 9 seconds", "Try now"), said())
+        pass(8_000)
+        assertEquals("Trying again in 1 second", said()[2])
+        pass(1_500)
+        assertEquals("Trying again…", said()[2])
+    }
+
+    @Test fun newWordsAreInTheMiddleToo() {
+        shown()
+        pass(4_000) // "Connecting to homeassistant.local", which is longer
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(3_000)
+        for (t in texts()) {
+            val middle = t.left + t.totalPaddingLeft + (t.layout.getLineLeft(0) + t.layout.getLineRight(0)) / 2
+            assertEquals("${t.text}", loading.width / 2f, middle, 2f)
+        }
+    }
+
+    @Test fun tryNowTriesOnceAndANewFailureDoesntFlicker() {
+        shown()
+        pass(2_000)
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(1_000)
+        val button = texts().last()
+        assertTrue(button.isEnabled)
+        button.performClick()
+        assertEquals(1, tries)
+        assertFalse("not again while it's trying", button.isEnabled)
+        assertEquals("Trying again…", said()[2])
+        loading.connecting("homeassistant.local")
+        pass(300)
+        assertEquals("the plate stays dashed", 1f, loading.clock.trouble, 0f)
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(1_000)
+        assertTrue(said().toString(), said()[1].startsWith("Can't reach"))
+    }
+
+    @Test fun aNewTryThatTakesLongerIsAConnectionAgain() {
+        shown()
+        pass(2_000)
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(1_000)
+        loading.connecting("homeassistant.local")
+        val place = texts().last().top
+        pass(700)
+        assertTrue(said().toString(), "Connecting to homeassistant.local" in said())
+        assertEquals("the button fades where it is", place, texts().last().top)
+        pass(500)
+        assertEquals(listOf(name, "Connecting to homeassistant.local"), said())
+        assertEquals(0f, loading.clock.trouble, 0f)
+    }
+
+    @Test fun thePlateCarriesThePageAndLeavesItAsItWas() {
+        shown()
+        pass(2_000)
+        loading.hide()
+        assertFalse("ready is ready, whatever still moves", loading.isShowing)
+        pass(880)
+        assertEquals(View.VISIBLE, loading.visibility)
+        assertNotNull(page.animationMatrix)
+        assertEquals("the page shows through the plate", Color.rgb(17, 17, 19), picture().run { getPixel(width / 2, height / 12) })
+        pass(600)
+        assertEquals(View.GONE, loading.visibility)
+        assertTrue(page.animationMatrix?.isIdentity != false)
+    }
+
+    @Test fun aPhoneTurnedInTheMiddleOfItOpensOnTheNewScreen() {
+        shown()
+        pass(2_000)
+        loading.hide()
+        pass(500)
+        val open = loading.clock.open
+        layout(767 * 2, 360 * 2)
+        pass(32)
+        assertTrue("it goes on", loading.clock.open > open)
+        picture()
+        pass(1_000)
+        assertEquals(View.GONE, loading.visibility)
+        assertTrue(page.animationMatrix?.isIdentity != false)
+    }
+
+    @Test fun everythingFitsOnATurnedPhone() {
+        shown()
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        layout(767 * 2, 360 * 2)
+        val button = texts().last()
+        assertTrue("${button.bottom} of ${loading.height}", button.bottom <= loading.height)
+        pass(2_500)
+        val whole = picture()
+        assertTrue("nothing above the picture", (0 until whole.width).all { x -> brightness(whole.getPixel(x, 8)) < 60 })
+        assertTrue("the picture itself", (16 until texts().first().top).any { y -> (0 until whole.width).any { x -> brightness(whole.getPixel(x, y)) > 100 } })
+    }
+
+    @Test fun theButtonStaysOnALowScreenWithLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        shown()
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        layout(700 * 2, 300 * 2)
+        val shown = texts()
+        assertTrue("${shown.last().bottom} of ${loading.height}", shown.last().bottom <= loading.height)
+        shown.zipWithNext { a, b -> assertTrue("${a.text} over ${b.text}", a.bottom <= b.top + 2 * a.lineHeight / 5) }
+        assertTrue("the words aren't cut off", shown.last().height >= shown.last().lineHeight)
+    }
+
+    @Test fun bothButtonsStayOnALowScreenWithLargeText() {
+        RuntimeEnvironment.setFontScale(2f)
+        withElsewhere("Open another home")
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        loading.elsewhere("Open another home", true)
+        layout(700 * 2, 300 * 2)
+        val (again, other) = button("Try now") to button("Open another home")
+        assertEquals("beside each other", again.top, other.top)
+        for (b in listOf(again, other)) {
+            assertTrue("${b.text}: ${b.bottom} of ${loading.height}", b.bottom <= loading.height)
+            assertTrue("${b.text}: from ${b.left} to ${b.right}", b.left >= 0 && b.right <= loading.width)
+            assertTrue("the words aren't cut off", b.height >= b.lineHeight)
+        }
+        assertTrue(again.right < other.left)
+    }
+
+    private fun brightness(c: Int) = maxOf(Color.red(c), Color.green(c), Color.blue(c))
+
+    /** Battery saver on Android 8, and maybe other makers': every animator ends at once, and the setting still says 1. */
+    @Test fun animatorsThatOnlyThisProcessHasOffNeverLeaveItUp() {
+        animatorScale(0f)
+        shown()
+        assertEquals("one still picture", LoadingClock.STANDING, loading.clock.at, 0f)
+        loading.hide()
+        pass(100)
+        assertEquals(View.GONE, loading.visibility)
+    }
+
+    @Test fun animatorsThatEndWhileItOpensDontLeaveItUpEither() {
+        shown()
+        pass(2_000)
+        loading.hide()
+        pass(400)
+        assertEquals(View.VISIBLE, loading.visibility)
+        animatorScale(0f)
+        pass(100)
+        assertEquals(View.GONE, loading.visibility)
+        assertTrue(page.animationMatrix?.isIdentity != false)
+    }
+
+    @Test fun theLightClimbsForAsLongAsItTakes() {
+        shown()
+        pass(20_000)
+        val at = loading.clock.at
+        pass(160)
+        assertEquals(160f, loading.clock.at - at, 1f)
+    }
+
+    /** Android 12's splash has its icon in a view of 192 dp, of which 1.5 dp are a unit: here in the middle, as Android has it. */
+    @Test fun nothingMovesAsTheSplashGoes() {
+        val activity = added()
+        loading.startFrom(activity)
+        loading.connecting("homeassistant.local")
+        pass(48)
+        val before = picture()
+        assertEquals("it waits for the splash", 0f, loading.clock.at, 0f)
+        val window = activity.window.decorView as ViewGroup
+        val side = 192 * 2
+        val icon = View(activity)
+        window.addView(icon, FrameLayout.LayoutParams(side, side))
+        icon.layout((window.width - side) / 2, (window.height - side) / 2, (window.width + side) / 2, (window.height + side) / 2)
+        loading.takeOver(icon)
+        assertTrue("the same picture, in the same place", before.sameAs(picture()))
+        pass(200)
+        assertTrue("and then it starts", loading.clock.at > 100f)
+    }
+
+    /** Android made the activity again, for another language: no splash comes. */
+    @Test fun withNoSplashItStartsAtOnce() {
+        val activity = added()
+        loading.startFrom(activity, splash = false)
+        loading.connecting("homeassistant.local")
+        pass(200)
+        assertTrue(loading.clock.at > 100f)
+    }
+
+    private var left = 0
+    private var slowly = 0
+    private fun button(words: String) = texts().single { it.text.toString() == words }
+    private fun middle(v: View) = v.x + v.width / 2f
+
+    /** As [shown], with [words] for the other way than waiting. */
+    private fun withElsewhere(words: String) {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        page = Page(activity)
+        loading = PocketLoading(activity, { page }, { tries++ }, leave = { left++ }, slow = { slowly++; loading.elsewhere(words, true) })
+        activity.setContentView(FrameLayout(activity).apply { addView(page); addView(loading) }, ViewGroup.LayoutParams(-1, -1))
+        pass(48)
+        loading.elsewhere(words, false)
+        loading.connecting("homeassistant.local")
+        loading.clock.start()
+        loading.connecting("homeassistant.local")
+    }
+
+    @Test fun anotherWayIsOfferedOnceItsSlowAndNothingMovesForIt() {
+        withElsewhere("Open another home")
+        pass(2_500)
+        assertEquals(listOf(name), said())
+        val stack = loading.getChildAt(loading.childCount - 1).let { it.left to it.top }
+        val top = button("Open another home").top
+        pass(2_000)
+        assertEquals("told once", 1, slowly)
+        assertEquals(listOf(name, "Connecting to homeassistant.local", "Open another home"), said())
+        assertEquals("in the middle by itself", loading.width / 2f, middle(button("Open another home")), 2f)
+        button("Open another home").performClick()
+        assertEquals(1, left)
+
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(1_000)
+        val (again, other) = button("Try now") to button("Open another home")
+        assertEquals("beside each other", again.y, other.y, 1f)
+        assertTrue("and apart", again.x + again.width < other.x)
+        assertEquals("the two in the middle", loading.width / 2f, (again.x + other.x + other.width) / 2, 2f)
+        assertEquals("the stack is where it was", stack, loading.getChildAt(loading.childCount - 1).let { it.left to it.top })
+        assertEquals(top, other.top)
+    }
+
+    /** Not every language is as short, nor every phone as wide. */
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    @Test fun buttonsWithLongWordsAreUnderEachOther() {
+        val words = "Verwende eine ganz andere Adresse"
+        withElsewhere(words)
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        loading.elsewhere(words, true)
+        pass(3_000)
+        val (again, other) = button("Try now") to button(words)
+        assertTrue(other.y >= again.y + again.height)
+        assertTrue("on the screen", other.y + other.height <= loading.height)
+        for (b in listOf(again, other)) assertEquals("${b.text}", loading.width / 2f, middle(b), 2f)
+    }
+
+    @Test fun anotherHomeStartsWithoutTheLastOnesTrouble() {
+        withElsewhere("Open another home")
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        loading.elsewhere("Open another home", true)
+        pass(3_000)
+        loading.startOver()
+        loading.elsewhere("Open another home", false)
+        loading.connecting("ha.example")
+        pass(1_000)
+        assertEquals("nothing is said of either yet", listOf(name), said())
+        pass(3_000)
+        assertEquals("Connecting to ha.example", said()[1])
+    }
+
+    @Test fun talkBackHearsWhatsWrongOnceAndNothingOfThePageUnderneath() {
+        shown()
+        assertEquals("nothing of the page", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.importantForAccessibility)
+        pass(2_000)
+        val live = texts().filter { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE }
+        assertEquals("one place that speaks up", 1, live.size)
+        val spoken = ArrayList<String>()
+        live.single().addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) { spoken += s.toString() }
+        })
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(5_000)
+        assertEquals("Trying again in 6 seconds", said()[2])
+        assertEquals(listOf("Can't reach homeassistant.local"), spoken)
+        val finger = MotionEvent.obtain(0, 0, MotionEvent.ACTION_HOVER_MOVE, 40f, 40f, 0).apply { source = InputDevice.SOURCE_MOUSE }
+        assertTrue("nor a mouse over it", loading.dispatchGenericMotionEvent(finger))
+        loading.hide()
+        pass(1_200)
+        assertEquals(View.GONE, loading.visibility)
+        assertEquals("the page speaks again", View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, page.importantForAccessibility)
+    }
+
+    @Test fun thePageSpeaksAgainHoweverThisGoes() {
+        fun hidden() = page.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        shown()
+        assertTrue(hidden())
+        loading.dispatchWindowVisibilityChanged(View.GONE)
+        loading.hide()
+        assertFalse("ready while nobody looked", hidden())
+        loading.dispatchWindowVisibilityChanged(View.VISIBLE)
+        loading.connecting("homeassistant.local")
+        assertTrue("covered again", hidden())
+        (loading.parent as ViewGroup).removeView(loading)
+        assertFalse("taken away", hidden())
+    }
+
+    @Test fun whatWaitsForItsEndComesOnceAndNotIfItsCoveredAgain() {
+        shown()
+        pass(2_000)
+        var ran = 0
+        loading.hide()
+        loading.afterwards { ran++ }
+        pass(500)
+        assertEquals("not under it", 0, ran)
+        loading.connecting("homeassistant.local")
+        pass(1_000)
+        loading.hide()
+        pass(1_200)
+        assertEquals("that page went", 0, ran)
+        loading.afterwards { ran++ }
+        assertEquals("nothing over the page: now", 1, ran)
+        loading.connecting("homeassistant.local")
+        pass(1_000)
+        loading.hide()
+        loading.afterwards { ran++ }
+        pass(1_200)
+        assertEquals(2, ran)
+    }
+
+    @Test fun leavingInTheMiddleOfItEndsIt() {
+        shown()
+        pass(500)
+        loading.dispatchWindowVisibilityChanged(View.GONE)
+        loading.hide()
+        assertEquals(View.GONE, loading.visibility)
+        loading.dispatchWindowVisibilityChanged(View.VISIBLE)
+        pass(100)
+        assertEquals("the page, at once", View.GONE, loading.visibility)
+        loading.connecting("homeassistant.local")
+        assertTrue(loading.isShowing)
+        assertEquals(View.VISIBLE, loading.visibility)
+    }
+
+    @Test fun withAnimationsOffItsAStillPictureThenThePage() {
+        animations(0f)
+        shown()
+        val first = picture()
+        pass(1_000)
+        assertTrue("nothing moves", first.sameAs(picture()))
+        assertEquals(listOf(name), said())
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        assertEquals("Try now", said().last())
+        loading.hide()
+        assertEquals(View.GONE, loading.visibility)
+    }
+
+    // ---- pictures
+
+    private fun layout(w: Int, h: Int) = (loading.parent as View).run {
+        measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
+    }
+
+    private fun picture(): Bitmap = (loading.parent as View).let { v -> Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) } }
+
+    /** `-Ps1MockupDir=<dir>`: the approved prototype's own moments, to lay beside its frames. */
+    @Test fun frames() {
+        val dir = System.getProperty("s1.mockupDir") ?: return
+        File(dir).mkdirs()
+        fun sheet(file: String, pictures: List<Bitmap>) {
+            val w = pictures[0].width / 2
+            val h = pictures[0].height / 2
+            val out = Bitmap.createBitmap(w * minOf(8, pictures.size), h * ((pictures.size + 7) / 8), Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            pictures.forEachIndexed { i, b -> c.drawBitmap(Bitmap.createScaledBitmap(b, w, h, true), (i % 8 * w).toFloat(), (i / 8 * h).toFloat(), null) }
+            File(dir, file).outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        fun at(ms: Int, now: Int) = pass((ms - now).toLong())
+        var now = 0
+        shown()
+        sheet("opening.png", listOf(48, 176, 256, 336, 432, 560, 704, 864, 1008, 1296, 2000, 3136, 3296, 3456, 3600, 3856).map {
+            if (now < 3000 && it > 3000) { at(3008, now); now = 3008; loading.hide() }
+            at(it, now); now = it
+            picture()
+        })
+        now = 0
+        shown()
+        loading.hide()
+        sheet("already-loaded.png", listOf(176, 336, 432, 544, 688, 800, 944, 1152).map { at(it, now); now = it; picture() })
+        val states = ArrayList<Bitmap>()
+        shown()
+        pass(4_000)
+        states += picture()
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 8_000)
+        pass(600)
+        states += picture()
+        sheet("states.png", states)
+        layout(767 * 2, 360 * 2)
+        sheet("turned.png", listOf(picture()))
+    }
+
+    /** Stands in for a dashboard. */
+    private class Page(context: Context) : View(context) {
+        private val paint = android.graphics.Paint()
+        override fun onDraw(canvas: Canvas) {
+            canvas.drawColor(Color.rgb(17, 17, 19))
+            paint.color = Color.rgb(60, 60, 70)
+            val u = width / 12f
+            var y = 4 * u
+            while (y < height) { canvas.drawRect(u / 2, y, width - u / 2, y + 2 * u, paint); y += 3 * u }
+        }
+    }
+}

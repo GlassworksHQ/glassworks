@@ -69,7 +69,7 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         leaving = false
         progress = 0f
         visibility = VISIBLE
-        hush = Hush(this)
+        hush = Hush.behind(this)
         arrange()
         move(1f, SLIDE_MS)
         if (!isInTouchMode) content.requestFocus()

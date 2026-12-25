@@ -463,7 +463,7 @@ class BubbleStylesTest {
     @Test fun theViewCountsWhatACardAroundThemSetsWithCardMod() {
         val styled = card(".bubble-line { background: var(--my-panel) }", """"name": "Den",""", "separator")
         fun stack(value: String, n: Int, type: String = "vertical-stack") =
-            """{"type": "$type", "card_mod": {"style": "ha-card { --my-panel: $value }"}, "cards": [${List(n) { styled }.joinToString()}]}"""
+            """{"type": "$type", "card_mod": {"style": ":host { --my-panel: $value }"}, "cards": [${List(n) { styled }.joinToString()}]}"""
         fun view(cards: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$cards]}"""))
         val bare = VitroView(activity, store, android.graphics.Color.BLACK)
         assertEquals("no script to draw it with", "custom:bubble-card", bare.fallbackDecision(view(stack("linear-gradient(red, blue)", 1)))?.cardType)
@@ -482,7 +482,7 @@ class BubbleStylesTest {
             assertEquals("no script to draw it with", web > 0, themed.fallbackDecision(themed.dashboard!!.views[0])?.cardType == "custom:bubble-card")
         }
         // The nearer card's value is the one in force.
-        assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": "ha-card { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
+        assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": ":host { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
     }
 
     @Test fun aNameBehindAMissingOneLeavesTheFallback() {

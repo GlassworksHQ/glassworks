@@ -9,6 +9,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.view.WindowManager
 import dev.glassworks.BootReceiver
@@ -26,7 +28,6 @@ import dev.glassworks.glassworksRuntime
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.provisioning.ImprovActivity
-import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.testing.RepoFiles
 import java.time.Duration
 import org.json.JSONObject
@@ -45,6 +46,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 
 /**
  * Glassworks Pocket (#1878), the app's other mode: what picking it changes, that a wall panel never meets it, and that
@@ -61,6 +64,7 @@ import org.robolectric.annotation.Config
         GeckoShadows.ShadowStorageController::class,
     ],
 )
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PocketModeTest {
     private val app get() = RuntimeEnvironment.getApplication() as GenericApp
     private val base = "http://192.0.2.10:8123"
@@ -70,6 +74,8 @@ class PocketModeTest {
     private val handler = Thread.getDefaultUncaughtExceptionHandler()
 
     @Before fun setUp() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         GeckoShadows.reset()
         HaAuth.init(app)
         // HaAuth keeps the first test's prefs for the process.
@@ -81,16 +87,24 @@ class PocketModeTest {
         opened?.pause()?.stop()?.destroy()
         // HaAuth lives as long as the process, as here it doesn't between two tests: a home refused in this one isn't in the next.
         KioskPrefs(app).homeId?.let(HaAuth::openHome)
+        ShadowChoreographer.setPaused(false)
         KioskPrefs(app).auth = null
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */
+    private fun pass(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+
+    /** Long enough for whatever slides or fades. */
+    private fun idle() = pass(480)
     private fun entry(name: String) = app.packageManager.getComponentEnabledSetting(ComponentName(app.packageName, name))
     private fun choose(pocket: Boolean) = PocketMode.choose(app, app.glassworksRuntime, pocket)
     private fun loads() = GeckoShadows.events.filter { ".load " in it }.map { it.substringAfter(".load ") }
     private fun started() = generateSequence { shadowOf(app).nextStartedActivity }.map { it.component?.className }.toList()
+
+    /** On screen for the first time: Robolectric never draws a window, and the loading screen starts once it has drawn. */
+    private fun ActivityController<PocketActivity>.seen() = apply { get().window.decorView.draw(Canvas(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))) }
 
     /** In Pocket on GeckoView alone (the shadows'), signed in to [base] unless [signedIn] is false. */
     private fun pocket(signedIn: Boolean = true, intent: Intent = Intent(app, PocketActivity::class.java)): PocketActivity {
@@ -101,15 +115,17 @@ class PocketModeTest {
         if (signedIn) prefs.auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
         val c = Robolectric.buildActivity(PocketActivity::class.java, intent).setup()
         opened = c
+        pass(48)
+        c.seen()
         idle()
         return c.get()
     }
 
     private val session get() = GeckoShadows.sessions.last()
-    private fun loading(a: Activity): LoadingOverlay {
-        val root = (a.findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0) as android.view.ViewGroup
-        return (0 until root.childCount).map(root::getChildAt).filterIsInstance<LoadingOverlay>().single()
-    }
+    /** Pocket's loading screen, over all of the window. */
+    private fun loading(a: Activity): android.view.ViewGroup =
+        views(a.window.decorView).single { it.javaClass.simpleName == "PocketLoading" } as android.view.ViewGroup
+    private fun covered(a: Activity) = loading(a).let { it.javaClass.getMethod("isShowing").invoke(it) as Boolean }
 
     // ---- the mode
 
@@ -288,7 +304,7 @@ class PocketModeTest {
         session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
         session.progressDelegate!!.onPageStop(session, false)
         idle()
-        assertTrue(loading(a).isShowing)
+        assertTrue(covered(a))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
         assertEquals("again after its wait", 2, loads().size)
 
@@ -301,6 +317,36 @@ class PocketModeTest {
         opened!!.restart().resume() // restart() starts it too
         idle()
         assertEquals("at once when it's back", 3, loads().size)
+    }
+
+    /** Vitro's own connection tries again after 1, 2, 4 and 8 seconds, and says each time that it failed. */
+    @Test fun theCountdownGoesOnWhileVitroFailsAgain() {
+        val a = pocket()
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        session.progressDelegate!!.onPageStop(session, false)
+        fun left() = texts(a).single { it.startsWith("Trying again") }.filter(Char::isDigit).toInt()
+        pass(3_000)
+        val before = left()
+        assertTrue("$before", before in 7..8)
+        session.progressDelegate!!.onPageStop(session, false)
+        pass(1_000)
+        assertEquals("it never jumps back up", before - 1, left())
+        pass(7_000)
+        assertEquals("and the try comes when it said", 2, loads().size)
+    }
+
+    @Test fun tryNowTriesAtOnceOnAPageOfItsOwn() {
+        val a = pocket()
+        val first = session
+        first.progressDelegate!!.onPageStart(first, "$base/lovelace/0?external_auth=1")
+        first.progressDelegate!!.onPageStop(first, false)
+        idle()
+        views(loading(a)).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Try now" }.performClick()
+        idle()
+        assertTrue("a new page: the old one's connection may be waiting", first !== session)
+        assertEquals("$base/lovelace/0?external_auth=1", loads().last())
+        assertEquals(2, loads().size)
+        assertTrue(covered(a))
     }
 
     @Test fun aLoadThatFailsAfterLeavingWaitsForSomeoneToLook() {
@@ -339,7 +385,7 @@ class PocketModeTest {
         opened!!.pause().stop()
         first.contentDelegate!!.onKill(first)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(5))
-        assertTrue("still covered", loading(a).isShowing)
+        assertTrue("still covered", covered(a))
         opened!!.restart().resume()
         idle()
         assertTrue("a new page", first !== session)
@@ -355,7 +401,9 @@ class PocketModeTest {
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(30))
-        assertFalse(loading(a).isShowing)
+        assertFalse(covered(a))
+        pass(1_500)
+        assertEquals("gone, and nothing left over the page", android.view.View.GONE, loading(a).visibility)
         assertEquals("whatever someone opened meanwhile stays", 1, loads().size)
     }
 
@@ -375,13 +423,12 @@ class PocketModeTest {
     @Test fun backOnTheLoginPageLeavesTheAppAndKeepsThePage() {
         val a = vitroPocket()
         fun nativeShown() = views(a.window.decorView).any { it.javaClass.simpleName == "VitroView" && it.isShown }
+        pass(15_000) // Vitro's own view waits over a page that never says it's ready
         assertFalse("the browser shows the login page", nativeShown())
         // Nobody ever signed in to it: another address, then out of the app. Never the dashboard nobody is signed in to.
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()
         assertTrue(texts(a).toString(), "Add a home" in texts(a))
-        val finder = views(a.window.decorView).single { it.javaClass.simpleName == "HomeFinder" }
-        assertEquals("over everything", finder, (finder.parent as android.view.ViewGroup).run { getChildAt(childCount - 1) })
         assertNull("no dashboard that nobody is signed in to", app.glassworks.engine.drawing()?.shown)
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()
@@ -439,14 +486,14 @@ class PocketModeTest {
         assertEquals(second.id, KioskPrefs(app).homeId)
         assertEquals("$base/cabin?external_auth=1", loads().last())
         assertEquals(second.id, session.settings.contextId)
-        assertFalse("the settings are gone", "Add a home" in texts(a))
+        assertFalse("the settings are gone", "Add a home" in anywhere(a))
 
         // What the last home's page still had to say.
         old.delegate!!.onPortMessage(JSONObject().put("type", "haTheme").put("dark", true), old)
         old.delegate!!.onPortMessage(JSONObject().put("type", "settings"), old)
         idle()
         assertNull(KioskPrefs(app).haDark)
-        assertFalse("Add a home" in texts(a))
+        assertFalse("Add a home" in anywhere(a))
         assertTrue(HaAuth.openHome(first!!))
         assertNull("nor is it kept for its own", KioskPrefs(app).haDark)
     }
@@ -463,7 +510,7 @@ class PocketModeTest {
             tap(a, "192.0.2.10")
             val before = loads().size
             tap(a, "The other house")
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6)) // Gecko saves its add-ons first
+            pass(6_000) // Gecko saves its add-ons first
             assertEquals(1, ended)
             assertEquals("no page in the wrong one", before, loads().size)
         } finally {
@@ -642,7 +689,7 @@ class PocketModeTest {
         fun fail() {
             session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
             session.progressDelegate!!.onPageStop(session, false)
-            idle()
+            pass(3_000) // the first start waits for its splash too
         }
         fail()
         assertFalse("one home: no other to open", "Open another home" in texts(a))
@@ -720,7 +767,7 @@ class PocketModeTest {
         assertEquals(added.id, KioskPrefs(app).homeId)
         session.progressDelegate!!.onPageStart(session, loads().last())
         session.progressDelegate!!.onPageStop(session, false)
-        idle()
+        pass(2_000)
         tap(a, "Open another home")
         tap(a, "Harbour House")
         assertEquals(listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
@@ -730,7 +777,7 @@ class PocketModeTest {
         val a = pocket()
         fun connecting(seconds: Long) {
             session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+            pass(seconds * 1_000)
         }
         connecting(9)
         assertFalse("one home: only once it failed", "Use another address" in texts(a))
@@ -743,7 +790,7 @@ class PocketModeTest {
         val port = GeckoShadows.FakePort("$base/lovelace/0", true)
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        pass(5_000)
         assertFalse("not over the dashboard", "Open another home" in texts(a))
     }
 
@@ -766,8 +813,8 @@ class PocketModeTest {
         val port = GeckoShadows.FakePort(loads().last(), true)
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "page").put("settleMs", 0), port)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-        assertFalse(loading(a).isShowing)
+        pass(2_000)
+        assertFalse(covered(a))
         assertTrue("over that page too", "Which home are you in?" in texts(a))
         val button = views(a.window.decorView).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == "Which home are you in?" }
         val ground = ((button.background as android.graphics.drawable.LayerDrawable).getDrawable(0) as android.graphics.drawable.GradientDrawable).color!!.defaultColor
@@ -839,7 +886,7 @@ class PocketModeTest {
         settings()
         tap(a, "Add a home")
         assertTrue("Looking for Home Assistant on this network…" in texts(a))
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+        pass(61_000)
         assertTrue(texts(a).toString(), "Nothing found on this network" in texts(a))
     }
 
@@ -847,8 +894,9 @@ class PocketModeTest {
         val a = pocket()
         settings()
         tap(a, "Add a home")
-        val finder = views(a.window.decorView).single { it.javaClass.simpleName == "HomeFinder" }
-        val behind = (finder.parent as android.view.ViewGroup).let { p -> (0 until p.childCount).map(p::getChildAt).filter { it !== finder } }
+        val finder = finder(a)!!
+        val frame = finder.parent as android.view.View
+        val behind = (frame.parent as android.view.ViewGroup).let { p -> (0 until p.childCount).map(p::getChildAt).filter { it !== frame } }
         assertTrue(behind.isNotEmpty())
         for (v in behind) assertEquals("$v", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, v.importantForAccessibility)
         assertFalse("no stop without a name", finder.isClickable || finder.isFocusable)
@@ -856,6 +904,17 @@ class PocketModeTest {
         assertTrue("a touch goes no further", finder.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 5f, 900f, 0)))
         back(a)
         assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, loading(a).importantForAccessibility)
+
+        // The page gets ready while the finder is open: it stays quiet until that closes, and speaks then.
+        val page = behind.first { it !== loading(a) }
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        session.progressDelegate!!.onPageStop(session, false)
+        pass(2_000)
+        tap(a, "Use another address")
+        drawn()
+        assertEquals("behind the finder", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.importantForAccessibility)
+        back(a)
+        assertEquals("nothing is left silent", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, page.importantForAccessibility)
 
         // The rows say that they're buttons.
         secondInBrowser()
@@ -898,15 +957,41 @@ class PocketModeTest {
 
     // ---- the settings and the Home Assistant app, in Home Assistant's sidebar
 
-    private fun texts(a: Activity) = views(a.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+    private fun finder(a: Activity) = views(a.window.decorView).singleOrNull { it.javaClass.simpleName == "HomeFinder" }
+
+    /**
+     * What someone sees: the finder where it's open, else the loading screen while it covers the page, else the page. A view
+     * under another one still says that it's shown.
+     */
+    private fun front(a: Activity): android.view.View {
+        val finder = finder(a) ?: return if (covered(a)) loading(a) else a.window.decorView
+        val frame = finder.parent as android.view.View
+        val all = loading(a).parent as android.view.ViewGroup
+        assertTrue("the finder is over the loading screen", all.indexOfChild(frame) > all.indexOfChild(loading(a)))
+        return frame
+    }
+    private fun texts(a: Activity) = views(front(a)).filterIsInstance<android.widget.TextView>().filter { it.isShown && it.alpha > 0.5f }.map { it.text.toString() }
     private fun tap(a: Activity, text: String) {
-        val v = views(a.window.decorView).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == text }
+        val v = views(front(a)).filterIsInstance<android.widget.TextView>().last { it.isShown && it.alpha > 0.5f && it.text.toString() == text }
         assertTrue(text, generateSequence<android.view.View>(v) { it.parent as? android.view.View }.first { it.hasOnClickListeners() }.performClick())
         idle()
     }
 
-    /** Home Assistant's own row for the app's settings, tapped on [url]'s page. */
+    /** The words of every screen that's open, also of one under another. */
+    private fun anywhere(a: Activity) = views(a.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
+
+    /** The dashboard says that it's drawn, and the loading screen opens into it. */
+    private fun drawn() {
+        val port = GeckoShadows.FakePort("${KioskPrefs(app).haBase}/", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
+        pass(1_500)
+        assertFalse(covered(opened!!.get()))
+    }
+
+    /** Home Assistant's own row for the app's settings, tapped on [url]'s page: there's none to tap before it's drawn. */
     private fun settings(url: String = "$base/lovelace/0", topLevel: Boolean = true): GeckoShadows.FakePort {
+        if (covered(opened!!.get())) drawn()
         val port = GeckoShadows.FakePort(url, topLevel)
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "settings"), port)
@@ -941,7 +1026,7 @@ class PocketModeTest {
         tap(a, "Garden")
         assertEquals("$base/garden", KioskPrefs(app).urlSetting)
         assertEquals("$base/garden?external_auth=1", loads().last())
-        assertFalse("the settings are gone", "Opens with" in texts(a))
+        assertFalse("the settings are gone", "Opens with" in anywhere(a))
         dev.glassworks.dashboard.Dashboards.clear()
     }
 
@@ -985,16 +1070,16 @@ class PocketModeTest {
         assertEquals(1, tips().size)
         fun touch(y: Float) = a.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 20f, y, 0))
         touch(400f)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        pass(1_000)
         assertEquals("the page works meanwhile", 1, tips().size)
         touch(20f)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        pass(1_000)
         assertEquals(0, tips().size)
     }
 
     @Test fun theSettingsStayOpenAfterThePhoneWasTurnedWhileTheyWereClosed() {
         val a = pocket()
-        fun wait() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        fun wait() = pass(1_000)
         fun turn(qualifiers: String): Int {
             RuntimeEnvironment.setQualifiers(qualifiers)
             opened!!.configurationChange(app.resources.configuration)
@@ -1017,8 +1102,9 @@ class PocketModeTest {
     @Test fun theSettingsLeaveWithThePageUnderThem() {
         val a = pocket()
         settings()
-        assertEquals("no focus behind them", android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS, loading(a).descendantFocusability)
-        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, loading(a).importantForAccessibility)
+        val page = (a.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0) as android.view.ViewGroup).getChildAt(0)
+        assertEquals("no focus behind them", android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS, (page as android.view.ViewGroup).descendantFocusability)
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.importantForAccessibility)
         session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
         session.progressDelegate!!.onPageStop(session, false)
         idle()

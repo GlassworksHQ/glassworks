@@ -95,6 +95,7 @@ class HaReleaseTableTest {
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
             "TIMELINE_TAP_LINE" to "2026.11",
+            "CHART_DRAG_BOX" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",

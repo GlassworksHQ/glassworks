@@ -250,6 +250,7 @@ internal class BuildScheduler(private val view: VitroView) {
             if (view.currentViewIndex == index) {
                 view.renderView(index, forceRebuild = true, pushHistory = false)
             } else {
+                view.keptViews.remember(index)
                 view.dropView(index, keepIslands = false)
             }
         }
@@ -446,12 +447,14 @@ internal class BuildScheduler(private val view: VitroView) {
         android.os.Trace.beginSection("Vitro chunk")
         try {
             // A card whose build ends this one (a re-entrant render or drop) leaves the rest unmade.
+            // The card somebody types in comes without a frame between, or the keyboard would close.
+            var typing = view.typedFields.awaits(b.steps.map { it.card })
             while (building === b && b.steps.isNotEmpty()) {
-                val counted = made.isNotEmpty() || from != began
+                val counted = !typing && (made.isNotEmpty() || from != began)
                 if (made.lastOrNull()?.first?.joinsNext != true) {
                     if (counted && sliceClock() - from > budgetMs) break
                     // A card that takes long to make starts a chunk of its own budget: after other cards, it'd run it over.
-                    if (made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
+                    if (!typing && made.isNotEmpty() && isHeavyCard(b.steps.first().card)) break
                 } else if (counted && sliceClock() - from > budgetMs * JOINED_OVERRUN) {
                     // A card that shares a grid row with the one before it comes with it, past the budget, up to
                     // [JOINED_OVERRUN] budgets: a section of staggered multi-row cards is one long chain of shared rows,
@@ -461,6 +464,7 @@ internal class BuildScheduler(private val view: VitroView) {
                 }
                 val step = b.steps.removeFirst()
                 made += step to step.make()
+                if (typing && view.typedFields.isAwaited(made.last().second)) typing = false
             }
             android.os.Trace.beginSection("Vitro chunk: ${made.size} cards")
             android.os.Trace.endSection()
@@ -501,6 +505,7 @@ internal class BuildScheduler(private val view: VitroView) {
             if (view.viewCache.cardsHidden[root] == true) for (card in added) view.forEachCard(card) { it.setViewHidden(true) }
             val shown = view.dashboardShown && view.activityShown && b.index == view.currentViewIndex && root.visibility == VISIBLE
             for (card in added) view.islandsIn(card).forEach { it.setShown(shown && view.visibleWithin(it as View, root)) }
+            view.typedFields.putBack(b.index)
         }
         if (b.steps.isEmpty()) {
             building = null

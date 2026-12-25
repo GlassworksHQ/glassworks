@@ -9,6 +9,8 @@
     <item name="vitro_build_listeners" type="id" />
     <!-- The view tag that holds what a card with conditions asks through (CardGate). -->
     <item name="vitro_card_gate" type="id" />
+    <!-- The view tag that holds the config a card was built from (TypedFields). -->
+    <item name="vitro_card_config" type="id" />
     <!-- The view tag that holds a fallback page's load still waiting for its size (LoadWhenSized). -->
     <item name="vitro_load_when_sized" type="id" />
     <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->

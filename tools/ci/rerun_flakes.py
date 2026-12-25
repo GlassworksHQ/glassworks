@@ -38,6 +38,9 @@ DOWNLOAD = [
     ('apt: a mirror failed', re.compile(r'Failed to fetch \S+\s+(?:5\d\d|Connection failed|Could not connect|Temporary failure)|Unable to fetch some archives')),
     # .github/actions/apt-install stopped its second download, which can hang without a word from apt (#3673).
     ('apt: a download timed out', re.compile(r'^##\[error\]apt-install: the download timed out after \d+ s', re.M)),
+    # pr.yml's Immich pull, whose last try the registry refused: "Error response from daemon: toomanyrequests: …", then the
+    # step's own "couldn't pull Immich's images after 12 tries". A refusal that a later try got past isn't one.
+    ('Docker: the registry refused', re.compile(r"toomanyrequests: [^\n]*\n##\[error\]couldn't pull [^\n]* after \d+ tries")),
     # Node's fetch (the site's prerender of /blueprints): "TypeError: fetch failed" with "other side closed".
     ('Node: a connection dropped', re.compile(r'fetch failed\][\s\S]{0,200}?(?:other side closed|ECONNRESET|ETIMEDOUT|EAI_AGAIN)|SocketError: other side closed')),
     # npm and other tools: a reset, a timeout or a DNS miss.
