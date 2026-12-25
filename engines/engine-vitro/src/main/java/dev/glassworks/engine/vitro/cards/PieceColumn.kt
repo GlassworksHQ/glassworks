@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -71,6 +72,9 @@ internal class PieceColumn(context: Context, private val rowPx: Float, private v
         for ((at, piece) in wanted.withIndex()) {
             if (at < childCount && place(getChildAt(at)).index == piece) continue
             val v = make(piece)
+            // Its lines go on from the exact end of those over it, not from the px that one is rounded to.
+            val exact = over + starts[piece] * rowPx
+            (v.text as? Spanned)?.getSpans(0, v.text.length, CssLineBoxSpan::class.java)?.forEach { it.origin = exact - Math.round(exact) }
             addViewInLayout(v, at, Place(piece), true)
             put(v)
             if (!widens(piece)) continue

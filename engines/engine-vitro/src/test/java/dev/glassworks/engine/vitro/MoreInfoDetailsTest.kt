@@ -16,6 +16,7 @@ import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -59,8 +60,14 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.annotation.RealObject
+import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowTextView
 import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter.from
 
 /** An entity's details, as Home Assistant's `ha-more-info-details` has them (#2473), and that nothing in them leaves the panel. */
 @RunWith(RobolectricTestRunner::class)
@@ -105,10 +112,10 @@ class MoreInfoDetailsTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
     private fun work() { while (waiting.isNotEmpty()) waiting.removeFirst().run(); idle() }
 
-    private fun open(attributes: Map<String, Any?>, id: String = "light.desk", dark: Boolean = true): MoreInfoSheet {
+    private fun open(attributes: Map<String, Any?>, id: String = "light.desk", dark: Boolean = true, font: Float = 1f): MoreInfoSheet {
         store.putLocal(EntityState(id, "on", attributes, TIME, TIME))
         val session = testSession(store = store, haUser = { JSONObject().put("is_admin", true) }, haConfig = { JSONObject().put("version", "2026.12.2") }, navigate = { went += it }, showToast = { toasts += it })
-        return MoreInfoSheet(testContext(activity, store, session = session, viewIndex = -1, theme = ThemeResolver.resolve(ThemeCatalog(), dark))) { went += "closed" }.also {
+        return MoreInfoSheet(testContext(activity, store, session = session, viewIndex = -1, theme = ThemeResolver.resolve(ThemeCatalog(), dark).copy(fontScale = font))) { went += "closed" }.also {
             activity.setContentView(it)
             showWindow(activity.window.decorView)
             it.show(id, details = true)
@@ -386,6 +393,30 @@ class MoreInfoDetailsTest {
         assertEquals(MoreInfoDetails.yaml(store["light.desk"]!!), clip.getItemAt(0).text.toString())
     }
 
+    /** Each piece's own lines are as tall as the room it has, or the last ones are cut off: on a panel whose style spaces every text's lines out too. */
+    @Test @Config(shadows = [SpacedText::class]) fun noLineOfThePiecesIsCutOff() {
+        val lines = List(300) { mapOf("hour" to it, "price" to it / 7.0, "note" to listOf("n", "\u05e9\u05dc\u05d5\u05dd", "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35", "\u4f60\u597d")[it % 4]) }
+        for (qualifiers in listOf("w960dp-h480dp-land-hdpi", "w411dp-h800dp-port-420dpi")) for (font in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            assertEquals("the style is this panel's", 1.1f, TextView(activity).lineSpacingMultiplier, 0f)
+            val sheet = open(mapOf("forecast" to lines), font = font)
+            work()
+            braces(sheet)
+            work()
+            val yaml = yaml(sheet)
+            for (y in listOf(0, 3_000, 7_000, Int.MAX_VALUE / 2)) {
+                scroll(sheet, y)
+                for (column in listOf(yaml.numbers, yaml.lines)) {
+                    val pieces = pieces(column)
+                    for (p in pieces) assertEquals("$qualifiers $font at $y", p.height, p.layout.height)
+                    for ((a, b) in pieces.zipWithNext()) assertEquals(a.bottom, b.top)
+                }
+            }
+            assertTrue("the end was seen", pieces(yaml.numbers).last().text.toString().endsWith("${MoreInfoDetails.yaml(store["light.desk"]!!).count { it == '\n' } + 1}"))
+        }
+    }
+
     /** An entity that changes faster than the worker writes: only what's still wanted when its turn comes is written. */
     @Test fun tenStatesInARowAreWrittenOnce() {
         var written = 0
@@ -491,6 +522,20 @@ class MoreInfoDetailsTest {
                     File(dir!!, "$name-${if (dark) "dark" else "light"}-$id$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
             }
+        }
+    }
+
+    /** TextView on a panel whose own style spaces lines out, as the Aqara S1's does. */
+    @Implements(TextView::class)
+    class SpacedText : ShadowTextView() {
+        @RealObject private lateinit var real: TextView
+
+        @Implementation
+        @Suppress("TestFunctionName")
+        protected fun __constructor__(context: Context, attrs: AttributeSet?, style: Int, styleRes: Int) {
+            val int = Int::class.javaPrimitiveType
+            Shadow.invokeConstructor(TextView::class.java, real, from(Context::class.java, context), from(AttributeSet::class.java, attrs), from(int, style), from(int, styleRes))
+            real.setLineSpacing(0f, 1.1f)
         }
     }
 

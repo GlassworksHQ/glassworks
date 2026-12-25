@@ -43,6 +43,8 @@ internal fun cssText(
     setTextColor(color)
     cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
     includeFontPadding = false
+    // A panel's own style can space every text's lines out, on top of the height they're given (the Aqara S1: 3 px a line).
+    setLineSpacing(0f, 1f)
 }
 
 /**
