@@ -17,7 +17,6 @@ import android.transition.AutoTransition
 import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
@@ -55,6 +54,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         val version: String,
         /** The Home Assistant app is on the phone, and this wasn't opened beside a row for it. */
         val homeAssistantApp: Boolean,
+        /** Another home is signed in, and opens when someone signs out of this one. */
+        val anotherOpens: Boolean,
     )
 
     interface Actions {
@@ -78,7 +79,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private lateinit var opensWith: Row
     private val homes = Choices({ home }) {
         val open = now.home().id
-        now.homes().map { h -> Choice(h.title, h.host, h.id == open) { actions.openHome(h.id) } }
+        val names = now.homes().names()
+        now.homes().map { h -> Choice(names.getValue(h.id), h.host, h.id == open) { actions.openHome(h.id) } }
     }
     private val dashboards = Choices({ opensWith }) {
         val list = Dashboards.latest.orEmpty()
@@ -121,7 +123,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         group {
             ask(T("pocket.wall"), c.tx, T("pocket.wall.body"), T("pocket.wall.yes")) { actions.useAsWallPanel() }
             line()
-            ask(T("pocket.signOut"), look.glassRose, T("pocket.signOut.body"), T("pocket.signOut")) { actions.signOut() }
+            ask(T("pocket.signOut"), look.glassRose, if (now.anotherOpens) T("pocket.signOut.body.another") else T("pocket.signOut.body"), T("pocket.signOut")) { actions.signOut() }
             line()
             ask(T("pocket.homes.remove"), look.glassRose, T("pocket.homes.remove.body"), T("pocket.homes.remove.yes")) { actions.removeHome() }
         }
@@ -152,8 +154,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
 
     private fun showHome() {
         val open = now.home()
-        home.name = open.title
-        home.under = if (open.title == open.host) "" else open.host
+        home.name = now.homes().names()[open.id] ?: open.title
+        home.under = if (home.name == open.host) "" else open.host
         homes.refresh()
     }
 
@@ -196,6 +198,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
                 if (choice.under.isNotEmpty() && choice.under != choice.words) addView(line(12.5f, choice.under, c.mu))
                 isSelected = choice.chosen
                 isFocusable = true
+                saysButton()
                 background = ripple(if (choice.chosen) ui.surface(12f, OverlayLook.withAlpha(c.a, 0.16f), Color.TRANSPARENT) else null, 12f)
                 setOnClickListener { if (choice.chosen) toggle() else choice.pick() }
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -319,12 +322,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
                 isFocusable = true
                 background = ripple(null, 0f)
                 setOnClickListener { act() }
-                accessibilityDelegate = object : AccessibilityDelegate() {
-                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
-                        super.onInitializeAccessibilityNodeInfo(host, info)
-                        info.className = "android.widget.Button"
-                    }
-                }
+                saysButton()
             }
         }
     }

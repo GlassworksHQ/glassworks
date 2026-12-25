@@ -5,10 +5,12 @@
 package dev.glassworks.pocket
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SecretFiles
 import dev.glassworks.SignInNotStored
-import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.i18n.Catalog
@@ -56,8 +58,6 @@ data class Home(
     val space: String = id,
     /** Someone has signed in to it. False for one that was just added, which goes again if nobody does. */
     val used: Boolean = false,
-    /** A home that was removed had this one's address ([Homes.sharesAddress]): the phone may still be in that house. */
-    val shared: Boolean = false,
 ) {
     internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
     internal val address: HomeAddress? get() = addresses.firstOrNull()
@@ -97,13 +97,11 @@ class Homes internal constructor(
         val recent: List<String> = emptyList(),
         /** The home the wall panel has its settings from, while the app is one ([lend]). */
         val lent: String? = null,
-        /** The [Home.space]s of homes that were removed, until the browser has let go of theirs ([spacesGone]). */
-        val gone: List<String> = emptyList(),
         /** A home has had the app's own space: the next one gets its own. */
         val ownSpaceTaken: Boolean = false,
     ) {
-        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent, gone: List<String> = this.gone) =
-            State(homes, recent, lent, gone, ownSpaceTaken || homes.any { it.space.isEmpty() })
+        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent) =
+            State(homes, recent, lent, ownSpaceTaken || homes.any { it.space.isEmpty() })
 
         fun home(id: String?) = homes.firstOrNull { it.id == id }
         val current: Home? get() = home(recent.firstOrNull())
@@ -183,8 +181,7 @@ class Homes internal constructor(
         val kept = signIns() ?: return false
         val left = s.recent - id
         val recent = if (s.recent.firstOrNull() == id) signedInBeside(id)?.let { listOf(it.id) + (left - it.id) } ?: left else left
-        val gone = if (home.space.isEmpty()) s.gone else s.gone + home.space
-        if (!save(s.with(homes = (s.homes - home).map { if (sameAddress(it, home)) it.copy(shared = true) else it }, recent = recent, lent = s.lent.takeIf { it != id }, gone = gone), if (id in kept) kept - id else null)) return false
+        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }), if (id in kept) kept - id else null, gone = listOf(home.space))) return false
         HaPageData.forgetSpace(app, home.space)
         true
     }
@@ -194,18 +191,14 @@ class Homes internal constructor(
         (if (home.isAuto) null else OAuth.origin(LocalName.route(home.dashboard, home.address?.url.orEmpty(), resolvesLocalNames()).url)) ?: home.address?.url?.takeIf { it.isNotEmpty() }
 
     /**
-     * Another home has the same address as [id], or had it until it was removed: two houses' `homeassistant.local`, say.
-     * Which of the two Home Assistants answers there depends on where the phone is, and nothing tells them apart before a
-     * token is sent.
+     * The browser storage of removed homes that is still to be cleared: the browser may not have run since. Apart from the
+     * homes, and it outlasts them: after a factory reset the app is a wall panel, whose browser clears them.
      */
-    fun sharesAddress(id: String): Boolean = state().let { s -> s.home(id)?.let { h -> h.shared || s.homes.any { it.id != id && sameAddress(it, h) } } == true }
+    val spacesGone: List<String> get() = sp.getString(KEY_GONE, null)?.let(::JSONArray).list(JSONArray::getString)
 
-    private fun sameAddress(a: Home, b: Home) = FrontendUrls.sameOrigin(reach(a), reach(b))
+    fun spacesCleared(spaces: List<String>) { synchronized(lock) { sp.edit().putGone(spacesGone - spaces.toSet()).commit() } }
 
-    /** The browser storage of removed homes that is still to be cleared: the browser may not have run since. */
-    val spacesGone: List<String> get() = state().gone
-
-    fun spacesCleared(spaces: List<String>) { synchronized(lock) { state().let { s -> if (s.gone.any(spaces::contains)) save(s.with(gone = s.gone - spaces.toSet())) } } }
+    private fun SharedPreferences.Editor.putGone(gone: List<String>) = if (gone.isEmpty()) remove(KEY_GONE) else putString(KEY_GONE, JSONArray(gone).toString())
 
     // ---- between the app's two modes (HomesMove)
 
@@ -223,8 +216,9 @@ class Homes internal constructor(
 
     /** Every home, sign-in and cache, for a factory reset. False when something couldn't be removed. */
     internal fun clear(): Boolean = synchronized(lock) {
-        for (h in all) if (h.space.isNotEmpty()) HaPageData.forgetSpace(app, h.space)
-        sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).commit()
+        val spaces = all.map { it.space }.filter { it.isNotEmpty() }
+        spaces.forEach { HaPageData.forgetSpace(app, it) }
+        sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(spacesGone + spaces).commit()
     }
 
     // ---- on disk
@@ -246,9 +240,10 @@ class Homes internal constructor(
         return decode(text).also { read = text to it }
     }
 
-    /** [signIns] null leaves them as they are. One commit for both. */
-    private fun save(s: State, signIns: Map<String, StoredAuth>? = null): Boolean {
+    /** [signIns] null leaves them as they are, and [gone] joins [spacesGone]. One commit for all of it. */
+    private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList()): Boolean {
         val e = sp.edit().putString(KEY_HOMES, encode(s))
+        gone.filter { it.isNotEmpty() }.let { if (it.isNotEmpty()) e.putGone(spacesGone + it) }
         when {
             signIns == null -> Unit
             signIns.isEmpty() -> e.remove(KEY_SIGN_INS)
@@ -257,7 +252,8 @@ class Homes internal constructor(
             }.toString())
         }
         if (!e.commit()) return false
-        listeners.forEach { runCatching(it) }
+        // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
+        if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }
         return true
     }
 
@@ -265,6 +261,7 @@ class Homes internal constructor(
         private const val FILE = "homes"
         private const val KEY_HOMES = "homes"
         private const val KEY_SIGN_INS = "sign_ins"
+        private const val KEY_GONE = "spaces_gone"
 
         /** Held through every change, and while the settings move between the modes ([HomesMove]). */
         internal val lock = Any()
@@ -273,21 +270,24 @@ class Homes internal constructor(
 
         private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
-        /** Hears every saved change to the homes, on the thread that made it. */
+        private val main = Handler(Looper.getMainLooper())
+
+        /** Hears of every saved change to the homes, a moment after it, on the main thread. */
         fun addListener(l: () -> Unit) { listeners += l }
         fun removeListener(l: () -> Unit) { listeners -= l }
 
+        private fun <T> JSONArray?.list(item: (JSONArray, Int) -> T) = this?.let { a -> (0 until a.length()).map { item(a, it) } }.orEmpty()
+
         private fun encode(s: State): String = JSONObject()
             .put("homes", JSONArray(s.homes.map { h ->
-                JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used).put("shared", h.shared)
+                JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
                     .put("addresses", JSONArray(h.addresses.map { JSONObject().put("url", it.url).put("source", it.source) }))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("dashboards", h.dashboards.ifEmpty { null })
             }))
-            .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("gone", JSONArray(s.gone)).put("own_space_taken", s.ownSpaceTaken).toString()
+            .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
 
         private fun decode(text: String): State = JSONObject(text).let { o ->
-            fun <T> JSONArray?.list(item: (JSONArray, Int) -> T) = this?.let { a -> (0 until a.length()).map { item(a, it) } }.orEmpty()
             State(
                 homes = o.optJSONArray("homes").list(JSONArray::getJSONObject).map { h ->
                     val id = h.getString("id")
@@ -295,12 +295,11 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map { HomeAddress(it.optString("url"), it.optString("source")) },
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
-                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), shared = h.optBoolean("shared"),
+                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"),
                     )
                 },
                 recent = o.optJSONArray("recent").list(JSONArray::getString),
                 lent = o.opt("lent") as? String,
-                gone = o.optJSONArray("gone").list(JSONArray::getString),
                 ownSpaceTaken = o.optBoolean("own_space_taken"),
             )
         }

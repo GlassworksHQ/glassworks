@@ -14,7 +14,6 @@ import android.view.FocusFinder
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import dev.glassworks.engine.SidebarPlace
@@ -47,9 +46,7 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
     private var leftAt = 1f
     private var leftFrom = 0f
 
-    /** What's behind it, with what each was before: silent for TalkBack meanwhile, and no place for the keyboard to land. */
-    private class Hushed(val view: View, val accessibility: Int, val focusability: Int?)
-    private var hushed = emptyList<Hushed>()
+    private var hush: Hush? = null
 
     val isOpen get() = page != null && target > 0f
     private var target = 0f
@@ -72,7 +69,7 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         leaving = false
         progress = 0f
         visibility = VISIBLE
-        hush()
+        hush = Hush(this)
         arrange()
         move(1f, SLIDE_MS)
         if (!isInTouchMode) content.requestFocus()
@@ -106,11 +103,8 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         page = null
         target = 0f
         frame.removeAllViews()
-        for (h in hushed) {
-            h.view.importantForAccessibility = h.accessibility
-            h.focusability?.let { (h.view as ViewGroup).descendantFocusability = it }
-        }
-        hushed = emptyList()
+        hush?.end()
+        hush = null
         visibility = INVISIBLE
     }
 
@@ -168,16 +162,6 @@ internal class PocketMenu(context: Context) : FrameLayout(context) {
         if (overSidebar && !leaving) place?.view?.translationX = -side * ASIDE * width * progress
         // Over an open drawer the page is dimmed already.
         setBackgroundColor(if (overSidebar) Color.TRANSPARENT else (DIM * progress).toInt() shl 24)
-    }
-
-    private fun hush() {
-        val beside = (parent as? ViewGroup)?.let { p -> (0 until p.childCount).map(p::getChildAt).filter { it !== this } }.orEmpty()
-        hushed = beside.map { Hushed(it, it.importantForAccessibility, (it as? ViewGroup)?.descendantFocusability) }
-        for (view in beside) {
-            view.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            // The sidebar draws its rows again as Home Assistant changes, and would take the focus with them.
-            (view as? ViewGroup)?.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
-        }
     }
 
     /** Tab and the arrow keys stay in it while it's open. */

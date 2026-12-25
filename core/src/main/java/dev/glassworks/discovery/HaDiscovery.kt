@@ -13,6 +13,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HttpPoster
 import java.net.InetAddress
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -45,7 +46,8 @@ class HaDiscovery(
         const val SOURCE_MDNS = "mdns"
         const val SOURCE_ESPHOME = "esphome"
         const val SOURCE_MANUAL = "manual"
-        private const val BROWSE_MS = 60_000L
+        /** How long it looks. */
+        const val BROWSE_MS = 60_000L
     }
 
     private val ctx = context.applicationContext
@@ -78,6 +80,17 @@ class HaDiscovery(
         exec.shutdown()
     }
 
+    /**
+     * Runs [work] on this object's thread, after [delayMs]. Nothing once it's stopped: Android's discovery still calls back
+     * for a while then, on a thread of its own, where the executor's refusal would end the app.
+     */
+    private fun later(delayMs: Long = 0, work: () -> Unit) {
+        try { exec.schedule(work, delayMs, TimeUnit.MILLISECONDS) } catch (_: RejectedExecutionException) { }
+    }
+
+    /** What the log says of a home's name or address: nothing on someone's phone ([found]), only that there was one. */
+    private fun said(what: Any?) = if (found == null) "$what" else "one"
+
     /** From the ESPHome API server (any thread). */
     fun onApiHello(clientInfo: String, remote: InetAddress?) {
         if (!ApiServer.isHomeAssistant(clientInfo) || remote == null || esphomeTried) return
@@ -109,7 +122,7 @@ class HaDiscovery(
     private fun probe(url: String): Boolean {
         val (status, body) = http.get("$url/manifest.json", 32 * 1024)
         val ok = HaUrls.looksLikeHaManifest(status, body)
-        Log.i(TAG, "probe $url/manifest.json -> $status ${if (ok) "(Home Assistant)" else ""}")
+        Log.i(TAG, "probe ${if (found == null) "$url/manifest.json " else ""}-> $status ${if (ok) "(Home Assistant)" else ""}")
         return ok
     }
 
@@ -128,13 +141,13 @@ class HaDiscovery(
             override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
-                exec.execute { browse = null }
+                later { browse = null }
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
             override fun onServiceFound(info: NsdServiceInfo) {
-                Log.i(TAG, "found ${info.serviceName}")
-                exec.execute { resolve(info, 0) }
+                Log.i(TAG, "found ${said(info.serviceName)}")
+                later { resolve(info, 0) }
             }
         }
         val nsd = nsd
@@ -163,12 +176,12 @@ class HaDiscovery(
             nsd.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(si: NsdServiceInfo, errorCode: Int) {
                     // Only one resolve may run at a time on Android 10 (FAILURE_ALREADY_ACTIVE = 3).
-                    if (attempt < 5) exec.schedule({ resolve(info, attempt + 1) }, 1, TimeUnit.SECONDS)
-                    else Log.w(TAG, "resolve ${si.serviceName} failed ($errorCode)")
+                    if (attempt < 5) later(1_000) { resolve(info, attempt + 1) }
+                    else Log.w(TAG, "resolve ${said(si.serviceName)} failed ($errorCode)")
                 }
 
                 override fun onServiceResolved(si: NsdServiceInfo) {
-                    exec.execute { onResolved(si) }
+                    later { onResolved(si) }
                 }
             })
         } catch (e: Exception) {
@@ -178,8 +191,9 @@ class HaDiscovery(
 
     private fun onResolved(si: NsdServiceInfo) {
         if (found == null && prefs.haUrlSource == SOURCE_MANUAL) return
+        if (found != null && exec.isShutdown) return // nobody is choosing any more
         val cands = HaUrls.candidates(si.attributes ?: emptyMap(), si.host, si.port)
-        Log.i(TAG, "resolved ${si.serviceName}: candidates $cands")
+        Log.i(TAG, "resolved ${said(si.serviceName)}: ${if (found == null) "candidates $cands" else "${cands.size} candidate(s)"}")
         for (c in cands) {
             if (!probe(c)) continue
             if (found != null) found.invoke(HaUrls.found(si.attributes ?: emptyMap(), si.serviceName, c)) else store(c, SOURCE_MDNS)

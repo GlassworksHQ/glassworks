@@ -7,6 +7,7 @@ package dev.glassworks.pocket
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
@@ -28,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Pocket's homes on disk ([Homes]), and the way between them and a panel's one Home Assistant ([HomesMove]). */
@@ -96,6 +98,12 @@ class HomesTest {
         prefs().urlSetting = "$local/"
         assertEquals(local, prefs().homes!!.current!!.base)
         assertEquals("homeassistant.local", prefs().homes!!.current!!.title)
+    }
+
+    @Test fun homesThatLookTheSameAreNumbered() {
+        fun home(id: String, name: String?, at: String) = Home(id, name, addresses = listOf(HomeAddress(at, "")))
+        val names = listOf(home("a", "Home", local), home("b", "Home", "http://192.0.2.10:8123"), home("c", "Home", local), home("d", null, local), home("e", "Home", local)).names()
+        assertEquals(mapOf("a" to "Home", "b" to "Home", "c" to "Home (2)", "d" to "homeassistant.local", "e" to "Home (3)"), names)
     }
 
     @Test fun signInsAreSealed() {
@@ -201,6 +209,7 @@ class HomesTest {
         HomesMove.toPocket(prefs())
         val one = prefs().homeId!!
         HomesMove.toPanel(prefs())
+        assertTrue(HomesMove.signedOutAsPanel(prefs(), signIn("one"))) // as HaAuth does
         prefs().auth = null
         HomesMove.toPocket(prefs())
         assertEquals(one, prefs().homeId)
@@ -300,14 +309,18 @@ class HomesTest {
             one = prefs().homeId!!
             two = prefs().homes!!.add(local, "manual", signIn = signIn("two"))!!.id
         }
-        fun paired() {
-            val h = prefs().homes!!
-            for ((id, who) in listOf(one to "one", two to "two")) h.signIn(id)?.let { assertEquals(signIn(who), it) }
-            assertEquals(h.current?.let { h.signIn(it.id) }, prefs().auth)
+        // What each step leaves: the home that's open, and the homes with their sign-ins. Before it, both, with the first open.
+        fun left(): Pair<String?, Map<String, StoredAuth?>> = prefs().homes!!.run { current?.id to all.associate { it.id to signIn(it.id) } }
+        fun check(name: String, step: (Homes) -> Unit, after: () -> Pair<String?, Map<String, StoredAuth?>>) = cutEverywhere(::both, { step(it.homes!!) }) { cut, whole ->
+            val before = one to mapOf(one to signIn("one"), two to signIn("two"))
+            // All of it or nothing. A removal cut off later, as it clears the home's caches, is done all the same.
+            assertTrue("$name, cut at $cut: ${left()}", left() == after() || !whole && left() == before)
+            assertEquals("$name, cut at $cut", if (left().first == one) left().second[one] else signIn("two"), prefs().auth)
         }
-        for (step in listOf<(Homes) -> Unit>({ it.open(two) }, { it.remove(one) }, { it.keepSignIn(one, null) }, { it.keepSignIn(two, signIn("two")) })) {
-            cutEverywhere(::both, { step(it.homes!!) }) { _, _ -> paired() }
-        }
+        check("open", { it.open(two) }) { two to mapOf(one to signIn("one"), two to signIn("two")) }
+        check("remove", { it.remove(one) }) { two to mapOf(two to signIn("two")) }
+        check("sign out", { it.keepSignIn(one, null) }) { one to mapOf(one to null, two to signIn("two")) }
+        check("sign in again", { it.keepSignIn(two, signIn("two-again")) }) { one to mapOf(one to signIn("one"), two to signIn("two-again")) }
     }
 
     // ---- the key store out
@@ -342,12 +355,55 @@ class HomesTest {
         assertEquals(2, prefs().homes!!.all.size)
     }
 
-    @Test fun aFactoryResetForgetsEveryHome() {
+    @Test fun withTheKeyStoreOutAPanelStaysOneSoNothingOfItIsLeftBehind() {
         setUp()
         HomesMove.toPocket(prefs())
-        prefs().homes!!.add(local, "manual", signIn = signIn("two"))
+        HomesMove.toPanel(prefs())
+        prefs().urlSetting = "$local/wall"
+        keyStoreUp = false
+        assertFalse(HomesMove.toPocket(prefs()))
+        assertFalse(prefs().pocket)
+        assertEquals("$local/wall", prefs().urlSetting)
+        keyStoreUp = true
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals("$local/wall", prefs().urlSetting)
+        assertEquals(signIn("one"), prefs().auth)
+    }
+
+    @Test fun aFactoryResetForgetsEveryHomeAndStillKnowsWhatTheBrowserHasToClear() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val removed = prefs().homes!!.add(local, "manual")!!
+        prefs().homes!!.remove(removed.id)
+        val two = prefs().homes!!.add(local, "manual", signIn = signIn("two"))!!
         HomesMove.toPanel(prefs())
         assertTrue(prefs().resetSettings())
+        assertEquals("nothing but that", setOf("spaces_gone"), app.getSharedPreferences("homes", 0).all.keys)
+        assertEquals(listOf(removed.space, two.space), prefs().homesFile.spacesGone)
+        prefs().homesFile.spacesCleared(listOf(removed.space, two.space))
         assertEquals(emptyMap<String, Any>(), app.getSharedPreferences("homes", 0).all)
+        setUp()
+        HomesMove.toPocket(prefs())
+        assertEquals("a new start: the first home has the app's own place", "", prefs().homes!!.current!!.space)
+    }
+
+    /** A listener that waits for another thread, which needs the store too. */
+    @Test fun aListenerMayWaitForTheStore() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        var read: Home? = null
+        val listener = {
+            val t = Thread { homes.change(homes.current!!.id) { it.copy(name = "Harbour House") }; read = homes.current }.apply { start() }
+            t.join(5_000)
+        }
+        Homes.addListener(listener)
+        try {
+            homes.change(homes.current!!.id) { it.copy(dark = false) }
+            shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            Homes.removeListener(listener)
+        }
+        assertEquals("Harbour House", read?.name)
     }
 }

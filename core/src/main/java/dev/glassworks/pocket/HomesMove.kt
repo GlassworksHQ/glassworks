@@ -47,8 +47,11 @@ internal object HomesMove {
     fun toPocket(prefs: KioskPrefs): Boolean = synchronized(Homes.lock) {
         val token = prefs.refreshTokenSecret()
         val homes = prefs.homesFile
-        // The key store is out: the panel's settings stay in use, and move once it's back ([ready]).
-        if (token != SecretPrefs.Secret.Unavailable) {
+        if (token == SecretPrefs.Secret.Unavailable) {
+            // The key store is out. The first time the panel's settings stay in use and move once it's back ([ready]). With
+            // homes there already they'd be left behind: the panel stays one until its sign-in can be read.
+            if (homes.started) return false
+        } else {
             val (home, auth) = panels(prefs)
             if (!(if (homes.started) takeBack(homes, home, auth) else homes.start(home, auth))) return false
         }
@@ -90,10 +93,22 @@ internal object HomesMove {
             ?: lent?.takeIf { OAuth.origin(it.base.orEmpty()) == OAuth.origin(now.base.orEmpty()) }
         val home = same ?: homes.add(now.address?.url.orEmpty(), now.address?.source.orEmpty(), signIn = auth) ?: return false
         val changed = homes.change(home.id) { it.copy(dashboard = now.dashboard, addresses = now.addresses, colors = now.colors, dark = now.dark, dashboards = now.dashboards) }
-        // Signed out as a panel, or signed in anew: the sign-in the home had is over at Home Assistant.
+        // Signed in anew as a panel: the sign-in the home had is over at Home Assistant. With none, the home keeps its own: a
+        // sign-out has ended it already ([signedOutAsPanel]), and a refusal may have been another house's Home Assistant's.
         if (!changed || !homes.signInsReadable) return false
-        if (homes.signIn(home.id) != auth) runCatching { homes.keepSignIn(home.id, auth) }.getOrElse { return false }
+        if (auth != null && homes.signIn(home.id) != auth) runCatching { homes.keepSignIn(home.id, auth) }.getOrElse { return false }
         return homes.open(home.id)
+    }
+
+    /**
+     * Someone signed out of [auth] as a wall panel. The home the panel was given ([toPanel]) is signed out too, whether or not
+     * Home Assistant could be told. False when that couldn't be saved. An app that was never Pocket has none.
+     */
+    fun signedOutAsPanel(prefs: KioskPrefs, auth: StoredAuth): Boolean = synchronized(Homes.lock) {
+        val homes = prefs.homesFile
+        val lent = homes.takeIf { it.started }?.lent ?: return true
+        if (homes.signInsReadable && homes.signIn(lent.id)?.isFor(auth.haBase) != true) return true
+        runCatching { homes.keepSignIn(lent.id, null) }.isSuccess
     }
 
     /** The panel's settings as a home, or null while it's set to none. */

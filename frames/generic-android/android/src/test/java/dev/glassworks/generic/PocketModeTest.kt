@@ -79,6 +79,8 @@ class PocketModeTest {
 
     @After fun tearDown() {
         opened?.pause()?.stop()?.destroy()
+        // HaAuth lives as long as the process, as here it doesn't between two tests: a home refused in this one isn't in the next.
+        KioskPrefs(app).homeId?.let(HaAuth::openHome)
         KioskPrefs(app).auth = null
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
@@ -374,10 +376,16 @@ class PocketModeTest {
         val a = vitroPocket()
         fun nativeShown() = views(a.window.decorView).any { it.javaClass.simpleName == "VitroView" && it.isShown }
         assertFalse("the browser shows the login page", nativeShown())
+        // Nobody ever signed in to it: another address, then out of the app. Never the dashboard nobody is signed in to.
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle()
+        assertTrue(texts(a).toString(), "Add a home" in texts(a))
+        val finder = views(a.window.decorView).single { it.javaClass.simpleName == "HomeFinder" }
+        assertEquals("over everything", finder, (finder.parent as android.view.ViewGroup).run { getChildAt(childCount - 1) })
+        assertNull("no dashboard that nobody is signed in to", app.glassworks.engine.drawing()?.shown)
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()
         assertTrue("out of the app", shadowOf(a).isTaskMovedToBack)
-        assertFalse("no dashboard that nobody is signed in to", nativeShown())
     }
 
     @Test fun startingWithTheDeviceMakesNoEngine() {
@@ -487,14 +495,56 @@ class PocketModeTest {
         }
     }
 
-    @Test fun aSignInHomeAssistantEndedLeadsToItsLoginPageAlsoWithOtherHomes() {
-        pocket()
+    private fun awaitLoginPage() {
+        val end = System.nanoTime() + 10_000_000_000L
+        while ("/auth/authorize?" !in loads().last() && System.nanoTime() < end) { Thread.sleep(10); idle() }
+        assertTrue(loads().last(), "/auth/authorize?" in loads().last())
+    }
+
+    /** At a friend's, say, whose Home Assistant has the same address. Or the sign-in is over, and it's one tap to a new one. */
+    @Test fun withOneHomeItAsksWhetherThisIsIt() {
+        val a = pocket()
+        val home = KioskPrefs(app).homeId!!
         endedAt { moveTo(it, second = null, shared = false) }
-        assertTrue("one home: " + loads().last(), "/auth/authorize?" in loads().last())
+        assertTrue(texts(a).toString(), "Are you at 127.0.0.1?" in texts(a))
+        assertFalse("nothing is said of another home", texts(a).any { "another home" in it })
+        assertNotNull(KioskPrefs(app).homes!!.signIn(home))
+        tap(a, "Sign in here again")
+        awaitLoginPage()
+        assertNull(KioskPrefs(app).homes!!.signIn(home))
+    }
+
+    @Test fun overHttpsARefusalOpensTheLoginPageAtOnceAlsoWithOtherHomes() {
+        val a = pocket()
+        val home = KioskPrefs(app).homeId!!
+        val second = secondInBrowser()
+        val http = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+        val real = http.get(null)
+        http.set(null, object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = 400 to """{"error":"invalid_grant"}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        try {
+            endedAt { moveTo("https://ha.example", second.id, shared = false) }
+        } finally {
+            http.set(null, real)
+        }
+        awaitLoginPage()
+        assertTrue(loads().last().startsWith("https://ha.example/"))
+        assertNull(KioskPrefs(app).homes!!.signIn(home))
+        assertEquals("its own, not the other home", home, KioskPrefs(app).homeId)
+        assertFalse(texts(a).toString(), "Which home are you in?" in texts(a))
+    }
+
+    @Test fun withTwoHomesAtTwoAddressesItAsksTheSame() {
+        val a = pocket()
+        val home = KioskPrefs(app).homeId!!
         val second = secondInBrowser()
         endedAt { moveTo(it, second.id, shared = false) }
-        assertTrue("two homes: " + loads().last(), "/auth/authorize?" in loads().last())
-        assertFalse("its own, not the other home", KioskPrefs(app).homeId == second.id)
+        assertTrue(texts(a).toString(), "Which home are you in?" in texts(a))
+        tap(a, "The other house")
+        assertEquals(second.id, KioskPrefs(app).homeId)
+        assertNotNull("kept", KioskPrefs(app).homes!!.signIn(home))
     }
 
     @Test fun withTwoHomesAtOneAddressItAsksWhichHouseThisIs() {
@@ -507,31 +557,21 @@ class PocketModeTest {
         assertNotNull("kept until someone says", KioskPrefs(app).homes!!.signIn(first))
         assertEquals("no login page of a house nobody is in", before, loads().size)
         @Suppress("DEPRECATION") a.onBackPressed()
-        assertFalse("not answered", "Which home are you in?" in texts(a))
+        assertFalse("not answered", "Sign in here again" in texts(a))
+        assertTrue("and there's a way back to it", "Which home are you in?" in texts(a))
+        tap(a, "Which home are you in?")
+        assertTrue(texts(a).toString(), "Sign in here again" in texts(a))
+        @Suppress("DEPRECATION") a.onBackPressed()
         opened!!.pause().stop().restart().resume()
         idle()
-        assertTrue("asked again as the app comes back", "Which home are you in?" in texts(a))
+        assertTrue("asked again as the app comes back", "Sign in here again" in texts(a))
         assertEquals("and tried again, on a page that hasn't given up", before + 1, loads().size)
         tap(a, "Sign in here again")
-        val end = System.nanoTime() + 10_000_000_000L
-        while ("/auth/authorize?" !in loads().last() && System.nanoTime() < end) { Thread.sleep(10); idle() }
-        assertTrue(loads().last(), "/auth/authorize?" in loads().last())
+        awaitLoginPage()
         assertNull(KioskPrefs(app).homes!!.signIn(first))
         assertEquals(first, KioskPrefs(app).homeId)
         assertFalse("Which home are you in?" in texts(a))
         assertNotNull("the other house's stays", KioskPrefs(app).homes!!.signIn(second.id))
-    }
-
-    @Test fun theLastHomeIsAskedAboutTooWhenARemovedOneHadItsAddress() {
-        val a = pocket()
-        val first = KioskPrefs(app).homeId!!
-        val second = secondInBrowser()
-        endedAt {
-            moveTo(it, second.id, shared = true)
-            assertTrue(HaAuth.removeHome(second.id))
-        }
-        assertTrue(texts(a).toString(), "Are you at 127.0.0.1?" in texts(a) && "Sign in here again" in texts(a))
-        assertNotNull(KioskPrefs(app).homes!!.signIn(first))
     }
 
     @Test fun signingOutGoesToAHomeThatsStillSignedIn() {
@@ -605,7 +645,12 @@ class PocketModeTest {
             idle()
         }
         fail()
-        assertFalse("one home: nowhere else to go", "Open another home" in texts(a))
+        assertFalse("one home: no other to open", "Open another home" in texts(a))
+        tap(a, "Use another address")
+        assertTrue(texts(a).toString(), "Add a home" in texts(a) && "Continue" in texts(a))
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle()
+        assertTrue("back where it was", "Use another address" in texts(a))
         val second = secondInBrowser()
         fail()
         tap(a, "Open another home")
@@ -613,6 +658,210 @@ class PocketModeTest {
         assertEquals(second.id, KioskPrefs(app).homeId)
         assertEquals("$base/?external_auth=1", loads().last())
         assertFalse(texts(a).toString(), "Open another home" in texts(a))
+    }
+
+    // ---- a way out of every screen
+
+    @Suppress("DEPRECATION") private fun back(a: Activity) { a.onBackPressed(); idle() }
+    private fun signOut() {
+        val done = java.util.concurrent.CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        idle()
+    }
+
+    @Test fun backFromAWrongFirstAddressForgetsItAndAsksForAnother() {
+        val a = pocket(signedIn = false)
+        back(a)
+        assertEquals(0, KioskPrefs(app).homes!!.all.size)
+        assertTrue(texts(a).toString(), "Add a home" in texts(a) && "Continue" in texts(a))
+        assertFalse(shadowOf(a).isTaskMovedToBack)
+        back(a)
+        assertTrue("then out of the app", shadowOf(a).isTaskMovedToBack)
+    }
+
+    @Test fun backFromTheLoginPageOfTheOnlyHomeLeadsOn() {
+        val a = pocket()
+        signOut()
+        assertTrue("/auth/authorize?" in loads().last())
+        back(a)
+        assertTrue(texts(a).toString(), "Add a home" in texts(a) && "Sign in here" in texts(a))
+        assertEquals("someone used it: it stays", 1, KioskPrefs(app).homes!!.all.size)
+        tap(a, "Sign in here")
+        assertFalse("its login page is right behind", "Add a home" in texts(a))
+        back(a)
+        back(a)
+        assertTrue("Back twice still leaves the app", shadowOf(a).isTaskMovedToBack)
+    }
+
+    @Test fun withEveryHomeSignedOutEachCanBeSignedInToAgain() {
+        val a = pocket()
+        val first = KioskPrefs(app).homeId!!
+        val second = secondInBrowser()
+        signOut()
+        assertEquals("the other one is still signed in", second.id, KioskPrefs(app).homeId)
+        signOut()
+        assertEquals(second.id, KioskPrefs(app).homeId)
+        back(a)
+        tap(a, "192.0.2.10") // the first home has no name of its own
+        assertEquals(first, KioskPrefs(app).homeId)
+        assertTrue(loads().last(), "/auth/authorize?" in loads().last())
+        assertNull("in its own browser storage", session.settings.contextId)
+    }
+
+    @Test fun aHomeNobodySignedInToIsGoneWhicheverWaySomeoneLeavesIt() {
+        val a = pocket()
+        val first = KioskPrefs(app).homeId!!
+        KioskPrefs(app).homes!!.change(first) { it.copy(name = "Harbour House") }
+        val added = KioskPrefs(app).homes!!.add("http://192.0.2.99:8123", "manual")!!
+        settings()
+        tap(a, "Harbour House")
+        tap(a, "192.0.2.99")
+        assertEquals(added.id, KioskPrefs(app).homeId)
+        session.progressDelegate!!.onPageStart(session, loads().last())
+        session.progressDelegate!!.onPageStop(session, false)
+        idle()
+        tap(a, "Open another home")
+        tap(a, "Harbour House")
+        assertEquals(listOf(first), KioskPrefs(app).homes!!.all.map { it.id })
+    }
+
+    @Test fun theOtherHomesAreOfferedAfterThreeSeconds() {
+        val a = pocket()
+        fun connecting(seconds: Long) {
+            session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(seconds))
+        }
+        connecting(9)
+        assertFalse("one home: only once it failed", "Use another address" in texts(a))
+        secondInBrowser()
+        KioskPrefs(app).homes!!.current!!.let { HaAuth.signInStored("test"); idle() } // a page of its own, and a new wait
+        connecting(2)
+        assertFalse(texts(a).toString(), "Open another home" in texts(a))
+        connecting(2)
+        assertTrue(texts(a).toString(), "Open another home" in texts(a))
+        val port = GeckoShadows.FakePort("$base/lovelace/0", true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        assertFalse("not over the dashboard", "Open another home" in texts(a))
+    }
+
+    @Test fun theQuestionOffersOnlyHomesThatCanBeTheAnswer() {
+        val a = pocket()
+        val second = secondInBrowser()
+        endedAt {
+            moveTo(it, second.id, shared = false)
+            KioskPrefs(app).homes!!.add("https://ha.example", "manual", "The office", signIn = StoredAuth("https://ha.example", "https://ha.example/glassworks/", "made-up-office"))
+        }
+        assertTrue(texts(a).toString(), "Which home are you in?" in texts(a) && "The other house" in texts(a))
+        assertFalse("https says nothing of where someone is", "The office" in texts(a))
+        tap(a, "None of these")
+        assertTrue(texts(a).toString(), "Add a home" in texts(a) && "Continue" in texts(a))
+        back(a)
+        assertTrue("back to the question", "None of these" in texts(a))
+        back(a)
+        assertTrue("and a way back to it from the page", "Which home are you in?" in texts(a) && "None of these" !in texts(a))
+        // Home Assistant's own page gave up, and the app shows it.
+        val port = GeckoShadows.FakePort(loads().last(), true)
+        GeckoShadows.messageDelegate!!.onConnect(port)
+        port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "page").put("settleMs", 0), port)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertFalse(loading(a).isShowing)
+        assertTrue("over that page too", "Which home are you in?" in texts(a))
+        val button = views(a.window.decorView).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text == "Which home are you in?" }
+        val ground = ((button.background as android.graphics.drawable.LayerDrawable).getDrawable(0) as android.graphics.drawable.GradientDrawable).color!!.defaultColor
+        assertEquals("on a ground of its own, whatever that page's color is", 255, android.graphics.Color.alpha(ground))
+    }
+
+    // ---- the finder
+
+    private fun nsd() = shadowOf(app.getSystemService(android.net.nsd.NsdManager::class.java))
+    private fun <T> await(what: String, get: () -> T?): T {
+        val end = System.nanoTime() + 10_000_000_000L
+        while (true) { get()?.let { return it }; assertTrue(what, System.nanoTime() < end); Thread.sleep(10); idle() }
+    }
+
+    /** A Home Assistant that answers at a port of its own, announced as [name] on the network. */
+    private fun announced(name: String, act: (url: String) -> Unit) {
+        val server = dev.glassworks.web.HttpServer(0, { dev.glassworks.web.HttpResponse.text(200, """{"name":"Home Assistant"}""") }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val url = "http://127.0.0.1:${server.localPort}"
+            val service = android.net.nsd.NsdServiceInfo().apply { serviceName = name; serviceType = "_home-assistant._tcp"; port = 8123; setAttribute("location_name", name); setAttribute("internal_url", url) }
+            await("a browse") { nsd().getDiscoveryListeners("_home-assistant._tcp")?.firstOrNull() }.onServiceFound(service)
+            await("a resolve") { nsd().getResolveListeners(service)?.firstOrNull() }.onServiceResolved(service)
+            act(url)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun aHomeAssistantOnTheNetworkShowsUpAndCanBeAdded() {
+        val a = pocket()
+        settings()
+        tap(a, "Add a home")
+        announced("Cabin") { url ->
+            await("Cabin shows") { "Cabin".takeIf { it in texts(a) } }
+            assertTrue("On this network" in texts(a))
+            tap(a, "Cabin")
+            val added = KioskPrefs(app).homes!!.current!!
+            assertEquals("Cabin", added.title)
+            assertEquals(url, added.base)
+            assertTrue(loads().last(), loads().last().startsWith("$url/auth/authorize?"))
+        }
+    }
+
+    @Test fun anAddressSomeoneHasAlreadyIsAskedAbout() {
+        val server = dev.glassworks.web.HttpServer(0, { dev.glassworks.web.HttpResponse.text(200, """{"name":"Home Assistant"}""") }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val at = "127.0.0.1:${server.localPort}"
+            val a = pocket()
+            KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(name = "Harbour House", dashboard = "http://$at/", addresses = emptyList()) }
+            settings("http://$at/")
+            tap(a, "Add a home")
+            views(a.window.decorView).filterIsInstance<android.widget.EditText>().single().setText(at)
+            tap(a, "Continue")
+            await("the question") { true.takeIf { "You have this address already" in texts(a) } }
+            assertTrue(texts(a).toString(), "Harbour House" in texts(a))
+            assertEquals("nothing is added by itself", 1, KioskPrefs(app).homes!!.all.size)
+            tap(a, "Add another home") // two houses may share an address
+            assertEquals(2, KioskPrefs(app).homes!!.all.size)
+            assertTrue(loads().last(), loads().last().startsWith("http://$at/auth/authorize?"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test fun lookingEndsSomeTime() {
+        val a = pocket()
+        settings()
+        tap(a, "Add a home")
+        assertTrue("Looking for Home Assistant on this network…" in texts(a))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+        assertTrue(texts(a).toString(), "Nothing found on this network" in texts(a))
+    }
+
+    @Test fun withTheFinderOpenNothingBehindItIsReached() {
+        val a = pocket()
+        settings()
+        tap(a, "Add a home")
+        val finder = views(a.window.decorView).single { it.javaClass.simpleName == "HomeFinder" }
+        val behind = (finder.parent as android.view.ViewGroup).let { p -> (0 until p.childCount).map(p::getChildAt).filter { it !== finder } }
+        assertTrue(behind.isNotEmpty())
+        for (v in behind) assertEquals("$v", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, v.importantForAccessibility)
+        assertFalse("no stop without a name", finder.isClickable || finder.isFocusable)
+        assertEquals("Add a home", finder.accessibilityPaneTitle)
+        assertTrue("a touch goes no further", finder.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 5f, 900f, 0)))
+        back(a)
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, loading(a).importantForAccessibility)
+
+        // The rows say that they're buttons.
+        secondInBrowser()
+        endedAt { moveTo(it, second = null, shared = true) }
+        val row = views(a.window.decorView).filterIsInstance<android.widget.TextView>().last { it.text == "The other house" }.parent as android.view.View
+        assertEquals("android.widget.Button", row.createAccessibilityNodeInfo().className)
     }
 
     // ---- who may change its settings

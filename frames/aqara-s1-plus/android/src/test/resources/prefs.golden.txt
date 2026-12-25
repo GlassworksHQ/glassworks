@@ -5,6 +5,7 @@ auth|pending_signins|String|null
 auth|refresh_token|String|null
 homes|homes|String|null
 homes|sign_ins|-|-
+homes|spaces_gone|String|null
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
