@@ -1,0 +1,17 @@
+{
+  "issue": "#4287",
+  "introduced_by": "home-assistant/frontend#26608",
+  "version": "20261125.5",
+  "chunks": {
+    "/frontend_latest/83079.821ded1fc346dae6.js": {
+      "sha256": "1cc2e0ec5dfa9dbdba69b294592e117e9fe33398368e3e0dfab60c68b4831ce3",
+      "before": "willUpdate(){this.hasUpdated||this._measureCard()}",
+      "after": "willUpdate(){this.hasUpdated||(this._measureCard(),new ResizeObserver(()=>this._measureCard()).observe(this.getRootNode().host??this))}"
+    },
+    "/frontend_es5/83079.1363e77e69d72998.js": {
+      "sha256": "66c834b1ac1cdb1628b7c7f7ce27f722ab9a8e5ffd473cac2babbf2ca8362635",
+      "before": "willUpdate(){this.hasUpdated||this._measureCard()}",
+      "after": "willUpdate(){this.hasUpdated||(this._measureCard(),new ResizeObserver(()=>this._measureCard()).observe(this.getRootNode().host||this))}"
+    }
+  }
+}
