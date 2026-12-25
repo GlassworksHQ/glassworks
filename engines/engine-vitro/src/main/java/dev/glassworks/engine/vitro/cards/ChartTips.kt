@@ -214,7 +214,7 @@ internal object ChartTips {
     /** The box in [room] for its shadow, ECharts' own: `1px 2px 10px rgba(0, 0, 0, .2)`. */
     @SuppressLint("ViewConstructor")
     private class Shadowed(box: Box, room: Int, dp: Float) : FrameLayout(box.context) {
-        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp, RADIUS * dp)
+        private val shadow = BoxShadows(listOf(BoxShadow(1f, 2f, 10f, 0f, 0x33000000)), dp)
         private val radii = FloatArray(8) { RADIUS * dp }
         private val edge = RectF()
 

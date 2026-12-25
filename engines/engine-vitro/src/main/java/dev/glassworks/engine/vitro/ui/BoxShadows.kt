@@ -41,9 +41,9 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  * A blurred one is worked out once, on a bitmap of its corners and a strip of each side, and every frame after that only
  * copies it ([Tile]): a dashboard of glowing cards scrolls without blurring any. Cards with the same shadow share one, for as
  * long as one of them has it. A wide blur would take megabytes that way: over [MAX_TILE_BYTES] it's drawn in place, on
- * Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]).
+ * Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]). So is any whose corners [radiusPx] doesn't say.
  */
-internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: Float, radiusPx: Float) {
+internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: Float, radiusPx: Float = Float.POSITIVE_INFINITY) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outside = Path()
     private val shape = Path()
