@@ -884,6 +884,7 @@ class VitroView(
             sheetRef = sheet
             sheet.trace = trace
             sheet.parents = parents
+            sheet.actions.sidebarInView = header.sidebarInView()
             sheet.onParent = {
                 backToParents = parents.dropLast(1)
                 openMoreInfo(parents.last(), null)
