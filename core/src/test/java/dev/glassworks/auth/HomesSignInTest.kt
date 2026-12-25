@@ -36,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * Glassworks Pocket's homes and their tokens: each goes to the Home Assistant that issued it, and what one home still had
@@ -214,6 +215,25 @@ class HomesSignInTest {
     @Test fun norAStrangersForSomeoneWithOneHome() {
         val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
         keptAt("one home, at a friend's", a, x.signIn("one"))
+    }
+
+    /** Out and home again within the half hour an access token lasts. */
+    @Test fun backHomeTheQuestionGoesAlsoWithATokenLeftFromBefore() {
+        val (a, _) = two()
+        assertEquals("x for x-one", token())
+        x.ended += "x-one"
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        assertTrue(HaAuth.homeRefused)
+        assertTrue("nor does the stranger get the one from before", ask().get() is HaAuth.Access.Failed)
+        x.ended.clear()
+        HaAuth.lookAgain()
+        x.asked.clear()
+        val again = ask().get() as HaAuth.Access.Ok
+        assertEquals("x for x-one", again.accessToken)
+        assertEquals("the same sign-in goes on", HaAuth.signInGeneration, again.signIn)
+        assertEquals("asked, not remembered", 1, x.asked.size)
+        assertFalse("it works, and nobody has to say so", HaAuth.homeRefused)
+        assertEquals(x.signIn("one"), homes.signIn(a))
     }
 
     @Test fun overHttpsARefusalEndsTheSignIn() {
@@ -478,6 +498,68 @@ class HomesSignInTest {
         assertEquals(x.signIn("two"), homes.signIn(b))
         assertEquals(x.signIn("two"), prefs.auth)
         assertTrue(homes.get(added.id)!!.used)
+    }
+
+    /** Back, a moment after Home Assistant's login page is through: the app hears of that one first. */
+    @Test fun aSignInThatFinishesAsSomeoneGoesBackTakesNoOtherHomesPlace() {
+        val (_, b) = two()
+        val added = homes.add(x.base, "manual")!!
+        HaAuth.openHome(added.id)
+        val around = Around().apply { wait = true }
+        val auth = PageAuth(prefs, around).apply { pageOpened() }
+        val state = OAuth.parseQuery(auth.loginPage()!!.substringAfter('?'))["state"]
+        assertEquals("about:blank", auth.redirect("${x.base}${PanelSignIn.CALLBACK}?code=code&state=$state"))
+        HaAuth.openHome(b)
+        auth.pageOpened()
+        around.later.forEach { it() }
+        finished("panel-signin")
+        assertEquals("the next home's stays", x.signIn("two"), homes.signIn(b))
+        assertEquals("and its page isn't covered", emptyList<String>(), around.said.toList())
+    }
+
+    /** Someone who wants help sends their phone's log. */
+    @Test fun aPhonesLogHasNoAddresses() {
+        fun log(): List<String> {
+            ShadowLog.clear()
+            Dashboards.clear()
+            val out = System.out
+            val printed = java.io.ByteArrayOutputStream() // AuthLog's, off Android
+            System.setOut(java.io.PrintStream(printed, true))
+            try {
+                HaAuth.dashboardClient = { base, _ -> throw java.io.IOException("Failed to connect to $base") }
+                HaAuth.signInStored("Signed in")
+                until("the dashboards were asked for") { "dashboards failed" in printed.toString() }
+                HaAuth.dashboardClient = { _, _ -> emptyList() }
+                HaAuth.signInStored("Signed in")
+                until("and came") { "Fetched 0" in printed.toString() }
+            } finally {
+                System.setOut(out)
+            }
+            val auth = PageAuth(prefs, Around()).apply { if (prefs.pocket) pageOpened() }
+            val messages = PageMessages(app, prefs, auth, Around())
+            val stranger = Port("http://192.0.2.66/")
+            auth.accessToken(stranger.url, topLevel = true, force = false) {}
+            messages.onMessage(JSONObject().put("type", "dashboards").put("json", "[]"), stranger)
+            messages.onMessage(JSONObject().put("type", "haTheme").put("dark", true), stranger)
+            return (printed.toString().lines().map { it.substringAfter(": ").trim() } + ShadowLog.getLogs().map { it.msg })
+                .filter { "127.0.0.1" in it || "192.0.2.66" in it }
+        }
+        two()
+        assertEquals(emptyList<String>(), log())
+
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        prefs.setHaUrl(x.base, "mdns")
+        prefs.auth = x.signIn("one")
+        assertEquals("a wall panel's says where, as ever", listOf(
+            "Signed in for ${x.base}",
+            "fetching Lovelace dashboards failed: Failed to connect to ${x.base}",
+            "Signed in for ${x.base}",
+            "Fetched 0 Lovelace dashboard(s) from ${x.base}",
+            "getExternalAuth from http://192.0.2.66/ refused (not the signed-in Home Assistant)",
+            "dashboard list from http://192.0.2.66/ ignored (not the Home Assistant in use)",
+            "theme from http://192.0.2.66/ ignored (not the Home Assistant in use)",
+        ), log())
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
     }
 
     @Test fun whatFailsLateForOneHomeSaysNothingOverTheNextOnesPage() {
