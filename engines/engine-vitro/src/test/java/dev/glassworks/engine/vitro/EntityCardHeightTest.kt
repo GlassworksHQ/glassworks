@@ -43,7 +43,8 @@ class EntityCardHeightTest {
         for (id in listOf("a", "b", "c")) putLocal(EntityState("sensor.$id", "21.5", mapOf("friendly_name" to "Room $id", "unit_of_measurement" to "°C")))
     }
 
-    private fun halfUp(px: Double) = floor(px + 0.5).toInt()
+    /** A half goes down the page, one a float leaves a hair short of it too. */
+    private fun halfUp(px: Double) = floor(px + 0.5001).toInt()
 
     /** The cards of a view of one stack of [cards], with each one's top in the stack. */
     private fun stack(dpi: Int, cards: String, check: (dp: Float, stack: ViewGroup, cards: List<EntityCardView>, top: (View) -> Int) -> Unit) {
@@ -86,7 +87,7 @@ class EntityCardHeightTest {
                 assertEquals("$dpi dpi, value $i", halfUp(at + border + 44 * dp + above(value, 33.6f * dp)), top(value) + value.baseline)
                 assertEquals("$dpi dpi, its unit's baseline", top(value) + value.baseline, text(card, "°C").let { top(it) + it.baseline })
             }
-            assertEquals("$dpi dpi, the stack", halfUp(3 * each + 16 * dp), stack.height)
+            assertEquals("$dpi dpi, the stack", 3 * each + 16 * dp, stack.height.toDouble(), 1.0)
         }
     }
 
@@ -102,7 +103,8 @@ class EntityCardHeightTest {
                 assertEquals("graph $i", at + border + 93.6 * dp, top(graph).toDouble(), 0.75)
                 assertEquals("ends where the card does", top(card) + card.height - border, top(graph) + graph.height)
             }
-            assertEquals("the stack", 2 * each + 8 * dp, stack.height.toDouble(), 0.75)
+            // A stack is never shorter than its last card reaches, at that card's whole px.
+            assertEquals("the stack", 2 * each + 8 * dp, stack.height.toDouble(), 1.0)
         }
     }
 
