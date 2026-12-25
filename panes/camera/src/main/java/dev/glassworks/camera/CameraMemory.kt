@@ -5,6 +5,7 @@
 package dev.glassworks.camera
 
 import android.content.SharedPreferences
+import android.util.Log
 
 /**
  * What this device's cameras have shown over earlier starts of the app (#2097), in a file of its own. A camera that gave
@@ -18,9 +19,11 @@ class CameraMemory(private val file: () -> SharedPreferences, private val app: I
 
     fun hasWorked(id: String): Boolean = id in sp.getStringSet(WORKED, null).orEmpty()
 
+    /** On disk when it returns: a restart right after must not find the camera hidden again. Writes once per camera. */
     fun works(id: String) {
         if (hasWorked(id) && !sp.contains(MISSED)) return
-        sp.edit().putStringSet(WORKED, sp.getStringSet(WORKED, null).orEmpty() + id).remove(MISSED).remove(STARTS_KEY).remove(APP).apply()
+        val written = sp.edit().putStringSet(WORKED, sp.getStringSet(WORKED, null).orEmpty() + id).remove(MISSED).remove(STARTS_KEY).remove(APP).commit()
+        if (!written) Log.w("Glassworks.Camera", "couldn't store that camera $id works; the next start's first picture does")
     }
 
     /** [id] only failed in this start of the app. */
@@ -29,8 +32,12 @@ class CameraMemory(private val file: () -> SharedPreferences, private val app: I
         sp.edit().putString(MISSED, id).putInt(STARTS_KEY, before + 1).putInt(APP, app).apply()
     }
 
-    /** The camera taken for one that isn't there, or null for none. Asks no camera service. */
-    fun hidden(): String? = sp.getString(MISSED, null)?.takeIf { sp.getInt(APP, -1) == app && sp.getInt(STARTS_KEY, 0) >= STARTS && !hasWorked(it) }
+    /**
+     * The camera taken for one that isn't there, or null for none. Asks no camera service, so it can't know which camera
+     * this start will use: null too once any camera here has worked, since it may be that one.
+     */
+    fun hidden(): String? = sp.getString(MISSED, null)
+        ?.takeIf { sp.getInt(APP, -1) == app && sp.getInt(STARTS_KEY, 0) >= STARTS && sp.getStringSet(WORKED, null).isNullOrEmpty() }
 
     companion object {
         const val FILE = "camera_seen"
@@ -52,7 +59,9 @@ internal class NeverWorked(private val memory: CameraMemory? = null, private val
     private var id: String? = null
     private var failures = 0
     private var firstAt = 0L
-    private var worked = false
+    /** What this start found, by camera: the hub may go to another one and back. */
+    private val worked = HashSet<String>()
+    private val counted = HashSet<String>()
 
     /** Null until the first try says which camera this is: then it is what earlier starts found. */
     @Volatile private var decided: Boolean? = null
@@ -63,16 +72,17 @@ internal class NeverWorked(private val memory: CameraMemory? = null, private val
         if (id == this.id) return
         this.id = id
         failures = 0
-        worked = memory?.hasWorked(id) == true
-        decided = memory?.hidden() == id
+        if (memory?.hasWorked(id) == true) worked += id
+        decided = id in counted || memory?.hidden() == id
     }
 
     fun failed(now: Long) {
         val id = id ?: return
-        if (worked || decided == true) return
+        if (id in worked || decided == true) return
         if (failures++ == 0) firstAt = now
         if (failures < tries || now - firstAt < overMs) return
         decided = true
+        counted += id
         memory?.missed(id)
     }
 
@@ -83,9 +93,12 @@ internal class NeverWorked(private val memory: CameraMemory? = null, private val
         val id = id
         if (id == noted) return
         noted = id
-        worked = true
+        if (id != null) {
+            worked += id
+            counted -= id
+            memory?.works(id)
+        }
         decided = false
-        if (id != null) memory?.works(id)
     }
 
     companion object {

@@ -93,6 +93,8 @@ class CameraPane(
 
     /** The snapshot camera is out of [entities]: this device's never worked (#2112). */
     @Volatile private var hidden = facts?.neverWorked == true
+    /** How often [tryHidden] asked since it last became allowed. */
+    private var tries = 0
 
     override fun entities(): List<ApiEntity> = listOfNotNull(
         if (hidden) null else snapshotCamera(stills, ::stillPolicy, egress),
@@ -120,17 +122,25 @@ class CameraPane(
     @Synchronized override fun start() {
         running = true
         reconcile()
-        // Home Assistant asks a hidden camera for nothing, and with a presence sensor nothing else here may either: one
-        // try per start, so a camera that opens after all comes back. Turning the pane off and on tries again too.
-        if (hidden && stillPolicy().stillsMayLeave) {
-            // A still waits up to 2 s for its picture: not on [exec], which the whole panel shares.
-            Thread({ stills.jpeg() }, "gw-camera-try").apply { isDaemon = true; start() }
-        }
-        check = exec.scheduleWithFixedDelay({ reconcile() }, CHECK_S, CHECK_S, TimeUnit.SECONDS)
+        tryHidden()
+        check = exec.scheduleWithFixedDelay({ reconcile(); tryHidden() }, CHECK_S, CHECK_S, TimeUnit.SECONDS)
+    }
+
+    /**
+     * Home Assistant asks a hidden camera for nothing, and with a presence sensor nothing else here may either. So the
+     * pane does, once it may: at a start, or when privacy goes off or the camera's use allows pictures. At [TRIES] checks
+     * in a row, which is longer than the hub ever waits after a failure ([ConnectBackoff.CAP_MS]), and then no more.
+     */
+    @Synchronized internal fun tryHidden() {
+        if (!running || !hidden || !stillPolicy().stillsMayLeave || tries >= TRIES) return
+        tries++
+        // A still waits up to 2 s for its picture: not on [exec], which the whole panel shares.
+        Thread({ stills.jpeg { stillPolicy().stillsMayLeave } }, "gw-camera-try").apply { isDaemon = true; start() }
     }
 
     @Synchronized override fun stop() {
         running = false
+        tries = 0
         check?.cancel(false); check = null
         apply(CameraPlan.NOTHING, null)
         release()
@@ -161,6 +171,7 @@ class CameraPane(
             log(if (never) "the camera never worked: no snapshot camera in Home Assistant until it does" else "the camera works after all: its snapshot camera is back")
             ctx.entitiesChanged()
         }
+        if (!hidden || !stillPolicy().stillsMayLeave) tries = 0
     }
 
     /** Internal for a test: its own guard keeps the stream off without a sign-in, whatever [next] says. */
@@ -212,6 +223,7 @@ class CameraPane(
         const val ID = "camera"
         private const val TAG = "Glassworks.Camera"
         const val CHECK_S = 10L
+        const val TRIES = 7
         const val NOT_ALLOWED = "Android hasn't allowed the camera"
         const val STREAM_FAILED = "The stream couldn't open its ports"
     }

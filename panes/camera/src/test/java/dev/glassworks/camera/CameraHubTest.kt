@@ -184,6 +184,85 @@ class CameraHubTest {
         assertFalse(NeverWorked(memory()).sure)
     }
 
+    /** Two cameras in turn (a USB one coming and going) in one start: each counts once, and one that gave a picture stays. */
+    @Test fun goingToAnotherCameraAndBackForgetsNothing() {
+        fun NeverWorked.fails(id: String, from: Long) { trying(id); for (n in 0..2) failed(from + n * 40_000L) }
+        val n = NeverWorked(memory())
+        for (round in 0L..3L) { n.fails("0", round * 1_000_000); assertTrue(n.sure); n.trying("1"); assertFalse(n.sure) }
+        assertFalse("one start is one, however often it came back", NeverWorked(memory()).sure)
+        val bare = NeverWorked()
+        bare.trying("0"); bare.works()
+        bare.trying("1"); bare.fails("0", 0)
+        assertFalse("it gave a picture in this start, with nothing stored", bare.sure)
+    }
+
+    /** What was stored is about another camera than the one that worked here: nothing starts hidden on a guess. */
+    @Test fun whereACameraWorkedNoneStartsHidden() {
+        memory().works("1")
+        repeat(CameraMemory.STARTS) { memory().missed("0") }
+        assertFalse(NeverWorked(memory()).sure)
+    }
+
+    /** The camera opens and each session fails with [failure], with the stream's encoder or without. */
+    private fun sessionsFail(failure: Exception, encoder: Boolean): Boolean {
+        logs.clear()
+        RefusingSessions.failure = failure
+        camera("0", CameraCharacteristics.LENS_FACING_FRONT)
+        val hub = hub()
+        if (encoder) hub.setEncoder(object : StreamEncoder {
+            override val surface = android.view.Surface(android.graphics.SurfaceTexture(0))
+            override fun requestKeyFrame() {}
+            override fun release() {}
+        })
+        hub.open(5f, presence()).use {
+            for (n in 1..6) {
+                eventually("try $n") { synchronized(logs) { logs.any { it.startsWith("camera: try $n failed") } } }
+                advance(hub, 61_000)
+            }
+        }
+        assertTrue(synchronized(logs) { logs.any { it.startsWith("camera session failed") || it.startsWith("camera: camera session failed") } })
+        return hub.neverWorked
+    }
+
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraThatRefusesPicturesNeverWorked() =
+        assertTrue(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_ERROR), encoder = false))
+
+    /** It may refuse the stream and still give pictures. */
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraThatRefusesTheStreamIsStillThere() =
+        assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_ERROR), encoder = true))
+
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraServiceThatDiesDuringTheSessionDoesntCount() =
+        assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_DISCONNECTED), encoder = false))
+
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aCameraClosedDuringTheSessionDoesntCount() =
+        assertFalse(sessionsFail(IllegalStateException("closed"), encoder = false))
+
+    /** Privacy goes on after a still was asked for and before the hub gets to it: the camera stays closed. */
+    @Test fun aStillTheHubReachesAfterPrivacyWentOnOpensNothing() {
+        val hub = silentCamera()
+        val busy = CountDownLatch(1)
+        Handler(hub.looper).post { busy.await(5, TimeUnit.SECONDS) }
+        val allowed = java.util.concurrent.atomic.AtomicBoolean(true)
+        val got = java.util.concurrent.atomic.AtomicReference<ByteArray?>(byteArrayOf(9))
+        val still = Thread { got.set(hub.jpeg { allowed.get() }) }.apply { start() }
+        eventually("the still waits") { still.state == Thread.State.TIMED_WAITING }
+        allowed.set(false)
+        hub.idle() // what the pane does when privacy goes on
+        busy.countDown()
+        still.join(5_000)
+        settled(hub)
+        assertEquals(null, got.get())
+        advance(hub, 1_000)
+        assertFalse("never opened", synchronized(logs) { logs.any { it.startsWith("camera 0 open (") } })
+        allowed.set(true)
+        Thread { hub.jpeg { allowed.get() } }.start()
+        opened()
+    }
+
     @Test fun withoutACameraTheStreamIsRefused() {
         assertEquals(StreamFit.Refused(CameraHub.NO_CAMERA), hub().streamFit)
     }
@@ -657,6 +736,19 @@ class CameraHubTest {
         })
         onHub(hub) { hub.onFrame(android.os.SystemClock.elapsedRealtime(), blank = true, luma = noLuma, jpeg = noStill) { yuvFrame(4) } }
         assertTrue(got.isEmpty())
+    }
+}
+
+/** A camera that opens, and fails every session with [failure]. */
+@Implements(className = "android.hardware.camera2.impl.CameraDeviceImpl")
+class RefusingSessions : org.robolectric.shadows.ShadowCameraDeviceImpl() {
+    @Implementation
+    override fun createCaptureSession(targets: List<android.view.Surface>, callback: android.hardware.camera2.CameraCaptureSession.StateCallback, handler: Handler?) {
+        throw failure
+    }
+
+    companion object {
+        var failure: Exception = IllegalStateException()
     }
 }
 

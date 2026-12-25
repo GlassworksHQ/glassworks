@@ -131,7 +131,7 @@ class CameraPaneTest {
     }
 
     /** With a presence sensor and no stream nothing else opens the camera, and Home Assistant no longer asks. */
-    @Test fun aHiddenCameraIsTriedOnceAtEachStart() {
+    @Test fun aHiddenCameraIsTriedForAWhileWheneverItMayBe() {
         val facts = object : CameraFacts {
             override val lens = CameraFacts.Lens.FRONT
             override fun frameRate(): Int? = null
@@ -143,18 +143,23 @@ class CameraPaneTest {
         r.pane.start()
         assertEquals(0, r.camera.opens)
         assertEquals(1, tried(r))
-        r.pane.reconcile()
-        assertEquals("not at every check", 1, tried(r))
+        var before = 0
+        /** How many tries the next [n] periodic checks make. */
+        fun checks(n: Int): Int { before = tried(r); repeat(n) { r.pane.reconcile(); r.pane.tryHidden() }; return tried(r) - before }
+        assertTrue("longer than the hub's longest wait after a failure", (CameraPane.TRIES - 1) * CameraPane.CHECK_S * 1000 >= ConnectBackoff.CAP_MS)
+        assertEquals("then it gives up", CameraPane.TRIES - 1, checks(20))
         r.pane.stop(); r.pane.start()
-        assertEquals("the pane off and on again", 2, tried(r))
-        r.pane.stop()
+        assertEquals("the pane off and on again", CameraPane.TRIES - 1, checks(20))
         r.prefs.privacy = true
-        r.pane.start()
-        assertEquals("never with privacy on", 2, tried(r))
+        assertEquals("never with privacy on", 0, checks(20))
+        r.prefs.privacy = false
+        assertEquals("privacy off again", CameraPane.TRIES, checks(20))
+        r.prefs.use = CameraUse.PRESENCE
+        assertEquals("nor when no picture may leave", 0, checks(20))
+        r.prefs.use = CameraUse.PRESENCE_AND_SNAPSHOTS
+        assertEquals("pictures allowed again", CameraPane.TRIES, checks(20))
         r.pane.stop()
-        r.prefs.privacy = false; r.prefs.use = CameraUse.PRESENCE
-        r.pane.start()
-        assertEquals("nor when no picture may leave", 2, tried(r))
+        assertEquals("not while the pane is off", 0, checks(20))
     }
 
     @Test fun presenceOnlyWatchesForPeopleAndFeedsTheScreen() {
