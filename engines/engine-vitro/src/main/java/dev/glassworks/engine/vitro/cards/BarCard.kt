@@ -539,6 +539,7 @@ internal class BarFillView(context: Context, private val radiusPx: Float, val ve
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
     private val round = RoundClip(this)
+    private val corners = CssCorners.of(radiusPx)
 
     /** `--bar-percent`; NaN or infinite draws no fill, as CSS drops the gradient. */
     var percent = 0.0
@@ -602,10 +603,9 @@ internal class BarFillView(context: Context, private val radiusPx: Float, val ve
         val color = fillColor ?: return
         if (w <= 0f || h <= 0f) return
         canvas.save()
-        round.clip(canvas, radiusPx)
         rect.set(0f, 0f, w, h)
         paint.color = BarCardView.brightness(color, 0.5f).let { Color.argb((Color.alpha(it) * 0.25f).roundToInt(), Color.red(it), Color.green(it), Color.blue(it)) }
-        canvas.drawRect(rect, paint)
+        round.fill(canvas, corners, 1f, paint)
         val hasFill = percent.isFinite() && percent > 0.0
         val drawAnim = animVisible && isAnimating
         if (drawAnim) {

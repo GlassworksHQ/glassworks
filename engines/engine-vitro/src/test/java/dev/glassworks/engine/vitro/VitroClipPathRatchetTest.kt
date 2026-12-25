@@ -12,12 +12,13 @@ import org.junit.Test
 /**
  * Keeps clip paths out of what draws on every frame, unless there's a reason.
  *
- * `canvas.clipPath` with a round shape is dear on a slow graphics chip, and a card without a hardware layer draws again on
- * every frame of a scroll. With one in each slider, a view full of dimmers had 4 of 10 frames late, and 1 in 16 without
- * (NSPanel Pro 120, Android 8.1, 2026-12-25).
+ * On Android 6 to 8.1 `canvas.clipPath` with a round shape is dear on a slow graphics chip, and a card without a hardware layer
+ * draws again on every frame of a scroll. With one in each slider, a view full of dimmers had 4 of 10 frames late, and 1 in 12
+ * without (NSPanel Pro 120, Android 8.1, 2026-12-25). From Android 9 on the path is the cheaper one: the same view was as fast
+ * with it, and took 12 MB less graphics memory than with outlines (Aqara S1 Plus, Android 10).
  *
- * What to use instead: `drawRoundRect` with the shader or color, for a shape of one paint; the view's outline, for all it
- * draws ([dev.glassworks.engine.vitro.cards.RoundClip]).
+ * What to use instead: `drawRoundRect` with the shader or color, for a shape of one paint;
+ * [dev.glassworks.engine.vitro.cards.RoundClip], for all a view draws, which picks the cheaper one.
  *
  * [ALLOWED] has each file with its calls and why they're there. A new call needs its reason here; one that goes, goes here too.
  */
@@ -67,7 +68,7 @@ class VitroClipPathRatchetTest {
             "cards/MoreInfoCover.kt" to (1 to DIALOG),
             "cards/MoreInfoUpdate.kt" to (1 to DIALOG),
             "cards/PictureStateBadge.kt" to (1 to "a picture in the badge's circle, for badges that have one"),
-            "cards/RoundClip.kt" to (2 to "corners that differ, and a software canvas: neither can clip by an outline"),
+            "cards/RoundClip.kt" to (2 to "from Android 9 on; below, for corners that differ and a software canvas, which can't clip by an outline"),
             "cards/TileLightColor.kt" to (1 to "the cursor's shadow outside the cursor alone, one in a tile, from Android 9 on"),
             "cards/TileTextButtons.kt" to (1 to "corners that differ, which an outline can't clip to before Android 13"),
             "ui/BoxShadows.kt" to (1 to "outside the card alone, as a shadow's bitmap is made"),

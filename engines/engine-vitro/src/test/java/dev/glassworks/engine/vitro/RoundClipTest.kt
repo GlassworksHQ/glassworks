@@ -17,6 +17,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.BarFillView
@@ -36,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -47,9 +49,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
-/** What keeps a slider's or a bar's drawing in its round corners: the view's outline on a panel, a path on a software canvas. */
+/** What keeps a slider's or a bar's drawing in its round corners: on Android 6 to 8.1 the view's outline, else a path. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29], qualifiers = "w800dp-h600dp-mdpi")
+@Config(sdk = [27], qualifiers = "w800dp-h600dp-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RoundClipTest {
     private lateinit var activity: Activity
@@ -181,7 +183,6 @@ class RoundClipTest {
     }
 
     /** Android 6 to 8.1 has one round clip at a time: there an outline would undo the one of a card or a pop-up around it. */
-    @Config(sdk = [27])
     @Test fun inAnOuterRoundCornerAnOldAndroidTakesAPath() {
         assertTrue("in the corner", pathIn(Rect(0, 60, 200, 100)))
         assertTrue("a little inside it", pathIn(Rect(4, 60, 196, 96)))
@@ -201,7 +202,6 @@ class RoundClipTest {
     }
 
     /** Nothing draws the bar again as the box around it changes: it asks for that itself. */
-    @Config(sdk = [27])
     @Test fun aPlaceThatChangesIsNoticed() {
         val v = Filled { r, c -> r.clip(c, 8f) }
         val box = FrameLayout(activity).apply { background = GradientDrawable().apply { cornerRadius = 30f }; clipToOutline = true }
@@ -221,7 +221,6 @@ class RoundClipTest {
     /** Whether [this] takes a path as it's drawn now, once the page is laid out. */
     private fun View.takesAPath(): Boolean { idle(); return PanelCanvas(bitmap()).also(::draw).paths == 1 }
 
-    @Config(sdk = [27])
     @Test fun aCardThatGetsRounderIsNoticed() {
         val v = Filled { r, c -> r.clip(c, 8f) }
         val card = object : CardSurface(card()) {}
@@ -236,7 +235,6 @@ class RoundClipTest {
     }
 
     /** What it knew of its old place doesn't count in the new one, off the page or in a pop-up. */
-    @Config(sdk = [27])
     @Test fun aViewThatMovesElsewhereLooksAgain() {
         val v = Filled { r, c -> r.clip(c, 8f) }
         val page = FrameLayout(activity)
@@ -283,7 +281,6 @@ class RoundClipTest {
     )
 
     /** What the panel with Android 8.1 was measured with: in cards with Home Assistant's corners, none of these takes a path. */
-    @Config(sdk = [27])
     @Test fun slidersAndGraphsInCardsTakeNoPath() {
         val store = EntityStore()
         store.putLocal(EntityState("light.a", "on", mapOf("supported_color_modes" to listOf("brightness"), "color_mode" to "brightness", "brightness" to 120)))
@@ -313,5 +310,17 @@ class RoundClipTest {
         }
     }
 
-    @Test fun aNewerAndroidKeepsBoth() = assertFalse(pathIn(Rect(0, 60, 200, 100)))
+    /** The outline is no faster there, and takes memory: see [RoundClip]. */
+    @Config(sdk = [28])
+    @Test fun fromAndroid9OnItsAPath() {
+        val bar = Filled { r, c -> r.clip(c, CssCorners.of(12f), 1f) }
+        val graph = Filled { r, c -> r.clipBottom(c, 8f) }
+        for (v in listOf(bar, graph)) {
+            val canvas = PanelCanvas(bitmap())
+            v.draw(canvas)
+            assertEquals(1, canvas.paths)
+            assertFalse(v.clipToOutline)
+            assertSame("the view's own outline is left alone", ViewOutlineProvider.BACKGROUND, v.outlineProvider)
+        }
+    }
 }

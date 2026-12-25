@@ -16,13 +16,15 @@ import dev.glassworks.platform.Platform
 /**
  * Keeps all that [view] draws inside round corners: `overflow: hidden` with a `border-radius`.
  *
- * That's the view's own outline, which the graphics chip cuts to. A clip path on the canvas looks the same and is dear on a
- * slow one: a view full of dimmers had 4 of 10 frames late with a path in each slider, and 1 in 16 without (NSPanel Pro 120,
- * Android 8.1). A path is what's left for corners that differ, which an outline can't have before Android 13, for a
- * software canvas, which knows no outlines, and where [NestedOutline] says so.
+ * On Android 6 to 8.1 that's the view's own outline, which the graphics chip cuts to. A clip path on the canvas is dear on a slow
+ * one there: a view full of dimmers had 4 of 10 frames late with a path in each slider, and 1 in 12 with outlines (NSPanel Pro 120,
+ * Android 8.1). The path is what's left where an outline can't do it: corners that differ, a software canvas, which knows no
+ * outlines, and where [NestedOutline] says so.
  *
- * Called from the view's `onDraw`, before anything is drawn. The outline cuts the whole view, whatever is saved or restored:
- * draw a plain rect up to the edge, since a shape as round as the clip would have its edge thinned twice.
+ * Android 9 and later draw another way (Skia), and take the path: the outline made nothing faster there and cost that dimmer view
+ * 12 MB of graphics memory (Aqara S1 Plus, Android 10).
+ *
+ * Called from the view's `onDraw`, before anything is drawn. The outline cuts the whole view, whatever is saved or restored.
  */
 internal class RoundClip(private val view: View) {
     private val path = Path()
@@ -31,7 +33,7 @@ internal class RoundClip(private val view: View) {
     private var radius = Float.NaN
     private var above = 0f
 
-    /** Null from Android 9 on: the change of the graphics code that draws shapes' shadows also adds round clips up. */
+    /** Null from Android 9 on, which takes the path: the graphics code that draws shapes' shadows is the new one. */
     private val nested = if (Platform.hasHardwareShapeShadows) null else NestedOutline(view)
 
     private val outline = object : ViewOutlineProvider() {
@@ -80,7 +82,7 @@ internal class RoundClip(private val view: View) {
     }
 
     /** Whether the outline does it, for a view with corners of [r] px. */
-    private fun outlines(canvas: Canvas, r: Float) = canvas.isHardwareAccelerated && nested?.meetsOne(r) != true
+    private fun outlines(canvas: Canvas, r: Float) = canvas.isHardwareAccelerated && nested?.meetsOne(r) == false
 
     /** No clip any more. */
     fun off() {
