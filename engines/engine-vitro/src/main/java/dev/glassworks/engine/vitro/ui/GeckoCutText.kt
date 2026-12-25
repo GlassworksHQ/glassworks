@@ -85,13 +85,6 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
             if (placing) recut() else requestLayout()
         }
 
-    /**
-     * A cut line is cut at [exactBox] where that's a fraction of a px wider than the view too: a letter that only fits
-     * there stays, as in GeckoView. Off, Android's cut at the view's whole px stands then. For a text measured once
-     * (#3779); one measured at other widths before gets there by itself.
-     */
-    internal var cutsAtExactBox = false
-
     /** [placeExactBox] is setting [exactBox]: the line is cut again in place, no layout asked for. */
     private var placing = false
 
@@ -436,14 +429,14 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
 
     /**
      * What the view shows of [shown] in [box]: what Android's own layout ([layoutWidth] px wide, its line [lineWidth])
-     * kept ([android]), but cut at [exactBox] where that is narrower than the layout, and [NativeCut]'s answer at the
+     * kept ([android]), but cut at [exactBox] where that isn't the layout's width (a letter that only fits there stays, #4293), and [NativeCut]'s answer at the
      * two edges it leaves to Gecko: a line within [NativeCut.FIT_EDGE_PX] of the box (cut or whole), and a cut that
      * keeps one visible character before the "…" or none (the "…" or a bare clip).
      */
     private fun keepFor(shown: CharSequence, box: Float, android: Int, layoutWidth: Int, lineWidth: Float): Int {
         if (exactEllipsis && android != GeckoTextCut.WHOLE) return GeckoTextCut.keep(shown, cutPaint(), box, resources.displayMetrics.density)
         val exact = exactBox
-        if (exact != null && (exact < layoutWidth || (cutsAtExactBox && exact > layoutWidth && android != GeckoTextCut.WHOLE))) {
+        if (exact != null && (exact < layoutWidth || exact > layoutWidth && android != GeckoTextCut.WHOLE)) {
             return NativeCut.keep(shown, cutPaint(), box)
         }
         if (android == GeckoTextCut.WHOLE) {
