@@ -1557,7 +1557,8 @@ class ScreenPolicyTest {
         assertTrue(screen.screenOn)
         assertFalse(screen.blackout)
         assertEquals(listOf(true, false), h.blackout)
-        assertEquals("the saved brightness comes back", listOf(0f, 0.6f), h.brightness)
+        assertEquals(0.6f, screen.currentBrightness(), 0f)
+        assertEquals("the scaled brightness comes back", 0.636364f, h.brightness.last(), 0.00001f)
         assertTrue("the Screen entity heard of the wake", h.changes > before)
         assertEquals(emptyList<Boolean>(), h.keepOn.filter { !it })
         screen.stop()
@@ -1823,13 +1824,16 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
-    @Test fun backlightOffAManualValueBelowTheFloorIsLifted() {
-        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.6f), sleepMode = SleepMode.BACKLIGHT_OFF)
+    @Test fun backlightOffScalesEveryManualStepByDefault() {
+        val screen = policy(settings = Settings(autoBrightness = false), sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
-        val brightness = mutableListOf<Float>()
-        screen.onBrightness = { brightness += it }
-        screen.setManualBrightness(0.01f)
-        assertEquals(listOf(0.6f, ScreenPolicy.VISIBLE_FLOOR), brightness)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        for (step in 1..100) {
+            screen.setManualBrightness(step / 100f)
+            assertEquals(step / 100f, screen.currentBrightness(), 0f)
+            assertEquals(0.1f + (step - 1) * 0.9f / 99f, window, 0.00001f)
+        }
         screen.stop()
     }
 
@@ -1860,9 +1864,10 @@ class ScreenPolicyTest {
         assertEquals(ScreenPolicy.BLACKOUT_BRIGHTNESS, brightness.last(), 0f)
         screen.wake("home assistant")
         assertEquals(0.5f, brightness.last(), 0f)
+        screen.setManualBrightness(0.1f)
         settings.manualBrightnessRange = null
         screen.refreshBrightness()
-        assertEquals(1f, brightness.last(), 0f)
+        assertEquals(0.181818f, brightness.last(), 0.00001f)
         screen.stop()
     }
 
@@ -2023,14 +2028,14 @@ class ScreenPolicyTest {
         val mirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
         mirror.start(context)
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
-        // A manual value below the floor is lifted to the floor too.
+        // The slider keeps its position even at the minimum.
         mirror.setManualBrightness(0.01f)
-        assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
+        assertEquals(0.01f, mirror.currentBrightness(), 0.0001f)
         mirror.stop()
 
-        // Before start(), savedManual is honored (and lifted to visibleFloor on Mirror).
+        // Before start(), savedManual is honored.
         val unstartedMirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
-        assertEquals(ScreenPolicy.VISIBLE_FLOOR, unstartedMirror.currentBrightness(savedManual = 0.01f), 0.0001f)
+        assertEquals(0.01f, unstartedMirror.currentBrightness(savedManual = 0.01f), 0.0001f)
         assertEquals(0.65f, unstartedMirror.currentBrightness(savedManual = 0.65f), 0.0001f)
     }
 

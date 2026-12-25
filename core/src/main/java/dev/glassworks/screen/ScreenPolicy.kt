@@ -117,6 +117,7 @@ class ScreenPolicy(
          * the default lowest automatic brightness, so a dark room looks the same as before.
          */
         const val VISIBLE_FLOOR = 0.1f
+        private val DEFAULT_MANUAL_RANGE = (VISIBLE_FLOOR * 100).toInt()..100
 
         /**
          * What the window gets while awake: the policy's [brightness] (0..1, or below 0 for the system value), lifted to
@@ -278,7 +279,9 @@ class ScreenPolicy(
     }
 
     private val manualRange: IntRange? get() =
-        if (visibleFloor != null && ::prefs.isInitialized && !prefs.autoBrightness) prefs.manualBrightnessRange else null
+        if (visibleFloor != null && ::prefs.isInitialized && !prefs.autoBrightness)
+            prefs.manualBrightnessRange ?: DEFAULT_MANUAL_RANGE
+        else null
 
     /**
      * What the window gets: [brightness], kept visible on a frame whose lowest brightness is off ([awakeBrightness]),
@@ -972,17 +975,14 @@ class ScreenPolicy(
     }
 
     /**
-     * Effective awake brightness (0.01..1) for the manual Brightness slider: saved manual level (or [savedManual]
-     * before [start]), else the active window brightness, else Android's system brightness (treating 0 as a valid
-     * reading rather than falling back to 100%), with [visibleFloor] applied so backlight-off frames (the Mirror)
-     * report the default floor unless the manual slider has its own range. Safe from any thread.
+     * Keep the saved slider position (or [savedManual] before [start]). Without one, show the active
+     * brightness or Android's system value with the awake floor applied. Safe from any thread.
      */
     fun currentBrightness(savedManual: Float = -1f): Float {
         val manual = (if (::prefs.isInitialized) prefs.manualBrightness else savedManual).takeIf { it > 0f }
         val sys = systemBrightness()
         val effective = when {
-            manual != null && manualRange != null -> manual
-            manual != null -> awakeBrightness(manual, sys, visibleFloor)
+            manual != null -> manual
             brightness >= 0f -> awakeBrightness(brightness, sys, visibleFloor)
             sys != null -> awakeBrightness(-1f, sys, visibleFloor).let { if (it >= 0f) it else sys }
             else -> 1f
