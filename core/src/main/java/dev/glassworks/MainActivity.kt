@@ -721,7 +721,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             glassworks.setupHotspot?.cancel() // setup is over: its hotspot too (#197)
             hotspotAsked = false
             val restart = glassworks.restartAfterSetup
-            if (restart) glassworks.restartAfterSetup = false
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
@@ -734,6 +733,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
     private fun restartIntoDashboard() {
+        glassworks.restartAfterSetup = false // only now: setup may come back first (Wi-Fi went), and end again
         SetupPrefs(this).markOpening(SetupLight.now)
         restartProcess()
     }

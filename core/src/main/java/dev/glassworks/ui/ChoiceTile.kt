@@ -72,6 +72,7 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
 
     /** A view of its own under the line, or none. */
     fun under(view: View?) {
+        if (view === words.getChildAt(2)) return // there already: taken out and put back, it loses the keys' and TalkBack's focus
         while (words.childCount > 2) words.removeViewAt(2)
         if (view != null) words.addView(view, LayoutParams(-1, -2).apply { topMargin = g.px(10f) })
     }
