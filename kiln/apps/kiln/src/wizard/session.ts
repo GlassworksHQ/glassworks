@@ -206,7 +206,7 @@ export class Session extends StandardSession {
       ...(p.openStream ? { openStream: (svc) => p.openStream!(svc) } : {}),
       ...(p.pull ? { pull: (path, o) => p.pull!(path, o) } : {}),
       ...(p.rebootToBootloader ? { rebootToBootloader: () => p.rebootToBootloader!() } : {}),
-      ...(p.rebootToLoader ? { rebootToLoader: () => p.rebootToLoader!() } : {}),
+      ...(p.rebootToLoader ? { rebootToLoader: p.rebootToLoader.bind(p) } : {}),
       ...(p.close ? { close: () => p.close!() } : {}),
     };
     return this.getFlow(await this.keyReady).setUpApp(bounded, this.d.frame.appOptions(opts, (q) => (this.d.confirm ?? window.confirm)(q), at));

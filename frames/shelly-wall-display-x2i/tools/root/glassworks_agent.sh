@@ -1,4 +1,5 @@
 #!/system/bin/sh
+# shellcheck disable=SC2034
 # glassworks_agent: the Shelly Wall Display X2i's frame agent (docs/frame-agent.md).
 # Thin frame configuration and main loop over frame-agent/glassworks_agent_lib.sh and
 # frame-agent/glassworks_shelly_stargate_lib.sh.

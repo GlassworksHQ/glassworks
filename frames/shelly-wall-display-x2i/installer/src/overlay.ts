@@ -42,9 +42,7 @@ const EM_AARCH64 = 0xb7;
 const text = (b: Uint8Array) => new TextDecoder().decode(b);
 const isArm64Elf = (b: Uint8Array): boolean => {
   if (b.length < 20 || text(b.subarray(1, 4)) !== 'ELF') return false;
-  const lo = b[18];
-  const hi = b[19];
-  return lo !== undefined && hi !== undefined && (lo | (hi << 8)) === EM_AARCH64;
+  return new DataView(b.buffer, b.byteOffset, b.byteLength).getUint16(18, true) === EM_AARCH64;
 };
 
 export function x2iOverlay(i: X2iOverlayInputs): OverlayFile[] {

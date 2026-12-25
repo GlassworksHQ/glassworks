@@ -13,6 +13,7 @@ import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
 import { SETUP_SOCKET, type PaneCard } from '@glassworks/setup-channel';
 import { cleanup, render } from '@testing-library/react';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
+import { kilnFrame as apolosignCalendarFrame } from '@glassworks/apolosign-calendar-installer/kiln';
 import { kilnFrame as nsPanel } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
 import { GEN2_APP } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
@@ -45,6 +46,7 @@ const PACKAGES: Record<string, string> = {
   [mirrorFrame.id]: mirrorFrame.app.package,
   [mirror11Frame.id]: MIRROR11_APP.package,
   [android.id]: android.apps[0]!.package,
+  [apolosignCalendarFrame.id]: apolosignCalendarFrame.apps[0]!.package,
   [x1iFrame.id]: X1I_APP.package,
   [x2iFrame.id]: X2I_APP.package,
   [xlFrame.id]: XL_APP.package,

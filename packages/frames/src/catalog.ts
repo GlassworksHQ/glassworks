@@ -4,6 +4,9 @@
 import { enginePublished, type FrameDesign } from '@glassworks/frame-card';
 import { gradeSummary, type Rubric, type Summary } from '../../../tools/perf/grade';
 import rubricJson from '../../../tools/perf/page/rubric.json';
+import apolosignCalendar from '../../../frames/apolosign-calendar/design/frame.json';
+import apolosignCalendarInstaller from '../../../frames/apolosign-calendar/design/installer.json';
+import apolosignCalendarRender from '../../../frames/apolosign-calendar/design/render.webp';
 import s1PlusClarity from '../../../frames/aqara-s1-plus/clarity/clarity.json';
 import s1PlusVitroClarity from '../../../frames/aqara-s1-plus/clarity/vitro/clarity.json';
 import s1Plus from '../../../frames/aqara-s1-plus/design/frame.json';
@@ -46,7 +49,7 @@ import nspanelProGen2 from '../../../frames/sonoff-nspanel-pro-gen2/design/frame
 import nspanelProGen2Installer from '../../../frames/sonoff-nspanel-pro-gen2/design/installer.json';
 import nspanelProGen2Render from '../../../frames/sonoff-nspanel-pro-gen2/design/render.webp';
 
-export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11] as FrameDesign[];
+export const FRAMES = [s1Plus, mirror, genericAndroid, pixelTablet, galaxyTabA2016, galaxyTabA2019, shellyXl, shellyX1i, shellyX2i, nspanelPro120, nspanelProGen2, mirrorV11, apolosignCalendar] as FrameDesign[];
 
 /**
  * The frame whose install a frame uses: its own, or for a tested device (`kind` tested), its `base`'s. A tested device
@@ -75,6 +78,7 @@ export const RENDERS: Record<string, string> = {
   [shellyX2i.id]: url(shellyX2iRender),
   [nspanelPro120.id]: url(nspanelPro120Render),
   [nspanelProGen2.id]: url(nspanelProGen2Render),
+  [apolosignCalendar.id]: url(apolosignCalendarRender),
 };
 
 /** Derived Clarity result for a measured frame (computed from clarity.json + tools/perf/page/rubric.json). */
@@ -240,10 +244,11 @@ export const INSTALLERS: Record<string, Installer> = {
   [shellyX2i.id]: installer(shellyX2iInstaller),
   [nspanelPro120.id]: installer(nspanelPro120Installer),
   [nspanelProGen2.id]: installer(nspanelProGen2Installer),
+  [apolosignCalendar.id]: installer(apolosignCalendarInstaller),
 };
 
 /** The frames Kiln's shared wizard runs, by id: kiln.ts has a loader for each, and its routes are theirs. */
-export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id];
+export const ENGINE: readonly string[] = [s1Plus.id, mirror.id, mirrorV11.id, genericAndroid.id, shellyXl.id, shellyX1i.id, shellyX2i.id, nspanelPro120.id, nspanelProGen2.id, apolosignCalendar.id];
 
 /** The frame.json `abis` of each frame, for `{abi}` in its release assets. */
 export const ABIS: Record<string, readonly string[]> = Object.fromEntries(FRAMES.map((f) => [f.id, (f as FrameDesign & { abis?: string[] }).abis ?? []]));

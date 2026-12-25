@@ -1,3 +1,4 @@
+# shellcheck shell=sh disable=SC2034
 # Frame configuration and hooks for Shelly Wall Display X2i (Jenna), sourced by frame-agent scripts.
 FRAME_ID=shelly-wall-display-x2i
 BOOT_FRAME_VERSION=0.1.0

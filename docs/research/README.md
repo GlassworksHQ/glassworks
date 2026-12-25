@@ -339,6 +339,12 @@ This page is the index of every note. Notes about one device live with its frame
 | [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, locked WebUSB fastboot RAM staging, and live RAM-only Magisk v31.1 (`arm64-v8a`, `u:r:magisk:s0`) + stock `vendor.keymaster-3-0-software` + authorized WebUSB ADB boot (`sys.boot_completed=1`, SELinux Enforcing, `/dev/block/ram0` `/data` leaving `mmcblk2p9` untouched) plus full live hardware recon (verified, 2026-12-12) |
 | [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Offline `super.img` recon: slot parity (`product_b` missing `AVBf` footer), `co.mirror.elevator` + `com.mirror.services` (`KioskController`) kiosk enforcer, unmodified AOSP `adbd`/`AdbDebuggingManager`, and `/product/media/bootanimation.zip` + `framework-res` RRO branding targets (read, 2026-12-12) |
 
+### Apolosign Digital Calendar ([`frames/apolosign-calendar/`](../../frames/apolosign-calendar/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/apolosign-calendar/research/hardware.md) | Phase 0 hardware research for the Apolosign 15.6", 21.5", and 27" Digital Calendar family (`FA1569T`/`FA158AT`/`WF1589T`, `FA2169T`/`WF2189T`, `FA2769T`/`FA2769T4K`): RK3576, 4 GB RAM, 64 GB storage, Google EDLA-certified Android 15–16, zero-collision Play Console device codenames, live 21.5" owner logs (no camera, no battery, ambient light sensor, RK3576 mic HAL noise gate, `com.elclcd.screensaver` overlay), and Day-1 verification checklist (read, untested) |
+
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 
 | Note | Question |

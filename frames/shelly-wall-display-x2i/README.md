@@ -1,4 +1,34 @@
-# Shelly Wall Display X2i
+<h1 align="center">Shelly Wall Display X2i</h1>
+
+<p align="center">
+  <b>A 6.95-inch 1440×720 wide Shelly wall panel with 2 GB RAM, auto-rotate, and an interchangeable mains relay base</b><br>
+  Installs from your browser with Kiln over USB, without taking the glued case apart.
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-on-dark.svg">
+      <img alt="Built on Glassworks" src="https://www.glassworks.dev/brand/badge-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-x2i">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-kiln-on-dark.svg">
+      <img alt="Glassworks Kiln" src="https://www.glassworks.dev/brand/badge-kiln-on-light.svg" height="30">
+    </picture>
+  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
+    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/frames/shelly-wall-display-x2i">Frame page on glassworks.dev</a> ·
+  <a href="https://kiln.glassworks.dev/shelly-wall-display-x2i">Install with Kiln (alpha)</a> ·
+  <a href="https://www.glassworks.dev/frames">All frames</a>
+</p>
 
 Glassworks on the **Shelly Wall Display X2i** (`SAWD-5A1XX10EU0`, codename *Jenna*): a 6.95-inch 1440×720
 Rockchip RK3326-S wall panel with 2 GB RAM, 8 GB eMMC, an accelerometer for auto-rotate, an interchangeable

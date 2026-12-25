@@ -2,6 +2,7 @@
 // gate.test.ts (#621). A new Kiln page needs a driver here: gate.test.ts fails without one.
 import marks from './expected-failures.json';
 import { android } from './android';
+import { apolosignCalendar } from './apolosign-calendar';
 import { flowData, type Driver, type Knobs } from './harness';
 import { mirrorApp, mirrorFastboot, mirrorInPlace } from './mirror';
 import { mirror11 } from './mirror11';
@@ -12,7 +13,7 @@ import { shellyX1i } from './shelly-x1i';
 import { shellyX2i } from './shelly-x2i';
 import { shellyXl } from './shelly-xl';
 
-export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, mirror11, android, shellyXl, shellyX1i, shellyX2i, nspanel, nspanelGen2];
+export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, mirror11, android, apolosignCalendar, shellyXl, shellyX1i, shellyX2i, nspanel, nspanelGen2];
 
 export type CaseKind = 'clean' | 'auth-refused-while-booting' | 'usb-drop' | 'reload' | 'stalled-download' | 'no-touch' | 'channel-drop';
 export interface Case { id: string; kind: CaseKind; knobs: Knobs; what: string; step?: string }

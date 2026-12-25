@@ -135,7 +135,7 @@
   },
   "ratings": {
     "difficulty": {
-      "value": "moderate",
+      "value": "easy",
       "detail": "Browser install over USB; enter RockUSB Loader via adb reboot loader (≤2.8.5) or a ~240 kΩ resistor on the rear connector's DOWN pin"
     },
     "reversible": {

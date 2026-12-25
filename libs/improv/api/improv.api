@@ -252,6 +252,7 @@ public final class dev/glassworks/improv/WifiProvisioner {
 	public final fun cancel ()V
 	public final fun connect (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function1;)V
 	public static synthetic fun connect$default (Ldev/glassworks/improv/WifiProvisioner;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Boolean;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun forget (Ljava/lang/String;)Ldev/glassworks/improv/WifiProvisioner$Forgot;
 	public final fun getHasLocationAccess ()Z
 	public final fun getLegacyApiAllowed ()Z
 	public final fun getOnProgress ()Lkotlin/jvm/functions/Function1;
@@ -259,6 +260,7 @@ public final class dev/glassworks/improv/WifiProvisioner {
 	public final fun isWifiOn ()Z
 	public final fun onNetwork ()Ldev/glassworks/improv/WifiProvisioner$OnNetwork;
 	public final fun requestScan ()Z
+	public final fun savedElsewhere ()Ljava/util/List;
 	public final fun scan ()Ljava/util/List;
 	public final fun scanFresh (JLkotlin/jvm/functions/Function1;)V
 	public final fun setOnProgress (Lkotlin/jvm/functions/Function1;)V
@@ -288,6 +290,18 @@ public final class dev/glassworks/improv/WifiProvisioner$Companion {
 	public final fun getLogTag ()Ljava/lang/String;
 	public final fun saysWhatToDo (Ljava/lang/String;)Z
 	public final fun setLogTag (Ljava/lang/String;)V
+}
+
+public final class dev/glassworks/improv/WifiProvisioner$Forgot : java/lang/Enum {
+	public static final field BUSY Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static final field DONE Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static final field IN_USE Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static final field REFUSED Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static final field UNKNOWN Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static final field UNTIL_RESTART Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/improv/WifiProvisioner$Forgot;
+	public static fun values ()[Ldev/glassworks/improv/WifiProvisioner$Forgot;
 }
 
 public final class dev/glassworks/improv/WifiProvisioner$OnNetwork {

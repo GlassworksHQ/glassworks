@@ -138,6 +138,7 @@ const assets = [
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated X2I_APK developer override
   ...(process.env.X2I_APK || existsSync(X2I_APK) ? [{ name: 'x2i-apk', file: X2I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x2i/android` }] : []),
   ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated GEN2_APK developer override

@@ -20,7 +20,7 @@ export async function homeActivity(p: PanelShell): Promise<string> {
 
 const brief = (activity: string) => {
   const [pkg, cls] = activity.split('/');
-  return cls?.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg!.length)}` : activity;
+  return pkg && cls && cls.startsWith(`${pkg}.`) ? `${pkg}/${cls.slice(pkg.length)}` : activity;
 };
 
 export async function provision(p: PanelShell, o: ProvisionOptions, onStep: StepFn = () => {}): Promise<AppResult> {
@@ -93,8 +93,11 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
   const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
   const back = `pm enable cloud.shelly.stargate; ${dpmVendor}`;
   let stop = () => {};
-  const gone = new Promise<'timeout'>((res) => { const t = setTimeout(() => res('timeout'), lastMs); stop = () => clearTimeout(t); });
-  const outcome = await Promise.race([p.run(back).then((x) => x.out), gone]).finally(() => stop());
+  const gone = new Promise<'timeout'>((res) => {
+    const t = setTimeout(() => { res('timeout'); }, lastMs);
+    stop = () => { clearTimeout(t); };
+  });
+  const outcome = await Promise.race([p.run(back).then((x) => x.out), gone]).finally(() => { stop(); });
   if (outcome === 'timeout') {
     r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
   } else {
