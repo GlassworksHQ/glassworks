@@ -115,6 +115,17 @@ class PocketLoadingTest {
         assertEquals("Trying again…", said()[2])
     }
 
+    @Test fun newWordsAreInTheMiddleToo() {
+        shown()
+        pass(4_000) // "Connecting to homeassistant.local", which is longer
+        loading.unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        pass(3_000)
+        for (t in texts()) {
+            val middle = t.left + t.totalPaddingLeft + (t.layout.getLineLeft(0) + t.layout.getLineRight(0)) / 2
+            assertEquals("${t.text}", loading.width / 2f, middle, 2f)
+        }
+    }
+
     @Test fun tryNowTriesOnceAndANewFailureDoesntFlicker() {
         shown()
         pass(2_000)

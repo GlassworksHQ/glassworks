@@ -103,7 +103,9 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     init {
         setWillNotDraw(false)
-        for (v in listOf(word, line, wait, again, stack, pocket)) addView(v)
+        // As wide as their words: with a fixed width Android doesn't lay new words out again, and they end up off the middle.
+        for (v in listOf(word, line, wait, again)) addView(v, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        for (v in listOf(stack, pocket)) addView(v)
         clock.still = !Motion.animatorsOn(context)
     }
 
