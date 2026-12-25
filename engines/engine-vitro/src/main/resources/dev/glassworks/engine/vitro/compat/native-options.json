@@ -1902,7 +1902,7 @@
         "state": "@autoEntitiesValue",
         "attributes": "any",
         "group": {"entity": ["*"]},
-        "integration": {"pattern": "^[a-z0-9_]{1,31}$"},
+        "integration": {"pattern": "^(?![0-9a-f]{32}$)[a-z0-9_]+$"},
         "entity": "any",
         "not": "@autoEntitiesRule",
         "or": {"list": "@autoEntitiesRule"},
@@ -1911,7 +1911,7 @@
         "sort": "@autoEntitiesSort"
       },
       "notNull": ["integration"],
-      "note": "`entity` is no rule of auto-entities 1.16.1 (src/filter.ts, RULES), which never matches one it doesn't know. `integration` matches the entity's platform or its config entry's id: only a name too short to be an id (26 capitals or 32 hex digits) is claimed."
+      "note": "`entity` is no rule of auto-entities 1.16.1 (src/filter.ts, RULES), which never matches one it doesn't know. `integration` matches the entity's platform or its config entry's id: only a plain name that can't be an id (26 capitals and digits, 32 lowercase hex digits in older homes) is claimed."
     },
     "autoEntitiesSort": {
       "anyOf": ["@autoEntitiesSortBy", "text"],
