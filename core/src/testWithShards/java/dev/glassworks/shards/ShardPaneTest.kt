@@ -155,9 +155,17 @@ class ShardPaneTest {
         p.start()
         val root = android.widget.FrameLayout(app)
         var now = 60_000L
-        val display = IdleDisplay(root, { p.screensaver }, 60_000, { false }, { now })
+        var card = false
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, { card }, { now })
         display.idle(60_000)
         assertTrue(display.showing)
+        // A card was in front as it went dark, and left in the dark, where nobody counts.
+        card = true
+        display.idle(61_000)
+        display.idle(0)
+        card = false
+        display.idle(24 * 60 * 60 * 1000L)
+        assertTrue("somebody walks up", display.showing)
         display.idle(0)
         assertFalse(display.showing)
         now += 5_000

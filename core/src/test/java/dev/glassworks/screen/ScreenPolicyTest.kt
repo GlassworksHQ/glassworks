@@ -240,6 +240,10 @@ class ScreenPolicyTest {
             assertFalse(screen.screenOn)
             presence.presence!!(true, 1f)
             power(true)
+            // The camera sees them too, and the sensor loses them for a moment.
+            screen.arrived()
+            presence.presence!!(false, 0f)
+            presence.presence!!(true, 1f)
             advance(3_000)
             screen.onIdle = saver.idle
             assertTrue("at once", saver.showing)

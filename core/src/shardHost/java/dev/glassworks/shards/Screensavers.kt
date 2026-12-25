@@ -134,13 +134,19 @@ internal class IdleDisplay(
             leave()
             return
         }
+        if (elapsed == 0L) {
+            // The count starts anew and says by itself when it's due: a screen that went dark can come back to the screensaver,
+            // whatever was in front as it did.
+            interrupted = false
+            earliest = 0
+            leave()
+            return
+        }
         if (interrupted()) {
             dismiss()
             return
         }
         if (elapsed < delayMs) {
-            // The count itself says when it's due again: a screen that went dark can come back to the screensaver.
-            if (elapsed == 0L) earliest = 0
             leave()
             return
         }

@@ -821,7 +821,7 @@ class ScreenPolicy(
         val now = SystemClock.elapsedRealtime()
         val keeps = prefs.approachKeepsSaver
         if (followsPresence) {
-            if (keeps && (!screenOn || saverShowing())) {
+            if (keeps && (!screenOn || arriving || saverShowing())) {
                 nearAt = now
             } else {
                 onIdle?.invoke(0)
