@@ -185,6 +185,7 @@ class PocketSetupActivity : Activity() {
         turn++
         if (to != Step.LOST) { lost = null; hideKeyboard() }
         if (to != Step.SIGN) { sheet.close(); closePage() }
+        Platform.darkNavigationButtons(window, dark = to == Step.SIGN && !night) // the sheet goes down under them
         if (to !in SEARCHES) stopLooking() else if (visible) look()
         when (to) {
             Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)

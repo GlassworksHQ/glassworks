@@ -282,6 +282,14 @@ open class PlatformApi(
         return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
     }
 
+    /** Android's navigation buttons are dark, for something light under them, or light again (Android 8). */
+    @Suppress("DEPRECATION")
+    fun darkNavigationButtons(window: Window, dark: Boolean) {
+        if (apiLevel < 26) return
+        val now = window.decorView.systemUiVisibility
+        window.decorView.systemUiVisibility = if (dark) now or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else now and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+    }
+
     /**
      * What to keep clear of in a window that draws under Android's bars ([drawUnderBars]) and resizes for the keyboard, in
      * px: left, top, right and bottom as [safeAreaInsets], then the keyboard's height above that bottom. Before Android 11
