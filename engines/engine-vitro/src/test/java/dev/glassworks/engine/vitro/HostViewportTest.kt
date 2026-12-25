@@ -347,6 +347,50 @@ class HostViewportTest {
         assertEquals("and of 400", 60f, apart(), 1.5f)
     }
 
+    /** #4199: a Mushroom title card sized in `vw` or `vh` follows the page's size (and stays put when the keyboard opens or when sized in `px`). */
+    @Test fun aMushroomTitleInVwOrVhFollowsItsPage() {
+        val clampCss = ".title { font-size: clamp(30px, 6vw, 44px) !important; line-height: 10vh !important; } .header { padding-top: 5vh !important; }"
+        val varCss = "ha-card { --sz: 5vw; } .title { font-size: var(--sz) !important; }"
+        val pxCss = ".title { font-size: 32px !important; }"
+        val vv = page(1000, 800, """{"cards": [
+            {"type": "custom:mushroom-title-card", "title": "Clamp", "card_mod": {"style": "$clampCss"}},
+            {"type": "custom:mushroom-title-card", "title": "Var", "card_mod": {"style": "$varCss"}},
+            {"type": "custom:mushroom-title-card", "title": "Fixed", "card_mod": {"style": "$pxCss"}}
+        ]}""")
+        fun titleCard(text: String) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomTitleCardView>()
+            .single { (it.getChildAt(0) as TextView).text.toString() == text }
+        fun titleTv(text: String) = titleCard(text).getChildAt(0) as TextView
+        val clampCard = titleCard("Clamp")
+        val clampTv = titleTv("Clamp")
+        val fixedTv = titleTv("Fixed")
+        // At 1000 x 800 (density 1.5): 6vw = 60 -> clamped 44px (66 dev px), line-height 10vh = 80px (120 dev px), padTop 5vh = 40px (60 dev px).
+        assertEquals(44f * 1.5f, clampTv.textSize, 0.2f)
+        assertEquals(80f * 1.5f, clampTv.height.toFloat(), 1.5f)
+        assertEquals(40f * 1.5f, clampCard.paddingTop.toFloat(), 1.5f)
+        assertEquals(50f * 1.5f, titleTv("Var").textSize, 0.2f)
+        assertEquals(32f * 1.5f, fixedTv.textSize, 0.2f)
+
+        // Resize to 600 x 500: 6vw = 36px, 10vh = 50px, padTop 5vh = 25px, var 5vw = 30px; same view instances kept.
+        vv.resize(600, 500)
+        assertSame(clampTv, titleTv("Clamp"))
+        assertSame(fixedTv, titleTv("Fixed"))
+        assertEquals(36f * 1.5f, clampTv.textSize, 0.2f)
+        assertEquals(50f * 1.5f, clampTv.height.toFloat(), 1.5f)
+        assertEquals(25f * 1.5f, clampCard.paddingTop.toFloat(), 1.5f)
+        assertEquals(30f * 1.5f, titleTv("Var").textSize, 0.2f)
+        assertEquals(32f * 1.5f, fixedTv.textSize, 0.2f)
+
+        // Resize to 400 x 500: 6vw = 24 -> clamped at 30px.
+        vv.resize(400, 500)
+        assertEquals(30f * 1.5f, clampTv.textSize, 0.2f)
+        assertEquals(20f * 1.5f, titleTv("Var").textSize, 0.2f)
+
+        // Keyboard opens at 400 x 250: viewport height stays 500 so vh does not shrink.
+        vv.keyboardOver(400, 500, left = 250)
+        assertEquals(50f * 1.5f, clampTv.height.toFloat(), 1.5f)
+        assertEquals(25f * 1.5f, clampCard.paddingTop.toFloat(), 1.5f)
+    }
+
     /** GeckoView on Android 10: 1080 x 1920 px at 2.625x is a page of 414 x 736. */
     @Config(qualifiers = "w411dp-h731dp-420dpi")
     @Test fun aPageIsAsLargeInCssPxAsGeckoViewSaysAtAnOddDensity() {
