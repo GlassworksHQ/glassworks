@@ -198,7 +198,7 @@ class ScreenPolicy(
      */
     private val followsPresence: Boolean get() = prefs.screenMode != "always"
 
-    private var idleHandledFor = -1L
+    private var idleHandledFor = Long.MIN_VALUE
     /** Why the screen is held ([hold]). Main thread. */
     private val holds = HashSet<String>()
 
@@ -411,7 +411,7 @@ class ScreenPolicy(
             // Due whenever the screen went off: also soon after somebody used it.
             nearAt = now
             lastActivity = now - DUE_MS
-            idleHandledFor = -1L // the next time it goes off is a new one
+            idleHandledFor = Long.MIN_VALUE // the next time it goes off is a new one
         }
         onIdle?.invoke(if (toSaver) DUE_MS else 0)
         endArrival(now)
