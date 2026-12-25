@@ -10,9 +10,10 @@ import { nspanel } from './nspanel';
 import { nspanelGen2 } from './sonoff-nspanel-pro-gen2';
 import { s1 } from './s1';
 import { shellyX1i } from './shelly-x1i';
+import { shellyX2i } from './shelly-x2i';
 import { shellyXl } from './shelly-xl';
 
-export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, mirror11, android, apolosignCalendar, shellyXl, shellyX1i, nspanel, nspanelGen2];
+export const DRIVERS: Driver[] = [s1, mirrorFastboot, mirrorInPlace, mirrorApp, mirror11, android, apolosignCalendar, shellyXl, shellyX1i, shellyX2i, nspanel, nspanelGen2];
 
 export type CaseKind = 'clean' | 'auth-refused-while-booting' | 'usb-drop' | 'reload' | 'stalled-download' | 'no-touch' | 'channel-drop';
 export interface Case { id: string; kind: CaseKind; knobs: Knobs; what: string; step?: string }

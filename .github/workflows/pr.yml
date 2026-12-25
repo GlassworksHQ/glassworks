@@ -2315,6 +2315,11 @@ jobs:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x1i
         run: frames/shelly-wall-display-x1i/tools/root/test/run.sh
 
+      - name: Shelly Wall Display X2i root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x2i
+        run: frames/shelly-wall-display-x2i/tools/root/test/run.sh
+
       - name: lululemon Studio Mirror 1.1 root-side tests
         env:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
@@ -2732,6 +2737,8 @@ jobs:
             out: branding/shelly-wall-display-xl
           - frame: shelly-wall-display-x1i
             out: branding/shelly-wall-display-x1i
+          - frame: shelly-wall-display-x2i
+            out: branding/shelly-wall-display-x2i
           - frame: sonoff-nspanel-pro-120
             out: branding/sonoff-nspanel-pro-120
           - frame: sonoff-nspanel-pro-gen2
