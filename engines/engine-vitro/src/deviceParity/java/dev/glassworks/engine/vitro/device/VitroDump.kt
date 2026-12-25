@@ -43,6 +43,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * What Vitro shows, read from its views on the device: the card slots (screen px, with the section each sits in) and
@@ -855,6 +856,10 @@ object VitroDump {
         val clip = if (slot == null) Rect(at[0], at[1], at[0] + view.width, at[1] + view.height) else SlotClip.visibleRect(view, slot) ?: return emptyList()
         return CanvasTexts.read(view).mapNotNull { t ->
             val box = RunBox.glyphs(at[0] + t.left, at[0] + t.right, at[1] + t.baseline, t.paint.fontMetrics, t.paint, t.text, 0, t.text.length)
+            // Its sides to the nearest px, as the report rounds the web's: a dial's unit starts where its number ends, so a side
+            // rounded out took a column of the next text's ink in.
+            box.left = (at[0] + t.left).roundToInt()
+            box.right = max(box.left + 1, (at[0] + t.right).roundToInt())
             if (!clip.contains(box.centerX(), box.centerY())) return@mapNotNull null
             JSONObject().put("slot", slotIndex).put("text", readable(t.text)).put("visible", readable(t.text)).put("lines", 1).put("ellipsized", t.text.endsWith('…'))
                 .put("box", rect(box)).put("size", (t.paint.textSize / density).toDouble()).put("weight", weightOf(t.paint))

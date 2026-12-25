@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.view.View
 
@@ -57,7 +58,10 @@ internal object CanvasTexts {
                 else -> x
             }
             val fm = paint.fontMetrics
-            val box = RectF(from + paint.measureText(whole, 0, start), y + fm.ascent, 0f, y + fm.descent)
+            // What leads a right-to-left line stands at its right.
+            val rtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(whole, 0, whole.length)
+            val before = if (rtl) paint.measureText(whole, end, whole.length) else paint.measureText(whole, 0, start)
+            val box = RectF(from + before, y + fm.ascent, 0f, y + fm.descent)
             box.right = box.left + paint.measureText(whole, start, end)
             if (box.width() <= 0f || quickReject(box, EdgeType.AA)) return
             at.mapRect(box)

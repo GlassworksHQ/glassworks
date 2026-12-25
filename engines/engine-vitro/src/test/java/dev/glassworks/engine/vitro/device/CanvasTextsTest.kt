@@ -75,6 +75,16 @@ class CanvasTextsTest {
         }).map { it.text })
     }
 
+    /** On a right-to-left line the leading space is at the right: the text itself starts where it's drawn. */
+    @Test
+    fun aRightToLeftTextsLeadingSpaceIsAtItsRight() {
+        val word = "\u05E9\u05DC\u05D5\u05DD"
+        val t = one { it.drawText("\u200F\u00A0\u00A0$word", 40f, 90f, paint) }
+        assertEquals(word, t.text)
+        assertEquals(40f, t.left, 0.5f)
+        assertEquals(40f + paint.measureText(word), t.right, 0.5f)
+    }
+
     @Test
     fun aLayoutsLinesAreReadOneByOne() {
         val layout = StaticLayout.Builder.obtain("one\ntwo", 0, 7, paint, 200).build()
@@ -85,7 +95,7 @@ class CanvasTextsTest {
     @Test
     fun theDumpMeasuresADrawnTextAndDescribesTheRest() {
         val slot = FrameLayout(app)
-        slot.addView(view("Load 41%") { it.drawText("41%", 40f, 90f, paint) })
+        slot.addView(view("Load 41%") { it.drawText("41%", 39.6f, 90f, paint) })
         slot.addView(view("Only a picture") { it.drawColor(Color.BLUE) })
         slot.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
         slot.layout(0, 0, 300, 200)
@@ -100,6 +110,7 @@ class CanvasTextsTest {
         assertEquals("#ffff0000", t.getString("color"))
         val box: JSONObject = t.getJSONObject("box")
         assertEquals(40, box.getInt("x"))
+        assertEquals(Math.round(39.6f + paint.measureText("41%")), box.getInt("x") + box.getInt("w"))
         assertEquals(true, box.getInt("y") < 90 && box.getInt("y") + box.getInt("h") > 90)
         assertEquals(listOf("Only a picture"), (0 until described.length()).map { described.getJSONObject(it).getString("text") })
     }
