@@ -193,8 +193,10 @@ class PrefsPinTest {
         override fun onButton(channel: Int, type: String) {}
     }
 
+    /** By name: Java gives them in any order it likes, another one on another day, and what one of them leaves decides which keys the next comes by. */
     private fun publicMethods(obj: Any): List<Method> =
         obj.javaClass.methods.filter { it.declaringClass != Any::class.java && !it.isSynthetic && !java.lang.reflect.Modifier.isStatic(it.modifiers) }
+            .sortedBy(Method::toGenericString)
             .onEach { it.isAccessible = true }
 
     private fun setterType(m: Method): Class<*>? =
