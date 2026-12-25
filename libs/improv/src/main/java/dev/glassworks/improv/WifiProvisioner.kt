@@ -553,7 +553,7 @@ public class WifiProvisioner(
     /** [interrupts]: this join cut another one, or a way back, short: Android may still name the network it is leaving. */
     private fun connectNow(ssid: String, password: String, hidden: Boolean?, interrupts: Boolean, cb: (Outcome) -> Unit) {
         ensureLocationIfDeviceOwner()
-        Log.i(TAG, "connect to the chosen network (${ssid.length} char name, ${password.length} char password); ${status()}")
+        Log.i(TAG, "connect to the chosen network; ${status()}")
         if (!wm.isWifiEnabled) return cb(Outcome.Failed(WIFI_OFF, null))
 
         val loc = hasLocationAccess

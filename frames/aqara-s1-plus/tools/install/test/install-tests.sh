@@ -141,7 +141,7 @@ case "$cmd" in
   # overlay=refused: Android keeps it off and reports no error
   "appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow") [ "$(st overlay)" = refused ] || put overlay allow ;;
   "appops get sh.edm.s1kiosk SYSTEM_ALERT_WINDOW") [ -n "$(st overlay-uid)" ] && echo "Uid mode: SYSTEM_ALERT_WINDOW: $(st overlay-uid)"
-    case "$(st overlay)" in allow) echo "SYSTEM_ALERT_WINDOW: allow; time=+2s13ms ago" ;; *) [ -n "$(st overlay-uid)" ] && echo "SYSTEM_ALERT_WINDOW: ignore" || echo "No operations." ;; esac ;;
+    case "$(st overlay)" in allow) echo "SYSTEM_ALERT_WINDOW: allow; time=+10s824ms ago; rejectTime=+676ms ago; duration=+4ms" ;; *) [ -n "$(st overlay-uid)" ] && echo "SYSTEM_ALERT_WINDOW: ignore" || echo "No operations." ;; esac ;;
   "pm disable-user --user 0 sh.edm.s1kiosk")
     [ "$(st disable)" = fail ] && { echo "Error: java.lang.SecurityException"; exit 255; }
     [ "$(st installed)" = none ] && { echo "Error: java.lang.IllegalArgumentException: Unknown package: sh.edm.s1kiosk"; exit 255; }

@@ -43,6 +43,7 @@ class AqaraS1PlusTest {
     @Test fun itsOwnNamesAndWorkComeFromTheFrame() {
         assertEquals("S1 Plus", frame.shortName)
         assertEquals("Aqara settings", frame.systemSettingsTitle)
+        assertTrue("its WLAN page forgets networks", frame.wifiSettingsForget && "WLAN" in frame.systemSettingsNote)
         val work = frame.serviceWork(app) {} as AqaraS1Plus.S1ServiceWork
         assertTrue("Wi-Fi scans while the screen is off (#3)", work.parts.any { it is ScreenOffWifiScanner })
         assertTrue("the boot writer's Magisk download (#139)", work.parts.any { it is MagiskFetch })

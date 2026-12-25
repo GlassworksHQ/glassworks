@@ -19,6 +19,10 @@ publish the matching section below as the release notes.
   `TIMED_OUT`, `WAITING_FOR_WIFI`, `PREVIOUS_NETWORK` and the rest), so an app can show them in its own words. The
   words are the same as before.
 
+### Changed
+- **No lengths in the logs.** `WifiProvisioner` and the requests' `toString()` no longer say how long a network's name
+  or its password is.
+
 ### Fixed
 - **Serial clears its last error when a command arrives.** After a failed join or a malformed command, the next valid Improv Serial command now sends error `0x00` first, as the spec asks, so a browser stops showing the old error. A session with no earlier error sends nothing extra.
 - **`ImprovBleServer` keeps advertising after a failed refresh on Android 6 and 7.** Below Android 8, a refresh of
