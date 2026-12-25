@@ -247,6 +247,11 @@ class ScreenPolicyTest {
             advance(3_000)
             screen.onIdle = saver.idle
             assertTrue("at once", saver.showing)
+            // Android's word of the sleep before comes only now.
+            context.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(saver.showing)
+            power(true)
             advance(10_000)
             assertTrue(saver.showing)
         } finally { screen.stop() }

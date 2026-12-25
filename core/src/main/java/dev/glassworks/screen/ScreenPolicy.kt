@@ -776,7 +776,8 @@ class ScreenPolicy(
             Log.i(logTag, "screen ${if (on) "ON" else "OFF"}")
             if (!on) {
                 systemScreenOff = true
-                onIdle?.invoke(0)
+                // Late, from the sleep before somebody walked up: they have the screensaver already.
+                if (!arriving || !pm.isInteractive) onIdle?.invoke(0)
                 screenOn = false
                 // Turned off by the power key or anything else: don't hold it against that. Not when a wake
                 // already turned it on again (a late broadcast from the sleep before it).

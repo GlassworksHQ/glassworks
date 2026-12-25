@@ -175,6 +175,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override val screensaverShowing: Boolean get() = display?.showing == true
 
         override fun bindIdle(prefs: KioskPrefs) {
+            // One of its settings changed, from Manage say: a screensaver that's up comes back as it's set now.
+            val shown = display?.takeIf { it.showing }?.idleFor
             dismiss()
             val id = prefs.screensaver
             display = if (id.isEmpty()) null else IdleDisplay(
@@ -188,6 +190,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             )
             runtime.screen.saverShowing = { screensaverShowing }
             runtime.screen.onIdle = display?.let { it::idle }
+            shown?.let { display?.idle(it) }
         }
 
         override fun pause() {

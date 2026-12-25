@@ -115,7 +115,8 @@ internal class IdleDisplay(
     private var interrupted = false
 
     /** How long the panel had been idle at the last count. */
-    private var idleFor = 0L
+    var idleFor = 0L
+        private set
 
     val showing: Boolean get() = active != null
 
