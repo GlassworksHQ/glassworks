@@ -10,7 +10,6 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import dev.glassworks.engine.vitro.GuardedHandler
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.camera.CameraFitFrame
 import dev.glassworks.engine.vitro.camera.CameraKnowledge
@@ -18,7 +17,6 @@ import dev.glassworks.engine.vitro.camera.CameraMicrophone
 import dev.glassworks.engine.vitro.camera.CameraSlot
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraStreamChoice
-import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
@@ -64,6 +62,7 @@ import org.json.JSONObject
  * - Vitro's own, where what shows does change: HLS with no first frame for 30 s fails, and the choice moves on
  *   ([dev.glassworks.engine.vitro.camera.HlsCameraStream.NO_VIDEO_MS]); HA's `ha-hls-player` waits for good.
  * - [foreground] (More Info's) takes a slot from a card behind it when every slot is held ([CameraVideoBudget]).
+ * - Out of sight for half a minute it rests as if hidden ([CameraRest]).
  * - Off screen ([setOnScreen] false: its card scrolled out of sight) the players stop drawing, and after [PARK_MS]
  *   its slot goes to a camera on screen that waits for one.
  * - A player that keeps nothing worth keeping while paused ([CameraStream.closeWhenHidden]: WebRTC) is closed when
@@ -113,7 +112,7 @@ internal class LiveCameraFeed(
     /** The kinds whose fallback was logged this run: one line each. */
     private val logged = HashSet<CameraStreamKind>()
 
-    /** [setActive]'s ask: the card shows. [active] is that and not [offScreenOut]. */
+    /** [setActive]'s ask: the card shows. [active] is that, not [offScreenOut], and not resting ([rest]). */
     private var shown = true
 
     /** The card is on screen ([setOnScreen]). Read on the players' threads too (their listener's wantsFrames). */
@@ -122,6 +121,13 @@ internal class LiveCameraFeed(
 
     /** Off screen for [PARK_MS]: its slots give way to a camera on screen ([CameraVideoBudget.park]). */
     private var parked = false
+
+    /** Out of sight for a while, it rests as hidden ([CameraRest]); not More Info's, the only one that's heard, nor one that starts slowly. */
+    private val rest = CameraRest(ctx.main, { running && shown && !foreground && firstPictureMs <= CameraRest.SLOW_MS },
+        { CameraVideoBudget.inUse < CameraVideoBudget.max }) { if (running) applyActive() }
+
+    /** How long the last player took to its first picture. */
+    private var firstPictureMs = 0L
 
     /** Off screen, its main player's slot went to a camera on screen: it rests, as hidden, until it's on screen again. */
     private var offScreenOut = false
@@ -276,7 +282,7 @@ internal class LiveCameraFeed(
         live += this
         // The badge says when Home Assistant's connection is lost (`_connection.connected`) or the camera is unavailable.
         unwatchConnection = CameraStatus.watch(ctx, entityId) { if (running && onStreamStatus != null) scheduleRecompute() }
-        watchPlayers()
+        CameraPlayerWatch.once { kind -> for (feed in live.toList()) feed.playersChanged(kind) }
         active = true
         shown = true
         offScreenOut = false
@@ -299,7 +305,7 @@ internal class LiveCameraFeed(
         capabilities = knowledge.capabilities(entityId)
         if (capabilities == null) capabilitiesAsked = false
         if (capabilities == null) askCapabilities() else recompute()
-        if (!onScreen) schedulePark()
+        if (!onScreen) schedulePark().also { rest.start() }
     }
 
     /** Hidden (false) or shown again (true): players pause and resume, and the video slot goes back meanwhile. */
@@ -307,6 +313,12 @@ internal class LiveCameraFeed(
         if (!running) return
         shown = active
         applyActive()
+    }
+
+    /** The card is [away] px out of sight, 0 for on screen, in a window of [screen] px: [setOnScreen], and it may rest or wake ([CameraRest]). */
+    fun seen(away: Int, screen: Int) {
+        setOnScreen(away == 0)
+        rest.seen(away, screen)
     }
 
     /**
@@ -360,7 +372,7 @@ internal class LiveCameraFeed(
 
     /** Pauses or resumes the players as [shown] and [offScreenOut] say. */
     private fun applyActive() {
-        val active = shown && !offScreenOut
+        val active = shown && !offScreenOut && !rest.resting
         if (this.active == active) return
         this.active = active
         if (!active) {
@@ -438,7 +450,7 @@ internal class LiveCameraFeed(
         // Shown again after a failed capabilities request: ask now (the connection may be back).
         if (capabilities == null && !capabilitiesAsked) askCapabilities()
         recompute()
-        if (!onScreen) schedulePark()
+        if (!onScreen) schedulePark().also { rest.start() }
     }
 
     fun stop() {
@@ -452,6 +464,7 @@ internal class LiveCameraFeed(
         ctx.main.removeCallbacks(parkTask)
         parked = false
         offScreenOut = false
+        rest.stop()
         snapshots.invalidate()
         generation++
         ctx.main.removeCallbacks(retry)
@@ -780,6 +793,7 @@ internal class LiveCameraFeed(
             slot.hasFrame = true
             slot.drawing = true
             streamFrames++
+            firstPictureMs = sinceStartMs
             when (kind) {
                 CameraStreamKind.HLS -> hlsVideo = true
                 CameraStreamKind.WEB_RTC -> {
@@ -1041,21 +1055,6 @@ internal class LiveCameraFeed(
 
         /** The feeds started and not stopped, for [connectionRestored]. Main thread. */
         private val live = LinkedHashSet<LiveCameraFeed>()
-
-        /** [watchPlayers] has run. Main thread. */
-        private var watching = false
-
-        /**
-         * Every running feed hears of a player registered later ([CameraStreamFactories.watch]), on the main thread:
-         * [CameraPlayers][dev.glassworks.engine.vitro.camera.CameraPlayers] looks a kind's player up each time, but a
-         * camera that already chose without it would only choose again on its next event. Once per process.
-         */
-        private fun watchPlayers() {
-            if (watching) return
-            watching = true
-            val main = GuardedHandler()
-            CameraStreamFactories.watch { kind -> main.post { for (feed in live.toList()) feed.playersChanged(kind) } }
-        }
 
         /** Tests: every feed still running stops, so none hears what a later test does. */
         internal fun stopAllForTests() = live.toList().forEach { it.stop() }

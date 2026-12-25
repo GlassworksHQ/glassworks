@@ -672,7 +672,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val f = feed ?: return
         if (!isAttachedToWindow) return
         val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        guarded("camera") { f.setOnScreen(on) }
+        guarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
     }
 
     /**

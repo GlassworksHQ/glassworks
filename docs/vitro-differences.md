@@ -38,6 +38,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
+| A live camera that's been scrolled out of sight for half a minute | Its stream goes on (read in the source, not tried) | It closes, and opens again as its card comes within a screen of being seen; the last picture stays meanwhile. One that takes over 3 s to start stays open | Four cameras nobody sees kept 90 % of a processor core busy on an Aqara S1 Plus | #1549, `LiveCameraFeedTest` |
 
 ## Themes
 
