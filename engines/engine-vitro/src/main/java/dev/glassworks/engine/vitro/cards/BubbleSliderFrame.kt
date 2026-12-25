@@ -171,6 +171,8 @@ internal class BubbleSliderFrame(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = follow(event) || pressed || moved || super.onTouchEvent(event)
 
+    override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { taps && isEnabled && !slider.readOnly && !holdsAt(x, y) }
+
     /** True once the touch is the slider's. */
     private fun follow(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -179,7 +181,8 @@ internal class BubbleSliderFrame(
                 finger = ev.getPointerId(0)
                 held = holdsAt(ev.x, ev.y)
                 moved = false
-                pressed = isEnabled && !slider.readOnly && !fromEdge(ev) && !held
+                // Over the screensaver nothing slides: a tap is the card's or its button's ([fingerAt]).
+                pressed = isEnabled && !slider.readOnly && !fromEdge(ev) && !held && !ctx.scope.lookOnly
                 downX = ev.x; downY = ev.y
                 if (pressed) if (taps) start(ev.x, ev.y) else postDelayed(hold, HOLD_MS)
             }

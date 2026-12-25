@@ -49,6 +49,7 @@ class SaverTapsTest {
     private val host = RecordingHost()
     private var wakes = 0
     private var shown: View? = null
+    private var handle: AutoCloseable? = null
 
     private fun entity(id: String, state: String, attributes: String = "{}") {
         server.initialEntities.put(id, JSONObject().put("s", state).put("a", JSONObject(attributes)))
@@ -62,6 +63,8 @@ class SaverTapsTest {
         entity("cover.garage", "closed", """{"friendly_name": "Garage", "device_class": "garage", "supported_features": 3}""")
         entity("cover.blind", "closed", """{"friendly_name": "Blind", "device_class": "blind", "supported_features": 3}""")
         entity("group.doors", "off", """{"entity_id": ["light.desk", "lock.door"]}""")
+        entity("group.house", "off", """{"entity_id": ["light.desk", "group.doors"]}""")
+        entity("cover.unknown", "closed", """{"friendly_name": "Cover", "supported_features": 3}""")
         entity("script.night", "off", """{"friendly_name": "Good night"}""")
         entity("sensor.garden", "8.5", """{"friendly_name": "Garden"}""")
         server.dashboards = JSONArray("""[{"url_path": "wall-test", "title": "Wall"}, {"url_path": "idle", "title": "Idle"}]""")
@@ -94,7 +97,7 @@ class SaverTapsTest {
         wakes = 0
         server.dashboardConfigs = server.dashboardConfigs + ("idle" to JSONObject("""{"views": [{"title": "Idle", "path": "idle", "cards": [$card]}]}"""))
         val block = ViewBlock("idle", "idle", 360, true, taps = ViewBlock.Taps { wakes++ })
-        page.openBlock(block) { v, _ -> v?.let { shown = it; root.addView(it, FrameLayout.LayoutParams(420, ViewGroup.LayoutParams.WRAP_CONTENT)) } }
+        handle = page.openBlock(block) { v, _ -> v?.let { shown = it; root.addView(it, FrameLayout.LayoutParams(420, ViewGroup.LayoutParams.WRAP_CONTENT)) } }
         awaitCondition("the view", tick = { later(100) }) { shown?.parent === root }
         later(500)
         return shown!!
@@ -161,10 +164,12 @@ class SaverTapsTest {
     fun aLockAndAGarageDoorNeverMoveFromHere() {
         fun toggles(target: String, service: String = "homeassistant.toggle") = tile("light.desk", """{"action": "perform-action", "perform_action": "$service", "target": $target}""")
         for (card in listOf(
-            tile("lock.door"), tile("cover.garage"), tile("group.doors"),
+            tile("lock.door"), tile("cover.garage"), tile("group.doors"), tile("cover.unknown"),
             // Only the action names these: the view doesn't follow them.
             toggles("""{"entity_id": "group.doors"}"""), toggles("""{"entity_id": ["light.desk", "cover.garage"]}"""),
             toggles("""{"entity_id": "cover.garage"}""", "cover.open_cover"), toggles("""{"area_id": "hall"}"""), toggles("""{"entity_id": "all"}""", "cover.open_cover"),
+            // As Home Assistant reads them.
+            toggles("""{"area_id": "hall"}""", "Lock.unlock"), toggles("""{"entity_id": [" LOCK.door"]}"""), toggles("""{"entity_id": "Cover.garage"}""", " Cover.open_cover"),
         )) {
             tap(at(card<dev.glassworks.engine.vitro.cards.TileCardView>(card)))
             assertEquals(card, 1, wakes)
@@ -172,6 +177,44 @@ class SaverTapsTest {
         }
         tap(at(card<dev.glassworks.engine.vitro.cards.TileCardView>(tile("cover.blind"))))
         assertEquals("a blind does", listOf("cover.open_cover"), calls())
+    }
+
+    /** The view follows both groups, and only the one inside the other has the lock. */
+    @Test
+    fun aLockInAGroupInAGroupStaysToo() {
+        val view = show("""{"type": "vertical-stack", "cards": [${tile("group.house")}, {"type": "entities", "entities": ["group.doors", "lock.door"]}]}""")
+        tap(at(all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.TileCardView>().first()))
+        assertEquals(1, wakes)
+        assertEquals(emptyList<String>(), calls())
+    }
+
+    @Test
+    fun aScriptRowRunsAndTheScreensaverStays() {
+        val view = show("""{"type": "entities", "entities": ["script.night"]}""")
+        val run = all(view).last { it.isClickable && it.hasOnClickListeners() }
+        tap(at(run))
+        assertEquals(listOf("script.turn_on"), calls())
+        assertEquals(0, wakes)
+    }
+
+    /** Its first tap still waits for a second one as the screensaver goes. */
+    @Test
+    fun aTapThatWaitsDoesNothingOnceTheViewIsClosed() {
+        val night = """{"type": "button", "entity": "script.night", "tap_action": {"action": "perform-action", "perform_action": "script.night"}, "double_tap_action": {"action": "toggle"}}"""
+        val at = at(card<dev.glassworks.engine.vitro.ui.CardSurface>(night))
+        val window = IntArray(2).also(shown!!::getLocationInWindow)
+        val now = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) shown!!.dispatchTouchEvent(MotionEvent.obtain(now, now, action, at.first - window[0], at.second - window[1], 0))
+        handle!!.close()
+        later(2_000)
+        assertEquals(emptyList<String>(), calls())
+        assertEquals(0, wakes)
+    }
+
+    @Test
+    fun aLockedCardIsLeftToThePanel() {
+        val card = card<dev.glassworks.engine.vitro.ui.CardSurface>("""{"type": "custom:button-card", "entity": "light.desk", "tap_action": {"action": "toggle"}, "lock": {"enabled": true}}""")
+        assertFalse(takes(at(card)))
     }
 
     @Test
@@ -205,12 +248,16 @@ class SaverTapsTest {
     @Test
     fun everyControlThatTakesAFingerSaysSo() {
         val changesNothing = setOf(
+            "ChartTaps.kt", "ZoomableChart.kt", // a chart's own tooltip and zoom
+            "HaAlert.kt", "MarkdownRenderer.kt", "TodoDescription.kt", // links, which close the screensaver
+            "EarlyTouches.kt", // a dialog's
+            "ControlSwitchGestures.kt", // a toggle: the frame round the cards ends a finger that slides
             "BubbleMediaPlayer.kt", // the room between its parts
             "CalendarMonthTap.kt", "MiniGraphChart.kt", "ChartZoomSlider.kt", "FeatureRows.kt", "SwipeCard.kt",
             "CameraPlayerOverlay.kt", "CameraStreamBadge.kt", "CameraStreamInfo.kt", // no live camera there
         )
         val cards = java.io.File(RepoFiles.root, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards")
-        val silent = cards.walk().filter { it.extension == "kt" && "override fun onTouchEvent" in it.readText() }
+        val silent = cards.walk().filter { it.extension == "kt" && it.readText().let { t -> "override fun onTouchEvent" in t || "setOnTouchListener" in t } }
             .filterNot { it.name in changesNothing || it.name.startsWith("MoreInfo") || "Dialog" in it.name || "Picker" in it.name || "Sheet" in it.name }
             .filterNot { "DragControl" in it.readText() }.map { it.name }.toList()
         assertEquals(emptyList<String>(), silent)

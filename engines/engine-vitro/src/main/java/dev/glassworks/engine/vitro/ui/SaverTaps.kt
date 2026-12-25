@@ -11,6 +11,7 @@ import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.data.EntityStore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * A control that a finger slides, or that takes its value from where a tap lands. Over the screensaver a touch there closes
@@ -45,6 +46,9 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
         main.postDelayed(settle, SETTLE_MS)
     }
 
+    /** Nothing is made of the last tap yet: it has to ask Home Assistant something first ([ended] once it knows), or its card is gone. */
+    fun waits() = main.removeCallbacks(settle)
+
     /** Closes the screensaver, a turn later: a card may be in the middle of its touch. */
     fun wake() {
         main.removeCallbacks(settle)
@@ -59,7 +63,8 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
 
     /** Whether a card may send this from here. If not, the screensaver closes. */
     fun sends(domain: String, data: JSONObject?, target: JSONObject?, store: EntityStore): Boolean {
-        acted = !guarded(domain, listOfNotNull(data, target), store)
+        if (over) return false
+        acted = !guarded(plain(domain), listOfNotNull(data, target), store)
         if (!acted) wake()
         return acted
     }
@@ -72,9 +77,13 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
         private val GUARDED = setOf("lock", "alarm_control_panel", "valve")
         private val DOORS = setOf("garage", "gate", "door")
 
-        private fun ids(from: JSONObject?): List<String> = when (val id = from?.opt("entity_id")) {
-            is String -> id.split(',').map { it.trim() }
-            is JSONArray -> (0 until id.length()).map { id.optString(it) }
+        /** Home Assistant reads `Lock.unlock` and ` LOCK.door` as it does `lock.unlock` and `lock.door`. */
+        private fun plain(name: String) = name.trim().lowercase(Locale.ROOT)
+
+        private fun ids(from: Any?): List<String> = when (from) {
+            is String -> from.split(',').map(::plain)
+            is JSONArray -> (0 until from.length()).map { plain(from.optString(it)) }
+            is List<*> -> from.map { plain(it.toString()) }
             else -> emptyList()
         }
 
@@ -84,25 +93,26 @@ internal class SaverTaps(private val main: Handler, private val asks: ViewBlock.
 
         private fun guarded(domain: String, to: List<JSONObject>, store: EntityStore): Boolean {
             if (domain in GUARDED) return true
-            val ids = to.flatMap(::ids)
+            val ids = to.flatMap { ids(it.opt("entity_id")) }
             // By area or label, or for `all`, there's no saying what moves.
             if (domain in ANYTHING && (ids.isEmpty() || ids.any { '.' !in it } || to.any { t -> PLACES.any(t::has) })) return true
-            return ids.any { id -> guarded(id, store) || members(id, store).any { guarded(it, store) } }
+            // A group's members too, and those of a group in it.
+            val seen = LinkedHashSet(ids)
+            val next = ArrayDeque(seen)
+            while (next.isNotEmpty()) {
+                val id = next.removeFirst()
+                if (guarded(id, store)) return true
+                next += ids(store[id]?.attributes?.get("entity_id")).filter(seen::add)
+            }
+            return false
         }
 
-        /** What only an action names isn't followed, so the store may not have it: a cover or a group nothing is known of counts as a door. */
+        /** What only an action names isn't followed, so the store may not have it: a group nothing is known of counts as a door, and so does a cover that doesn't say what it is. */
         private fun guarded(id: String, store: EntityStore): Boolean = when (id.substringBefore('.')) {
             in GUARDED -> true
-            "cover" -> store[id].let { it == null || it.attributes["device_class"] in DOORS }
+            "cover" -> store[id]?.deviceClass.let { it == null || it in DOORS }
             "group" -> store[id] == null
             else -> false
-        }
-
-        /** A group's entities. */
-        private fun members(id: String, store: EntityStore): List<String> = when (val all = store[id]?.attributes?.get("entity_id")) {
-            is JSONArray -> (0 until all.length()).map { all.optString(it) }
-            is List<*> -> all.filterIsInstance<String>()
-            else -> emptyList()
         }
 
         /** Whether a tap at [x], [y] in [root] is for a card: on something that takes one, and not on a [DragControl]. */

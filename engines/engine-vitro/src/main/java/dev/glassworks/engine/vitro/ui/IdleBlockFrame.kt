@@ -79,7 +79,7 @@ internal class IdleBlockFrame(
                 }
             }
             MotionEvent.ACTION_MOVE -> if (tapping) {
-                if (hypot(ev.x - downX, ev.y - downY) <= slop) super.dispatchTouchEvent(ev) else {
+                if (hypot(ev.x - downX, ev.y - downY) <= slop * minOf(1f, cards.scaleX)) super.dispatchTouchEvent(ev) else {
                     letGo(ev)
                     taps.wake()
                 }

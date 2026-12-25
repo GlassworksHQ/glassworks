@@ -320,6 +320,8 @@ internal class IdleBlock(
     }
 
     private fun release(it: Shown) {
+        taps?.waits()
+        ActionGestures.clear(it.host) // a tap that waits for a second one goes with its card
         OpenWindows.letGo(it.host)
         it.cards.forEach(::releaseBuildListeners)
         releaseBuildListeners(it.host)
