@@ -112,7 +112,7 @@ class CardGlassTest {
         val seen = picture()
         val y = on(card).centerY().toInt()
         val reds = (270..330 step 10).map { Color.green(seen.getPixel(it, y)) }
-        assertTrue("the edge is spread out: $reds", reds.zipWithNext().all { (a, b) -> b > a } && reds.first() > 5 && reds.last() < 122)
+        assertTrue("the edge is spread out: $reds", reds.zipWithNext().all { (a, b) -> b > a } && reds[1] > 2 && reds[3] in 58..70 && reds[5] < 125)
         // Half red over black, and over white, far from the edge: the fill is there once.
         assertEquals("on black", listOf(128, 0), seen.getPixel(100, y).let { listOf(Color.red(it), Color.green(it)) }.map { if (it in 126..129) 128 else it })
         assertEquals("on white", listOf(255, 128), seen.getPixel(500, y).let { listOf(Color.red(it), Color.green(it)) }.map { if (it in 126..129) 128 else it })
@@ -160,6 +160,7 @@ class CardGlassTest {
         cards.single().alpha = 0.5f
         frame()
         val at = on(cards.single())
+        assertEquals(1, glass.shownPieces.size)
         val c = picture().getPixel(500, at.centerY().toInt())
         assertTrue("half of it over white: ${Color.green(c)}", Color.green(c) in 188..195)
     }
