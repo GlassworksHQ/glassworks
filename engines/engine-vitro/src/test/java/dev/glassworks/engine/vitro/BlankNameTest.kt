@@ -41,12 +41,12 @@ class BlankNameTest {
 
     private fun render(card: String): VitroView {
         val store = EntityStore()
-        fun put(id: String, state: String, vararg more: Pair<String, Any?>) = store.putLocal(EntityState(id, state, mapOf("friendly_name" to "Named", *more)))
-        put("light.a", "on", "brightness" to 128)
-        put("sensor.a", "65", "unit_of_measurement" to "%")
-        put("plant.a", "ok", "moisture" to 40, "unit_of_measurement_dict" to mapOf("moisture" to "%"))
-        put("alarm_control_panel.a", "armed_away", "supported_features" to 3)
-        put("todo.a", "0", "supported_features" to 15)
+        fun put(id: String, state: String, more: Map<String, Any?> = emptyMap()) = store.putLocal(EntityState(id, state, mapOf("friendly_name" to "Named") + more))
+        put("light.a", "on", mapOf("brightness" to 128))
+        put("sensor.a", "65", mapOf("unit_of_measurement" to "%"))
+        put("plant.a", "ok", mapOf("moisture" to 40, "unit_of_measurement_dict" to mapOf("moisture" to "%")))
+        put("alarm_control_panel.a", "armed_away", mapOf("supported_features" to 3))
+        put("todo.a", "0", mapOf("supported_features" to 15))
         put("calendar.a", "off")
         val vv = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0; useTestSession(haUser = { JSONObject().put("is_admin", true) }) }
         // A second card, so that where the first one ends shows, a fraction of a px too.
