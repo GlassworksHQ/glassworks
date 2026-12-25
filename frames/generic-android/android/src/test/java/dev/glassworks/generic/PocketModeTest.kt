@@ -792,6 +792,8 @@ class PocketModeTest {
     // ---- three fingers
 
     private fun fingers(a: Activity) = dev.glassworks.testing.Fingers(a::dispatchTouchEvent)
+    /** Too short a way for the next home to come, on this screen of 320 px. */
+    private fun short(a: Activity) = a.window.decorView.width * 0.2f
     private fun page(a: Activity) = (loading(a).parent as android.view.ViewGroup).getChildAt(0)
     private fun homes(vararg names: String): List<String> {
         val homes = KioskPrefs(app).homes!!
@@ -829,7 +831,7 @@ class PocketModeTest {
         val (one) = homes("Harbour House", "Cabin")
         drawn()
         val before = loads().size
-        fingers(a).down(3).move(100f, 0f).move(200f, 0f, steps = 40).lift() // slowly, and not far
+        fingers(a).down(3).move(100f, 0f).move(short(a), 0f, steps = 40).lift() // slowly, and not far
         pass(1_000)
         assertEquals(one, KioskPrefs(app).homeId)
         assertEquals("the same page", before, loads().size)
@@ -876,11 +878,11 @@ class PocketModeTest {
         val touches = ArrayList<Int>()
         val under = android.view.View(a).apply { setOnTouchListener { _, e -> touches += e.actionMasked; true } }
         (page(a) as android.view.ViewGroup).addView(under, android.widget.FrameLayout.LayoutParams(-1, -1))
-        fingers(a).down(3).move(100f, 0f).move(300f, 0f, steps = 40).lift()
+        fingers(a).down(3).move(100f, 0f).move(short(a), 0f, steps = 40).lift()
         pass(32)
         assertTrue("on its way back", page(a).translationX > 0)
         touches.clear()
-        fingers(a).down(1).lift()
+        fingers(a).down(1, x = 60f, y = 150f).lift()
         assertEquals("a tap", listOf(0, 1), touches)
         assertEquals("on the page where it belongs", 0f, page(a).translationX)
         assertEquals(one, KioskPrefs(app).homeId)
@@ -988,7 +990,7 @@ class PocketModeTest {
         val touches = ArrayList<Int>()
         val under = android.view.View(a).apply { setOnTouchListener { _, e -> touches += e.actionMasked; true } }
         (page(a) as android.view.ViewGroup).addView(under, android.widget.FrameLayout.LayoutParams(-1, -1))
-        fun swipe() = touches.apply { clear(); fingers(a).down(3).move(100f, 0f).move(600f, 0f).lift(); pass(1_000) }.toList()
+        fun swipe() = touches.apply { clear(); fingers(a).down(3, x = 60f, y = 150f).move(100f, 0f).move(600f, 0f).lift(); pass(1_000) }.toList()
         val all = listOf(0, 5, 5, 2, 2, 6, 6, 1)
         assertEquals(all, swipe())
         homes("Harbour House", "Cabin")
