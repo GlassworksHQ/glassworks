@@ -347,11 +347,18 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
  */
 internal fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
     if (gap <= 0) return
-    dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
-        setColor(android.graphics.Color.TRANSPARENT)
-        if (vertical) setSize(0, gap) else setSize(gap, 0)
-    }
+    dividerDrawable = StackGap(if (vertical) 0 else gap, if (vertical) gap else 0)
     showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+    // The gaps are room alone: nothing of the stack's own to draw, as [OutlineClip] asks too.
+    setWillNotDraw(true)
+}
+
+/** A stack's gap ([gapBetweenShown]): room, with nothing drawn in it. */
+internal class StackGap(width: Int, height: Int) : android.graphics.drawable.GradientDrawable() {
+    init {
+        setColor(android.graphics.Color.TRANSPARENT)
+        setSize(width, height)
+    }
 }
 
 /** HA's error card for [card], or an empty view if even that can't be made (a theme it can't read). */

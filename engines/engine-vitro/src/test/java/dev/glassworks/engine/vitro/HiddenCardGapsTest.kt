@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.OutlineClip
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -95,6 +96,16 @@ class HiddenCardGapsTest {
                 val want = listOf(edge) + List(shown.size - 1) { 8 } + edge
                 assertEquals("$type, ${if (conditional) "conditional" else "visibility"}, only $shown", want, rooms(stack, down))
             }
+        }
+    }
+
+    /** Its gaps are room alone, so a stack-in-card isn't clipped to its round corners for them, which costs on every frame of a scroll. */
+    @Test
+    fun aStackInCardsGapsNeedNoRoundedClip() {
+        show(names.toSet())
+        for (mode in listOf("vertical", "horizontal")) {
+            val stack = stackIn(render("""{"cards": [{"type": "custom:stack-in-card", "mode": "$mode", "cards": [${names.joinToString { tile(it, conditional = false) }}]}]}"""))
+            assertEquals("$mode: a tile at a corner, not the stack", "container TileCardView", OutlineClip.needsClip(stack))
         }
     }
 

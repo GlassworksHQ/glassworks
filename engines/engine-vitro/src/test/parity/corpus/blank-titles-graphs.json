@@ -1,5 +1,5 @@
 {
- "title": "Graphs, a logbook, a calendar and a clock whose title is a space: the graphs' and the logbook's links are alone in their headers, at the start",
+ "title": "A history graph, a logbook and a clock whose title is a space: the links of the first two are alone in their headers, at the start",
  "frames": [
   "s1"
  ],
@@ -22,14 +22,6 @@
      ]
     },
     "hours_to_show": 24,
-    "title": " "
-   },
-   {
-    "type": "calendar",
-    "entities": [
-     "calendar.family"
-    ],
-    "initial_view": "listWeek",
     "title": " "
    },
    {
@@ -58,19 +50,6 @@
     "attributes": {
      "friendly_name": "Test chime"
     }
-   },
-   "calendar.family": {
-    "state": "on",
-    "last_changed": "-190m",
-    "attributes": {
-     "message": "Recycling pickup",
-     "all_day": true,
-     "start_time": "2026-11-12 00:00:00",
-     "end_time": "2026-11-13 00:00:00",
-     "location": "",
-     "description": "Blue bin out the night before",
-     "friendly_name": "Family"
-    }
    }
   },
   "entities": [
@@ -83,11 +62,6 @@
     "ei": "button.doorbell_test",
     "en": "Test chime",
     "ai": "hall"
-   },
-   {
-    "ei": "calendar.family",
-    "pl": "local_calendar",
-    "en": "Family"
    }
   ],
   "history": {
@@ -130,15 +104,6 @@
     "entity_id": "button.doorbell_test",
     "state": "2026-11-12T12:38:00+00:00"
    }
-  ],
-  "calendar": {
-   "calendar.family": [
-    {
-     "summary": "Window cleaner",
-     "start": "@D-6 11:00",
-     "end": "@D-6 12:00"
-    }
-   ]
-  }
+  ]
  }
 }

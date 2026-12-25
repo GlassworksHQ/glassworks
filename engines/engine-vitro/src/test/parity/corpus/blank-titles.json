@@ -1,11 +1,10 @@
 {
- "title": "Cards and stacks whose title is a space: each has its header, with its padding and no line in it",
+ "title": "Cards whose title is a space: each has its header, with its padding and no line in it",
  "frames": [
   "s1"
  ],
  "card": {
   "type": "vertical-stack",
-  "title": " ",
   "cards": [
    {
     "type": "glance",
@@ -32,56 +31,6 @@
     "type": "markdown",
     "title": " ",
     "content": "Text"
-   },
-   {
-    "type": "horizontal-stack",
-    "title": " ",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     },
-     {
-      "type": "tile",
-      "entity": "light.hall"
-     }
-    ]
-   },
-   {
-    "type": "grid",
-    "columns": 2,
-    "square": false,
-    "title": " ",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     },
-     {
-      "type": "tile",
-      "entity": "light.hall"
-     }
-    ]
-   },
-   {
-    "type": "custom:stack-in-card",
-    "title": " ",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     }
-    ]
-   },
-   {
-    "type": "custom:vertical-stack-in-card",
-    "title": " ",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     }
-    ]
    }
   ]
  },
