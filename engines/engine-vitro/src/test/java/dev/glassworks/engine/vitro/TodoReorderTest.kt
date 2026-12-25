@@ -61,8 +61,8 @@ class TodoReorderTest {
     private fun item(uid: String, status: String? = "needs_action", more: String = "") =
         JSONObject("""{"uid": "$uid", "summary": "Item $uid" $more}""").put("status", status ?: JSONObject.NULL)
 
-    private fun list(vararg items: JSONObject) = JSONObject().put("items", JSONArray(items.toList()))
-    private fun plain(vararg uids: String) = list(*uids.map { item(it) }.toTypedArray())
+    private fun list(items: List<JSONObject>) = JSONObject().put("items", JSONArray(items))
+    private fun plain(vararg uids: String) = list(uids.map { item(it) })
     private fun state(value: String = "3", features: Int = 15) =
         store.putLocal(EntityState("todo.chores", value, mapOf("friendly_name" to "Chores", "supported_features" to features)))
 
@@ -128,7 +128,7 @@ class TodoReorderTest {
     }
 
     @Test fun theModeIsHomeAssistants() {
-        show(list(item("a"), item("x", null), item("b"), item("d", "completed")))
+        show(list(listOf(item("a"), item("x", null), item("b"), item("d", "completed"))))
         assertEquals("apart before", listOf("a", "b", "x", "d"), names)
         assertEquals(0, handles.size)
         menu("Reorder items")
@@ -165,7 +165,7 @@ class TodoReorderTest {
     private data class Case(val what: String, val uid: String, val rows: Float, val order: String, val above: String?)
 
     @Test fun onlyTheHandleDragsAndTheRestScrollsAndTicks() {
-        show(list(*(1..40).map { item("$it") }.toTypedArray()))
+        show(list((1..40).map { item("$it") }))
         menu()
         val row = handle("3").parent as ViewGroup
         val y = middle(row)
@@ -201,7 +201,7 @@ class TodoReorderTest {
     }
 
     @Test fun rowsOfOtherHeightsMakeRoomForItsOwn() {
-        show(list(item("a", more = """, "description": "Two\\n\\nlines"""") , item("b"), item("c")))
+        show(list(listOf(item("a", more = """, "description": "Two\\n\\nlines"""") , item("b"), item("c"))))
         menu()
         val tall = (handle("a").parent as View).height
         val low = (handle("b").parent as View).height
@@ -302,7 +302,7 @@ class TodoReorderTest {
 
     @Test fun aMovedItemComesRightAfterTheOneAboveItInTheWholeList() {
         // The done one between them isn't shown: as Home Assistant's card, b's new place counts from a.
-        show(list(item("a"), item("done", "completed"), item("b"), item("c")), """{"hide_completed": true}""")
+        show(list(listOf(item("a"), item("done", "completed"), item("b"), item("c"))), """{"hide_completed": true}""")
         menu()
         move("c", -1f)
         assertEquals(told("c", "a"), sent.single().told())
@@ -330,7 +330,7 @@ class TodoReorderTest {
         state()
         idle()
         menu("Reorder items")
-        comes(list(item("a", "completed")))
+        comes(list(listOf(item("a", "completed"))))
         comes(plain("a", "b"))
         assertEquals("nothing was left to move", 0, handles.size)
         menu("Reorder items")
@@ -375,7 +375,7 @@ class TodoReorderTest {
     }
 
     @Test fun nearAnEdgeThePageScrollsAsFarAsTheListGoes() {
-        show(list(*(1..30).map { item("$it") }.toTypedArray()), height = 400)
+        show(list((1..30).map { item("$it") }), height = 400)
         menu()
         val h = press("2")
         val bottom = IntArray(2).also(page::getLocationOnScreen)[1] + page.height
