@@ -36,26 +36,6 @@
       "entity": "light.hall"
      }
     ]
-   },
-   {
-    "type": "custom:stack-in-card",
-    "title": " ",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     }
-    ]
-   },
-   {
-    "type": "custom:vertical-stack-in-card",
-    "title": " ",
-    "cards": [
-     {
-      "type": "tile",
-      "entity": "light.porch"
-     }
-    ]
    }
   ]
  },
