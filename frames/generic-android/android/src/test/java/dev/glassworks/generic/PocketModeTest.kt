@@ -851,9 +851,25 @@ class PocketModeTest {
     private fun type(a: Activity, words: String) { field(a).setText(words); tap(a, "Save") }
     private fun awaitText(a: Activity, words: String) = await("$words: ${texts(a)}") { idle(); true.takeIf { texts(a).any { it.startsWith(words) } } }
 
+    /** [pocket], with a sign-in made at a name: one from [base], an IP address out on the internet, Home Assistant only takes there. */
+    private fun signedInByName() = pocket().also {
+        val homes = KioskPrefs(app).homes!!
+        homes.keepSignIn(homes.current!!.id, StoredAuth(base, "http://homeassistant.local:8123/glassworks/", "made-up-refresh"))
+    }
+
+    @Test fun aSignInMadeAtAnIpAddressStaysThere() = withHomeAssistant {
+        val a = pocket()
+        settings()
+        tap(a, "Addresses")
+        tap(a, "At home")
+        type(a, "ha.example.com")
+        awaitText(a, "Your sign-in only works at 192.0.2.10")
+        assertNull(KioskPrefs(app).homes!!.current!!.other)
+    }
+
     @Test fun bothAddressesShowAndCanBeChanged() = withHomeAssistant { ha ->
         ha.facts = null
-        val a = pocket()
+        val a = signedInByName()
         val id = KioskPrefs(app).homeId!!
         fun other() = KioskPrefs(app).homes!!.get(id)!!.other
         settings()
@@ -910,7 +926,7 @@ class PocketModeTest {
 
     /** A name on the internet may lead nowhere but home: only whoever lives there knows. */
     @Test fun aNameCanBeTheOneAtHome() = withHomeAssistant {
-        val a = pocket()
+        val a = signedInByName()
         settings()
         tap(a, "Addresses")
         tap(a, "At home")
@@ -920,7 +936,7 @@ class PocketModeTest {
     }
 
     @Test fun nothingElseCanBeTypedWhileItsChecked() = withHomeAssistant {
-        val a = pocket()
+        val a = signedInByName()
         settings()
         tap(a, "Addresses")
         tap(a, "At home")
@@ -944,7 +960,7 @@ class PocketModeTest {
     /** The one the page is on: the app goes there, signed in as before. The browser has to know a plain http one from its start. */
     @Test fun theAddressItWasSignedInAtCanMove() = withHomeAssistant {
         countingEnds { ended ->
-            val a = pocket()
+            val a = signedInByName()
             settings()
             tap(a, "Addresses")
             tap(a, "Away from home")
@@ -965,7 +981,7 @@ class PocketModeTest {
 
     /** Nothing answers at the old address, so nothing can say whether it's the same one. No sign-in goes there: someone makes a new one. */
     @Test fun aHomeAssistantThatMovedAwayIsSignedInToAnew() = withHomeAssistant { ha ->
-        val a = pocket()
+        val a = signedInByName()
         val before = KioskPrefs(app).auth
         ha.up = false
         settings()

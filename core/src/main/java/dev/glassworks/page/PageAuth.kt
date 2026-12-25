@@ -13,7 +13,6 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.PanelSignIn
-import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.web.LocalName
 import org.json.JSONObject
 
@@ -65,7 +64,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     val redirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
     /** Home Assistant's login page in the app's own page, for a refresh token of the app's own (#633). */
-    private val signIn by lazy { PanelSignIn(HaTokenClient(UrlConnectionPoster())) }
+    private val signIn by lazy { PanelSignIn(HaTokenClient(HaAuth.http)) }
 
     /** [url] with `external_auth=1` when it's on the signed-in Home Assistant, else as it is. */
     fun externalize(url: String): String =
