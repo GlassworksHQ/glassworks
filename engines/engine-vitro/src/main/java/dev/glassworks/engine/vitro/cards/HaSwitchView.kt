@@ -137,6 +137,9 @@ internal class HaSwitchView(
         super.onDetachedFromWindow()
     }
 
+    /** Fixed CSS width (`widthCss`, 38 dp by default) for read-only intrinsic sizing ([CssMinContent]). */
+    internal val naturalWidthPx: Int get() = ctx.px(widthCss)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured). As tall as the taller of the two.
         setMeasuredDimension(ctx.px(widthCss), ctx.px(maxOf(heightCss, thumbCss)))

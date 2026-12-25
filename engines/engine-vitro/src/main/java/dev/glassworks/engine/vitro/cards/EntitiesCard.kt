@@ -57,7 +57,13 @@ class EntitiesCardView(
     ctx: VitroCardContext, config: CardConfig, private val filter: JSONObject? = null,
     /** Builds a row that is a card ([EntityRowConfig.CARD_ROWS]). */
     private val cardBuilder: CardBuilder? = null,
-) : CardSurface(ctx), ExactHeight {
+) : CardSurface(ctx), ExactHeight, CssMinContent {
+    /** Natural single-line width of the header and rows (`white-space: nowrap` in HA, so min-content == max-content). */
+    override fun minContentWidthPx(): Int {
+        val col = column ?: return 0
+        if (col.visibility == GONE || headerFooter?.none != true) return 0
+        return CssMinContent.naturalWidthPx(col) + paddingLeft + paddingRight
+    }
     /** The card's title and rows ([build]), stacked at their unrounded heights. */
     private var column: FractionalColumn? = null
 

@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -63,20 +64,27 @@ internal object OutlineClip {
     fun needsClip(card: CardSurface): String? {
         if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
         val bg = card.background ?: return "no background"
-        if (bg !is GradientDrawable) return "background " + bg.javaClass.simpleName
-        val radius = outlineRadius(bg, card.width, card.height) ?: return "background shape"
+        val shape = roundShape(bg) ?: return "background " + bg.javaClass.simpleName
+        val radius = outlineRadius(shape, card.width, card.height) ?: return "background shape"
         return contentReachesCorners(card, radius)
     }
 
     /**
      * Why [card]'s own surface needs its outline clip, whatever its content draws, or null when its background paints
-     * only inside its own shape: a GradientDrawable, which rounds its fill and border itself on every Android version.
-     * Anything else (a card_mod gradient's layers, another outline) can paint past the rounding and keeps the clip.
+     * only inside its own shape: a GradientDrawable, which rounds its fill and border itself on every Android version, with
+     * or without gradients under it. Anything else (another outline) can paint past the rounding and keeps the clip.
      */
     fun surfaceNeedsClip(card: CardSurface): String? {
         if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
         val bg = card.background ?: return "no background"
-        return if (bg is GradientDrawable) null else "background " + bg.javaClass.simpleName
+        return if (roundShape(bg) != null) null else "background " + bg.javaClass.simpleName
+    }
+
+    /** What rounds [bg] and all it paints: itself, or the card's border over gradients that are as round ([CssBackgroundDrawable]). */
+    private fun roundShape(bg: Drawable): GradientDrawable? = when {
+        bg is GradientDrawable -> bg
+        bg is LayerDrawable && (0 until bg.numberOfLayers - 1).all { bg.getDrawable(it) is CssBackgroundDrawable } -> bg.getDrawable(bg.numberOfLayers - 1) as? GradientDrawable
+        else -> null
     }
 
     /**

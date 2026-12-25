@@ -301,10 +301,15 @@ test('every e2e test that starts a fake HA launches Chromium inside try so a mis
 test('page-subscriptions.e2e exits at once without Chrome instead of leaving fakeha running', { timeout: 30000 }, async () => {
   const { spawnSync } = await import('node:child_process');
   const script = fileURLToPath(new URL('./page-subscriptions.e2e.test.mjs', import.meta.url));
+  const env = { ...process.env, CHROME: '/nonexistent-chrome-for-test', GW_PERF_FRONTEND: join(ROOT, 'tools', 'perf', 'test', 'stub_frontend') };
+  delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(process.execPath, ['--test', script], {
-    env: { ...process.env, CHROME: '/nonexistent-chrome-for-test', GW_PERF_FRONTEND: join(ROOT, 'tools', 'perf', 'test', 'stub_frontend') },
-    encoding: 'utf8', timeout: 20000,
+    env, encoding: 'utf8', timeout: 25000,
   });
-  assert.equal(r.signal, null, `hung until killed:\n${r.stdout}\n${r.stderr}`);
+  const out = `${r.stdout}\n${r.stderr}`;
+  assert.equal(r.signal, null, `hung until killed:\n${out}`);
   assert.equal(r.error, undefined, String(r.error));
+  assert.notEqual(r.status, 0, `expected browser launch failure:\n${out}`);
+  assert.match(out, /\/nonexistent-chrome-for-test/, `child did not reach Chromium launch:\n${out}`);
+  assert.match(out, /Failed to launch|browserType\.launch/i, `child did not fail at Chromium launch:\n${out}`);
 });
