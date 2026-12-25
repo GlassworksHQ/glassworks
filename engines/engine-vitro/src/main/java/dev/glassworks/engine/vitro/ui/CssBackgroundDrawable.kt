@@ -104,20 +104,22 @@ class CssBackgroundDrawable(
         val only = RectF(if (tile.repeatX) 0f else x, if (tile.repeatY) 0f else y, if (tile.repeatX) w else x + tw, if (tile.repeatY) h else y + th)
         if (!only.intersect(0f, 0f, w, h)) return null
         val shader = shader(layer, tw, th) ?: return null
-        if (!tile.repeatX && !tile.repeatY || x <= 0f && y <= 0f && x + tw >= w && y + th >= h) {
+        fun once(only: RectF): Fill {
             val m = Matrix()
             shader.getLocalMatrix(m)
             m.postTranslate(x, y)
             shader.setLocalMatrix(m)
             return Fill(shader, only)
         }
+        if (!tile.repeatX && !tile.repeatY || x <= 0f && y <= 0f && x + tw >= w && y + th >= h) return once(only)
         // GeckoView keeps a cell's exact size (`mRepeatSize`): 12 CSS px are 31.5 px at 2.625. So many cells make the picture that
         // they end at a whole px, and a grid doesn't drift.
         val nx = if (tile.repeatX) cells(tw) else 1
         val ny = if (tile.repeatY) cells(th) else 1
         val bw = (tw * nx).roundToInt().coerceAtLeast(1)
         val bh = (th * ny).roundToInt().coerceAtLeast(1)
-        if (bw.toLong() * bh > MAX_TILE_PX) return null
+        // As large as a page: the first one alone is nearly all there is to see.
+        if (bw.toLong() * bh > MAX_TILE_PX) return RectF(x, y, x + tw, y + th).takeIf { it.intersect(only) }?.let(::once)
         // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
         val own = Matrix().also(shader::getLocalMatrix)
         shader.setLocalMatrix(own.apply { postTranslate(-NUDGE, -NUDGE) })

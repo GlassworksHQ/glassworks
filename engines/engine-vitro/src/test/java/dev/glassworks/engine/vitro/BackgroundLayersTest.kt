@@ -105,6 +105,20 @@ class BackgroundLayersTest {
         }
     }
 
+    /** A theme's typo costs its layer at most, not the dashboard. CSS draws nothing for a size of 0. */
+    @Test fun aSizeOfNothingATinyAndAHugeOne() {
+        for (size in listOf("0", "0 0", "0px 0px", "0% 0%", "0 10px", "10px 0", "0 auto")) for (repeat in listOf("", " no-repeat", " repeat-x")) {
+            assertEquals("$size$repeat", "ffffffff", drawn("$red 0 0 / $size$repeat, #ffffff").at(0, 0))
+        }
+        for (size in listOf("0.01px 0.01px", "0.01px 10px", "10px 0.01px", "0.04px 0.04px", "0.3px 0.3px")) for (repeat in listOf("", " no-repeat", " repeat-x", " repeat-y")) for (scale in listOf(1f, 1.5f)) {
+            drawn("$red 0 0 / $size$repeat, #ffffff", scale = scale)
+        }
+        for (size in listOf("200px 200px", "5000px 5000px", "99999999px 99999999px")) for (at in listOf("0 0", "center", "10px 10px")) {
+            assertEquals("$at / $size", "ffff0000", drawn("$red $at / $size, #ffffff").at(30, 20))
+        }
+        assertEquals("before it, the page's color and not a crash", "ffffffff", drawn("$red 10px 10px / 5000px 5000px, #ffffff").at(5, 5))
+    }
+
     /** Where two cells share a pixel, nothing behind them shows. */
     @Test fun aPatternHasNoSeams() {
         val b = drawn("$red 0 0 / 7px 9px, #000000", 300, 300, 1.33f)
