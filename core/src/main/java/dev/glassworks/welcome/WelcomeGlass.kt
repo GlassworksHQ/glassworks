@@ -22,6 +22,7 @@ import android.view.Choreographer
 import android.view.TextureView
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 
 /**
  * A [WelcomeShow] on screen: a thread of its own with an OpenGL ES 3 context, and the one clock of the scene. The words
@@ -37,6 +38,9 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private set
     @Volatile var gone = -1f
         private set
+
+    /** For the previews: its clock runs up to here and no further. */
+    @Volatile var until = Float.MAX_VALUE
 
     /** Its surface went while it ran (the window was put away): there's nothing left of it. */
     var onLost: (() -> Unit)? = null
@@ -210,7 +214,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             val ms = if (last == 0L) 0f else (now - last) / 1e6f
             last = now
             val step = (ms / 1000f).coerceAtMost(LONGEST)
-            time += step
+            time = (time + step).coerceAtMost(max(until, WelcomeMotion.START))
             if (leaving) gone = if (gone < 0f) 0f else gone + step
             follow(step)
             val flying = time in motion.busy

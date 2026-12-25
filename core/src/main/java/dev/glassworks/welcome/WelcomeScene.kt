@@ -148,6 +148,9 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         warmed = WelcomeGlass(context).apply { warm(WelcomeShow.Layout.about(width / dp, height / dp), width, height) }
     }
 
+    /** For the previews: the next one stops here, seconds after the boot screen. */
+    var until = Float.MAX_VALUE
+
     private var warmed: WelcomeGlass? = null
     private fun cool() { warmed?.free(); warmed = null }
 
@@ -400,6 +403,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val from = SystemClock.uptimeMillis()
         val glass = (warmed?.takeIf { only == null } ?: WelcomeGlass(context)).apply { alpha = 0f }
         if (warmed === glass) warmed = null else cool()
+        glass.until = until
         val letters = WelcomeLetters(context).apply { visibility = INVISIBLE }
         this.glass = glass
         this.letters = letters
