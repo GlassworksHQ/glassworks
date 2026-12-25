@@ -12,6 +12,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.secrets.SecretStore
+import dev.glassworks.settings.PinLock
 import dev.glassworks.theme.Themes
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
@@ -196,6 +197,32 @@ class HomesTest {
         assertEquals(signIn("two-again"), prefs().auth)
         assertEquals(signIn("one"), prefs().homes!!.signIn(one))
         assertEquals(2, prefs().homes!!.all.size)
+    }
+
+    /** Someone gets to another Home Assistant through Pocket, and not around the PIN in front of the panel's settings. */
+    @Test fun aPanelsPinOutlastsPocketAndTrustsNoOtherHome() {
+        setUp()
+        fun lock() = PinLock(prefs().rawFile, home = { prefs().haBase })
+        assertNull(lock().set("1234"))
+        prefs().remoteControl = true
+        fun bases() = listOf(KioskPrefs.AUTO, "$local/", "http://192.0.2.77:8123/x").map { prefs().baseOf(it) }
+        val asPanel = bases()
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals("the open home answers in its place", asPanel, bases())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val away = "http://192.0.2.20:8123"
+        assertTrue(homes.open(homes.add(away, "manual", signIn = signIn("two", away))!!.id))
+        assertEquals("and another one with its own", away, prefs().baseOf(KioskPrefs.AUTO))
+
+        assertTrue(HomesMove.toPanel(prefs()))
+        assertEquals(away, prefs().haBase)
+        assertTrue(lock().isSet)
+        assertFalse("not the Home Assistant it was set with", lock().trustsHome())
+        assertEquals(PinLock.Check.Ok, lock().check("1234"))
+        assertTrue("the panel's own, whichever home it shows", prefs().remoteControl)
+        assertTrue(HomesMove.toPocket(prefs()) && prefs().homes!!.open(one) && HomesMove.toPanel(prefs()))
+        assertTrue("back at that one", lock().trustsHome())
     }
 
     @Test fun aPanelSignedOutOrSetToAnotherHomeAssistantIsNotTheHomeItWas() {
