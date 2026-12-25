@@ -39,8 +39,6 @@ import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -472,9 +470,8 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             val c = t - glass.ready
             for (v in arrayOf(start, bar)) {
                 v.alpha = WelcomeMotion.smooth(WelcomeMotion.part(c, 0f, 0.22f)) * (1f - out)
-                // On a soft spring, a little past its place.
-                val k = WelcomeMotion.part(c, 0f, 0.5f)
-                v.translationY = (exp(-7.5f * k) * cos(8.5f * k) * 12f + out * 6f) * dp
+                val k = 1f - WelcomeMotion.part(c, 0f, 0.5f)
+                v.translationY = (k * k * k * k * 12f + out * 6f) * dp
             }
             if (c >= 0.3f) readyOnce()
             if (x < 0f) return

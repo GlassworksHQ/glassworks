@@ -160,6 +160,7 @@ class WelcomeRenderer {
         GLES30.glUniform2f(piece["O"], m.cx, m.cy)
         GLES30.glUniform1f(piece["P"], m.depth)
         GLES30.glUniform1f(piece["V"], m.sweep)
+        GLES30.glUniform1f(piece["W"], m.merge)
         GLES30.glBindVertexArray(arrays[0])
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
         instances.clear()

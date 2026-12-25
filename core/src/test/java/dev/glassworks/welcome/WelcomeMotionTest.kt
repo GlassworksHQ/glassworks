@@ -56,6 +56,28 @@ class WelcomeMotionTest {
         assertEquals(480f * 0.33f, m.cy, 0.1f)
     }
 
+    /** The three are whole at the same moment, right where their tiles were, and then only open up, once. */
+    @Test fun allThreeLockAtOnce() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(WelcomeMotion.LOCK - 0.001f) }
+        fun whole() = (0 until m.count).filter { m.at(it, 13) == 0.3f && m.at(it, 19) == 1f }.map { m.at(it, 1) }.sorted()
+        val tiles = (0 until m.count).filter { m.at(it, 19) == 0.25f }
+        assertEquals("none before", emptyList<Float>(), whole())
+        assertEquals(48, tiles.size)
+        assertEquals("and the tiles are plates by then", 1f, m.merge, 0.01f)
+        val stood = tiles.map { m.at(it, 1) }.average()
+        m.at(WelcomeMotion.LOCK)
+        assertEquals(3, whole().size)
+        assertEquals("nothing jumps", stood, whole().average(), 0.5)
+        var apart = whole().let { it[2] - it[0] }
+        for (f in 1..60) {
+            m.at(WelcomeMotion.LOCK + f / 60f)
+            val now = whole().let { it[2] - it[0] }
+            assertTrue("$f: $now after $apart", now >= apart - 0.35f) // the slow float has begun by then
+            apart = now
+        }
+        assertEquals(38f * 1.86f, apart, 3f)
+    }
+
     /** "Get started": the light runs out of one plate after the other, the top one first, and their outlines go along. */
     @Test fun theWayOutEndsAsTheNextScenesOutlines() {
         val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f, 0.12f) }
@@ -95,7 +117,7 @@ class WelcomeMotionTest {
         var last = -9f
         for (f in 0..600) {
             m.at(m.start + f / 60f)
-            if (m.start + f / 60f < WelcomeMotion.LANDS[0]) { assertEquals("before", -9f, m.sweep, 0f); continue }
+            if (m.start + f / 60f < WelcomeMotion.LOCK) { assertEquals("before", -9f, m.sweep, 0f); continue }
             assertTrue("only on: ${m.sweep} after $last", m.sweep >= last)
             last = m.sweep
         }

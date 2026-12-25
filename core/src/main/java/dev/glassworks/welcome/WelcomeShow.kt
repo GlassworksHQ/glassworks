@@ -82,6 +82,9 @@ abstract class WelcomeShow {
      */
     var sweep = -9f; protected set
 
+    /** How far the tiles have become the plates they make up, 0 to 1. */
+    var merge = 0f; protected set
+
     /** Where the two corners' lights are (x, y each), and how bright they and the middle are. */
     val lights = FloatArray(4)
     val lit = FloatArray(3)
