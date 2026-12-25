@@ -2051,6 +2051,12 @@ export function moreInfoDialog(opts) {
       const player = sr.querySelector('ha-camera-player');
       const box = player?.shadowRoot?.querySelector('.viewport')?.getBoundingClientRect();
       if (!box?.width) return null;
+      // The fake's stream is silent, and the mute button comes with a sound (#2347).
+      if (!player._status?.hasAudio) {
+        player._status = { ...player._status, hasAudio: true };
+        window.__gwCameraTalkAt = nowMs();
+        return null;
+      }
       if (player._zoom?.scale !== 2) {
         player._doubleClick({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
         window.__gwCameraTalkAt = nowMs();
@@ -3372,6 +3378,25 @@ export function frameMark(opts, slot) {
 }
 
 /**
+ * Asks the page's energy collections for a comparison (`energy_compare`, #4229), as the energy date picker's menu does, and
+ * answers how many don't have it yet: `{mode, collections}` of lib/casekeys.mjs's screenCompare. A collection is asked once it
+ * has its first data, and once only. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function energyComparePending({ mode, collections }) {
+  const conn = document.querySelector('home-assistant')?.hass?.connection;
+  let pending = 0;
+  for (const key of collections) {
+    const c = conn?.[`_${key}`];
+    if (c?.state && c.compare !== mode) {
+      c.setCompare(mode);
+      Promise.resolve(c.refresh()).catch(() => {}); // refused: it stays pending, and the run says so
+    }
+    if (!c?.state || c.state.compareMode !== mode || !c.state.startCompare) pending++;
+  }
+  return pending;
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
  * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
@@ -3397,6 +3422,7 @@ export function probeSource(topLevelViewCards) {
     const a = (${apexSettle})(opts);
     const rows = (${sliderRowSettle})();
     const h = (${hasSettle})();
+    const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
       ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
@@ -3438,6 +3464,7 @@ export function probeSource(topLevelViewCards) {
     r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
+    r.energyPending = compared;
     return r;
   }`;
 }

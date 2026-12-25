@@ -29,11 +29,15 @@ internal object CardOverflow {
     /**
      * What [measure] finds on one screen: [extents], which pixels past the cell are the card's own ink ([owns]), which of
      * them it holds provably ([eachOwned]), and what it decided row by row ([hints]), for [measurePair] to agree on
-     * across both screens.
+     * across both screens. [ink]: how much ink the card has on each side at each px out from its cell, in whole px.
      */
     class Reach(
         val extents: DoubleArray, private val own: BitSet, private val held: BitSet, private val w: Int, private val h: Int, val hints: Hints,
+        private val ink: List<DoubleArray>,
     ) {
+        /** How much ink the card has on [side] [m] px out and farther, in whole px. */
+        fun inkPast(side: Int, m: Int): Double = ink[side].let { (m until it.size).sumOf { k -> it[k] } }
+
         /** Whether screen pixel ([x], [y]) is ink of the card's own that [extents] followed out of its cell. */
         fun owns(x: Int, y: Int): Boolean = x in 0 until w && y in 0 until h && own[y * w + x]
 
@@ -157,7 +161,8 @@ internal object CardOverflow {
         val held = BitSet()
         val ends = ends(px, w, h, cell)
         val hints = Hints()
-        return Reach(DoubleArray(4) { side(px, w, h, cell, others, it, ends[it], own, held, hints, agreed) }, own, held, w, h, hints)
+        val ink = List(4) { DoubleArray(max(0, room(w, h, cell, it))) }
+        return Reach(DoubleArray(4) { side(px, w, h, cell, others, it, ends[it], own, held, hints, agreed, ink[it]) }, own, held, w, h, hints, ink)
     }
 
     /** [side]'s span along [cell]: from, until. */
@@ -207,7 +212,7 @@ internal object CardOverflow {
      */
     private fun side(
         px: IntArray, w: Int, h: Int, cell: IntArray, others: List<IntArray>, side: Int, ends: IntArray, own: BitSet, held: BitSet,
-        hints: Hints, agreed: Hints?,
+        hints: Hints, agreed: Hints?, inkAt: DoubleArray,
     ): Double {
         val (from, until) = span(cell, side)
         val along = if (side % 2 == 0) h else w
@@ -431,6 +436,7 @@ internal object CardOverflow {
         var i = kept.nextSetBit(0)
         while (i >= 0) {
             val r = i / depth; val k = i % depth
+            inkAt[k] += min(1.0, diff(r, k).toDouble() / peak)
             val beyond = diff(r, k + 1)
             val end = k + min(1.0, diff(r, k).toDouble() / peak) + if (beyond <= NeighbourSpill.EDGE_INK) min(1.0, beyond.toDouble() / peak) else 0.0
             most = max(most, end)
@@ -545,8 +551,28 @@ internal object CardOverflow {
             check(a, b)
             check(b, a)
         }
+        // Two shapes can end at the same depth and still be different ones: a bar in the place of a switch's outline (#3442).
+        for (side in SIDES.indices) {
+            val end = max(web.extents[side], vitro.extents[side]) - m
+            if (end <= result.first || min(web.extents[side], vitro.extents[side]) <= m + CLEAR_OF_MARGIN) continue
+            val a = web.inkPast(side, m)
+            val b = vitro.inkPast(side, m)
+            if (max(a, b) >= MUCH_MORE * min(a, b) && abs(a - b) > LEAST_INK) result = Math.round(end * 1000) / 1000.0 to SIDES[side]
+        }
         return result
     }
+
+    /** One screen has this many times the other's ink past the margin: that's something else, or a part of it is missing. */
+    private const val MUCH_MORE = 2.0
+
+    /**
+     * How far past the margin both have to run, px: a curve that ends right behind it has a column more or less there for a
+     * fraction of a px, which can be twice the ink (w150/clock-weather-card-de-fahrenheit, run 51681603168).
+     */
+    private const val CLEAR_OF_MARGIN = 2
+
+    /** How many whole px of ink more it takes: a hair's tip past the margin is a px or two in one engine and none in the other. */
+    private const val LEAST_INK = 4.0
 
     /**
      * The worst difference between [web]'s and [vitro]'s [extents] past the margin ([m] px, which the crops judge), device

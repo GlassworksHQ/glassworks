@@ -67,7 +67,10 @@ internal fun VitroView.pinIfFixed(
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
-    val panel = ctx.forPanel(card.type)
+    // The warning over a card scrolls with it: the card's own height isn't known apart there.
+    val alone = view.cards.size == 1
+    val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }
+    val panel = ctx.forPanel(card.type).let { if (height?.setsPanelHeight() == true) VitroCardContext(it.session, it.scope.inFixedSlot()) else it }
     // A flow card draws itself into the view's height, told that it's in one.
     val flow = card.isFlowCard
     val built = buildCard(card, panel, fillViewport = true, layout = if (flow) "panel" else null)
@@ -79,9 +82,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            // The warning over a card scrolls with it: the card's own height isn't known apart there.
-            val alone = view.cards.size == 1
-            fill(card.fillsPanel(), exactly = flow && alone, height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone },
+            fill(card.fillsPanel(), exactly = flow && alone, height = height,
                 margins = (built as? MarginCardFrame)?.let { it.paddingTop + it.paddingBottom } ?: 0)
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
