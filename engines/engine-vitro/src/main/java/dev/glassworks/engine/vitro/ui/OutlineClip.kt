@@ -147,6 +147,14 @@ internal object OutlineClip {
         }
     }
 
+    /** The radius of the outline [v] clips to; 0 for none, or one Android can't clip to. Android 6 doesn't tell it: the largest there can be. */
+    fun clipRadius(v: View): Float {
+        outline.setEmpty()
+        v.outlineProvider?.getOutline(v, outline)
+        if (outline.isEmpty || !outline.canClip()) return 0f
+        return if (Platform.hasGradientDrawableGetters) outline.radius else min(v.width, v.height) / 2f
+    }
+
     /** Whether [part], itself a rounded rect of [partRadius], is inside [box] with corners of [radius]. */
     fun holds(box: RectF, radius: Float, part: RectF, partRadius: Float): Boolean = Box(box.width(), box.height(), radius)
         .containsRoundRect(part.left - box.left, part.top - box.top, part.right - box.left, part.bottom - box.top, partRadius)

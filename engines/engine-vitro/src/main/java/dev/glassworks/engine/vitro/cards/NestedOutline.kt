@@ -4,8 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Outline
-import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
@@ -21,8 +19,6 @@ import kotlin.math.sqrt
  * 9 they add up.
  */
 internal object NestedOutline {
-    private val outline = Outline()
-    private val rect = Rect()
     private val box = RectF()
     private val part = RectF()
 
@@ -37,21 +33,11 @@ internal object NestedOutline {
             part.offset(v.left - p.scrollX + v.translationX, v.top - p.scrollY + v.translationY)
             if (p.canScrollHorizontally(1) || p.canScrollHorizontally(-1)) return true // it can come to any corner, without a new draw
             down = down || p.canScrollVertically(1) || p.canScrollVertically(-1)
-            val r = if (p.clipToOutline) roundness(p) else 0f
+            val r = if (p.clipToOutline) OutlineClip.clipRadius(p) else 0f
+            box.set(0f, 0f, p.width.toFloat(), p.height.toFloat())
             if (r > 0f && !(if (down) clearOfSides(r) else OutlineClip.holds(box, r, part, radius))) return true
             v = p
         }
-    }
-
-    /** The radius [p] clips itself to, with its rect in [box]; 0 for none. Android 6 doesn't tell: the largest there can be. */
-    private fun roundness(p: View): Float {
-        outline.setEmpty()
-        p.outlineProvider?.getOutline(p, outline)
-        if (outline.isEmpty || !outline.canClip()) return 0f
-        box.set(0f, 0f, p.width.toFloat(), p.height.toFloat())
-        if (!Platform.hasGradientDrawableGetters) return minOf(p.width, p.height) / 2f
-        if (outline.getRect(rect)) box.set(rect)
-        return outline.radius
     }
 
     /** Whether [part] stays clear of [box]'s corners at any height: a corner of [r] px takes less than a px of the sides it has. */
