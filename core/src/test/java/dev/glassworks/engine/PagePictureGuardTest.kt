@@ -15,7 +15,7 @@ class PagePictureGuardTest {
     private val others = mapOf(
         "WindowPicture.kt" to "copies the window for ScreenPicture, which asks before and after",
         "GeckoEngine.kt" to "the browser's own page, asked for through PageCapture",
-        "AnalogClockParts.kt" to "a clock's face", "ClockWeatherCardParts.kt" to "a weather icon", "HaChart.kt" to "a chart's labels",
+        "AnalogClockParts.kt" to "a clock's face", "ClockWeatherCardParts.kt" to "a weather icon",
         "MushroomTitleCard.kt" to "one text of a title", "DataImageLoader.kt" to "an SVG picture",
         "StudioScreen.kt" to "a shard's screen in the author's preview, not on a panel",
     )
