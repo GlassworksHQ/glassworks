@@ -10,7 +10,7 @@ import dev.glassworks.welcome.WelcomeSeen
 
 /** Setup's answers to the device's own steps from #403 on, in a file of their own (`setup`). Nothing secret. */
 class SetupPrefs(context: Context) {
-    private val sp = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    private val sp = file(context)
 
     /** This device was answered: Continue or Not now, or the device was set up before the step (ThisDeviceStep). */
     var thisDeviceAnswered: Boolean
@@ -62,4 +62,9 @@ class SetupPrefs(context: Context) {
         .putBoolean("extras_answered", false)
         .putBoolean(WelcomeSeen.KEY, false)
         .commit()
+
+    companion object {
+        /** The file, for the welcome's own two answers ([WelcomeSeen], [dev.glassworks.welcome.GlassTry]). */
+        internal fun file(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    }
 }

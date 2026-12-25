@@ -354,7 +354,7 @@ class GeckoBehaviourPinTest {
     }
 
     @Test
-    fun `a newly discovered Home Assistant host restarts the process for the secure-context list`() = harness(prefs = {}).use { h ->
+    fun `a newly discovered Home Assistant host restarts the process for the secure-context list`() = harness(prefs = { dev.glassworks.welcome.WelcomeSeen.seen(org.robolectric.RuntimeEnvironment.getApplication()) }).use { h ->
         KioskPrefs(h.app).setHaUrl(base, "mdns")
         assertEquals(emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("ha_discovered", base)) })
         assertTrue(h.logs("Glassworks").contains("restart deferred: Wi-Fi setup in progress"))

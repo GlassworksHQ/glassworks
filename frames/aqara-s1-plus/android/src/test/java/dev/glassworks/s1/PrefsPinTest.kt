@@ -127,7 +127,7 @@ class PrefsPinTest {
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
-        dev.glassworks.welcome.WelcomeSeen.seen(ctx) // #1878
+        dev.glassworks.welcome.WelcomeSeen.run { seen(ctx); due(ctx) { false } } // #1878
         dev.glassworks.welcome.GlassTry.failed(ctx)
         // The end of setup across the restart it needs (#1878): the light the stack had, taken once.
         dev.glassworks.setup.SetupPrefs(ctx).run { extrasOutcome = "[]"; markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }

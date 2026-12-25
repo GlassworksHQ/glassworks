@@ -5,6 +5,7 @@
 package dev.glassworks.welcome
 
 import android.content.Context
+import dev.glassworks.setup.SetupPrefs
 
 /**
  * Whether this install has shown "Welcome to Glassworks" ([WelcomeScene]). One for the panel's setup and the phone's: the
@@ -25,5 +26,5 @@ object WelcomeSeen {
     /** For a reset of setup's answers: a no, not nothing, since a panel's identity outlives the reset and would look like a setup. */
     internal const val KEY = "welcomed"
 
-    private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = SetupPrefs.file(context)
 }

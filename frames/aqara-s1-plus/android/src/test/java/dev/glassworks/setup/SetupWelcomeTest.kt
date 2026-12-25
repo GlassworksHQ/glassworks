@@ -35,7 +35,7 @@ class SetupWelcomeTest {
     @Before fun frames() { ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) }
     @After fun noFrames() { ShadowChoreographer.setPaused(false); ShadowChoreographer.setFrameDelay(Duration.ofMillis(1)) }
 
-    private fun after(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+    private fun after(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
 
     private fun up(m: SetupOverlay.Model = offline, touch: Boolean = true): SetupOverlay {
         val a = Mockup.activity()

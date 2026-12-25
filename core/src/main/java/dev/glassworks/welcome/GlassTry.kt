@@ -5,6 +5,7 @@
 package dev.glassworks.welcome
 
 import android.content.Context
+import dev.glassworks.setup.SetupPrefs
 
 /**
  * A graphics driver that takes the app down leaves nothing to catch, and a new panel would start into the same crash again,
@@ -34,5 +35,5 @@ object GlassTry {
     /** For tests: another process. */
     fun anotherProcess() { here = false }
 
-    private fun prefs(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = SetupPrefs.file(context)
 }
