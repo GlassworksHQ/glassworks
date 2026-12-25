@@ -86,6 +86,11 @@ class CssBackgroundDrawable(
         val bw = tw.roundToInt().coerceAtLeast(1)
         val bh = th.roundToInt().coerceAtLeast(1)
         if (bw.toLong() * bh > MAX_TILE_PX) return null
+        // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
+        val m = Matrix()
+        shader.getLocalMatrix(m)
+        m.postTranslate(-NUDGE, -NUDGE)
+        shader.setLocalMatrix(m)
         val one = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         Canvas(one).drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint(Paint.DITHER_FLAG).also { it.shader = shader })
         fun mode(repeat: Boolean) = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
@@ -151,5 +156,6 @@ class CssBackgroundDrawable(
     private companion object {
         /** A tile larger than this isn't a pattern: 4 MB. */
         const val MAX_TILE_PX = 1024L * 1024
+        const val NUDGE = 0.01f
     }
 }

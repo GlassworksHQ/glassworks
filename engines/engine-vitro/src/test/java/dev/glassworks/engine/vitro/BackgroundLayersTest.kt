@@ -67,6 +67,17 @@ class BackgroundLayersTest {
         assertEquals("in CSS px", listOf("ffff0000", "ffff0000", "ffffffff", "ffff0000"), listOf(0, 1, 10, 20).map { half.at(7, it) })
     }
 
+    /** At 1.5 px for one, 8 CSS px and 42 rounded differently: JI's lines were twice as thick as GeckoView's, Cyber's weren't. */
+    @Test fun aThinLineIsAsThickAsGeckoViews() {
+        for (size in listOf(8, 24, 40, 42)) {
+            val css = "linear-gradient(#ff0000 1px, transparent 1px) 0 0 / ${size}px ${size}px, linear-gradient(90deg, #ff0000 1px, transparent 1px) 0 0 / ${size}px ${size}px, #ffffff"
+            val b = drawn(css, 200, 200, 1.5f)
+            val step = size * 3 / 2
+            assertEquals("$size", listOf("ffff0000", "ffffffff", "ffff0000", "ffffffff"), listOf(0, 1, step, step + 1).map { b.at(5, it) })
+            assertEquals("$size", listOf("ffff0000", "ffffffff", "ffff0000", "ffffffff"), listOf(0, 1, step, step + 1).map { b.at(it, 5) })
+        }
+    }
+
     @Test fun aGradientThatStandsOnce() {
         val strip = drawn("$red left 0 top 0 / 100% 5px no-repeat, #ffffff".replace("left 0 top 0", "left top"))
         assertEquals(listOf("ffff0000", "ffff0000", "ffffffff", "ffffffff"), listOf(0, 4, 5, 39).map { strip.at(30, it) })
