@@ -12,6 +12,8 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
@@ -100,14 +102,15 @@ class CssBackgroundDrawable(
         val own = Matrix().also(shader::getLocalMatrix)
         val one = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(one)
-        val paint = Paint(Paint.DITHER_FLAG).also { it.shader = shader }
+        // As GeckoView does: a cell that starts inside a pixel has its share of it, so a line thinner than a pixel is fainter and never
+        // gone. Two cells' shares of one pixel add up.
+        val paint = Paint(Paint.DITHER_FLAG or Paint.ANTI_ALIAS_FLAG).also { it.shader = shader; it.xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+        val cw = bw / nx.toFloat()
+        val ch = bh / ny.toFloat()
         for (row in 0 until ny) for (col in 0 until nx) {
             // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
-            shader.setLocalMatrix(Matrix(own).apply { postTranslate(col * tw - NUDGE, row * th - NUDGE) })
-            canvas.drawRect(
-                (col * tw).roundToInt().toFloat(), (row * th).roundToInt().toFloat(),
-                ((col + 1) * tw).roundToInt().toFloat(), ((row + 1) * th).roundToInt().toFloat(), paint,
-            )
+            shader.setLocalMatrix(Matrix(own).apply { postTranslate(col * cw - NUDGE, row * ch - NUDGE) })
+            canvas.drawRect(col * cw, row * ch, (col + 1) * cw, (row + 1) * ch, paint)
         }
         fun mode(repeat: Boolean) = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
         return Fill(BitmapShader(one, mode(tile.repeatX), mode(tile.repeatY)).apply { setLocalMatrix(Matrix().apply { setTranslate(x.roundToInt().toFloat(), y.roundToInt().toFloat()) }) }, only)

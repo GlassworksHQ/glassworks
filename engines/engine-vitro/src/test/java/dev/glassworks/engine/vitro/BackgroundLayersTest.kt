@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -84,13 +85,27 @@ class BackgroundLayersTest {
             val cell = size * scale
             val css = "linear-gradient(#ff0000 1px, transparent 1px) 0 0 / ${size}px ${size}px, linear-gradient(90deg, #ff0000 1px, transparent 1px) 0 0 / ${size}px ${size}px, #ffffff"
             val b = drawn(css, 1000, 1000, scale)
-            fun lines(at: (Int) -> String) = (0 until 1000).filter { at(it) == "ffff0000" && (it == 0 || at(it - 1) != "ffff0000") }
+            fun lines(at: (Int) -> String) = (0 until 1000).filter { at(it) != "ffffffff" && (it == 0 || at(it - 1) == "ffffffff") }
             val between = (cell / 2).toInt()
             for ((way, found) in listOf("down" to lines { b.at(between, it) }, "across" to lines { b.at(it, between) })) {
                 assertEquals("$size at $scale, $way: as many as fit", (0..1000).count { it * cell < 999f }, found.count { it < 999 })
                 for ((n, y) in found.withIndex()) assertEquals("$size at $scale, $way, line $n", n * cell, y.toFloat(), 1f)
             }
         }
+    }
+
+    /** A cell that starts inside a pixel has its share of it, as in GeckoView: with whole pixels, each fifth of these lines was gone. */
+    @Test fun aLineThinnerThanAPixelIsFainterAndNotGone() {
+        val b = drawn("linear-gradient(#ff0000 0.6px, transparent 0.6px) 0 0 / 6.6px 6.6px, #000000", 20, 1000, 1.5f)
+        fun red(y: Int) = b.getPixel(10, y) shr 16 and 0xFF
+        for (n in 0 until 100) assertTrue("line $n", (0..1).maxOf { red((n * 9.9f + 0.001f).toInt() + it) } > 60)
+        assertEquals("GeckoView's 104: it starts at 39.6", 104f, red(39).toFloat(), 4f)
+    }
+
+    /** Where two cells share a pixel, nothing behind them shows. */
+    @Test fun aPatternHasNoSeams() {
+        val b = drawn("$red 0 0 / 7px 9px, #000000", 300, 300, 1.33f)
+        for (i in 0 until 300) for (at in listOf(b.getPixel(i, 150), b.getPixel(150, i))) assertTrue("$i: ${Integer.toHexString(at)}", at shr 16 and 0xFF >= 253)
     }
 
     @Test fun aGradientThatStandsOnce() {
