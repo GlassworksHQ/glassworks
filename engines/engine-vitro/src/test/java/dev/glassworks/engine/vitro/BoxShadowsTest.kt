@@ -216,8 +216,8 @@ class BoxShadowsTest {
                 for (sh in listOf(16, 8, 0)) most = maxOf(most, abs((a shr sh and 255) - (b shr sh and 255)))
             }
             assertTrue("$css: off by $most of 255", most <= 6)
-            // The card holds its tiles.
-            assertTrue("$css: every tile under 512 KB", BoxShadows.tiles.values.mapNotNull { it.get() }.let { it.isNotEmpty() && it.all { t -> t.bitmap!!.byteCount <= 512 * 1024 } })
+            // The card holds its tiles: it's asked last, so they're still there.
+            assertTrue("$css: every tile under 512 KB", BoxShadows.tiles.values.mapNotNull { it.get() }.let { it.isNotEmpty() && it.all { t -> t.bitmap!!.byteCount <= 512 * 1024 } } && held.shows)
         }
     }
 
