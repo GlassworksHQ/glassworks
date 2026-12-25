@@ -30,8 +30,16 @@ import java.util.concurrent.TimeUnit
 class HaDiscovery(
     context: Context,
     private val http: HttpPoster,
+    /**
+     * Gets every Home Assistant that answers, by its own name, on this object's thread, and nothing is stored: for a
+     * screen where someone picks theirs (dev.glassworks.pocket.setup). Null, the panel's: the first one is stored.
+     */
+    private val found: ((Found) -> Unit)? = null,
     private val onChanged: (url: String, source: String) -> Unit,
 ) {
+    /** One Home Assistant on this network: the name someone gave their home, "" when it has none, and where it answers. */
+    data class Found(val name: String, val url: String)
+
     companion object {
         private const val TAG = "Glassworks.Discovery"
         const val SOURCE_MDNS = "mdns"
@@ -91,6 +99,11 @@ class HaDiscovery(
             if (ok) store(url, SOURCE_MANUAL)
             done(ok, url)
         }
+    }
+
+    /** The first of [urls] where Home Assistant answers, or null, on this object's thread. Nothing is stored. */
+    fun check(urls: List<String>, done: (String?) -> Unit) {
+        if (!exec.isShutdown) runCatching { exec.execute { done(urls.firstOrNull(::probe)) } }
     }
 
     private fun probe(url: String): Boolean {
@@ -164,11 +177,13 @@ class HaDiscovery(
     }
 
     private fun onResolved(si: NsdServiceInfo) {
-        if (prefs.haUrlSource == SOURCE_MANUAL) return
+        if (found == null && prefs.haUrlSource == SOURCE_MANUAL) return
         val cands = HaUrls.candidates(si.attributes ?: emptyMap(), si.host, si.port)
         Log.i(TAG, "resolved ${si.serviceName}: candidates $cands")
         for (c in cands) {
-            if (probe(c)) { store(c, SOURCE_MDNS); return }
+            if (!probe(c)) continue
+            if (found != null) found.invoke(HaUrls.found(si.attributes ?: emptyMap(), si.serviceName, c)) else store(c, SOURCE_MDNS)
+            return
         }
     }
 }

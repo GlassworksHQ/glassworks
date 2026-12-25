@@ -16,8 +16,10 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
+import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.RestartActivity
@@ -81,10 +83,38 @@ class PocketActivity : Activity() {
     /** The sign-in changed: a new page, so that Back from the dashboard leaves the app and never reaches the login page. */
     private val authListener: (Boolean) -> Unit = { signedIn ->
         Log.i(TAG, "Pocket: ${if (signedIn) "signed in" else "signed out"}")
+        val left = HaAuth.takeLeftHome() && !signedIn
+        // Someone is done with that home: on to another one, if there is one to go to.
+        val next = if (left) prefs.homes?.run { current?.let { signedInBeside(it.id) } } else null
+        changeHome { next?.let { HaAuth.openHome(it.id) } }
+    }
+
+    /**
+     * Closes the page, lets [change] pick another home, and opens the one that is open then, as this app starts: a page of
+     * its own, or a new process if this one's engine isn't the home's.
+     */
+    private fun changeHome(change: () -> Unit) {
+        closeFinder()
+        tip?.goAway()
+        otherHomes.visibility = View.GONE
+        closePage()
+        change()
         auth.redirectGuard.reset()
         showConnecting(prefs.url)
+        if (needsRestart()) return restart()
         newPage()
         open()
+    }
+
+    /**
+     * The home that's open is drawn by the other engine, or the browser started without its address as a safe one
+     * ([KioskPrefs.engineHosts]). Not for a login page, which either engine shows: once someone is signed in.
+     */
+    private fun needsRestart(): Boolean {
+        val home = prefs.homes?.current ?: return false
+        if (!HaAuth.signedIn) return false
+        if ((runtime.engine.drawing() != null) != prefs.vitroEnabled) return true
+        return prefs.haBase?.startsWith("http://") == true && hosts?.takeIf { it.first === runtime }?.second?.containsAll(prefs.secureHosts() + home.host) == false
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,11 +142,13 @@ class PocketActivity : Activity() {
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
+        root.addView(otherHomes, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (OTHERS_BOTTOM_DP * resources.displayMetrics.density).toInt() })
         val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
+        HaAuth.addRefusedListener(refusedListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
     }
@@ -169,12 +201,18 @@ class PocketActivity : Activity() {
     /** An empty page with no history, under everything else, in place of the one there was. */
     private fun newPage() {
         notDrawnAfterAll()
+        closePage()
+        auth.pageOpened()
+        if (hosts?.first !== runtime) hosts = runtime to prefs.engineHosts() // the browser reads them once
+        page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
+    }
+
+    private fun closePage() {
         menu.finish() // it's over the old page's sidebar
         pageGone = false
         page?.let { root.removeView(it.view); it.close() }
+        page = null
         thisPage?.closed = true
-        auth.pageOpened()
-        page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
     }
 
     /**
@@ -195,6 +233,7 @@ class PocketActivity : Activity() {
         val url = prefs.url
         if (url.isEmpty()) {
             Log.w(TAG, "Pocket: no dashboard address")
+            findHome(others = false)
             return
         }
         auth.redirectGuard.onDashboardLoad()
@@ -207,6 +246,14 @@ class PocketActivity : Activity() {
         if (!handedOver && homeAssistantApp != (HomeAssistantApp.installed(this) != null)) {
             homeAssistantApp = !homeAssistantApp
             page?.post(JSONObject().put("type", "config").put("config", around.config())) // a sidebar beside the page draws its rows again
+        }
+        if (!handedOver && HaAuth.homeRefused) {
+            if (finder == null) findHome(others = true, which = true) // still not answered
+            // Maybe in the right house by now. Home Assistant's own page gives up on a refused token, so a new one asks.
+            HaAuth.lookAgain()
+            newPage()
+            open()
+            return
         }
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open()
@@ -234,6 +281,7 @@ class PocketActivity : Activity() {
     override fun onDestroy() {
         if (!handedOver) {
             HaAuth.removeListener(authListener)
+            HaAuth.removeRefusedListener(refusedListener)
             handler.removeCallbacksAndMessages(null)
             page?.close()
             page = null
@@ -248,7 +296,8 @@ class PocketActivity : Activity() {
      */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (menu.back()) return
+        if (finder != null && prefs.homeId != null) return closeFinder()
+        if (menu.back() || leaveLogin()) return
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
     }
@@ -271,8 +320,11 @@ class PocketActivity : Activity() {
     private fun openSettings(from: SidebarPlace?) {
         tip?.goAway()
         HaAuth.ensureDashboards()
+        HaAuth.ensureHomeName()
         val now = PocketSettings.Now(
-            home = prefs.shownHost(prefs.url),
+            // The key store may be out, and the homes with it.
+            home = { prefs.homes?.current ?: Home("", addresses = listOf(HomeAddress(prefs.haBase.orEmpty(), ""))) },
+            homes = { prefs.homes?.all.orEmpty() },
             dashboard = { DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, it) },
             vitro = prefs.vitroEnabled,
             version = runtime.build.shown,
@@ -301,6 +353,64 @@ class PocketActivity : Activity() {
         override fun openHomeAssistantApp() = this@PocketActivity.openHomeAssistantApp()
         override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() }
         override fun signOut() = HaAuth.signOut("pocket-settings")
+        override fun openHome(id: String) = changeHome { HaAuth.openHome(id) }
+        override fun addHome() = findHome(others = false)
+        override fun removeHome() = changeHome { prefs.homeId?.let(HaAuth::removeHome) }
+    }
+
+    // ---- several homes ([Homes])
+
+    private var finder: HomeFinder? = null
+
+    /** [finder] asks which house this is ([HaAuth.homeRefused]). */
+    private var askingWhich = false
+
+    /** The open home's sign-in was refused where another home has the same address: which house is this? Or it works again. */
+    private val refusedListener: (Boolean) -> Unit = { refused ->
+        if (refused) findHome(others = true, which = true) else if (askingWhich) closeFinder()
+    }
+
+    /**
+     * The one way to add a home: [HomeFinder] over everything, then Home Assistant's own login page. With [others], the homes
+     * there are come first. [which]: and the open one's sign-in was refused.
+     */
+    private fun findHome(others: Boolean, which: Boolean = false) {
+        closeFinder()
+        menu.finish()
+        val homes = prefs.homes
+        val here = homes?.current
+        val beside = if (others) homes?.all.orEmpty().filter { it.id != here?.id } else emptyList()
+        askingWhich = which
+        finder = HomeFinder(this, OverlayLook(NIGHT), beside, here.takeIf { which }, object : HomeFinder.Actions {
+            override fun signInAgain() = HaAuth.signInAgain() // its login page comes as it's signed out
+            override fun open(id: String) = changeHome { HaAuth.openHome(id) }
+            override fun close() { @Suppress("DEPRECATION") onBackPressed() }
+            override fun add(address: String, source: String, name: String?) {
+                val home = prefs.homes?.add(address, source, name)
+                if (home == null) Toast.makeText(this@PocketActivity, T("pocket.homes.notSaved"), Toast.LENGTH_LONG).show()
+                else changeHome { HaAuth.openHome(home.id) }
+            }
+        }).also { root.addView(it, FrameLayout.LayoutParams(-1, -1)) }
+    }
+
+    private fun closeFinder() {
+        finder?.let(root::removeView)
+        finder = null
+        askingWhich = false
+    }
+
+    /** Back from a login page to the last home that's signed in. One nobody ever signed in to is gone again. */
+    private fun leaveLogin(): Boolean {
+        if (HaAuth.signedIn) return false
+        val here = prefs.homes?.current ?: return false
+        val next = prefs.homes?.signedInBeside(here.id) ?: return false
+        changeHome { if (here.used || !HaAuth.removeHome(here.id)) HaAuth.openHome(next.id) }
+        return true
+    }
+
+    /** On the screen that says the open home doesn't answer: the way to another one, which the side menu can't be. */
+    private val otherHomes by lazy {
+        Glass(this).ghost(T("pocket.homes.others")).apply { visibility = View.GONE; setOnClickListener { findHome(others = true) } }
     }
 
     /** Once ever, on the first dashboard Vitro draws with a menu button: with a wider screen the sidebar already shows. */
@@ -384,6 +494,7 @@ class PocketActivity : Activity() {
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
         pageShown = shown
+        otherHomes.visibility = View.GONE
         hideBar()
         if (loading.isShowing) Log.i(TAG, "Pocket: page shown ($why)")
         loading.hide()
@@ -460,6 +571,7 @@ class PocketActivity : Activity() {
             failed = true
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
             cover(LoadingOverlay.State.Unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS))
+            otherHomes.visibility = if (prefs.homes?.all.orEmpty().size > 1) View.VISIBLE else View.GONE
             handler.removeCallbacks(retry)
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
@@ -537,6 +649,12 @@ class PocketActivity : Activity() {
         /** The tip hangs from Home Assistant's 56 dp header, its point under the menu button's middle. */
         private const val HEADER_DP = 52
         private const val TIP_START_DP = 4
+
+        /** The other homes' button, clear of the loading screen's line near the bottom. */
+        private const val OTHERS_BOTTOM_DP = 112
+
+        /** The addresses this process's browser started with as safe ones, by the runtime it's in. */
+        private var hosts: Pair<GlassworksRuntime, List<String>>? = null
 
         // The sidebar rows' icons, on a 24-unit grid: the stack of plates, and a phone.
         private const val STACK = "M12,2.5L21.5,7.8L12,13.1L2.5,7.8ZM2.5,11.2L12,16.5L21.5,11.2V13.4L12,18.7L2.5,13.4ZM2.5,15.6L12,20.9L21.5,15.6V17.8L12,23.1L2.5,17.8Z"
