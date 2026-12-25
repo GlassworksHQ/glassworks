@@ -43,6 +43,7 @@ import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.SetupHotspot
+import dev.glassworks.setup.WifiSettingsWay
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
@@ -1037,6 +1038,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }.getOrDefault(false)
 
     private fun openWifiSettings() {
+        when (WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())) {
+            WifiSettingsWay.DEVICE -> {}
+            WifiSettingsWay.MENU -> return showSettings()
+            WifiSettingsWay.SEND -> {
+                Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
+                return onImprovAction(WifiStep.Action.START)
+            }
+        }
         for (i in glassworks.frame.wifiSettingsIntents()) {
             try {
                 startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
