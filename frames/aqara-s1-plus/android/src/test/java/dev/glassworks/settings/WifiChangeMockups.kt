@@ -112,5 +112,8 @@ class WifiChangeMockups {
 
         radio.block = WifiChange.Block.NO_OVERLAY
         both("wifi-06-needs-draw-over-other-apps")
+
+        radio.block = WifiChange.Block.NO_LOCATION
+        both("wifi-07-needs-location")
     }
 }

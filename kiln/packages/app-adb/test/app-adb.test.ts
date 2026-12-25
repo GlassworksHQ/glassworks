@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
 import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
@@ -49,6 +49,15 @@ describe('Glassworks over adb', () => {
     expect(await said({ out: '', code: 0 }, 'SYSTEM_ALERT_WINDOW: ignore\n')).toHaveLength(1);
     expect(await said({ out: 'Error: no such package\nmore\n', code: 1 }, '')).toEqual(['SYSTEM_ALERT_WINDOW: not allowed (Error: no such package)']);
     expect(await said({ out: '', code: 0 }, 'SYSTEM_ALERT_WINDOW: allow\n')).toEqual([]);
+  });
+
+  it('reads the overlay as Android decides it: a uid mode overrides the package\'s own', () => {
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: allow; time=+1h2m3s4ms ago\n')).toBe(true);
+    expect(overlayAllowed('Uid mode: SYSTEM_ALERT_WINDOW: ignore\nSYSTEM_ALERT_WINDOW: allow\n')).toBe(false);
+    expect(overlayAllowed('Uid mode: SYSTEM_ALERT_WINDOW: allow\r\nSYSTEM_ALERT_WINDOW: ignore\r\n')).toBe(true);
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: ignore\n')).toBe(false);
+    expect(overlayAllowed('No operations.\nDefault mode: default\n')).toBe(false);
+    expect(overlayAllowed('')).toBe(false);
   });
 
   it('a run that fails throws with the command; an install pushes, installs and cleans up', async () => {

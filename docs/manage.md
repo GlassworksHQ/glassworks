@@ -104,12 +104,12 @@ If the row says Android couldn't save the new network (Android 6 and 7 only), re
 
 **Where it's available:** Changing Wi-Fi needs Android to let Glassworks add and select networks itself, and to tell it which network it is on, so it knows the way back. That's the case on Android 6–9 devices, on Android 10 (the Aqara S1 Plus) when Glassworks may draw over other apps, and on any device where Glassworks is the [device owner](../frames/generic-android/README.md#device-owner), as long as the app has location access. Elsewhere Android only lets apps *suggest* a network, and a suggestion never moves a device off a network that works, so the Network page shows the current connection and says to change Wi-Fi in Android's settings instead.
 
-**If the Network page says Glassworks has to be allowed to draw over other apps:** Kiln and the install script allow this, but a panel set up by hand can miss it. The S1 Plus has no Android settings to allow it in, so do one of these:
+**If the Network page says Glassworks has to be allowed to draw over other apps, or needs location access:** Kiln and the install script allow both, but a panel set up by hand can miss them. The S1 Plus has no Android settings to allow them in, so do one of these:
 
-- Connect the panel to a computer and update it with Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up). It keeps your settings.
-- Or run `adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow`.
+- Connect the panel to a computer and run Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up). It keeps your settings.
+- Or use adb. For drawing over other apps: `adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow`. For location access: `adb shell pm grant sh.edm.s1kiosk android.permission.ACCESS_FINE_LOCATION`.
 
-Then open the Network page again. The panel also needs this permission to show the code Manage asks for.
+Then open the Network page again. If it still asks for location access, location itself is switched off in Android; the S1 Plus has it on from the factory. The panel also needs to draw over other apps to show the code Manage asks for.
 
 ## Back up and restore settings
 

@@ -189,12 +189,14 @@ class ManageWifiChangeTest {
         assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
     }
 
-    @Test fun aPanelThatMayNotDrawOverOtherAppsSaysHowToAllowIt() {
-        radio.block = WifiChange.Block.NO_OVERLAY
-        val page = b.get("/network").text()
-        assertTrue(page.contains("draw over other apps") && page.contains("Kiln"))
-        assertFalse(page.contains(""">Change</button>"""))
-        assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
+    @Test fun aPanelThatMissesAPermissionSaysWhichAndHowToAllowIt() {
+        for ((block, needs) in listOf(WifiChange.Block.NO_OVERLAY to "draw over other apps", WifiChange.Block.NO_LOCATION to "location access")) {
+            radio.block = block
+            val page = b.get("/network").text()
+            assertTrue(needs, page.contains(needs) && page.contains("Finish setting up"))
+            assertFalse(page.contains(""">Change</button>"""))
+            assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
+        }
     }
 
     @Test fun anotherPanelsPageCantChangeIt() {

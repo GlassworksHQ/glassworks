@@ -311,7 +311,7 @@
   "settings.wifi.notSaved": "The panel couldn't save the change, so it didn't start. Try again.",
   "settings.wifi.savedUnknown": "The panel couldn't read its saved networks, so it didn't start. Try again, or change Wi-Fi in Android's settings.",
   "settings.wifi.suggestionsOnly": "Change it in Android's settings: Android doesn't let this app switch networks on this device",
-  "settings.wifi.noOverlay": "To change it here, Glassworks has to be allowed to draw over other apps. Connect the panel to a computer and update it with Kiln, which allows that, or allow it in Android's settings if the panel has them",
-  "settings.wifi.noLocation": "Change it in Android's settings, or give the app location access: without it, Android hides which network the panel is on",
+  "settings.wifi.noOverlay": "To change it here, Glassworks has to be allowed to draw over other apps. Connect the panel to a computer and run Kiln's Finish setting up, or allow it in Android's settings if the panel has them",
+  "settings.wifi.noLocation": "To change it here, Glassworks needs location access: without it, Android hides which network the panel is on. Connect the panel to a computer and run Kiln's Finish setting up, or allow it in Android's settings if the panel has them",
   "settings.wifi.blocked": "{now}. {how}"
 }
