@@ -19,6 +19,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -49,7 +50,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
 
     private var filter: BackdropFilter? = null
     private var css: String? = null
-    private var of: Any = this
+    private var of: Any? = null
     private var fresh: (() -> Drawable)? = null
     private var under = 0
     private var fill = 0
@@ -82,7 +83,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     fun follow(theme: ResolvedTheme, of: Any, under: Int, scrolling: View? = null, picture: Drawable? = null, fresh: () -> Drawable): Boolean {
         read.clear()
         val value = value(theme)
-        if (value != css) { css = value; filter = BackdropFilter.parse(value); trim() }
+        if (value != css) { css = value; filter = BackdropFilter.parse(value); again() }
         if (filter == null) { stop(); return false }
         this.fresh = fresh
         this.of = of
@@ -105,14 +106,30 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         if (listening) host.viewTreeObserver.removeOnPreDrawListener(this)
         listening = false
         fresh = null
+        of = null // a photo's bitmap
         making = null
+        failed = null
+        waits = false
+    }
+
+    /** The picture goes, and another is made for the next frame. */
+    private fun again() {
+        dropPicture()
         failed = null
     }
 
-    /** Android is low on memory: the picture goes. The page makes another when it next draws. */
-    fun trim() {
-        dropPicture()
-        failed = null
+    /** Set while a dropped picture waits for somebody to see the page. */
+    private var waits = false
+
+    /**
+     * Android is low on memory. On a page that shows, the picture stays: it's small, and would be made again for the next frame. One nobody
+     * sees gives it back until it shows.
+     */
+    fun lowMemory() {
+        if (host.nativeShown) return
+        again()
+        making = null
+        waits = true
     }
 
     private fun leave() {
@@ -132,6 +149,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
 
     override fun onPreDraw(): Boolean {
         val into = space ?: return true
+        if (waits && !host.nativeShown) return true
+        waits = false
         make(into)
         if (pane.glass == null) return true
         if (seen != IslandSpill.epoch) find(into)
@@ -144,6 +163,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     private fun make(into: View) {
         val make = fresh ?: return
         val filter = filter ?: return
+        val of = of ?: return
         val key = Key(of, into.width, into.height, filter.blurPx * host.dp, fill)
         if (key.w == 0 || key.h == 0 || key == made || key == failed) return
         // One at a time: a page that's still growing asks again once this one is here.
@@ -153,11 +173,20 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         making = key
         val under = under
         worker.execute {
-            val now = make().apply { setBounds(0, 0, key.w, key.h) }
-            val picture = GlassPicture.draw(now, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
-            val both = picture?.let { Pictures(it, key.fill, filled(it.bitmap, key.fill)) }
+            val both = pictures(make, under, filter, key)
             host.mainHandler.post { arrived(key, both) }
         }
+    }
+
+    /** On [worker]. Null when there can't be one: a throw here would end the app, and it's only a blur. */
+    @Suppress("TooGenericExceptionCaught") // whatever a drawable throws off the main thread
+    private fun pictures(make: () -> Drawable, under: Int, filter: BackdropFilter, key: Key): Pictures? = try {
+        val now = make().apply { setBounds(0, 0, key.w, key.h) }
+        val picture = GlassPicture.draw(now, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
+        picture?.let { Pictures(it, key.fill, filled(it.bitmap, key.fill)) }
+    } catch (e: RuntimeException) {
+        if (!logged) { logged = true; Log.w("VitroGlass", "no blur behind the cards", e) }
+        null
     }
 
     /** [plain] with [fill] over it, or null where that's the same, nothing shows through, or no memory is left: then a filter does it. */
@@ -336,6 +365,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     companion object {
         const val VARIABLE = "ha-card-backdrop-filter"
         private const val HUGE = 1e7f
+
+        /** One line in the log is enough. */
+        @Volatile private var logged = false
 
         private val ANY = Regex("""backdrop-filter\s*:\s*(\w+)""")
 

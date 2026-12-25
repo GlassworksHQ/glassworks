@@ -40,7 +40,7 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
         }
 
         /**
-         * The first half, on the main thread, where drawables are drawn: [background], whose bounds are the page's, over the
+         * The first half, on any thread, for a [background] nobody else draws: it, whose bounds are the page's, over the
          * page's own color [under]. It's drawn at twice the small size, so that a photo's detail is averaged and not skipped.
          * Null, and so no blur, for an empty page, with no memory left, and for a picture only the GPU can draw.
          */

@@ -269,14 +269,25 @@ class CardGlassTest {
         show(tiles)
         frame()
         assertNotNull(glass.picture)
-        @Suppress("DEPRECATION") vv.keptViews.lowMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
-        assertNull(glass.picture)
+        @Suppress("DEPRECATION") fun low() = vv.keptViews.lowMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        val there = glass.picture
+        low()
+        assertTrue("on a page that shows it stays", there === glass.picture)
+        vv.cover.set(true)
+        low()
+        assertNull("under the photos it goes", glass.picture)
         assertTrue("the cards have their fill at once", cards.none { it.surface.fillElsewhere })
         frame(); idle(); frame()
-        assertNotNull("and the page makes another", glass.picture)
+        assertNull("and isn't made again for nobody", glass.picture)
+        vv.cover.set(false)
+        frame(); idle(); frame()
+        assertNotNull("the page shows and makes another", glass.picture)
         val parent = vv.parent as ViewGroup
         parent.removeView(vv)
         assertNull(glass.picture)
+        for (name in listOf("of", "fresh", "made", "making", "failed", "space")) {
+            assertNull("$name: a photo's bitmap isn't held", CardGlass::class.java.getDeclaredField(name).apply { isAccessible = true }.get(glass))
+        }
         assertNull(vv.shell.background)
         parent.addView(vv, FrameLayout.LayoutParams(600, 400))
         idle(1000); frame()
@@ -329,6 +340,23 @@ class CardGlassTest {
             assertTrue("and there again", first.surface.fillElsewhere)
         }
         assertEquals(read, glass.sheetsRead)
+    }
+
+    /** It's another thread: a throw there would end the app. */
+    @Test fun aBackgroundThatCantBeDrawnIsNoBlurAndTriedOnce() {
+        show(tiles)
+        frame()
+        var tries = 0
+        val theme = cards.first().cardScope.theme
+        glass.follow(theme, "another", Color.BLACK) {
+            object : android.graphics.drawable.ColorDrawable(Color.RED) {
+                override fun draw(canvas: Canvas) { tries++; error("no") }
+            }
+        }
+        repeat(3) { frame(); idle() }
+        assertNull(glass.picture)
+        assertEquals(1, tries)
+        assertTrue(cards.none { it.surface.fillElsewhere })
     }
 
     @Test fun whatTheThemeSays() {
