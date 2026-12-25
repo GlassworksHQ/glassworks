@@ -1,43 +1,34 @@
 {
- "title": "A tile whose update feature asks about a backup: HA's frontend draws the view",
+ "title": "A tile with a lawn mower command Home Assistant doesn't have: HA's frontend draws the view",
  "route": "frontend",
  "card": {
   "type": "tile",
-  "entity": "update.hallway_display",
+  "entity": "lawn_mower.garden",
   "features": [
    {
-    "type": "update-actions",
-    "backup": "ask"
+    "type": "lawn-mower-commands",
+    "commands": [
+     "mulch"
+    ]
    }
   ]
  },
  "fixture": {
   "states": {
-   "update.hallway_display": {
-    "state": "on",
+   "lawn_mower.garden": {
+    "state": "docked",
     "last_changed": "-230m",
     "attributes": {
-     "friendly_name": "Hallway Display",
-     "title": "Hallway Display",
-     "auto_update": false,
-     "display_precision": 0,
-     "in_progress": false,
-     "update_percentage": null,
-     "skipped_version": null,
-     "release_summary": null,
-     "release_url": null,
-     "entity_picture": null,
-     "installed_version": "2026.10.1",
-     "latest_version": "2026.11.0",
-     "supported_features": 13
+     "friendly_name": "Garden Mower",
+     "supported_features": 7
     }
    }
   },
   "entities": [
    {
-    "ei": "update.hallway_display",
+    "ei": "lawn_mower.garden",
     "pl": "demo",
-    "en": "Hallway Display"
+    "en": "Garden Mower"
    }
   ]
  }
