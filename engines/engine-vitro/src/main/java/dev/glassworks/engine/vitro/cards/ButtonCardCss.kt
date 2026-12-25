@@ -449,6 +449,11 @@ internal class PageLengths(private val page: () -> HostViewport) {
     fun box(raw: String, auto: Boolean = false) = ButtonCardCss.box(raw, auto, page())?.onEach(::note)
     fun tracks(raw: String) = CssGridSpec.tracks(raw) { length(it) }
 
+    /** A fluid length (`vw`/`vh`, `clamp`/`min`/`max`, [dev.glassworks.engine.vitro.theme.CssFluidLength]), noting if it read the page's size. */
+    fun fluid(raw: String, em: Float): Float? = page().let { p ->
+        dev.glassworks.engine.vitro.theme.CssFluidLength.dp(raw, em, p.widthCss, p.heightCss) { askPage = true }
+    }
+
     private fun note(length: ButtonCardCss.Length) { if (length.unit == "vw" || length.unit == "vh") askPage = true }
 
     /** A `transform` of one `translate()`, across and down; null for any other. */

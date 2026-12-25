@@ -352,11 +352,12 @@ class HostViewportTest {
         val clampCss = ".title { font-size: clamp(30px, 6vw, 44px) !important; line-height: 10vh !important; } .header { padding-top: 5vh !important; }"
         val varCss = "ha-card { --sz: 5vw; } .title { font-size: var(--sz) !important; }"
         val pxCss = ".title { font-size: 32px !important; }"
-        val vv = page(1000, 800, """{"cards": [
+        val vv = page(1000, 800, """{"type": "custom:grid-layout", "layout": {"grid-template-columns": "1fr"}, "cards": [
             {"type": "custom:mushroom-title-card", "title": "Clamp", "card_mod": {"style": "$clampCss"}},
             {"type": "custom:mushroom-title-card", "title": "Var", "card_mod": {"style": "$varCss"}},
             {"type": "custom:mushroom-title-card", "title": "Fixed", "card_mod": {"style": "$pxCss"}}
         ]}""")
+        val firstView = vv.viewCache[0]
         fun titleCard(text: String) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.MushroomTitleCardView>()
             .single { (it.getChildAt(0) as TextView).text.toString() == text }
         fun titleTv(text: String) = titleCard(text).getChildAt(0) as TextView
@@ -370,8 +371,9 @@ class HostViewportTest {
         assertEquals(50f * 1.5f, titleTv("Var").textSize, 0.2f)
         assertEquals(32f * 1.5f, fixedTv.textSize, 0.2f)
 
-        // Resize to 600 x 500: 6vw = 36px, 10vh = 50px, padTop 5vh = 25px, var 5vw = 30px; same view instances kept.
+        // Resize to 600 x 500: view is not rebuilt; 6vw = 36px, 10vh = 50px, padTop 5vh = 25px, var 5vw = 30px.
         vv.resize(600, 500)
+        assertSame("single-column grid view is not rebuilt", firstView, vv.viewCache[0])
         assertSame(clampTv, titleTv("Clamp"))
         assertSame(fixedTv, titleTv("Fixed"))
         assertEquals(36f * 1.5f, clampTv.textSize, 0.2f)
@@ -382,6 +384,7 @@ class HostViewportTest {
 
         // Resize to 400 x 500: 6vw = 24 -> clamped at 30px.
         vv.resize(400, 500)
+        assertSame(firstView, vv.viewCache[0])
         assertEquals(30f * 1.5f, clampTv.textSize, 0.2f)
         assertEquals(20f * 1.5f, titleTv("Var").textSize, 0.2f)
 

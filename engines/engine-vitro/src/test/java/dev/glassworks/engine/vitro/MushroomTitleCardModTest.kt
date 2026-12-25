@@ -20,7 +20,9 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -231,7 +233,12 @@ class MushroomTitleCardModTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> },
             subscribeTemplate = { text, got -> subscribes++; answers[text] = got; { answers.remove(text) } },
-            subscribeWs = { _, _, _ -> {} },
+            subscribeWs = { ask, got, _ ->
+                subscribes++
+                val text = ask.getString("template")
+                answers[text] = { got(JSONObject().put("result", it)) }
+                { answers.remove(text) }
+            },
         ).apply { session.viewport = viewport }
         fun build(css: String, title: String = "{{ now() }}") = MushroomTitleCardView(
             page,
@@ -244,12 +251,13 @@ class MushroomTitleCardModTest {
         layout(v)
         val tv = v.title()
         assertEquals(1, subscribes)
+        assertTrue(v.followsPageSize)
         assertEquals("Hello", tv.text.toString())
         assertEquals(40f, tv.textSize, 0.06f)
         assertEquals(4f, tv.letterSpacing * tv.textSize, 0.06f)
 
         viewport.resized(600, 600)
-        (v as? dev.glassworks.engine.vitro.ui.FollowsViewport)?.viewportChanged()
+        v.viewportChanged()
         layout(v)
         assertSame("restyles existing TextView in place", tv, v.title())
         assertEquals("does not re-subscribe template on resize", 1, subscribes)
@@ -260,9 +268,10 @@ class MushroomTitleCardModTest {
         // Losing non-!important vw rule must not mark the card as viewport-dependent.
         val losing = build(".title { font-size: 5vw; }", title = "Static")
         val losingTv = losing.title()
+        assertFalse(losing.followsPageSize)
         assertEquals(24f, losingTv.textSize, 0.06f)
         viewport.resized(1000, 600)
-        (losing as? dev.glassworks.engine.vitro.ui.FollowsViewport)?.viewportChanged()
+        losing.viewportChanged()
         assertSame(losingTv, losing.title())
         assertEquals(24f, losingTv.textSize, 0.06f)
     }
