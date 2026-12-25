@@ -770,19 +770,19 @@ class PanelDevice(
                 prefs.useBrightnessRange(it, hardware.light) { screen.currentBrightness(prefs.manualBrightness) }
                 ui { screen.refreshBrightness() }
             },
-        ),
+        ).apply { authOnly = true },
         NumberEntity(
             "min_manual_brightness", name = "Minimum manual brightness", icon = "mdi:brightness-5", disabledByDefault = true,
             min = 1f, max = 99f, step = 1f, unit = "%", mode = 1,
             get = { prefs.minManualBrightness.toFloat() },
             set = { prefs.minManualBrightness = Math.round(it); ui { screen.refreshBrightness() } },
-        ),
+        ).apply { authOnly = true },
         NumberEntity(
             "max_manual_brightness", name = "Maximum manual brightness", icon = "mdi:brightness-7", disabledByDefault = true,
             min = 2f, max = 100f, step = 1f, unit = "%", mode = 1,
             get = { prefs.maxManualBrightness.toFloat() },
             set = { prefs.maxManualBrightness = Math.round(it); ui { screen.refreshBrightness() } },
-        ),
+        ).apply { authOnly = true },
         NumberEntity(
             "presence_range", "Presence range", "mdi:signal-distance-variant", disabledByDefault = true, min = 0f, max = 2.5f, step = 0.1f,
             unit = "m", mode = 2, deviceClass = "distance",

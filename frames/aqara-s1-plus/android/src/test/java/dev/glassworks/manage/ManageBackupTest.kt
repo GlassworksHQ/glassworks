@@ -4,7 +4,12 @@
 
 package dev.glassworks.manage
 
+import dev.glassworks.KioskPrefs
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.platform.AppBuild
+import dev.glassworks.s1.KioskApp
+import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.settings.S1Settings
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.ui.Mockup
 import dev.glassworks.web.HttpResponse
@@ -18,6 +23,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -121,6 +127,28 @@ class ManageBackupTest {
             assertTrue("Type it again on its page." in page())
             assertEquals(plain, sound)
         }
+    }
+
+    @Test fun restoringBothMirrorLimitsWidensTheRangeBeforeNarrowingIt() {
+        val app = RuntimeEnvironment.getApplication()
+        val prefs = KioskPrefs(app)
+        prefs.useBrightnessRange(true, hasLight = false) { 0.5f }
+        val runtime = KioskApp.runtime(TestFrames.mirror(app), build = AppBuild("1.0.0", 10000, debug = false))
+        val model = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = true, fullScreen = {}, context = app)
+        f.statusFn = { f.status.copy(sections = model.sections.filter { it.id == "screen" }) }
+
+        prefs.maxManualBrightness = 90
+        prefs.minManualBrightness = 80
+        val high = download()
+        prefs.minManualBrightness = 10
+        prefs.maxManualBrightness = 20
+        val low = download()
+        assertEquals(303, upload(high).status)
+        b.post(ManageBackup.RESTORE, form(page()))
+        assertEquals(80..90, prefs.manualBrightnessRange)
+        assertEquals(303, upload(low).status)
+        b.post(ManageBackup.RESTORE, form(page()))
+        assertEquals(10..20, prefs.manualBrightnessRange)
     }
 
     @Test fun aRestoreShowsTheChangesAndMakesOnlyThePickedOnes() {

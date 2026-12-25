@@ -140,6 +140,9 @@ class PanelDeviceScreenNumbersTest {
             mirror.screen.start(app)
             var window = -1f
             mirror.screen.onBrightness = { window = it }
+            for (id in listOf("custom_brightness_range", "min_manual_brightness", "max_manual_brightness")) {
+                assertTrue(id, entityList().single { it.objectId == id }.authOnly)
+            }
             val toggle = entityList().single { it.objectId == "custom_brightness_range" }
             toggle.command(ProtoMessage(ProtoWriter().fixed32(1, toggle.key, true).bool(2, true).toByteArray()))
             shadowOf(Looper.getMainLooper()).idle()
