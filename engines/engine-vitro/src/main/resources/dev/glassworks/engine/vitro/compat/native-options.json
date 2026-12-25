@@ -183,8 +183,9 @@
       }
     },
     "icon": {
-      "pattern": "^\\s*(mdi|hass):[A-Za-z0-9-]+\\s*$",
-      "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+      "pattern": "^\\s*((mdi|hass):[A-Za-z0-9-]+|(?!(mdi|hass|hassio|hademo):)[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+)\\s*$",
+      "why": "an icon is a set and a name, such as `mdi:lamp`",
+      "note": "Another set's icon is read out of the set's own files on Home Assistant (#3350, IconSets). A set Vitro can't find or read sends the view to HA's frontend when it opens (IconSets.unread), which a checker can't know. HA's own hassio: and hademo: aren't sets a dashboard names."
     },
     "rowEntity": {
       "entity": ["*"],
@@ -521,7 +522,7 @@
           "keys": {
             "entity": {"anyOf": [{"entity": ["*"]}, {"values": [""]}]},
             "name": "@name",
-            "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+            "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
             "show_name": {"values": [true, false]},
             "show_icon": {"values": [true, false]},
             "show_state": "any",
@@ -537,7 +538,7 @@
           "keys": {
             "entity": {"anyOf": ["@stateEntity", {"values": [""]}]},
             "name": "@name",
-            "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+            "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
             "show_name": {"values": [true, false]},
             "show_icon": {"values": [true, false]},
             "show_state": "any",
@@ -1426,7 +1427,7 @@
       "why": "Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself",
       "note": "What counts as HTML is ButtonCardCompat.isHtml's; the card draws the characters these references stand for. A name or a state from Home Assistant stays plain text"
     },
-    "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+    "bubbleIcon": {"anyOf": ["@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
     "bubbleLayout": {"values": ["normal", "large"], "why": "Vitro draws a pop-up's header in Bubble's normal and large layouts"},
     "bubbleLayouts": {"values": ["normal", "large", "large-2-rows", "large-sub-buttons-grid"]},
     "bubbleRows": {
@@ -2915,7 +2916,7 @@
     },
     "empty-state": {
       "keys": {
-        "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+        "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
         "icon_color": {
           "anyOf": [
             "@cssColor",
@@ -2931,7 +2932,7 @@
           "text": "text",
           "appearance": {"values": ["accent", "filled", "outlined", "plain"]},
           "variant": {"values": ["brand", "neutral", "success", "warning", "danger"]},
-          "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"},
+          "icon": {"anyOf": ["@icon", {"values": [""]}], "why": "an icon is a set and a name, such as `mdi:lamp`"},
           "tap_action": "@haAction"
         }}}
       }

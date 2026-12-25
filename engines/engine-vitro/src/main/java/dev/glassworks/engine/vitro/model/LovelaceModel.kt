@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -161,6 +162,9 @@ data class ViewConfig(
             c.type == "custom:auto-entities" || CardRouter.producedCards(c, perEntity = false).any { walk(it.value) }
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
+
+    /** The icons of other sets than MDI its native cards name themselves, by their keys (`phu:ard`): see [NamedIcons]. */
+    internal val namedIcons: Set<String> by lazy { NamedIcons.of(this) }
 
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }

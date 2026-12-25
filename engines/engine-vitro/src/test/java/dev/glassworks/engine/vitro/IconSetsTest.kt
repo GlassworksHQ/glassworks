@@ -25,9 +25,11 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.icons.IconSetFiles
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackReason
 import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
@@ -87,7 +89,10 @@ class IconSetsTest {
         var back: (() -> Unit)? = null
         override val folder: File = File(temporary.root, HaPageData.ICONS_CACHE)
         override fun resources() = scripts
-        override fun quiet(): Boolean { looks.incrementAndGet(); return idle }
+        override var app = "1"
+        var names = emptySet<String>()
+        override fun named() = names
+        override fun quiet(ms: Long): Boolean { looks.incrementAndGet(); return idle }
         override fun onceBack(atMost: Long, then: () -> Unit) { back = then }
         fun isBack() = back!!.also { back = null }()
     }
@@ -331,6 +336,108 @@ class IconSetsTest {
         asked.clear()
         pass(12 * 3_600)
         assertTrue("then it ends: ${asked.size}", asked.size in 73..80)
+    }
+
+    @Test fun iconsTheViewItselfNamesComeSoon() {
+        file("/set.js", set)
+        val page = Page(server(), listOf("/set.js"))
+        page.names = setOf("tst:wide")
+        IconSets.follow(page)
+        val wide = MdiIcons.pathFor("tst:wide")
+        page.idle = false
+        pass(30)
+        assertTrue("a finger is down", wide.isEmpty)
+        page.idle = true
+        pass(5)
+        assertFalse("not a minute after it's gone", wide.isEmpty)
+    }
+
+    @Test fun aSetThatIsntThereIsKeptAsSuch() {
+        file("/set.js", set)
+        val page = Page(server(), listOf("/set.js"))
+        val names = setOf("kuf:lamp", "tst:none")
+        page.names = names
+        IconSets.follow(page)
+        assertEquals("nobody knows yet", null, IconSets.unread(names, page.scripts))
+        names.forEach(MdiIcons::pathFor)
+        pass(40)
+        assertEquals("kuf", IconSets.unread(names, page.scripts))
+        assertEquals("read, but no such icon: Home Assistant shows nothing either", null, IconSets.unread(setOf("tst:none"), page.scripts))
+        assertEquals("other resources may have it", null, IconSets.unread(names, page.scripts + "/kuf.js"))
+        // It's written in the background.
+        val until = System.nanoTime() + 10_000_000_000L
+        while (page.folder.list().orEmpty().none { it.endsWith(".sets.json") } && System.nanoTime() < until) Thread.sleep(2)
+        // The next start knows at once.
+        IconSets.resetForTests()
+        IconSets.follow(page)
+        assertEquals("kuf", IconSets.unread(names, page.scripts))
+        // A newer app may read more.
+        IconSets.resetForTests()
+        page.app = "2"
+        IconSets.follow(page)
+        assertEquals(null, IconSets.unread(names, page.scripts))
+        names.forEach(MdiIcons::pathFor)
+        file("/set.js", set.replace("tst", "kuf"))
+        pass(40)
+        assertEquals("and does", null, IconSets.unread(names - "tst:none", page.scripts))
+    }
+
+    private fun views(vararg cards: String) =
+        LovelaceParser.parseDashboard(JSONObject("""{"views": [${cards.joinToString { """{"title": "A", "cards": [$it]}""" }}]}"""))
+
+    /** The view stays native while it's open, whatever is found out meanwhile, and is decided again when it's opened next. */
+    @Test fun aViewWithAnUnreadableSetGoesToHomeAssistantTheNextTimeItOpens() {
+        file("/set.js", set)
+        val base = server()
+        val dashboard = views(
+            """{"type": "tile", "entity": "light.desk", "icon": "kuf:lamp"}""",
+            """{"type": "entities", "entities": [{"entity": "light.desk", "icon": "TST:Wide"}]}""",
+        )
+        val view = VitroView(activity, EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }, 0xFF000000.toInt())
+        view.useTestSession(haBase = base)
+        view.resourcesList = listOf(LovelaceResource("/set.js", "module"))
+        val page = Page(base, listOf("/set.js"))
+        IconSets.follow(page)
+        assertEquals("nobody knows yet: native", null, view.fallbackReason(dashboard.views[0]))
+        view.setDashboard(dashboard, null)
+        activity.setContentView(view)
+        MdiIcons.pathFor("tst:wide")
+        pass(40)
+        assertEquals("not while someone looks at it", null, view.fallbackReason(dashboard.views[0], opening = false))
+        assertEquals("icons of the set `kuf`, which it can't find or read", view.fallbackReason(dashboard.views[0]))
+        assertEquals("its set was read", null, view.fallbackReason(dashboard.views[1]))
+        assertEquals(listOf("kuf"), IconSets.unreadSets())
+        view.resourcesList += LovelaceResource("/kuf.js", "module")
+        assertEquals("it may be in the new one", null, view.fallbackReason(dashboard.views[0]))
+        assertTrue(page.idle)
+    }
+
+    @Test fun theIconsAViewNamesItself() {
+        val stack = """{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "a.b", "icon": " PHU:Ard "}, {"type": "entities", "entities": [{"entity": "a.b", "icon": "hue:bulb"}]}]}"""
+        val others = """{"type": "tile", "entity": "a.b", "icon": "mdi:lamp"}, {"type": "tile", "entity": "a.b", "name": "kuf:no"}, {"type": "custom:acme-card", "icon": "kuf:theirs"}"""
+        assertEquals(setOf("phu:ard", "hue:bulb"), views("$stack, $others").views[0].namedIcons)
+        for (name in listOf(" PHU:Ard ", "hue:Bulb-Group", "tst:a_b")) {
+            assertEquals("the key IconSets has it by", setOf(MdiIcons.keyOf(name)), views("""{"type": "tile", "entity": "a.b", "icon": "$name"}""").views[0].namedIcons)
+        }
+    }
+
+    /** One script never answers: Home Assistant's page may get it, so the view needn't wait for hours. */
+    @Test fun aSetThatMayBeInADeadScriptIsUnreadToo() {
+        dead("/dead.js")
+        file("/set.js", set)
+        val page = Page(server(), listOf("/dead.js", "/set.js"))
+        IconSets.follow(page)
+        MdiIcons.pathFor("kuf:lamp")
+        pass(40)
+        assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
+        IconSets.resetForTests()
+        IconSets.follow(page)
+        assertEquals("not kept", null, IconSets.unread(setOf("kuf:lamp"), page.scripts))
+        file("/dead.js", set.replace("tst", "kuf").replace("wide", "lamp"))
+        val lamp = MdiIcons.pathFor("kuf:lamp")
+        pass(40)
+        assertFalse(lamp.isEmpty)
+        assertEquals(null, IconSets.unread(setOf("kuf:lamp"), page.scripts))
     }
 
     @Test fun onlyHomeAssistantsOwnFilesAreRead() {

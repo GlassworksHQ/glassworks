@@ -1651,8 +1651,9 @@
         }
       },
       "icon": {
-        "pattern": "^\\s*(mdi|hass):[A-Za-z0-9-]+\\s*$",
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "pattern": "^\\s*((mdi|hass):[A-Za-z0-9-]+|(?!(mdi|hass|hassio|hademo):)[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+)\\s*$",
+        "why": "an icon is a set and a name, such as `mdi:lamp`",
+        "note": "Another set's icon is read out of the set's own files on Home Assistant (#3350, IconSets). A set Vitro can't find or read sends the view to HA's frontend when it opens (IconSets.unread), which a checker can't know. HA's own hassio: and hademo: aren't sets a dashboard names."
       },
       "rowEntity": {
         "entity": [
@@ -2372,7 +2373,7 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "an icon is a set and a name, such as `mdi:lamp`"
               },
               "show_name": {
                 "values": [
@@ -2422,7 +2423,7 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "an icon is a set and a name, such as `mdi:lamp`"
               },
               "show_name": {
                 "values": [
@@ -4820,7 +4821,7 @@
             ]
           }
         ],
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "why": "an icon is a set and a name, such as `mdi:lamp`"
       },
       "bubbleLayout": {
         "values": [
@@ -9084,7 +9085,7 @@
                 ]
               }
             ],
-            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+            "why": "an icon is a set and a name, such as `mdi:lamp`"
           },
           "icon_color": {
             "anyOf": [
@@ -9133,7 +9134,7 @@
                       ]
                     }
                   ],
-                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                  "why": "an icon is a set and a name, such as `mdi:lamp`"
                 },
                 "tap_action": "@haAction"
               }

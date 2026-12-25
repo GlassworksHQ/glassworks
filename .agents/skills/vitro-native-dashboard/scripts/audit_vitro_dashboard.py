@@ -3004,6 +3004,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    if names_icon(card):
+        warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
     if names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
@@ -3048,6 +3050,26 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     holds = len(as_list(card.get("entities"))) if param == "cards" else -1
     for label, _, child in children:
         walk_card(child, f"{loc}.{label}", counts, triggers, warnings, holds)
+
+
+# The engine's NamedIcons.NOTE (and the site checker's): what a native card with an icon of another set than MDI is native on.
+NAMED_ICON_NOTE = ("its icon comes from another icon set, which Vitro reads on the panel: a set it can't find or read opens "
+                   "the view in Home Assistant's frontend")
+NAMED_ICON = re.compile(r"\s*(?!(?:mdi|hass|hassio|hademo):)[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+\s*")
+
+
+def names_icon(o: dict) -> bool:
+    """NamedIcons.own: an `icon` in a card's own config, not in a card it holds."""
+    for key, value in o.items():
+        if isinstance(value, str):
+            if (key == "icon" or key.endswith("_icon")) and NAMED_ICON.fullmatch(value):
+                return True
+        elif isinstance(value, list):
+            if key != "cards" and any(isinstance(v, dict) and names_icon(v) for v in value):
+                return True
+        elif isinstance(value, dict) and key != "card" and names_icon(value):
+            return True
+    return False
 
 
 # The engine's WebFallback.MATCHED_ROWS_NOTE (and the site checker's): what a native auto-entities card is native on.

@@ -81,6 +81,8 @@
   "settings.labs.fallback": "Home Assistant's frontend shows it, because Vitro doesn't draw {type}.",
   "settings.labs.frontend": "Home Assistant's frontend",
   "settings.labs.haFrontend": "HA's frontend",
+  "settings.labs.iconSet": "Vitro can't read the icon set {set}, so its icons stay empty.",
+  "settings.labs.iconSets": "Icon sets",
   "settings.labs.late": "The app crashed in Vitro three times in a row, each within ten minutes of starting, so the panel went back to the browser. Turn Vitro on to try it again.",
   "settings.labs.mixed": "{count, plural, one {Vitro draws it natively, with 1 card in a browser view of its own.} other {Vitro draws it natively, with {count} cards in browser views of their own.}}",
   "settings.labs.native": "Native",
