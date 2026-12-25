@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.model.GridTemplateAreas
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaCssGrid
@@ -249,8 +250,6 @@ internal class LayoutCardAreaGrid(
         internal data class ItemSpec(val area: AreaPlacement, val colStart: Int? = null, val colSpan: Int = 1)
         internal data class Placement(val totalRows: Int, val totalCols: Int, val rects: List<AreaRect>)
 
-        private val QUOTED = Regex("\"([^\"]*)\"|'([^']*)'")
-        private val WS = Regex("[ \\t\\r\\n\\f]+")
         private val REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
         private val LINE_INT = Regex("""^(-?[1-9][0-9]*)$""")
         private val LINE_SPAN = Regex("""^span\s+([1-9][0-9]*)$""", RegexOption.IGNORE_CASE)
@@ -286,38 +285,8 @@ internal class LayoutCardAreaGrid(
             }
         }
 
-        /**
-         * Parses CSS `grid-template-areas` per CSS Grid Level 1 §7.3. Returns null when blank, `none`, malformed,
-         * rows have different lengths, or any named area is non-rectangular (CSS ignores invalid declarations).
-         */
-        internal fun parseAreas(raw: String?): List<List<String>>? {
-            val s = raw?.trim().orEmpty()
-            if (s.isEmpty() || s.equals("none", ignoreCase = true)) return null
-            val rows = QUOTED.findAll(s).map { m ->
-                (m.groupValues[1].ifEmpty { m.groupValues[2] }).trim().split(WS).filter { it.isNotEmpty() }.map { tok ->
-                    if (tok.all { it == '.' }) "." else tok
-                }
-            }.toList()
-            if (rows.isEmpty() || rows.any { it.isEmpty() } || QUOTED.replace(s, "").isNotBlank()) return null
-            val cols = rows[0].size
-            if (rows.any { it.size != cols }) return null
-            for (row in rows) {
-                for (tok in row) {
-                    if (tok != "." && tok.any { !isNameCodePoint(it) }) return null
-                }
-            }
-            for (name in rows.flatten().toSet()) {
-                if (name == ".") continue
-                val cells = rows.flatMapIndexed { r, row -> row.mapIndexedNotNull { c, n -> if (n == name) r to c else null } }
-                val r0 = cells.minOf { it.first }; val r1 = cells.maxOf { it.first }
-                val c0 = cells.minOf { it.second }; val c1 = cells.maxOf { it.second }
-                if (cells.size != (r1 - r0 + 1) * (c1 - c0 + 1)) return null
-            }
-            return rows
-        }
-
-        private fun isNameCodePoint(c: Char): Boolean =
-            c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' || c.code >= 0x80
+        /** Parses CSS `grid-template-areas` per CSS Grid Level 1 §7.3 ([GridTemplateAreas.parse]). */
+        internal fun parseAreas(raw: String?): List<List<String>>? = GridTemplateAreas.parse(raw)
 
         /** Parses `view_layout.grid-area` into [AreaPlacement]. */
         internal fun parseGridArea(raw: String?): AreaPlacement {

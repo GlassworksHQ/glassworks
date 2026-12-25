@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
+import dev.glassworks.engine.vitro.model.GridTemplateAreas
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
@@ -170,7 +171,7 @@ object NativeOptions {
             }
         }
         for (eff in layouts) {
-            val areas = dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.parseAreas(eff.text("grid-template-areas"))
+            val areas = GridTemplateAreas.parse(eff.text("grid-template-areas"))
             val colTokens = expandColumnTokens(eff.text("grid-template-columns").orEmpty())
             val areaCols = areas?.firstOrNull()?.size ?: 0
             val totalCols = maxOf(colTokens.size, areaCols)
