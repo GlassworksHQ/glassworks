@@ -157,7 +157,7 @@ class LoadingOverlayTest {
         assertEquals("to the last word", o.lineText.length, line.layout.getLineEnd(1))
         for (i in 0..1) assertTrue("line $i", line.layout.getLineWidth(i) <= line.width)
         assertTrue("${line.left}..${line.right}", line.left > 0 && line.right < o.width)
-        assertTrue("both lines show: ${line.layout.height} in ${line.height}", line.layout.height <= line.height)
+        assertTrue("both lines show: ${line.layout.height} in ${line.height}", line.layout.height + line.textSize / 2 <= line.height)
         assertTrue("button to ${button.bottom}, line ${line.top}..${line.bottom} of ${o.height}", button.bottom < line.top && line.bottom < o.height)
     }
 

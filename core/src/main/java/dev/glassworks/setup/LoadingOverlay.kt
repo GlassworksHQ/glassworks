@@ -130,6 +130,8 @@ class LoadingOverlay(
         // Offline can have more to say than fits beside each other: two lines, clear of the edges.
         if (state is State.Offline && line.paint.measureText(line.text.toString()) > w * 0.96f) {
             line.measure(MeasureSpec.makeMeasureSpec((w * 0.86f).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+            // The same room around them as around one line: without font padding, letters reach past the text's own height.
+            measureExact(line, line.measuredWidth, line.measuredHeight + (LINE_CSS * 0.6f * scale).toInt())
         } else measureExact(line, w, (LINE_CSS * 1.6f * scale).toInt())
     }
 
