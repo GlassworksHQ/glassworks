@@ -92,6 +92,8 @@ data class EngineSettings(
      * [dashboard].
      */
     val localOrigin: String? = null,
+    /** The log leaves out [secureHosts]: someone's phone, not a panel (dev.glassworks.pocket.PocketMode.keepsQuiet). */
+    val quiet: Boolean = false,
 ) {
     /** [zoom] as Android's `densityDpi`, 0 for the screen's own: every engine draws at this one, so their pages match. */
     val densityDpi: Int get() = if (zoom > 0f) Math.round(zoom * 160f) else 0

@@ -15,6 +15,7 @@ import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.Home
 import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
@@ -44,11 +45,23 @@ internal class SetupHome(
 
     companion object {
         /**
-         * Pocket: [home], signed in, is one of the app's homes from here on. It isn't open yet. [space] has the storage its
-         * login page used ([Homes.newSpace]). Null when it couldn't be saved.
+         * Pocket: [home], signed in, is one of the app's homes from here on. It isn't open yet, and until it is it counts as
+         * unfinished ([Home.adding]). [space] has the storage its login page used ([Homes.newSpace]). Null when it couldn't
+         * be saved.
          */
         fun add(context: Context, home: SetupHome, space: String?): SetupHome? =
-            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space)?.let { home.with(id = it.id) }
+            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true)?.let { home.with(id = it.id) }
+
+        /** Pocket: the home that was [add]ed and never opened, or null. Also null while the key store can't open its sign-in. */
+        fun unfinished(context: Context): SetupHome? {
+            val homes = KioskPrefs(context).homes ?: return null
+            val home = homes.all.firstOrNull { it.adding } ?: return null
+            return SetupHome(home.base ?: return null, home.address?.source.orEmpty(), home.name.orEmpty(), homes.signIn(home.id) ?: return null, id = home.id)
+        }
+
+        /** Nobody wants [home], which was [add]ed: it goes, and its sign-in ends. Not once it has been opened. False when it couldn't be removed. */
+        fun drop(context: Context, home: SetupHome): Boolean =
+            home.id == null || KioskPrefs(context).homes?.get(home.id)?.adding != true || HaAuth.removeHome(home.id)
 
         /** Pocket: opens [home], which was [add]ed, with its dashboard. Close the last home's page first. False when it couldn't be saved. */
         fun open(context: Context, home: SetupHome): Boolean {

@@ -269,6 +269,16 @@ class PocketModeTest {
         assertFalse(config.getBoolean("hideSidebar"))
     }
 
+    /** The browser is told the homes' addresses, and says what it was told: not in a phone's log. */
+    @Test fun thePhonesLogDoesntNameTheHomesTheBrowserKnows() {
+        org.robolectric.shadows.ShadowLog.clear()
+        pocket()
+        val config = org.robolectric.shadows.ShadowLog.getLogs().map { it.msg.orEmpty() }.last { it.startsWith("Gecko config") }
+        assertTrue(config, "layout." in config || "dom." in config)
+        assertFalse(config, "192.0.2.10" in config)
+        assertTrue("and it still has them", "192.0.2.10" in java.io.File(app.filesDir, "geckoview-config.yaml").readText())
+    }
+
     @Test fun signedOutItOpensHomeAssistantsLoginPage() {
         pocket(signedIn = false)
         assertTrue(loads().toString(), loads().single().startsWith("$base/auth/authorize?"))

@@ -89,6 +89,7 @@ internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, 
                 setPadding(ui.px(26f), ui.px(8f), ui.px(26f), ui.px(8f))
                 background = GradientDrawable().apply { cornerRadius = 24 * ui.dp; setColor(ink) }
                 isFocusable = true
+                accessibilityDelegate = AsButton
                 setOnClickListener { again() }
             }, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = ui.px(18f) })
         }

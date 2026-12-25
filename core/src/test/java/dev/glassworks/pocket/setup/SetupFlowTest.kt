@@ -133,6 +133,7 @@ class SetupFlowTest {
     private val realAuthHttp = HaAuth.http
     private val realExit = PocketSetupActivity.exit
     private val adder = PocketSetupActivity::class.java.getDeclaredField("adder").apply { isAccessible = true }
+    private val declined = PocketSetupActivity::class.java.getDeclaredField("declined").apply { isAccessible = true }
     private var dashboard: ActivityController<PocketActivity>? = null
 
     /** How often the app ended itself to start again. The real one would end the tests, and Gradle calls that a success. */
@@ -176,6 +177,7 @@ class SetupFlowTest {
         engine.loads.clear()
         engine.pages.clear()
         adder.set(null, null)
+        declined.set(null, null)
         PocketSetupActivity.exit = { ends++ }
         PocketSetupActivity.http = { http }
         PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
@@ -442,6 +444,7 @@ class SetupFlowTest {
         dashboard?.destroy()
         dashboard = null
         adder.set(null, null)
+        declined.set(null, null)
         engine.loads.clear()
         return kept
     }
@@ -581,22 +584,169 @@ class SetupFlowTest {
         assertEquals(2, homes.all.size)
     }
 
-    @Test fun killedOnceSignedInTheHomeIsThere() {
+    /** As a first run does. Whoever signed in and was called away finds it there, and isn't left with a home they never saw. */
+    @Test fun killedOnceSignedInTheIconGoesOnWithIt() {
         pocket()
         val first = homes.current!!.id
         add(); type(away); logIn(away)
         see("Hi, Alex")
         val kept = killed()
-        assertFalse("no token in what Android keeps", kept.toString().contains("made-up") || kept.keySet().any { "made-up" in kept.get(it).toString() })
+        assertTrue("nothing of it in what Android keeps", kept.keySet().none { "cabin.example" in kept.get(it).toString() || "made-up" in kept.get(it).toString() })
         assertEquals("the one that was open still is", first, homes.current!!.id)
-        assertEquals(2, homes.all.size)
-        show(PocketActivity::class.java).let { assertFalse("the app starts as ever", it.isFinishing) }
-        dashboard!!.pause().stop()
         started()
-        add(kept)
+        assertTrue(show(PocketActivity::class.java).isFinishing)
+        assertEquals(listOf(PocketSetupActivity::class.java.name), started())
+        dashboard = null
+        add()
         see("Hi, Alex")
         until("the dashboard") { homes.current!!.id != first }
         assertEquals("the same one, not a third", 2, homes.all.size)
+        assertFalse(homes.current!!.adding)
+        controller.pause().stop().destroy()
+        assertFalse("and the icon opens it from here on", show(PocketActivity::class.java).isFinishing)
+    }
+
+    @Test fun orItGoesIfNobodyWantsIt() {
+        pocket()
+        val first = homes.current!!.id
+        add(); type(away); logIn(away)
+        see("Hi, Alex")
+        killed()
+        add()
+        back(); back()
+        assertEquals(listOf(first), homes.all.map { it.id })
+        until("its end") { revoked.isNotEmpty() }
+    }
+
+    /** Signed in to another home, killed, and opened since: [use] says how. Then "Add a home" brings back what Android kept. */
+    private fun usedSince(use: (String) -> Unit): String {
+        pocket()
+        val first = homes.current!!.id
+        add(); type(away); logIn(away)
+        see("Hi, Alex")
+        val kept = killed()
+        val second = homes.all.single { it.id != first }.id
+        use(second)
+        started()
+        add(kept)
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        return second
+    }
+
+    @Test fun aHomeInUseIsNotGivenUpByAnOldSetup() {
+        val second = usedSince { assertTrue(HaAuth.openHome(it)) }
+        back(); back()
+        assertEquals(2, homes.all.size)
+        assertEquals(second, homes.current!!.id)
+        assertEquals("made-up-refresh", homes.signIn(second)?.refreshToken)
+        assertTrue("its sign-in too", revoked.isEmpty() && ended.isEmpty())
+    }
+
+    @Test fun norByPickingAThird() {
+        val second = usedSince { assertTrue(HaAuth.openHome(it)) }
+        type(one); logIn(one)
+        until("the third") { homes.all.size == 3 }
+        assertEquals("made-up-refresh", homes.signIn(second)?.refreshToken)
+        assertTrue(revoked.isEmpty() && ended.isEmpty())
+    }
+
+    /** The same with the setup still there, in the background. */
+    @Test fun norWhileItWaitsInTheBackground() {
+        pocket()
+        add(); type(away); logIn(away)
+        see("Hi, Alex")
+        back()
+        controller.pause().stop()
+        val second = homes.all.last().id
+        assertTrue(HaAuth.openHome(second))
+        controller.restart().resume()
+        idle()
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        back()
+        assertEquals(second, homes.current!!.id)
+        assertTrue(revoked.isEmpty())
+    }
+
+    @Test fun addAHomeStartsFreshAndTheIconGoesOn() {
+        pocket()
+        add(); type(away)
+        val kept = killed()
+        assertFalse("nobody signed in: the dashboard", show(PocketActivity::class.java).isFinishing)
+        dashboard!!.pause().stop()
+        started()
+        PocketSetupActivity.addAnother(app)
+        assertEquals(listOf(PocketSetupActivity::class.java.name), started())
+        val pages = engine.loads.size
+        add(kept)
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        idle(2_000)
+        assertEquals("no login page from another time", pages, engine.loads.size)
+        assertFalse("the dashboard waits", dashboard!!.get().isFinishing)
+
+        // One that is still there, and not made again.
+        type(away)
+        PocketSetupActivity.addAnother(app)
+        controller.newIntent(PocketSetupActivity.addHome(app))
+        idle()
+        assertTrue(texts().toString(), "Looking for your home" in texts())
+        assertTrue("its page is closed", engine.pages.isEmpty())
+    }
+
+    /** With the key store out it can't be removed: the dashboard comes all the same, and it's asked about next time. */
+    @Test fun aHomeThatCantGoNowIsOfferedLater() {
+        pocket()
+        add(); type(away); logIn(away)
+        see("Hi, Alex")
+        declined.set(null, homes.all.last().id) // as dropAdded does when it can't be removed
+        controller.pause().stop().destroy()
+        assertFalse("not over and over", show(PocketActivity::class.java).isFinishing)
+        declined.set(null, null) // the next start
+        assertTrue(show(PocketActivity::class.java).isFinishing)
+    }
+
+    /** The answer was on its way as Android took the screen down. */
+    @Test fun aSignInThatComesAsTheScreenGoesIsEnded() {
+        exchange = CountDownLatch(1)
+        open(); type(three); logIn(three)
+        until("the exchange") { exchanged[three] == 1 }
+        exchange.countDown()
+        Thread.sleep(500) // it's there now, and nobody has read it
+        controller.pause().stop().destroy()
+        until("its end") { ended.isNotEmpty() }
+        assertEquals("made-up-refresh", ended.poll()!!.refreshToken)
+        assertNull(KioskPrefs(app).auth)
+    }
+
+    @Test fun tryAgainSavesAlsoWithoutAnAnswer() {
+        pocket()
+        val first = homes.current!!.id
+        PocketSetupActivity.connect = { throw java.io.IOException("nobody") }
+        add(); type(away); logIn(away)
+        see("Home Assistant didn't answer")
+        val file = app.getSharedPreferences("homes", 0)
+        val disk = file.all.filterValues { it is String }
+        assertTrue(HaAuth.removeHome(homes.all.last().id)) // the disk is full, say
+        tap("Open my default dashboard")
+        assertTrue(texts().toString(), "That home couldn't be saved" in texts())
+        assertEquals(emptyList<String?>(), started())
+        file.edit().apply { disk.forEach { (k, v) -> putString(k, v as String) } }.commit()
+        tap("Try again")
+        assertNotEquals(first, homes.current!!.id)
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+    }
+
+    @Test fun aHomeThatWontOpenIsSaid() {
+        pocket()
+        val second = homes.add(away, "manual", "Cabin", signIn = StoredAuth(away, "$away/glassworks/", "made-up-second"))!!
+        add()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText("cabin.example")
+        tap("Continue")
+        see("You have this address already")
+        assertTrue(HaAuth.removeHome(second.id))
+        tap("Cabin")
+        assertEquals("That didn't work. Try again.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertEquals(emptyList<String?>(), started())
     }
 
     @Suppress("UNCHECKED_CAST")

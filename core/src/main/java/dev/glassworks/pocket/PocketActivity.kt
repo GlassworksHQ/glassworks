@@ -133,7 +133,7 @@ class PocketActivity : Activity() {
             finish()
             return
         }
-        if (PocketSetupActivity.addsHome) { // someone went away from there, and comes back by the app's icon
+        if (PocketSetupActivity.addsHome(this)) { // someone went away from there, and comes back by the app's icon
             handedOver = true
             startActivity(PocketSetupActivity.addHome(this))
             finish()
@@ -414,7 +414,7 @@ class PocketActivity : Activity() {
     }
 
     /** Over this activity, which stays as it is until someone has picked a home there ([letGo]). */
-    private fun addHome() = startActivity(PocketSetupActivity.addHome(this))
+    private fun addHome() = PocketSetupActivity.addAnother(this)
 
     /** [HomeFinder] over everything: the way to another home where the side menu can't be. */
     private fun findHome(why: HomeFinder.Why) {

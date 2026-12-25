@@ -23,6 +23,7 @@ import android.util.Log
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import android.widget.Toast
 import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.RestartActivity
@@ -66,8 +67,9 @@ private val T = Catalog("pocket")
  * which dashboard opens. [MainActivity] opens it while [FirstRun] is open. With [ADD_HOME] it starts at the home instead,
  * for an app that's Glassworks Pocket already ([PocketActivity] opens it): the one way to add a home.
  *
- * Each step is kept as it's done ([SetupHome]), so leaving the app, or losing its process, goes on from there. The sign-in
- * is Home Assistant's own page, as [dev.glassworks.page.PageAuth]'s is, but for the home picked here and not the open one.
+ * Each step is kept as it's done ([SetupHome]), so leaving the app, or losing its process, goes on from there. That's also
+ * so for one more home, once someone has signed in to it: the app's icon leads back here until it's opened, or let go. The
+ * sign-in is Home Assistant's own page, as [dev.glassworks.page.PageAuth]'s is, but for the home picked here and not the open one.
  *
  * [PocketActivity] waits under it with its page while someone only looks around, and goes before the login page opens
  * ([PocketActivity.letGo]): the engine has one page, and a tap on the app's icon would end everything over that activity,
@@ -77,6 +79,9 @@ class PocketSetupActivity : Activity() {
     private enum class Step { CHOOSE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
 
     private val handler = Handler(Looper.getMainLooper())
+
+    /** For what comes back from [work]. Never cleared: a sign-in that comes as this activity goes still has to end. */
+    private val answers = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "pocket-setup").apply { isDaemon = true } }
     private val tokens = HaTokenClient(http(10_000))
     private val signIn = PanelSignIn(tokens)
@@ -149,7 +154,7 @@ class PocketSetupActivity : Activity() {
         sheet = SignInSheet(this, night, close = ::closeSignIn, again = ::signInAgain)
         stage.sheet = sheet
         setContentView(stage)
-        if (adding) startAdding(savedInstanceState) else start()
+        if (adding) startAdding(savedInstanceState.takeUnless { takeFresh() }) else start()
     }
 
     /** Where it was left, or the beginning. */
@@ -168,26 +173,36 @@ class PocketSetupActivity : Activity() {
         if (kept.auth != null) go(Step.HELLO) else { go(whereFrom); go(Step.SIGN) }
     }
 
-    /** At the home, or where it was when Android ended the app under it. */
+    /** With the home someone has signed in to, at the login page Android ended the app over ([saved]), or at the search. */
     private fun startAdding(saved: Bundle?) {
-        val url = saved?.getString(AT) ?: return go(Step.FIND)
-        val id = saved.getString(AT_ID)
-        val auth = id?.let { KioskPrefs(this).homes?.signIn(it) }
-        if (id != null && auth == null) return go(Step.FIND)
-        val kept = SetupHome(url, saved.getString(AT_SOURCE).orEmpty(), saved.getString(AT_NAME).orEmpty(), auth, id = id)
+        val kept = SetupHome.unfinished(this)?.takeIf { it.id != declined }
+            ?: saved?.getString(AT)?.let { SetupHome(it, saved.getString(AT_SOURCE).orEmpty(), saved.getString(AT_NAME).orEmpty()) }
         home = kept
-        if (saved.getBoolean(AT_LOGIN)) goOn(kept) else go(Step.FIND)
+        if (kept == null) go(Step.FIND) else goOn(kept)
     }
 
-    /** Only which home. Its sign-in is where every home's is. */
+    /** "Add a home" was tapped, and this was still there from another time: that's over. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (adding && takeFresh()) startOver()
+    }
+
+    private fun startOver() {
+        home = null
+        account = null
+        pick = null
+        typed = ""
+        homes.clear()
+        go(Step.FIND)
+    }
+
+    /** Which login page is up, and nothing of a sign-in: that's on disk, with every home's. */
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
-        val at = home?.takeIf { adding && !handedOver } ?: return
+        val at = home?.takeIf { adding && !handedOver && step == Step.SIGN } ?: return
         out.putString(AT, at.url)
         out.putString(AT_SOURCE, at.source)
         out.putString(AT_NAME, at.name)
-        out.putString(AT_ID, at.id)
-        out.putBoolean(AT_LOGIN, step >= Step.SIGN)
     }
 
     override fun onStart() {
@@ -200,6 +215,8 @@ class PocketSetupActivity : Activity() {
             finish()
             return
         }
+        // It has been opened, or removed, in the meantime: not this screen's any more.
+        if (home?.id != null && SetupHome.unfinished(this)?.id != home?.id) startOver()
         if (step in SEARCHES) look()
         waiting?.also { waiting = null }?.invoke()
     }
@@ -297,7 +314,7 @@ class PocketSetupActivity : Activity() {
         val asked = turn
         work.execute {
             val answer = ask()
-            handler.post { if (turn == asked && !isDestroyed) then(answer) else late(answer) }
+            answers.post { if (turn == asked && !isDestroyed) then(answer) else late(answer) }
         }
     }
 
@@ -428,10 +445,11 @@ class PocketSetupActivity : Activity() {
     /** One of [mine], as far as its address and its name say. */
     private fun have(f: HaDiscovery.Found) = mine().any { FrontendUrls.sameOrigin(it.base, f.url) && (f.name.isEmpty() || it.name.isNullOrBlank() || it.name == f.name) }
 
-    /** Someone signed in to a home here and went back for another one, or for none: it goes again, and its sign-in ends. */
+    /** Someone signed in to a home here and went back for another one, or for none. One that can't go now is asked about on the app's next start. */
     private fun dropAdded() {
-        home?.id?.let(HaAuth::removeHome)
-        if (adding) home = null
+        if (!adding) return
+        home?.let { if (!SetupHome.drop(this, it)) declined = it.id }
+        home = null
     }
 
     /** What's known so far. False when it couldn't be written. */
@@ -578,7 +596,7 @@ class PocketSetupActivity : Activity() {
     /** The chosen dashboard lies down as the last plate of the stack, and unfolds into the app. */
     private fun launch() {
         if (step == Step.LAUNCH) return
-        val who = account ?: return
+        val who = account ?: return finishSetup(null) // it never said which dashboards there are, and saving failed
         val i = pick?.row?.chosen?.coerceAtLeast(0) ?: 0
         val chosen = who.dashboards.getOrNull(i) ?: who.dashboards.first()
         val card = pick?.row?.takeIf { it.isAttachedToWindow }?.card(i)
@@ -652,7 +670,7 @@ class PocketSetupActivity : Activity() {
         Log.w(TAG, "Pocket setup: the home couldn't be saved")
         leaf?.let(stage::removeView)
         leaf = null
-        if (step == Step.ALREADY) return go(Step.ALREADY)
+        if (step == Step.ALREADY) return Toast.makeText(this, T("pocket.notDone"), Toast.LENGTH_LONG).show()
         step = Step.PICK
         turn++
         stage.show(scenes.notSaved(), Pose.HELLO)
@@ -741,16 +759,30 @@ class PocketSetupActivity : Activity() {
         private const val AT = "at"
         private const val AT_SOURCE = "at_source"
         private const val AT_NAME = "at_name"
-        private const val AT_ID = "at_id"
-        private const val AT_LOGIN = "at_login"
 
-        /** Someone is adding a home: the app's icon leads back there, not to the dashboard ([PocketActivity]). */
-        internal val addsHome get() = adder != null
+        /**
+         * Someone is adding a home, or has signed in to one that was never opened, however long ago: the app's icon leads
+         * there, not to the dashboard ([PocketActivity]). It ends with that home open, or gone.
+         */
+        internal fun addsHome(context: Context) = adder != null || SetupHome.unfinished(context).let { it != null && it.id != declined }
+
+        /** The home that someone didn't want and that couldn't be removed: not offered again before the app's next start. */
+        private var declined: String? = null
+
+        /** "Add a home" was just tapped ([addAnother]). */
+        private var fresh = false
+        private fun takeFresh() = fresh.also { fresh = false }
+
+        /** Someone wants one more home: from its beginning, whatever Android still has of an earlier time. */
+        fun addAnother(context: Context) {
+            fresh = true
+            context.startActivity(addHome(context))
+        }
 
         /** The [me] of the one that does: another may already be up as the last one's end comes. */
         private var adder: Any? = null
 
-        /** Starts at the home, for an app that's Glassworks Pocket already. */
+        /** For an app that's Glassworks Pocket already: at the home, or where someone was with it. */
         fun addHome(context: Context): Intent = Intent(context, PocketSetupActivity::class.java).putExtra(ADD_HOME, true)
 
         /** This process has made Pocket's engine, and isn't Pocket yet. */

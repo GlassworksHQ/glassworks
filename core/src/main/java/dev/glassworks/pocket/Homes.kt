@@ -62,6 +62,8 @@ data class Home(
     val space: String = id,
     /** Someone has signed in to it. False for one that was just added, which goes again if nobody does. */
     val used: Boolean = false,
+    /** Someone signed in to it in Pocket's setup, and it hasn't been opened yet: the setup goes on with it, or lets it go. */
+    val adding: Boolean = false,
 ) {
     internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
     internal val address: HomeAddress? get() = addresses.firstOrNull()
@@ -129,12 +131,12 @@ class Homes internal constructor(
      * Adds a home at [address] (an origin, `HaUrls.normalize`), known as [name] if its Home Assistant has said. Nobody is
      * signed in to it, and it isn't open yet: `HaAuth.openHome` opens it, and Home Assistant's login page comes up. With a
      * [signIn] made elsewhere it's signed in, and with the [space] that was made in ([newSpace]) it keeps that. Null when it
-     * couldn't be saved.
+     * couldn't be saved. [adding]: see [Home.adding].
      */
-    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null): Home? = synchronized(lock) {
+    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null, adding: Boolean = false): Home? = synchronized(lock) {
         val s = state()
         val id = UUID.randomUUID().toString()
-        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null)
+        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding)
         val kept = if (signIn == null) null else (signIns() ?: return null) + (id to signIn)
         // Never open by itself, so last in line. The very first one is the current one: there's no other.
         home.takeIf { save(s.with(homes = s.homes + home, recent = s.recent + id), kept, taken = space) }
@@ -173,7 +175,9 @@ class Homes internal constructor(
     /** Makes [id] the current home. Only for `HaAuth.openHome`. */
     internal fun open(id: String): Boolean = synchronized(lock) {
         val s = state()
-        s.home(id) != null && (s.recent.firstOrNull() == id || save(s.with(recent = listOf(id) + (s.recent - id))))
+        val home = s.home(id) ?: return false
+        s.recent.firstOrNull() == id && !home.adding ||
+            save(s.with(homes = s.homes.map { if (it.id == id) it.copy(adding = false) else it }, recent = listOf(id) + (s.recent - id)))
     }
 
     /**
@@ -322,7 +326,7 @@ class Homes internal constructor(
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
                     .put("addresses", JSONArray(h.addresses.map { JSONObject().put("url", it.url).put("source", it.source).putOpt("id", it.id).put("chosen", it.chosen) }))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
-                    .putOpt("dashboards", h.dashboards.ifEmpty { null })
+                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("adding", h.adding.takeIf { it })
             }))
             .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
 
@@ -334,7 +338,7 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map { HomeAddress(it.optString("url"), it.optString("source"), it.optString("id").ifEmpty { null }, it.optBoolean("chosen")) },
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
-                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"),
+                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
                     )
                 },
                 recent = o.optJSONArray("recent").list(JSONArray::getString),

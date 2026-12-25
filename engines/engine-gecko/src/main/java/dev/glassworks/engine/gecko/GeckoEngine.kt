@@ -180,7 +180,7 @@ class GeckoEngine(
         }
         val f = File(context.filesDir, "geckoview-config.yaml")
         f.writeText(yaml)
-        Log.i(logTag, "Gecko config:\n$yaml")
+        Log.i(logTag, "Gecko config:\n${if (s.quiet) yaml.lines().filterNot { l -> s.secureHosts.any { it in l } }.joinToString("\n") else yaml}")
         return f
     }
 
