@@ -109,6 +109,7 @@ object S1Settings {
             deviceTitle = frameName(runtime),
             pin = runtime.pinLock(context),
             brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
+            discovery = runtime::discovery,
             wifi = WifiSettings.item(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
         )
         // One pane's failure leaves the others' pages.

@@ -96,8 +96,12 @@ class KioskPrefs(
     /** How [haUrl] was learnt: `mdns`, `esphome`, `manual` (HaDiscovery.SOURCE_*), or "". */
     val haUrlSource: String get() = sp.getString("ha_url_source", "") ?: ""
 
-    fun setHaUrl(url: String, source: String) =
-        sp.edit().putString("ha_url", url).putString("ha_url_source", source).commit()
+    /** The id of the Home Assistant at [haUrl], as it announces it on the network; null while that isn't known. */
+    val haUrlId: String? get() = sp.getString("ha_url_id", null)
+
+    /** [id] goes with [url]: without one, an earlier address's isn't kept. */
+    fun setHaUrl(url: String, source: String, id: String? = null) =
+        sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
@@ -437,6 +441,9 @@ class KioskPrefs(
         }
 
     val hasAuth: Boolean get() = authSp.contains("refresh_token")
+
+    /** Where the stored sign-in is for, also while the key store can't open its token; null without one. */
+    val signedInAt: String? get() = if (hasAuth) authSp.getString("ha_base", null) else null
 
     /**
      * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),

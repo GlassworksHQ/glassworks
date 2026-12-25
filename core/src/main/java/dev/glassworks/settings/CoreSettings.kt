@@ -17,6 +17,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.audio.MasterVolume
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.HaUrls
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -75,6 +76,8 @@ class CoreSettings(
     private val homeProblem: (String?) -> String? = { PinLock.homeProblem(it) },
     /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
     private val wifi: SettingsItem? = null,
+    /** Home Assistant's discovery, for another one it found ([HaDiscovery.other]). */
+    private val discovery: () -> HaDiscovery? = { null },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -117,6 +120,7 @@ class CoreSettings(
                     else pinned(normalized, done)
                 }
             },
+            otherHome(),
             dashboard(),
             account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
             vitroTurnedOff(),
@@ -408,6 +412,31 @@ class CoreSettings(
     }
 
     /**
+     * Another Home Assistant on the network than the one the panel is signed in to. The panel never moves to it by itself:
+     * this row asks. Only while the panel uses the address it found; a typed one is changed by typing another.
+     */
+    private fun otherHome(): SettingsItem? {
+        val d = discovery() ?: return null
+        val o = d.other?.takeIf { prefs.loadsFoundAddress } ?: return null
+        val host = hostOf(o.url)
+        return SettingsItem.Action(
+            title = settingsText("settings.dashboard.other"),
+            detail = { if (o.name.isEmpty()) host else "${o.name} · $host" },
+            label = settingsText("settings.dashboard.otherUse"),
+            confirm = SettingsItem.Confirm(settingsText("settings.dashboard.otherAsk", "host" to host),
+                settingsText("settings.dashboard.otherDetail", "current" to hostOf(prefs.haUrl)), settingsText("settings.dashboard.otherSwitch")),
+        ) { done ->
+            // With a PIN, as [pinned]: only one its administrators can sign in through, which it then counts for.
+            d.useOther(o, allowed = { url -> if (pin?.isSet == true) homeProblem(url) else null }, gone = { settingsText("settings.dashboard.otherGone") }) { why ->
+                if (why == null) pin?.trustHome()
+                done(why)
+            }
+        }.keyed(OTHER_HOME)
+    }
+
+    private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }
+
+    /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
      * adds the panel; after that this opens it for 30 minutes, as the Home Assistant button and Kiln over USB do.
      */
@@ -623,6 +652,8 @@ class CoreSettings(
         /** The dashboard's page: where Home Assistant is and how its dashboard shows. */
         val DASHBOARD_TITLE: String get() = settingsText("settings.dashboard.title")
         val DASHBOARD_ROW_TITLE: String get() = settingsText("settings.dashboard.picker")
+        /** The key of the row for another Home Assistant ([otherHome]): the diagnostics leave its address out. */
+        const val OTHER_HOME = "other_home"
         val HA_ADDRESS_HINT: String get() = settingsText("settings.dashboard.addressHint")
         val HA_ADDRESS_ERROR: String get() = settingsText("settings.dashboard.invalid")
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */

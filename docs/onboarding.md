@@ -366,6 +366,19 @@ Every candidate is confirmed with `GET <url>/manifest.json` (the frontend's PWA 
 "Home Assistant") before it is stored (`ha_url`, `ha_url_source`). A manual entry is never
 overwritten. ESPHome exposes the URL the panel uses as the text_sensor **Home Assistant URL**.
 
+**Once the panel is signed in, it stays with its Home Assistant** (`discovery/HaChoice.kt`). A second one on the
+network, such as a test instance, no longer takes the panel over:
+- The panel remembers the mDNS `uuid` of the one it uses (`ha_url_id`). It learns it from the first
+  announcement that includes the address the sign-in is for.
+- It keeps its address for as long as that answers (asked twice, 2 s apart). When it doesn't, and the same `uuid`
+  is announced at another address that answers, the panel uses that one and asks to sign in again (below).
+- Any other Home Assistant shows as **Another Home Assistant on your network** under **Settings → Home Assistant &
+  dashboard**, on the panel and on Manage, and changes nothing until somebody selects **Use it**. If the panel's own
+  doesn't answer meanwhile, the *Can't reach Home Assistant* screen mentions it. So does a panel whose own moved
+  before its `uuid` was learned: the two can't be told apart.
+- An ESPHome client at another address counts only while the panel's API is encrypted, since that client has the
+  panel's key, and only once the panel's own address is silent.
+
 A dashboard URL set by hand on a `.local` host (`http://homeassistant.local:8123/…`) loads through
 the address discovery stored, on Android 6 to 11, whose resolver can't look up `.local` names (#449).
 The setting keeps the name; the engine's secure-context host, the sign-in base and relative media URLs
@@ -440,9 +453,9 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
 - The token goes to no address other than the one the sign-in is for. While the dashboard is elsewhere it
   goes nowhere: no refresh, no cached token, no revoke. Signing in again stores a new sign-in. The old refresh
   token stays in the old Home Assistant, under your profile, Security, Refresh tokens, where you can delete it.
-- The panel never follows a move by itself, because discovery can't prove which device answers at the new
+- The sign-in never follows a move by itself, because discovery can't prove which device answers at the new
   address. HA's mDNS `uuid` is public, and anything on the LAN can advertise it with its own `internal_url`
-  and a copy of `/manifest.json`.
+  and a copy of `/manifest.json`. That's also why the panel looks at a new address only once its own is silent.
 
 The original design notes:
 

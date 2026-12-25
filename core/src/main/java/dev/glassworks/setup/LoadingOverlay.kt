@@ -53,8 +53,8 @@ class LoadingOverlay(
         /** Nothing to wait for (Wi-Fi off, no network): dimmed plates and, when given, one way to fix it. */
         data class Offline(val title: String, val detail: String, val action: String? = null) : State
 
-        /** Home Assistant doesn't answer: the top plate rose and dashed, and when it tries again. */
-        data class Unreachable(val host: String, val retryAt: Long) : State
+        /** Home Assistant doesn't answer: the top plate rose and dashed, and when it tries again. [other]: another one does. */
+        data class Unreachable(val host: String, val retryAt: Long, val other: Boolean = false) : State
     }
 
     /** The [State.Offline] button. */
@@ -226,8 +226,9 @@ class LoadingOverlay(
         shownSince = now
         removeCallbacks(tick)
         action.visibility = View.GONE
-        line.setSingleLine(s !is State.Offline)
-        if (s is State.Offline) line.maxLines = 2
+        val lines = if (s is State.Offline) 2 else if (s is State.Unreachable && s.other) 3 else 1
+        line.setSingleLine(lines == 1)
+        if (lines > 1) line.maxLines = lines
         line.text = lineOf(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
@@ -390,7 +391,7 @@ class LoadingOverlay(
         const val BOOT_GLOW = 0.90f
 
         private fun sameKind(a: State?, b: State?): Boolean = when {
-            a is State.Unreachable && b is State.Unreachable -> a.host == b.host
+            a is State.Unreachable && b is State.Unreachable -> a.host == b.host && a.other == b.other
             else -> false
         }
 
@@ -398,7 +399,7 @@ class LoadingOverlay(
         fun lineOf(s: State, now: Long = SystemClock.elapsedRealtime()): String = when (s) {
             is State.Connecting -> if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
             is State.Offline -> if (s.detail.isEmpty()) s.title else "${s.title} · ${s.detail}"
-            is State.Unreachable -> "$UNREACHABLE · ${unreachableLine(s, now)}"
+            is State.Unreachable -> "$UNREACHABLE · ${unreachableLine(s, now)}" + if (s.other) "\n" + T("onboarding.loading.other") else ""
         }
 
         /** "Trying again in 4 s · homeassistant.local"; "Trying again…" once the time has come. */

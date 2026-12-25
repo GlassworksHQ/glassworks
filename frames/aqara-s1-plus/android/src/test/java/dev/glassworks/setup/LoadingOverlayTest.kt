@@ -189,6 +189,19 @@ class LoadingOverlayTest {
     }
 
     @Test
+    fun anotherHomeAssistantIsMentionedOnALineOfItsOwn() {
+        val o = overlay()
+        val s = LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        o.show(s)
+        after(3_000)
+        assertFalse("another Home Assistant" in o.lineText)
+        o.show(s.copy(other = true))
+        after(3_000)
+        assertEquals("There's another Home Assistant on your network. You can switch to it in this panel's settings.", o.lineText.lines().last())
+        assertEquals(2, o.lineText.lines().size)
+    }
+
+    @Test
     fun unreachableCountsDown() {
         val s = LoadingOverlay.State.Unreachable("homeassistant.local", retryAt = 10_000)
         assertEquals("Trying again in 4 s · homeassistant.local", LoadingOverlay.unreachableLine(s, 6_000))

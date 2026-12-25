@@ -43,6 +43,15 @@ object HaUrls {
         return out
     }
 
+    /** The service as [HaChoice] weighs it. The name is whatever the network says: printable, and short. */
+    fun service(txt: Map<String, ByteArray?>, host: InetAddress?, port: Int): HaService {
+        fun attr(k: String) = txt[k]?.toString(Charsets.UTF_8)?.filterNot { it.isISOControl() }?.trim()?.take(NAME_MAX)?.trim().orEmpty()
+        return HaService(attr("uuid").ifEmpty { null }, attr("location_name"), candidates(txt, host, port),
+            normalize(txt["external_url"]?.toString(Charsets.UTF_8)))
+    }
+
+    private const val NAME_MAX = 40
+
     /** `http://<ip>[:<port>]` (omits `:80`); IPv6 is bracketed. Link-local / loopback addresses are not useful. */
     fun fromAddress(addr: InetAddress, port: Int = DEFAULT_PORT): String? {
         if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress || addr.isMulticastAddress) return null
