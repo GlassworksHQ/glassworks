@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
@@ -543,7 +544,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
      * `ha-slider` with its thumb hidden: an 8 px rounded track, filled in the foreground color. With a [duration]
      * (a player that can seek) a drag or tap seeks where it's let go, in whole seconds (`step="1"`).
      */
-    private inner class MediaProgressBar : View(ctx.context) {
+    private inner class MediaProgressBar : View(ctx.context), DragControl {
+        override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { duration > 0.0 }
+
         var fraction = 0f
             set(v) { if (field != v) { field = v; invalidate() } }
         var indicator = 0

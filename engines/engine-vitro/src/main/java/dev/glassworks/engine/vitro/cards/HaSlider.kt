@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -57,7 +58,7 @@ internal class HaHorizontalSliderView(
      */
     private val inverted: Boolean = false,
     private val onCommit: (Float) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -487,7 +488,7 @@ internal class HaHorizontalSliderView(
 internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
     private val round = RoundClip(this)

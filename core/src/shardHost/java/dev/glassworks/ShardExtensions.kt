@@ -142,6 +142,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         private val shardPanel = panel(root.context)
         private val touch = WakeTouch()
         private var display: IdleDisplay? = null
+        private var idleView: dev.glassworks.shards.IdleView? = null
         private var saverCovers = false
         private var covering = false
 
@@ -173,12 +174,14 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         }
 
         override val screensaverShowing: Boolean get() = display?.showing == true
+        override fun takesTapOverIdle(x: Float, y: Float) = idleView?.takesTap(x, y) == true
 
         override fun bindIdle(prefs: KioskPrefs) {
             // One of its settings changed, from Manage say: a screensaver that's up comes back as it's set now.
             val shown = display?.takeIf { it.showing }?.idleFor
             dismiss()
             val id = prefs.screensaver
+            idleView = page?.let { dev.glassworks.shards.IdleView(prefs, it) }
             display = if (id.isEmpty()) null else IdleDisplay(
                 root, { active.firstOrNull { it.shardId == id }?.screensaver },
                 prefs.screensaverSec.coerceAtLeast(1) * 1000L,
@@ -186,7 +189,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 woken = { runtime.screen.userActivity() },
                 coversPage = { saverCovers = it; cover() },
                 replaced = { fullScreens.showing },
-                above = { layer -> page?.let { dev.glassworks.shards.IdleView(prefs, it).open(layer) } },
+                above = { layer -> idleView?.open(layer) },
             )
             runtime.screen.saverShowing = { screensaverShowing }
             runtime.screen.onIdle = display?.let { it::idle }

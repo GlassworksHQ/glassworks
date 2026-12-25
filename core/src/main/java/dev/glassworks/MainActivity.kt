@@ -1476,7 +1476,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
-        takesOverIdle = { x, y -> overlays.any { (it.view as? IdleInterruption)?.takesTouchOverIdle(x, y) == true } },
+        takesOverIdle = { x, y ->
+            overlays.any { (it.view as? IdleInterruption)?.takesTouchOverIdle(x, y) == true } || extensionLayer?.takesTapOverIdle(x, y) == true
+        },
         consume = { extensionLayer?.consume(it) == true },
     )
 
