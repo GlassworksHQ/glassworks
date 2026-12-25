@@ -1,0 +1,315 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewTreeObserver
+import dev.glassworks.engine.vitro.cards.IslandSpill
+import dev.glassworks.engine.vitro.theme.BackdropFilter
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.platform.Platform
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
+
+/**
+ * A theme's glass, `--ha-card-backdrop-filter` on `ha-card` (#4227): behind each see-through card the page's still background shows
+ * blurred. The background is blurred once, small ([GlassPicture]), and all cards' pieces of it are drawn in one place behind them, so a
+ * scroll draws none of the cards anew. A piece has the card's own fill in it and the card then draws none: each spot is drawn as often
+ * as without glass.
+ *
+ * - The pieces follow their cards before each frame: scrolled, moved, resized, scaled, faded or hidden.
+ * - A card that isn't straight over the background keeps its own fill and has no glass: one on another card or a colored section, or a
+ *   pinned one. So has every card until the picture is there, and where there's none (no memory left, or a picture only the GPU draws).
+ * - With an image that scrolls with the page, the pieces scroll with it.
+ *
+ * A theme without the filter has none of this: no view, no listener, no picture. Main thread, but for [worker].
+ */
+internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener {
+    /** What a picture is made of: another one for another background, size or blur. */
+    private data class Key(val of: Any, val w: Int, val h: Int, val deviation: Float)
+
+    private var filter: BackdropFilter? = null
+    private var css: String? = null
+    private var of: Any = this
+    private var fresh: (() -> Drawable)? = null
+    private var under = 0
+
+    /** The view whose background the pieces are drawn in, over [Pane.picture]. */
+    private var space: View? = null
+    private var listening = false
+    private val pane = Pane()
+
+    /** The picture there is, the one being made, and one that couldn't be: it isn't tried again on every frame. */
+    private var made: Key? = null
+    private var making: Key? = null
+    private var failed: Key? = null
+
+    /** The see-through cards in [space], as last found ([IslandSpill.epoch]). */
+    private val pieces = ArrayList<Piece>()
+    private var seen = -1
+
+    /** Pictures made so far (tests). */
+    internal var picturesMade = 0
+        private set
+    internal val shownPieces: List<RectF> get() = pieces.filter { it.on }.map { it.box }
+    internal val picture: GlassPicture? get() = pane.glass
+
+    /**
+     * The page's background is now what [fresh] makes, a new one each time and for any thread, over the color [under]. [of] is equal for
+     * equal backgrounds. The page draws it itself, or [scrolling] does as [picture], when it scrolls with the cards: true when that one's
+     * background is taken care of here, with the glass over it.
+     */
+    fun follow(theme: ResolvedTheme, of: Any, under: Int, scrolling: View? = null, picture: Drawable? = null, fresh: () -> Drawable): Boolean {
+        val value = valueOf(theme)
+        if (value != css) { css = value; filter = BackdropFilter.parse(value); trim() }
+        if (filter == null || !supported) { stop(); return false }
+        this.fresh = fresh
+        this.of = of
+        this.under = under
+        val where = scrolling ?: host.shell
+        if (space !== where) {
+            leave()
+            space = where
+        }
+        pane.picture = picture
+        if (where.background !== pane) where.background = pane
+        if (!listening) { listening = true; host.viewTreeObserver.addOnPreDrawListener(this) }
+        return scrolling != null
+    }
+
+    /** No glass any more: the cards are themselves again, and the picture's memory goes. */
+    fun stop() {
+        leave()
+        if (listening) host.viewTreeObserver.removeOnPreDrawListener(this)
+        listening = false
+        fresh = null
+        making = null
+        failed = null
+    }
+
+    /** Android is low on memory: the picture goes. The page makes another when it next draws. */
+    fun trim() {
+        dropPicture()
+        failed = null
+    }
+
+    private fun leave() {
+        dropPicture()
+        pieces.clear()
+        seen = -1
+        space?.let { if (it.background === pane) it.background = null }
+        space = null
+        pane.picture = null
+    }
+
+    private fun dropPicture() {
+        made = null
+        for (p in pieces) p.off()
+        pane.set(null)
+    }
+
+    override fun onPreDraw(): Boolean {
+        val into = space ?: return true
+        make(into)
+        if (pane.glass == null) return true
+        if (seen != IslandSpill.epoch) find(into)
+        var changed = false
+        for (p in pieces) if (p.follow(into)) changed = true
+        if (changed) pane.invalidateSelf()
+        return true
+    }
+
+    private fun make(into: View) {
+        val make = fresh ?: return
+        val filter = filter ?: return
+        val key = Key(of, into.width, into.height, filter.blurPx * host.dp)
+        if (key.w == 0 || key.h == 0 || key == made || key == failed) return
+        // One at a time: a page that's still growing asks again once this one is here.
+        if (making.let { it == key || it != null && it.of == of }) return
+        // Another size of the same background: the picture there is does until the new one is here.
+        if (made != null && made?.of != of) dropPicture()
+        making = key
+        val under = under
+        worker.execute {
+            val now = make().apply { setBounds(0, 0, key.w, key.h) }
+            val picture = GlassPicture.draw(now, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
+            host.mainHandler.post { arrived(key, picture) }
+        }
+    }
+
+    private fun arrived(key: Key, picture: GlassPicture?) {
+        if (making != key) return // another background, size or theme by now, or none
+        making = null
+        if (picture == null) { failed = key; return }
+        made = key
+        picturesMade++
+        pane.set(picture)
+        host.invalidate()
+    }
+
+    private fun find(into: View) {
+        seen = IslandSpill.epoch
+        val had = pieces.associateBy { it.card }
+        pieces.clear()
+        fun walk(v: View) {
+            if (v is CardSurface && valueOf(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(into)
+        val now = pieces.mapTo(HashSet()) { it.card }
+        for ((card, p) in had) if (card !in now) p.off()
+    }
+
+    /** One card's piece of the glass, in [space]'s px. */
+    private class Piece(val card: CardSurface) {
+        val box = RectF()
+        val clip = RectF()
+        var radius = 0f
+        var fill = 0
+        var alpha = 1f
+        var on = false
+
+        /** The surface that leaves its fill to this piece. */
+        private var surface: HaCardDrawable? = null
+        private val before = RectF()
+        private val clipBefore = RectF()
+
+        fun off(): Boolean {
+            surface?.fillElsewhere = false
+            surface = null
+            return on.also { on = false }
+        }
+
+        /** Where the card is now, and how it looks. True when that changed. */
+        fun follow(space: View): Boolean {
+            before.set(box)
+            clipBefore.set(clip)
+            val wasRadius = radius
+            val wasFill = fill
+            val wasAlpha = alpha
+            val s = card.background as? HaCardDrawable
+            val color = s?.glassFill
+            if (s == null || color == null || !place(s, space)) return off()
+            fill = color
+            if (surface !== s) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
+            val was = on
+            on = true
+            return !was || before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha
+        }
+
+        /** Works out [box], [clip], [radius] and [alpha]. False for a card that isn't shown, or isn't straight over the background. */
+        private fun place(s: HaCardDrawable, space: View): Boolean {
+            val b = s.bounds
+            if (b.isEmpty) return false
+            box.set(b)
+            clip.set(-HUGE, -HUGE, HUGE, HUGE)
+            alpha = s.alpha / 255f
+            var v: View = card
+            while (v !== space) {
+                if (v.visibility != View.VISIBLE) return false
+                alpha *= v.alpha
+                val parent = v.parent as? ViewGroup ?: return false
+                if (parent.clipChildren) clip.meet(0f, 0f, v.width.toFloat(), v.height.toFloat())
+                if (!v.matrix.isIdentity) { v.matrix.mapRect(box); v.matrix.mapRect(clip) }
+                val x = (v.left - parent.scrollX).toFloat()
+                val y = (v.top - parent.scrollY).toFloat()
+                box.offset(x, y)
+                clip.offset(x, y)
+                // Another card, a section with a color: Home Assistant blurs that too, this picture doesn't have it.
+                if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return false
+                v = parent
+            }
+            radius = s.glassRadius * (box.width() / b.width())
+            return alpha > 0f && RectF.intersects(box, clip)
+        }
+
+        private fun RectF.meet(l: Float, t: Float, r: Float, b: Float) = set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b))
+    }
+
+    /** The cards' pieces, over [picture] where the page's background is drawn with them. */
+    private inner class Pane : Drawable() {
+        var picture: Drawable? = null
+            set(value) {
+                field = value
+                value?.bounds = bounds
+                invalidateSelf()
+            }
+        var glass: GlassPicture? = null
+            private set
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        private val fills = HashMap<Int, ColorFilter?>()
+
+        fun set(glass: GlassPicture?) {
+            if (this.glass === glass) return
+            this.glass = glass
+            paint.shader = glass?.run {
+                BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                    setLocalMatrix(Matrix().apply { setScale(step.toFloat(), step.toFloat()) })
+                }
+            }
+            fills.clear()
+            invalidateSelf()
+        }
+
+        override fun onBoundsChange(bounds: Rect) { picture?.bounds = bounds }
+
+        override fun draw(canvas: Canvas) {
+            picture?.draw(canvas)
+            if (glass == null) return
+            for (p in pieces) {
+                if (!p.on) continue
+                paint.alpha = (p.alpha * 255f + 0.5f).toInt()
+                paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
+                val cut = !p.clip.contains(p.box)
+                if (cut) { canvas.save(); canvas.clipRect(p.clip) }
+                canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
+                if (cut) canvas.restore()
+            }
+        }
+
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    companion object {
+        const val VARIABLE = "ha-card-backdrop-filter"
+        private const val HUGE = 1e7f
+
+        /** On Android 8.1 and older it cost an NSPanel Pro half its frames: there the cards stay see-through, without a blur. */
+        private val supported: Boolean get() = Platform.apiLevel >= 28
+        private val ANY = Regex("""backdrop-filter\s*:\s*(\w+)""")
+
+        /**
+         * What [theme] blurs behind a card, or null. Its card_mod sheet can turn that off for `ha-card`. One that puts it on a layer of
+         * its own in the card instead, as Frosted Glass does, looks the same.
+         */
+        internal fun valueOf(theme: ResolvedTheme): String? {
+            val value = theme.vars[VARIABLE] ?: return null
+            val own = theme.vars["card-mod-card"]?.let { sheet -> ANY.findAll(sheet).map { it.groupValues[1] }.toList() }.orEmpty()
+            return value.takeIf { own.isEmpty() || own.any { it != "none" } }
+        }
+
+        /** Draws and blurs, one picture at a time. Tests run it at once. */
+        internal var worker: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-glass").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 } }
+    }
+}
