@@ -66,8 +66,23 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         if (this.name.text.toString() != name) this.name.text = name
         if (this.line.text.toString() != line.orEmpty()) this.line.text = line.orEmpty()
         this.line.visibility = if (line.isNullOrEmpty()) View.GONE else View.VISIBLE
-        if (this.word.text.toString() != word.orEmpty()) this.word.text = word.orEmpty()
-        this.word.visibility = if (word.isNullOrEmpty()) View.GONE else View.VISIBLE
+        if (this.word.text.toString() != word.orEmpty()) { this.word.text = word.orEmpty(); fits() }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        room = MeasureSpec.getSize(widthMeasureSpec)
+        fits()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private var room = 0
+
+    /** The word at the end goes where it would cut one of the others in two: a phone with large letters. The light says it. */
+    private fun fits() {
+        val beside = room - paddingLeft - paddingRight - g.px(if (wide) 24f + 13f else 22f + 11f) - g.px(10f) - word.paint.measureText(word.text.toString())
+        val longest = listOf(name, line).maxOf { t -> t.text.split(' ', '\n').maxOf { t.paint.measureText(it) } }
+        val shows = word.text.isNotEmpty() && (room == 0 || longest <= beside)
+        if ((word.visibility == View.VISIBLE) != shows) word.visibility = if (shows) View.VISIBLE else View.GONE
     }
 
     /** A view of its own under the line, or none, [gap] below it. */
@@ -93,7 +108,7 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
-        info.text = listOf(name, line, word).filter { it.visibility == View.VISIBLE }.joinToString(", ") { it.text }
+        info.text = listOf(name, line, word).filter { it.text.isNotEmpty() }.joinToString(", ") { it.text }
         info.className = when (role) {
             Role.SWITCH -> "android.widget.Switch"
             Role.ONE_OF -> "android.widget.RadioButton"

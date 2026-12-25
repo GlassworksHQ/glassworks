@@ -106,6 +106,7 @@ class SetupShapesTest {
         assertEquals("a slow panel", 0, pictures(slow = true))
         assertTrue("no rings that go on for ever", !rings)
         assertEquals("the sky has its new light at once", 1f, turned, 0f)
+        SetupLight.now = SetupLight.BRAND // it turns again
         assertEquals("any other: the step that goes fades as a picture", 1, pictures(slow = false))
         assertTrue("its rings go on, and the sky turns", rings && turned < 1f)
     }

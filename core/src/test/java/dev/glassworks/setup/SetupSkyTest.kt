@@ -66,9 +66,9 @@ class SetupSkyTest {
         baked(sky)
         val b = drawn(sky)
         var ups = 0
-        // Along the top, where the glow falls all the way to the night.
-        for (x in 1 until w * 9 / 20) if (Color.blue(b.getPixel(x, 0)) > Color.blue(b.getPixel(x - 1, 0))) ups++
-        assertTrue("only $ups dots brighter than the one before", ups > 20)
+        // Where only the corner's glow is, which falls all the way from left to right.
+        for (y in 0 until h step 2) for (x in 2 until w / 3 step 2) if (Color.blue(b.getPixel(x, y)) > Color.blue(b.getPixel(x - 2, y))) ups++
+        assertTrue("only $ups dots brighter than the one before", ups > 100)
     }
 
     /** Halfway from one light to the other it is halfway between them, not darker: with the pictures, and without. */

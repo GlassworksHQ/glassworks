@@ -31,7 +31,7 @@ class SetupSky(private val dp: Float) : Drawable() {
     private class Glows(val light: SetupLight) {
         val top = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
         val bottom = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-        val picture = Paint()
+        val picture = Paint().apply { isFilterBitmap = false } // on from Android 10: it would blur the dither away
         var baked: Bitmap? = null
     }
 

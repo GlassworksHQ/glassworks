@@ -38,7 +38,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
     private val dashboards = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
     private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
     private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
-    private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", emptyList()), PanelExtensions.Offer("intercom", "Intercom", "", emptyList())) }, { _, _ -> })
+    private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", listOf("network")), PanelExtensions.Offer("intercom", "Intercom", "", listOf("network", "microphone", "speaker"))) }, { _, _ -> })
     private val answer = PanesStep(panes, start = { r, _ -> r.run() })
     private val own = listOf(ShardsStep(shards, { false }, {}), device, dashboards)
     val overlay get() = s
