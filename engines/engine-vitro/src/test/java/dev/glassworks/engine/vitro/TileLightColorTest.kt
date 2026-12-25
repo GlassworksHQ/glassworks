@@ -211,14 +211,14 @@ class TileLightColorTest {
         assertEquals(80.0, third[1], 0.0)
     }
 
-    /** A light in xy: Home Assistant 2026.12.2 reports [25, 3] back as [26.667, 3.529] (color_hs_to_xy, color_xy_to_hs). */
+    /** A light in xy: Home Assistant 2026.12.2 reports [25, 1] back as [40, 1.176] (color_hs_to_xy, color_xy_to_hs). */
     @Test fun aPaleColorComesBackWithAnotherHue() {
-        val (first, second, third) = quickEdits(saturated = 3.0) { first, _ -> report(listOf(26.667, 3.529)).also { assertEquals(listOf(25.0, 3.0), first) } }
+        val (first, second, third) = quickEdits(saturated = 1.0) { first, _ -> report(listOf(40, 1.176)).also { assertEquals(listOf(25.0, 1.0), first) } }
         assertEquals("the first edit's report is still its own", second[1], third[1], 0.0)
         assertEquals(25.0, first[0], 0.0)
         calls.clear()
         answers.clear()
-        val (_, _, last) = quickEdits(saturated = 3.0) { _, _ -> report(listOf(200, 10)) }
+        val (_, _, last) = quickEdits(saturated = 1.0) { _, _ -> report(listOf(200, 10)) }
         assertEquals("a pale color that's really another one", 10.0, last[1], 0.0)
     }
 
