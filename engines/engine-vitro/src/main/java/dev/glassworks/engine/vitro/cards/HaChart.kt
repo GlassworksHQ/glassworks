@@ -517,6 +517,12 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // labels only once it comes into the band.
     }
 
+    /** The widest picture the panel's graphics chip takes, px; what any does until this was drawn once. */
+    internal var widestLayer = 2048
+
+    /** How much this chart's canvas is stretched, across and down ([onDraw]). */
+    internal fun stretch(): Pair<Float, Float> = ECharts.canvasStretch(ECharts.clientSize(boxWidthCss()), density) to ECharts.canvasStretch(ECharts.clientSize(hCss), density)
+
     /** The width and height a scene is made for (CSS px), or null before the first layout. */
     internal fun sceneSize(): Pair<Float, Float>? =
         // ECharts lays the chart out at its container's clientWidth and clientHeight, whole CSS px.
@@ -625,6 +631,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         ensureScene()
+        if (canvas.isHardwareAccelerated) widestLayer = canvas.maximumBitmapWidth
         val s = scene ?: return
         canvas.save()
         // The bitmap HA's canvas draws into is whole pixels, stretched over the canvas' box snapped to the device's.
@@ -646,30 +653,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
         for (item in over?.let { s.order + it.order } ?: s.order) when (item) {
-            is ChartScene.Fill -> {
-                paint.style = Paint.Style.FILL
-                paint.color = item.color
-                paint.shader = item.gradient
-                clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
-                paint.shader = null
-            }
-            is ChartScene.Rect -> {
-                paint.style = Paint.Style.FILL
-                paint.color = item.color
-                canvas.drawRect(item.rect, paint)
-            }
-            is ChartScene.Stroke -> {
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = item.width
-                paint.strokeJoin = if (item.miter) Paint.Join.MITER else Paint.Join.BEVEL
-                paint.strokeCap = Paint.Cap.BUTT
-                paint.color = over?.lift(item.color) ?: item.color
-                paint.pathEffect = item.effect
-                clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
-                paint.pathEffect = null
-            }
-            is ChartScene.Lines -> item.draw(canvas, paint)
             is ChartScene.Text -> if (stretched) drawStretchedText(canvas, item, sx, sy) else drawText(canvas, item)
+            else -> ChartScene.paint(canvas, item, paint, over)
         }
         canvas.restore()
     }
@@ -810,14 +795,6 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         }
         val bitmap = android.graphics.Bitmap.createBitmap(out, dw, dh, android.graphics.Bitmap.Config.ARGB_8888)
         return StretchedLabel(bitmap, dx0, dy0)
-    }
-
-    private inline fun clipped(canvas: Canvas, clip: RectF?, draw: () -> Unit) {
-        if (clip == null) { draw(); return }
-        canvas.save()
-        canvas.clipRect(clip)
-        draw()
-        canvas.restore()
     }
 
     private fun drawText(canvas: Canvas, t: ChartScene.Text) {

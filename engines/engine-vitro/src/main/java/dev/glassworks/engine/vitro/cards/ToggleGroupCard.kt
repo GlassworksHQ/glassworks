@@ -90,10 +90,8 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
 
 internal object ToggleGroupCardSpec : CardSpec(
     type = "toggle-group",
-    build = {
-        if ((card.raw.optJSONArray("entities")?.length() ?: 0) > 0) ToggleGroupCardView(ctx, card)
-            else HaErrorCardView(ctx, "Entities are required")
-    },
+    configError = { if ((raw.optJSONArray("entities")?.length() ?: 0) > 0) null else "Entities are required" },
+    build = { ToggleGroupCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },

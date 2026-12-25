@@ -142,7 +142,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private var pictureWanted: String? = null
 
     /** The box the icon, the picture and the badge share; null for a Mushroom template card, which has neither. */
-    private var iconFrame: FrameLayout? = null
+    internal var iconFrame: FrameLayout? = null
 
     /** The badge, made (hidden, over the icon's top-right) the first time it shows. */
     private fun badge(): FrameLayout = unavailableBadge ?: FrameLayout(ctx.context).apply {
@@ -204,7 +204,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal val containerMarginPx: Float get() = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
 
     /** A Mushroom card's content column, where mushroom-card's host is ([exactInfoBoxes]); null for a tile. */
-    private var mushroomColumn: View? = null
+    internal var mushroomColumn: View? = null
 
     /** The features slot beside the info (`features_position: inline`), sized to HA's half-card width. Internal for TileCardFeatures.kt. */
     internal var inlineFeatures: View? = null
@@ -372,14 +372,19 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         val heightSpec = tileHeightSpec(heightMeasureSpec)
         mushroomColumn?.let { placeColumnInSides(it, containerMarginPx, MeasureSpec.getMode(heightSpec) != MeasureSpec.EXACTLY) }
+        val widthSpec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) {
+            MeasureSpec.makeMeasureSpec(resolveSize(tilePreferredWidthPx(suggestedMinimumWidth), widthMeasureSpec), MeasureSpec.EXACTLY)
+        } else {
+            widthMeasureSpec
+        }
         inlineFeatures?.let { slot ->
-            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
                 // ha-tile-container `.container.inline ::slotted([slot=features-inline])`:
                 // width: calc(50% - var(--column-gap, 0px) / 2 - 12px); --column-gap is 8px in a sections view, 0px outside.
                 val colGap = ctx.featureColumnGapCss
                 // Snap the two edges separately. The negative margins extend equally past the card
                 // before snapping, so the 50% line still passes through the card's true midpoint.
-                val cardW = MeasureSpec.getSize(widthMeasureSpec)
+                val cardW = MeasureSpec.getSize(widthSpec)
                 val outer = tileContainer?.layoutParams as? MarginLayoutParams
                 // A Mushroom template card's row lies inside a thick border, and inside what a side has more ([placeInBorder]).
                 val inside = containerMarginPx
@@ -390,12 +395,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 keepAtRowEnd(slot, start - (outer?.leftMargin ?: (maxOf(kotlin.math.floor(inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.first)))
             }
         }
-        super.measureCard(widthMeasureSpec, heightSpec)
+        super.measureCard(widthSpec, heightSpec)
         // A box that changed asks for a layout of the lines: they measure again with it. The whole card, not the lines
         // alone: whether a line takes Gecko's cut depends on each measure its row gives it in a pass (an earlier, looser
         // spec sets [GeckoCutText]'s Gecko state, which the last, exact one uses), so a line measured again by itself at
         // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
-        if (exactInfoBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightSpec)
+        if (exactInfoBoxes(widthSpec)) super.measureCard(widthSpec, heightSpec)
     }
 
     /**
@@ -1367,32 +1372,26 @@ internal object MushroomTemplateCardSpec : CardSpec(
 internal object TileCardSpec : CardSpec(
     type = "tile",
     // hui-tile-card's setConfig throws without an entity, and HA shows its error card in the tile's place.
-    build = { if (card.entity != null) TileCardView(ctx, card) else HaErrorCardView(ctx, "Specify an entity") },
+    configError = { if (entity == null) "Specify an entity" else null },
+    build = { TileCardView(ctx, card) },
     // hui-tile-card's getCardSize: 1, one more when vertical, and the feature rows below the info.
-    // Without an entity, hui-error-card's 1.
     masonry = MasonrySize.Static {
-        if (card.entity == null) 1 else 1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
+        1 + (if (raw.optBoolean("vertical", false)) 1 else 0) +
             dev.glassworks.engine.vitro.ui.HaGridSize.tileFeatureLayout(raw).second
     },
     // hui-tile-card's getGridOptions: `min_columns` 6 (12 with inline features, 3 when vertical) and `min_rows`
     // its own rows, so a smaller `grid_options` is clamped up to them.
-    // A tile without an entity is HA's error card (setConfig threw): hui-error-card's minimums.
     gridMinimums = {
-        if (card.entity == null) HaGridSize(6, 1) else {
-            val (inline, rows) = tileFeatureLayout(card.raw)
-            val vertical = card.raw.optBoolean("vertical", false)
-            HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
-        }
+        val (inline, rows) = tileFeatureLayout(card.raw)
+        val vertical = card.raw.optBoolean("vertical", false)
+        HaGridSize(if (vertical) 3 else if (inline) 12 else 6, 1 + rows + if (vertical) 1 else 0)
     },
-    // A tile without an entity is HA's error card: hui-error-card's 6 x 1.
     gridDefaults = {
-        if (card.entity == null) HaGridSize(6, 1) else {
-            val vertical = raw.optBoolean("vertical", false)
-            // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
-            // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
-            val (_, featureRows) = tileFeatureLayout(raw)
-            HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
-        }
+        val vertical = raw.optBoolean("vertical", false)
+        // Inline, the first feature sits beside the info; the others go below in up to two columns. HA's
+        // `columns` stays 6, and its `min_columns` of 12 clamps it ([minimums]).
+        val (_, featureRows) = tileFeatureLayout(raw)
+        HaGridSize(6, 1 + featureRows + if (vertical) 1 else 0)
     },
     fullHeight = true,
 )

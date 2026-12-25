@@ -67,7 +67,8 @@ solved runtime device identification (`DeviceFrame.kt`):
 | Sensors | **Ambient light sensor** confirmed streaming (`160 lx`, brightness scale `10..255`); G-sensor auto-rotate; no proximity/ToF/mmWave sensor; thermal zones unreadable to unprivileged apps (`[unlisted]`) | Live 21.5" log (`#462`); specs | read |
 | Wireless & Audio | Wi-Fi 6 (802.11ax), Bluetooth 5.4, quad microphone array, dual 3 W speakers | Product specs | read |
 | RK3576 mic HAL quirk | Vendor audio HAL (`/vendor/lib64/hw/audio.primary.rk30board.so` + `/vendor/etc/rkaudio_effect_preprocess.json`) runs Rockchip ANR + downward expander on all built-in mic sources, zeroing quiet audio (< ~−50 dBFS) and limiting built-in mic wake-word range to ~1 m in quiet rooms; USB mics bypass via `audio.usb.default.so` | Live RK3576 Apolosign adb diagnosis (`jxlarrea/kiosk-satellite#1110`) | read |
-| Vendor screensaver overlay | `com.elclcd.screensaver` draws a full-screen `APPLICATION_OVERLAY` clock/agenda over Android dreams unless its Calendar Widget setting is set to `None` | Owner setup findings (`iT3E/tnwks-ops#1539`) | read |
+| Vendor screensaver overlay | `com.elclcd.screensaver` draws a full-screen `APPLICATION_OVERLAY` clock/agenda over Android dreams unless its Calendar Widget setting is set to `None`; Kiln's USB installer reversibly sets `settings put secure screensaver_enabled 0` and `appops set com.elclcd.screensaver SYSTEM_ALERT_WINDOW deny` (restored on Undo) | Owner setup findings (`iT3E/tnwks-ops#1539`, `docs/apps/immichframe.md`) | read |
+| Android 16 `adb install` restriction | On a 27" 4K (`2160 × 3840`) Apolosign running Android 16, `adb install` of a third-party APK failed with `INSTALL_FAILED_USER_RESTRICTED` despite no Android user restriction being set; on-device APK install (`/apolosign-calendar/tablet`) or Google Play is the fallback | Owner setup findings (`iT3E/tnwks-ops`, `docs/apps/immichframe.md`) | read |
 | Ports & buttons | DC-in, USB-C (ADB/data — some community reports note finicky USB-C ADB authorization, falling back to Wi-Fi ADB or on-device APK install), USB-A on select revisions; Power, Vol+, Vol− (`Vol+` on boot enters Android recovery) | Manuals; community reports | read |
 
 ## Result
@@ -79,7 +80,9 @@ solved runtime device identification (`DeviceFrame.kt`):
   presents the panel cleanly as **Apolosign Digital Calendar** in Home Assistant instead of
   `Electron Apolosign Calendar`.
 - **Kiln install:** `/apolosign-calendar` runs on Kiln's shared `usb` engine (`UsbRoutes`), offering both
-  USB debugging install and direct on-device APK download at `/apolosign-calendar/tablet`.
+  USB debugging install (which reversibly disables Android's screensaver and revokes
+  `com.elclcd.screensaver`'s overlay permission, restoring both on Undo) and direct on-device APK download
+  at `/apolosign-calendar/tablet`.
 
 ## Day-1 verification checklist (read-only first)
 
@@ -103,8 +106,9 @@ Once a real unit is on the bench:
 
 ## Open questions
 
-- Does USB-C WebUSB ADB authorize cleanly with a USB-A to USB-C cable on current Android 15/16 firmware, or
-  do all batches require Wi-Fi ADB / on-device browser download?
+- Does USB-C WebUSB ADB authorize cleanly with a USB-A to USB-C cable on current Android 15/16 firmware, and
+  does `pm install` over ADB succeed or return `INSTALL_FAILED_USER_RESTRICTED` (requiring on-device browser
+  download at `/apolosign-calendar/tablet` or Google Play)?
 - Does `SleepMode.LOCK` (Device Admin `lockNow`) cleanly turn off the backlight and wake reliably, or does
   any batch need `SleepMode.BACKLIGHT_OFF`?
 - Does `com.elclcd.screensaver` or the vendor dual-mode calendar launcher ever reassert itself over

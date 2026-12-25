@@ -41,11 +41,14 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class VitroA11yCorpusTest {
+open class VitroA11yCorpusTest {
+    /** The shard of the selected cases this class walks (ParityShards.kt). Null: all of them. */
+    protected open val shard: Int? = null
+
     @Test
     fun everyControlInTheCorpusHasANameAndTakesFocus() {
         val (root, shared, frame) = A11yWalk.setUp()
-        val cases = A11yWalk.corpus(root, frame)
+        val cases = A11yWalk.corpus(root, frame).filter { ParityFiles.inShard(it.id, shard) }
         val problems = LinkedHashSet<String>()
         val missing = ArrayList<String>()
         val locale = Locale.getDefault()

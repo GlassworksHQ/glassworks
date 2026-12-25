@@ -79,8 +79,8 @@ class TransitionConsistencyTest {
         Inter.load = { fontFile.readBytes() }
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "s1" }
-        val cases = ParityCase.loadAll(root).filter { it.id.startsWith("t-") && ParityFiles.selects(it.id) && it.runsOn(frame) }
-        // A run that leaves the transitions out (-PvitroParitySkip=t-*) has nothing to check.
+        val cases = ParityCase.loadAll(root).filter { it.id.startsWith("t-") && ParityFiles.asked(it.id) && it.runsOn(frame) }
+        // A run of other cases (-PvitroParityCases) has nothing to check. What the harness skips (-PvitroParitySkip) says nothing here.
         assumeTrue("no transition cases selected", cases.isNotEmpty())
         val shared = ParityShared.load(root)
         val out = File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-transition-consistency").apply { mkdirs() }

@@ -21,6 +21,7 @@ class BuildConfigConfinementTest {
         "dev/glassworks/generic/GenericApp.kt",
         "dev/glassworks/shellyxl/ShellyXlApp.kt",
         "dev/glassworks/shellyx1i/ShellyX1iApp.kt",
+        "dev/glassworks/shellyx2i/ShellyX2iApp.kt",
         "dev/glassworks/nspanel120/NsPanelApp.kt",
         "dev/glassworks/nspanelgen2/NsPanelGen2App.kt",
     )
@@ -29,7 +30,7 @@ class BuildConfigConfinementTest {
      * The import, or a bare `BuildConfig.` (same package or a wildcard import), also with the dot on the next
      * line. Not another library's, such as GeckoView's.
      */
-    private val use = Regex("""(dev\.glassworks\.s1|dev\.glassworks\.generic_android|dev\.glassworks\.shelly_xl|dev\.glassworks\.shelly_x1i|dev\.glassworks\.nspanel_pro_120|dev\.glassworks\.nspanel_pro_gen2)\.BuildConfig\b|(?<![\w.])BuildConfig\s*\.""")
+    private val use = Regex("""(dev\.glassworks\.s1|dev\.glassworks\.generic_android|dev\.glassworks\.shelly_xl|dev\.glassworks\.shelly_x1i|dev\.glassworks\.shelly_x2i|dev\.glassworks\.nspanel_pro_120|dev\.glassworks\.nspanel_pro_gen2)\.BuildConfig\b|(?<![\w.])BuildConfig\s*\.""")
 
     /** The 1-based lines of [text] where a read starts. The whole text is scanned, so a read split over lines counts. */
     private fun reads(text: String): List<Int> = use.findAll(text).map { m -> text.substring(0, m.range.first).count { it == '\n' } + 1 }.toList()
