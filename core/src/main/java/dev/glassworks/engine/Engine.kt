@@ -271,6 +271,12 @@ interface PageHost {
      */
     fun allowsLoad(url: String): Boolean = true
 
+    /**
+     * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in
+     * a frame of the dashboard (a Vitro island) says no: the dashboard keeps its size for the keyboard, with all that's in it.
+     */
+    val clearsKeyboard: Boolean get() = true
+
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)
 
