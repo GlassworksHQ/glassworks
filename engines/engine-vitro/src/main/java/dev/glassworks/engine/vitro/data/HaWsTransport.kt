@@ -572,7 +572,8 @@ internal class HaWsTransport(
                                 .put("error", JSONObject().put("code", SEND_FAILED).put("message", e.message ?: "Send failed")),
                         )
                         subscriptions.remove(id)
-                        brokenSend = ws to e
+                        // Closed already: that ended the connection, and this write only came after it.
+                        if (!ws.isClosed) brokenSend = ws to e
                         runCatching { ws.close() } // a dead write ends the connection; the reader loop reconnects
                     }
                 }
@@ -680,6 +681,7 @@ internal class HaWsTransport(
                     }
                 }
                 override fun close() = ws.abort()
+                override val isClosed: Boolean get() = ws.closed
             }
         }
     }

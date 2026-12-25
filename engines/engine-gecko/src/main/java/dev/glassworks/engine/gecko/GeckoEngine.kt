@@ -196,7 +196,8 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
-        override val view = GeckoView(activity).apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
+        override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
+            .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         override var canGoBack = false
