@@ -3468,7 +3468,7 @@ export async function chartsInView(r) {
 }
 
 /**
- * A history or statistics graph card's charts, or with [moreInfo] the dialog's, showing 40 to 60 % of their time (`card_zoom`,
+ * A history, statistics, energy or power graph card's charts, or with [moreInfo] the dialog's, showing 40 to 60 % of their time (`card_zoom`,
  * lib/cardtap.mjs, #3784): asked for once every one is drawn, and again of one made since. 1 until they all say so and have
  * stopped moving, else 0. Runs inside HA's page: self-contained, as [pageProbe].
  */
@@ -3476,7 +3476,7 @@ export function cardZoomSettle(moreInfo) {
   const charts = [];
   const walk = (root, inside) => {
     for (const e of root.querySelectorAll('*')) {
-      const here = inside || (moreInfo ? ['ha-more-info-history'] : ['hui-history-graph-card', 'hui-statistics-graph-card']).includes(e.localName);
+      const here = inside || (moreInfo ? e.localName === 'ha-more-info-history' : /^hui-(history|statistics|energy-[a-z-]+|power-sources)-graph-card$/.test(e.localName));
       if (here && e.localName === 'ha-chart-base') charts.push(e);
       if (e.shadowRoot) walk(e.shadowRoot, here);
     }
