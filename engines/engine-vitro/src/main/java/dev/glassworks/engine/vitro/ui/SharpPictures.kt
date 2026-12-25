@@ -9,7 +9,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
-import android.view.Choreographer
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -66,9 +65,7 @@ internal object SharpPictures {
 
     private fun letGo(bitmap: Bitmap, view: View) {
         if (used(bitmap)) return
-        // The first callback comes before the next frame is drawn, the second after it.
-        val frames = Choreographer.getInstance()
-        frames.postFrameCallback { frames.postFrameCallback { free(bitmap, view) } }
+        afterAFrame { free(bitmap, view) }
     }
 
     private fun free(bitmap: Bitmap, view: View) {

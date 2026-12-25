@@ -48,6 +48,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
@@ -60,7 +61,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private val floorplan = FloorplanLayout(ctx.context)
     private val imageView: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
     private val sized = SizedPicture(ctx, imageView) {
-        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayMetrics.run { maxOf(widthPixels, heightPixels) })
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
     }
 
     /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */

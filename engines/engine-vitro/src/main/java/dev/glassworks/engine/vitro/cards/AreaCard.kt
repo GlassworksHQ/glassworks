@@ -44,6 +44,7 @@ import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 
@@ -79,7 +80,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
     private val header = FrameLayout(ctx.context)
     private val sized = SizedPicture(ctx, header) {
-        PictureBox(header.width, header.height, fills = true, most = resources.displayMetrics.run { maxOf(widthPixels, heightPixels) })
+        PictureBox(header.width, header.height, fills = true, most = resources.displayLongerPx)
     }
     private val headerIcon = MdiIconView(ctx.context)
     private val picture: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }

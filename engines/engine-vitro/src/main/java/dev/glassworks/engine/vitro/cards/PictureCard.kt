@@ -56,6 +56,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import org.json.JSONArray
 
 /**
@@ -119,7 +120,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val sized = SizedPicture(ctx, img) {
         // Without a ratio of its own, the picture's shape makes the height, until it's known.
         val height = if (naturalAspect && imageAspect == null && !fixedRowsSlot) 0 else img.height
-        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayMetrics.run { maxOf(widthPixels, heightPixels) })
+        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx)
     }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
