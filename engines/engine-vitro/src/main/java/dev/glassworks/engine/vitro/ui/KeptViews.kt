@@ -91,7 +91,7 @@ internal class KeptViews(private val owner: VitroView) {
 
     /** Drops built view [index], which opens again as it is now: scrolled to the same place, with the same text typed. */
     fun drop(index: Int) {
-        keepPlace(index)
+        remember(index)
         left -= index
         val trees = owner.forgetView(index, keepIslands = false)
         // All of it stops listening now: a card still on the page could make new ones for a change that comes meanwhile.
@@ -101,14 +101,18 @@ internal class KeptViews(private val owner: VitroView) {
         owner.mainHandler.post(takeApart)
     }
 
+    /** Every built view is about to go, to be built in another theme: each comes back scrolled as it is, with the text typed in it. */
+    fun rememberAll() = owner.viewCache.keys.toList().forEach(::remember)
+
     /** Built view [index] goes: where it's scrolled and the text that wasn't sent wait for it to be built again. */
-    fun keepPlace(index: Int) {
+    fun remember(index: Int) {
         val cache = owner.viewCache
-        owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey)?.let { key ->
-            scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
-            val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
-            if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
-        }
+        val key = owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey) ?: return
+        scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
+        // Of a view still being built, nobody can tell yet how many cards are alike ([drafts]).
+        if (owner.scheduler.building?.index == index) return
+        val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
+        if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
     }
 
     /** Takes dropped cards off the page for [SLICE_MS], and goes on after the next frame. */

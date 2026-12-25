@@ -250,7 +250,7 @@ internal class BuildScheduler(private val view: VitroView) {
             if (view.currentViewIndex == index) {
                 view.renderView(index, forceRebuild = true, pushHistory = false)
             } else {
-                view.keptViews.keepPlace(index)
+                view.keptViews.remember(index)
                 view.dropView(index, keepIslands = false)
             }
         }

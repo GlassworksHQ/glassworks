@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -34,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** What somebody types in a card stays as its view is built again under them (#4061). */
 @RunWith(RobolectricTestRunner::class)
@@ -348,6 +350,56 @@ class TypedFieldsTest {
         assertNotSame("the pop-up was made again", old, field())
         assertEquals(emptyList<String>(), calls)
         assertEquals("the view's own text stays", "Milk", vv.fields.single().text.toString())
+    }
+
+    /** The panel's Android turns dark as somebody types, and the dashboard follows two minutes after the last letter (#1878). */
+    @Test
+    fun androidsDarkModeLeavesTheTextAlone() {
+        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        for (slices in listOf(false, true)) {
+            val vv = page("$TODO,$TODO,$long")
+            fun android(night: Int) {
+                val c = Configuration(activity.resources.configuration)
+                c.uiMode = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+                @Suppress("DEPRECATION") activity.resources.updateConfiguration(c, null)
+                vv.dispatchConfigurationChanged(c)
+            }
+            android(Configuration.UI_MODE_NIGHT_NO)
+            assertFalse(vv.darkMode)
+            vv.fields[0].type("Bread")
+            val old = vv.fields[1]
+            old.type("Milk", 2)
+            if (slices) vv.slowly()
+            android(Configuration.UI_MODE_NIGHT_YES)
+            ShadowLooper.idleMainLooper(100, TimeUnit.SECONDS)
+            assertFalse("still typing", vv.darkMode)
+            while (!vv.darkMode) ShadowLooper.shadowMainLooper().runOneTask()
+            assertNotSame(old, vv.fields[1])
+            assertEquals("Bread", vv.fields[0].text.toString())
+            assertHolds(vv.fields[1], "Milk", 2)
+            assertEquals("in slices", slices, vv.scheduler.building != null)
+            // Sent, while the rest of the view is still to come: it isn't there again once all of it is.
+            if (slices) vv.fields[1].setText("")
+            settle(vv)
+            settle(vv)
+            assertEquals(null, vv.scheduler.building)
+            assertEquals(listOf("Bread", if (slices) "" else "Milk"), vv.fields.map { it.text.toString() })
+            assertEquals(emptyList<String>(), calls)
+        }
+    }
+
+    /** Every view's texts are kept as the theme changes: another one's too, and to no twin once the dashboard is read again. */
+    @Test
+    fun aThemeChangeKeepsAnotherViewsTextButForNoTwin() {
+        for (cards in listOf(TODO, "$TODO,$TODO")) for (again in listOf(false, true)) {
+            val vv = page(cards)
+            vv.fields.last().setText("Milk")
+            vv.navigateToView("other"); settle(vv)
+            vv.rebuildForTheme(); settle(vv)
+            if (again) { vv.setDashboard(config(cards), "other"); settle(vv) }
+            vv.navigateToView("home"); settle(vv)
+            assertEquals("$cards, read again: $again", if (again && cards != TODO) "" else "Milk", vv.fields.last().text.toString())
+        }
     }
 
     private fun clock(format: String, vv: VitroView? = null) {

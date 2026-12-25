@@ -149,7 +149,12 @@ internal class TypedFields(private val owner: VitroView) {
     /** All of view [index] is there, from the cache or just [built]: what's left goes back, or goes. */
     fun finished(index: Int, built: Boolean) {
         whole = true
-        if (built) putBack(index, all = true)
+        if (!built) return
+        // A theme change keeps the texts of every view, this one's too: a text that's back here, and maybe sent since, isn't
+        // put back a second time.
+        if (view != null && keyOf(index) == view) owner.viewCache.droppedDrafts.remove(view)
+        putBack(index, all = true)
+        forget()
     }
 
     /** The view on screen goes, to be built again: what's typed in it waits for that. */
