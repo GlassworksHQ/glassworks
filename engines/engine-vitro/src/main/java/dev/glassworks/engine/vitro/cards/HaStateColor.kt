@@ -129,6 +129,10 @@ internal object HaStateColor {
         return palette(ctx.theme, key) ?: rawCssColor(ctx, v)
     }
 
+    /** HA's `computeCssColor`, letter for letter: only a name in HA's own list is its `--<name>-color`, any other word plain CSS. */
+    fun computed(ctx: VitroCardContext, value: String): Int? =
+        if (value in BADGE_THEME_NAMES || value in NAMED) palette(ctx.theme, value) else ThemeResolver.parseColor(value)
+
     /** The color of a name of HA's own palette (`compute-color.ts`: `THEME_COLORS`), null for any other word. */
     private fun palette(theme: ResolvedTheme, name: String): Int? = when (name) {
         "primary" -> theme.primaryColor
