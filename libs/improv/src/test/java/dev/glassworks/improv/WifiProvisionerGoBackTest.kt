@@ -190,6 +190,21 @@ class WifiProvisionerGoBackTest {
         assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
     }
 
+    /**
+     * The device was back by itself before the way back had anything to do. Android still prefers the network that was
+     * selected last, for hours, until that one is switched off: only switching it on again leaves it preferred.
+     */
+    @Config(shadows = [Switched::class])
+    @Test fun aNetworkThatWasSelectedLastIsNoLongerPreferredOnceSettled() {
+        Switched.calls.clear()
+        on("Brightside Home", home)
+        p.goBack(WifiProvisioner.OnNetwork("Brightside Home", home), known("Garden Shed", "PSK")) {}
+        assertTrue("already back: nothing switched", Switched.calls.isEmpty())
+        assertTrue(p.settle(known("Garden Shed", "PSK"), stays = false))
+        assertEquals(listOf("off $shed", "on $shed"), Switched.calls.filter { it.endsWith(" $shed") })
+        assertTrue("the person's own again", enabled(shed))
+    }
+
     @Test fun oneThatWasSwitchedOffBeforeStaysOff() {
         wm.disableNetwork(shed)
         on("Brightside Home", home)
@@ -354,4 +369,22 @@ class OthersNetworks : ShadowWifiManager() {
 
     @Implementation
     override fun disableNetwork(netId: Int): Boolean = false
+}
+
+/** Writes down which networks were switched on and off, in order. */
+@Implements(WifiManager::class)
+class Switched : ShadowWifiManager() {
+    @Implementation
+    override fun enableNetwork(netId: Int, attemptConnect: Boolean): Boolean {
+        calls += "on $netId"
+        return super.enableNetwork(netId, attemptConnect)
+    }
+
+    @Implementation
+    override fun disableNetwork(netId: Int): Boolean {
+        calls += "off $netId"
+        return super.disableNetwork(netId)
+    }
+
+    companion object { val calls = ArrayList<String>() }
 }

@@ -531,19 +531,23 @@ class WifiChange(
      * Every minute until the change is settled: a network that counts ends it ([look]), as when the old one comes back by
      * itself. On another one, or offline, both networks get a turn from [backAt]: the target, in case the old one is gone
      * for good and Home Assistant is only up there now, then the old one again. Not while Wi-Fi is off or the setup
-     * hotspot has the radio, and the turns are far enough apart for the hotspot to open in between.
+     * hotspot has the radio, and the turns are far enough apart for the hotspot to open in between. Nor while the app
+     * can't tell which network the panel is on (location was switched off): nothing could settle it, so leaving one
+     * that may work would never end.
      */
     private fun watch(mine: Int, backAt: Long) {
         later(mine, WATCH_MS) {
             val p = pending ?: return@later
-            if (!radio.on()) return@later watch(mine, backAt)
+            // A newer join's network gets time to come up by itself once Wi-Fi is back.
+            val newer = p.step == Step.OTHER && !p.otherIsTarget
+            if (!radio.on()) return@later watch(mine, if (newer) maxOf(backAt, clock() + WATCH_MS + resumeMs) else backAt)
             // Off a network it was on for a while: the hotspot stopped counting then, and counts again.
             val now = radio.current() != null
             if (armNext && !now) radio.armHotspot()
             armNext = now
             look(mine) {
-                if (clock() < backAt) return@look watch(mine, backAt)
-                tryTarget(mine, p) {
+                if (clock() < backAt || radio.block() != null) return@look watch(mine, backAt)
+                val home = {
                     radio.goBack(p) { ok ->
                         if (mine != run) return@goBack
                         if (ok) return@goBack ended(mine, Last.Back(p.target, p.previous.name, p.why ?: Why.INTERRUPTED))
@@ -553,6 +557,7 @@ class WifiChange(
                         watch(mine, clock() + gap)
                     }
                 }
+                if (newer) home() else tryTarget(mine, p, home)
             }
         }
     }

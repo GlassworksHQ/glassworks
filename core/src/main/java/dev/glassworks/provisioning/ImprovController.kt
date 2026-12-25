@@ -202,6 +202,8 @@ object ImprovController {
     fun shutdown() {
         if (!initialized) return
         stop("service destroyed")
+        // Its change is picked up from what it saved at the next start, which would run beside this join.
+        if (settingsJoining) wifi.cancel()
         main.removeCallbacks(bootCheck)
         app.glassworks.screen.removeListener(proximityListener)
         (app as? Application)?.unregisterActivityLifecycleCallbacks(activityTracker)
