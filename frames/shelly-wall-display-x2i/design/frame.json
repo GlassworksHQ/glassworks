@@ -1,0 +1,219 @@
+{
+  "id": "shelly-wall-display-x2i",
+  "kind": "full",
+  "name": "Shelly Wall Display X2i",
+  "brand": "Shelly",
+  "status": "alpha",
+  "summary": "A 6.95-inch 1440×720 wall panel with 2 GB RAM, accelerometer auto-rotate, an interchangeable 1- or 2-relay power base, wired wall switch input, and Wi-Fi 6. Installs in Chrome or Edge over USB without opening the case.",
+  "tagline": "6.95-inch wide panel, 2 GB RAM, auto-rotate.",
+  "kiln": "/shelly-wall-display-x2i",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 178,
+      "height": 87,
+      "depth": 11,
+      "radius": 2
+    },
+    "bezel": 7.5,
+    "screen": {
+      "width": 163,
+      "height": 72,
+      "left": 7.5,
+      "top": 7.5,
+      "radius": 1
+    },
+    "sides": {
+      "dark": "#424a53",
+      "light": "#868f9a"
+    },
+    "finish": "glass",
+    "mount": "wall",
+    "dark": {
+      "sides": {
+        "dark": "#17191d",
+        "light": "#3d424a"
+      }
+    }
+  },
+  "render": "render.webp",
+  "recovery": "recovery.json",
+  "display": {
+    "width": 1440,
+    "height": 720
+  },
+  "boot": {
+    "androidApi": 30,
+    "fps": 15,
+    "splash": "rockchip-rsce"
+  },
+  "app": {
+    "id": "dev.glassworks.shelly_x2i",
+    "activity": "dev.glassworks.MainActivity",
+    "home": "dev.glassworks.shellyx2i.Launcher",
+    "admin": "dev.glassworks.AdminReceiver"
+  },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "SoC",
+      "value": "Rockchip RK3326-S (4× Cortex-A35, Mali-G31), 2 GB RAM, 8 GB eMMC"
+    },
+    {
+      "label": "Android",
+      "value": "11 (shipping Shelly 2.7.4 verified on hardware)"
+    },
+    {
+      "label": "Size",
+      "value": "178 × 87 mm; 36 mm deep with the interchangeable power base"
+    },
+    {
+      "label": "Screen",
+      "value": "6.95-inch wide, 1440 × 720, auto-rotate (landscape or portrait)"
+    },
+    {
+      "label": "Radio",
+      "value": "Wi-Fi 6 dual-band and Bluetooth 5.0 (AIC8800). No Zigbee or Thread radio"
+    },
+    {
+      "label": "Presence",
+      "value": "Proximity and ambient light sensor (STK3A5x)"
+    },
+    {
+      "label": "Audio",
+      "value": "0.8 W speaker and built-in microphone"
+    },
+    {
+      "label": "Extras",
+      "value": "Interchangeable 1-output (or optional 2-output) 5 A mains relay base and wired wall switch (SW) input"
+    }
+  ],
+  "provides": ["microphone", "speaker", "bluetooth-le", "relay"],
+  "agent": {
+    "capabilities": ["app-updates", "time-zone", "bluetooth-address", "hotspot-portal", "hotspot-name", "frame-bundle"]
+  },
+  "panes": {
+    "assist": {
+      "support": "stable"
+    },
+    "timers": {
+      "support": "stable"
+    },
+    "sendspin": {
+      "support": "stable"
+    },
+    "notifications": {
+      "support": "stable"
+    },
+    "bluetooth-proxy": {
+      "support": "stable",
+      "note": "Runs on the built-in AIC8800 Bluetooth LE adapter."
+    },
+    "diagnostics": {
+      "support": "stable"
+    },
+    "relay": {
+      "support": "stable",
+      "note": "Interchangeable 1- or 2-channel 5 A mains relay base and wired wall switch input."
+    },
+    "radio": {
+      "support": "no",
+      "note": "No Zigbee or Thread radio."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    }
+  },
+  "install": {
+    "compatibility": "Alpha: verified on shipping Shelly 2.7.4 via adb reboot loader (works through 2.8.5 with USB debugging enabled). Panels already on 2.8.6+ with ADB disabled need a ~240 kΩ resistor between the rear connector's DOWN and GND pins to enter RockUSB Loader cold.",
+    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via adb reboot loader (or a ~240 kΩ resistor on the rear DOWN pin), and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo anytime."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "moderate",
+      "detail": "Browser install over USB; enter RockUSB Loader via adb reboot loader (≤2.8.5) or a ~240 kΩ resistor on the rear connector's DOWN pin"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "One-click Undo in Kiln automatically reboots into Loader and restores your stock Shelly software from backup"
+    },
+    "modifiesAndroid": {
+      "value": "yes",
+      "detail": "Kiln updates the boot image automatically; Shelly's system software stays intact"
+    },
+    "root": {
+      "value": "required",
+      "detail": "Added automatically during the browser install for hardware controls and background updates"
+    },
+    "opensDevice": {
+      "value": "no",
+      "detail": "Unclip the display from the power base; no screws or glued-glass disassembly"
+    },
+    "vendorApps": {
+      "value": "disabled",
+      "detail": "Shelly's app stays installed so Undo can re-enable it cleanly"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "automatic",
+      "detail": "Kiln backs up your stock software before changing anything"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "ratingsNote": "Alpha: 2 GB RAM (+ 1 GB zram) on Android 11 runs the full web dashboard comfortably, with Vitro (beta) available in Settings → Labs. Unlike X1i and XL, pinhole G is hardware reset rather than a Loader button: enter Loader via adb reboot loader (out of the box 2.7.4 through 2.8.5) or the rear connector's DOWN pin (~240 kΩ to GND).",
+  "credits": [
+    {
+      "id": "magisk",
+      "who": {
+        "name": "topjohnwu",
+        "href": "https://github.com/topjohnwu"
+      },
+      "what": "Root",
+      "project": {
+        "name": "Magisk",
+        "href": "https://github.com/topjohnwu/Magisk"
+      },
+      "licence": "GPL-3.0",
+      "uses": "The root that the boot patch adds. Kiln downloads it from Magisk's own release and checks its hash; Glassworks never ships it.",
+      "quote": {
+        "text": "The Magic Mask for Android",
+        "href": "https://github.com/topjohnwu/Magisk"
+      }
+    }
+  ],
+  "release": {
+    "lines": {
+      "shelly-wall-display-x2i": {
+        "title": "Glassworks for the Shelly Wall Display X2i",
+        "tag": "shelly-wall-display-x2i-v{version}",
+        "changelog": "frames/shelly-wall-display-x2i/CHANGELOG.md",
+        "build": "gradle",
+        "task": ":shelly-x2i:assembleRelease",
+        "apk": "frames/shelly-wall-display-x2i/android/build/outputs/apk/release/shelly-x2i-release.apk",
+        "package": "dev.glassworks.shelly_x2i",
+        "minSdk": 26,
+        "writeSettings": false,
+        "assets": { "*": "glassworks-shelly-wall-display-x2i-{abi}-{version}.apk" }
+      }
+    },
+    "app": ["shelly-wall-display-x2i"],
+    "frame": {
+      "bundle": "signed",
+      "title": "Shelly Wall Display X2i frame",
+      "changelog": "frames/shelly-wall-display-x2i/FRAME-CHANGELOG.md",
+      "script": "frames/shelly-wall-display-x2i/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "assets": ["frame-bundle-shelly-wall-display-x2i-{version}.zip"],
+      "note": "Panels installed with Kiln install this zip from Home Assistant's Frame update card and restart once."
+    }
+  }
+}

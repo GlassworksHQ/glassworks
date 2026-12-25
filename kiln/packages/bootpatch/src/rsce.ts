@@ -322,9 +322,25 @@ export function checkSplashBmp(bmp: Uint8Array): BmpInfo {
   return { width, height, bpp, compression, topDown: rawHeight < 0 };
 }
 
-/** The boot image with `logo` as both splashes (`logo.bmp` and `logo_kernel.bmp`) in its resource image. */
-export async function replaceBootRsceLogos(bootImg: Uint8Array, logo: Uint8Array): Promise<Uint8Array> {
+/**
+ * The boot image with `logo` as its splashes in the resource image.
+ * Defaults to `RSCE_LOGOS` (`logo.bmp` and `logo_kernel.bmp`), requiring every named entry to exist.
+ * With `options.presentOnly`, replaces every listed entry that exists in the container (requiring at least one).
+ */
+export async function replaceBootRsceLogos(
+  bootImg: Uint8Array,
+  logo: Uint8Array,
+  names: readonly string[] = RSCE_LOGOS,
+  options?: { presentOnly?: boolean },
+): Promise<Uint8Array> {
   checkSplashBmp(logo);
-  return replaceBootRsceEntries(bootImg, Object.fromEntries(RSCE_LOGOS.map((n) => [n, logo])));
+  if (!options?.presentOnly) {
+    return replaceBootRsceEntries(bootImg, Object.fromEntries(names.map((n) => [n, logo])));
+  }
+  const rsce = readBootRsce(bootImg);
+  const present = new Set(rsce.entries.map((e) => e.path));
+  const targets = names.filter((n) => present.has(n));
+  if (!targets.length) throw new Error(`The resource image has no known logo entries to replace (found ${[...present].join(', ')}).`);
+  return replaceBootRsceEntries(bootImg, Object.fromEntries(targets.map((n) => [n, logo])));
 }
 

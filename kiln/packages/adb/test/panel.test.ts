@@ -103,6 +103,23 @@ describe('Panel.connect with authMs', () => {
     }
   });
 
+  it('a restart into RockUSB loader sends reboot:loader and settles even with no reply', async () => {
+    vi.useFakeTimers();
+    try {
+      const reboot = vi.fn(() => never<string>());
+      const adb = { power: { reboot }, close: () => never<void>() };
+      const panel = Object.assign(Object.create(Panel.prototype), { adb }) as { rebootToLoader(): Promise<void> };
+      let done = false;
+      const restart = panel.rebootToLoader().then(() => { done = true; });
+      expect(reboot).toHaveBeenCalledWith('loader');
+      await vi.advanceTimersByTimeAsync(6500);
+      await restart;
+      expect(done).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('close lets go within a second even when the release never settles', async () => {
     vi.useFakeTimers();
     try {

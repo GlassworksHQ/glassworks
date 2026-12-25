@@ -1,0 +1,18 @@
+{
+  "frame": "shelly-wall-display-x2i",
+  "name": "Shelly Wall Display X2i",
+  "body": { "w": 178, "h": 87, "thickness": 11, "radius": 2 },
+  "board": [
+    { "kind": "window", "at": [43.5, 43.5], "r": 34 },
+    { "kind": "socket", "at": [40, 52], "size": [17, 6.5] }
+  ],
+  "button": {
+    "at": [42, 56],
+    "bridge": { "to": [55, 53], "labels": ["DOWN", "GND (240 kΩ)"] },
+    "what": "the rear 12-pin power-base connector: on Shelly 2.7.4–2.8.5 run adb reboot loader over USB, or bridge DOWN to GND through a 220–270 kΩ resistor while plugging in USB-C"
+  },
+  "port": { "edge": "right", "at": 43.5, "kind": "usb-c" },
+  "steps": ["hold", "plug"],
+  "labels": { "hold": "Enter Loader via ADB or DOWN (240 kΩ)", "plug": "Plug in the USB-C to USB-A cable" },
+  "ready": { "seconds": 2, "says": "In Rockchip Loader (2207:330d)." }
+}

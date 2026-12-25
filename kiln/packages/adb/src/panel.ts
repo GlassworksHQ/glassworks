@@ -25,6 +25,8 @@ export interface PanelShell {
   pull?(path: string, o?: { signal?: AbortSignal; maxBytes?: number }): Promise<Uint8Array>;
   /** Restarts the device into its bootloader (adb's `reboot:bootloader` service, as `adb reboot bootloader`), if the transport can. */
   rebootToBootloader?(): Promise<void>;
+  /** Restarts the device into Rockchip's RockUSB Loader (adb's `reboot:loader` service, as `adb reboot loader`), if the transport can. */
+  rebootToLoader?(): Promise<void>;
   /** Lets go of the connection, so the next connect to the same device starts clean. */
   close?(): Promise<void>;
 }
@@ -221,6 +223,12 @@ export class Panel implements PanelShell {
   async rebootToBootloader(): Promise<void> {
     // a reply that never comes counts as done too (the device may be gone already), after REBOOT_MS
     await Promise.race([this.adb.power.bootloader().catch(() => {}), new Promise((r) => setTimeout(r, REBOOT_MS))]);
+    await Promise.race([this.adb.close().catch(() => {}), new Promise((r) => setTimeout(r, RELEASE_MS))]);
+  }
+
+  /** adb's `reboot:loader` (Rockchip RockUSB Loader). The device drops the connection as it restarts. */
+  async rebootToLoader(): Promise<void> {
+    await Promise.race([this.adb.power.reboot('loader').catch(() => {}), new Promise((r) => setTimeout(r, REBOOT_MS))]);
     await Promise.race([this.adb.close().catch(() => {}), new Promise((r) => setTimeout(r, RELEASE_MS))]);
   }
 

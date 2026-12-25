@@ -296,6 +296,27 @@ describe('replaceBootRsceLogos', () => {
     await expect(replaceBootRsceEntries(boot(2, pattern(4096, 1)), {})).rejects.toThrow(/not a Rockchip resource image/);
   });
 
+  it('replaces only the present orientation splashes when presentOnly is set', async () => {
+    const x2iStyle = boot(2, rsce([
+      FILES[0]!,
+      { name: 'logo.bmp', data: STOCK_LOGO },
+      { name: 'logo90.bmp', data: bmp24(16, 16) },
+      { name: 'logo180.bmp', data: bmp24(16, 16) },
+      { name: 'logo270.bmp', data: bmp24(16, 16) },
+    ]));
+    const ours = rle8Bmp(80, 128, 7);
+    const out = await replaceBootRsceLogos(x2iStyle, ours, ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp', 'logo_kernel.bmp'], { presentOnly: true });
+    const r = readBootRsce(out);
+    for (const n of ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp']) {
+      expect(r.entries.find((e) => e.path === n)!.data).toEqual(ours);
+    }
+    expect(r.entries.find((e) => e.path === 'logo_kernel.bmp')).toBeUndefined();
+    expect(await rsceHashMismatches(r)).toEqual([]);
+    const noMatch = boot(2, rsce([FILES[0]!]));
+    await expect(replaceBootRsceLogos(noMatch, ours, ['logo.bmp', 'logo90.bmp'], { presentOnly: true }))
+      .rejects.toThrow(/no known logo entries to replace/);
+  });
+
   it('takes only BMPs the bootloader draws', async () => {
     expect(checkSplashBmp(rle8Bmp(80, 128))).toEqual({ width: 80, height: 128, bpp: 8, compression: 1, topDown: false });
     expect(checkSplashBmp(bmp24(80, 128)).bpp).toBe(24);
