@@ -220,6 +220,9 @@ class HaCardDrawable : GradientDrawable {
         get() = boxShadows != null && solidFill && rectangle &&
             (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
 
+    /** The radius of all four corners as drawn, px, or null when they differ. */
+    internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
+
     /** Keeps what [canvas] draws next inside the border box's corners. */
     internal fun clip(canvas: Canvas) {
         if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
