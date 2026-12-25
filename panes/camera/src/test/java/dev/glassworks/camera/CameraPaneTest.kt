@@ -144,8 +144,8 @@ class CameraPaneTest {
         assertEquals(0, r.camera.opens)
         assertEquals(1, tried(r))
         var before = 0
-        /** How many tries the next [n] periodic checks make. */
-        fun checks(n: Int): Int { before = tried(r); repeat(n) { r.pane.reconcile(); r.pane.tryHidden() }; return tried(r) - before }
+        /** How many tries the next [n] periodic checks make. Each try ends before the next check, as on a panel. */
+        fun checks(n: Int): Int { before = tried(r); repeat(n) { r.pane.reconcile(); r.pane.tryHidden(); tried(r) }; return tried(r) - before }
         assertTrue("longer than the hub's longest wait after a failure", (CameraPane.TRIES - 1) * CameraPane.CHECK_S * 1000 >= ConnectBackoff.CAP_MS)
         assertEquals("then it gives up", CameraPane.TRIES - 1, checks(20))
         r.pane.stop(); r.pane.start()
