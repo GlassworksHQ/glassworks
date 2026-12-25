@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import dev.glassworks.PanelExtensions.Offer
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
+import dev.glassworks.pane.SetupScreen
 import dev.glassworks.ui.ChoiceTile
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -51,12 +52,13 @@ class ShardsStepTest {
         var next = 0
         val step = ShardsStep(shards, { answered }, { answered = true })
         val card = Card()
-        private val screen: dev.glassworks.pane.SetupScreen = step.screen(RuntimeEnvironment.getApplication(), object : SetupHost {
-            override val preview = preview
+        private val asPreview = preview
+        private val screen: SetupScreen = step.screen(RuntimeEnvironment.getApplication(), object : SetupHost {
+            override val preview: Boolean = asPreview
             override fun redraw() = draw()
             override fun next() { next++ }
         })
-        private fun draw() = screen.bind(card, entered = false)
+        private fun draw() { screen.bind(card, entered = false) }
         init { screen.bind(card, entered = true) }
         fun pick(i: Int) = card.tiles()[i].performClick()
         fun go() = card.primary!!()
