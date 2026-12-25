@@ -296,8 +296,8 @@ def everything(why):
 
 
 WORKFLOW = '.github/workflows/pr.yml'
-# Unit tests that read pr.yml itself: core's ApkAbiListsTest. ParityShardTest reads only what stands above `jobs:`, and
-# the tests under tools/ run in the scripts job, on every change.
+# Unit tests that read pr.yml itself: core's ApkAbiListsTest. The tests under tools/ run in the scripts job, on every
+# change.
 WORKFLOW_READERS = ('app', 'app_others')
 
 
