@@ -202,6 +202,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         cornerRadius = 4f * ctx.dp
                         setColor(withAlpha(haWarningColor(ctx), 0.12f))
                     } else cellRipple
+                    // `.warning::before` is positioned: it lies over the texts too (#4408).
+                    val textColor = ctx.theme.primaryTextColor.let { if (missing) ButtonCardColors.mixColors(it, haWarningColor(ctx), 12f) else it }
+                    name.setTextColor(textColor)
+                    state.setTextColor(textColor)
                     if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
                     cellLp.rightMargin = cellLp.leftMargin
