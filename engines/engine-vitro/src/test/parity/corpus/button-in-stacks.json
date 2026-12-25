@@ -1,0 +1,56 @@
+{
+ "title": "Buttons with their state in a vertical stack, a horizontal one in it, and a nested one: a wide one's icon stops at 80 % of its height (#4353)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "button",
+    "entity": "light.hall_lamp",
+    "icon": "mdi:circle-outline",
+    "show_state": true
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "button",
+      "entity": "light.hall_lamp",
+      "icon": "mdi:circle-outline",
+      "show_state": true
+     }
+    ]
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     },
+     {
+      "type": "button",
+      "entity": "light.hall_lamp",
+      "icon": "mdi:circle-outline",
+      "show_state": false
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}
