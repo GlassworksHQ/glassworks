@@ -1146,6 +1146,9 @@ object ThemeResolver {
     }
     private val RESET = setOf("unset", "initial", "revert")
 
+    /** What Home Assistant's cards set on themselves by their entity's state: it's there on its page, though not in Vitro's variables. */
+    private val SET_BY_CARDS = setOf("tile-color", "state-color", "accent-color", "alarm-state-color", "gauge-color", "feature-color", "ha-alert-color")
+
     /** A template inside a variable's name: which one it is, only Home Assistant's answer tells. */
     private val TEMPLATED_NAME = Regex("""var\(\s*--[\w-]*\{[{%]""")
 
@@ -1185,7 +1188,7 @@ object ThemeResolver {
 
         /** [value], a declaration of [name] that won: with its variables, and as what it is unset; null then for an inherited one. */
         fun computed(name: String, value: String): String? {
-            if (knowsAll && needsMissing(value) { it in scope }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
+            if (knowsAll && needsMissing(value) { it in scope || it in SET_BY_CARDS || it.startsWith("button-card-") }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
             val resolved = resolveValue(value, scope, 0)
             return if (resolved.lowercase(Locale.ROOT) in RESET) INITIAL[name] ?: resolved else resolved
         }

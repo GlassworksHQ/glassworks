@@ -95,6 +95,7 @@ class CardModPageVarsTest {
         assertEquals(listOf(0f, 1f, 0f, 0f, 0f), listOf(m.borderRadiusDp, m.opacity, m.paddingInsets?.left, m.marginInsets?.top, m.elevationDp))
         assertEquals("an inherited one is the text's around it", CardModStyle(), parse("color: var(--no); font-size: var(--no); font-weight: var(--no); text-align: var(--no);"))
         assertNull("a variable whose name a template gives", parse("background: var(--{{ 'x' }}-bg);").backgroundColor)
+        assertNull("one the tile sets on itself", parse("background: var(--tile-color);").backgroundColor)
     }
 
     /** Home Assistant's page declares none of the names `ha-card` reads with a fallback, so without a theme they're missing too. */
