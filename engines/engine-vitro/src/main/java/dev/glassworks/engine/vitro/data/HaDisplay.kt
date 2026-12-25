@@ -181,6 +181,9 @@ object HaDisplay {
         names.forEach { refused += (if (icons) "i" else "t") + (if (component) "d:" else "p:") + it }
     }
 
+    /** The integration that made [entityId] (`platform`, as `hue`), or null for one not in the registry. */
+    fun platform(entityId: String): String? = registry[entityId]?.platform
+
     /** Reads `list_for_display`'s result (`entities: [{ei, pl, tk, dp, ic}, ...]`). */
     fun applyRegistry(result: JSONObject) {
         val arr = result.optJSONArray("entities") ?: return
