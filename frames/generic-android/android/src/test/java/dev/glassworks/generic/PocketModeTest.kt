@@ -887,9 +887,9 @@ class PocketModeTest {
         assertEquals("the page is where it was", 1, loads().size)
 
         tap(a, "Away from home")
-        assertFalse(KioskPrefs(app).homes!!.get(id)!!.address?.plain == true)
+        assertFalse(KioskPrefs(app).homes!!.get(id)!!.addresses.firstOrNull()?.plain == true)
         type(a, base)
-        await("their word for plain http") { idle(); true.takeIf { KioskPrefs(app).homes!!.get(id)!!.address?.plain == true } }
+        await("their word for plain http") { idle(); true.takeIf { KioskPrefs(app).homes!!.get(id)!!.addresses.firstOrNull()?.plain == true } }
         settings()
         tap(a, "Addresses")
         tap(a, "Away from home")
