@@ -277,6 +277,18 @@ internal class HaDropdown(
         return item
     }
 
+    /** A `wa-divider` between groups: 1 px of the menu's border color, a quarter of its text size over and under it. */
+    fun addDivider() {
+        val space = Math.round(size * .25f * dp)
+        val line = object : View(context) {
+            // As wide as the rows make the menu: a plain view would ask for all the room there is.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+                setMeasuredDimension(if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0, MeasureSpec.getSize(heightMeasureSpec))
+        }
+        rows.addView(line.apply { setBackgroundColor(theme.color("ha-color-border-neutral-quiet")) },
+            LinearLayout.LayoutParams(MATCH_PARENT, px(1f).coerceAtLeast(1)).apply { topMargin = space; bottomMargin = space })
+    }
+
     /**
      * One of `ha-control-select-menu`'s options (20261125.5): an `ha-dropdown-item` with only its label, which takes
      * the page's direction. On a right-to-left page it sits at the right and reads as an RTL paragraph, so "2. Cotton"

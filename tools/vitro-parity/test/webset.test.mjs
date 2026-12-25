@@ -80,7 +80,7 @@ test("GitHub not answering is no failure: the run says that it draws afresh", { 
   });
   const found = run('keptset', 'find');
   assert.equal(found.status, 0, found.stderr);
-  assert.match(found.stdout, /^own=[0-9a-f]{32}\nkey=\nset=\ndigest=\nrun=\nprove=false\nreplaced=\n$/);
+  assert.match(found.stdout, /^own=[0-9a-f]{32}\nkey=\nset=\ndigest=\nrun=\nprove=false\nreplaced=\nrule=\n$/);
   const got = run('webset', 'fetch', join(dir, 'web-cache'));
   assert.equal(got.status, 0, got.stderr);
   assert.match(got.stdout, /::warning title=Stored pictures::/);

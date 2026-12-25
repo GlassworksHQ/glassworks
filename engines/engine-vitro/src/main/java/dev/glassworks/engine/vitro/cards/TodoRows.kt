@@ -44,6 +44,9 @@ internal interface TodoRowHost {
     fun toggle(item: TodoItem)
     fun edit(item: TodoItem)
     fun delete(item: TodoItem)
+
+    /** The rows have handles to drag them by ([TodoReorder]), or null while they don't. */
+    val reorder: TodoReorder?
 }
 
 /**
@@ -118,6 +121,19 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             marginStart = ctx.px(if (modern) 24f else 8f)
             marginEnd = -ctx.px(if (modern) 8f else 32f)
         }
+    }
+
+    /** What a row ends in: its handle in the reorder mode, else a delete button if the list only deletes. */
+    private fun LinearLayout.addEnd(item: TodoItem) {
+        val reorder = host.reorder?.takeIf { !item.completed }
+        if (reorder == null) {
+            if (deletes) addView(deleteButton(item))
+            return
+        }
+        val color = if (modern) ctx.theme.primaryTextColor else ctx.theme.secondaryTextColor
+        clipToPadding = false
+        // Before 2026.12 it stands in mwc's 24 px `meta` slot, 8 px after the text.
+        addView(reorder.handle(item, this, !host.unavailable && item.named, color, gapCss = if (modern) 16f else 8f, slotCss = if (modern) 32f else 24f))
     }
 
     fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
@@ -205,7 +221,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         if (row is TodoItemRow) row.summary = text
         if (!isMultiline(item)) {
             row.addView(text, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            if (deletes) row.addView(deleteButton(item))
+            row.addEnd(item)
             return row
         }
         // A multiline row: the summary and each extra line 21 px tall (14 / 12 px text), 8 px above and below. From HA
@@ -260,7 +276,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             }, lineLp())
         }
         row.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        if (deletes) row.addView(deleteButton(item))
+        row.addEnd(item)
         if (row is TodoItemRow) {
             row.description = description
             row.due = dueView
@@ -333,8 +349,9 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
         if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
         // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
-        // The delete button is 48 px in the same padding.
-        if (!isMultiline(item)) return 24f + maxOf(if (deletes) TODO_DELETE else 20f, 14f * 1.6f * ctx.theme.fontScale)
+        // The delete button is 48 px in the same padding, the drag handle 24.
+        val end = if (host.reorder != null && !item.completed) TodoReorder.ICON else if (deletes) TODO_DELETE else 20f
+        if (!isMultiline(item)) return 24f + maxOf(end, 14f * 1.6f * ctx.theme.fontScale)
         return multilineHeight(1, extra)
     }
 

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.device
 
 import android.app.Activity
 import android.content.res.Configuration
+import android.content.res.Resources
 import android.graphics.Color
 import android.os.Bundle
 import android.view.View
@@ -47,7 +48,7 @@ class ParityActivity : Activity() {
 
     /** Vitro reads the night mode when its view is built: the batch's, before its page opens. */
     @Suppress("DEPRECATION")
-    fun nightMode(dark: Boolean) {
+    fun nightMode(dark: Boolean, resources: Resources = this.resources) {
         val cfg = Configuration(resources.configuration)
         val night = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         cfg.uiMode = (cfg.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night

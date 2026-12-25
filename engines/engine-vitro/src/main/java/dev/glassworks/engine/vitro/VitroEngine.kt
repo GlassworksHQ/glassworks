@@ -237,7 +237,7 @@ class VitroEngine(
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
-        private val vitroView = VitroView(activity, store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
+        private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
         @Volatile private var client: HaDashboardClient? = null
@@ -773,7 +773,7 @@ class VitroEngine(
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
             followWhile = follows::follow,
-            callWs = requests::call,
+            callWs = requests::call, connection = requests::connection,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId)) },
@@ -846,6 +846,7 @@ class VitroEngine(
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
         override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
+        override fun setBottomCover(area: android.graphics.Rect?) = vitroView.bottomCover.set(area)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
             IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) },
                 inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }

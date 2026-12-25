@@ -5,6 +5,7 @@
 package dev.glassworks.edge
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.widget.FrameLayout
@@ -55,6 +56,34 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         outlineProvider = null // a full-screen layer: no shadow
     }
 
+    /** Told where a control of the panes lies over the page's bottom edge, in the window's px, or null once none does ([cover]). */
+    var onCover: (Rect?) -> Unit = {}
+    private val covers = LinkedHashMap<String, RectF>()
+    private var covered: Rect? = null
+    private val uncover = Runnable { report() }
+
+    /**
+     * [owner]'s control on the bottom edge (the halo's tab) takes touches at [area], in this layer's coordinates, or null
+     * when it has none. The page hears that it's gone [UNCOVER_MS] later: until then a next track may bring it back,
+     * and nothing else changes when that is.
+     */
+    fun cover(owner: String, area: RectF?) {
+        if (area == null && owner !in covers) return
+        if (area == null) covers.remove(owner) else covers[owner] = RectF(area)
+        removeCallbacks(uncover)
+        if (covers.isEmpty()) { if (covered != null) postDelayed(uncover, UNCOVER_MS) } else report()
+    }
+
+    private fun report() {
+        val now = covers.values.lastOrNull()?.let { r ->
+            val at = IntArray(2).also(::getLocationInWindow)
+            Rect().also(r::roundOut).apply { offset(at[0], at[1]) }
+        }
+        if (now == covered) return
+        covered = now
+        onCover(now)
+    }
+
     /** Hosts [light] for [owner] (one each), full screen. */
     fun add(owner: String, light: Light) {
         remove(owner)
@@ -65,6 +94,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
     }
 
     fun remove(owner: String) {
+        if (owner in covers) cover(owner, null)
         val l = lights.remove(owner) ?: return
         claims.remove(owner)
         removeView(l.view)
@@ -130,5 +160,6 @@ class EdgeLights(context: Context) : FrameLayout(context) {
 
     companion object {
         const val ELEVATION_DP = 11f
+        const val UNCOVER_MS = 3_000L
     }
 }

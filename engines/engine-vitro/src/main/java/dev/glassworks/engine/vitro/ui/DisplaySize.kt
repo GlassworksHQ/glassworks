@@ -4,7 +4,12 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.res.Configuration
 import android.content.res.Resources
+import android.view.ContextThemeWrapper
+import dev.glassworks.engine.EngineSettings
 
 /*
  * The display's size, for what isn't laid out in the dashboard's page (#4159): dialogs, which are windows of their own over
@@ -12,9 +17,33 @@ import android.content.res.Resources
  * condition asks the page for its size instead.
  */
 
+/** The screen's own density while the dashboard has another ([dashboardContext]), else 0. */
+@Volatile private var screenDensity = 0f
+
+/**
+ * What the dashboard is drawn with: [activity] at the density the app's Zoom asks for (#4239), as GeckoView's
+ * `devPixelsPerPx` does for a web page. Automatic, or a Zoom that is the screen's own, is the activity itself.
+ *
+ * It follows the activity's turns and its day and night: only the density is set here.
+ */
+internal fun dashboardContext(activity: Activity, settings: EngineSettings?): Context {
+    val own = activity.resources.displayMetrics
+    val dpi = settings?.densityDpi?.takeIf { it > 0 && it != own.densityDpi }
+    screenDensity = if (dpi != null) own.density else 0f
+    if (dpi == null) return activity
+    val theme = runCatching { activity.packageManager.getActivityInfo(activity.componentName, 0).themeResource }.getOrDefault(0)
+    return ContextThemeWrapper(activity, theme).apply { applyOverrideConfiguration(densityAlone(dpi)) }
+}
+
+/** On Android 6 a new Configuration says a font scale of 1, which would take the place of the panel's own: 0 leaves that alone. */
+internal fun densityAlone(dpi: Int) = Configuration().apply { densityDpi = dpi; fontScale = 0f }
+
 internal val Resources.displayWidthPx: Int get() = displayMetrics.widthPixels
 internal val Resources.displayHeightPx: Int get() = displayMetrics.heightPixels
 
 /** As media queries see it, whole CSS px. */
-internal val Resources.displayWidthDp: Int get() = configuration.screenWidthDp
-internal val Resources.displayHeightDp: Int get() = configuration.screenHeightDp
+internal val Resources.displayWidthDp: Int get() = atDensity(configuration.screenWidthDp)
+internal val Resources.displayHeightDp: Int get() = atDensity(configuration.screenHeightDp)
+
+/** [dp] of the screen's in the dashboard's: Android leaves a configuration's own sizes alone when the density is overridden. */
+private fun Resources.atDensity(dp: Int): Int = if (screenDensity > 0f) (dp * screenDensity / displayMetrics.density).toInt() else dp

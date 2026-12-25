@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -128,6 +129,9 @@ data class ViewConfig(
     /** Object-form `background` (`{ image, size, alignment, repeat, opacity, attachment }`, #3360), or null. */
     val backgroundObject: JSONObject? = null,
 ) {
+    /** Whether a card in it has an `@media` ([dev.glassworks.engine.vitro.ui.ViewMedia]): asked once per config, so a view without one pays nothing more. */
+    internal val asksMedia: Boolean by lazy { (CardRouter.viewRoots(this).map { it.card } + badges).any { CssMedia.asks(it.raw) } }
+
     /**
      * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
      * card, a footer card, or badges (which HA's sections view draws in its header, laid out by `header` and checked

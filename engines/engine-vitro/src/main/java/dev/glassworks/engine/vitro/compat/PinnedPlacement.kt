@@ -37,7 +37,7 @@ internal object PinnedPlacement {
 
     /**
      * Why the overlay can't place a pinned card the way HA does, or null when it can. The overlay draws exactly:
-     * at most one horizontal inset (two only with a `width`, where `left` wins as in CSS) and one vertical inset,
+     * any horizontal insets (two stretch it between them, or `left` wins with a `width`, as in CSS), one vertical inset,
      * and the centering idiom, `left: 50%` / `top: 50%` with a `-50%` translate on that axis and no opposite inset.
      * `auto`, `unset` and `initial` count as no inset. Each value's form is checked on its own declaration.
      */
@@ -47,13 +47,10 @@ internal object PinnedPlacement {
         val right = inset("right")
         val top = inset("top")
         val bottom = inset("bottom")
-        val width = placement["width"]?.takeUnless { it in UNSET }
         val (cx, cy) = placement["transform"]?.let(::centeredAxes) ?: (false to false)
         return when {
             cx && (left != "50%" || right != null) || cy && (top != "50%" || bottom != null) ->
                 "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)"
-            left != null && right != null && width == null ->
-                "`left` and `right` without a `width` stretch it between them, which the overlay doesn't draw"
             top != null && bottom != null -> "`top` and `bottom` stretch it between them, which the overlay doesn't draw"
             else -> null
         }

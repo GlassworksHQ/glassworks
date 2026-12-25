@@ -14,7 +14,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoRows
 import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
@@ -260,7 +261,10 @@ class HiddenWindowsTest {
 
     @Test fun tooltipsAndTheCameraMenuCloseEveryWay() {
         check("energy tip", closes) { EnergyTip.toggle(ctx, one<TileCardView>(), "Words"); idle(); popup() }
-        check("camera menu", closes) { CameraSnapshotMenu(ctx, "camera.a").show(one<TileCardView>()); idle(); popup() }
+        check("More Info's menu", closes) {
+            MoreInfoMenu(ctx).show(one<TileCardView>(), listOf(listOf(MoreInfoMenu.Item(MoreInfoRows.Row.SNAPSHOT, "download", "Download snapshot") {})))
+            idle(); popup()
+        }
         check("times tip", closes) {
             val time = TextView(activity).apply { text = "Now" }
             (one<TileCardView>().parent as ViewGroup).addView(time)
@@ -307,6 +311,20 @@ class HiddenWindowsTest {
             w.dialog!!.dismiss(); one<DateTimeFields>().dialog?.close(); idle(600)
             HaConfirmDialog.forget()
         }
+    }
+
+    /** The cards are current before the black clears (#3986), with the waking finger still down: a window waits until it's up. */
+    @Test fun aWindowStaysAwayUntilTheWakingFingerIsUpThoughTheCardsAreBack() {
+        val w = date()
+        val decor = w.dialog!!.window!!.decorView
+        vv.cover.setDark(true); vv.cover.set(true); idle(600)
+        vv.cover.set(false); idle(600)
+        assertFalse("the cards go on", vv.cover.resting)
+        assertFalse("the finger is still down", decor.visibility == View.VISIBLE)
+        vv.cover.setDark(false); idle(600)
+        assertTrue(w.showing())
+        assertEquals("it's up", View.VISIBLE, decor.visibility)
+        w.dialog.dismiss(); one<DateTimeFields>().dialog?.close(); idle(600)
     }
 
     /** Every touch in a dialog goes by the activity first (#4119), one that's hidden under the black too: neither it nor what it covers acts. */

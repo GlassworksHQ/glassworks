@@ -92,7 +92,10 @@ data class EngineSettings(
      * [dashboard].
      */
     val localOrigin: String? = null,
-)
+) {
+    /** [zoom] as Android's `densityDpi`, 0 for the screen's own: every engine draws at this one, so their pages match. */
+    val densityDpi: Int get() = if (zoom > 0f) Math.round(zoom * 160f) else 0
+}
 
 /** A page in one activity. Call it on the main thread. */
 interface Page {
@@ -157,8 +160,8 @@ interface Page {
     fun setActive(active: Boolean) {}
 
     /**
-     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
-     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
+     * ([covered] true), or is about to go (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
      * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
      * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */
@@ -171,6 +174,13 @@ interface Page {
      * nothing by default, and after [close].
      */
     fun setDark(dark: Boolean) {}
+
+    /**
+     * The panel draws a control of its own over the page's bottom edge and takes the touches there: the audio tab, while
+     * music plays (#3996). [area]: where, in the window's px; null once it's gone. An engine may keep its page's controls
+     * and its last row clear of it. Does nothing by default, and after [close].
+     */
+    fun setBottomCover(area: android.graphics.Rect?) {}
 
     /**
      * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why

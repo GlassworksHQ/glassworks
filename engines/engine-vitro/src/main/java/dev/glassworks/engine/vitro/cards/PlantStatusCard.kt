@@ -288,8 +288,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 private fun TextView.wraps() {
     maxLines = Int.MAX_VALUE
     ellipsize = null
-    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+    cssWrap()
 }
 
 /**

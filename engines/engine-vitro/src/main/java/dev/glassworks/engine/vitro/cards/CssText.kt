@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ShowsInkPastLine
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.drawText
 import dev.glassworks.engine.vitro.ui.hebrewLine
@@ -107,6 +108,8 @@ internal fun normalLines(tv: TextView, line: Float, above: Float) {
 internal fun TextView.cssWrap() {
     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+    // Its lines are as wide as GeckoView's, which keeps "fi" and "fl" apart (#3509).
+    if (this is dev.glassworks.engine.vitro.ui.PicksLigatures) cssNoOptionalLigatures()
 }
 
 /**

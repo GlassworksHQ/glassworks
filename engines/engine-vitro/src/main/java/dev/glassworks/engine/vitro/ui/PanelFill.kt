@@ -108,13 +108,17 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
         requestLayout()
     }
 
+    /** A card that fills the view keeps its size and its touches (a map's): only a taller one scrolls clear of what covers it ([EndRoom]). */
+    override fun wantsRoom(): Boolean =
+        !fills && height == null || (getChildAt(0)?.height ?: 0) > getHeight() - paddingTop - ownPaddingBottom
+
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
         if (!fills && height == null || MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) {
             return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
         }
         val lp = child.layoutParams as MarginLayoutParams
         val width = getChildMeasureSpec(widthSpec, paddingLeft + paddingRight + lp.leftMargin + lp.rightMargin + widthUsed, lp.width)
-        val room = (MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
+        val room = (MeasureSpec.getSize(heightSpec) - paddingTop - ownPaddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
         if (child.isLayoutRequested || width != lastWidth || room != lastRoom) {
             asked = null
             lastSpec = heightFor(child, width, room)

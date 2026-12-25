@@ -1,0 +1,108 @@
+{
+ "title": "layout-card grid view: multi-column auto tracks with horizontal-stack lights and spanned entities",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "auto",
+   "grid-template-rows": "auto",
+   "grid-template-areas": "\"updim up up\"\n\"footer footer footer\"",
+   "mediaquery": {
+    "(max-width: 1055px)": {
+     "grid-template-columns": "auto",
+     "grid-template-rows": "auto",
+     "grid-template-areas": "\"updim\"\n\"up\"\n\"footer\""
+    }
+   }
+  },
+  "cards": [
+   {
+    "type": "horizontal-stack",
+    "view_layout": {
+     "grid-area": "updim"
+    },
+    "cards": [
+     {
+      "type": "light",
+      "entity": "light.hall_lamp",
+      "name": "Hall"
+     },
+     {
+      "type": "light",
+      "entity": "light.desk_lamp",
+      "name": "Desk"
+     }
+    ]
+   },
+   {
+    "type": "entities",
+    "title": "Upstairs",
+    "show_header_toggle": true,
+    "entities": [
+     "light.hall_lamp",
+     "light.desk_lamp"
+    ],
+    "view_layout": {
+     "grid-area": "up"
+    }
+   },
+   {
+    "type": "entities",
+    "title": "Random",
+    "show_header_toggle": false,
+    "entities": [
+     "light.porch_lamp"
+    ],
+    "view_layout": {
+     "grid-area": "footer"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 0
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

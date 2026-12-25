@@ -1,0 +1,76 @@
+{
+ "title": "Zoom 2: a light's More Info over its view, on a tall screen and on one 810 by 540 CSS px (#4239)",
+ "frames": [],
+ "zoom": 2,
+ "more_info": "light.hall_lamp",
+ "view_config": {
+  "title": "Hall",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp",
+    "features": [
+     {
+      "type": "light-brightness"
+     }
+    ]
+   },
+   {
+    "type": "entities",
+    "title": "Hall",
+    "entities": [
+     "light.hall_lamp",
+     "switch.hall_fan",
+     "sensor.hall_temperature",
+     "binary_sensor.front_door"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.5",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   },
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Front door",
+     "device_class": "door"
+    }
+   },
+   "switch.hall_fan": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Hall fan"
+    }
+   }
+  },
+  "admin": false
+ },
+ "device_viewports": [
+  "wide"
+ ]
+}

@@ -64,8 +64,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
     private val activeMenu = HaDropdownPopup()
     private val activeHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items")) { anchor ->
-        val label = HaText.ui("ui.panel.lovelace.cards.todo-list.reorder_items")
-        activeMenu.action(anchor, ctx.theme, "sort", label, ::openReorderInFrontend)
+        activeMenu.action(anchor, ctx.theme, "sort", reorder.menuLabel) { if (!unavailable) reorder.toggle() }
     }
     private val activeBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
 
@@ -73,8 +72,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private val noStatusDivider = divider()
     private val noStatusMenu = HaDropdownPopup()
     private val noStatusHeader = sectionHeader(HaText.ui("ui.panel.lovelace.cards.todo-list.no_status_items")) { anchor ->
-        val label = HaText.ui("ui.panel.lovelace.cards.todo-list.reorder_items")
-        noStatusMenu.action(anchor, ctx.theme, "sort", label, ::openReorderInFrontend)
+        noStatusMenu.action(anchor, ctx.theme, "sort", reorder.menuLabel) { if (!unavailable) reorder.toggle() }
     }
     private val noStatusBox = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val completedDivider = divider()
@@ -108,6 +106,18 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         override fun toggle(item: TodoItem) = this@TodoListCardView.toggle(item)
         override fun edit(item: TodoItem) = openEditDialog(item)
         override fun delete(item: TodoItem) = this@TodoListCardView.delete(item)
+        override val reorder get() = this@TodoListCardView.reorder.takeIf { it.on }
+    })
+
+    /** The items in [activeBox]'s rows. */
+    private var shown: List<TodoItem> = emptyList()
+    private val reorder = TodoReorder(ctx, config.entity.orEmpty(), this, activeBox, object : TodoReorderHost {
+        override var items
+            get() = this@TodoListCardView.items
+            set(v) { this@TodoListCardView.items = v; fetchGeneration++ }
+        override val shown get() = this@TodoListCardView.shown
+        override fun render() = renderItems()
+        override fun read() { config.entity?.let { fetch(it) } }
     })
     private val dueClock = TodoDueClock(ctx, rows) { !paused && isAttachedToWindow && failure == null }
 
@@ -255,12 +265,6 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
 
-    private fun openReorderInFrontend() {
-        val eid = config.entity ?: return
-        if (unavailable) return
-        ctx.navigate("/todo?entity_id=${android.net.Uri.encode(eid)}")
-    }
-
     private fun confirmClearCompleted() {
         val uids = items.filter { it.completed && it.named }.map { it.uid }
         if (uids.isEmpty() || unavailable) return
@@ -299,6 +303,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val off = s?.state == "unavailable" || s?.state == "unknown"
             if (off != unavailable) {
                 unavailable = off
+                if (off) reorder.cancelDrag()
                 input.isEnabled = !off
                 plus.isEnabled = !off
                 renderItems()
@@ -306,7 +311,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (!itemsLive) fetch(eid)
         }
         subscribeItems(eid)
-        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); dueClock.stop(); endRead(); editDialog?.close(); editDialog = null }
+        track { itemsSub?.invoke(); itemsSub = null; ctx.main.removeCallbacks(resubscribe); dueClock.stop(); endRead(); reorder.end(); editDialog?.close(); editDialog = null }
         dueClock.restart()
     }
 
@@ -355,6 +360,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 itemsLive = true
                 // Newer than any one-shot read still on its way.
                 fetchGeneration++
+                if (!reorder.takes(parsed)) return@post
                 items = parsed
                 renderItems()
             }
@@ -394,7 +400,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             if (!finish()) return@subscribeWs
             val parsed = parseItems(ev)
             ctx.main.post {
-                if (gen != fetchGeneration) return@post
+                if (gen != fetchGeneration || !reorder.takes(parsed)) return@post
                 items = parsed
                 renderItems()
             }
@@ -518,6 +524,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         val next = (s?.attributes?.get("supported_features") as? Number)?.toInt() ?: 0
         val rowsChanged = (next xor features) and (TodoFeature.UPDATE or TodoFeature.DELETE) != 0
         features = next
+        if (features and TodoFeature.MOVE == 0) reorder.end()
         addRow.visibility = if (!hideCreate && features and TodoFeature.CREATE != 0) VISIBLE else GONE
         placeMenus()
         for (h in listOf(activeHeader, noStatusHeader, completedHeader)) {
@@ -618,9 +625,18 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     }
 
     private fun renderItems() {
+        if (!reorder.mayRender()) return
+        // Nothing left to move: the menu that ends the mode would be gone too.
+        if (reorder.on && items.all { it.completed }) return reorder.end()
         rows.clear()
-        val active = sortTodoItems(items.filter { it.active }, sortMode)
-        val open = sortTodoItems(items.filter { it.noStatus }, sortMode)
+        // The mode has the active items and those without a status in one list.
+        val active = sortTodoItems(items.filter { it.active || reorder.on && it.noStatus }, sortMode)
+        val open = if (reorder.on) emptyList() else sortTodoItems(items.filter { it.noStatus }, sortMode)
+        shown = active
+        (activeHeader.getChildAt(0) as TextView).run {
+            val title = HaText.ui(if (reorder.on) "ui.panel.lovelace.cards.todo-list.reorder_items" else "ui.panel.lovelace.cards.todo-list.unchecked_items")
+            if (text.toString() != title) text = title
+        }
         val done = if (hideCompleted) emptyList() else sortTodoItems(items.filter { it.completed }, sortMode)
         activeRowsCss = fill(activeBox, active)
         noStatusRowsCss = fill(noStatusBox, open)

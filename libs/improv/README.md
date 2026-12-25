@@ -109,6 +109,9 @@ wifi.connect(newName, password) { joined ->
 }
 ```
 
+To forget a saved network the device isn't on, take its name from `savedElsewhere()` and call `forget(name)`. Android
+only lets the app that saved a network, or a device owner, forget it: anything else is `Forgot.REFUSED`.
+
 ## Use (BLE)
 
 ```kotlin

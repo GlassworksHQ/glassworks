@@ -6,7 +6,9 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.PinLock
+import dev.glassworks.settings.WifiSettings
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.PageShell
@@ -929,15 +931,18 @@ class ManageServer(
                          item: SettingsItem.Action, confirmed: Boolean): HttpResponse? {
         val purpose = "$PURPOSE_ACTION:$section/$key"
         val what = ManageApi.what(host.status().sections.first { it.id == section }, key)
-        fun dialog(problem: String?, status: Int) = html(status, actionCodeDialog(viewer, s, section, key, page, item, problem))
+        // A saved network's row is titled with its name: say what the code is for instead.
+        val forget = section == CoreSettings.NETWORK && WifiSettings.isForget(key)
+        val title = if (forget) WifiSettings.FORGETTING else item.title
+        fun dialog(problem: String?, status: Int) = html(status, actionCodeDialog(viewer, s, section, key, page, item, title, problem))
         val typed = req.form["code"]
-        if (typed == null || !confirmed) return when (val shown = code.show(purpose, item.title, s.id)) {
+        if (typed == null || !confirmed) return when (val shown = code.show(purpose, if (forget) WifiSettings.FORGET_CODE else title, s.id)) {
             is PanelCode.Show.Ok -> dialog(null, 200)
             is PanelCode.Show.Locked -> dialog(lockedText(), 429)
             is PanelCode.Show.Busy -> { capped(req, shown); dialog(busyText(shown), 429) }
             PanelCode.Show.Unavailable -> {
                 event("${who(s)}: $what refused, the panel can't show a code")
-                settingsPage(host.status(), viewer, page.removePrefix("/"), problem = manageText("manage.code.required", "title" to item.title), code = 503, mine = s.id)!!
+                settingsPage(host.status(), viewer, page.removePrefix("/"), problem = manageText("manage.code.required", "title" to title), code = 503, mine = s.id)!!
             }
         }
         return when (val c = code.check(purpose, s.id, typed)) {
@@ -953,10 +958,10 @@ class ManageServer(
 
     /** The code dialog over [page] for [item]: its answer is a fresh one-shot token for this session and this action. */
     private fun actionCodeDialog(viewer: ManagePages.Viewer, s: Session, section: String, key: String, page: String,
-                                 item: SettingsItem.Action, problem: String?): String {
+                                 item: SettingsItem.Action, title: String, problem: String?): String {
         val run = SettingsItem.Action.RUN
         val behind = settingsPage(host.status(), viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
-        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to item.title),
+        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
             "/settings", item.confirm?.action ?: item.label, page,
             mapOf("csrf" to viewer.csrf, "section" to section, "key" to key, "value" to run, "answer" to ask(s.id, section, key, run)), problem,
             // An action that asks first costs something (the reset): its button is rose, as Reboot's.
