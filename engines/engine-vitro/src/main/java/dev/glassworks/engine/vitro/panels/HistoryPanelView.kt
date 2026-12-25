@@ -178,9 +178,12 @@ internal class HistoryPanelView(
         val states = statesOf(ids)
         val named = metadata
         read(ids.sumOf { answer.optJSONArray(it)?.length() ?: 0 }, { HaHistory.statisticsToHistory(states, answer, ids, splitDeviceClasses = true, named) }) {
-            statistics = it
-            statsDone = true
-            render()
+            // Asked for again since, for a connection lost, and answered: that one counts, a refusal too.
+            if (statsAnswer === answer) {
+                statistics = it
+                statsDone = true
+                render()
+            }
         }
     }
 
@@ -312,12 +315,14 @@ internal class HistoryPanelView(
         val tempUnit = temperatureUnit()
         val states = statesOf(history.line.flatMap { u -> u.data.map { it.entityId } })
         val gen = generation
+        val of = joined
         work.run(HistoryWork.light(HistoryWork.values(history), first = loading), {
             history.line.map { u -> stateHistoryLineSpec(ctx, u, start, end, width, emptyMap(), emptyMap(), true, tempUnit, null, null, false, now, states) }
         }) { specs ->
             zoom.afterTouch {
                 when {
-                    gen != generation -> Unit
+                    // Another range, or the stream has failed: its history is gone.
+                    gen != generation || joined !== of -> Unit
                     // Another width meanwhile: these are sampled for the old one, and as high as it asks.
                     chartWidthCss() != width -> render()
                     else -> drawCharts(history, specs, start, end, width)
