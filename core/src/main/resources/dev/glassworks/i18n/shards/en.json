@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Touch gestures that tell Home Assistant, change the view or start Assist.",
   "shards.add.description.intercom": "Call another panel or answer your SIP door station right from the wall.",
   "shards.add.description.nowplaying": "See what a media player is playing, full screen, with artwork, playback controls and lyrics.",
-  "shards.add.description.photos": "Show a clock over photos from Home Assistant or Immich when the panel is idle.",
+  "shards.add.description.photos": "Your photos and Immich videos as the panel's screensaver, with a clock and a night mode, or just a large clock.",
   "shards.add.failed": "Couldn't install it. Try again.",
   "shards.add.fetch": "Couldn't download it. Check the panel's internet connection and try again.",
   "shards.add.heading": "Add a shard",

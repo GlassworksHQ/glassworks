@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { readBootRsce, rsceHashMismatches } from '@glassworks/bootpatch';
+import { checkSplashBmp, readBootRsce, rsceHashMismatches } from '@glassworks/bootpatch';
 import { bootImage, pattern } from '@glassworks/bootpatch/synth';
 import { RockUsbInstaller, RockUsbLoader } from '@glassworks/kiln-core';
 import { SIM_LAYOUT } from '../src/layout';
 import { X2I_RSCE_LOGOS, assertX2iBootRsce, isTemporaryLoader, replaceX2iRsceLogos, temporaryLoader, x2iRecipe } from '../src/recipe';
+import { buildX2iSplashes } from '../src/splash';
 import { fakeX2i, loaders } from './fakes';
 
 const enc = new TextEncoder();
@@ -102,9 +103,14 @@ describe('x2iRecipe', () => {
     expect(() => assertX2iBootRsce(x2iBoot)).not.toThrow();
     const out = await replaceX2iRsceLogos(x2iBoot, ours);
     const parsed = readBootRsce(out);
+    const expected = buildX2iSplashes(ours);
     for (const name of X2I_RSCE_LOGOS) {
-      expect(parsed.entries.find((e) => e.path === name)?.data).toEqual(ours);
+      expect(parsed.entries.find((e) => e.path === name)?.data).toEqual(expected[name]);
     }
+    expect(checkSplashBmp(expected['logo.bmp'])).toMatchObject({ width: 16, height: 16, bpp: 8, compression: 1 });
+    expect(checkSplashBmp(expected['logo90.bmp'])).toMatchObject({ width: 16, height: 32, bpp: 8, compression: 1 });
+    expect(checkSplashBmp(expected['logo180.bmp'])).toMatchObject({ width: 16, height: 16, bpp: 8, compression: 1 });
+    expect(checkSplashBmp(expected['logo270.bmp'])).toMatchObject({ width: 16, height: 32, bpp: 8, compression: 1 });
     expect(await rsceHashMismatches(parsed)).toEqual([]);
 
     const x1iBoot = rsceBoot([
