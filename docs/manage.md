@@ -109,7 +109,7 @@ If the row says Android couldn't save the new network (Android 6 and 7 only), re
 - Connect the panel to a computer and run Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up). It keeps your settings.
 - Or use adb. For drawing over other apps: `adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow`. For location access: `adb shell pm grant sh.edm.s1kiosk android.permission.ACCESS_FINE_LOCATION`.
 
-Then open the Network page again. If it still asks for location access, location itself is switched off in Android; the S1 Plus has it on from the factory. The panel also needs to draw over other apps to show the code Manage asks for.
+Then open the Network page again. If it still asks for location access, location itself is switched off in Android. On the S1 Plus it is normally on. The panel also needs to draw over other apps to show the code Manage asks for.
 
 ## Back up and restore settings
 
