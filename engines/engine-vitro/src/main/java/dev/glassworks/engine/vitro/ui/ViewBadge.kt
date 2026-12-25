@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.HaStateDisplay
 import dev.glassworks.engine.vitro.cards.applyCardRipple
 import dev.glassworks.engine.vitro.cards.cardRipple
 import dev.glassworks.engine.vitro.cards.cssText
+import dev.glassworks.engine.vitro.cards.evenCorners
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
@@ -64,6 +65,10 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     private val theme = ctx.theme
     private val dp = ctx.dp
     val icon = MdiIconView(context)
+    /** Its corners, px: half its 36 of CSS where the theme sets none. */
+    val corners = (theme.evenCorners("ha-badge-border-radius") ?: 18f) * dp
+    /** Its border, an ha-card's, px. */
+    private val border = theme.drawnBorderPx(dp)
 
     // The badge sets no `direction`: its text takes the page's.
     private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
@@ -89,11 +94,11 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
         val fill = theme.cardBackgroundLayers
         val pill = HaCardDrawable().apply {
-            cornerRadius = 18f * dp
+            cornerRadius = corners
             setColor(if (fill == null) theme.cardBackgroundColor else Color.TRANSPARENT)
-            setStroke(ctx.px(1f).coerceAtLeast(1), theme.cardBorderColor)
+            if (border > 0) setStroke(border, theme.cardBorderColor)
         }
-        background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, 18f * dp), pill))
+        background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, corners), pill))
         minimumHeight = ctx.px(36f)
         minimumWidth = ctx.px(36f)
         addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)))
@@ -104,7 +109,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         icon.visibility = if (iconShown) VISIBLE else GONE
         texts.visibility = if (textShown) VISIBLE else GONE
         // Its padding inside its border, which its 36 px of height hold too but its width adds to.
-        val side = if (textShown) ctx.px(12f) + CardSurface.borderPx(1f, dp) else 0
+        val side = if (textShown) ctx.px(12f) + border else 0
         if (paddingLeft != side) setPadding(side, 0, side, 0)
         icon.layoutParams = (icon.layoutParams as LayoutParams).apply {
             marginStart = if (textShown) -ctx.px(4f) else 0
@@ -164,7 +169,7 @@ internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): Vie
     pill.bindDoubleTapAction(ctx, doubleTap, eid)
     // `<ha-ripple .disabled=${this.type !== "button"}>`: a badge that does nothing shows no press.
     if (tap.action != "none" || hold.action != "none" || doubleTap != null) {
-        applyCardRipple(pill, 18f * ctx.dp, theme.dark) { cardRipple(store[eid]?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor) }
+        applyCardRipple(pill, pill.corners, theme.dark) { cardRipple(store[eid]?.let { ViewBadge.iconColor(ctx, it, color) } ?: theme.stateInactiveColor) }
     }
     fun redraw() {
         rendered = store[eid]

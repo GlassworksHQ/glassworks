@@ -428,10 +428,8 @@ internal object HaDisplayValue {
 
 internal object PlantStatusCardSpec : CardSpec(
     type = "plant-status",
-    build = {
-        if (card.entity?.substringBefore('.') == "plant") PlantStatusCardView(ctx, card)
-            else HaErrorCardView(ctx, "Specify an entity from within the plant domain")
-    },
+    configError = { if (entity?.substringBefore('.') == "plant") null else "Specify an entity from within the plant domain" },
+    build = { PlantStatusCardView(ctx, card) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )

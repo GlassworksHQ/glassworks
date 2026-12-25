@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.showLightColorInput
+import dev.glassworks.engine.vitro.cards.UpdateBackupDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -148,6 +149,11 @@ class HiddenWindowsTest {
         return Open(d, all(v).filterIsInstance<HaButton>().last())
     }
 
+    private fun backup(): Open {
+        UpdateBackupDialog.ask(ctx) { if (it != UpdateBackupDialog.Answer.NONE) did += "$it" }; idle(300)
+        return Open(UpdateBackupDialog.lastShown!!, UpdateBackupDialog.lastView!!.create)
+    }
+
     private fun date(): Open {
         val f = one<DateTimeFields>()
         f.open(LocalDate.of(2026, 12, 24)) { did += "date $it" }; idle(300)
@@ -205,6 +211,7 @@ class HiddenWindowsTest {
     }
 
     @Test fun aConfirmationClosesEveryWay() = check("confirmation", closes, ::confirmation)
+    @Test fun aBackupQuestionClosesEveryWay() = check("backup", closes, ::backup)
     @Test fun aCodeClosesEveryWayAndCountsAsCancelled() {
         check("code", closes, ::code)
         did.clear()

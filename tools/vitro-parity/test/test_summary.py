@@ -109,6 +109,19 @@ class SummaryTest(unittest.TestCase):
     def test_no_stale_section_without_stale_checks(self):
         self.assertNotIn("Stale", S.markdown({"source": "device", "results": [{"width": "w150", "case": "a", "status": "match", "reasons": []}]}))
 
+    def test_shards_beside_each_other_read_as_one_report(self):
+        with tempfile.TemporaryDirectory() as d:
+            for i, status in enumerate(("match", "regression")):
+                os.makedirs(os.path.join(d, f"shard-{i}", "img", "s1"))
+                with open(os.path.join(d, f"shard-{i}", "report.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"results": [{"frame": "s1", "case": f"s-tile-{i}", "status": status, "reasons": ["bounds 9 px"], "image": f"img/s1/s-tile-{i}.png"}]}, fh)
+                open(os.path.join(d, f"shard-{i}", "img", "s1", f"s-tile-{i}.png"), "w").close()
+            md = S.markdown(S.load(d))
+            self.assertIn("1 match, 1 regression", md)
+            self.assertIn("| `s1/s-tile-1` | regression | bounds 9 px | `shard-1/img/s1/s-tile-1.png` |", md)
+            self.assertEqual(S.strip(d, "s1/s-tile-0"), os.path.join(d, "shard-0/img/s1/s-tile-0.png"))
+            self.assertIsNone(S.load(os.path.join(d, "none")))
+
 
 if __name__ == "__main__":
     unittest.main()

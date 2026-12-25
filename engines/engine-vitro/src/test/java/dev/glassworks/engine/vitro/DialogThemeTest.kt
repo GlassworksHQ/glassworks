@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
 import dev.glassworks.engine.vitro.cards.dialogSurface
+import dev.glassworks.engine.vitro.cards.UpdateBackupDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -120,6 +121,7 @@ class DialogThemeTest {
         val dialogs = mapOf<String, () -> Unit>(
             "a question" to ::tap,
             "a code" to { HaCodeDialog.ask(ctx, "text", "Disarm") {} },
+            "a backup question" to { UpdateBackupDialog.ask(ctx) {} },
             "an event" to { CalendarEventDialog(ctx, event, 0xFF0000FF.toInt()).show() },
             "a date" to { DatePickerDialog(ctx, LocalDate.of(2026, 12, 24), {}).show() },
             "a to-do" to { TodoItemEditDialog(ctx, "todo.home", TodoItem("a", "Milk", false), 127, {}, {}).show() },
