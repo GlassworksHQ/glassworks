@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -97,6 +98,27 @@ class ButtonCardViewTest {
         activity.setContentView(v, ViewGroup.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
         layout(v, width)
         return v
+    }
+
+    /** button-card sets `styles.card` on `ha-card` itself: a variable the page doesn't have makes a property `unset` (#4293). */
+    @Test fun aStyleWhoseVariableIsMissingIsUnset() {
+        put("light.a", "on")
+        fun card(vararg styles: String) = button("""{"type": "custom:button-card", "entity": "light.a", "styles": {"card": [${styles.joinToString { "{$it}" }}]}}""")
+        fun surface(v: View) = all(v).filterIsInstance<CardSurface>().first { it.background != null || it.activeCardMod.backgroundColor != null }
+        fun fill(vararg styles: String) = surface(card(*styles)).activeCardMod.backgroundColor
+        for (name in listOf("background", "background-color")) {
+            assertEquals(name, 0, fill(""""$name": "var(--not-there)""""))
+            assertEquals("$name with a fallback", 0xFFFF0000.toInt(), fill(""""$name": "var(--not-there, red)""""))
+            assertEquals("$name from the card", 0xFFFF0000.toInt(), fill(""""--x": "red"""", """"$name": "var(--x)""""))
+            assertEquals("$name from a variable only ha-card reads", 0, fill(""""$name": "var(--ha-card-background)""""))
+        }
+        assertEquals("one button-card sets itself", null, fill(""""background": "rgba(var(--button-card-light-color-x), 0.2)""""))
+        assertEquals("no line, the card's own", null, fill(""""opacity": "1""""))
+        assertEquals(0f, surface(card(""""border-radius": "var(--not-there)"""")).activeCardMod.borderRadiusDp)
+        val padded = card(""""padding": "20px"""")
+        val bare = card(""""padding": "var(--not-there)"""")
+        assertEquals("no padding", padded.height - 40, bare.height)
+        assertEquals("a side of its own", padded.height - 20, card(""""padding": "20px"""", """"padding-top": "var(--not-there)"""").height)
     }
 
     private fun layout(v: View, width: Int) {

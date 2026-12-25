@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 internal val LIGHT_COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
@@ -48,6 +49,21 @@ internal class TileLightColor(
     private var inactive = false
     private var reportedHue: Float? = null
     private var liveHue: Float? = null
+
+    /**
+     * The hue and saturation sent last. Until Home Assistant has reported them, the next edit starts from these: the light may
+     * still report an older one, which would come back with it. (Home Assistant's own feature has that bug, #2263.)
+     */
+    private var sent: List<Number>? = null
+
+    /** Those sent before [sent] since Home Assistant last reported one: a report of these is late, not someone else's. */
+    private var older = emptyList<List<Number>>()
+
+    /** What Home Assistant had reported as it took [sent]; null before. After that, a color from somewhere else counts. */
+    private var before: Reported? = null
+    private val forgetSent = Runnable { forget() }
+
+    private class Reported(val hs: List<*>?)
 
     init {
         orientation = HORIZONTAL
@@ -93,7 +109,40 @@ internal class TileLightColor(
         }
     }
 
+    private fun reported(): List<*>? = ctx.store.delivered(entityId)?.attributes?.get("hs_color") as? List<*>
+
+    /** Whether [hs] is [color], give or take what a light rounds. */
+    private fun isIt(hs: List<*>?, color: List<Number>): Boolean {
+        val (h, s) = List(2) { (hs?.getOrNull(it) as? Number)?.toDouble() ?: return false }
+        val turn = abs(h - color[0].toDouble()) % 360
+        return minOf(turn, 360 - turn) <= ROUNDED && abs(s - color[1].toDouble()) <= ROUNDED
+    }
+
+    private fun checkSent() {
+        val had = before ?: return
+        val now = reported()
+        val last = sent ?: return
+        if (isIt(now, last) || now != had.hs && older.none { isIt(now, it) }) forget() else before = Reported(now)
+    }
+
+    private fun forget() {
+        sent = null
+        older = emptyList()
+        before = null
+        ctx.main.removeCallbacks(forgetSent)
+    }
+
+    private fun answered(color: List<Number>, ok: Boolean) {
+        if (sent !== color) return
+        if (!ok) return forget()
+        before = Reported(reported())
+        ctx.main.removeCallbacks(forgetSent)
+        ctx.main.postDelayed(forgetSent, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+        if (isIt(reported(), color)) forget()
+    }
+
     fun bind(state: EntityState?) {
+        if (state == null || state.state == "unavailable") forget() else checkSent()
         val supported = state?.domain == "light" &&
             (state.attributes["supported_color_modes"] as? List<*>)?.any { it in LIGHT_COLOR_MODES } == true
         visibility = if (supported) VISIBLE else GONE
@@ -108,10 +157,11 @@ internal class TileLightColor(
     private fun send(isHue: Boolean, value: Int) {
         val state = ctx.store[entityId] ?: return
         if (state.state == "unavailable") return
-        val hs = state.attributes["hs_color"] as? List<*>
+        checkSent()
+        val hs = sent ?: state.attributes["hs_color"] as? List<*>
         val color = if (isHue) {
             val sat = (hs?.getOrNull(1) as? Number)?.takeIf {
-                it.toDouble() != 0.0 && state.attributes["color_mode"] in LIGHT_COLOR_MODES
+                it.toDouble() != 0.0 && (sent != null || state.attributes["color_mode"] in LIGHT_COLOR_MODES)
             }
             listOf<Number>(value, sat ?: 100)
         } else {
@@ -120,10 +170,16 @@ internal class TileLightColor(
         // Use both pending components for the next edit, even before the first state echo.
         val rgb = LightColor.hsvToArgb(color[0].toFloat(), color[1].toFloat() / 100f, 1f)
         val mode = state.attributes["color_mode"]?.takeIf { it in LIGHT_COLOR_MODES } ?: "hs"
+        val late = older + listOfNotNull(sent)
+        forget()
+        sent = color
+        older = late
+        // For a call nobody answers. The answer starts a shorter wait.
+        ctx.main.postDelayed(forgetSent, 2 * VitroCardContext.OPTIMISTIC_SETTLE_MS)
         ctx.callOptimistic(
             ctx.proposed(entityId, "on", "hs_color" to color, "color_mode" to mode, "rgb_color" to rgbList(rgb)),
             "light", "turn_on", JSONObject().put("entity_id", entityId).put("hs_color", JSONArray(color)),
-        )
+        ) { ok -> answered(color, ok) }
     }
 
     private inner class Axis(val isHue: Boolean) : View(ctx.context) {
@@ -363,6 +419,9 @@ internal class TileLightColor(
     }
 
     companion object {
+        /** Degrees of hue, and percent of saturation, a light may report off what it was sent. */
+        private const val ROUNDED = 1.5
+
         private val SPECTRUM = intArrayOf(Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED)
     }
 }
