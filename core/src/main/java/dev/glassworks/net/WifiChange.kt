@@ -297,7 +297,10 @@ class WifiChange(
         // as off before this one. If Android won't, its network stays saved, but off.
         val old = pending
         if (old != null && old.target != name) radio.settle(old, stays = prev.name == old.target)
-        val before = old?.takeIf { it.target == name }?.before ?: radio.before(name) ?: return Refusal.SavedUnknown
+        val read = radio.before(name)
+        val before = old?.takeIf { it.target == name }?.before ?: read ?: return Refusal.SavedUnknown
+        // The last try may have saved it: its password is there to use, though undoing this one still forgets it.
+        val saved = before.kept.isNotEmpty() || read?.kept?.isNotEmpty() == true
         dropChoice = false
         val p = Pending(name, prev, before)
         if (!store.save(p)) return Refusal.NotSaved
@@ -308,7 +311,7 @@ class WifiChange(
         later(mine, startDelayMs) {
             radio.armHotspot()
             val done = { r: Joined -> if (mine == run) joined(mine, r) }
-            if (password.isEmpty() && before.kept.isNotEmpty()) radio.useSaved(Network(name, -1), done) else radio.join(name, password, done)
+            if (password.isEmpty() && saved) radio.useSaved(Network(name, -1), done) else radio.join(name, password, done)
         }
         onChange()
         return null
@@ -442,6 +445,8 @@ class WifiChange(
             if (mine != run) return@reaches
             val since = aloneSince ?: clock()
             if (!ok && clock() - since < ALONE_MS) return@reaches again(since)
+            // Android moved the panel while Home Assistant was asked: the way back would lead to the wrong network.
+            if (radio.current()?.same(now) != true) return@reaches again(since)
             // Marked first: whatever happens, this boot doesn't try again.
             if (!store.choose(c.copy(boot = boot))) return@reaches
             val p = Pending(c.target.name, now, before)
