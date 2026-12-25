@@ -1135,11 +1135,11 @@ class PocketModeTest {
         val second = homes.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
         homes.change(second.id) { it.copy(vitro = false) }
         val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
-        val signInThere = PocketActivity::class.java.getDeclaredMethod("signInThere", String::class.java, Boolean::class.java).apply { isAccessible = true }
+        val signInThere = PocketActivity::class.java.getDeclaredMethod("signInThere", dev.glassworks.pocket.Where::class.java, String::class.java, Boolean::class.java).apply { isAccessible = true }
         GeckoShadows.prefAnswer = "never"
         assertEquals(0, ends {
             changeHome.invoke(a, { HaAuth.openHome(second.id); Unit })
-            signInThere.invoke(a, "https://harbour.example", false)
+            signInThere.invoke(a, dev.glassworks.pocket.Where.AWAY, "https://harbour.example", false)
         })
         assertTrue(loads().last(), loads().last().startsWith("https://harbour.example/auth/authorize?"))
         assertEquals("the browser wasn't asked for that one", 1, GeckoShadows.events.count { it.startsWith("pref ") })
