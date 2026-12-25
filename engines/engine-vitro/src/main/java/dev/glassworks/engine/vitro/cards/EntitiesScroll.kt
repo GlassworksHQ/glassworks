@@ -67,8 +67,8 @@ internal class EntitiesScroll(ctx: VitroCardContext, private val rows: Fractiona
         }
 
         /**
-         * Whether [config]'s card has a height that can be too low for its rows: from its section's slot, its own or the one
-         * of the card it's in, or from a card_mod `height`. By the config alone, never by what it measures.
+         * Whether [config]'s card has a height that can be too low for its rows: from its section's slot or its panel view,
+         * its own or the one of the card it's in, or from a card_mod `height`. By the config alone, never by what it measures.
          */
         fun wanted(ctx: VitroCardContext, config: CardConfig): Boolean = ctx.scope.fixedSlot || config.raw.has("card_mod") &&
             ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars).fixedHeight.let { it != null && it != "auto" }

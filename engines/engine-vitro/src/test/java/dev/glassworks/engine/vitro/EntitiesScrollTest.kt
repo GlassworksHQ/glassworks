@@ -274,6 +274,45 @@ class EntitiesScrollTest {
         assertEquals("the same without a set number of rows", 0, view("""{"type":"horizontal-stack","cards":[$card]}""").all<EntitiesScroll>().size)
     }
 
+    /** Measured on Home Assistant's page: `:host` sets a stack's height, and the card in it scrolls its rows (2026.12). */
+    @Test
+    fun aCardInAPanelsStackWithACardModHeightScrollsToo() {
+        fun mod(height: String) = """"card_mod":{"style":":host { height: $height; }"}"""
+        val card = """{"type":"entities","entities":[$SIX]}"""
+        fun outers(mod: String) = listOf(
+            """{"type":"horizontal-stack",$mod,"cards":[$card,{"type":"markdown","content":"Beside"}]}""",
+            """{"type":"vertical-stack",$mod,"cards":[$card]}""",
+            """{"type":"grid","columns":1,"square":false,$mod,"cards":[$card]}""",
+            """{"type":"custom:auto-entities",$mod,"card":{"type":"entities"},"filter":{"include":[{"domain":"switch"}]}}""",
+        )
+        for (outer in outers(mod("200px !important")) + outers(mod("25% !important"))) {
+            asked.clear()
+            store.putLocal(EntityState("switch.s6", "off", mapOf("friendly_name" to "Switch 6")))
+            val vv = view(outer, "panel")
+            assertEquals(outer, 200, vv.at(vv.card).height())
+            repeat(4) { if (vv.list.scrollY < vv.list.getChildAt(0).height - vv.list.height) vv.swipeRows(-80) }
+            vv.tap(vv.all<HaSwitchView>().last())
+            assertEquals(outer, listOf("switch.turn_on"), asked)
+        }
+        // No height that counts: the card is as tall as its rows, or as the view.
+        for (free in listOf("200px", "auto !important")) for (outer in outers(mod(free))) {
+            val vv = view(outer, "panel")
+            assertEquals(outer, 0, vv.all<EntitiesScroll>().size)
+            assertTrue(outer, vv.at(vv.rows.last()).bottom <= vv.at(vv.card).bottom)
+        }
+    }
+
+    /** In a section Vitro leaves such a stack its own height, so every row is there without scrolling. */
+    @Test
+    fun aStackWithACardModHeightInASectionShowsEveryRow() {
+        val card = """{"type":"entities","entities":[$SIX]}"""
+        for (type in listOf("horizontal-stack", "vertical-stack")) {
+            val vv = view("""{"type":"$type","card_mod":{"style":":host { height: 200px !important; }"},"cards":[$card]}""")
+            assertEquals(0, vv.all<EntitiesScroll>().size)
+            assertTrue(vv.at(vv.rows.last()).bottom <= vv.at(vv.card).bottom)
+        }
+    }
+
     /** A title's 64.8 px at 1.5x and rows of 44.8: each row where it is in a card without a scroller. */
     @Config(qualifiers = "w540dp-h800dp-port-hdpi")
     @Test

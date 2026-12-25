@@ -102,8 +102,9 @@ data class CardScope(
         private set
 
     /**
-     * Whether the card is in a section's slot with a fixed number of rows ([EntitiesScroll.fixedRows]), itself or inside
-     * the slot's card (a stack, a condition, a filter): it can be lower than what's in it.
+     * Whether the card is in a section's slot with a fixed number of rows ([EntitiesScroll.fixedRows]) or in a panel view
+     * whose card has a card_mod height ([setsPanelHeight]), itself or inside that card (a stack, a condition, a filter): it
+     * can be lower than what's in it.
      */
     internal var fixedSlot = false
         private set
@@ -111,7 +112,7 @@ data class CardScope(
     /** What a copy for the same card, or for one in it, takes along. */
     private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot }
 
-    /** This scope for the card of a slot with a fixed number of rows. */
+    /** This scope for a card with a height given to it. */
     fun inFixedSlot(): CardScope = copy().also { it.corners = corners; it.fixedSlot = true }
 
     /**
