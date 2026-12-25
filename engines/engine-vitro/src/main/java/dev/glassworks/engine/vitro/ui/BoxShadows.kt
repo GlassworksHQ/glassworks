@@ -44,7 +44,7 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  * that only copies it ([Tile]), however wide the blur (#4391): a dashboard of soft shadows scrolls without blurring any. Cards
  * with the same shadow share one, for as long as one of them has it, and all of them together take at
  * most [MOST_TOGETHER]: a new one takes the place of those not drawn for a while ([RESTED_MS]), or is drawn in place.
- * One of a single color, as nearly every shadow is, takes a byte a px. One that would take more than [MOST_BYTES] is kept layer
+ * A wide one of a single color, as nearly every shadow is, takes a byte a px. One that would take more than [MOST_BYTES] is kept layer
  * by layer, a wide one at a half or a quarter of its size ([soft]): a blur that wide has nothing finer in it, while a thin line
  * beside it stays sharp.
  */
@@ -65,10 +65,15 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
      * one costs on such a panel hasn't been measured, so only a small one shows there (#4391).
      */
     val shows: Boolean get() = Platform.hasHardwareShapeShadows || !blurred || small
+
+    /** One whose bitmap takes at most [SMALL_BYTES] with four bytes a px. */
     private val small = kept && (2L * ceil(radiusPx).toInt() + 4L * reach + 3).let { side -> side * side * 4 <= SMALL_BYTES }
 
-    /** The layers' one color, opaque, which a tile of nothing but alpha is painted in; null when they differ. */
-    private val tint: Int? = layers.map { it.color or OPAQUE }.distinct().singleOrNull()
+    /**
+     * The layers' one color, opaque, which a tile of nothing but alpha is painted in; null when they differ, and for a [small] one,
+     * which is worked out and drawn as it was before the wide ones were kept too (#4391).
+     */
+    private val tint: Int? = if (small && !soft) null else layers.map { it.color or OPAQUE }.distinct().singleOrNull()
     private val copy = Paint(if (soft) Paint.FILTER_BITMAP_FLAG else 0)
     private val from = Rect()
     private val to = RectF()
@@ -131,13 +136,13 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         val changing = lastW != 0 && (w != lastW || h != lastH)
         lastW = w
         lastH = h
-        if (live && !soft && changing && settle != null) {
+        if (live && !soft && !small && changing && settle != null) {
             settle()
             return paint(canvas, box, radii)
         }
         partsFor(radii.max())?.let { return drawParts(canvas, box, radii, it) }
         val t = tile?.takeIf { !it.dropped && it.key.width == w && it.key.height == h && it.key.radii == radii.asList() }
-            ?: tile(TileKey(layers, dp, soft, w, h, radii.toList()), must = !live)?.also { tile = it }
+            ?: tile(TileKey(layers, dp, soft, w, h, radii.toList()), must = !live || small)?.also { tile = it }
             ?: return paint(canvas, box, radii)
         t.lastDrawn = SystemClock.uptimeMillis()
         val bitmap = t.bitmap ?: return
@@ -205,7 +210,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
             if (rect.width() <= 0f || rect.height() <= 0f) continue
             val (dx, dy) = l.dx * dp to l.dy * dp
             // A CSS blur radius is twice the deviation; Android's shadow radius r is a deviation of 0.57735 r + 0.5.
-            val sigma = (l.blur * dp / 2f).let { if (canvas.isHardwareAccelerated || radii.all { r -> r + spread <= 0f }) it else softwareSigma(it) }
+            val sigma = (l.blur * dp / 2f).let { if (canvas.isHardwareAccelerated || small && !soft || !kept || radii.all { r -> r + spread <= 0f }) it else softwareSigma(it) }
             if (sigma > 0f) {
                 rect.offset(-AWAY, 0f)
                 paint.color = Color.BLACK
@@ -242,7 +247,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         /** How long after it was last drawn a tile can be dropped for another. */
         internal const val RESTED_MS = 60_000L
 
-        /** The largest that shows below Android 9, by the bytes it had with four a px ([shows]). */
+        /** The most a [small] one takes. */
         private const val SMALL_BYTES = 256 * 1024L
 
         /** The least deviation, px, a tile kept smaller still shows as a blur when it's drawn at its size. */

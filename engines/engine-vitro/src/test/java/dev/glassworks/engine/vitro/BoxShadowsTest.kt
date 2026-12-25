@@ -234,10 +234,10 @@ class BoxShadowsTest {
         }
     }
 
-    /** The blur is the browser's, which is the graphics chip's too: a software one alone comes out up to 9 % narrower. */
+    /** A wide one's blur is the browser's, which is the graphics chip's too: a software one alone comes out up to 9 % narrower. */
     @Test fun aStoredBlurIsAsWideAsTheBrowsers() {
         val worst = ArrayList<String>()
-        for (radius in listOf(0f, 18f)) for (sigma in listOf(2.5, 4.0, 6.0, 9.0, 13.0, 18.0)) {
+        for (radius in listOf(0f, 18f)) for (sigma in listOf(18.0, 22.0, 27.0)) {
             val bmp = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
             BoxShadows(listOf(BoxShadow(0f, 0f, (2 * sigma).toFloat(), 0f, Color.BLACK)), 1f, 20f).draw(Canvas(bmp), RectF(100f, 100f, 400f, 400f), FloatArray(8) { radius })
             for (d in 0..(2.5 * sigma).toInt()) {
@@ -248,9 +248,9 @@ class BoxShadowsTest {
         assertEquals("", worst.joinToString("\n"))
     }
 
-    /** A card that grows (a pop-up opens) draws its shadow in place until its size is final, and only then keeps a bitmap. */
+    /** A card that grows (a pop-up opens) draws a wide shadow in place until its size is final, and only then keeps a bitmap. */
     @Test fun aGrowingCardKeepsOneBitmap() {
-        val card = tile("ha-card { background: transparent; box-shadow: 0 4px 18px rgb(0,1,0); }")
+        val card = tile("ha-card { background: transparent; box-shadow: 0 4px 38px rgb(0,1,0); }")
         val host = FrameLayout(activity).apply { clipChildren = false; addView(card, FrameLayout.LayoutParams(200, 60)) }
         activity.setContentView(host)
         fun draw(h: Int): Bitmap {
@@ -259,7 +259,7 @@ class BoxShadowsTest {
         }
         draw(60)
         val before = BoxShadows.made
-        // Up to 88 px each height has a tile of its own; a taller card stretches one.
+        // Up to some 150 px each height has a tile of its own; a taller card stretches one.
         for (h in 62..84 step 2) assertTrue("at $h", dark(draw(h), 140, 40 + h + 4) > 0.2)
         assertEquals("while it grows", before, BoxShadows.made)
         val growing = draw(86)
@@ -267,6 +267,17 @@ class BoxShadowsTest {
         val settled = draw(86)
         assertEquals("its final size", before + 1, BoxShadows.made)
         assertEquals("looks the same", dark(growing, 140, 130), dark(settled, 140, 130), 0.02)
+    }
+
+    /** One whose bitmap fits in 256 KB with its own colors has the bitmap it had before wide ones were kept too: four bytes a px. */
+    @Test fun aSmallShadowKeepsItsBitmap() {
+        for ((css, bytes) in listOf("0 2px 6px rgba(0,0,0,0.45)" to 4, "0 14px 38px rgba(0,0,0,0.34)" to 1)) {
+            BoxShadows.tiles.clear()
+            val held = BoxShadows(BoxShadows.parse(css, Color.BLACK)!!, 1f, 18f)
+            held.at(60)
+            val bitmap = BoxShadows.tiles.values.single().get()!!.bitmap!!
+            assertEquals(css, bytes, bitmap.byteCount / (bitmap.width * bitmap.height))
+        }
     }
 
     private val glass = BoxShadows.parse("0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)", Color.BLACK)!!
