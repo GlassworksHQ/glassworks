@@ -9,6 +9,8 @@ import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -46,11 +48,11 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
     /** `computePercentageStep`. */
     private fun stepOf(s: EntityState?): Double = (s?.attributes?.get("percentage_step") as? Number)?.toDouble()?.takeIf { it > 0.0 } ?: 1.0
 
-    private val oscillate = if (config.raw.optBoolean("show_oscillate_control")) mushroomButton("mdi:arrow-oscillating-off", "Oscillate") {
+    private val oscillate = if (config.raw.optBoolean("show_oscillate_control")) mushroomButton("mdi:arrow-oscillating-off", HaText.ui("ui.card.fan.oscillate")) {
         val on = eid?.let { ctx.store[it] }?.attributes?.get("oscillating") == true
         call("fan", "oscillate") { it.put("oscillating", !on) }
     } else null
-    private val direction = if (config.raw.optBoolean("show_direction_control")) mushroomButton("mdi:rotate-right", "Direction") {
+    private val direction = if (config.raw.optBoolean("show_direction_control")) mushroomButton("mdi:rotate-right", "") {
         // fan-direction-control.ts: `currentDirection === "forward" ? "reverse" : "forward"` (null sends "forward").
         val forward = eid?.let { ctx.store[it] }?.attributes?.get("direction") == "forward"
         call("fan", "set_direction") { it.put("direction", if (forward) "reverse" else "forward") }
@@ -88,6 +90,7 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         val showDir = direction != null && (features and FEATURE_DIRECTION) != 0
         slider?.let { sl ->
             sl.visibility = if (showPct) VISIBLE else GONE
+            sl.contentDescription = s?.let { HaDisplay.attributeName(it, "percentage") } ?: ""
             // TalkBack and keys move it one speed; a tenth of the track could round back to where it was.
             sl.scale = SliderScale(0.0, 100.0, stepOf(s), "%", if (on) pct?.toDouble() else 0.0, whole = true, set = ::setPercentage)
             sl.setValue(if (on && pct != null) (pct / 100.0).toFloat() else 0f, active = on)
@@ -96,12 +99,14 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
         }
         oscillate?.let { b ->
             b.visibility = if (showOsc) VISIBLE else GONE
+            b.contentDescription = HaText.ui("ui.card.fan.oscillate")
             val oscillating = s?.attributes?.get("oscillating") == true
             val iconName = if (oscillating) "mdi:arrow-oscillating" else "mdi:arrow-oscillating-off"
             bindOscillateButton(b, iconName, enabled = on, active = oscillating)
         }
         direction?.let { b ->
             b.visibility = if (showDir) VISIBLE else GONE
+            b.contentDescription = s?.let { HaDisplay.attributeName(it, "direction") } ?: ""
             val reverse = s?.attributes?.get("direction") == "reverse"
             val iconName = if (reverse) "mdi:rotate-left" else "mdi:rotate-right"
             (b.getChildAt(0) as? MdiIconView)?.setIcon(iconName, if (on) ctx.theme.primaryTextColor else mushroomDisabled)

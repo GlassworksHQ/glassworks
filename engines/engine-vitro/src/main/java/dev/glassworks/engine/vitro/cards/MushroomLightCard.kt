@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.LightColor
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -115,13 +116,17 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             switchButtons.clear()
             val gapPx = ctx.px(controlGap)
             if (available.size > 1) available.forEach { c ->
-                val b = mushroomButton(CONTROL_ICONS.getValue(c), c) { activeControl = c; eid?.let { render(ctx.store[it]) } }
+                val b = mushroomButton(CONTROL_ICONS.getValue(c), controlLabel(c)) { activeControl = c; eid?.let { render(ctx.store[it]) } }
                 switchButtons[c] = b
                 if (row is GapRow) row.gapBefore[b] = gapPx
                 row.addView(b, LinearLayout.LayoutParams(ctx.px(controlButtonWidth), ctx.px(controlHeight)))
             }
         }
-        switchButtons.forEach { (c, b) -> b.visibility = if (c == activeControl) GONE else VISIBLE }
+        switchButtons.forEach { (c, b) ->
+            b.visibility = if (c == activeControl) GONE else VISIBLE
+            b.contentDescription = controlLabel(c)
+        }
+        slider.contentDescription = controlLabel(activeControl)
         when (activeControl) {
             "color_temp_control" -> {
                 val min = (s?.attributes?.get("min_color_temp_kelvin") as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
@@ -167,6 +172,12 @@ class MushroomLightCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
         val COLOR_MODES = setOf("hs", "rgb", "rgbw", "rgbww", "xy")
         val BRIGHTNESS_MODES = COLOR_MODES + setOf("color_temp", "brightness", "white")
         val CONTROL_ICONS = mapOf("brightness_control" to "mdi:brightness-4", "color_temp_control" to "mdi:thermometer", "color_control" to "mdi:palette")
+        fun controlLabel(control: String?): String = when (control) {
+            "brightness_control" -> HaText.ui("ui.card.light.brightness")
+            "color_temp_control" -> HaText.ui("ui.dialogs.more_info_control.light.color_temp")
+            "color_control" -> HaText.ui("ui.dialogs.more_info_control.light.color")
+            else -> ""
+        }
         /** Mushroom 5.3.0 `light-color-control.ts` GRADIENT stops. */
         val COLOR_GRADIENT = intArrayOf(
             Color.rgb(255, 0, 0),

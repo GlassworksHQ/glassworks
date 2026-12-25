@@ -6,10 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -25,6 +27,8 @@ import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -240,12 +244,13 @@ class MushroomFanAndLightControlsTest {
         assertFalse("indicator hidden when color_temp_kelvin is null", slider.showIndicator)
 
         // Switch to color_control via palette switch button.
-        val paletteBtn = requireNotNull(card.button("color_control"))
+        val paletteBtn = requireNotNull(card.button(HaText.ui("ui.dialogs.more_info_control.light.color")))
+        val tempBtn = requireNotNull(card.button(HaText.ui("ui.dialogs.more_info_control.light.color_temp")))
         assertEquals(View.VISIBLE, paletteBtn.visibility)
-        assertEquals(View.GONE, requireNotNull(card.button("color_temp_control")).visibility)
+        assertEquals(View.GONE, tempBtn.visibility)
         paletteBtn.performClick()
         assertEquals(View.GONE, paletteBtn.visibility)
-        assertEquals(View.VISIBLE, requireNotNull(card.button("color_temp_control")).visibility)
+        assertEquals(View.VISIBLE, tempBtn.visibility)
         assertArrayEquals(
             "Mushroom 5.3.0 7-stop non-uniform HSV positions",
             floatArrayOf(0f, 0.17f, 0.33f, 0.5f, 0.66f, 0.83f, 1f),
@@ -267,8 +272,8 @@ class MushroomFanAndLightControlsTest {
         val light = build("""{"type":"custom:mushroom-light-card","entity":"light.desk","show_brightness_control":true}""")
         val slider = requireNotNull(light.slider())
         assertNull("plain brightness slider has no gradient", slider.trackGradient)
-        assertNull(light.button("color_temp_control"))
-        assertNull(light.button("color_control"))
+        assertNull(light.button(HaText.ui("ui.dialogs.more_info_control.light.color_temp")))
+        assertNull(light.button(HaText.ui("ui.dialogs.more_info_control.light.color")))
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -302,5 +307,139 @@ class MushroomFanAndLightControlsTest {
         val rightOff = offBmp.getPixel(offBmp.width - 6, offBmp.height / 2)
         assertEquals("inactive color slider has uniform flat background", midOff, rightOff)
         assertTrue("inactive background is desaturated grey (not rainbow)", kotlin.math.abs(Color.red(midOff) - Color.blue(midOff)) <= 2)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun indicatorAtEndsIsClippedToSliderCorners() {
+        fun sample(s: View): Bitmap = Bitmap.createBitmap(s.width, s.height, Bitmap.Config.ARGB_8888).also { s.draw(Canvas(it)) }
+
+        // Red light (hue 0 -> 0%): white indicator sits at x=0..10 and must be cut by the 12 px left corners.
+        put("light.desk", "on", "friendly_name" to "Desk", "supported_color_modes" to listOf("hs"), "rgb_color" to listOf(255, 0, 0))
+        val redCard = build("""{"type":"custom:mushroom-light-card","entity":"light.desk","show_color_control":true}""", widthPx = 300)
+        val redBmp = sample(requireNotNull(redCard.slider()))
+        assertEquals("left-end indicator is clipped at top-left corner (0, 0)", 0, Color.alpha(redBmp.getPixel(0, 0)))
+        assertEquals("left-end indicator is clipped at bottom-left corner (0, h-1)", 0, Color.alpha(redBmp.getPixel(0, redBmp.height - 1)))
+        assertEquals("left-end indicator pill is still drawn inside the slider", Color.WHITE, redBmp.getPixel(5, 8))
+        redBmp.recycle()
+
+        // Coldest color temperature (6500 K -> 100%): white indicator sits at w-10..w and must be cut by the 12 px right corners.
+        put("light.desk", "on", "friendly_name" to "Desk", "supported_color_modes" to listOf("color_temp"), "min_color_temp_kelvin" to 2700, "max_color_temp_kelvin" to 6500, "color_temp_kelvin" to 6500)
+        val coldCard = build("""{"type":"custom:mushroom-light-card","entity":"light.desk","show_color_temp_control":true}""", widthPx = 300)
+        val coldBmp = sample(requireNotNull(coldCard.slider()))
+        assertEquals("right-end indicator is clipped at top-right corner (w-1, 0)", 0, Color.alpha(coldBmp.getPixel(coldBmp.width - 1, 0)))
+        assertEquals("right-end indicator is clipped at bottom-right corner (w-1, h-1)", 0, Color.alpha(coldBmp.getPixel(coldBmp.width - 1, coldBmp.height - 1)))
+        assertEquals("right-end indicator pill is still drawn inside the slider", Color.WHITE, coldBmp.getPixel(coldBmp.width - 6, 8))
+        coldBmp.recycle()
+    }
+
+    @Test fun controlButtonsUseLocalizedHomeAssistantLabels() {
+        try {
+            HaText.install(
+                "de",
+                mapOf(
+                    "ui.card.fan.oscillate" to "Oszillation",
+                    "ui.card.light.brightness" to "Helligkeit",
+                    "ui.dialogs.more_info_control.light.color_temp" to "Temperatur",
+                    "ui.dialogs.more_info_control.light.color" to "Farbe",
+                ),
+            )
+            HaDisplay.applyTranslations(
+                JSONObject().put(
+                    "resources",
+                    JSONObject()
+                        .put("component.fan.entity_component._.state_attributes.direction.name", "Richtung")
+                        .put("component.fan.entity_component._.state_attributes.percentage.name", "Prozent"),
+                ),
+                component = true,
+                requested = listOf("fan"),
+            )
+
+            put("fan.bedroom", "on", "friendly_name" to "Ventilator", "supported_features" to 7, "percentage" to 50)
+            val fan = build("""{"type":"custom:mushroom-fan-card","entity":"fan.bedroom","show_percentage_control":true,"show_oscillate_control":true,"show_direction_control":true}""")
+            assertTrue("fan oscillate uses localized HA label", fan.button("Oszillation") != null)
+            assertTrue("fan direction uses localized HA attribute label", fan.button("Richtung") != null)
+            assertNull("no English Oscillate in German", fan.button("Oscillate"))
+            assertNull("no English Direction in German", fan.button("Direction"))
+            assertEquals("Prozent", fan.slider()?.contentDescription)
+
+            put("light.desk", "on", "friendly_name" to "Lampe", "supported_color_modes" to listOf("color_temp", "hs"), "brightness" to 200, "color_temp_kelvin" to 4000, "rgb_color" to listOf(0, 255, 0))
+            val light = build("""{"type":"custom:mushroom-light-card","entity":"light.desk","show_brightness_control":true,"show_color_temp_control":true,"show_color_control":true}""")
+            assertEquals("Helligkeit", light.slider()?.contentDescription)
+            assertTrue("light temperature button uses localized HA label", light.button("Temperatur") != null)
+            assertTrue("light color button uses localized HA label", light.button("Farbe") != null)
+            assertNull("no raw key color_temp_control", light.button("color_temp_control"))
+            assertNull("no raw key color_control", light.button("color_control"))
+        } finally {
+            HaText.reset()
+            HaDisplay.reset()
+        }
+    }
+
+    @Test fun rtlPageDragToQuarterFromLeftSendsQuarterForFanAndLightControls() {
+        val oldFlags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = oldFlags or ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            fun buildRtl(json: String): HaHorizontalSliderView {
+                val card = LovelaceParser.parseCard(JSONObject(json))
+                val host = object : CardHost {
+                    override fun stateForBuild(card: CardConfig) = card.entity?.let { store[it] }
+                    override fun adoptIsland(key: String): WebIslandCardView.Island? = null
+                    override fun island(b: CardBuild): View = error("an island")
+                    override fun verticalStack(b: CardBuild): View = error("a stack")
+                    override fun horizontalStack(b: CardBuild): View = error("a stack")
+                    override fun grid(b: CardBuild): View = error("a grid")
+                    override fun conditional(b: CardBuild): View = error("a conditional card")
+                }
+                val view = CardBuild(ctx, card, activity, false, null, { View(activity) }, host).let { b ->
+                    requireNotNull(CardSpecs[card.type]?.build).invoke(b)
+                }
+                val rtlHost = FrameLayout(activity).apply { layoutDirection = View.LAYOUT_DIRECTION_RTL }
+                rtlHost.addView(view, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT))
+                activity.setContentView(rtlHost)
+                idleMainLooper()
+                rtlHost.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+                rtlHost.layout(0, 0, rtlHost.measuredWidth, rtlHost.measuredHeight)
+                return requireNotNull(view.slider())
+            }
+
+            fun dragToQuarterFromLeft(s: HaHorizontalSliderView) {
+                val targetX = s.width * 0.25f
+                val y = s.height / 2f
+                s.onTouchEvent(MotionEvent.obtain(0L, 0L, MotionEvent.ACTION_DOWN, 0f, y, 0))
+                s.onTouchEvent(MotionEvent.obtain(0L, 50L, MotionEvent.ACTION_MOVE, targetX, y, 0))
+                s.onTouchEvent(MotionEvent.obtain(0L, 100L, MotionEvent.ACTION_UP, targetX, y, 0))
+                idleMainLooper()
+            }
+
+            // 1. Light color slider in RTL: 25% from left sends hue 90° -> [128, 255, 0] (NOT mirrored 75%).
+            put("light.desk", "on", "friendly_name" to "מנורה", "supported_color_modes" to listOf("hs"), "rgb_color" to listOf(255, 0, 0))
+            val colorSlider = buildRtl("""{"type":"custom:mushroom-light-card","entity":"light.desk","show_color_control":true}""")
+            calls.clear()
+            dragToQuarterFromLeft(colorSlider)
+            assertEquals("light", calls.single().first)
+            assertEquals("turn_on", calls.single().second)
+            val rgb = requireNotNull(calls.single().third?.optJSONArray("rgb_color"))
+            assertEquals(listOf(128, 255, 0), listOf(rgb.getInt(0), rgb.getInt(1), rgb.getInt(2)))
+
+            // 2. Light color temperature slider in RTL: 25% from left sends 2700 + 0.25 * 3800 = 3650 K (NOT 5550 K).
+            put("light.desk", "on", "friendly_name" to "מנורה", "supported_color_modes" to listOf("color_temp"), "min_color_temp_kelvin" to 2700, "max_color_temp_kelvin" to 6500, "color_temp_kelvin" to 6500)
+            val tempSlider = buildRtl("""{"type":"custom:mushroom-light-card","entity":"light.desk","show_color_temp_control":true}""")
+            calls.clear()
+            dragToQuarterFromLeft(tempSlider)
+            assertEquals("light", calls.single().first)
+            assertEquals("turn_on", calls.single().second)
+            assertEquals(3650, calls.single().third?.optInt("color_temp_kelvin"))
+
+            // 3. Fan percentage slider in RTL: 25% from left sends percentage = 25 (NOT 75).
+            put("fan.bedroom", "on", "friendly_name" to "מאוורר", "supported_features" to 1, "percentage" to 80, "percentage_step" to 1)
+            val fanSlider = buildRtl("""{"type":"custom:mushroom-fan-card","entity":"fan.bedroom","show_percentage_control":true}""")
+            calls.clear()
+            dragToQuarterFromLeft(fanSlider)
+            assertEquals("fan", calls.single().first)
+            assertEquals("set_percentage", calls.single().second)
+            assertEquals(25, calls.single().third?.optInt("percentage"))
+        } finally {
+            activity.applicationInfo.flags = oldFlags
+        }
     }
 }

@@ -366,6 +366,8 @@ internal class HaHorizontalSliderView(
         if (mushroom && gradient != null) {
             val shownActive = active && isEnabled
             canvas.save()
+            // RoundClip.fill cuts both the track fill and the indicator drawn on top to the 12 px corners
+            // (outline on API 23–27 hardware canvases with no clipPath; clipPath on API 28+ and software).
             if (shownActive) {
                 if (gradientShader == null || gradientWidth != w) {
                     gradientShader = LinearGradient(0f, 0f, w, 0f, gradient, trackGradientPositions, Shader.TileMode.CLAMP)
