@@ -78,6 +78,12 @@ class SetupShardsInAppTest {
         until("the end") { count("Setup complete") == 1 }
     }
 
+    /** The page behind says it's drawn, and the last plate becomes it. */
+    private fun GeckoPinHarness.dashboard() {
+        send(connect("$base/lovelace/0"), JSONObject("""{"type":"ready","why":"frontend/loaded"}"""), replies = 0)
+        until("the dashboard") { !overlay().isShowing }
+    }
+
     /** Continue, and the 12 seconds it waits. */
     private fun GeckoPinHarness.pickAndGoOn(vararg names: String) {
         names.forEach { tap(it) }
@@ -99,7 +105,7 @@ class SetupShardsInAppTest {
         h.pickAndGoOn("Photos", "Intercom")
         s.installs[0].second(null)
         h.end()
-        h.until("the dashboard") { !h.overlay().isShowing }
+        h.dashboard()
         assertEquals("no restart of its own accord", 0, h.count("restart deferred"))
         s.installs[1].second(null)
         h.until("told") { h.note() != null }
@@ -127,7 +133,7 @@ class SetupShardsInAppTest {
     @Test fun aLateFailureIsToldOnTheDashboard() = atTheShards { h, s ->
         h.pickAndGoOn("Photos")
         h.end()
-        h.until("the dashboard") { !h.overlay().isShowing }
+        h.dashboard()
         assertEquals(null, h.note())
         s.installs.single().second("Couldn't download it.")
         h.until("told") { h.note() != null }
@@ -146,12 +152,12 @@ class SetupShardsInAppTest {
         val runtime = h.app.glassworks
         fun ask(c: SetupChannel, line: String) = JSONObject(c.handle(line).first)
         val prefs = SetupPrefs(app)
-        val on = runtime.panesStep(app).panes.map { it.id }.joinToString { "\"$it\"" }
+        val on = runtime.panesStep(app).panes.map { it.id }.joinToString(",")
         val lan = java.io.ByteArrayOutputStream()
-        SetupChannelServer.lan(app, runtime)("""{"id":1,"op":"panes.set","on":[$on]}""".plus("\n").byteInputStream(), lan) { true }
+        SetupChannelServer.lan(app, runtime)("""{"id":1,"op":"panes.set","on":"$on"}""".plus("\n").byteInputStream(), lan) { true }
         assertTrue(lan.toString(), JSONObject(lan.toString().lines().first { it.isNotBlank() }).getBoolean("ok"))
         assertFalse("the page never offered them", prefs.extrasAnswered)
-        assertTrue(ask(SetupChannelServer.usb(app, runtime), """{"id":2,"op":"panes.set","on":[$on]}""").getBoolean("ok"))
+        assertTrue(ask(SetupChannelServer.usb(app, runtime), """{"id":2,"op":"panes.set","on":"$on"}""").getBoolean("ok"))
         assertTrue("Kiln did, just before", prefs.extrasAnswered)
     }
 
