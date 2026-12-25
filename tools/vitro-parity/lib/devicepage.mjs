@@ -13,7 +13,8 @@ import { enterCase } from './harness.mjs';
 
 /**
  * The page's slots and texts, CSS px in the viewport. A slot is a Sections view's grid cell (with `section`, the index
- * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). Each text is
+ * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). A view's badges
+ * come after its cards (`badge`, `section` -1, and its `corners`). Each text is
  * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
  * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko's TextOverflow
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
@@ -457,6 +458,35 @@ export async function pageProbe(opts, topLevelViewCards) {
     const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
     return { cell, inner };
   };
+  // The view's badges (`hui-view-badges`, #2225): each is compared as a card is, after them all.
+  const viewBadges = () => {
+    const row = all.find((e) => e.localName === 'hui-view-badges' && !e.hidden);
+    return row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')] : [];
+  };
+  // The corners a badge is drawn with (`ha-badge`'s `.badge`), CSS px across, from the top left clockwise: where two
+  // don't fit beside each other all of them are made smaller, as CSS does (a pill's 999 px on 36 px are 18).
+  const cornerOf = (badge, r) => {
+    const find = (root) => {
+      for (const e of root.querySelectorAll('*')) {
+        const own = e.localName === 'ha-badge' && e.shadowRoot ? e.shadowRoot.querySelector('.badge') : e.shadowRoot && find(e.shadowRoot);
+        if (own) return own;
+      }
+      return null;
+    };
+    const pill = find(badge);
+    if (!pill) return {};
+    const s = getComputedStyle(pill);
+    // "6px", "50%", or both ways of an ellipse: "6px 8px".
+    const both = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => {
+      const [x, y] = String(s[`border${c}Radius`]).split(' ');
+      const px = (v, side) => (v.endsWith('%') ? (parseFloat(v) / 100) * side : parseFloat(v)) || 0;
+      return [px(x, r.width), px(y || x, r.height)];
+    });
+    const [tl, tr, br, bl] = both;
+    const fit = (room, sum) => (sum > room ? room / sum : 1);
+    const f = Math.min(fit(r.width, tl[0] + tr[0]), fit(r.width, bl[0] + br[0]), fit(r.height, tl[1] + bl[1]), fit(r.height, tr[1] + br[1]));
+    return { corners: both.map(([x]) => Math.round(x * f * 100) / 100) };
+  };
   let alignedCards = 0;
   // The cells `align` has at a whole pixel, moved there or there already.
   const wholeTops = new Set();
@@ -488,6 +518,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     const vf = findViewFooterCard();
     if (vf) cells.push(vf.cell);
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
+    cells.push(...viewBadges());
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
@@ -772,6 +803,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (r.width < 1 || r.height < 1) continue;
       owners.set(card, slots.length);
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
+    }
+  }
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
+    for (const badge of viewBadges()) {
+      const inner = [...badge.children].find((c) => c.localName !== 'style');
+      const r = badge.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      owners.set(badge, slots.length);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, badge: true, ...cornerOf(badge, r), ...(wholeTops.has(badge) ? { wholeTop: true } : {}) });
     }
   }
 
@@ -3437,10 +3477,11 @@ export function probeSource(topLevelViewCards) {
     r.mediaArtPending = art.pending;
     r.mediaArt = art.cards;
     if (m.columnOf.size && !opts?.popup && r.slots.every((s) => s.section === -1)) {
+      const own = r.slots.filter((s) => !s.badge);
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
-      if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
+      if (cards.length === own.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) own[i].column = m.columnOf.get(c); });
     }
     // The picker uses GeckoView's media preference independently of HA's theme (#3289).
     if (opts?.referenceBatch) {

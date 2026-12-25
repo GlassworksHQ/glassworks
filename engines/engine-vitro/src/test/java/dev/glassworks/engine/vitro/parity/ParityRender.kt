@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -374,7 +375,10 @@ class VitroRender(
      * shrinks the date's box below its three lines, and read at the column's bounds the third line, which the box hides,
      * counted as shown (#3025).
      */
-    private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+    private fun ancestorClip(vt: VitroText, slot: View): RectF? {
+        // A badge's own row may scroll (`badges_wrap: scroll`): that is around the slot, and cuts it (#2225).
+        val row = if (slot is dev.glassworks.engine.vitro.ui.BadgePill) generateSequence(slot.parent) { it.parent }.firstOrNull { it is android.widget.HorizontalScrollView } as View? else null
+        val clipTo = row ?: slot
         if (isUnclippedRotatedLeaf(vt, clipTo)) return null
         var clip: RectF? = null
         fun cut(l: Float, t: Float, r: Float, b: Float) {
@@ -671,7 +675,9 @@ object ParityViews {
      * `hui-grid-section .container > .card`. Hidden cards (GONE) and a section's title are skipped; a pinned card
      * (in [pinned], VitroView's overlay, in order) takes its placeholder's place.
      */
-    fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> {
+    fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> = viewCards(viewRoot, pinned) + VitroDump.badges(viewRoot)
+
+    private fun viewCards(viewRoot: View, pinned: List<View>): List<View> {
         otherViewSlots(viewRoot)?.let { return it }
         val grids = all(viewRoot).filterIsInstance<HaGridLayout>().toList()
         val sectionsGrid = grids.firstOrNull() ?: return panelViewSlots(viewRoot)
@@ -1411,7 +1417,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val slotViews = ParityViews.cardSlots(content, pinned)
             val slots = slotViews.map { s ->
                 val (x, y) = ParityViews.offsetIn(view, s)
-                CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble())
+                CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble(), VitroDump.badgeCorners(s, frame.density))
             }
             // HA's card disables every control it has after the change (an entity gone unavailable): a tap on each of
             // Vitro's controls in it must call no service. Tapped after the shot, so the picture is the one HA drew.
