@@ -43,7 +43,7 @@ internal fun VitroView.followPeriodicChecks() {
     scheduleTick()
 }
 
-/** Every [VitroView.periodicChecks] alone: one that throws is logged and dropped, and the others and the next tick run. */
+/** Every [VitroView.periodicChecks] alone: one that throws is logged, and the others and the next tick run. */
 internal fun VitroView.runPeriodicChecks(catchUp: Boolean) {
     for (check in periodicChecks.toList()) runCatching { check(catchUp) }.onFailure { e ->
         // An Error is the app's and goes on, a stack overflow too: VitroFailures.containOrThrow would keep that one.
