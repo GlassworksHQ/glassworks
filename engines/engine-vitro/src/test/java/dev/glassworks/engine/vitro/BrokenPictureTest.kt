@@ -67,8 +67,8 @@ class BrokenPictureTest {
     private fun ctx(layout: String? = null) = VitroCardContext(
         context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, cardLayout = layout,
-    )
+        fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    ).also { it.cardLayout = layout }
 
     private fun settle(v: View, height: Int?) {
         val main = shadowOf(Looper.getMainLooper())
