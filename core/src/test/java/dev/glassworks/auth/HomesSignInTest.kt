@@ -13,6 +13,8 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.PagePort
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.pocket.HomesMove
+import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
@@ -79,6 +81,11 @@ class HomesSignInTest {
     private lateinit var prefs: KioskPrefs
     private val homes get() = prefs.homes!!
     private val dashboards = HaAuth.dashboardClient
+    private val http = HaAuth.http
+
+    /** [x] behind a certificate: what goes to it over https reaches the same server. */
+    private val secure = "https://x.example"
+    private fun secured(who: String) = StoredAuth(secure, "$secure/glassworks/", "x-$who")
     private val names = HaAuth.homeNameClient
 
     private fun until(what: String, holds: () -> Boolean) {
@@ -96,13 +103,25 @@ class HomesSignInTest {
         HaAuth.init(app)
         HaAuth.dashboardClient = { _, _ -> null }
         HaAuth.homeNameClient = { _, _ -> null }
+        val plain = UrlConnectionPoster()
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String) = plain.postForm(url.replace(secure, x.base), body)
+            override fun get(url: String, maxBytes: Int) = plain.get(url.replace(secure, x.base), maxBytes)
+        }
         Dashboards.clear()
+    }
+
+    /** Every thread HaAuth or a page started by [name] has ended: what came late has been dealt with. */
+    private fun finished(name: String) = Thread.getAllStackTraces().keys.filter { it.name == name }.forEach {
+        it.join(10_000)
+        assertFalse("$name still runs", it.isAlive)
     }
 
     @After fun tearDown() {
         x.stop(); y.stop()
         HaAuth.dashboardClient = dashboards
         HaAuth.homeNameClient = names
+        HaAuth.http = http
         for (h in homes.all) HaAuth.removeHome(h.id)
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         HaAuth.init(app)
@@ -150,7 +169,7 @@ class HomesSignInTest {
     }
 
     @Test fun aLateRefusalEndsOnlyItsOwnHomesSignIn() {
-        val (a, b) = two(second = y.signIn("two"))
+        val (a, b) = two(first = secured("one"), second = y.signIn("two"))
         x.slow = "x-one"
         x.ended += "x-one"
         val late = ask()
@@ -164,42 +183,107 @@ class HomesSignInTest {
         assertEquals("y for y-two", token())
     }
 
-    /** Two houses, one address: in the wrong one, a Home Assistant answers that never knew this sign-in. */
-    @Test fun theOtherHousesHomeAssistantDoesNotEndASignInItNeverKnew() {
-        val (a, b) = two()
-        x.ended += "x-one"
-        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask(force = true).get())
-        assertEquals("kept for when the phone is back there", x.signIn("one"), homes.signIn(a))
-        assertTrue(HaAuth.signedIn)
-        assertTrue(HaAuth.homeRefused)
+    // ---- a sign-in that's refused
+
+    /** Another house's Home Assistant answers at the open home's address, and never knew this sign-in: [there] says how. */
+    private fun keptAt(there: String, home: String, sent: StoredAuth) {
+        x.ended += sent.refreshToken
+        assertEquals(there, HaAuth.Access.Failed("invalid_grant", signedOut = false), ask(force = true).get())
+        assertEquals("$there: kept for its own", sent, homes.signIn(home))
+        assertTrue("$there: and asked about", HaAuth.homeRefused)
         x.asked.clear()
         repeat(3) { assertTrue(ask(force = true).get() is HaAuth.Access.Failed) }
-        assertEquals("not sent there over and over", emptyList<String>(), x.asked.toList())
+        assertEquals("$there: not sent over and over", emptyList<String>(), x.asked.toList())
         x.ended.clear()
         HaAuth.lookAgain()
-        assertEquals("x for x-one", token())
-        assertFalse(HaAuth.homeRefused)
-
-        // Removed from its own house: the home that's left opens there, at the same address, and is refused.
-        assertTrue(HaAuth.openHome(b))
-        assertTrue(HaAuth.removeHome(b))
-        assertEquals(a, prefs.homeId)
-        x.ended += "x-one"
-        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask(force = true).get())
-        assertEquals("still kept", x.signIn("one"), homes.signIn(a))
-        assertTrue("and still asked about", HaAuth.homeRefused)
+        assertEquals("$there: back at its own", "x for ${sent.refreshToken}", token())
+        assertFalse(there, HaAuth.homeRefused)
     }
 
-    @Test fun oneHomeWhoseSignInIsOverIsSignedOut() {
+    @Test fun anotherHousesHomeAssistantDoesNotEndASignInItNeverKnew() {
+        val (a, _) = two()
+        keptAt("two homes, one address", a, x.signIn("one"))
+    }
+
+    @Test fun norWhereTheOtherHomeIsKnownByAnotherAddress() {
+        val byName = x.base.replace("127.0.0.1", "localhost")
+        val (a, _) = two(second = StoredAuth(byName, "$byName/glassworks/", "x-two"))
+        keptAt("two addresses, one Home Assistant", a, x.signIn("one"))
+    }
+
+    @Test fun norAStrangersForSomeoneWithOneHome() {
         val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
+        keptAt("one home, at a friend's", a, x.signIn("one"))
+    }
+
+    @Test fun overHttpsARefusalEndsTheSignIn() {
+        val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
+        val b = homes.add(x.base, "manual", signIn = x.signIn("two"))!!.id
+        HaAuth.openHome(a)
         x.ended += "x-one"
         assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
-        assertNull(homes.signIn(a))
+        assertNull("the certificate says who that was", homes.signIn(a))
+        assertFalse("nothing to ask", HaAuth.homeRefused)
+        assertEquals("its login page, not the other home", a, prefs.homeId)
+        assertFalse(HaAuth.takeLeftHome())
+        assertEquals(x.signIn("two"), homes.signIn(b))
+    }
+
+    @Test fun onAWallPanelARefusalEndsTheSignInOverHttpToo() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        prefs.setHaUrl(x.base, "mdns")
+        prefs.auth = x.signIn("one")
+        x.ended += "x-one"
+        assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
+        assertNull(prefs.auth)
         assertFalse(HaAuth.homeRefused)
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+    }
+
+    // ---- as a wall panel and back
+
+    /** Runs [step] as the wall panel Pocket turns into, signed in to the open home, and gives that home's sign-in back in Pocket. */
+    private fun asPanel(step: () -> Unit): StoredAuth? {
+        val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
+        assertTrue(HomesMove.toPanel(prefs))
+        assertEquals(x.signIn("one"), prefs.auth)
+        step()
+        assertNull("no longer signed in as a panel", prefs.auth)
+        assertTrue(HomesMove.toPocket(prefs))
+        assertEquals(a, prefs.homeId)
+        return homes.signIn(a)
+    }
+
+    @Test fun aRefusalOnThePanelInAnotherHouseDoesNotCostTheHomeItsSignIn() {
+        assertEquals(x.signIn("one"), asPanel { x.ended += "x-one"; assertTrue(ask(force = true).get() is HaAuth.Access.Failed) })
+    }
+
+    @Test fun signingOutOnThePanelSignsTheHomeOutAlsoWhenNobodyCouldBeTold() {
+        assertNull(asPanel {
+            x.stop()
+            val done = CountDownLatch(1)
+            HaAuth.signOut("test") { assertTrue(it); done.countDown() }
+            assertTrue(done.await(20, TimeUnit.SECONDS))
+        })
+    }
+
+    // ---- the only home
+
+    /** The first home added after the last one went is current at once. */
+    @Test fun aHomeAddedAfterTheLastOneWentHasAPlaceOfItsOwnAtOnce() {
+        val first = homes.add(x.base, "manual", signIn = x.signIn("one"))!!
+        HaAuth.openHome(first.id)
+        assertEquals("", HaPageData.space)
+        assertTrue(HaAuth.removeHome(first.id))
+        val next = homes.add(x.base, "manual", signIn = x.signIn("two"))!!
+        assertEquals(next.id, prefs.homeId)
+        assertTrue(HaAuth.openHome(next.id))
+        assertEquals("not the removed one's", next.space, HaPageData.space)
+        assertTrue(next.space.isNotEmpty())
     }
 
     /** The same answer in the right house, where the sign-in really is over: whoever is there says so, and signs in again. */
-    @Test fun aSignInThatIsOverAtASharedAddressGoesWhenSomeoneSaysSo() {
+    @Test fun aSignInThatIsOverGoesWhenSomeoneSaysSo() {
         val (a, b) = two()
         val heard = LinkedBlockingQueue<Boolean>()
         val listener: (Boolean) -> Unit = { heard += it }
@@ -237,7 +321,7 @@ class HomesSignInTest {
         HaAuth.ensureDashboards()
         until("the open home's list") { Dashboards.latest?.single()?.urlPath == "two" }
         go.countDown()
-        Thread.sleep(300)
+        finished("ha-dashboards")
         assertEquals("two", Dashboards.latest?.single()?.urlPath)
         assertEquals("", homes.get(a)!!.dashboards)
         assertEquals("two", DashboardOptions.parse(homes.get(b)!!.dashboards)?.single()?.urlPath)
@@ -246,11 +330,10 @@ class HomesSignInTest {
     @Test fun aHomesNameIsKeptAsItsOwnEvenWhenItComesLate() {
         val (a, b) = two()
         val go = CountDownLatch(1)
-        HaAuth.homeNameClient = { _, token -> if ("one" in token) go.await(10, TimeUnit.SECONDS); if ("one" in token) "Harbour House" else "Cabin" }
+        val asking = CountDownLatch(1)
+        HaAuth.homeNameClient = { _, token -> if ("one" in token) { asking.countDown(); go.await(10, TimeUnit.SECONDS) }; if ("one" in token) "Harbour House" else "Cabin" }
         HaAuth.ensureHomeName()
-        until("asked") { x.asked.isNotEmpty() }
-        until("a token for it") { ask().got.poll(10, TimeUnit.SECONDS) is HaAuth.Access.Ok }
-        Thread.sleep(100)
+        assertTrue(asking.await(10, TimeUnit.SECONDS))
         HaAuth.openHome(b)
         HaAuth.ensureHomeName()
         until("the cabin's name") { homes.get(b)!!.title == "Cabin" }
@@ -287,7 +370,7 @@ class HomesSignInTest {
         assertTrue(HaAuth.movedAway)
         assertEquals(HaAuth.Access.Failed("Home Assistant moved", signedOut = false), ask().get())
         assertTrue(HaAuth.removeHome(a))
-        Thread.sleep(200)
+        finished("ha-revoke")
         assertEquals("no refresh, no revoke", emptyList<String>(), x.asked + y.asked)
     }
 
@@ -307,7 +390,7 @@ class HomesSignInTest {
     }
 
     @Test fun aSignInHomeAssistantEndedIsNotSomeoneLeaving() {
-        two(second = y.signIn("two"))
+        two(first = secured("one"))
         x.ended += "x-one"
         assertTrue((ask().get() as HaAuth.Access.Failed).signedOut)
         assertFalse(HaAuth.signedIn)
@@ -400,7 +483,7 @@ class HomesSignInTest {
         assertEquals(listOf("finishing"), around.said.toList())
         auth.pageOpened()
         x.go.countDown()
-        Thread.sleep(300)
+        finished("panel-signin")
         assertEquals("no login page, and no uncovering", listOf("finishing"), around.said.toList())
     }
 

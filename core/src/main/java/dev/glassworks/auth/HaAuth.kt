@@ -17,6 +17,7 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.glassworks
 import dev.glassworks.frame.nodeName
+import dev.glassworks.pocket.HomesMove
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
@@ -85,8 +86,12 @@ object HaAuth {
     private fun stillHome(asked: String?) = asked == null || asked == home()
 
     private fun onAuthThread(block: () -> Unit) = synchronized(homeLock) { exec.execute(block) }
-    private val http = UrlConnectionPoster()
-    private val tokens = HaTokenClient(http)
+    /** What the token requests go through; replaceable in tests. */
+    @Volatile internal var http: HttpPoster = UrlConnectionPoster()
+    private val tokens = HaTokenClient(object : HttpPoster {
+        override fun postForm(url: String, body: String) = http.postForm(url, body)
+        override fun get(url: String, maxBytes: Int) = http.get(url, maxBytes)
+    })
     private val cache = AccessTokenCache()
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val dashboardsFetchedFor = AtomicReference<StoredAuth?>(null)
@@ -387,11 +392,10 @@ object HaAuth {
      * Pocket: opens the home [id]. From here the app's address, sign-in, dashboard, renderer and colors are that home's, and
      * what the last one still had on its way (a token refresh, its list of dashboards) is dropped as it comes back. On the
      * main thread, and close the last home's page first: a page is one home's. False when there's no such home, or it
-     * couldn't be saved.
+     * couldn't be saved. A home added when there's no other is current at once, and still has to be opened.
      */
     fun openHome(id: String): Boolean = synchronized(homeLock) {
         val homes = prefs.homes ?: return false
-        if (homes.current?.id == id) return true
         homes.open(id).also { if (it) homeChanged() }
     }
 
@@ -415,9 +419,9 @@ object HaAuth {
     }
 
     /**
-     * Pocket: the open home's Home Assistant refused its sign-in, at an address another home has too
-     * ([dev.glassworks.pocket.Homes.sharesAddress]). Either the phone is in the other house, or the sign-in is over: only the
-     * person knows ([signInAgain]). Until a token is given again, or another home opens.
+     * Pocket: whoever answers at the open home's `http` address refused its sign-in. Either that's another house's Home
+     * Assistant, or the sign-in is over: only the person knows ([signInAgain]). Until a token is given again, or another
+     * home opens.
      */
     val homeRefused: Boolean get() = refused != null
     @Volatile private var refused: Long? = null
@@ -521,8 +525,8 @@ object HaAuth {
     /**
      * Gets an access token (cached until 60 s before `expires_in`, or refreshed with
      * `grant_type=refresh_token`); [force] skips the cache. [done] runs on the auth thread.
-     * An `invalid_grant` / `access_denied` reply (token revoked in HA) deletes the refresh token, but not a home's whose
-     * address another home has too ([dev.glassworks.pocket.Homes.sharesAddress]).
+     * An `invalid_grant` / `access_denied` reply (token revoked in HA) deletes the refresh token. In Pocket only over
+     * `https`, where the certificate proves who said so: over `http` it's kept and asked about ([homeRefused]).
      * In Pocket the token is the home's that is open now, as this is called, or none if another one opened meanwhile.
      */
     fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
@@ -562,9 +566,10 @@ object HaAuth {
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
                     val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
-                    if (refused && home != null && prefs.homes?.sharesAddress(home) == true) {
-                        // Maybe only the other house's Home Assistant, which never knew it: the sign-in stays for its own,
-                        // and whoever is there says which house it is ([homeRefused]).
+                    if (refused && home != null && !signIn.haBase.startsWith("https://")) {
+                        // Over http nothing proves who answered: a phone is also in other houses, where another Home
+                        // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
+                        // there says where they are ([homeRefused]).
                         refusedNow(home, true)
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused) {
@@ -594,7 +599,8 @@ object HaAuth {
                 !auth.isFor(prefs.haBase) -> notRevoked(reason)
                 else -> revoke(auth, reason)
             }
-            done(clearLocal())
+            // Pocket gave the panel this sign-in: someone who signs out here is signed out there too.
+            done(clearLocal() && (auth == null || HomesMove.signedOutAsPanel(prefs, auth)))
         }
     }
 

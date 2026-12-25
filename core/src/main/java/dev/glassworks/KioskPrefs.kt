@@ -47,7 +47,8 @@ class KioskPrefs(
     /** `kiosk.xml` and `auth.xml` with their secrets opened, for the move between a panel's settings and Pocket's homes. */
     internal val settingsFile: SharedPreferences get() = sp
     internal val signInFile: SharedPreferences get() = authSp
-    internal val homesFile: Homes by lazy { Homes(appContext, secrets) { platform.resolvesLocalNames } }
+    /** The homes on disk, whatever the app is now. For what is about them all the time ([Homes.spacesGone]): else [homes]. */
+    val homesFile: Homes by lazy { Homes(appContext, secrets) { platform.resolvesLocalNames } }
 
     /**
      * Glassworks Pocket's homes, null on a wall panel. In Pocket everything here that is about one Home Assistant (its
