@@ -60,6 +60,7 @@ export function caseStorage(c) {
   for (const [key, value] of Object.entries(storage)) {
     // The page drops every write of these (parity-extension/content.js), as the host capture does.
     if (key.startsWith('energy-devices-')) throw new Error(`${c.id}: \`storage\` can't hold ${key}: the run keeps the devices charts' own settings out`);
+    if (key === 'gwCaseStorage') throw new Error(`${c.id}: \`storage\` can't hold ${key}: the run's own list of what to take away again (parity-extension/content.js)`);
     if (typeof value !== 'string') throw new Error(`${c.id}: \`storage\` holds text, as localStorage does: ${key}`);
   }
   return Object.keys(storage).length ? storage : null;

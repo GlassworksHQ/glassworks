@@ -37,7 +37,8 @@ internal class ZoomableChart(
     var zoom: ChartZoom = zoom
         private set
 
-    private val hasSlider = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
+    /** Asked each time: the chart may be there before Home Assistant has said its release. */
+    private val hasSlider get() = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
     private var naturalCss = 0f
     private var scene: ((ChartZoom, Float, Float) -> ChartScene)? = null
     private var slider: ChartZoomSlider? = null
@@ -64,6 +65,15 @@ internal class ZoomableChart(
         redraw()
     }
 
+    /** [ChartView.sizeInCard]: its height without a slider as [card] measures itself. */
+    fun sizeInCard(card: View, heightCss: Float) {
+        naturalCss = heightCss
+        chart.sizeInCard(card, heightCss)
+    }
+
+    /** Draws it again: what its scene is made of has come. */
+    fun again() = redraw()
+
     private var words: ((ChartZoom) -> ChartTapWords)? = null
     private val said = ZoomedWords({ zoom }) { z -> words!!(z) }
     private var listens = false
@@ -73,16 +83,22 @@ internal class ZoomableChart(
     fun says(taps: ChartTaps, of: String, words: (ChartZoom) -> ChartTapWords) {
         this.words = words
         taps.add(chart, of, said, touches = false)
+        listen(taps.finger(chart)) { x, y -> taps.tap(chart, x, y) }
+    }
+
+    /** [onTap] is told of a tap, CSS px on the chart: at once, and the second of two zooms instead. [drag]: a finger along it. */
+    @SuppressLint("ClickableViewAccessibility")
+    fun listen(drag: ChartDrag?, onTap: (Float, Float) -> Unit) {
         // Once: a finger may be on it as it's drawn again.
         if (listens) return
         listens = true
-        val touch = ChartZoomTouch(chart, pans = !hasSlider, plot = {
+        val touch = ChartZoomTouch(chart, pansNow = { !hasSlider }, plot = {
             val p = chart.builtScene?.plot
             if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
         }, zoom = { zoom }, onZoom = {
             held = false
             change(it)
-        }, onEnd = { touched = false; settleLater() }, onTap = { x, y -> taps.tap(chart, x / ctx.dp, y / ctx.dp) })
+        }, onEnd = { touched = false; settleLater() }, drag = drag, onTap = { x, y -> onTap(x / ctx.dp, y / ctx.dp) })
         chart.setOnTouchListener { _, ev ->
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
             touch.onTouch(ev)
@@ -110,10 +126,16 @@ internal class ZoomableChart(
         }
     }
 
+    /** What the plot gives up for the slider. */
+    private val below: Float get() = if (roomy && !grows) ROOM else 0f
+
+    /** What its scene is made for now, CSS px: [ChartView.sceneSize]. */
+    fun sceneSize(): Pair<Float, Float>? = chart.sceneSize()?.let { (w, h) -> w to (h - below).coerceAtLeast(0f) }
+
     private fun redraw() {
         val draw = scene ?: return
         val z = zoom
-        val below = if (roomy && !grows) ROOM else 0f
+        val below = below
         chart.setSizedScene { w, h -> draw(z, w, (h - below).coerceAtLeast(0f)) }
     }
 

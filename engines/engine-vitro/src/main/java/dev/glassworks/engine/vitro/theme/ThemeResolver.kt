@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.theme
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
@@ -1576,7 +1577,22 @@ object ThemeResolver {
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
-        cardStyle(raw, vars)?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        cardStyle(raw, vars)?.let { if (raw.text("type") in NO_HA_CARD) withoutHaCard(it) else it }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+
+    /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
+    private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")
+    private val HA_CARD = Regex("""(?i)(?<![\w.#-])ha-card(?![\w-])""")
+
+    /** [css] without what it says of an `ha-card`: on such a card only `:host` is the card (#4281). */
+    private fun withoutHaCard(css: String): String {
+        if (!HA_CARD.containsMatchIn(css)) return css
+        val kept = StringBuilder()
+        forEachRule(stripCssComments(css)) { selector, sheet, start, end ->
+            val left = selectorList(selector).filterNot(HA_CARD::containsMatchIn)
+            if (left.isNotEmpty()) kept.append(left.joinToString(",")).append('{').append(sheet, start, end).append('}')
+        }
+        return kept.toString()
+    }
 
     internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
 

@@ -89,6 +89,7 @@ test("what HA's page has kept is text, and never the devices charts' own setting
   assert.equal(caseStorage({ id: 'a' }), null);
   assert.equal(caseStorage({ id: 'a', storage: {} }), null);
   assert.throws(() => caseStorage({ id: 'a', storage: { 'energy-devices-graph-chart-type': '"pie"' } }), /can't hold energy-devices/);
+  assert.throws(() => caseStorage({ id: 'a', storage: { gwCaseStorage: '[]' } }), /can't hold gwCaseStorage/);
   assert.throws(() => caseStorage({ id: 'a', storage: { x: true } }), /holds text/);
 });
 

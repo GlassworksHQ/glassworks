@@ -144,6 +144,7 @@ export function isCacheableWebResult(batch, webJson) {
   if (textsMissing(webJson.dump)) return false; // HA's cards may keep an empty or a raw text (#3777)
   if (hasBatchCamera(batch)) return false;
   if (!Array.isArray(webJson.dump?.slots) || !hasItsPopUp(batch, webJson)) return false;
+  if (batch.card_zoom && webJson.dump.cardZoomPending !== 0) return false; // its charts weren't zoomed, or nobody looked
   if (batch.overflow) return false;
   const dpr = webJson.dump.dpr ?? (batch.canvas || CANVAS).density;
   const bottom = Math.max(0, ...webJson.dump.slots.map((x) => (x.y + x.h) * dpr + (webJson.dump.viewY || 0)));
