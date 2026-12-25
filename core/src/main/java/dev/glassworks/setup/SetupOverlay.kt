@@ -451,12 +451,20 @@ class SetupOverlay(
     }
 
     /**
-     * Setup is at Add it without a sign-in of its own, because the page has the dashboard's address and asked for none. Until
-     * that page is drawn it may still turn into Home Assistant's login page, and Sign in come first after all: neither shows
-     * before that's known.
+     * Setup is past Sign in without a sign-in of its own, because the page has the dashboard's address and asked for none.
+     * Until that page is drawn for the first time it may still turn into Home Assistant's login page, and Sign in come first
+     * after all: nothing after it shows before that's known. That's Add it on a new panel, and whatever comes next on one
+     * that was reset, which Home Assistant still has.
      */
-    private fun settling(m: Model) = !m.preview && !m.signedIn && m.step == SetupFlow.HA && shown() == SetupFlow.HA &&
-        SetupFlow.HA !in m.done && page() == PageState.LOADING
+    private fun settling(m: Model): Boolean {
+        if (m.preview || m.signedIn || pageDrawn || m.haUrl == null || m.step in listOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.DONE)) return false
+        val page = page()
+        if (page == PageState.READY) pageDrawn = true
+        return page == PageState.LOADING && m.step == shown()
+    }
+
+    /** The dashboard's page was drawn and asked for no sign-in: when it loads again later, setup stays where it is. */
+    private var pageDrawn = false
 
     private fun hello() {
         helloing = true

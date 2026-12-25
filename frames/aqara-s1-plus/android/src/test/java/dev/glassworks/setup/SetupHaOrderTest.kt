@@ -124,6 +124,18 @@ class SetupHaOrderTest {
         assertEquals("drawn without asking: a session it has", true, "Say yes on your phone" in texts(s))
     }
 
+    /** A page with a session of its own goes on, and stays there when the page loads again. */
+    @Test fun aPageThatLoadsAgainTakesNothingBack() {
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
+        val m = s.model!!.let { it.copy(step = SetupFlow.PANES, done = it.done + SetupFlow.SIGNIN) }
+        s.render(m) // drawn, and it asked for nothing
+        assertEquals(texts(s).toString(), true, "What should it do?" in texts(s))
+        s.page = { SetupOverlay.PageState.LOADING }
+        s.render(m)
+        assertEquals(texts(s).toString(), true, "What should it do?" in texts(s))
+    }
+
     /**
      * After "Reset the panel" Home Assistant still has it (its key stays), so Add it is done before anybody sees it: setup
      * starts as the first time, and goes from Hi to the next step that asks, with Add it never on screen.
@@ -132,8 +144,14 @@ class SetupHaOrderTest {
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         assertEquals(texts(s).toString(), true, "There it is" in texts(s))
-        SetupEyes.tap(s, "That's my home")
         val m = s.model!!
+        // The page has the dashboard's address and hasn't shown its login yet: the next step doesn't show before the code.
+        s.page = { SetupOverlay.PageState.LOADING }
+        s.render(m.copy(step = SetupFlow.PANES, done = m.done + SetupFlow.SIGNIN))
+        assertEquals(texts(s).toString(), true, "There it is" in texts(s))
+        s.render(m)
+        SetupEyes.tap(s, "That's my home")
+        assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
         s.render(m.copy(step = SetupFlow.PANES, done = m.done + SetupFlow.SIGNIN, signedIn = true))
         assertEquals("before the name is known", true, "Signed in" in texts(s))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
