@@ -214,7 +214,7 @@ internal class LayoutCardAreaGrid(
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val placement = lastPlacement ?: return
-        val rtl = pageRtl(this) || pageRtl(parent as? View)
+        val rtl = pageRtl(this)
         val marginLeftPx = ctx.px(cardMargin[3])
         val marginTopPx = ctx.px(cardMargin[0])
         val totalW = r - l

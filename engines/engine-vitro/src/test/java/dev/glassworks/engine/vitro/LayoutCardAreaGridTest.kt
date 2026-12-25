@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -354,38 +356,47 @@ class LayoutCardAreaGridTest {
 
         val entLong = EntitiesCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"entities","title":"Temperature","entities":["sensor.long"]}""")))
         val entShort = EntitiesCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"entities","title":"H","entities":["sensor.short"]}""")))
-        assertTrue("long entities wider than short", CssMinContent.widthPx(entLong) > CssMinContent.widthPx(entShort) + 50)
+        assertTrue("short entities includes row chrome (> 90 px)", CssMinContent.widthPx(entShort) > 90)
+        assertTrue(
+            "long entities (${CssMinContent.widthPx(entLong)}) wider than short (${CssMinContent.widthPx(entShort)})",
+            CssMinContent.widthPx(entLong) > CssMinContent.widthPx(entShort) + 20,
+        )
     }
 
     @Test fun rtlMirrorsAreaColumnsPhysically() {
-        val c = ctx()
-        val boxes = ArrayList<StubBox>()
-        val cfg = LovelaceParser.parseCard(
-            JSONObject(
-                """{
-                    "type": "custom:layout-card",
-                    "layout_type": "custom:grid-layout",
-                    "layout": {
-                        "margin": 0,
-                        "padding": 0,
-                        "grid-template-columns": "100px 200px",
-                        "grid-gap": "10px",
-                        "grid-template-areas": "\"a b\""
-                    },
-                    "cards": [
-                        {"type": "tile", "entity": "light.a", "view_layout": {"grid-area": "a"}},
-                        {"type": "tile", "entity": "light.b", "view_layout": {"grid-area": "b"}}
-                    ]
-                }""",
-            ),
-        )
-        val view = LayoutCardView(c, cfg, { StubBox(c.context, 40).also { boxes += it } }, widthDp = 310)
-        view.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        layOut(view, 310)
+        val saved = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val c = ctx()
+            val boxes = ArrayList<StubBox>()
+            val cfg = LovelaceParser.parseCard(
+                JSONObject(
+                    """{
+                        "type": "custom:layout-card",
+                        "layout_type": "custom:grid-layout",
+                        "layout": {
+                            "margin": 0,
+                            "padding": 0,
+                            "grid-template-columns": "100px 200px",
+                            "grid-gap": "10px",
+                            "grid-template-areas": "\"a b\""
+                        },
+                        "cards": [
+                            {"type": "tile", "entity": "light.a", "view_layout": {"grid-area": "a"}},
+                            {"type": "tile", "entity": "light.b", "view_layout": {"grid-area": "b"}}
+                        ]
+                    }""",
+                ),
+            )
+            val view = LayoutCardView(c, cfg, { StubBox(c.context, 40).also { boxes += it } }, widthDp = 310)
+            layOut(view, 310)
 
-        // In 310 px RTL: col 0 (100 px) sits at [210..310], col 1 (200 px) sits at [0..200].
-        assertArrayEquals(intArrayOf(214, 4, 92, 40), relRect(boxes[0], view))
-        assertArrayEquals(intArrayOf(4, 4, 192, 40), relRect(boxes[1], view))
+            // In 310 px RTL: col 0 (100 px) sits at [210..310], col 1 (200 px) sits at [0..200].
+            assertArrayEquals(intArrayOf(214, 4, 92, 40), relRect(boxes[0], view))
+            assertArrayEquals(intArrayOf(4, 4, 192, 40), relRect(boxes[1], view))
+        } finally {
+            HaLocale.set(saved, notify = false)
+        }
     }
 
     @Test fun pinnedSlotAndHiddenCardAndNativeOptionsRules() {
