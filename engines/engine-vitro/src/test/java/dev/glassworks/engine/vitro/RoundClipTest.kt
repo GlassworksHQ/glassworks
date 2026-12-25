@@ -13,7 +13,10 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.RoundClip
 import org.junit.Assert.assertEquals
@@ -132,4 +135,44 @@ class RoundClipTest {
         assertFalse(v.clipToOutline)
         assertEquals(listOf(false, false, false, false), cut(v))
     }
+
+    /** A picture of the view on a software canvas changes nothing about how the panel draws it. */
+    @Test fun aSoftwareCanvasLeavesTheOutline() {
+        val v = Filled { r, c -> r.clip(c, 8f) }
+        v.draw(PanelCanvas(bitmap()))
+        v.draw(Canvas(bitmap()))
+        assertTrue(v.clipToOutline)
+    }
+
+    /** Whether a bar with corners of 8 px, laid out at [at] in a 200 x 100 box that clips to corners of 30, takes a path. */
+    private fun pathIn(at: Rect, scrolled: Boolean = false): Boolean {
+        val v = Filled { r, c -> r.clip(c, 8f) }
+        val outer = FrameLayout(activity).apply {
+            background = GradientDrawable().apply { cornerRadius = 30f }
+            clipToOutline = true
+        }
+        val inner = if (scrolled) ScrollView(activity).also(outer::addView) else outer
+        inner.addView(v)
+        outer.layout(0, 0, 200, 100)
+        outer.background.setBounds(0, 0, 200, 100)
+        if (scrolled) inner.layout(0, 0, 200, 100)
+        v.layout(at.left, at.top, at.right, at.bottom)
+        val canvas = PanelCanvas(bitmap())
+        v.draw(canvas)
+        assertEquals("one of the two", canvas.paths == 0, v.clipToOutline)
+        return canvas.paths == 1
+    }
+
+    /** Android 6 to 8.1 has one round clip at a time: there an outline would undo the one of a card or a pop-up around it. */
+    @Config(sdk = [27])
+    @Test fun inAnOuterRoundCornerAnOldAndroidTakesAPath() {
+        assertTrue("in the corner", pathIn(Rect(0, 60, 200, 100)))
+        assertTrue("a little inside it", pathIn(Rect(4, 60, 196, 96)))
+        assertFalse("between the corners", pathIn(Rect(0, 32, 200, 68)))
+        assertFalse("clear of the arc", pathIn(Rect(12, 48, 188, 88)))
+        assertTrue("scrolled, it comes to the corner", pathIn(Rect(4, 32, 196, 168), scrolled = true))
+        assertFalse("scrolled, clear of both sides", pathIn(Rect(30, 32, 170, 168), scrolled = true))
+    }
+
+    @Test fun aNewerAndroidKeepsBoth() = assertFalse(pathIn(Rect(0, 60, 200, 100)))
 }

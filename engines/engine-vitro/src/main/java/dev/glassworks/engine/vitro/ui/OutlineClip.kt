@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
@@ -145,6 +146,10 @@ internal object OutlineClip {
             return true
         }
     }
+
+    /** Whether [part], itself a rounded rect of [partRadius], is inside [box] with corners of [radius]. */
+    fun holds(box: RectF, radius: Float, part: RectF, partRadius: Float): Boolean = Box(box.width(), box.height(), radius)
+        .containsRoundRect(part.left - box.left, part.top - box.top, part.right - box.left, part.bottom - box.top, partRadius)
 
     /** Null when [v] (at [ox], [oy] in the card) draws nothing outside the card's rounded rect; else why. */
     private fun viewInside(v: View, ox: Float, oy: Float, box: Box): String? {

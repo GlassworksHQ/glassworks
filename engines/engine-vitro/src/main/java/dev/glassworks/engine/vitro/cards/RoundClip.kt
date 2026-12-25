@@ -17,8 +17,8 @@ import android.view.ViewOutlineProvider
  *
  * That's the view's own outline, which the graphics chip cuts to. A clip path on the canvas looks the same and is dear on a
  * slow one: a view full of dimmers had 4 of 10 frames late with a path in each slider, and 1 in 16 without (NSPanel Pro 120,
- * Android 8.1). A path is what's left for corners that differ, which an outline can't have before Android 13, and for a
- * software canvas, which knows no outlines.
+ * Android 8.1). A path is what's left for corners that differ, which an outline can't have before Android 13, for a
+ * software canvas, which knows no outlines, and where [NestedOutline] says so.
  *
  * Called from the view's `onDraw`, before anything is drawn. The outline cuts the whole view, whatever is saved or restored:
  * draw a plain rect up to the edge, since a shape as round as the clip would have its edge thinned twice.
@@ -49,7 +49,7 @@ internal class RoundClip(private val view: View) {
      * a path cuts in steps (seen on Android 6 and 10), which show on a strong color.
      */
     fun fill(canvas: Canvas, corners: CssCorners, dp: Float, paint: Paint) {
-        val outlined = corners.even != null && canvas.isHardwareAccelerated
+        val outlined = corners.even?.let { outlines(canvas, it * dp) } == true
         box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
         if (!outlined) corners.draw(canvas, box, dp, paint)
         clip(canvas, corners, dp)
@@ -66,13 +66,17 @@ internal class RoundClip(private val view: View) {
     }
 
     private fun clip(canvas: Canvas, r: Float, above: Float) {
-        if (canvas.isHardwareAccelerated) return byOutline(r, above)
+        if (outlines(canvas, if (above > 0f) 0f else r)) return byOutline(r, above)
+        if (canvas.isHardwareAccelerated) off() // a software canvas is for a picture of the view, whose outline stays
         box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
         for (i in radii.indices) radii[i] = if (above > 0f && i < 4) 0f else r
         path.rewind()
         path.addRoundRect(box, radii, Path.Direction.CW)
         canvas.clipPath(path)
     }
+
+    /** Whether the outline does it, for a view with corners of [r] px. */
+    private fun outlines(canvas: Canvas, r: Float) = canvas.isHardwareAccelerated && !NestedOutline.meetsOne(view, r)
 
     /** No clip any more. */
     fun off() {
