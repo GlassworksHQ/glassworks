@@ -71,7 +71,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
-    private val broken = BrokenPicture(ctx, floorplan, { FloorplanLayout.Params(fill = true) }) { imageView }
+    private val broken = BrokenPicture(ctx, floorplan, { FloorplanLayout.Params(fill = true, takesTouch = false) }) { imageView }
 
     /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
     private val timedChecks = ArrayList<() -> Unit>()
@@ -151,6 +151,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         ++imageRequest
         loadingUrl = null
         shownUrl = null
+        broken.asked(null)
         imageView.setImageDrawable(null)
     }
 
@@ -159,12 +160,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // Every request after this one (or a return to the picture on screen) takes ownership from it: only the newest
         // call may clear [loadingUrl] or show its picture.
         val request = ++imageRequest
+        broken.asked(url)
         if (url == shownUrl) {
             loadingUrl = null
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, refused = { if (request == imageRequest) { shownUrl = null; broken.show() } }) { bmp ->
+        ctx.loadImage(url, this, refused = { if (request == imageRequest) { clearImage(); broken.show(url) } }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) return@loadImage

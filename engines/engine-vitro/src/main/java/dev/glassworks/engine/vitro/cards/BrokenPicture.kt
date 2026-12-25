@@ -16,7 +16,10 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
  * hui-image's `#brokenImage` (the same in 2026.10, .11 and .12): a gray box with a 36 px broken picture in the middle, in place
  * of one that can't be loaded, over [under] in [card] and below what lies on the picture. It keeps the box the picture had, or
  * would have. Only for one that isn't there ([dev.glassworks.engine.vitro.ui.LoadedPicture.refused]), not for one that got no
- * answer, which comes by itself when the connection is back. Home Assistant shows it until the card asks for another picture; here it also goes when this one comes after all. Made when it's first needed.
+ * answer, which comes by itself when the connection is back.
+ *
+ * It's one picture's: another one, or none, takes it away as the card asks for it ([asked]), where Home Assistant leaves it until
+ * another has loaded. It also goes when this one comes after all. Made when it's first needed.
  */
 internal class BrokenPicture(
     private val ctx: VitroCardContext,
@@ -29,7 +32,15 @@ internal class BrokenPicture(
 
     val shown: Boolean get() = view?.visibility == View.VISIBLE
 
-    fun show() {
+    /** The picture it stands for. */
+    private var url: String? = null
+
+    /** The card asks for [url] now, or for none: another picture's box is over, whatever becomes of this one. */
+    fun asked(url: String?) { if (url != this.url) hide() }
+
+    /** [url] isn't there. */
+    fun show(url: String) {
+        this.url = url
         val v = view ?: FrameLayout(ctx.context).apply {
             setBackgroundColor(GREY)
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:image-broken", ICON) }, FrameLayout.LayoutParams(ctx.px(36f), ctx.px(36f), Gravity.CENTER))
@@ -39,7 +50,10 @@ internal class BrokenPicture(
         v.visibility = View.VISIBLE
     }
 
-    fun hide() { view?.visibility = View.GONE }
+    fun hide() {
+        url = null
+        view?.visibility = View.GONE
+    }
 
     private companion object {
         /** CSS `grey`; Android's own gray is lighter. */

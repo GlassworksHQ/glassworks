@@ -148,6 +148,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     /** In place of a picture-entity's or picture-glance's picture that can't be loaded; hui-picture-card has a plain `<img>`. */
     private val broken = if (config.type == "picture") null else BrokenPicture(ctx, this) { placeholder ?: if (isLive) streamHost else img }
 
+    /** [url] isn't there: its box, and no earlier picture under it. */
+    private fun refuse(url: String) { filtered.show(null); broken?.show(url) }
+
     /** Whether the gray box of a picture that couldn't be loaded shows. Tests. */
     internal val brokenShownForTests: Boolean get() = broken?.shown == true
 
@@ -317,6 +320,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                             ++mediaGen
                             loadingMediaUrl = null
                             shownMediaUrl = null
+                            broken?.asked(null)
                             filtered.show(null)
                             return@observe
                         }
@@ -327,7 +331,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this, refused = { if (gen == mediaGen) { shownMediaUrl = null; broken?.show() } }) { bmp ->
+                    broken?.asked(target)
+                    ctx.loadImage(target, this, refused = { if (gen == mediaGen) { shownMediaUrl = null; refuse(target) } }) { bmp ->
                         if (gen != mediaGen) return@loadImage
                         loadingMediaUrl = null
                         if (bmp != null) {
@@ -337,7 +342,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     }
                 }
             } else {
-                ctx.loadImage(staticImage, this, refused = { broken?.show() }) { bmp -> if (bmp != null) showBitmap(bmp) }
+                ctx.loadImage(staticImage, this, refused = { refuse(staticImage) }) { bmp -> if (bmp != null) showBitmap(bmp) }
             }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
@@ -352,18 +357,19 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun showPicture(pic: String?) {
             val generation = ++pictureGeneration
             latestPicture = pic
+            broken?.asked(pic)
             // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
             if (isLive || cameraUnavailable) return
             if (pic == null) {
                 filtered.show(null)
                 return
             }
-            ctx.loadImage(pic, this, refused = { if (generation == pictureGeneration) broken?.show() }) { bmp ->
+            ctx.loadImage(pic, this, refused = { if (generation == pictureGeneration) refuse(pic) }) { bmp ->
                 if (bmp != null && generation == pictureGeneration) showBitmap(bmp)
             }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
-        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }, { broken?.show() }) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
         if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
         if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
         if (config.entity == null) applyStateFilter(null)

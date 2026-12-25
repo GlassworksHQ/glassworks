@@ -273,6 +273,8 @@ internal object MediaSourceResolver {
         }
         val eid = imageEntityId(rawImage)
         fun attempt(forceRefresh: Boolean) {
+            // This try's alone: after a 401 for an address that ran out, what the next one says is what counts.
+            var silent = false
             val resolvedFromStore = eid != null && ctx.store[eid] != null
             resolve(ctx, rawImage, forceRefresh = forceRefresh) { resolvedUrl ->
                 if (resolvedUrl == null) {
@@ -295,9 +297,12 @@ internal object MediaSourceResolver {
                     fullColor = fullColor,
                     kind = kind,
                     onAuthFailure = retryOnAuth,
-                    noAnswer = noAnswer,
+                    noAnswer = { silent = true },
                     refused = refused,
-                    done = done,
+                    done = {
+                        if (silent) noAnswer()
+                        done(it)
+                    },
                 )
             }
         }

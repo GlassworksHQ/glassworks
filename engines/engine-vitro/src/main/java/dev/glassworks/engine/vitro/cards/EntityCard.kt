@@ -88,14 +88,14 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
     /** The header (8 px over a 40 px line), 4 px of it under `.info`'s line, and the 16 px under that, unrounded. */
     private val ownPx: Float get() = (HEADER_CSS - OVERLAP_CSS + BOTTOM_CSS) * ctx.dp + infoLine
 
-    /** The height of a footer in the column, unrounded: a graph's is a fifth of the card's width. Null for one only known in whole px. */
-    private fun footerPx(): Float? = when {
+    /** The height of a footer in the column, unrounded: a graph's is a fifth of the card's, [width] px wide. Null for one only known in whole px. */
+    private fun footerPx(width: Int): Float? = when {
         footer == null || fixedFooter -> 0f
-        graph?.showsGraph == true -> ((ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()) - paddingLeft - paddingRight) / 5f
+        graph?.showsGraph == true -> ((ExactOrigin.exactWidthOf(this, width) ?: width.toFloat()) - paddingLeft - paddingRight) / 5f
         else -> null
     }
 
-    override val exactHeightPx: Float get() = footerPx()?.let { paddingTop + paddingBottom + ownPx + it } ?: Float.NaN
+    override val exactHeightPx: Float get() = footerPx(measuredWidth)?.let { paddingTop + paddingBottom + ownPx + it } ?: Float.NaN
 
     override fun layOutFromOriginY() = col.place()
 
@@ -106,7 +106,9 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
-            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp((ownPx + (footerPx() ?: footer?.measuredHeight?.toFloat() ?: 0f)).toDouble()))
+            // The card's own width is still the last measure's here.
+            val width = this@EntityCardView.run { this@Column.measuredWidth + paddingLeft + paddingRight }
+            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp((ownPx + (footerPx(width) ?: footer?.measuredHeight?.toFloat() ?: 0f)).toDouble()))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -121,7 +123,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             fun baseline(topPx: Float, linePx: Float, of: TextView) = GeckoSnap.snap(GeckoSnap.au(from + topPx, dp) + GeckoSnap.baselineInLine(of.paint, GeckoSnap.au(linePx, dp), dp), dp)
             nameView.offsetTopAndBottom(baseline(NAME_TOP_CSS * dp, NAME_LINE_CSS * dp, nameView) - GeckoSnap.topIn(nameView, this) - nameView.drawnBaseline)
             // `justify-content: space-between`: what a taller card has over goes to the two gaps, over `.info` and under it.
-            val footerPx = footerPx() ?: footer?.measuredHeight?.toFloat() ?: 0f
+            val footerPx = footerPx(this@EntityCardView.width) ?: footer?.measuredHeight?.toFloat() ?: 0f
             val over = if (fixedFooter) 0f else (height - ownPx - footerPx).takeIf { it >= 1f } ?: 0f
             val infoTop = (HEADER_CSS - OVERLAP_CSS) * dp + over / 2
             info.offsetTopAndBottom(baseline(infoTop, LINE * valueView.textSize, valueView) - info.top - valueView.top - valueView.drawnBaseline)

@@ -93,6 +93,9 @@ internal class PictureImageElement(
     private var appliedFilterCss: String? = null
     private var natWidth = 0
     private var natHeight = 0
+
+    /** How tall the last picture was drawn (`_lastImageHeight`), px: as tall is the box of one that isn't there. */
+    private var lastHeight = 0
     private var windowVisible = false
     private val visibleRect = Rect()
     private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen() }
@@ -192,6 +195,7 @@ internal class PictureImageElement(
             if (resolvedSource != null) loadImage(resolvedSource) else {
                 ++imageRequest
                 loadingUrl = null
+                broken.asked(null)
                 clearShownImage()
             }
         }
@@ -238,12 +242,13 @@ internal class PictureImageElement(
     private fun loadImage(url: String) {
         if (url == loadingUrl) return
         val request = ++imageRequest
+        broken.asked(url)
         if (url == shownUrl) {
             loadingUrl = null
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, refused = { if (request == imageRequest) broken.show() }) { bmp ->
+        ctx.loadImage(url, this, refused = { if (request == imageRequest) broken.show(url) }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) {
@@ -290,7 +295,8 @@ internal class PictureImageElement(
         val contentH = when {
             hostW <= 0 -> 0
             aspectRatio != null -> (hostW / aspectRatio).roundToInt().coerceAtLeast(1)
-            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1)
+            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
+            broken.shown && lastHeight > 0 -> lastHeight
             else -> (hostW * 9f / 16f).roundToInt().coerceAtLeast(1)
         }
         val cw = MeasureSpec.makeMeasureSpec(hostW, MeasureSpec.EXACTLY)
