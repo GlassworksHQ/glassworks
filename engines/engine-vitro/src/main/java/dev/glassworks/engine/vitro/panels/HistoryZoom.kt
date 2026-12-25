@@ -255,8 +255,15 @@ internal class HistoryZoom(private val ctx: VitroCardContext, private val scroll
         bar?.slider?.keepFromBackSwipe()
     }
 
-    private fun draw(d: Drawn, now: Pair<ChartZoom, Float>) {
-        if (d.shown == now) return
+    /** Every chart again at the same window: the legend has hidden a line, or shown one. */
+    fun redraw() {
+        measured = null
+        val now = zoom to labelWidth(zoom)
+        for (d in charts) draw(d, now, anew = true)
+    }
+
+    private fun draw(d: Drawn, now: Pair<ChartZoom, Float>, anew: Boolean = false) {
+        if (d.shown == now && !anew) return
         d.shown = now
         d.draw(now.first, now.second)
     }

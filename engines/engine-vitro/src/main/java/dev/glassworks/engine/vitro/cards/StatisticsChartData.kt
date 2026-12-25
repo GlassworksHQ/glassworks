@@ -164,17 +164,24 @@ object StatisticsChartData {
         }
     }
 
-    /** [build] then [sample], for a [widthCss] wide chart at [density]. */
-    fun prepare(input: Input, widthCss: Float, density: Float): Prepared = sample(input, build(input), widthCss, density)
+    /** [build] then [sample], for a [widthCss] wide chart at [density], without what the legend has [hidden]. */
+    fun prepare(input: Input, widthCss: Float, density: Float, hidden: Set<String> = emptySet()): Prepared =
+        sample(input, build(input, hidden), widthCss, density)
 
-    /** `generateStatisticsChartData` for lines and bars: per statistic a series per type, its band and the legend. */
-    fun build(input: Input): Built {
+    /**
+     * `generateStatisticsChartData` for lines and bars: per statistic a series per type, its band and the legend. What the
+     * legend has [hidden] is there without points: a statistic, by its id (`hiddenStats`), or with only one, a type of it.
+     */
+    fun build(input: Input, hidden: Set<String> = emptySet()): Built {
         val out = ArrayList<Series>()
         val legendItems = ArrayList<LegendItem>()
         val statLegend = ArrayList<LegendItem>()
         var colorIndex = 0
         var minX = Long.MAX_VALUE
         var maxX = Long.MIN_VALUE
+        // The axis is over the statistics that show, or over them all when none does.
+        var everyMin = Long.MAX_VALUE
+        var everyMax = Long.MIN_VALUE
         val result = input.result
         val statTypes = input.statTypes
         // The chart's end (statistics-chart-data): the latest bucket start of any statistic, never after now.
@@ -197,7 +204,8 @@ object StatisticsChartData {
             val bandBottom = if (hasMin) "min" else "mean"
             val sorted = if (drawBands) StatisticsGraphCardView.sortBandTypes(statTypes) else statTypes
             val types = sorted.filter { has(it) }
-            val isBandTop: (String) -> Boolean = { t -> drawBands && t == bandTop && bandTop != bandBottom }
+            // Without its bottom edge a band's top is a line.
+            val isBandTop: (String) -> Boolean = { t -> drawBands && t == bandTop && bandTop != bandBottom && "$id-$bandBottom" !in hidden }
             // Points per type: each stat at its start, gaps where a stat doesn't start where the last one ended,
             // then the last one's end. A band's top also keeps its bottom edge and its height at the same rows.
             val xs = types.associateWith { ArrayList<Double>() }
@@ -270,10 +278,12 @@ object StatisticsChartData {
                 val lx = xs.getValue(t).toDoubleArray()
                 val ly = ys.getValue(t).toDoubleArray()
                 val top = isBandTop(t)
+                val off = id in hidden || "$id-$t" in hidden
                 // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults
                 // areaStyle.opacity to 0.7 -> alpha round(0x3F * 0.7) = 44 (0x2C) (#2375).
                 val inside = if (input.bars) CardSurface.withAlpha(color, (if (band) 0x3F else 0x7F) / 255f) else areaStyleColor(color, 0x3F)
-                out += Series(lx, ly, lineColor, inside, lttb = band,
+                out += if (off) Series(NO_POINTS, NO_POINTS, lineColor, inside, lttb = band, sampleBy = NO_POINTS, bandBottom = null, statistic = id, type = t)
+                else Series(lx, ly, lineColor, inside, lttb = band,
                     sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
                     bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null, statistic = id, type = t)
                 // The legend's dot is a line's color, or a bar's inside (`dataset.color`).
@@ -281,13 +291,17 @@ object StatisticsChartData {
                 legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", dot, null)
                 // With several statistics, one entry each: its mean, else its first series.
                 if (if (hasMean) t == "mean" else statLegend.none { it.id == id }) statLegend += LegendItem(id, name, dot, null)
-                lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }
+                lx.forEach { x -> if (!x.isNaN()) { everyMin = min(everyMin, x.toLong()); everyMax = max(everyMax, x.toLong()) } }
+                if (id !in hidden) lx.forEach { x -> if (!x.isNaN()) { minX = min(minX, x.toLong()); maxX = max(maxX, x.toLong()) } }
             }
         }
         // One statistic: the base chart's legend lists every series; several: one entry per statistic.
         val legend = if (input.hideLegend) emptyList() else if (input.ids.size > 1) statLegend else legendItems
+        if (minX > maxX) { minX = everyMin; maxX = everyMax }
         return Built(out, legend, input.picked?.start ?: minX, input.picked?.end ?: maxX)
     }
+
+    private val NO_POINTS = DoubleArray(0)
 
     /**
      * Down-samples [built] for a [widthCss] wide chart at [density], as HA's chart does before it draws (see the
