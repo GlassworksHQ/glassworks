@@ -220,6 +220,28 @@ class TodoReorderTest {
         assertEquals(listOf("b", "c", "a"), names)
     }
 
+    /** #4355: a new animation for every row, each time the dragged one passes another, cost an S1 frames. */
+    @Test fun onlyTheRowThatIsPassedMoves() {
+        show(plain("a", "b", "c", "d"))
+        menu()
+        val h = press("a")
+        drag(h, h.height.toFloat())
+        idle(300)
+        val rows = handles.map { it.parent as View }
+        val (b, c, d) = rows.drop(1)
+        assertEquals(listOf(-h.height.toFloat(), 0f, 0f), listOf(b, c, d).map { it.translationY })
+        // Whatever starts an animation for a row takes these places away.
+        b.translationY = -1f; d.translationY = 1f
+        drag(h, h.height.toFloat())
+        idle(300)
+        assertEquals("c makes room, the others are left alone", listOf(-1f, -h.height.toFloat(), 1f), listOf(b, c, d).map { it.translationY })
+        drag(h, -2f * h.height)
+        idle(300)
+        assertEquals("and both go back", listOf(0f, 0f), listOf(b, c).map { it.translationY })
+        drop(h)
+        assertEquals(0, sent.size)
+    }
+
     @Test fun aFrameOfADragLaysNothingOut() {
         show(plain("a", "b", "c", "d"))
         menu()

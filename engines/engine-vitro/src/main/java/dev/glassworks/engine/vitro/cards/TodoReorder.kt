@@ -286,6 +286,9 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
     private var from = 0
     private var to = 0
     private var rows: List<View> = emptyList()
+
+    /** How far each of [rows] is on its way to make room, px. */
+    private var room = IntArray(0)
     private var plain: Look? = null
 
     /** What a dragged row looked like before. */
@@ -344,6 +347,7 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
 
     private fun start(v: View) {
         rows = (0 until box.childCount).map(box::getChildAt)
+        room = IntArray(rows.size)
         from = rows.indexOf(v).takeIf { it >= 0 } ?: return
         to = from
         row = v
@@ -386,6 +390,9 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         for ((i, r) in rows.withIndex()) {
             if (r === v) continue
             val by = if (i in to until from) v.height else if (i in from + 1..to) -v.height else 0
+            // Only one that has somewhere to go: thirty animations at a time cost an S1 frames (#4355).
+            if (by == room[i]) continue
+            room[i] = by
             r.animate().translationY(by.toFloat()).setDuration(ROOM_MS).start()
         }
     }
