@@ -548,6 +548,19 @@ open class PlatformApi(
         return runCatching { activity.startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) }.isSuccess
     }
 
+    /**
+     * Whether the recent apps may show [activity]'s last screen (`Activity.setRecentsScreenshotEnabled`, Android 13): not while
+     * something private is on it. Below 13 only `FLAG_SECURE` keeps it out, and that takes every screenshot too: nothing then.
+     */
+    fun recentsPicture(activity: Activity, allowed: Boolean) {
+        if (apiLevel >= 33) Api33.recentsPicture(activity, allowed)
+    }
+
+    /** Marks a copied text as private (`ClipDescription.EXTRA_IS_SENSITIVE`): Android 13 then doesn't show it on the screen. None shows one before. */
+    fun markPrivate(clip: android.content.ClipData) {
+        if (apiLevel >= 33) Api33.markPrivate(clip)
+    }
+
     /** An [Intent] extra, read with the typed getter from Android 13 and the deprecated one below. */
     fun intentExtra(intent: Intent, name: String): Intent? =
         if (apiLevel >= 33) Api33.intentExtra(intent, name)
@@ -658,6 +671,15 @@ open class PlatformApi(
     }
 
     private object Api33 {
+        fun recentsPicture(activity: Activity, allowed: Boolean) {
+            if (Build.VERSION.SDK_INT >= 33) activity.setRecentsScreenshotEnabled(allowed)
+        }
+
+        fun markPrivate(clip: android.content.ClipData) {
+            if (Build.VERSION.SDK_INT < 33) return
+            clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        }
+
         fun intentExtra(intent: Intent, name: String): Intent? = intent.getParcelableExtra(name, Intent::class.java)
     }
 

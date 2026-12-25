@@ -132,11 +132,12 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
 
-    override fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit, page: PanelExtensions.Page?): PanelExtensions.Layer =
-        ShardLayer(root, covered, hideMenu, page)
+    override fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit, page: PanelExtensions.Page?, idleCovered: () -> Boolean): PanelExtensions.Layer =
+        ShardLayer(root, covered, hideMenu, page, idleCovered)
 
     private inner class ShardLayer(
         private val root: FrameLayout, private val covered: () -> Boolean, hideMenu: () -> Unit, private val page: PanelExtensions.Page?,
+        private val idleCovered: () -> Boolean,
     ) : FrameLayout(root.context), PanelExtensions.Layer {
         private val shardPanel = panel(root.context)
         private val touch = WakeTouch()
@@ -174,22 +175,27 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override val screensaverShowing: Boolean get() = display?.showing == true
 
         override fun bindIdle(prefs: KioskPrefs) {
+            // One of its settings changed, from Manage say: a screensaver that's up comes back as it's set now.
+            val shown = display?.takeIf { it.showing }?.idleFor
             dismiss()
             val id = prefs.screensaver
             display = if (id.isEmpty()) null else IdleDisplay(
                 root, { active.firstOrNull { it.shardId == id }?.screensaver },
                 prefs.screensaverSec.coerceAtLeast(1) * 1000L,
-                covered = { childCount > 0 || covered() },
+                covered = { childCount > 0 || idleCovered() },
                 woken = { runtime.screen.userActivity() },
                 coversPage = { saverCovers = it; cover() },
                 replaced = { fullScreens.showing },
                 above = { layer -> page?.let { dev.glassworks.shards.IdleView(prefs, it).open(layer) } },
             )
+            runtime.screen.saverShowing = { screensaverShowing }
             runtime.screen.onIdle = display?.let { it::idle }
+            shown?.let { display?.idle(it) }
         }
 
         override fun pause() {
             runtime.screen.onIdle = null
+            runtime.screen.saverShowing = { false }
             dismiss()
             display = null
         }
