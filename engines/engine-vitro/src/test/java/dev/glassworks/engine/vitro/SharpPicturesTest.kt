@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -108,6 +109,38 @@ class SharpPicturesTest {
         until("sharp again, read anew") { rows[0].sharp }
         assertTrue(rows[0].now !== first)
         draws(scroll, rows)
+    }
+
+    /** However much room there is: a photo the page has left behind goes, one just off the edge stays. */
+    @Test fun oneFarOffScreenIsFreedWithRoomToSpare() = page(6, room = 9) { scroll, rows ->
+        rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 30 * i)) }
+        until("the first two are sharp") { rows[0].sharp && rows[1].sharp && rows.all { it.now != null } }
+        val (first, second) = rows[0].now!! to rows[1].now!!
+        scroll.to(1)
+        turn(20)
+        assertSame("a screen up", first, rows[0].now)
+        scroll.to(2)
+        turn(20)
+        assertSame("a screen and an edge", second, rows[1].now)
+        scroll.to(5)
+        until("the last are sharp, the first small") { rows[5].sharp && rows[4].sharp && !rows[0].sharp && !rows[1].sharp && !rows[2].sharp }
+        turn(10)
+        assertTrue("freed", first.isRecycled && second.isRecycled)
+        draws(scroll, rows)
+        scroll.to(0)
+        until("and sharp again") { rows[0].sharp && !rows[5].sharp }
+        draws(scroll, rows)
+    }
+
+    /** A view that isn't on screen, because another one is, comes back as it was. */
+    @Test fun aHiddenViewKeepsItsPhotos() = page(3, room = 9) { scroll, rows ->
+        rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 30 * i)) }
+        until("two are sharp") { rows[0].sharp && rows[1].sharp }
+        val first = rows[0].now
+        scroll.visibility = View.INVISIBLE
+        scroll.to(0)
+        turn(20)
+        assertSame(first, rows[0].now)
     }
 
     /** The same photo in two cards: it stays as long as one shows it. */

@@ -58,7 +58,16 @@ internal class BigPictures(private val limit: Long) {
             if (far === owner) return false
             hold.letGo()
         }
+        listen()
         return true
+    }
+
+    /**
+     * Those whose cards the page has left behind go back to a small copy, room or not: held up to the limit, they took 18 MB more after a
+     * trip down a page of twenty photos than as it opened (S1, 2026-12-25). Not a hidden view's, which comes back as it was.
+     */
+    private fun leaveBehind() {
+        for (owner in holds.keys.filter { it.view.isShown && it.leftBehind() }) holds.remove(owner)?.letGo?.invoke()
     }
 
     /**
@@ -84,19 +93,22 @@ internal class BigPictures(private val limit: Long) {
     }
 
     private fun listen() {
-        val any = waiting.firstOrNull { it.view.isAttachedToWindow }
+        val any = anyone()
         val on = any?.view?.viewTreeObserver
         if (on === observer && (on == null || on.isAlive)) return
         observer?.takeIf { it.isAlive }?.let { it.removeOnScrollChangedListener(scrolled); it.removeOnGlobalLayoutListener(laidOut) }
         observer = on?.also { it.addOnScrollChangedListener(scrolled); it.addOnGlobalLayoutListener(laidOut) }
     }
 
+    private fun anyone(): SizedPicture? = (waiting.asSequence() + holds.keys).firstOrNull { it.view.isAttachedToWindow }
+
     /** Looks at who's near now, once a scroll has gone on for [LOOK_MS]: not in each of its frames. */
     private fun soon() {
-        val view = waiting.firstOrNull { it.view.isAttachedToWindow }?.view ?: return
+        val view = anyone()?.view ?: return
         if (look != null) return
         look = Runnable {
             look = null
+            leaveBehind()
             waiting.filter { it.view.isAttachedToWindow && it.due() }.forEach { waiting -= it; it.sharpen() }
             listen()
         }.also { view.postDelayed(it, LOOK_MS) }
@@ -307,6 +319,9 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val window = Rect(0, 0, view.rootView.width, view.rootView.height)
         return max(0, max(at[1] - window.bottom, -(at[1] + view.height)) + 1)
     }
+
+    /** Farther off screen than [near], by half a screen: one at the edge doesn't come and go. */
+    fun leftBehind(): Boolean = away() > view.rootView.height * 3 / 2
 
     /** On screen, or within one screen of it. */
     fun near(): Boolean = away() <= view.rootView.height + 1
