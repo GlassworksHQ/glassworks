@@ -55,6 +55,7 @@ class SettingsMenuTest {
             is SettingsItem.Choice -> listOf(i.title)
             is SettingsItem.SignIn -> listOf(i.title)
             is SettingsItem.Action -> listOf("action ${i.title}")
+            is SettingsItem.Wifi -> listOf("wifi ${i.title}")
             is SettingsItem.States -> listOf("states ${i.title}")
             is SettingsItem.Status -> listOf("status")
             is SettingsItem.Tiles -> listOf("tiles")
@@ -131,7 +132,7 @@ class SettingsMenuTest {
         assertEquals(listOf("Home Assistant", "info", "Vitro (Beta)", "Full screen", "Zoom", "Trusted HTTP addresses"), m["dashboard"])
         // What needs someone at the panel (#33's drawing 07): "Allow setup over the network" (#34), the panel's own way to
         // open pairing for the setup page again, and the factory reset. "Close" shows only while pairing is re-armed.
-        assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${FactoryReset.TITLE}"), m["security"])
+        assertEquals(listOf("action ${CoreSettings.SETUP_OVER_NETWORK}", "action ${CoreSettings.REMOTE}", "action ${FactoryReset.TITLE}"), m["security"])
         assertEquals(
             listOf(
                 "Wake when someone's near", "Presence range", "Turn off when idle", CoreSettings.RETURN_TO_DASHBOARD, CoreSettings.AUTO_BRIGHTNESS_TITLE, CoreSettings.ROTATION_TITLE,

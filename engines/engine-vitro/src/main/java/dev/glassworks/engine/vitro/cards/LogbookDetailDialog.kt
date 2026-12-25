@@ -15,6 +15,7 @@ import android.view.Window
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.lang.ref.WeakReference
 
@@ -54,6 +55,7 @@ internal class LogbookDetailDialog(
     internal val isReading: Boolean get() = load.chain == null || !load.stateSettled
 
     fun show() {
+        if (!OpenWindows.canOpen(ctx.context)) return
         val shown = runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
             val v = LogbookDetailView(ctx, entry, users = { users }, onClose = ::close, onEntity = ::openEntity, onTrace = ::openTrace, picture = ::picture)
@@ -73,6 +75,7 @@ internal class LogbookDetailDialog(
             if (entry.contextEventType == "call_service") entry.contextDomain?.let(::nameActions)
             render()
             d.show()
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = d, close = ::gone))
             v.playEnter()
         }
         shown.exceptionOrNull()?.let { e ->

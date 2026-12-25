@@ -51,7 +51,7 @@ class StatisticsBarChartTest {
         colors = listOf(blue), nowMs = now, minYAxis = min, maxYAxis = max, fitYData = false, period = period, bars = bars,
     )
 
-    private fun prepare(input: StatisticsChartData.Input, width: Float = 466f) = StatisticsChartData.prepare(input, width, 1.5f, null)
+    private fun prepare(input: StatisticsChartData.Input, width: Float = 466f) = StatisticsChartData.prepare(input, width, 1.5f)
     private fun chart(input: StatisticsChartData.Input) = prepare(input).bars!!
     private fun scene(input: StatisticsChartData.Input) = chart(input).scene(466f, 233f, chartTestContext(input.nowMs))
     private fun box(f: ChartScene.Fill) = RectF().also { @Suppress("DEPRECATION") f.path.computeBounds(it, true) }
@@ -62,6 +62,17 @@ class StatisticsBarChartTest {
         val now = start + 5 * hour
         assertArrayEquals(DoubleArray(3) { start + (it + 0.5) * hour }, chart(input(rows, listOf("change"), now)).series.single().xs, 0.0)
         assertArrayEquals(DoubleArray(3) { start + it.toDouble() * hour }, chart(input(rows, listOf("change"), now, period = "day")).series.single().xs, 0.0)
+    }
+
+    /** `minmax` can keep as many as there were and still not all of them: two alike in a frame are the first of them twice. */
+    @Test
+    fun asManyBarsAreNotTheSameBars() {
+        val all = StatisticsBarChart.Bars(DoubleArray(600) { it.toDouble() }, DoubleArray(600) { (it / 2 % 7).toDouble() }, blue, blue)
+        val kept = all.sampled(300f)
+        assertEquals(600, kept.xs.size)
+        assertArrayEquals(DoubleArray(600) { (it / 2 * 2).toDouble() }, kept.xs, 0.0)
+        // All of them are the same ones, without a copy.
+        assertTrue(all.sampled(1_000f) === all && all.within(0, 600) === all)
     }
 
     @Test

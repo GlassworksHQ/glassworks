@@ -129,6 +129,41 @@ class HlsCameraStreamTest {
     }
 
     @Test
+    fun itsSoundIsHeardOnlyWhileItsAskedForAndAfterAResumeToo() {
+        val s = stream(source = { FakeMediaSource(FakeTimeline(), ExoPlayerTestRunner.VIDEO_FORMAT, ExoPlayerTestRunner.AUDIO_FORMAT) })
+        val events = Events()
+        s.listener = events
+        var told = 0
+        s.sound.onSound = { told++ }
+        s.start()
+        RobolectricUtil.runMainLooperUntil { events.log.isNotEmpty() && s.sound.hasSound }
+        assertEquals("it has sound though it isn't played", 1, told)
+        fun silent(p: ExoPlayer) = p.volume == 0f && C.TRACK_TYPE_AUDIO in p.trackSelectionParameters.disabledTrackTypes
+        fun heard(p: ExoPlayer) = p.volume == 1f && C.TRACK_TYPE_AUDIO !in p.trackSelectionParameters.disabledTrackTypes
+        assertTrue(silent(players.single()))
+        s.sound.muted = false
+        assertTrue(heard(players.single()))
+        s.setActive(false)
+        s.setActive(true)
+        RobolectricUtil.runMainLooperUntil { players.size == 2 }
+        assertTrue("the next player is as this one was", heard(players.last()) && players.size == 2)
+        s.sound.muted = true
+        assertTrue(silent(players.last()))
+        s.close()
+    }
+
+    @Test
+    fun aStreamWithoutSoundSaysSo() {
+        val s = stream()
+        val events = Events()
+        s.listener = events
+        s.start()
+        RobolectricUtil.runMainLooperUntil { events.log.isNotEmpty() }
+        assertFalse(s.sound.hasSound)
+        s.close()
+    }
+
+    @Test
     fun offScreenAfterItsFirstFrameItLetsGoOfTheViewAndTakesItBackOnScreen() {
         val s = stream()
         val events = Events()

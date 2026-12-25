@@ -1,5 +1,18 @@
 #!/usr/bin/env bash
 set -eo pipefail
+# Passes the selection on. A pull request that proves an older set of stored pictures still fits its key
+# (lib/keptset.mjs) also draws the day's sample of screens.
+with_sample() {
+  if [ "${PROVE:-}" != true ] || [ "${fresh:-0}" = 1 ]; then cat; return; fi
+  local cases="$RUNNER_TEMP/kept-sample.txt" with="$RUNNER_TEMP/with-sample.json"
+  node tools/vitro-parity/lib/keptset.mjs sample "$cases" > "$with" || return 1
+  sed -i '/^mode=/d; /^cases=/d' "$1" || return 1
+  jq -r '"mode=\(.mode)\ncases=\(if .mode == "full" then "" else (.cases | join(",")) end)"' "$with" >> "$1" || return 1
+  echo "kept_sample=$(cat "$cases")" >> "$1"
+  echo "**The day's sample of $(tr ',' '\n' < "$cases" | wc -l) case(s)** is drawn too, to check the stored pictures of Home Assistant's page." >> "$2"
+  cat "$with"
+}
+
 plan() {
   # Publish the selection only with a complete matrix. A failed selection retries from scratch.
   local out="$RUNNER_TEMP/select.out" summary="$RUNNER_TEMP/select.md" matrix="$RUNNER_TEMP/matrix.json"
@@ -8,7 +21,7 @@ plan() {
     matrix_args+=(--max-shards "${WARM_PR_MAX_SHARDS:-16}")
   fi
   : > "$out" && : > "$summary" || return 1
-  python3 tools/vitro-parity/affected.py "$@" --json --github-output "$out" --summary "$summary" |
+  python3 tools/vitro-parity/affected.py "$@" --json --github-output "$out" --summary "$summary" | with_sample "$out" "$summary" |
     timeout 60s node tools/vitro-parity/plan-screens.mjs "${matrix_args[@]}" > "$matrix" || return 1
   jq -esr --arg mode "$(sed -n 's/^mode=//p' "$out")" '
     select(length == 1) | .[0] |
@@ -47,8 +60,9 @@ if [ "$EVENT" = pull_request ]; then
     *,device-fresh,*) echo "web_fresh=true" >> "$GITHUB_OUTPUT"; fresh=1 ;;
   esac
   # Cap warm PR runs (e.g. device-full or large affected sets) to cut startup/boot overhead when there are stored pictures
-  # to read (WEB_SET, lib/webset.mjs); stay uncapped when cold so shards do not hit the 50-minute timeout.
-  if [ -n "${WEB_SET:-}" ] && [ "${fresh:-0}" = 0 ]; then WARM_CACHE=1; fi
+  # to read (WEB_SET, lib/keptset.mjs); stay uncapped when cold, or when the run draws them all to check the set, so shards
+  # do not hit the 50-minute timeout.
+  if [ -n "${WEB_SET:-}" ] && [ "${fresh:-0}" = 0 ] && [ "${PROVE:-}" != true ]; then WARM_CACHE=1; fi
 elif [ "$EVENT" = push ]; then
   # On pushes to main/exp/vitro, draw only the cases changed since the last non-cancelled push run
   # (or BEFORE) instead of the whole corpus on every merge; the nightly schedule draws the full corpus.

@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.parity
 
 import dev.glassworks.engine.vitro.device.CardTapStep
+import dev.glassworks.engine.vitro.device.CardZoomStep
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
@@ -45,6 +46,7 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -762,6 +764,8 @@ class FixtureHttp(
      * body HA's page got for the same URL ([ParityWs.restHistoryHttp]). Null: such a path is a missing file.
      */
     private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
+    /** The fixture an image entity's own address is the picture of ([ParityImageEntities.pictureAt]). */
+    private val imageAt: (String) -> String? = { null },
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
     /** True once this server has served a 13 MiB `*.oversized.png` fixture for the active case (#3576). */
@@ -772,7 +776,8 @@ class FixtureHttp(
             val path = when (ex.requestURI.toString()) {
                 "/api/brands/integration/daylight/icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand.png"
                 "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
-                else -> ex.requestURI.rawPath
+                // The capture saved the address HA's page asked for: one it got nothing from isn't its fixture's here either.
+                else -> ex.requestURI.rawPath.let { asked -> if (asked in haMissing) asked else imageAt(asked) ?: asked }
             }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
@@ -889,6 +894,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         // HA's page is captured with `prefers-reduced-motion: reduce` and the device run has animations off.
         val animatorScale = dev.glassworks.engine.vitro.cards.AnimatorScale.reader
         dev.glassworks.engine.vitro.cards.AnimatorScale.reader = { 0f }
+        // The picture is of the whole page, as HA's is: every card in it is drawn, not only those near the window.
+        val cull = ScrollPath.cull
+        ScrollPath.cull = false
         try {
             // Inside the try: a setup that fails halfway (a bad `requested.domains`) is cleared too.
             shared?.haConfig?.let(HaLocale::applyConfig)
@@ -904,10 +912,22 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             (if (ref == null) case.frontendFixture else ref.display)?.let(::applyDisplay)
             return renderWithDisplay(case, ref, drawBitmap, drawIslands, probeDisabledTaps, keepServing)
         } finally {
+            ScrollPath.cull = cull
             dev.glassworks.engine.vitro.cards.AnimatorScale.reader = animatorScale
             HaDisplay.reset()
             HaLocale.reset()
             HaText.reset()
+        }
+    }
+
+    /**
+     * Takes the scrollbars that fade off [view]: Android shows one as a view opens and fades it out within a second, which
+     * no picture here waits for, and HA's pictures have none. One that stays is drawn.
+     */
+    private fun withoutFadedBars(view: View) {
+        for (v in ParityViews.all(view)) if (v.isScrollbarFadingEnabled) {
+            v.isVerticalScrollBarEnabled = false
+            v.isHorizontalScrollBarEnabled = false
         }
     }
 
@@ -996,7 +1016,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val clock = ref?.now ?: case.frontendFixture?.let { fixtureNowMs }
         // A transition case draws its first states, then the change (below); any other case draws HA's states.
         val before = ref?.statesBefore
-        (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
+        val images = ParityImageEntities()
+        (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", images.withTokens(it))) }
         // A reference's states are every one HA's page held for the case's entities: one it had none for doesn't exist
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
         // Frontend-only sweeps have no capture. Seed their store for the accessibility walk (#2477).
@@ -1021,7 +1042,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val needsFrontend = CopyOnWriteArrayList<String>()
         // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
         // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).let { http ->
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp, imageAt = images::pictureAt).let { http ->
             currentHttp = http
             try {
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
@@ -1176,11 +1197,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             if (before != null) {
                 val after = ref.states
                 val removed = org.json.JSONArray(before.keys().asSequence().filter { !after.has(it) }.toList())
-                store.applyCompressedEvent(JSONObject().put("a", after).put("r", removed))
+                store.applyCompressedEvent(JSONObject().put("a", images.withTokens(after)).put("r", removed))
                 settle(view, ref, w, h)
             } else if (case.before != null) {
                 // Then the reference's states, as HA's subscription would send them, and the card draws again.
-                ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
+                ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", images.withTokens(it))) }
                 layout(view, w, h)
                 settle(view, ref, w, h)
             }
@@ -1239,6 +1260,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                         asked.toList(), missing.toList(), http.missing.toList(), ws.unmatched.toList(), handedOff = reason)
                 }
                 val sheet = view.openSheet ?: error("${case.id}: the More Info sheet didn't open")
+                if (case.cardZoom && ref != null) {
+                    check(CardZoomStep.zoom(sheet)) { "${case.id}: no chart to zoom" }
+                    settle(view, ref, w, h)
+                }
                 val surface = sheet.surface
                 // Template collection reads the previous ref before HA can replace its measurements.
                 if (ref != null && !ParityFiles.collect) {
@@ -1246,7 +1271,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 val bmp = if (drawBitmap) {
                     Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
-                        Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) }
+                        Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> withoutFadedBars(view); view.draw(c) }
                     }
                 } else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, surface)
@@ -1309,7 +1334,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 }
                 // With the picker over it, the whole view is the slot: the picker isn't inside the panel.
                 val slotView: View = if (case.panelAction == "add_target") view else panel
-                val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> view.draw(c) } }
+                val bmp = if (drawBitmap) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).apply { drawColor(Color.BLACK) }.also { c -> withoutFadedBars(view); view.draw(c) } }
                     else Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
                 val (x, y) = ParityViews.offsetIn(view, slotView)
                 val d = frame.density.toDouble()
@@ -1333,6 +1358,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 // behind the engine, black like the kiosk's.
                 val c = Canvas(b)
                 c.drawColor(Color.BLACK)
+                withoutFadedBars(view)
                 view.draw(c)
                 // A tapped chart's box is a window over this one.
                 dev.glassworks.engine.vitro.cards.ChartTips.placed?.let { (box, at) ->
@@ -1349,6 +1375,10 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 val (x, y) = ParityViews.offsetIn(view, card)
                 val at = tap.point(x.toFloat(), y.toFloat(), card.width.toFloat(), card.height.toFloat())
                 CardTapStep.send(at) { view.dispatchTouchEvent(it) }
+                settle(view, ref, w, h)
+            }
+            if (case.cardZoom && ref != null) {
+                check(CardZoomStep.zoom(scroll?.getChildAt(0) ?: view)) { "${case.id}: no chart to zoom" }
                 settle(view, ref, w, h)
             }
             val islandTexts = HashMap<View, String>()

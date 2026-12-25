@@ -1071,6 +1071,7 @@ class WebFallbackTest {
         val i = fallback.opens.indexOfFirst { it.background == Color.TRANSPARENT }
         val islandHost = fallback.opens[i].host
         val islandUrl = fallback.pages[i].loads.single()
+        assertFalse("the dashboard keeps its size for the keyboard, with the card in it (#4204)", islandHost.clearsKeyboard)
         assertTrue("its own page loads", islandHost.allowsLoad(islandUrl))
         assertTrue(islandHost.allowsLoad("about:blank"))
         // The island page is under the island server's capability (`/<cap>/__vitro/island/<id>`).

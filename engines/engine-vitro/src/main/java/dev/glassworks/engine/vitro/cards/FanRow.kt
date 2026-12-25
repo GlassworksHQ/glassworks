@@ -26,7 +26,7 @@ internal class FanRow(ctx: VitroCardContext, entityId: String, private val name:
         )
     }
     private val speeds = SliderAndState(ctx, slider, rowContentWidth)
-    val view: View = EntityRowControls.NumberHolder(ctx.context).apply {
+    val view: View = NumberHolder(ctx.context).apply {
         clipChildren = false
         addView(speeds, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
     }

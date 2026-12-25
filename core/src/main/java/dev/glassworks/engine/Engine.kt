@@ -159,10 +159,18 @@ interface Page {
     /**
      * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
      * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
-     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound, a call and an
-     * open dialog go on. Does nothing by default, and after [close].
+     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
+     * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */
     fun setCovered(covered: Boolean) {}
+
+    /**
+     * The panel sleeps with its display on: the activity is about to draw black over the page ([dark] true), and takes the
+     * touch that wakes it. An engine closes or hides every window of its own first, a dialog or a menu: it would lie over
+     * the black, and that touch would land on it. False once the panel is awake and the finger that woke it is up. Does
+     * nothing by default, and after [close].
+     */
+    fun setDark(dark: Boolean) {}
 
     /**
      * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why
@@ -262,6 +270,12 @@ interface PageHost {
      * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
      */
     fun allowsLoad(url: String): Boolean = true
+
+    /**
+     * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in
+     * a frame of the dashboard (a Vitro island) says no: the dashboard keeps its size for the keyboard, with all that's in it.
+     */
+    val clearsKeyboard: Boolean get() = true
 
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)

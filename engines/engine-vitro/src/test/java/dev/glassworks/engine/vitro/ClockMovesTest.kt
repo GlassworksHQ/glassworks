@@ -47,6 +47,11 @@ class ClockMovesTest {
         assertTrue(said, said.lines().any { "a wait" in it })
     }
 
+    @Test fun aFailureSaysWhyTheConnectionEnded() {
+        val e = assertThrows(AssertionError::class.java) { run { android.util.Log.w("Vitro", "HA WebSocket disconnected: Sending failed"); throw AssertionError("one") } }
+        assertTrue(e.message, e.message!!.startsWith("one\nWarned: Vitro: HA WebSocket disconnected: Sending failed\n"))
+    }
+
     @Test fun whatFailedStaysTheCauseAndASkippedTestStaysSkipped() {
         for (failure in listOf(IllegalStateException("not an assertion"), AssertionError("one"))) {
             val e = assertThrows(AssertionError::class.java) { run { throw failure } }
