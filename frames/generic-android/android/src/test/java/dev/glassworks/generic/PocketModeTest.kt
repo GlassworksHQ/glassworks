@@ -299,6 +299,20 @@ class PocketModeTest {
         assertEquals("at once when it's back", 3, loads().size)
     }
 
+    @Test fun tryNowTriesAtOnceOnAPageOfItsOwn() {
+        val a = pocket()
+        val first = session
+        first.progressDelegate!!.onPageStart(first, "$base/lovelace/0?external_auth=1")
+        first.progressDelegate!!.onPageStop(first, false)
+        idle()
+        views(loading(a)).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Try now" }.performClick()
+        idle()
+        assertTrue("a new page: the old one's connection may be waiting", first !== session)
+        assertEquals("$base/lovelace/0?external_auth=1", loads().last())
+        assertEquals(2, loads().size)
+        assertTrue(covered(a))
+    }
+
     @Test fun aLoadThatFailsAfterLeavingWaitsForSomeoneToLook() {
         pocket()
         session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
@@ -371,6 +385,7 @@ class PocketModeTest {
     @Test fun backOnTheLoginPageLeavesTheAppAndKeepsThePage() {
         val a = vitroPocket()
         fun nativeShown() = views(a.window.decorView).any { it.javaClass.simpleName == "VitroView" && it.isShown }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(15)) // Vitro's own view waits over a page that never says it's ready
         assertFalse("the browser shows the login page", nativeShown())
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()

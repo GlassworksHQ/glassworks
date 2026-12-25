@@ -1,16 +1,15 @@
 """Glassworks Pocket's icon (branding/boot/pocket_icon.py). Standard library only:
 python3 -m unittest discover -s branding/boot/test"""
 import os
+import re
 import struct
 import sys
 import unittest
-import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import app_icon  # noqa: E402
 import pocket_icon  # noqa: E402
 
-ANDROID = "{http://schemas.android.com/apk/res/android}"
 POCKET = "@mipmap/ic_launcher_pocket"
 
 
@@ -21,10 +20,15 @@ class PocketIconTest(unittest.TestCase):
                 self.assertEqual(f.read(), text, f"{rel}: run python3 branding/boot/pocket_icon.py")
 
     def test_only_pocket_has_it(self):
-        app = ET.parse(os.path.join(os.path.dirname(app_icon.RES), "AndroidManifest.xml")).getroot().find("application")
-        self.assertEqual("@mipmap/ic_launcher", app.get(ANDROID + "icon"))
-        icons = {e.get(ANDROID + "name"): e.get(ANDROID + "icon") for e in app if e.get(ANDROID + "icon")}
-        self.assertEqual({"dev.glassworks.generic.Pocket": POCKET, "dev.glassworks.pocket.PocketActivity": POCKET}, icons)
+        with open(os.path.join(os.path.dirname(app_icon.RES), "AndroidManifest.xml"), encoding="utf-8") as f:
+            tags = re.findall(r"<([a-z-]+)\s([^<>]*)>", f.read())
+        icons = {(tag, name): icon for tag, text in tags for icon in re.findall(r'android:icon="([^"]*)"', text)
+                 for name in (re.findall(r'android:name="([^"]*)"', text) if tag != "application" else [""])}
+        self.assertEqual({
+            ("application", ""): "@mipmap/ic_launcher",
+            ("activity", "dev.glassworks.pocket.PocketActivity"): POCKET,
+            ("activity-alias", "dev.glassworks.generic.Pocket"): POCKET,
+        }, icons)
 
     def test_a_png_at_every_density(self):
         for density, px in app_icon.PNGS.items():

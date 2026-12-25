@@ -1,0 +1,79 @@
+{
+ "title": "A view's badge with an empty color is one without a color",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "climate.hall",
+    "color": ""
+   },
+   {
+    "type": "entity",
+    "entity": "sensor.outdoor",
+    "color": ""
+   },
+   {
+    "type": "entity",
+    "entity": "lock.front",
+    "color": ""
+   },
+   {
+    "type": "entity",
+    "entity": "switch.fan",
+    "color": ""
+   }
+  ],
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "switch.fan"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "supported_features": 1,
+     "friendly_name": "Hall"
+    }
+   },
+   "lock.front": {
+    "state": "unlocked",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Front door"
+    }
+   },
+   "sensor.outdoor": {
+    "state": "7.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Outdoor"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

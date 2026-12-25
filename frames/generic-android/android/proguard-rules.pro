@@ -19,3 +19,4 @@
 # The official shards compiled into this build (#2483). Intercom's native bridge (shards/intercom/native/jni) is bound
 # to NativeBaresip by its JNI names, and calls back its onEvent and panelProof by name.
 -keep class dev.glassworks.shard.intercom.NativeBaresip { *; }
+-keep class dev.glassworks.shard.intercom.NativePictures { *; }

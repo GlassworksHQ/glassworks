@@ -109,12 +109,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             // While widening, inset still describes the rail. Reverse the requested state.
             pending = if (dock == "auto") "docked" else "auto"
             val base = owner.session?.haBase
-            if (!base.isNullOrBlank()) {
-                // A copy: the storage's own is read by others.
-                val items = JSONObject(owner.session?.pageStorage?.invoke()?.toString() ?: "{}")
-                items.put("dockedSidebar", JSONObject.quote(pending))
-                HaPageStorage.putLater(context, base, items.toString())
-            }
+            if (!base.isNullOrBlank()) HaPageStorage.changeLater(context, base, "dockedSidebar", JSONObject.quote(pending))
         } else if (open) {
             close()
             return
