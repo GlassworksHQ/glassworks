@@ -275,7 +275,7 @@ class PocketActivity : Activity() {
             home = prefs.shownHost(prefs.url),
             dashboard = { DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, it) },
             vitro = prefs.vitroEnabled,
-            version = runtime.build.versionName,
+            version = runtime.build.shown,
             homeAssistantApp = from == null && homeAssistantApp,
         )
         menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors ?: NIGHT), settingsActions), from)
