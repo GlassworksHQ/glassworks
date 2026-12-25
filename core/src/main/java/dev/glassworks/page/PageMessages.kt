@@ -100,6 +100,9 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         host.ready(why, settleMs, signInPage = FrontendUrls.isAuthorizePage(sender.url, prefs.haBase))
     }
 
+    /** For the log: which page said it, but on a phone no address. */
+    private fun from(sender: PagePort) = if (prefs.pocket) "" else " from ${sender.url}"
+
     /**
      * `{type: "dashboards", json: "[{url_path,title}]"}` from the HA frontend (content.js, the page's
      * own `lovelace/dashboards/list`), for the ESPHome "Dashboard" select. Only the top-level page on
@@ -107,7 +110,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
      */
     private fun onDashboards(m: JSONObject, sender: PagePort) {
         if (!sender.topLevel || !FrontendUrls.sameOrigin(sender.url, prefs.haBase)) {
-            Log.w(TAG, "dashboard list from ${sender.url} ignored (not the Home Assistant in use)")
+            Log.w(TAG, "dashboard list${from(sender)} ignored (not the Home Assistant in use)")
             return
         }
         val list = DashboardOptions.parse(m.optString("json")) ?: return
@@ -137,14 +140,16 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
      */
     private fun onHaTheme(m: JSONObject, sender: PagePort) {
         if (!sender.topLevel || !FrontendUrls.sameOrigin(sender.url, prefs.haBase)) {
-            Log.w(TAG, "theme from ${sender.url} ignored (not the Home Assistant in use)")
+            Log.w(TAG, "theme${from(sender)} ignored (not the Home Assistant in use)")
             return
         }
         val dark = m.opt("dark") as? Boolean
         fun colour(k: String) = (m.opt(k) as? String)?.let(Themes::colour)
         val primary = colour("primary"); val background = colour("background")
         val colors = if (primary != null && background != null) Themes.Palette(primary, colour("accent") ?: primary, background) else null
+        val page = auth.home
         host.post {
+            if (!auth.stillUp(page)) return@post
             if (dark != null && prefs.haDark != dark) { prefs.haDark = dark; Log.i(TAG, "Home Assistant is in ${if (dark) "dark" else "light"} mode") }
             if (colors != null && prefs.haColors != colors) { prefs.haColors = colors; Log.i(TAG, "Home Assistant's theme colors changed") }
         }
