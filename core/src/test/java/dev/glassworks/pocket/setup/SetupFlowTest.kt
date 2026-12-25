@@ -89,10 +89,22 @@ class SetupFlowApp : Application(), GlassworksApp {
 
         /** The hosts of the pages that are open. */
         val pages = CopyOnWriteArrayList<PageHost>()
-        override val started: EngineSettings? = null
+        override var started: EngineSettings? = null
+
+        /** The addresses it was told while it ran, and what it says to that. */
+        val told = CopyOnWriteArrayList<Set<String>>()
+        var takes = true
+        private fun settings(context: Context) = EngineSettings(KioskPrefs(context).engineHosts(), 0f, false, KioskPrefs(context).url)
+        override fun readdress(context: Context, done: (Boolean) -> Unit) {
+            val now = settings(context)
+            told += now.secureHosts.toSet()
+            if (takes) started = now
+            done(takes)
+        }
         override fun isContentProcess(processName: String) = false
         override fun drawing() = Drawing(null) // Vitro's, as Pocket starts out
         override fun open(activity: Activity, host: PageHost, background: Int): Page {
+            if (started == null) started = settings(activity) // once, as every engine
             this.host = host
             pages += host
             return object : Page {
@@ -175,6 +187,9 @@ class SetupFlowTest {
         haAuth = HaAuthForATest(app)
         engine.loads.clear()
         engine.pages.clear()
+        engine.told.clear()
+        engine.started = null
+        engine.takes = true
         adder.set(null, null)
         declined.set(null, null)
         PocketSetupActivity.exit = { ends++ }
@@ -344,7 +359,9 @@ class SetupFlowTest {
         type(one); logIn(one)
         until("the dashboard", ms = 200) { FirstRun.open(app).not() }
         assertEquals("$one/cabin", KioskPrefs(app).url)
-        assertEquals("the browser started with the first one's address as the safe one", 1, ends)
+        show(PocketActivity::class.java)
+        assertEquals("the browser learns the second one's address, and forgets the first", setOf("192.168.1.21"), engine.told.last())
+        assertEquals(0, ends)
         assertEquals("exactly one home", 1, homes.all.size)
         assertEquals("the first home's sign-in", three, ended.poll(5, TimeUnit.SECONDS)?.haBase)
     }
@@ -487,13 +504,17 @@ class SetupFlowTest {
         assertTrue(activity.isFinishing)
     }
 
-    /** The browser reads the plain http addresses it trusts once, as it starts. */
-    @Test fun aNewHttpHomeStartsTheAppAgain() {
+    /** The browser started without its plain http address: it learns it before the dashboard loads, in the same process. */
+    @Test fun aNewHttpHomeOpensInTheSameProcess() {
         pocket()
         add(); type(one); logIn(one)
-        until("the end") { ends == 1 }
-        assertEquals("$one/cabin", KioskPrefs(app).url)
+        until("the dashboard") { KioskPrefs(app).url == "$one/cabin" }
         assertEquals(2, homes.all.size)
+        assertEquals("not for the login page", emptyList<Set<String>>(), engine.told)
+        show(PocketActivity::class.java)
+        assertEquals(listOf(setOf("192.168.1.20", "192.168.1.21")), engine.told)
+        assertTrue(engine.loads.last(), engine.loads.last().startsWith("$one/cabin"))
+        assertEquals(0, ends)
     }
 
     @Test fun anAddressTwoHousesShareIsAskedAbout() {
