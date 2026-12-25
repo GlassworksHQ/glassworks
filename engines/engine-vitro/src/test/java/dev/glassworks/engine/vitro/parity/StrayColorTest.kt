@@ -78,16 +78,28 @@ class StrayColorTest {
     }
 
     @Test
-    fun aSquareAtEitherEdgeCounts() {
-        // A 4 px square alone in each corner, and in the middle: all on the 2 px grid the squares are taken on.
-        val w = 40
+    fun aSquareAnywhereCounts() {
+        // A 4 px bar's worth of color, at the edges and wherever it falls on the 2 px grid the squares are taken on.
+        val w = 41
         val h = 30
-        for ((x, y) in listOf(0 to 0, w - 4 to 0, 0 to h - 4, w - 4 to h - 4, 18 to 14)) {
+        val black = IntArray(w * h) { Color.BLACK }
+        for ((x, y) in listOf(0 to 0, w - 4 to 0, 0 to h - 4, w - 4 to h - 4, 18 to 14, 19 to 14, 18 to 15, 19 to 15)) {
             val b = IntArray(w * h) { i -> if (i % w in x until x + 4 && i / w in y until y + 4) Color.MAGENTA else Color.BLACK }
-            val (stray, at) = StrayColor.worst(IntArray(w * h) { Color.BLACK }, b, w, h)
-            assertEquals("($x, $y)", Rect(x, y, x + 4, y + 4), at)
-            assertEquals(Math.sqrt(ParityDiff.yiq(Color.MAGENTA, Color.BLACK)), stray, 1e-9)
+            for ((one, other) in listOf(black to b, b to black)) {
+                val (stray, at) = StrayColor.worst(one, other, w, h)
+                assertEquals("($x, $y)", Math.sqrt(ParityDiff.yiq(Color.MAGENTA, Color.BLACK)), stray, 1e-9)
+                assertTrue("($x, $y): $at", Rect(x, y, x + 4, y + 4).contains(at!!))
+            }
         }
+    }
+
+    @Test
+    fun aColorNearEnoughExcusesAFill() {
+        val w = 60
+        val h = 40
+        fun square(x: Int, y: Int) = IntArray(w * h) { i -> if (i % w in x until x + 4 && i / w in y until y + 4) Color.MAGENTA else Color.BLACK }
+        assertEquals("12 px each way", 0.0, StrayColor.worst(square(20, 14), square(32, 26), w, h).first, 0.0)
+        assertTrue("15 px away it's another thing", StrayColor.worst(square(20, 14), square(35, 14), w, h).first > StrayColor.LIMIT)
     }
 
     @Test fun aBarInAnotherColorIsSeen() = check("a bar card's bar", "bar-card", Color.rgb(34, 197, 94), Color.rgb(245, 158, 11))

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.parity
 
 import android.graphics.Color
 import android.graphics.Rect
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
@@ -26,8 +27,8 @@ object StrayColor {
     /** The most a color may lie from its nearest on the other side. In the reports only: nothing fails on it yet. */
     const val LIMIT = 0.10
 
-    /** The side of a flat square, CSS px: it fits in an 8 px dot. */
-    const val SQUARE = 4
+    /** The side of a flat square, CSS px. One fits in a 4 px bar wherever the samples fall on it, and in an 8 px dot. */
+    const val SQUARE = 3
 
     /** How far away the other side's color may be, CSS px. */
     const val NEAR = 12
@@ -38,8 +39,14 @@ object StrayColor {
     /** Under this distance two colors are the same here, and the square needs no look at what's round it. */
     private const val SAME = 0.03
 
-    /** Squares are taken, and looked for, every this many px. */
+    /** The same in one channel: with no channel further apart than this, no two colors are [SAME] apart. */
+    private const val CLOSE = 5
+
+    /** Squares are taken every this many px, and looked for at every one. */
     private const val STEP = 2
+
+    /** The places [NEAR] px each way, from the square's own outwards: what moved a little is found at once. */
+    private val NEARBY = IntArray(2 * NEAR + 1) { if (it % 2 == 0) it / 2 else -(it + 1) / 2 }
 
     /** [a] and [b]: both sides at one sample per CSS px, [w] x [h] ([ParityDiff.downsample]). Squares in a mask are left out. */
     fun worst(a: IntArray, b: IntArray, w: Int, h: Int, masked: List<Rect> = emptyList()): Pair<Double, Rect?> {
@@ -61,7 +68,7 @@ object StrayColor {
         var at: Rect? = null
         for (y in 0 until down step STEP) for (x in 0 until across step STEP) {
             val i = y * across + x
-            if (own[i] == other[i] || hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
+            if (close(own[i], other[i]) || hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
             val best = nearest(own[i], other, across, down, hidden, x, y, worst)
             if (best > worst) {
                 worst = best
@@ -74,15 +81,22 @@ object StrayColor {
     /** The smallest squared distance from [color] to [other]'s squares within [NEAR] of ([x], [y]); stops at one within [enough]. */
     private fun nearest(color: Int, other: IntArray, across: Int, down: Int, hidden: BooleanArray, x: Int, y: Int, enough: Double): Double {
         var best = Double.MAX_VALUE
-        for (yy in max(0, y - NEAR)..min(down - 1, y + NEAR) step STEP) for (xx in max(0, x - NEAR)..min(across - 1, x + NEAR) step STEP) {
-            val j = yy * across + xx
-            // Masked pixels never excuse a color.
-            if (hidden[j]) continue
-            best = min(best, ParityDiff.yiq(color, other[j]))
-            if (best <= enough) return best
+        for (dy in NEARBY) {
+            val yy = y + dy
+            if (yy < 0 || yy >= down) continue
+            for (dx in NEARBY) {
+                val xx = x + dx
+                // Masked pixels never excuse a color.
+                if (xx < 0 || xx >= across || hidden[yy * across + xx]) continue
+                best = min(best, ParityDiff.yiq(color, other[yy * across + xx]))
+                if (best <= enough) return best
+            }
         }
         return if (best == Double.MAX_VALUE) 0.0 else best
     }
+
+    private fun close(a: Int, b: Int): Boolean = a == b ||
+        abs((a shr 16 and 0xFF) - (b shr 16 and 0xFF)) <= CLOSE && abs((a shr 8 and 0xFF) - (b shr 8 and 0xFF)) <= CLOSE && abs((a and 0xFF) - (b and 0xFF)) <= CLOSE
 
     private fun flat(px: IntArray, w: Int, x: Int, y: Int): Boolean {
         var lowR = 255; var lowG = 255; var lowB = 255
