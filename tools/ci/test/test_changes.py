@@ -493,7 +493,7 @@ class AWorkflowChange(unittest.TestCase):
 
     def test_what_every_job_shares_runs_everything(self):
         above = 'what stands above the jobs changed'
-        for a, b in (('\n  VITRO_GENERATED_SHARDS: 3\n', '\n  VITRO_GENERATED_SHARDS: 4\n'), ('\n  cancel-in-progress: ', '\n  # x\n  cancel-in-progress: '),
+        for a, b in (('\nenv:\n', '\nenv:\n  X: 1\n'), ('\n  cancel-in-progress: ', '\n  # x\n  cancel-in-progress: '),
                      ('\npermissions:\n', '\npermissions:\n  issues: read\n'), ('\n  pull_request:\n', '\n  pull_request:\n    branches: [main]\n')):
             self.assertIn(a, self.yml)
             self.everything(self.yml.replace(a, b, 1), above)
@@ -550,9 +550,8 @@ class AWorkflowChange(unittest.TestCase):
 
     def test_the_unit_tests_that_read_pr_yml_are_the_ones_it_knows(self):
         listed = subprocess.run(['git', 'grep', '-lE', r'workflows/pr\.yml', '--', '*Test.kt', '*.test.ts', '*.test.tsx'], cwd=ROOT, capture_output=True, text=True)
-        self.assertEqual(sorted(Path(f).name for f in listed.stdout.split()), ['ApkAbiListsTest.kt', 'ParityShardTest.kt', 'branding.test.ts'])
-        # The first runs with app_others. The second reads only what stands above the jobs; the third names it in a comment.
-        self.assertIn('substringBefore("\\njobs:\\n")', (ROOT / 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityShardTest.kt').read_text(encoding='utf-8'))
+        self.assertEqual(sorted(Path(f).name for f in listed.stdout.split()), ['ApkAbiListsTest.kt', 'branding.test.ts'])
+        # The first runs with app_others; the second names it in a comment.
         self.assertNotRegex((ROOT / 'frames/aqara-s1-plus/installer/test/branding.test.ts').read_text(encoding='utf-8'), r'(?m)^(?!\s*//).*pr\.yml')
 
 
@@ -777,34 +776,34 @@ class WhatAPushIsComparedWith(unittest.TestCase):
 
 
 class GeneratedParityShards(unittest.TestCase):
-    """vitro-parity-generated's shard count is the workflow's VITRO_GENERATED_SHARDS: its command, vitro-parity-coverage's
-    count of the shards' reports and ParityShardTest read it. The matrix can't (a matrix reads no env), so it must list
-    0 .. n-1: one shard more in the matrix would run a shard of cases twice, one fewer would leave a shard's out."""
-    yml = PrYmlFollowsTheTable.yml
+    """vitro-parity-generated draws every generated case in ParityFiles.SHARDS test classes on one runner, and runs what
+    app-tests-vitro leaves out. ParityShardTest checks that each shard has its classes."""
     jobs = PrYmlFollowsTheTable.jobs
+    KT = ROOT / 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity'
 
-    def shards(self):
-        top = self.yml.split('\njobs:\n', 1)[0]
-        return int(re.search(r'(?m)^  VITRO_GENERATED_SHARDS: (\d+)$', top).group(1))
-
-    def test_the_matrix_is_one_job_per_shard(self):
-        n = self.shards()
-        matrix = re.search(r'(?m)^        shard: \[([0-9, ]*)\]$', self.jobs['vitro-parity-generated']).group(1)
-        self.assertEqual([int(s) for s in matrix.split(',')], list(range(n)))
-
-    def test_the_count_is_written_once(self):
+    def test_the_job_runs_every_shard(self):
         job = self.jobs['vitro-parity-generated']
-        self.assertIn('"-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"', job)
-        self.assertIn('${{ strategy.job-total }}', re.search(r'(?m)^    name: (.*)$', job).group(1))
-        self.assertIn('[ "$n" -ne "$VITRO_GENERATED_SHARDS" ]', self.jobs['vitro-parity-coverage'])
-        # no other count of them: "of 3", "/3" or "-ne 3" in either job
-        for name in ('vitro-parity-generated', 'vitro-parity-coverage'):
-            self.assertNotRegex(self.jobs[name], rf'(of |/|-ne ){self.shards()}\b', name)
+        self.assertNotIn('matrix', job)
+        self.assertEqual(re.findall(r"--tests '([^']*)'", job), ['*.VitroParityHarnessShard*', '*.VitroA11yCorpusShard*'])
+        self.assertIn("'-PvitroParityCases=s-*,x-*,t-*' -PvitroParityShards=true\n", job)
+        # Without the option the build leaves the shards' classes out, so the other Vitro jobs don't draw their cases again.
+        gradle = (ROOT / 'engines/engine-vitro/build.gradle.kts').read_text(encoding='utf-8')
+        self.assertIn('if (findProperty("vitroParityShards") != "true") exclude("**/VitroParityHarnessShard*", "**/VitroA11yCorpusShard*")', gradle)
 
-    def test_parity_shard_test_reads_the_count_from_here(self):
-        kt = (ROOT / 'engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityShardTest.kt').read_text()
-        self.assertIn('VITRO_GENERATED_SHARDS', kt)
-        self.assertNotRegex(kt, r'val shards = \d')
+    def test_no_class_the_other_vitro_jobs_leave_out_goes_unrun(self):
+        tests = self.jobs['app-tests-vitro']
+        left_out = {c for line in re.findall(r'-PvitroTestsExclude=(\S+)', tests) for c in line.split(',')}
+        self.assertEqual(len(re.findall('-PvitroTestsExclude=', tests)), 2)
+        run = set(re.findall(r'--tests (\S+)', tests)) | set(re.findall(r"--tests '([^']*)'", self.jobs['vitro-parity-generated']))
+        self.assertEqual(left_out - run, set())
+
+    def test_coverage_counts_the_shards_there_are(self):
+        n = re.search(r'const val SHARDS = (\d+)\n', (self.KT / 'ParityModel.kt').read_text(encoding='utf-8'))[1]
+        coverage = self.jobs['vitro-parity-coverage']
+        self.assertIn(f'          SHARDS: {n} # ParityFiles.SHARDS\n', coverage)
+        self.assertIn('[ "$n" -ne "$SHARDS" ]', coverage)
+        self.assertIn('vitro-parity/shard-*/report.json\n', self.jobs['vitro-parity-generated'])
+        self.assertEqual(re.findall(r'name: (vitro-generated-results.*)', self.jobs['vitro-parity-generated'] + coverage), ['vitro-generated-results'] * 2)
 
 
 class GradleJobsForgetMisses(unittest.TestCase):
