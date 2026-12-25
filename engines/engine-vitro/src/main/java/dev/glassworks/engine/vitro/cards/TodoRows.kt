@@ -62,10 +62,40 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         var clock: MdiIconView? = null
     }
 
-    /** The due lines of the rows built since [clear]. */
+    /** The due lines of the rows since [clear]. */
     val dueLines = ArrayList<DueLine>()
 
+    /**
+     * The rows as they are, for the next list: in the reorder mode most of them stay the same, and all of them anew after each move
+     * would be a stop of 160 ms on an S1 (#4355). [look]: what they show beside their item. Null out of the mode, where every list
+     * is built anew.
+     */
+    private class Kept(val view: View, val due: DueLine?, val built: Built?)
+    private var kept = HashMap<TodoItem, Kept>()
+    private var before = HashMap<TodoItem, Kept>()
+    private var look: Any? = null
+
+    /** [item]'s row: the one it had, if nothing in it changed, else a new one. */
+    fun row(item: TodoItem): View {
+        val had = before.remove(item)
+        if (had == null) {
+            val lines = dueLines.size
+            val view = newRow(item)
+            if (look != null) kept[item] = Kept(view, dueLines.getOrNull(lines), built[view])
+            return view
+        }
+        kept[item] = had
+        had.due?.let { dueLines += it }
+        had.built?.let { built[had.view] = it }
+        item.description?.let { text -> earlier[text]?.let { parsed[text] = it } }
+        return had.view
+    }
+
     fun clear() {
+        val now = host.reorder?.let { listOf(host.features, host.unavailable) }
+        before = if (now != null && now == look) kept else HashMap()
+        look = now
+        kept = HashMap()
         dueLines.clear()
         built.clear()
         // The descriptions of the rows just cleared: the next ones are mostly the same.
@@ -152,7 +182,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     /** ha-check-list-item: 20 px in, a 20 px square checkbox, 8 px, then the summary (struck through when done). */
-    fun row(item: TodoItem): View {
+    private fun newRow(item: TodoItem): View {
         val canUpdate = host.features and TodoFeature.UPDATE != 0
         val unavailable = host.unavailable
         val row = when {

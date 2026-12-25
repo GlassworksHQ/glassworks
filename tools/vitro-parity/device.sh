@@ -142,7 +142,8 @@ attached_devices() {
 
 is_slot_attached() {
   local target=$1 dev_list=$2
-  printf '%s\n' "$dev_list" | grep -qxF "$target"
+  # No pipe: grep stops at the match, printf's write then fails, and with pipefail so did the check.
+  grep -qxF "$target" <<< "$dev_list"
 }
 
 count_selected_cases() {

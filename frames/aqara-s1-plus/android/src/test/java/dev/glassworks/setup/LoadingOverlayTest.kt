@@ -188,6 +188,39 @@ class LoadingOverlayTest {
         assertEquals(next, o.state) // at once: the same state, new words
     }
 
+    /** On the S1's screen, and on a narrow one where the sentence needs two lines. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun everyLineAboutAnotherHomeAssistantShows() {
+        for ((w, h) in listOf(1440 to 720, 720 to 1280)) {
+            val o = overlay()
+            o.show(LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 60_000, other = true))
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            val line = (0 until o.childCount).map(o::getChildAt).filterIsInstance<android.widget.TextView>().first { "another Home Assistant" in it.text }
+            Mockup.layout(o, w, h)
+            line.requestLayout() // a new size set the text's size: a screen makes a second pass then
+            Mockup.layout(o, w, h)
+            val word = Mockup.label(o, "Glassworks")
+            assertEquals("no words cut", line.text.length, line.layout.getLineEnd(line.lineCount - 1))
+            assertTrue("all lines show: ${line.layout.height} in ${line.height}", line.layout.height + line.textSize / 2 <= line.height)
+            assertTrue("on the screen: ${line.top}..${line.bottom} of $h", line.bottom < h)
+            assertTrue("below the name: ${word.bottom}, ${line.top}", word.bottom <= line.top)
+        }
+    }
+
+    @Test
+    fun anotherHomeAssistantIsMentionedOnALineOfItsOwn() {
+        val o = overlay()
+        val s = LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        o.show(s)
+        after(3_000)
+        assertFalse("another Home Assistant" in o.lineText)
+        o.show(s.copy(other = true))
+        after(3_000)
+        assertEquals("There's another Home Assistant on your network. You can switch to it in this panel's settings.", o.lineText.lines().last())
+        assertEquals(2, o.lineText.lines().size)
+    }
+
     @Test
     fun unreachableCountsDown() {
         val s = LoadingOverlay.State.Unreachable("homeassistant.local", retryAt = 10_000)

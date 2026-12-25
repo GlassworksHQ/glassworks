@@ -118,6 +118,16 @@ internal fun VitroView.cardSpillChanged(surface: View) {
     }
 }
 
+/** Something in the card [inside] is part of moves with a finger ([moves]), or stopped: see [LayerPool.moves]. */
+internal fun cardMoves(inside: View, moves: Boolean) {
+    val view = generateSequence(inside.parent) { it.parent }.firstOrNull { it is VitroView } as VitroView? ?: return
+    var v: View? = inside
+    while (v != null && v !== view) {
+        if (view.layerPool.moves(v, moves)) return
+        v = v.parent as? View
+    }
+}
+
 /** HA stretches these panel hosts around an empty state. A mod-card keeps its own content height. */
 internal fun CardConfig.hasPanelEmptyState(): Boolean = when (type) {
     "empty-state" -> true
@@ -174,6 +184,9 @@ internal fun VitroCardContext.forPanel(rootType: String): VitroCardContext {
 
 /** HA's `layout` of a panel view's one card, here only round a stack ([forPanel]), whose own cards get none. */
 private const val PANEL_LAYOUT = "panel"
+
+/** The views in which HA's stacks have a definite height ([HaStack]). */
+private val DEFINITE_STACKS = setOf("sections", "panel")
 
 // ThemeResolver already substituted var() into vars. Fold a fixed calc() once for the native
 // surface and the island alike: parseDimensionDp alone would take just the first term.
@@ -395,12 +408,14 @@ internal fun VitroView.buildCardWithVars(
             // Arbitrary unrecognized custom cards (Tier 3) -> stripped Micro-Web Island
             override fun island(b: CardBuild): View = WebIslandCardView(ctx, card, fillViewport = fillViewport, grid = islandGrid, adopted = adoptIsland(WebIslandCardView.keyOf(card, fillViewport, ctx.viewType, islandGrid)))
             override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, ExactStackColumn(context).apply {
+                heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(verticalGap, vertical = true)
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
             })
             override fun horizontalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, HorizontalStackRow(context, horizontalGap).apply {
+                heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(horizontalGap, vertical = false)
                 val stretch = card.childCards.size >= 2 || ctx.viewType == "panel"
                 val childH = if (stretch) MATCH_PARENT else WRAP_CONTENT

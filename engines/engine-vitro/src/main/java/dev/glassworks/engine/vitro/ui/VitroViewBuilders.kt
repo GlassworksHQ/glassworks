@@ -290,12 +290,12 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
 /**
  * HA's view `badges`: a scrollable row of live entity pills above the cards, centered unless [gravity] says otherwise
  * (a sections view's header aligns them by its layout, [buildViewHeader]). With [wrap] (a sections view header's
- * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). Either way the pills' row is the
- * returned view's first child.
+ * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). [side]: the margin
+ * at each side, px. Either way the pills' row is the returned view's first child.
  */
-internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
+internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, gravity: Int = Gravity.CENTER, wrap: Boolean = false, side: Int = 0): View {
     if (wrap) {
-        val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(px(8f), 0, px(8f), 0) }
+        val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(side, 0, side, 0) }
         for (badge in badges) {
             val pill = buildBadge(badge, ctx) ?: continue
             rows.addView(wrapVisibility(badge, pill, ctx))
@@ -307,7 +307,7 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
-        setPadding(px(8f), 0, px(8f), 0)
+        setPadding(side, 0, side, 0)
     }
     badges.forEachIndexed { idx, badge ->
         val pill = buildBadge(badge, ctx) ?: return@forEachIndexed

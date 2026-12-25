@@ -103,6 +103,9 @@ tasks.withType<Test>().configureEach {
             shard != index
         }
     }
+    // The parity harness and the TalkBack walk in shards, a class each (ParityShards.kt), only for a run that asks for
+    // them: they draw the cases of the whole tests again. The property is an input by the classes it lets in.
+    if (findProperty("vitroParityShards") != "true") exclude("**/VitroParityHarnessShard*", "**/VitroA11yCorpusShard*")
     // A unit test never reaches the network: HTTP and HTTPS to any host but this computer go to a closed port on
     // loopback and fail at once. FakeHaServer.BASE (192.0.2.10, a documentation address) or a card's CDN would
     // otherwise hold an image-pool thread for its whole timeout, and the load would land in a later test (D28).
@@ -121,9 +124,9 @@ tasks.withType<Test>().configureEach {
     inputs.files(rootProject.file("tools/vitro-parity/cards.json"), rootProject.file("tools/vitro-parity/lib/browser.mjs"),
         rootProject.file("tools/vitro-parity/frontend_pin.py"))
         .withPropertyName("vitroIslandE2eTools").withPathSensitivity(PathSensitivity.RELATIVE)
-    // Font and workflow inputs read via RepoFiles (:engine-vitro skips the global readsRepoFiles in glassworks.android
+    // The font read via RepoFiles (:engine-vitro skips the global readsRepoFiles in glassworks.android
     // so unrelated docs/frame/pane edits never invalidate its Gradle build cache).
-    inputs.files(rootProject.file("core/src/main/res/font/inter.ttf"), rootProject.file(".github/workflows/pr.yml"))
+    inputs.file(rootProject.file("core/src/main/res/font/inter.ttf"))
         .withPropertyName("vitroRepoFiles").withPathSensitivity(PathSensitivity.RELATIVE)
     // The REST history URLs the harness and the capture both read alike (ParityHarnessSelfTest, lib.test.mjs).
     inputs.file(rootProject.file("tools/vitro-parity/test/rest-history-urls.json")).withPropertyName("vitroRestHistoryUrls")
@@ -148,8 +151,6 @@ tasks.withType<Test>().configureEach {
         "vitroParityCases" to "vitro.parity.cases",
         // Cases a run leaves out (globs): CI's app-tests leaves the generated ones to vitro-parity-generated.
         "vitroParitySkip" to "vitro.parity.skip",
-        // Shard i of n of the selected cases (i/n, by a hash of the case id): CI's vitro-parity-generated job's matrix.
-        "vitroParityShard" to "vitro.parity.shard",
         // Draw `islands: true` cases' islands on a desk (ParityIslands), as GW_VITRO_ISLAND_E2E=1 does on CI.
         "vitroParityIslands" to "vitro.parity.islands",
         "vitroParityFrames" to "vitro.parity.frames",
@@ -178,9 +179,9 @@ tasks.withType<Test>().configureEach {
     for ((prop, sys) in options) {
         (project.findProperty(prop) as String?)?.let {
             systemProperty(sys, it)
-            // A run with options (another corpus, collect mode) is never UP-TO-DATE. A selection of cases (and a shard of
-            // it) isn't such an option: its value is an input already, so a run with the same selection may come from the cache.
-            if (prop !in setOf("vitroParitySkip", "vitroParityCases", "vitroParityShard")) outputs.upToDateWhen { false }
+            // A run with options (another corpus, collect mode) is never UP-TO-DATE. A selection of cases isn't
+            // such an option: its value is an input already, so a run with the same selection may come from the cache.
+            if (prop !in setOf("vitroParitySkip", "vitroParityCases")) outputs.upToDateWhen { false }
         }
     }
     // The local-dashboard check (CompatCheckerLocalDashboardsTest) reads VITRO_PARITY_DIR's *-new.json files: the

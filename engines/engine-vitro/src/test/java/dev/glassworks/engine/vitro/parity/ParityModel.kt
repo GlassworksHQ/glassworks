@@ -52,24 +52,19 @@ object ParityFiles {
 
     /**
      * Whether -PvitroParityCases selects [id]: every case without it, else an entry that names it or a glob that matches
-     * it (`s-tile-*`, a subset of a generated sweep). With -PvitroParityShard, only if [id] is in that shard too.
+     * it (`s-tile-*`, a subset of a generated sweep).
      */
-    fun selects(id: String): Boolean =
-        (onlyCases?.any { matches(it, id) } ?: true) && skipCases.none { matches(it, id) } && inShard(id, shard)
+    fun asked(id: String): Boolean = onlyCases?.any { matches(it, id) } ?: true
+
+    /** Whether the harness and the TalkBack walk draw [id]: [asked] for, and not left out ([skipCases]). */
+    fun selects(id: String): Boolean = asked(id) && skipCases.none { matches(it, id) }
 
     /**
-     * -PvitroParityShard=i/n (0 <= i < n): this run takes shard i of n of the cases it selects. CI's
-     * vitro-parity-generated job runs the generated cases in n shards side by side, one runner each.
+     * How many shards CI's vitro-parity-generated draws the generated cases in, each a test class of its own
+     * (ParityShards.kt), so that Gradle's test processes draw them side by side. One process a shard: maxParallelForks
+     * on a 4-core runner.
      */
-    val shard: Pair<Int, Int>? get() = System.getProperty("vitro.parity.shard")?.takeIf { it.isNotBlank() }?.let(::parseShard)
-
-    fun parseShard(s: String): Pair<Int, Int> {
-        val parts = s.trim().split('/')
-        val i = parts.getOrNull(0)?.trim()?.toIntOrNull()
-        val n = parts.getOrNull(1)?.trim()?.toIntOrNull()
-        require(parts.size == 2 && i != null && n != null && n >= 1 && i in 0 until n) { "-PvitroParityShard=$s: i/n with 0 <= i < n" }
-        return i to n
-    }
+    const val SHARDS = 3
 
     /**
      * The shard of n a case falls in: the CRC-32 of its id's UTF-8 bytes, mod n (Python's `zlib.crc32(id.encode()) % n`).
@@ -80,8 +75,8 @@ object ParityFiles {
         return (CRC32().apply { update(id.toByteArray(Charsets.UTF_8)) }.value % n).toInt()
     }
 
-    /** Whether [id] is in [shard] (i of n). Without a shard ([shard] null), every case is. */
-    fun inShard(id: String, shard: Pair<Int, Int>?): Boolean = shard == null || shardOf(id, shard.second) == shard.first
+    /** Whether [id] is in [shard] of [SHARDS]. Without a shard (null), every case is. */
+    fun inShard(id: String, shard: Int?): Boolean = shard == null || shardOf(id, SHARDS) == shard
 
     /**
      * -PvitroParitySkip=s-*,x-*: cases left out of this run (globs too). CI's app-tests leaves the generated cases to a job

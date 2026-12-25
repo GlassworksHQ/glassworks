@@ -43,7 +43,7 @@ class VitroSession(
     callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, _ -> callService(domain, service, data, target) },
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
-    /** Which connection [callWs] sends on now: never equal to an earlier one ([dev.glassworks.engine.vitro.data.ClientRequests.connection]). */
+    /** Which connection [callWs] sends on now, null for none: never equal to an earlier one ([dev.glassworks.engine.vitro.data.ClientRequests.connection]). */
     val connection: () -> Any? = { null },
     val navigate: (path: String) -> Unit,
     val openMoreInfo: (entityId: String) -> Unit,

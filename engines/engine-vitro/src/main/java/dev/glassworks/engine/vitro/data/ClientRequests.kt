@@ -20,8 +20,8 @@ internal class ClientRequests(private val onServiceCall: () -> Unit = {}, privat
         client()?.callWs(msg, done) ?: done(false, null, null)
     }
 
-    /** Which connection a request goes to now: another one, or none, is never equal to it. */
-    fun connection(): Any? = client()?.let { it to it.connection }
+    /** Which connection a request goes to now: another one is never equal to it. Null while there's none. */
+    fun connection(): Any? = client()?.let { c -> c.connection?.let { c to it } }
 
     /** [HaDashboardClient.subscribeWs], held across connections. */
     fun subscribe(msg: JSONObject, onEvent: (JSONObject) -> Unit, onError: (JSONObject?) -> Unit): () -> Unit =
