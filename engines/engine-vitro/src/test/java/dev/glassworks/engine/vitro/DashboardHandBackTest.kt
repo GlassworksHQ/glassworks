@@ -29,7 +29,7 @@ class DashboardHandBackTest {
     private val device = "/config/devices/device/0f1e2d"
     private var sidebar = false
     private val back = ArrayList<Pair<String, String?>>()
-    private val handBack = DashboardHandBack(Handler(Looper.getMainLooper()), { sidebar }, { url, closed -> back += url to closed }) { true }
+    private val handBack = DashboardHandBack(Handler(Looper.getMainLooper()), { sidebar }, { it == "/office-tools" }, { url, closed -> back += url to closed }) { true }
 
     private inner class Doc : PagePort {
         override val url = dialog
@@ -112,6 +112,44 @@ class DashboardHandBackTest {
         }
         val said = ShadowLog.getLogsForTag("VitroHandBack").map { it.msg }
         assertTrue(said.toString(), said.isNotEmpty() && said.all { "/config," in it && "0f1e2d" !in it && "devices" !in it })
+    }
+
+    /** A panel of the owner's own has a path like a dashboard's. */
+    @Test fun aPanelThatLooksLikeADashboardIsAWayOutToo() {
+        for (shown in listOf(false, true)) for (wordFirst in listOf(false, true)) {
+            sidebar = shown
+            back.clear()
+            val doc = open()
+            if (wordFirst) doc.says("/office-tools")
+            assertEquals("sidebar $shown, the word first: $wordFirst", shown, at("https://homeassistant.local/office-tools"))
+            if (!wordFirst) doc.says("/office-tools")
+            after(5_000)
+            assertEquals("sidebar $shown, the word first: $wordFirst", if (shown) emptyList() else listOf(view to view), back)
+        }
+        val said = ShadowLog.getLogsForTag("VitroHandBack").map { it.msg }
+        assertTrue("$said", said.size == 2 && said.none { "office" in it })
+    }
+
+    /** Someone goes elsewhere before the queued return has run: the old dashboard doesn't take its place. */
+    @Test fun aNavigationInBetweenEndsTheReturn() {
+        for (wordFirst in listOf(false, true)) {
+            val doc = open()
+            if (wordFirst) doc.says(device) else assertFalse(at("https://homeassistant.local$device"))
+            handBack.clear()
+            after(5_000)
+            assertEquals("the word first: $wordFirst", emptyList<Any>(), back)
+            assertTrue("and nothing is kept back any more", at("https://homeassistant.local$device"))
+        }
+        // The page's own: its session has ended meanwhile.
+        open().says(device)
+        assertFalse("told again", at("https://homeassistant.local$device"))
+        assertTrue(at("https://homeassistant.local/auth/authorize"))
+        after(5_000)
+        assertEquals(emptyList<Any>(), back)
+        // The next dialog is as good as the first.
+        open().says(device)
+        after(0)
+        assertEquals(listOf(view to view), back)
     }
 
     @Test fun anotherDashboardAndASignInAreNobodysWayOut() {

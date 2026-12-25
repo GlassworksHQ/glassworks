@@ -446,7 +446,7 @@ class VitroEngine(
             return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, vitroView.viewport.widthDp <= 870)
         }
 
-        private val handBack = DashboardHandBack(main, { vitroView.header.sidebarInView() }, { url, view -> if (!disposed && fallbackInFront()) handBackNow(url, view) }) { fallbackPage?.canGoBack == true }
+        private val handBack = DashboardHandBack(main, { vitroView.header.sidebarInView() }, { frontendPanel("$currentOrigin$it") }, { url, view -> if (!disposed && fallbackInFront()) handBackNow(url, view) }) { fallbackPage?.canGoBack == true }
 
         /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
         private var pendingBack = false

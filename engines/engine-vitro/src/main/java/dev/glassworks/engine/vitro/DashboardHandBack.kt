@@ -18,11 +18,12 @@ import org.json.JSONObject
  * HA's dialog can also lead on to another page, a device's say (#4302). HA closes the dialog first and goes there a moment later,
  * so for that moment its address says "closed". Where it goes is [turnsBack]'s to decide, whatever comes first: the page's word
  * for it ([closed], from the extension) or the page's new address ([location]). [sidebarInView]: Home Assistant's settings are in
- * reach on this panel anyway. [back] shows the native view again: the address HA's page was at, and the dialog's view.
+ * reach on this panel anyway. [isPanel]: a path is one of Home Assistant's panels, though it looks like a dashboard's. [back]
+ * shows the native view again: the address HA's page was at, and the dialog's view.
  */
 internal class DashboardHandBack(
-    private val main: Handler, private val sidebarInView: () -> Boolean, private val back: (url: String, closedDialogView: String?) -> Unit,
-    private val hasHistory: () -> Boolean,
+    private val main: Handler, private val sidebarInView: () -> Boolean, private val isPanel: (path: String) -> Boolean,
+    private val back: (url: String, closedDialogView: String?) -> Unit, private val hasHistory: () -> Boolean,
 ) {
     private class Visit(val view: String, target: String, val number: Int) {
         private val initial = Uri.parse(target)
@@ -88,30 +89,38 @@ internal class DashboardHandBack(
      * native view is back already.
      */
     fun turnsBack(url: String?): Boolean {
-        // Gecko reports an address more than once.
-        if (turning) return true
+        val path = url?.let { Uri.parse(it).path }
+        turning?.let { view ->
+            // Gecko reports an address more than once. One that's allowed is newer than what the return was for, and goes first.
+            if (url == null || path == null || samePage(view, url) || keepsOut(path)) return true
+            clear()
+            return false
+        }
         val dialog = visit?.takeIf { it.arrived } ?: return false
-        val path = Uri.parse(url ?: return false).path ?: return false
+        if (url == null || path == null) return false
         if (samePage(dialog.view, url) || !keepsOut(path)) return false
         turnBack(dialog, path)
         return true
     }
 
     /** Home Assistant's own sign-in, once its session has ended, is nobody's way out. */
-    private fun keepsOut(path: String) = !sidebarInView() && !path.startsWith("/auth/") && !LovelaceParser.isDashboardUrl("http://ha$path")
+    private fun keepsOut(path: String) = !sidebarInView() && !path.startsWith("/auth/") && (!likeADashboard(path) || isPanel(path))
+    private fun likeADashboard(path: String) = LovelaceParser.isDashboardUrl("http://ha$path")
 
-    /** On the way back ([turnBack]). */
-    private var turning = false
+    /** The view it's on the way back to ([turnBack]). */
+    private var turning: String? = null
 
     private fun turnBack(dialog: Visit, path: String) {
-        // Only what kind of page: its path names a device or an automation.
-        Log.i("VitroHandBack", "Home Assistant's dialog led to /${path.trim('/').substringBefore('/')}, out of reach without the sidebar: back to the dashboard")
+        // Only what kind of page: its path names a device or an automation, and a panel's is the owner's own word.
+        val kind = if (likeADashboard(path)) "…" else path.trim('/').substringBefore('/')
+        Log.i("VitroHandBack", "Home Assistant's dialog led to /$kind, out of reach without the sidebar: back to the dashboard")
         clear()
-        turning = true
-        main.post {
-            turning = false
+        turning = dialog.view
+        // Kept, so that a navigation that comes in between ends it ([clear]).
+        pending = Runnable {
+            clear()
             back(dialog.view, dialog.view)
-        }
+        }.also(main::post)
     }
 
     /** True if navigation left a dialog's page, so Back should remember the new destination. */
@@ -174,6 +183,7 @@ internal class DashboardHandBack(
     private fun cancelPending() {
         pending?.let(main::removeCallbacks)
         pending = null
+        turning = null
     }
 
     fun clear() {

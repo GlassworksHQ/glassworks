@@ -194,6 +194,31 @@ class AbsoluteQueryLinkTest {
         assertFalse("the host never hears of that page", host.locations.any { it != null && "/config" in it })
     }
 
+    /** The panel's owner has a panel at a path like a dashboard's, and someone may go elsewhere just as the dashboard comes back (#4302). */
+    @Test fun aPanelIsAWayOutTooAndANewNavigationGoesFirst() {
+        server.otherPanels = mapOf("office-tools" to "iframe")
+        for (elsewhere in listOf(false, true)) {
+            val fb = RecordingEngine()
+            val page = readyPage(fb, start)
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+            awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+            val fp = fb.fallbackPage()
+            val fpHost = fb.fallbackOpen().host
+            fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
+            idle()
+            fpHost.onLocationChange("$base/office-tools")
+            if (!elsewhere) {
+                awaitMain("the dashboard") { vitroView(page).visibility == View.VISIBLE }
+                assertNative(page, fp)
+                continue
+            }
+            page.load("$base/energy")
+            after(3_000)
+            assertFallback(page, fp)
+            assertEquals("$base/energy", fp.loads.last())
+        }
+    }
+
     @Test fun moreInfoQueryLinkOpensNativeSheetWhenSupportedAndKeepsCleanHistory() {
         val fb = RecordingEngine()
         val page = readyPage(fb, start)
