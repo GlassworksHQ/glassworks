@@ -259,6 +259,7 @@ internal class TodoHandle(context: Context, val uid: String) : FrameLayout(conte
 internal class TodoDrag(private val ctx: VitroCardContext, private val box: LinearLayout, private val dropped: (from: Int, to: Int) -> Unit) {
     private val slop = ViewConfiguration.get(ctx.context).scaledTouchSlop
     private val at = IntArray(2)
+    private var downX = 0f
     private var downY = 0f
     private var fingerY = 0f
 
@@ -279,13 +280,15 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (active) return // another finger, on another handle
+                downX = ev.rawX
                 downY = ev.rawY
                 // The page doesn't scroll under it.
                 v.parent?.requestDisallowInterceptTouchEvent(true)
             }
             MotionEvent.ACTION_MOVE -> {
                 fingerY = ev.rawY
-                if (!active && abs(fingerY - downY) > slop) start(v)
+                // In any direction: whoever takes the handle wants to drag.
+                if (!active && (abs(fingerY - downY) > slop || abs(ev.rawX - downX) > slop)) start(v)
                 if (row === v) place()
             }
             MotionEvent.ACTION_UP -> if (row === v) {

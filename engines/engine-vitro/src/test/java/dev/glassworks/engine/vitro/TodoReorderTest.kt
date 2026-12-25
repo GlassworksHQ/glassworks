@@ -28,12 +28,14 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /** The to-do card's reorder mode (#3587): what a drag moves, what Home Assistant is told and when, and what ends it. */
@@ -43,6 +45,12 @@ class TodoReorderTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val sent = ArrayList<JSONObject>()
+    /** Frames as on a screen: at none at all, what runs once a frame would run forever at the same moment. */
+    @Before fun frames() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
     private val answers = ArrayDeque<(Boolean, Any?, JSONObject?) -> Unit>()
     private val lists = ArrayList<(JSONObject) -> Unit>()
     private val toasts = ArrayList<HaToast>()
@@ -127,6 +135,8 @@ class TodoReorderTest {
         assertEquals("one list in Home Assistant's order, the done ones under it", listOf("a", "x", "b", "d"), names)
         assertEquals("each that isn't done", listOf("a", "x", "b"), handles.map { it.uid })
         assertTrue("48 px wide", handles.all { it.width == 48 && it.height == (it.parent as View).height })
+        val tops = handles.map { h -> IntArray(2).also(h::getLocationOnScreen)[1] }
+        assertEquals("one right after the other", tops.drop(1), tops.zip(handles) { y, h -> y + h.height }.dropLast(1))
         menu("Exit reorder mode")
         assertEquals(listOf("a", "b", "x", "d"), names)
         assertEquals(0, handles.size)
@@ -171,6 +181,21 @@ class TodoReorderTest {
         touch(h, MotionEvent.ACTION_CANCEL, finger)
         assertTrue("a canceled touch puts it back", (0 until 5).all { handles[it].uid == "${it + 1}" && (handles[it].parent as View).translationY == 0f })
         assertEquals(0, sent.size)
+    }
+
+    @Test fun aDragStartsInAnyDirection() {
+        show(plain("a", "b"))
+        menu()
+        val h = handle("a")
+        val row = h.parent as View
+        fun at(action: Int, x: Float) = MotionEvent.obtain(0, 0, action, x, 10f, 0).let { h.onTouchEvent(it); it.recycle() }
+        at(MotionEvent.ACTION_DOWN, 10f)
+        at(MotionEvent.ACTION_MOVE, 12f)
+        assertEquals("a tap that trembles", 0f, row.elevation)
+        at(MotionEvent.ACTION_MOVE, 40f)
+        assertTrue("sideways", row.elevation > 0f)
+        at(MotionEvent.ACTION_UP, 40f)
+        assertEquals("let go in its place", 0f to 0, row.elevation to sent.size)
     }
 
     @Test fun rowsOfOtherHeightsMakeRoomForItsOwn() {
