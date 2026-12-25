@@ -113,6 +113,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val blackout by lazy {
         dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = { cover.black = it }) { behind.dark = it; page?.setDark(it) }
     }
+
+    /** Black while the display is off, until the screensaver is there for who walks up ([dev.glassworks.screen.ScreenPolicy.onDarkPage]). */
+    private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = {}) {} }
+    private val showDarkPage: (Boolean) -> Unit = { darkPage.show(it, root) }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -388,15 +392,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
-            extensionLayer = runtime.extensions?.attach(this, covered = {
-                // Focus lost only because the display went dark isn't something in front ([PanelCover]).
-                PanelCover.covered(
-                    screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
-                    windowFocus = this@MainActivity.hasWindowFocus(),
-                    panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
-                        threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
-                        overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
-                )
+            // Focus lost only because the display went dark isn't something in front ([PanelCover]).
+            fun covered(windowFocus: Boolean) = PanelCover.covered(
+                screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
+                windowFocus = windowFocus,
+                panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
+                    threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
+                    overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
+            )
+            extensionLayer = runtime.extensions?.attach(this, covered = { covered(this@MainActivity.hasWindowFocus()) }, idleCovered = {
+                covered(PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving))
             }, hideMenu = {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 if (settingsOverlay.isShowing) settingsOverlay.hide()
@@ -441,6 +446,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
         glassworks.screen.onBlackout = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
+        glassworks.screen.onDarkPage = showDarkPage
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         runtime.panelScreen.picture = pictureOfThis
         runtime.panelScreen.hands = remoteHands
@@ -1354,20 +1360,26 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (resumed && (key == null || key.startsWith(KioskPrefs.SCREENSAVER))) extensionLayer?.bindIdle(prefs)
     }
 
+    /** Resumed, and the window has yet to hear about the focus. */
+    private var focusDue = false
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        focusDue = false
         if (hasFocus) window.hideBars() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
+        focusDue = !hasWindowFocus()
         // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.refresh()
         extensionLayer?.let {
             prefs.registerListener(idlePrefs)
             it.bindIdle(prefs)
         }
+        glassworks.screen.pageInFront()
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         window.hideBars()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
@@ -1376,6 +1388,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onPause() {
         resumed = false
+        glassworks.screen.darkenPage()
         extensionLayer?.let {
             prefs.unregisterListener(idlePrefs)
             it.pause()
@@ -1386,7 +1399,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     // ---- hidden settings gesture (doesn't consume the touch)
 
     private val screenPicture by lazy {
-        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = blackout::cover, private = ::ownPrivate)
+        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = { blackout.cover() ?: darkPage.cover() }, private = ::ownPrivate)
     }
 
     /** What proves someone stands at the panel is on screen: its menu, setup, a QR code. Never in a picture of it. */
@@ -1484,7 +1497,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> remoteTouch.finger(down = false)
         }
-        return try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev) }
+        return try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev); darkPage.after(ev) }
     }
 
     private fun dispatchTouch(ev: MotionEvent): Boolean {
@@ -2022,6 +2035,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.stayOn(SETUP_NO_TOUCH, false)
         glassworks.commandSink = null
         // Only this activity's own: a recreated one may have given its already.
+        if (glassworks.screen.onDarkPage === showDarkPage) glassworks.screen.onDarkPage = null
         if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
         if (runtime.panelScreen.hands === remoteHands) runtime.panelScreen.hands = null
         clarityFrames.release()
