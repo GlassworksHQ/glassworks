@@ -95,6 +95,15 @@ class SizedPictureLoadTest {
         assertEquals("fetched once: it has one size for all of them", 1, asked.size)
     }
 
+    /** At the usual size for every card, as before: drawn at the card's own, some look less like Home Assistant's (#2207). */
+    @Test fun anSvgIsDrawnOnceForCardsOfAnySize() {
+        files["/plan.svg"] = """<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#123456"/></svg>""".toByteArray()
+        assertEquals(listOf(720, 720, 720), shown("/plan.svg", listOf(1000, 200, 640)))
+        assertEquals("$asked", 1, asked.size)
+        assertEquals("and later, from the cache", listOf(720), shown("/plan.svg", listOf(1200)))
+        assertEquals("$asked", 1, asked.size)
+    }
+
     @Test fun cardsOfOneSizeShareAFetchAndOthersGetTheirOwn() {
         files["/photo.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
         assertEquals(listOf(640, 640, 480), shown("/photo.jpg", listOf(600, 620, 200)))

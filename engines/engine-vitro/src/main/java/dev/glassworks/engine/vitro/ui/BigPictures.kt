@@ -200,7 +200,8 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         // Freed while it was on its way here, as the last card that had it let it go: read again.
         if (bitmap?.isRecycled == true) return begin(ask)
         if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
-        natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
+        // An SVG has no sharper copy than this one, whatever size it says it has.
+        natural = VitroImageCache.naturalSize(bitmap)?.takeUnless { VitroImageCache.isDrawn(bitmap) } ?: (bitmap.width to bitmap.height)
         val long = max(bitmap.width, bitmap.height)
         val big = long > VitroCardContext.MAX_IMAGE_DIM
         if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)

@@ -41,7 +41,7 @@ internal object DataImageLoader {
             main.post {
                 val bmp = when (decoded) {
                     is Bitmap -> decoded
-                    is MdSvg -> runCatching { rasterize(decoded, context, box?.drawnLongSide ?: maxDim, naturalSizeOut) }.getOrNull()
+                    is MdSvg -> runCatching { rasterize(decoded, context, maxDim, naturalSizeOut) }.getOrNull()
                     else -> null
                 }
                 done(bmp)
@@ -90,6 +90,7 @@ internal object DataImageLoader {
             naturalSizeOut[0] = natW
             naturalSizeOut[1] = natH
         }
+        VitroImageCache.recordDrawn(bmp)
         VitroImageCache.recordNaturalSize(bmp, natW, natH)
         return bmp
     }

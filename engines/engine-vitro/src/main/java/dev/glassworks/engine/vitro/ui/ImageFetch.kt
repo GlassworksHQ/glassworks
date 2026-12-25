@@ -117,7 +117,7 @@ internal fun VitroCardContext.fetchBitmap(
                             box = box,
                         ) { bytes, length, total ->
                             // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
-                            SvgPicture.prepare(diagnosticUrl, bytes, length, total, box?.drawnLongSide ?: maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                            SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
                                 ?.let(drawSvg)
                             null
                         }

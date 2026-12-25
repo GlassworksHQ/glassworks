@@ -31,9 +31,6 @@ data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val m
         return min(max(drawn, STEP), min(max(w, h), most))
     }
 
-    /** The long side of a picture drawn to order (an SVG), whose own size says nothing. */
-    val drawnLongSide: Int get() = max(width, height).coerceIn(1, most)
-
     companion object {
         const val STEP = 64
     }

@@ -21,6 +21,8 @@ internal object VitroImageCache {
     private const val IMAGE_CACHE_KB = 12 * 1024
     private const val MAX_SVGS = 32
     private const val MAX_SIZES = 64
+    /** In [shapes], for an SVG: no box has it at another size. */
+    private const val DRAWN = 0L
 
     /** What marks a key's part for a picture read for a box; no address has it, as one ends at its first "#". */
     private const val BOX = "#box"
@@ -60,6 +62,17 @@ internal object VitroImageCache {
         (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
     }
 
+    /** The bitmaps drawn from an SVG. */
+    private val drawn = java.util.WeakHashMap<Bitmap, Unit>()
+
+    /**
+     * [bitmap] is an SVG's: drawn at [VitroCardContext.MAX_IMAGE_DIM] for a card of any size, as before #4153. At the card's own size
+     * some come out further from Home Assistant's than stretched (#2207).
+     */
+    fun recordDrawn(bitmap: Bitmap) = synchronized(drawn) { drawn[bitmap] = Unit }
+
+    fun isDrawn(bitmap: Bitmap): Boolean = synchronized(drawn) { bitmap in drawn }
+
     /** The pictures' own longest sides, px, by address, of the last [MAX_SIZES] loaded for a size of their own. */
     private val longest = object : LinkedHashMap<String, Int>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > MAX_SIZES
@@ -93,9 +106,11 @@ internal object VitroImageCache {
     fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
         if (box == null) return ""
         val shape = synchronized(shapes) {
-            loaded?.let(::naturalSize)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
+            if (loaded != null && isDrawn(loaded)) shapes[url] = DRAWN
+            else loaded?.let(::naturalSize)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
             shapes[url]
         } ?: return "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
+        if (shape == DRAWN) return ""
         val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
         val long = max(w, h)
         val usual = long / ImageBody.sampleOf(long, VitroCardContext.MAX_IMAGE_DIM)
