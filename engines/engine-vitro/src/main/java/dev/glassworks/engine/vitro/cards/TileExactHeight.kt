@@ -61,7 +61,9 @@ internal fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
  * exceed the height.
  */
 internal fun TileCardView.tileHeightSpec(heightMeasureSpec: Int): Int {
-    if (!isTile) return heightMeasureSpec
+    if (!isTile) {
+        return if (mushroomCardFillsContainer) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+    }
     val mod = activeCardMod
     if (mod.positionFixed) return heightMeasureSpec
     if (mod.fixedHeight == "auto") {

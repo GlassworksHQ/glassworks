@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.FrameLayout
-import android.widget.ScrollView
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -21,6 +20,9 @@ import kotlin.math.roundToInt
  */
 internal interface BottomInsetTarget {
     fun applyBottomInset(px: Int)
+
+    /** What the app draws over the bottom edge now ([BottomCover]), in the window's px, or null. */
+    fun applyBottomCover(area: Rect?) {}
 }
 
 /**
@@ -28,8 +30,9 @@ internal interface BottomInsetTarget {
  * hui-view-container, #2957): padded by it and not clipped to that padding, so the last card ends above the bar and the
  * cards still scroll under it. Added to the scroller's own bottom padding, which stays.
  */
-internal open class InsetScrollView(context: Context) : ScrollView(context), BottomInsetTarget {
+internal open class InsetScrollView(context: Context) : RoomyScrollView(context), BottomInsetTarget {
     private var inset = 0
+    override val insetPx: Int get() = inset
     private var lastMeasuredHeight = -1
     private var suppressFooterScroll = false
 
@@ -37,8 +40,13 @@ internal open class InsetScrollView(context: Context) : ScrollView(context), Bot
         if (px == inset) return
         setPadding(paddingLeft, paddingTop, paddingRight, paddingBottom - inset + px)
         inset = px
-        clipToPadding = px == 0
+        clipToPadding = px == 0 && endRoom.px == 0
         if (childCount > 0) (getChildAt(0) as? BottomInsetTarget)?.applyBottomInset(px)
+    }
+
+    override fun applyBottomCover(area: Rect?) {
+        endRoom.cover(area)
+        if (childCount > 0) (getChildAt(0) as? BottomInsetTarget)?.applyBottomCover(area)
     }
 
     override fun onViewAdded(child: View) {
@@ -137,7 +145,7 @@ internal open class InsetScrollView(context: Context) : ScrollView(context), Bot
                         .maxWithOrNull(compareBy<Pair<View, Rect>> { it.second.bottom }.thenByDescending { abs(it.second.centerX() - curRect.centerX()) })
                     if (above != null) return above.first.requestFocus(direction)
                 } else {
-                    val maxScroll = (sections.height - height).coerceAtLeast(0)
+                    val maxScroll = (sections.height + endRoom.px - height).coerceAtLeast(0)
                     if (scrollY < maxScroll) {
                         val below = contentFocusables
                             .map { it to rectInScroll(it) }
@@ -211,6 +219,13 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
     var safe = SafeArea.NONE
         private set
 
+    /** What the app draws over the bottom edge ([BottomCover]), handed on to each view as the bottom inset is. */
+    var cover: Rect? = null
+        set(value) {
+            field = value
+            for (i in 0 until childCount) target(getChildAt(i))?.applyBottomCover(value)
+        }
+
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
         val area = SafeArea.of(insets, this)
         if (area != safe) {
@@ -224,7 +239,10 @@ internal class SafeAreaHost(context: Context, private val reservedLeft: () -> In
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
         // A view built (or a cached one shown again) after the insets came, or since they changed.
-        target(child)?.applyBottomInset(safe.bottom)
+        target(child)?.run {
+            applyBottomInset(safe.bottom)
+            if (cover != null) applyBottomCover(cover)
+        }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

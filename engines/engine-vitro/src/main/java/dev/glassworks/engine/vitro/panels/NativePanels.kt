@@ -118,6 +118,7 @@ internal fun VitroView.showRecorderPanel(
         else HistoryPanelView(ctx, query, onFrontend, onNavigate, onBack, wide, reroute, worker)
     panel.saveSources = saveSources
     addView(panel, indexOfChild(sidebar), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    panel.applyBottomCover(bottomCover.area)
     sidebar.refresh()
     return true
 }
