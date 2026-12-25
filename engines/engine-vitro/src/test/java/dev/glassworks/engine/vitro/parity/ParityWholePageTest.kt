@@ -6,7 +6,10 @@ package dev.glassworks.engine.vitro.parity
 
 import android.app.Activity
 import android.app.Application
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.ScrollPath
+import java.util.TimeZone
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +27,15 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ParityWholePageTest {
+    private val zone = TimeZone.getDefault()
+
+    @After fun home() = inZone(zone)
+
+    private fun inZone(z: TimeZone) {
+        TimeZone.setDefault(z)
+        HaLocale.deviceZoneChanged(null)
+    }
+
     private fun stray(case: String): PixelDiff {
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "s1" }
@@ -31,7 +43,10 @@ class ParityWholePageTest {
         val c = ParityCase.loadAll(root).first { it.id == case }
         val ref = ParityReference.find(root, frame, c)!!
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val render = ParityRenderer(activity, frame, root, ParityShared.load(root)).render(c, ref)
+        val shared = ParityShared.load(root)!!
+        // In the zone HA's page was captured in, as the harness draws it.
+        inZone(TimeZone.getTimeZone(shared.haConfig!!.getString("time_zone")))
+        val render = ParityRenderer(activity, frame, root, shared).render(c, ref)
         return ParityCompare.measureVisual(c, frame, ref, render).first
     }
 
