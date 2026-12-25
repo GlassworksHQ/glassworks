@@ -320,7 +320,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         (background as? GradientDrawable)?.let { (it.mutate() as GradientDrawable).setStroke(0, Color.TRANSPARENT) }
         setBorderInset(0)
         setPadding(0, 0, 0, 0)
-        addView(errorCardContent(ctx), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(filledErrorCard(ctx), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         requestLayout()
         invalidate()
     }
