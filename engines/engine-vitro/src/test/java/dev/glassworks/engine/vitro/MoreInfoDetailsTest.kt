@@ -409,7 +409,12 @@ class MoreInfoDetailsTest {
                 scroll(sheet, y)
                 for (column in listOf(yaml.numbers, yaml.lines)) {
                     val pieces = pieces(column)
-                    for (p in pieces) assertEquals("$qualifiers $font at $y", p.height, p.layout.height)
+                    for (p in pieces) {
+                        // Android gives the empty line after the last one no height of its own. There's nothing in it to cut.
+                        val empty = p.text.endsWith("\n")
+                        if (empty) assertTrue("only the last", p === pieces.last() && p.layout.height <= p.height)
+                        else assertEquals("$qualifiers $font at $y", p.height, p.layout.height)
+                    }
                     for ((a, b) in pieces.zipWithNext()) assertEquals(a.bottom, b.top)
                 }
             }
