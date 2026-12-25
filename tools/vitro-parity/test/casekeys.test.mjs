@@ -114,5 +114,5 @@ test('DeviceParityRun reads every step the screens hand it', () => {
   const next = read('tools/vitro-parity/device.mjs').split("          id: current.id,\n          url:")[1].split('\n        });')[0];
   const handed = [...next.matchAll(/\? \{ ([a-zA-Z]+):/g)].map((m) => m[1]).filter((k) => k !== 'skipWeb' && k !== 'viewport');
   assert.ok(handed.length > 15 && handed.includes('energyCompare') && handed.includes('storage'), handed.join());
-  for (const key of handed) assert.match(run, new RegExp(`"${key}"`), key);
+  for (const key of handed) assert.ok(run.includes(`"${key}"`), key);
 });
