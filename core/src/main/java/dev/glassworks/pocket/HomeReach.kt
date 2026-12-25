@@ -128,7 +128,10 @@ object HomeReach {
         using?.takeIf { it.home == home.id && it.fits(homes, home) }?.way ?: settle(context, homes, home)
 
     /** An address that isn't the home's any more is nothing to go on with. */
-    private fun Using.fits(homes: Homes, home: Home) = way !is Way.At || way.url == homes.reach(home) || way.url == home.base || way.url == home.other?.url
+    private fun Using.fits(homes: Homes, home: Home) = way !is Way.At || isIts(homes, home, way.url)
+
+    /** Whether [url] is one of [home]'s addresses. */
+    internal fun isIts(homes: Homes, home: Home, url: String) = url == homes.reach(home) || url == home.base || url == home.other?.url
 
     /** Looks where [home] is reached now, and uses that from here on. */
     internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { using = Using(home.id, it) }

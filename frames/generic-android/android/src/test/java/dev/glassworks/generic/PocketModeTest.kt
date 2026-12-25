@@ -867,6 +867,8 @@ class PocketModeTest {
 
         fun end() = before.forEach { (name, was) -> field(name).set(null, was) }
     }
+    /** One that says itself what [atHome]'s address for outside is. Else it's dropped, as one it no longer has. */
+    private fun withBothAddresses(test: (HomeAssistant) -> Unit) = withHomeAssistant { ha -> ha.facts = HomeFacts(null, remote, null, null); test(ha) }
     private fun withHomeAssistant(test: (HomeAssistant) -> Unit) = HomeAssistant().let { try { test(it) } finally { it.end() } }
 
     private fun field(a: Activity) = views(front(a)).filterIsInstance<android.widget.EditText>().single()
@@ -926,6 +928,7 @@ class PocketModeTest {
 
         tap(a, "Away from home")
         assertFalse(KioskPrefs(app).homes!!.get(id)!!.addresses.firstOrNull()?.plain == true)
+        KioskPrefs(app).homes!!.change(id) { it.copy(networks = emptyList(), sure = null) } // out: at home it would open at the new one there
         type(a, base)
         await("their word for plain http") { idle(); true.takeIf { KioskPrefs(app).homes!!.get(id)!!.addresses.firstOrNull()?.plain == true } }
         settings()
@@ -1328,7 +1331,7 @@ class PocketModeTest {
     /** [tap] without the time around it. */
     private fun tapOnce(a: Activity, text: String) = views(front(a)).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == text }.performClick()
 
-    @Test fun theQuestionGoesWithTheNetworkItWasAbout() = withHomeAssistant {
+    @Test fun theQuestionGoesWithTheNetworkItWasAbout() = withBothAddresses {
         val a = atHome(sure = false)
         failsToLoad()
         pass(5_000)
@@ -1350,13 +1353,13 @@ class PocketModeTest {
         pass(1_300)
         assertTrue(texts(a).toString(), "Are you at Harbour House?" in texts(a))
         tapOnce(a, "I'm home here")
-        assertNull("that finger was on its way to Add an address", KioskPrefs(app).homes!!.current!!.sure)
+        assertEquals("that finger was on its way to Add an address", HOME, KioskPrefs(app).homes!!.current!!.sure)
         pass(1_100)
         on("cafe", which = 5) // the same Wi-Fi, connected again
         networkSays()
         pass(1_300)
         tapOnce(a, "I'm home here")
-        assertNull("nor one that was about the last network", KioskPrefs(app).homes!!.current!!.sure)
+        assertEquals("nor one that was about the last network", HOME, KioskPrefs(app).homes!!.current!!.sure)
         pass(1_100)
         assertEquals(emptyList<String>(), loads())
         tap(a, "I'm home here")
@@ -1365,14 +1368,14 @@ class PocketModeTest {
     }
 
     /** It comes up over a page someone is using. */
-    @Test fun theSmallQuestionTakesNoTapThatWasMeantForThePage() = withHomeAssistant {
+    @Test fun theSmallQuestionTakesNoTapThatWasMeantForThePage() = withBothAddresses {
         on("cafe")
         val a = atHome()
         drawn()
         fun yes(): android.view.View? = views(a.window.decorView).filterIsInstance<android.widget.TextView>().singleOrNull { it.isShown && it.text.toString() == "Yes" }
             ?.let { v -> generateSequence<android.view.View>(v) { it.parent as? android.view.View }.first { it.hasOnClickListeners() } }
         await("the question: ${texts(a)}") { pass(48); yes() }.performClick()
-        assertNull(KioskPrefs(app).homes!!.current!!.sure)
+        assertEquals(HOME, KioskPrefs(app).homes!!.current!!.sure)
         pass(1_100)
         yes()!!.performClick()
         assertEquals("cafe".hashCode().toLong(), KioskPrefs(app).homes!!.current!!.sure)
@@ -1457,7 +1460,7 @@ class PocketModeTest {
         assertEquals(listOf("https://ha.harbour.example/lovelace/0?external_auth=1"), loads())
     }
 
-    @Test fun onANetworkThatLooksLikeHomeItStartsOutsideAndMovesInOnceItsSure() = withHomeAssistant { ha ->
+    @Test fun onANetworkThatLooksLikeHomeItStartsOutsideAndMovesInOnceItsSure() = withBothAddresses { ha ->
         val a = atHome(sure = false)
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
         drawn()
@@ -1471,7 +1474,7 @@ class PocketModeTest {
         assertEquals("and it stays so on this Wi-Fi", there, loads().size)
     }
 
-    @Test fun whoeverUsesThePageIsNotMovedInUntilTheNextTime() = withHomeAssistant {
+    @Test fun whoeverUsesThePageIsNotMovedInUntilTheNextTime() = withBothAddresses {
         val a = atHome(sure = false)
         a.dispatchTouchEvent(android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_CANCEL, 0f, 0f, 0))
         drawn()
@@ -1482,7 +1485,7 @@ class PocketModeTest {
         assertTrue("${loads()} ${KioskPrefs(app).homes!!.current}", loads().last().startsWith("$local/"))
     }
 
-    @Test fun withNoInternetAtHomeOneTapSaysSo() = withHomeAssistant { ha ->
+    @Test fun withNoInternetAtHomeOneTapSaysSo() = withBothAddresses { ha ->
         val a = atHome(sure = false)
         failsToLoad()
         pass(3_500)
@@ -1505,7 +1508,7 @@ class PocketModeTest {
         assertTrue("and again only where it's needed", loads().last().startsWith("$remote/"))
     }
 
-    @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withHomeAssistant {
+    @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withBothAddresses {
         val a = atHome(sure = false)
         failsToLoad()
         pass(4_000)
@@ -1545,7 +1548,7 @@ class PocketModeTest {
     }
 
     /** At a friend's, whose router and Home Assistant have the same addresses as at home. */
-    @Test fun anotherHouseThatLooksTheSameGetsNothing() = withHomeAssistant { ha ->
+    @Test fun anotherHouseThatLooksTheSameGetsNothing() = withBothAddresses { ha ->
         ha.there = ha.words.replace("Harbour House", "Someone's")
         val a = atHome(sure = false)
         drawn()
@@ -1561,7 +1564,7 @@ class PocketModeTest {
 
     @Test fun aWifiWithItsOwnSignInPageGetsNothing() {
         on("home", portal = true)
-        val a = atHome()
+        val a = atHome(outside = null, sure = false)
         assertEquals(emptyList<String>(), loads())
         assertTrue(texts(a).toString(), "This Wi-Fi wants you to sign in first" in texts(a))
         on("home")
@@ -1639,6 +1642,18 @@ class PocketModeTest {
         opened!!.restart().resume()
         idle()
         assertTrue("also when that one never came: ${loads()}", loads().last().endsWith("/lovelace/garden?external_auth=1"))
+    }
+
+    /** Home Assistant has no address for outside any more. A page that's still there gets no token, and would stand still. */
+    @Test fun aPageAtAnAddressThatsGoneMovesToTheOneThereIs() {
+        atHome(sure = false)
+        drawn()
+        pass(6_000) // not only for someone who just came
+        assertTrue(loads().last().startsWith("$remote/"))
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = null) }
+        assertEquals("whoever asks first", local, KioskPrefs(app).haBase)
+        pass(48)
+        assertEquals("$local/lovelace/0?external_auth=1", loads().last())
     }
 
     @Test fun aPageOutsideStaysWhateverTheNetwork() {
@@ -1925,7 +1940,7 @@ class PocketModeTest {
      * under another one still says that it's shown.
      */
     private fun front(a: Activity): android.view.View {
-        val finder = finder(a) ?: return if (covered(a)) loading(a) else a.window.decorView
+        val finder = views(a.window.decorView).singleOrNull { it.javaClass.simpleName in listOf("HomeFinder", "HomeAddresses") } ?: return if (covered(a)) loading(a) else a.window.decorView
         val frame = finder.parent as android.view.View
         val all = loading(a).parent as android.view.ViewGroup
         assertTrue("the finder is over the loading screen", all.indexOfChild(frame) > all.indexOfChild(loading(a)))

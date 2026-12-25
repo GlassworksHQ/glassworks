@@ -255,6 +255,7 @@ class PocketActivity : Activity() {
         if (pageGone) newPage()
         val p = page ?: return
         loaded = true
+        openedAt = prefs.haBase
         val login = if (HaAuth.signedIn && auth.loginBase == prefs.haBase) null else auth.loginPage()
         if (login != null) {
             VitroSentinel.setupShown() // no dashboard on this start
@@ -277,6 +278,12 @@ class PocketActivity : Activity() {
 
     /** [page] was told to load something. */
     private var loaded = false
+
+    /** The address [page] is at, and got its tokens for. */
+    private var openedAt: String? = null
+
+    /** That's none of the home's any more: Home Assistant named another one, or someone changed it. The page gets no token there now. */
+    private val leftBehind get() = loaded && !pageGone && withHome { homes, home -> openedAt?.let { !HomeReach.isIts(homes, home, it) } } == true
 
     private inline fun <R> withHome(ask: (Homes, Home) -> R): R? = prefs.homes?.let { homes -> homes.current?.takeIf { it.base != null }?.let { ask(homes, it) } }
 
@@ -395,7 +402,7 @@ class PocketActivity : Activity() {
      */
     private fun networkChanged() {
         if (!visible || signsInElsewhere) return
-        if (withHome { homes, home -> HomeReach.stale(this, homes, home) && (failed || loading.isShowing || untouched || !HomeReach.stillGood(this, homes, home)) } == true || pageGone) openThere()
+        if (leftBehind || withHome { homes, home -> HomeReach.stale(this, homes, home) && (failed || loading.isShowing || untouched || !HomeReach.stillGood(this, homes, home)) } == true || pageGone) openThere()
         else if (loading.isStuck && HomeNetwork.now(this).any) open() // what it says and offers is about the network
         else if (pageShown) HaAuth.lookAround()
     }
@@ -450,7 +457,7 @@ class PocketActivity : Activity() {
         // one comes says whether the page may go on, and not the other way round.
         if (!handedOver && page != null && !HomeNetwork.now(this).any && !signsInElsewhere && withHome { _, home -> HomeReach.atHome(home) } == true) { closeForNow(); return openThere() }
         // Home by now, or out: the page goes on where the home is reached best.
-        if (!handedOver && !signsInElsewhere && withHome { homes, home -> HomeReach.stale(this, homes, home) } == true) return openThere()
+        if (!handedOver && !signsInElsewhere && (leftBehind || withHome { homes, home -> HomeReach.stale(this, homes, home) } == true)) return openThere()
         if (!handedOver && pageGone && left != null) return openThere()
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open() else if (!handedOver && pageShown) HaAuth.lookAround()
@@ -646,6 +653,7 @@ class PocketActivity : Activity() {
         handler.removeCallbacks(retry)
         showConnecting(url)
         loaded = true
+        openedAt = url
         page?.load(auth.loginPageAt(url, where, plain))
     }
 
