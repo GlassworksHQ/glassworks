@@ -472,12 +472,6 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
             super.onWindowVisibilityChanged(visibility)
             pulse?.sync()
         }
-
-        /** A chip that leaves the window no longer spills: its card keeps a list of the views that do. */
-        override fun onDetachedFromWindow() {
-            spill.unspill()
-            super.onDetachedFromWindow()
-        }
     }
 
     private fun buildChip(c: JSONObject): LinearLayout {
