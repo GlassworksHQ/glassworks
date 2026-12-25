@@ -413,7 +413,7 @@ class ScreenPolicy(
         runCatching { ctx.unregisterReceiver(screenReceiver) }
         brightnessObserver?.let { ctx.contentResolver.unregisterContentObserver(it) }
         brightnessObserver = null
-        if (testHeld) endTestHold("stopped")
+        if (testHeld || keptHold != null) endTestHold("stopped")
         letGo()
     }
 

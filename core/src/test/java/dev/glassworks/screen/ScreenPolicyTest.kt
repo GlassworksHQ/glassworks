@@ -1416,6 +1416,23 @@ class ScreenPolicyTest {
         after.stop()
     }
 
+    /** A test's hold ends when the policy stops, the one that still waits for its boot as well. */
+    @Test fun aHoldThatWaitsEndsWithThePolicy() {
+        killedInATest()
+        bootCount(null)
+        val after = policy()
+        after.start(context)
+        assertTrue(holdFile.exists())
+        after.stop()
+        assertFalse(holdFile.exists())
+        bootCount(7)
+        after.start(context)
+        advance(2_000)
+        assertFalse(after.testHeld)
+        assertEquals(null, after.testDashboard)
+        after.stop()
+    }
+
     /** Two boots nobody knew are no proof they are the same: such a hold isn't taken up. Android 6 has no count, and its limits do. */
     @Test fun anUnknownBootIsNeverTakenForAnother() {
         bootCount(null)

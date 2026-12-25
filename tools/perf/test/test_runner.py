@@ -3260,6 +3260,23 @@ class TestDashboardLost(unittest.TestCase):
         self.assertIn("**The app didn't take the test dashboard again** before graded run 2: not measured", md)
         self.assertIn("1 of 3 graded runs failed or are missing", md)
 
+        # The folder grades again from its raw files: the run left out is written down, not lost.
+        def regrade():
+            return subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "regrade.py"), out, "--allow-provisional",
+                                   "--dry-run"], capture_output=True, text=True, timeout=60)
+        again = regrade()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        journal = os.path.join(out, "testdash.jsonl")
+        with open(journal) as f:
+            lines = f.readlines()
+        self.assertEqual(len(lines), 2)
+        with open(journal, "w") as f:
+            f.write(lines[0])                       # run 2's: run 3's is gone, which only the stored report still says
+        self.assertIn("some of testdash.jsonl", regrade().stderr)
+        with open(journal, "w") as f:
+            f.write(lines[1])
+        self.assertIn("some are missing", regrade().stderr)
+
 
 class EngineNotSaid(unittest.TestCase):
     """A kiosk that doesn't say its engine: --engine vitro is refused before anything changes; without --engine the run
