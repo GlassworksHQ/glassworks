@@ -84,7 +84,9 @@ class WifiChangeTest {
             if (backOk) on = to else if (targetUp && on?.name == p.target) on = null // switched off
             done(backOk)
         }
-        override fun reaches(done: (Boolean) -> Unit) { reachAsks++; done(reach) }
+        /** What happens while Home Assistant is asked. */
+        var whileAsked: () -> Unit = {}
+        override fun reaches(done: (Boolean) -> Unit) { reachAsks++; whileAsked(); done(reach) }
         override fun armHotspot() { hotspotArms++ }
     }
 
@@ -765,6 +767,21 @@ class WifiChangeTest {
         assertEquals(State.Idle(Last.Joined("Garden Shed")), c.state)
     }
 
+    /** The last try saved it, and it couldn't be undone yet: an empty password means that one, not an open network. */
+    @Test fun anEmptyPasswordAfterATryThatSavedTheNetworkUsesThatOne() {
+        radio.backOk = false
+        startAndJoin()
+        radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
+        assertTrue((c.state as State.Idle).last is Last.Stuck)
+        radio.on = home
+        val used = radio.savedUsed.size
+        assertNull(c.start("Garden Shed", ""))
+        advance(2_000)
+        assertEquals("the first join only", listOf("Garden Shed"), radio.joins)
+        assertEquals(used + 1, radio.savedUsed.size)
+        assertTrue("undoing it still forgets it", store.saved?.before?.kept?.isEmpty() != false)
+    }
+
     @Test fun anEmptyPasswordForANewNetworkJoinsItAsOpen() {
         startAndJoin(password = "")
         assertEquals(listOf("Garden Shed"), radio.joins)
@@ -814,6 +831,17 @@ class WifiChangeTest {
         assertEquals(home, radio.on)
         assertTrue("it was chosen, so it stays saved", "Garden Shed" in radio.saved)
         assertNull("Home Assistant answered on the old one: the choice was wrong", store.chosen)
+    }
+
+    /** Android moved the panel while Home Assistant was asked: a way back to where it was before that would be wrong. */
+    @Test fun aPanelThatMovesDuringTheCheckIsLeftWhereItIs() {
+        rebootedOnTheOldNetwork()
+        radio.whileAsked = { radio.on = Network("Attic", 9) }
+        change().resume()
+        assertNull("no change to the chosen network", store.saved)
+        advance(60_000)
+        assertTrue(radio.savedUsed.isEmpty() && radio.backs.isEmpty())
+        assertEquals("it doesn't look again in this boot", "count:2", store.chosen?.boot)
     }
 
     /** After a power cut Home Assistant can start after the panel: that isn't held against the chosen network. */

@@ -257,9 +257,12 @@ export function fileName(name, taken) {
   return file;
 }
 
+/** The CRC-32 polynomial zip uses (edb88320 in hex), as the signed number JavaScript's bit operations work with. */
+const POLYNOMIAL = -306674912;
+
 const CRC = Uint32Array.from({ length: 256 }, (_, n) => {
   let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  for (let k = 0; k < 8; k++) c = c & 1 ? POLYNOMIAL ^ (c >>> 1) : c >>> 1;
   return c;
 });
 
@@ -272,28 +275,28 @@ export function zip(files, at = new Date()) {
   let offset = 0;
   for (const [name, text] of files) {
     const n = utf8.encode(name), data = utf8.encode(text);
-    let crc = 0xffffffff;
+    let crc = -1; // every bit set
     for (const b of data) crc = CRC[(crc ^ b) & 0xff] ^ (crc >>> 8);
     // Version 2.0, names in UTF-8, stored; then the time, the sum and both sizes: the same in both records.
     const common = [20, 0x0800, 0, time, date];
-    const sizes = [(crc ^ 0xffffffff) >>> 0, data.length, data.length];
-    out.push(record(0x04034b50, common, sizes, [n.length, 0]), n, data);
-    index.push(record(0x02014b50, [20, ...common], sizes, [n.length, 0, 0, 0, 0], [0, offset]), n);
+    const sizes = [~crc >>> 0, data.length, data.length];
+    out.push(record('PK\x03\x04', common, sizes, [n.length, 0]), n, data);
+    index.push(record('PK\x01\x02', [20, ...common], sizes, [n.length, 0, 0, 0, 0], [0, offset]), n);
     offset += 30 + n.length + data.length;
   }
   const size = index.reduce((a, b) => a + b.length, 0);
-  out.push(...index, record(0x06054b50, [0, 0, files.length, files.length], [size, offset], [0]));
+  out.push(...index, record('PK\x05\x06', [0, 0, files.length, files.length], [size, offset], [0]));
   const whole = new Uint8Array(out.reduce((a, b) => a + b.length, 0));
   let i = 0;
   for (const part of out) { whole.set(part, i); i += part.length; }
   return whole;
 }
 
-/** A zip record, little-endian: its 4-byte [mark], then groups of numbers, by turns 2 and 4 bytes each. */
+/** A zip record, little-endian: its [mark], then groups of numbers, by turns 2 and 4 bytes each. */
 function record(mark, ...groups) {
   const bytes = [];
   const put = (v, n) => { for (let i = 0; i < n; i++) bytes.push((v >>> (8 * i)) & 0xff); };
-  put(mark, 4);
+  for (const c of mark) put(c.charCodeAt(0), 1);
   groups.forEach((g, i) => g.forEach((v) => put(v, i % 2 ? 4 : 2)));
   return Uint8Array.from(bytes);
 }
