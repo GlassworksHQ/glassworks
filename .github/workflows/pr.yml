@@ -1086,15 +1086,15 @@ jobs:
       # The hello shard (shards/hello, #940), built as a third-party author builds one: its own Gradle build, with the
       # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
       # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
-      # will (HelloPackageTest).
+      # will (HelloPackageTest). Every official shard runs checkShard too, as the marketplace does.
       - name: The hello shard builds against them
-        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test the photo screensaver against the published SDK
-        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test the gestures shard against the published SDK
-        run: ./gradlew -p shards/gestures --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/gestures --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test Now Playing against the published SDK
-        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
 
       # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
       # checked (checkShard) as its author would.
@@ -1165,7 +1165,7 @@ jobs:
       - name: The shard libraries to mavenLocal
         run: ./gradlew --no-daemon publishToMavenLocal
       - name: The intercom shard builds, and its tests pass
-        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest checkShard
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
