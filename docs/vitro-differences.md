@@ -57,6 +57,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A swipe that reaches the end of the rows in a low entities card | It stops there. Only the next swipe moves the page (tried on its page, 2026.12) | The page moves on in the same swipe | It feels smoother, and the calendar's list does the same | #4194, `EntitiesScrollTest` |
 | An entities card in a vertical stack or a grid card with a set number of rows that's too low for it | It runs on past its place, over the cards under it (tried on its page, 2026.12) | It ends where its place does, and its rows scroll in it | Cards over each other can't be read or tapped | #4194, `EntitiesScrollTest` |
 | A gauge given one row in a section, on Home Assistant 2026.10 | It squeezes the gauge into one row; from 2026.11 on it gives it two (read in the source, not tried) | Two rows on every release | A gauge can't be read in one row | #4236, `CoreCardGridSizesTest` |
+| The dot at the end of a small light card's arc, at full brightness | Missing in Firefox and on a panel (seen on its page at 150 px). The dot is a dash of no length, half a unit before the arc's end, and the browser leaves it out. Chromium draws it | The dot is there | It's what Home Assistant asks the browser for, and it shows where to take the slider | The parity case `m-light-light-on-full` |
 
 ## Tile features
 
