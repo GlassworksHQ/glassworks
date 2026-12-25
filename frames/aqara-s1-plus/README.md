@@ -132,6 +132,7 @@ Here is where each feature stands today. ✅ means it works: anything that depen
 | Vitro, the native dashboard renderer (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)) | Beta · off by default; turns itself off if the app keeps crashing right after it starts |
 | Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
 | Phone setup via temporary setup Wi-Fi | ✅ Works |
+| Change Wi-Fi after setup (Network page, goes back on its own if the new network fails) | 🧪 New · unit-tested, awaiting hardware run |
 | Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |
 | Bluetooth proxy (listen and active GATT connections) | ✅ Works |
 | Hands-free app updates from Home Assistant | ✅ Works from v0.4.1 onward ([one manual update](#updates) needed on older versions) |
