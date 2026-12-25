@@ -119,6 +119,8 @@ class SetupOverlay(
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
+        /** With [signinMoved]: it is another Home Assistant, which somebody chose, not the same one moved. */
+        val signinChosen: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
@@ -1234,7 +1236,11 @@ class SetupOverlay(
         }
         qrGlow.visibility = View.VISIBLE
         cardTitle.text = T("onboarding.signin.title")
-        cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
+        cardBody.text = when {
+            !m.signinMoved -> T("onboarding.signin.body")
+            m.signinChosen -> T("onboarding.signin.chosen")
+            else -> T("onboarding.signin.moved")
+        }
         plainLeft.text = T("onboarding.signin.on_panel")
         plainLeft.visibility = View.VISIBLE
         plainLeft.setOnClickListener { onUsePanel?.invoke() }

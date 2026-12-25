@@ -99,9 +99,12 @@ class KioskPrefs(
     /** The id of the Home Assistant at [haUrl], as it announces it on the network; null while that isn't known. */
     val haUrlId: String? get() = sp.getString("ha_url_id", null)
 
-    /** [id] goes with [url]: without one, an earlier address's isn't kept. [also]: saved in the same step, or not at all. */
-    fun setHaUrl(url: String, source: String, id: String? = null, also: (SharedPreferences.Editor) -> Unit = {}) =
-        sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).also(also).commit()
+    /** Somebody chose the Home Assistant at [haUrl] over the panel's earlier one ([dev.glassworks.discovery.HaDiscovery.useOther]). */
+    val haUrlChosen: Boolean get() = sp.getBoolean("ha_url_chosen", false)
+
+    /** [id] and [chosen] go with [url]: without them, an earlier address's aren't kept. [also]: saved in the same step, or not at all. */
+    fun setHaUrl(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}) =
+        sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the

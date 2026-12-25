@@ -144,6 +144,7 @@
   "onboarding.find.checking": "Checking…",
   "onboarding.signin.title": "Scan to sign in",
   "onboarding.signin.body": "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen.",
+  "onboarding.signin.chosen": "Scan this QR code with your phone to sign in to the Home Assistant you chose.",
   "onboarding.signin.moved": "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again.",
   "onboarding.signin.on_panel": "Sign in on this panel instead",
   "onboarding.signin.checking": "Connecting to Home Assistant…",

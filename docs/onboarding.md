@@ -448,7 +448,8 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
 - **Home Assistant moves (#467).** The sign-in is for the origin it was issued at (`ha_base`). When the
   dashboard's Home Assistant has another origin (DHCP moved it and discovery found the new address, or https
   was turned on at the same host), the panel asks to sign in again: the Sign-in step shows instead of HA's
-  login page, with "Home Assistant moved to a new address. Sign in again.", and its QR code works on a frame
+  login page, with "Home Assistant moved to a new address. Sign in again." (or, when somebody chose another
+  Home Assistant with **Use it**, a line that says so), and its QR code works on a frame
   without touch. On a screen nothing else can wake, the step wakes it and keeps it on. The phone's setup page
   and Manage say the dashboard isn't signed in and offer the sign-in, HA's *Signed in* sensor says `no`, and
   the settings menu drops its Dashboard sign-in row, as with no sign-in.
