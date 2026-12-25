@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOr
@@ -409,6 +410,7 @@ internal class BrightnessDialView(
         on = isOn
         fraction = frac.coerceIn(0f, 1f)
         basePath = MdiIcons.pathFor(iconName)
+        if (basePath.isEmpty) IconSets.await(this, iconName)
         tint = iconColor
         dims = dimmable
         if (!enabled && touchMode != TOUCH_NONE) {

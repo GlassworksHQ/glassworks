@@ -87,6 +87,9 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
         acted()
     }
 
+    /** Whether nobody did anything here for [ms], nor does now. Any thread. */
+    fun leftAloneFor(ms: Long): Boolean = !fingerDown && (answersUntil == NEVER || clock() - answersUntil >= ms - ANSWER_MS)
+
     /** Someone did something here: its answer, and all else for a while, draws at once. */
     fun acted() {
         answersUntil = clock() + ANSWER_MS

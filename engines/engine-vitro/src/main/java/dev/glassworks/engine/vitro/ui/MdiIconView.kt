@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.view.View
+import dev.glassworks.engine.vitro.icons.IconSets
 
 /**
  * A view that draws an MDI glyph of its own ([MdiIconView], or a row that draws its icon itself): it looks its glyph
@@ -49,6 +50,7 @@ class MdiIconView(context: Context) : View(context), IconHost {
         val mayBeStandIn = MdiIcons.isLoading
         val path = MdiIcons.pathFor(name)
         if (mayBeStandIn) MdiIcons.redrawWhenReady(this)
+        if (path.isEmpty) IconSets.await(this, name)
         // The same glyph in the same color: nothing to draw again (a state update that keeps the icon).
         if (picture == null && path === iconPath && name == iconName && color == tintColor) return
         picture = null
