@@ -76,8 +76,8 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
     private val tint: Int? = if (small && !soft) null else layers.map { it.color or OPAQUE }.distinct().singleOrNull()
 
     /**
-     * What a tile is copied with. From Android 10 on a new Paint filters bitmaps by itself: every piece of the tile then takes a draw of
-     * its own, and a dashboard of small shadows skipped 7 points more refreshes for the same picture (Shelly Wall Display XL, 2026-12-25).
+     * What a tile is copied with, unfiltered but for a [soft] one, which is drawn larger than it is. Said here, as a new Paint filters
+     * bitmaps by itself from Android 10 on.
      */
     private val copy = Paint().apply { isFilterBitmap = soft }
     private val from = Rect()
