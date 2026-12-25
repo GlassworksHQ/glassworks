@@ -434,7 +434,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         refused: () -> Unit = {}, done: (Bitmap?) -> Unit,
     ) {
         val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim) }
-        if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, refused, done).start()
+        if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done, refused).start()
     }
 
     /** Runs [action] at the first frame that shows [view], or [dropped] when it leaves the page before that. */

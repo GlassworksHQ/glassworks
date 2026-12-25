@@ -119,8 +119,8 @@ internal class PictureAsk(
     private val pictures: PicturesAgain,
     private val main: Handler,
     private val fetch: (done: (LoadedPicture) -> Unit) -> Unit,
-    private val refused: () -> Unit = {},
     private val done: (Bitmap?) -> Unit,
+    private val refused: () -> Unit = {},
 ) : View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
     /** Waits for the first frame that shows [view] ([observer]), for the connection after [since], or for nothing. */
     private enum class Wait { NONE, SHOWN, CONNECTION }
