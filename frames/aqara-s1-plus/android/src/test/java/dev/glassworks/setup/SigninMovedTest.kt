@@ -96,5 +96,8 @@ class SigninMovedTest {
             Mockup.idle()
             Mockup.save(name, s)
         }
+        val chosen = screen(Input.TOUCH, signinMoved = true, chosen = true)
+        Mockup.idle()
+        Mockup.save("setup-signin-chosen", chosen)
     }
 }
