@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
+import dev.glassworks.manage.manageText
 import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
 import dev.glassworks.i18n.Catalog
@@ -354,7 +355,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
         }
-        settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess }
+        settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess; lock = glassworks.pinLock(this@MainActivity) }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this)
         root = android.widget.FrameLayout(this)
@@ -418,6 +419,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
         glassworks.screen.onBlackout = { blackout.show(it, root) }
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
+        runtime.panelScreen.picture = pictureOfThis
+        runtime.panelScreen.hands = remoteHands
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
@@ -1300,6 +1303,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun onResume() {
         super.onResume()
         resumed = true
+        // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
+        if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) settingsOverlay.refresh()
         extensionLayer?.let {
             prefs.registerListener(idlePrefs)
             it.bindIdle(prefs)
@@ -1320,6 +1325,59 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     // ---- hidden settings gesture (doesn't consume the touch)
+
+    private val screenPicture by lazy {
+        dev.glassworks.manage.ScreenPicture(window, root, page = { page }, blackout = blackout::cover, private = ::showsPrivate)
+    }
+
+    /** What proves someone stands at the panel is on screen: its menu, setup, a QR code. Never in a picture of it. */
+    private fun showsPrivate() =
+        // Home Assistant's login page, where someone types their name and password: setup's, or after a sign-out.
+        (usePanelLogin && !HaAuth.signedIn) || FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase) ||
+            // On screen, not only open: each of them fades out after it's closed, and shows all it had until then.
+            listOf(setupOverlay, settingsOverlay, threadJoinOverlay).any { it.isShown }
+
+    /** The screen for the Manage page ([dev.glassworks.manage.PanelScreen]). */
+    private val pictureOfThis: (Int, (dev.glassworks.manage.PanelScreen.Shot) -> Unit) -> Unit = { maxSide, done ->
+        screenPicture.take(maxSide, asleep = !screenLit(), front = resumed, done = done)
+    }
+
+    /** A browser's touches ([dev.glassworks.manage.ManageRemote]), on this activity's layers. */
+    private val remoteTouch by lazy { dev.glassworks.manage.RemoteTouch(root, refused = ::refusesRemote) }
+
+    private val remoteHands = object : dev.glassworks.manage.AppScreen.Hands {
+        override fun release() = remoteTouch.release()
+
+        override fun touch(gesture: dev.glassworks.manage.ManageRemote.Gesture, done: (String?) -> Unit) {
+            // On the screensaver a touch only wakes, as a finger's does ([idleTouch]).
+            if (extensionLayer?.screensaverShowing == true) { glassworks.screen.userActivity(); return done(null) }
+            if (refusesRemote() == null) glassworks.screen.userActivity()
+            remoteTouch.play(gesture, done)
+        }
+
+        override fun press(key: dev.glassworks.manage.PanelScreen.Key, done: (String?) -> Unit) {
+            if (key == dev.glassworks.manage.PanelScreen.Key.WAKE) { glassworks.screen.wake("remote_control"); return done(null) }
+            if (key == dev.glassworks.manage.PanelScreen.Key.BACK && resumed && !hasWindowFocus() && !showsPrivate()) {
+                // A list or a dialog of a card's own is in front, in a window no touch here reaches: Back closes it, as at the panel.
+                return dev.glassworks.platform.AppWindows.back(window.decorView) { closed -> done(if (closed) null else manageText("manage.remote.covered")) }
+            }
+            refusesRemote()?.let { return done(it) }
+            glassworks.screen.userActivity()
+            if (key == dev.glassworks.manage.PanelScreen.Key.BACK) onBackPressed() else goHome()
+            done(null)
+        }
+    }
+
+    /** Why a browser's touch does nothing now, or null: the panel's own screens are for the person in front of it. */
+    private fun refusesRemote(): String? = when {
+        !runtime.panelScreen.inControl -> manageText("manage.remote.ended")
+        showsPrivate() -> manageText("manage.remote.private")
+        !screenLit() -> manageText("manage.remote.dark")
+        !resumed || !hasWindowFocus() -> manageText("manage.remote.covered")
+        else -> null
+    }
+
+    private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
     private var wakeKeyCode: Int? = null
 
@@ -1353,6 +1411,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { dispatchTouch(ev) } finally { blackout.after(ev) }
 
     private fun dispatchTouch(ev: MotionEvent): Boolean {
+        // A browser's gesture doesn't come through here: this is a finger, and it wins.
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> remoteTouch.finger(down = false)
+        }
         val route = idleTouch.route(ev)
         extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {
@@ -1385,7 +1448,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The touch in a dialog woke a screen that slept with its backlight off, whose black lies under the dialog. */
     private var dialogTouchWoke = false
 
-    /** As [dispatchTouchEvent] and [blackoutView] have it for the page. */
+    /** As [dispatchTouchEvent] and [blackout] have it for the page. */
     override fun takesDialogTouch(ev: MotionEvent): Boolean {
         val down = ev.actionMasked == MotionEvent.ACTION_DOWN
         val woke = extensionLayer?.consume(ev.actionMasked) == true
@@ -1883,6 +1946,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.screen.stayOn(NOT_READY, false)
         glassworks.screen.stayOn(SETUP_NO_TOUCH, false)
         glassworks.commandSink = null
+        // Only this activity's own: a recreated one may have given its already.
+        if (runtime.panelScreen.picture == pictureOfThis) runtime.panelScreen.picture = null
+        if (runtime.panelScreen.hands === remoteHands) runtime.panelScreen.hands = null
         clarityFrames.release()
         handler.removeCallbacksAndMessages(null)
         // The page's session goes with this activity: a recreate (Kiln's set_locale, a font scale change) opens its own,

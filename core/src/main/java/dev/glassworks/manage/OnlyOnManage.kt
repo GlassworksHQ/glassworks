@@ -20,6 +20,7 @@ fun onlyOnManage(adb: Boolean, networkAdb: Boolean, installs: Boolean, reboot: B
     val security = "/${ManagePages.SECURITY}"
     return listOfNotNull(
         OnlyOnManage(SettingsNav.OVERVIEW, manageText("manage.nav.panels"), ManagePages.PANELS),
+        OnlyOnManage(SettingsNav.OVERVIEW, manageText("manage.backup.row"), "/${ManagePages.BACKUP}"),
         if (reboot) OnlyOnManage(SettingsNav.OVERVIEW, manageText("manage.overview.reboot"), "/") else null,
         if (installs) OnlyOnManage(SHARDS_PAGE, manageText("manage.shards.install"), "/$SHARDS_PAGE") else null,
         OnlyOnManage(LOG_PAGE, manageText("manage.log.searchLabel"), "/$LOG_PAGE"),

@@ -107,4 +107,11 @@ class HaUrlsTest {
         assertFalse(HaUrls.looksLikeHaManifest(404, "{}"))
         assertFalse(HaUrls.looksLikeHaManifest(200, "<html>"))
     }
+
+    @Test fun theAddressInUseIsTriedFirstWhileItIsStillOneOfThem() {
+        val found = listOf("http://homeassistant.local:8123", "http://192.0.2.10:8123")
+        assertEquals(found.reversed(), HaDiscovery.inOrder(found, "http://192.0.2.10:8123"))
+        assertEquals("not one of this Home Assistant's any more", found, HaDiscovery.inOrder(found, "http://192.0.2.99:8123"))
+        assertEquals(found, HaDiscovery.inOrder(found, null))
+    }
 }

@@ -1,0 +1,10 @@
+<!-- The panel's PIN on the Manage page (ManagePin): the code sign-in's second step, and the Security page's dialog. Each
+     fragment starts at its @name line; {{key}} takes an escaped value, {{key_html}} markup made by ManagePin. No words
+     here: every text comes from the catalogs. The fields are passwords, so no digit typed shows. -->
+<!--@dialog--><div class="scrim"><form class="dlg" method="post" action="/manage/code">{{hidden_html}}<h2>{{title}}</h2><p>{{text}}</p><input class="fld" type="password" name="pin" inputmode="numeric" autocomplete="off" maxlength="8" required autofocus aria-label="{{label}}">{{problem_html}}<p style="margin:18px 0 0;font-size:15px">{{forgot}}</p><div class="dbtns"><a class="pill" href="/">{{cancel}}</a><button class="pill primary" type="submit">{{action}}</button></div></form></div>
+<!--@hidden--><input type="hidden" name="{{name}}" value="{{value}}">
+<!--@problem--><p class="err" role="alert">{{text}}</p>
+<!--@fields--><div class="flds">{{fields_html}}</div>{{note_html}}
+<!--@field--><input class="fld" type="password" name="{{name}}" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="{{label}}" aria-label="{{label}}"{{focus}}>
+<!--@note--><p style="margin:14px 0 0;font-size:15px">{{text}}</p>
+<!--@off--><button class="pill" type="submit" name="clear" value="1">{{label}}</button>
