@@ -522,7 +522,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private val above = List(3) { PlateStack.Pose() }
     private val lies = List(3) { PlateStack.Pose() }
     private val screen = List(3) { i -> PlateStack.Look().apply { glass = 1f; lit = SCREEN_LIT[i]; sheen = 0.5f; rim = 0.9f; standing = 1f } }
-    private val inMark = List(3) { i -> if (i == 0) PlateStack.Look.lit() else PlateStack.Look.outline(if (i == 1) PlateStack.SECOND else PlateStack.THIRD) }
+    private val inMark = List(3) { i -> PlateStack.Look().apply { glass = 1f; lit = WelcomeMotion.SOLID[i]; sheen = WelcomeMotion.SOLID[i]; rim = 1f } }
     private val dim = List(3) { i -> PlateStack.Look().set(screen[i]).apply { glass = 0f; rim = 0f } }
     private val nothing = PlateStack.Look()
     private val fromPose = List(3) { PlateStack.Pose() }

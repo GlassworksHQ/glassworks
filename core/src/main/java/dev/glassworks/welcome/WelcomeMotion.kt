@@ -423,7 +423,9 @@ class WelcomeMotion : WelcomeShow() {
         private val UP = floatArrayOf(0f, -1f, 0.7071f)
         private val UPRIGHT = floatArrayOf(0f, -0.8165f, 0.5774f)
         private const val GAP = 19f
-        private val SOLID = floatArrayOf(0.95f, 0.62f, 0.42f)
+
+        /** How much color each pane has, the top one first. The plain one ends with the same. */
+        val SOLID = floatArrayOf(0.95f, 0.62f, 0.42f)
 
         /** The boot's own look at rest (branding/boot/stack.py W and TRANS): the lower outlines 5 units wide, the top plate's color. */
         private val BOOT_LINE = floatArrayOf(1f, 0.45f, 0.2f)
