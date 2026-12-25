@@ -165,7 +165,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         // ha-control-select-menu without leading icon: 20px start, 10px end; zero top/bottom padding so the 1.4
         // line-height 2-line column (36.4px) centers inside the 42px tile feature row without clamping at 30px.
         setPaddingRelative(ctx.px(20f), 0, ctx.px(10f), 0)
-        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+        featureRipple(ctx)
         isClickable = true
         isFocusable = true
         leading?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(10f) }) }

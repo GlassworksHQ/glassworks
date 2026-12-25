@@ -11,6 +11,7 @@ import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSpill
@@ -30,10 +31,12 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import kotlin.math.roundToInt
 
 internal fun cssText(
     ctx: VitroCardContext, sizeCss: Float, color: Int, weight: Int = Inter.REGULAR, exactEllipsis: Boolean = false,
-): TextView = GeckoCutText(ctx.context).apply {
+    view: GeckoCutText = GeckoCutText(ctx.context),
+): TextView = view.apply {
     this.exactEllipsis = exactEllipsis
     setTextSize(TypedValue.COMPLEX_UNIT_DIP, sizeCss * ctx.theme.fontScale)
     setTextColor(color)
@@ -55,6 +58,24 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
     val text = android.text.SpannableString(tv.text)
     text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
+}
+
+/**
+ * [tv] takes the page's direction and sits on GeckoView’s normal line box, its baseline too (#4007): a taller one (#4103)
+ * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]).
+ */
+internal fun normalLineBox(tv: TextView) {
+    val fm = tv.paint.fontMetrics
+    val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text))
+    val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
+    val line = (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt()
+    if (tv.minHeight != line) tv.minHeight = line
+    // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
+    tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
+    if (tv !is GeckoCutText) return
+    tv.pageParagraph = true
+    tv.setNormalLineBox(line, above.roundToInt())
 }
 
 /** [lineBox] for a text on a tight line that no box clips: its letters show past the line, above and below ([INK_FREE]). */

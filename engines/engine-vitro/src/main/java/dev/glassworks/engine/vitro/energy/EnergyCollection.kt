@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.energy
 
+import dev.glassworks.engine.vitro.data.isUnanswered
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.DayOfWeek
@@ -16,6 +17,9 @@ import java.time.LocalDateTime
  * and handing it to each subscriber. While anyone subscribes it fetches again at 20 past every hour while the period
  * hasn't ended (Home Assistant makes the hour's statistics then), when its live day rolls over, and on every new
  * connection; a fetch a newer one has overtaken is dropped.
+ *
+ * HA drops a fetch when one of its reads fails, and tries at the next hour's. Here everyone who doesn't show what the
+ * failed read is for has the rest at once ([EnergyData.missing]), and it's asked again by itself ([RETRY_MS], #3635).
  *
  * Vitro reads the energy statistics, and the rest ([EnergyPart]) once a subscriber shows it. Everything runs on
  * [scheduler]'s thread (the page's main thread); [callWs] answers on any.
@@ -78,7 +82,10 @@ class EnergyCollection(
     var state: EnergyData? = null
         private set
 
-    private class Subscriber(val parts: Set<EnergyPart>, val onData: (EnergyData) -> Unit)
+    private class Subscriber(val parts: Set<EnergyPart>, val onData: (EnergyData) -> Unit) {
+        /** The [selectionRevision] it last had all its parts for. */
+        var whole: Int? = null
+    }
 
     private val subscribers = ArrayList<Subscriber>()
 
@@ -117,8 +124,34 @@ class EnergyCollection(
     private fun publish(data: EnergyData) {
         data.combineSources = combineSources.takeIf { data.combinable }
         state = data
+        for (s in subscribers.toList()) hand(s, data)
+    }
+
+    private fun hand(s: Subscriber, data: EnergyData) {
         // A card that asked for more than this has waits for its own fetch, as a new one does.
-        for (s in subscribers.toList()) if (data.parts.containsAll(s.parts)) s.onData(data)
+        if (!data.parts.containsAll(s.parts)) return
+        // One that shows what's missing keeps what it has for this period, an hour old at most, until it's here.
+        if (s.parts.none { it in data.missing }) s.whole = publishedSelectionRevision else if (s.whole == publishedSelectionRevision) return
+        s.onData(data)
+    }
+
+    /** What was refused is asked again after a while: how often it has been by now, and the wait for the next time. */
+    private var retries = 0
+    private var retryTimeout: (() -> Unit)? = null
+
+    private fun endRetry() {
+        retryTimeout?.invoke()
+        retryTimeout = null
+    }
+
+    private fun retryLater(again: () -> Unit) {
+        endRetry()
+        if (!isActive) return
+        retryTimeout = scheduler.schedule(RETRY_MS[retries.coerceAtMost(RETRY_MS.lastIndex)]) {
+            retryTimeout = null
+            retries++
+            again()
+        }
     }
 
     /** True while the period follows today (HA's `followLiveDay`), rather than a date set by hand or another preset. */
@@ -261,6 +294,8 @@ class EnergyCollection(
                 // `getCollection`: back within its grace, the subscription it kept, and no fetch for it.
                 pending()
                 teardown = null
+                // What was missing isn't asked for while no one shows it.
+                if (state?.missing?.isNotEmpty() == true) refresh()
             } else {
                 // The collection's own subscription (`getCollection`): a fetch now and on every new connection; a
                 // connection lost while its grace runs ends it at once (`handleDisconnect`).
@@ -283,7 +318,7 @@ class EnergyCollection(
         // while a new period loads gets none.
         var done = false
         if (state != null) scheduler.schedule(0) {
-            if (!done) state?.takeIf { publishedSelectionRevision == selectionRevision && it.parts.containsAll(parts) }?.let(onData)
+            if (!done && publishedSelectionRevision == selectionRevision) state?.let { hand(subscriber, it) }
         }
         val fits = state?.let { publishedSelectionRevision == selectionRevision && it.parts.containsAll(parts) } == true
         val coming = pendingRevision == revision && pendingParts?.containsAll(parts) != false
@@ -295,6 +330,7 @@ class EnergyCollection(
                 subscribers -= subscriber
                 if (subscribers.isEmpty()) {
                     lastWanted = parts
+                    endRetry()
                     refreshTimeout?.invoke()
                     refreshTimeout = null
                     clearUpdatePeriodTimeout()
@@ -333,6 +369,9 @@ class EnergyCollection(
         /** home-assistant-js-websocket 9.9.0's `UNSUB_GRACE_PERIOD`: how long a collection outlives its last subscriber. */
         const val UNSUB_GRACE_MS = 5_000L
 
+        /** How long after a refusal it's asked again, one after the other, then always the last. */
+        val RETRY_MS = longArrayOf(30_000L, 120_000L, 600_000L)
+
         private val ENTITY_ID = Regex("[a-z0-9_]+\\.[a-z0-9_]+")
     }
 
@@ -345,9 +384,14 @@ class EnergyCollection(
         val periodStart = start
         val periodEnd = end
         val mode = compare
+        endRetry()
+        refused = false
         fun finish(data: EnergyData?) {
             if (pendingRevision == requestRevision) pendingRevision = null
-            if (data == null || requestRevision != revision) return
+            if (requestRevision != revision) return
+            // Without a connection nobody refused: the next one asks for all of it.
+            if (data == null) return if (refused) retryLater(::refresh) else Unit
+            if (data.missing.isEmpty()) retries = 0
             publishedSelectionRevision = requestSelection
             publish(data)
         }
@@ -385,8 +429,12 @@ class EnergyCollection(
                     }
                     // Home Assistant is still starting, say: those it had, until a fetch can read them again.
                     known != null -> withPrefs(known, false)
-                    // HA's refresh throws: nothing is handed out, and the next fetch tries again.
-                    else -> finish(null)
+                    // HA's refresh throws: nothing is handed out, and the next fetch tries again. A Home Assistant
+                    // without energy settings doesn't know the question.
+                    else -> {
+                        refused = !error.isUnanswered() && error?.optString("code") != "unknown_command"
+                        finish(null)
+                    }
                 }
             }
         }
@@ -418,13 +466,19 @@ class EnergyCollection(
     private fun ask(msg: JSONObject, failed: (EnergyData?) -> Unit, then: (Any?) -> Unit) = ask(msg, failed, { it }, then)
 
     /** The same, with the answer [read] on the thread it came on: a year's statistics are thousands of rows. */
-    private fun <T> ask(msg: JSONObject, failed: (EnergyData?) -> Unit, read: (Any?) -> T, then: (T) -> Unit) = callWs(msg) { ok, result, _ ->
+    private fun <T> ask(msg: JSONObject, failed: (EnergyData?) -> Unit, read: (Any?) -> T, then: (T) -> Unit) = callWs(msg) { ok, result, error ->
         val answer = if (ok) read(result) else null
         scheduler.schedule(0) {
             @Suppress("UNCHECKED_CAST")
-            if (ok) then(answer as T) else failed(null)
+            if (ok) then(answer as T) else {
+                if (!error.isUnanswered()) refused = true
+                failed(null)
+            }
         }
     }
+
+    /** Home Assistant answered one of this fetch's questions with an error. */
+    private var refused = false
 
     private fun withMetadata(fetch: Fetch, info: EnergyInfo, meta: Map<String, JSONObject>, live: () -> Boolean, done: (EnergyData?) -> Unit) {
         // Replaced by a newer fetch meanwhile: its answer would be dropped, and its wait mustn't end the newer one's.
@@ -437,7 +491,7 @@ class EnergyCollection(
         val named = if (EnergyPart.NAMES in parts) EnergyRequests.metadataIds(prefs, info).filterNotNull() else emptyList()
         // A statistic of no entity (`energy:gas_total`) has no state to wait for.
         val states = (signals + (meters + named).filter { ENTITY_ID.matches(it) }).toSet()
-        val go = { readStatistics(fetch, info, meta, signals.firstOrNull { stateUnit(it) == "%" }, done) }
+        val go = { readStatistics(fetch, info, meta, signals.firstOrNull { stateUnit(it) == "%" }, live, done) }
         endWait()
         if (states.isEmpty()) go() else statesWait = withStates(states, go) {
             // Read without them: once more now that they're here, rather than at the next hour's.
@@ -449,8 +503,15 @@ class EnergyCollection(
     /** What one of `getEnergyData`'s statistics requests is for. */
     private enum class Read { NOW, COMPARED, HOURLY_POWER }
 
-    /** `getEnergyData`'s requests that go out together, and the data once every one of them has answered. */
-    private fun readStatistics(fetch: Fetch, info: EnergyInfo, meta: Map<String, JSONObject>, co2: String?, done: (EnergyData?) -> Unit) {
+    /** One of them: the part it's read for, without which that part is missing. */
+    private class Reading(val part: EnergyPart, val into: Read, val msg: JSONObject)
+
+    /**
+     * `getEnergyData`'s requests that go out together, and the data once every one of them has answered, without the parts
+     * that were refused. Those are asked again on their own, and the data is handed out once more with them. Without
+     * the energy itself there is no data.
+     */
+    private fun readStatistics(fetch: Fetch, info: EnergyInfo, meta: Map<String, JSONObject>, co2: String?, live: () -> Boolean, done: (EnergyData?) -> Unit) {
         val prefs = fetch.prefs
         val parts = fetch.parts
         val z = zones()
@@ -463,17 +524,18 @@ class EnergyCollection(
             EnergyRequests.statistics(shift(range.first, period), range.second?.let { shift(it, period) }, ids, period, units, listOf("change"))
 
         // In HA's order. A later statistics answer replaces the same statistic's of an earlier one (`{...a, ...b}`).
-        val reads = ArrayList<Pair<Read, JSONObject>>()
+        val reads = ArrayList<Reading>()
+        fun ofRange(to: Read, part: EnergyPart) = if (to == Read.COMPARED) EnergyPart.COMPARE else part
         val energyIds = EnergyStatIds.referencedStatisticIds(prefs, info, EnergyRequests.ENERGY_TYPES)
         val gasIds = if (EnergyPart.GAS !in parts || gasUnit !in EnergyRequests.ENERGY_UNITS || gasUnit == "kWh") emptyList()
             else (prefs.sources.filter { it.type == "gas" }.map { it.stat("stat_energy_from") } + prefs.deviceConsumptionGas.map { it.statConsumption }).distinct()
         val waterIds = if (EnergyPart.WATER in parts) EnergyStatIds.referencedStatisticIds(prefs, info, listOf("water")) else emptyList()
         fun energy(to: Read, range: Pair<Long, Long?>) {
-            if (energyIds.isNotEmpty()) reads += to to changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS }))
-            if (gasIds.isNotEmpty()) reads += to to changes(range, gasIds, mapOf("energy" to gasUnit))
+            if (energyIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.ENERGY), to, changes(range, energyIds, mapOf("energy" to "kWh", "volume" to gasUnit.takeIf { it in EnergyRequests.VOLUME_UNITS })))
+            if (gasIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.GAS), to, changes(range, gasIds, mapOf("energy" to gasUnit)))
         }
         fun water(to: Read, range: Pair<Long, Long?>) {
-            if (waterIds.isNotEmpty()) reads += to to changes(range, waterIds, mapOf("volume" to waterUnit))
+            if (waterIds.isNotEmpty()) reads += Reading(ofRange(to, EnergyPart.WATER), to, changes(range, waterIds, mapOf("volume" to waterUnit)))
         }
         val whole = fetch.start to fetch.end
         energy(Read.NOW, whole)
@@ -481,9 +543,9 @@ class EnergyCollection(
         if (powerIds.isNotEmpty()) {
             val fine = EnergyPeriod.suggestedPeriod(fetch.start, fetch.end, z.local, now(), fine = true)
             fun power(by: String) = EnergyRequests.statistics(shift(fetch.start, by), fetch.end?.let { shift(it, by) }, powerIds, by, mapOf("power" to "kW"), listOf("mean"))
-            reads += Read.NOW to power(fine)
+            reads += Reading(EnergyPart.POWER, Read.NOW, power(fine))
             // Home Assistant forgets its 5-minute statistics after some days: the hours fill in what came before them.
-            if (fine == "5minute") reads += Read.HOURLY_POWER to power("hour")
+            if (fine == "5minute") reads += Reading(EnergyPart.POWER, Read.HOURLY_POWER, power("hour"))
         }
         water(Read.NOW, whole)
         fetch.compared?.takeIf { EnergyPart.COMPARE in parts }?.let {
@@ -493,34 +555,47 @@ class EnergyCollection(
         val fossilAt = if (co2 != null) reads.size else -1
         if (co2 != null) {
             val grid = prefs.sources.filter { it.type == "grid" }.mapNotNull { it.stat("stat_energy_from")?.takeIf(String::isNotEmpty) }
-            reads += Read.NOW to EnergyRequests.fossil(shift(fetch.start, period), fetch.end?.let { shift(it, period) }, grid, co2, period)
+            reads += Reading(EnergyPart.FOSSIL, Read.NOW, EnergyRequests.fossil(shift(fetch.start, period), fetch.end?.let { shift(it, period) }, grid, co2, period))
         }
         val answers = arrayOfNulls<Map<String, List<StatisticValue>>>(reads.size)
         var fossil: Map<String, Double>? = null
-        var left = reads.size
-        var ended = false
+        val failed = LinkedHashSet<Int>()
+        var left = 0
         fun answered(what: Read): Map<String, List<StatisticValue>> {
             val out = LinkedHashMap<String, List<StatisticValue>>()
-            for ((i, read) in reads.withIndex()) if (read.first == what) answers[i]?.let { out += it }
+            for ((i, read) in reads.withIndex()) if (read.into == what) answers[i]?.let { out += it }
             return out
         }
-        fun finish() = done(
-            EnergyData(
-                fetch.start, fetch.end, prefs, info, backfilled(answered(Read.NOW), answered(Read.HOURLY_POWER)), meta, gasUnit, parts, waterUnit, co2, fossil,
-                if (fetch.compared == null) CompareMode.NONE else fetch.mode, fetch.compared,
-                if (fetch.compared != null && EnergyPart.COMPARE in parts) answered(Read.COMPARED) else null,
-            ),
+        fun data(missing: Set<EnergyPart>) = EnergyData(
+            fetch.start, fetch.end, prefs, info, backfilled(answered(Read.NOW), answered(Read.HOURLY_POWER)), meta, gasUnit, parts, waterUnit, co2, fossil,
+            if (fetch.compared == null) CompareMode.NONE else fetch.mode, fetch.compared,
+            if (fetch.compared != null && EnergyPart.COMPARE in parts && EnergyPart.COMPARE !in missing) answered(Read.COMPARED) else null, missing,
         )
-        if (reads.isEmpty()) return finish()
-        reads.forEachIndexed { i, (_, msg) ->
-            fun <T> read(parse: (JSONObject) -> T, take: (T) -> Unit) =
-                ask(msg, { if (!ended) { ended = true; done(null) } }, { parse(it as? JSONObject ?: JSONObject()) }) { answer ->
-                    take(answer)
-                    if (--left == 0 && !ended) finish()
+        if (reads.isEmpty()) return done(data(emptySet()))
+        fun send(which: List<Int>) {
+            val before = failed.size
+            failed.clear()
+            left = which.size
+            fun one() {
+                if (--left > 0) return
+                val missing = failed.mapTo(LinkedHashSet()) { reads[it].part }
+                // Overtaken, or without the energy: the whole fetch goes, and [refresh] says when the next one is.
+                if (!live() || EnergyPart.ENERGY in missing) return done(null)
+                if (failed.isNotEmpty() && refused) {
+                    val again = failed.toList()
+                    retryLater { if (live()) send(again) }
                 }
-            if (i == fossilAt) read({ a -> a.keys().asSequence().associateWith { (a.opt(it) as? Number)?.toDouble() ?: 0.0 } }) { fossil = it }
-            else read(StatisticValue::parseAll) { answers[i] = it }
+                // Refused once more: everyone has what there is.
+                if (before == 0 || failed.size < before) done(data(missing))
+            }
+            for (i in which) {
+                fun <T> read(parse: (JSONObject) -> T, take: (T) -> Unit) =
+                    ask(reads[i].msg, { failed += i; one() }, { parse(it as? JSONObject ?: JSONObject()) }) { take(it); one() }
+                if (i == fossilAt) read({ a -> a.keys().asSequence().associateWith { (a.opt(it) as? Number)?.toDouble() ?: 0.0 } }) { fossil = it }
+                else read(StatisticValue::parseAll) { answers[i] = it }
+            }
         }
+        send(reads.indices.toList())
     }
 
     /** Each power statistic's hours before its first 5 minutes, or all of them when it has none, in [stats]. */

@@ -46,6 +46,9 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
          * Assistant's sign-in page, so no dashboard.
          */
         fun ready(why: String, settleMs: Long, signInPage: Boolean)
+
+        /** Someone tapped Home Assistant's own row for the app's settings. It has one only when [config] says so (`settingsScreen`). */
+        fun openSettings() {}
     }
 
     private val app = context.applicationContext
@@ -64,6 +67,10 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         if (m.optString("type") == "ready") { onReady(port, m.optString("why"), m.optLong("settleMs")); return }
         if (m.optString("type") == "launch") {
             if (port.topLevel) host.post(host::launching)
+            return
+        }
+        if (m.optString("type") == "settings") {
+            if (port.topLevel && FrontendUrls.sameOrigin(port.url, prefs.haBase)) host.post(host::openSettings)
             return
         }
         val id = m.optInt("id", -1)
@@ -109,7 +116,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
     }
 
     /**
-     * `{type: "pageStorage", json}` from the HA frontend (content.js: the page's `localStorage`, credentials left out),
+     * `{type: "pageStorage", json, at}` from the HA frontend (content.js: the page's `localStorage`, credentials left out),
      * kept for cards that run outside Home Assistant's origin, Vitro's web islands (#881, [HaPageStorage]). Only the
      * top-level page on the Home Assistant the panel uses is believed, as with the dashboards. Kept only while the
      * engine uses it (Vitro on): with Vitro off, the app keeps no copy of HA's storage.
@@ -119,7 +126,7 @@ internal class PageMessages(context: Context, private val prefs: KioskPrefs, pri
         val url = sender.url
         if (!sender.topLevel || url == null || !FrontendUrls.sameOrigin(url, prefs.haBase)) return
         val json = m.optString("json").ifEmpty { return }
-        HaPageStorage.putLater(app, url, json)
+        HaPageStorage.putLater(app, url, json, m.optLong("at").takeIf { it > 0 } ?: System.currentTimeMillis())
     }
 
     /**

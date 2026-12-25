@@ -28,6 +28,8 @@ import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -39,6 +41,8 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /**
  * HA's special `entities` rows that carry no state of their own (`special-rows/hui-*-row.ts`, frontend 20261028.8):
@@ -137,6 +141,11 @@ internal object SpecialRows {
                 for (h in halves) h.exactBox = (share - h.compoundPaddingLeft - h.compoundPaddingRight).coerceAtLeast(0f)
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
         }
 
         override fun fractionalHeight(): Float {
@@ -311,7 +320,7 @@ internal object SpecialRows {
         // `.flex div`: cut at its own box, without a lone ellipsis, as GeckoView draws it ([CutNameText]). `.flex`
         // spaces the name and the button with `justify-content: space-between` and no margin, so the name's box
         // runs to the button's edge.
-        val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context))
+        val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context).apply { pageParagraph = true })
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
@@ -394,7 +403,10 @@ internal object SpecialRows {
         layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.halves = listOf(name, value)
         // A half of half a px more than its view keeps the letter that fits only there (#3882).
-        for (half in layout.halves) half.cutsAtExactBox = true
+        for (half in layout.halves) {
+            half.cutsAtExactBox = true
+            half.pageParagraph = true
+        }
         return layout
     }
 
@@ -414,7 +426,7 @@ internal object SpecialRows {
         row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
         // A link's underline as GeckoView draws it: a crisp pixel that skips the descenders ([GeckoUnderline]).
-        val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true }).apply {
+        val name = text(ctx, 14f, ctx.theme.primaryColor, view = GeckoUnderlineText(ctx.context).apply { underlineAll = true; transformationMethod = PageParagraph }).apply {
             text = row.name
         }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
@@ -457,10 +469,21 @@ internal object SpecialRows {
         val gap = ctx.px(8f)
         val chips = buttons.map { chip(ctx, it, observe) }
         val box: ViewGroup = if (oneLine) {
-            val line = LinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
+            val line = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
             chips.forEachIndexed { i, c -> line.addView(c, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { if (i > 0) marginStart = gap }) }
             HorizontalScrollView(ctx.context).apply {
                 isHorizontalScrollBarEnabled = false
+                // It starts at its right end in a right-to-left page.
+                if (rtlByHand(this)) {
+                    isFillViewport = true
+                    addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                            if (line.width == 0) return
+                            removeOnLayoutChangeListener(this)
+                            scrollTo(line.width, 0)
+                        }
+                    })
+                }
                 addView(line, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
         } else {
@@ -507,8 +530,10 @@ internal object SpecialRows {
     private fun chip(ctx: VitroCardContext, conf: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): View {
         val entity = conf.optString("entity", "").ifEmpty { null }
         val showIcon = conf.opt("show_icon") != false
-        val chip = LinearLayout(ctx.context).apply {
+        val chip = MirrorLinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
+            // Mirrored, the icon is in the wider padding of the other side.
+            clipToPadding = false
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(if (showIcon) 8f else 16f), 0, ctx.px(16f), 0)
             background = GradientDrawable().apply {
@@ -522,7 +547,7 @@ internal object SpecialRows {
         val icon = MdiIconView(ctx.context)
         if (showIcon) chip.addView(icon, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
         // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
-        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor).apply { setLineSpacing(0f, 1f) }
+        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
         chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showIcon) marginStart = ctx.px(8f) })
         chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)
@@ -610,6 +635,7 @@ internal object SpecialRows {
                 x += c.measuredWidth
                 lineH = maxOf(lineH, c.measuredHeight)
             }
+            mirrorChildren(this)
         }
     }
 }

@@ -1,0 +1,63 @@
+public final class dev/glassworks/shard/check/Compatibility {
+	public static final field Companion Ldev/glassworks/shard/check/Compatibility$Companion;
+	public final fun getFrame ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getVerdict ()Ldev/glassworks/shard/check/Compatibility$Verdict;
+}
+
+public final class dev/glassworks/shard/check/Compatibility$Companion {
+	public final fun of (Ldev/glassworks/shard/format/ShardManifest;Ljava/util/List;)Ljava/util/List;
+	public static synthetic fun of$default (Ldev/glassworks/shard/check/Compatibility$Companion;Ldev/glassworks/shard/format/ShardManifest;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class dev/glassworks/shard/check/Compatibility$Verdict : java/lang/Enum {
+	public static final field DEPENDS Ldev/glassworks/shard/check/Compatibility$Verdict;
+	public static final field NO Ldev/glassworks/shard/check/Compatibility$Verdict;
+	public static final field RUNS Ldev/glassworks/shard/check/Compatibility$Verdict;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/check/Compatibility$Verdict;
+	public static fun values ()[Ldev/glassworks/shard/check/Compatibility$Verdict;
+}
+
+public final class dev/glassworks/shard/check/Finding {
+	public final fun getFix ()Ljava/lang/String;
+	public final fun getLevel ()Ldev/glassworks/shard/check/Finding$Level;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getRule ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/check/Finding$Level : java/lang/Enum {
+	public static final field ERROR Ldev/glassworks/shard/check/Finding$Level;
+	public static final field REVIEW Ldev/glassworks/shard/check/Finding$Level;
+	public static final field WARNING Ldev/glassworks/shard/check/Finding$Level;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/check/Finding$Level;
+	public static fun values ()[Ldev/glassworks/shard/check/Finding$Level;
+}
+
+public final class dev/glassworks/shard/check/MainKt {
+	public static final fun main ([Ljava/lang/String;)V
+}
+
+public final class dev/glassworks/shard/check/Report {
+	public final fun getCompatibility ()Ljava/util/List;
+	public final fun getFindings ()Ljava/util/List;
+	public final fun getPassed ()Z
+	public final fun getShard ()Ldev/glassworks/shard/format/ShardPackage;
+}
+
+public final class dev/glassworks/shard/check/ReportText {
+	public static final field INSTANCE Ldev/glassworks/shard/check/ReportText;
+	public final fun json (Ldev/glassworks/shard/check/Report;)Ljava/lang/String;
+	public final fun markdown (Ldev/glassworks/shard/check/Report;)Ljava/lang/String;
+	public final fun plain (Ldev/glassworks/shard/check/Report;)Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/check/ShardCheck {
+	public static final field INSTANCE Ldev/glassworks/shard/check/ShardCheck;
+	public final fun check (Ljava/io/File;Ljava/util/List;Ljava/util/List;)Ldev/glassworks/shard/check/Report;
+	public static synthetic fun check$default (Ldev/glassworks/shard/check/ShardCheck;Ljava/io/File;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ldev/glassworks/shard/check/Report;
+}
+

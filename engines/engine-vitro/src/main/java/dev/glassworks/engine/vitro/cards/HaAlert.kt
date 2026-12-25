@@ -45,7 +45,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     // `.main-content`'s 14 px text, wrapped where GeckoView breaks it ([GeckoWrapText]): at a narrow card the alert's
     // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a line earlier.
     private val text = GeckoWrapText(ctx.context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
+        setTextSize(TypedValue.COMPLEX_UNIT_DIP, WORDS * ctx.theme.fontScale)
         setTextColor(ctx.theme.primaryTextColor)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
         includeFontPadding = false
@@ -55,6 +55,47 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     }
 
     private var bodyView: TextView = text
+
+    private val sign = MdiIconView(ctx.context).apply { setIcon(this@HaAlert.icon, error) }
+
+    /**
+     * For a notice Home Assistant doesn't have, in a place that may be lower than its words: there they have the whole
+     * width, without the icon, and are as much smaller as they need to be, 10 px at the least.
+     */
+    var fits = false
+
+    /** The size the words have now, CSS px, and the place it was found for. */
+    private var size = WORDS
+    private var fittedFor: Pair<Int, Int>? = null
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val place = widthMeasureSpec to heightMeasureSpec
+        if (fits && place != fittedFor && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            fittedFor = place
+            for (css in floatArrayOf(WORDS, 12f, 10f)) {
+                resize(css)
+                lay(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                if (measuredHeight <= MeasureSpec.getSize(heightMeasureSpec)) break
+            }
+        }
+        lay(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    private fun resize(css: Float) {
+        if (css == size) return
+        size = css
+        val whole = css == WORDS
+        sign.visibility = if (whole) VISIBLE else GONE
+        val over = ctx.px(if (whole) 8f else 2f)
+        setPadding(ctx.px(8f), over, ctx.px(8f), over)
+        (text.layoutParams as LayoutParams).apply {
+            marginStart = if (whole) ctx.px(8f) else 0
+            marginEnd = marginStart
+            resolveLayoutDirection(this@HaAlert.layoutDirection)
+        }
+        text.setTextSize(TypedValue.COMPLEX_UNIT_DIP, css * ctx.theme.fontScale)
+        write(contentDescription.toString())
+    }
 
     init {
         orientation = HORIZONTAL
@@ -67,7 +108,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
             setColor(CardSurface.withAlpha(error, 0.12f))
         }
         // `this@HaAlert`: inside `apply`, `icon` is MdiIconView's own (its "home" default), not the alert's type icon.
-        addView(MdiIconView(ctx.context).apply { setIcon(this@HaAlert.icon, error) }, LayoutParams(ctx.px(24f), ctx.px(24f)))
+        addView(sign, LayoutParams(ctx.px(24f), ctx.px(24f)))
         addView(text, LayoutParams(0, WRAP_CONTENT, 1f).apply {
             marginStart = ctx.px(8f)
             marginEnd = ctx.px(8f)
@@ -75,11 +116,11 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+    private fun lay(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // In HA's ha-alert, `.main-content` sits inside `.content { display: flex }` with `min-width: auto`
         // (its min-content width: the widest single character under `overflow-wrap: anywhere`), so on a very
         // narrow card it refuses to shrink below its widest glyph and eats into its end margin instead.
-        if (bodyView.parent === this && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+        if (bodyView.parent === this && sign.visibility == VISIBLE && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val lp = bodyView.layoutParams as LayoutParams
             val endDefault = ctx.px(8f)
             val avail = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - ctx.px(24f) - lp.marginStart - endDefault
@@ -112,6 +153,12 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
     }
 
     fun bind(message: String) {
+        fittedFor = null
+        write(message)
+        contentDescription = message
+    }
+
+    private fun write(message: String) {
         // `.main-content { line-height: normal }`: each line as tall as GeckoView lays Roboto's normal line out
         // ([CssLineBoxSpan.normalLine], about 1.33 em), not Android's own spacing.
         val fm = text.paint.fontMetrics
@@ -119,7 +166,6 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         text.text = SpannableString(message).apply {
             setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         }
-        contentDescription = message
     }
 
     /**
@@ -170,5 +216,10 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         }
         renderer.render(markdown, body, root, MdSheet.EMPTY, breaks = false)
         contentDescription = markdown
+    }
+
+    private companion object {
+        /** `ha-alert`'s words, CSS px. */
+        const val WORDS = 14f
     }
 }

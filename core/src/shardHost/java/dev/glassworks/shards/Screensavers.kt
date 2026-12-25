@@ -97,6 +97,11 @@ internal class IdleDisplay(
     /** Someone closed it with TalkBack: as good as a touch to the screen's own clock. */
     private val woken: () -> Unit = {},
     /**
+     * A shard shows something full screen in the screensaver's place ([FullScreens]). That's no interruption: when it goes,
+     * a screensaver that's due comes straight back, without its delay again.
+     */
+    private val replaced: () -> Boolean = { false },
+    /**
      * The screensaver hides the page from its next frame on (true), or is about to go (false): the page can stop
      * drawing meanwhile, and is up to date before anyone sees it again (#3942).
      */
@@ -106,6 +111,9 @@ internal class IdleDisplay(
     private var earliest = 0L
 
     private var interrupted = false
+
+    /** How long the panel had been idle at the last count. */
+    private var idleFor = 0L
 
     val showing: Boolean get() = active != null
 
@@ -119,6 +127,11 @@ internal class IdleDisplay(
     }
 
     fun idle(elapsed: Long) {
+        idleFor = elapsed
+        if (replaced()) {
+            leave()
+            return
+        }
         if (interrupted() || elapsed < delayMs) {
             dismiss()
             return
@@ -138,14 +151,23 @@ internal class IdleDisplay(
 
     /** Stop hidden work before the covering overlay draws, even between policy ticks. */
     override fun onPreDraw(): Boolean {
-        if (interrupted() || active !== selected()) dismiss()
+        if (replaced()) leave() else if (interrupted() || active !== selected()) dismiss()
         return true
     }
 
     fun dismiss(): Boolean {
+        if (!leave()) return false
+        earliest = now() + delayMs
+        return true
+    }
+
+    /** What took its place is gone: a screensaver that's due shows now, not a moment after the dashboard did. */
+    fun resume() = idle(idleFor)
+
+    /** Takes it down without starting its delay again. */
+    fun leave(): Boolean {
         val provider = active ?: return false
         active = null
-        earliest = now() + delayMs
         root.viewTreeObserver.takeIf { it.isAlive }?.removeOnPreDrawListener(this)
         coversPage(false)
         provider.hide()

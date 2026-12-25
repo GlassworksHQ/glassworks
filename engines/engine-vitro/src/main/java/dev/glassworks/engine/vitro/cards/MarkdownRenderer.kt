@@ -449,6 +449,9 @@ class MdTableView(
     private val rows: List<List<Cell>>,
     private val dp: Float,
 ) : ViewGroup(context), MdExactHeight {
+    /** The direction its Markdown has of its own ([MarkdownRenderer.ownRtl]). */
+    internal var ownRtl: Boolean? = null
+
     /** Its height at the last measure, unrounded: the rows and the spacing between them. */
     override var exactHeightPx = 0f
         private set
@@ -654,7 +657,7 @@ class MdTableView(
         if (fromMins) tableW = max(tableW, widths.sum() + spacing)
         val xs = FloatArray(ncol)
         colX = IntArray(ncol)
-        val rtl = pageRtl(this)
+        val rtl = ownRtl ?: pageRtl(this)
         val rightColumn = if (rtl) 0 else ncol - 1
         var x = sH
         for (c in 0 until ncol) {
@@ -843,6 +846,12 @@ class MdTableView(
 class MarkdownRenderer(private val ctx: VitroCardContext) {
     private val dp = ctx.dp
     private val metricsPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+
+    /** The direction what it renders next has of its own (CSS's `direction` on `ha-markdown`), or null for the page's. */
+    internal var ownRtl: Boolean? = null
+
+    private fun rtl(view: View): Boolean = ownRtl ?: pageRtl(view)
+
     private val metricsCache = HashMap<Long, FloatArray>()
 
     /** The style `ha-markdown` hands down when no card styles it: the theme's body text. */
@@ -865,7 +874,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      */
     fun render(markdown: String, into: LinearLayout, parentStyle: MdStyle = defaultRootStyle(), sheet: MdSheet = MdSheet.EMPTY, breaks: Boolean = true) {
         val root = MdHtml.fromMarkdown(markdown, breaks)
-        val rtl = pageRtl(into)
+        val rtl = rtl(into)
         MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars, rtl)
         val prev = last
         if (prev != null && prev.into === into && prev.rtl == rtl && prev.sheet === sheet && into.childCount > 0 &&
@@ -978,7 +987,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                     parentAlign == "center" -> Gravity.CENTER_HORIZONTAL
                     parentAlign == "left" -> Gravity.LEFT
                     parentAlign == "right" -> Gravity.RIGHT
-                    else -> if (pageRtl(box) != (parentAlign == "end")) Gravity.RIGHT else Gravity.LEFT
+                    else -> if (rtl(box) != (parentAlign == "end")) Gravity.RIGHT else Gravity.LEFT
                 }
             }
             box.addView(b.view, lp)
@@ -1090,19 +1099,19 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         if (!s.listStyleNone && !ordered) {
             // Disc, circle, square: GeckoView sets them in its own bullet font, not the item's ([MdListSymbol]).
             val depth = generateSequence(parent) { it.parent }.count { it.tag == "ul" || it.tag == "ol" }
-            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp)
-            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT)
+            val symbol = MdListSymbol(ctx.context, content, depth.coerceIn(1, 3) - 1, s.color, s.fontSize * dp, rtl(frame))
+            frame.addMarkdownMarker(symbol, symbol.boxWidth, FrameLayout.LayoutParams.MATCH_PARENT, rtl = rtl(frame))
             // The marker's inline box sits on the item's first line, which it can make taller.
             firstLineSpan(content)?.firstLine = MdListSymbol.markerRun(s.fontSize * dp, if (s.lineHeight >= 0f) s.lineHeight * dp else null)
         }
         if (marker != null) {
             val tv = textView(s, selfClips = false, cuts = false)
             val text = SpannableStringBuilder(marker)
-            tv.markdownParagraphs(text, emptyList(), "end")
+            tv.markdownParagraphs(text, emptyList(), "end", rtl(tv))
             text.setSpan(CssLineBoxSpan(emptyList(), lineBox(s, 0, 0), cumulative = true), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             tv.text = text
             val w = (s.fontSize * 2.5f * dp).roundToInt()
-            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt())
+            frame.addMarkdownMarker(tv, w, FrameLayout.LayoutParams.WRAP_CONTENT, (s.fontSize * 0.4f * dp).roundToInt(), rtl = rtl(frame))
         }
         box.addView(frame, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
@@ -1153,7 +1162,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             }
         }.filter { it.isNotEmpty() }
         // A table whose cells are all hidden still has its own height, margins and background.
-        return MdTableView(ctx.context, s, rows, dp).apply { if (s.opacity < 1f) alpha = s.opacity }
+        return MdTableView(ctx.context, s, rows, dp).apply { ownRtl = this@MarkdownRenderer.ownRtl; if (s.opacity < 1f) alpha = s.opacity }
     }
 
     /**
@@ -1241,7 +1250,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         while (sb.isNotEmpty() && sb[sb.length - 1] == ' ') sb.delete(sb.length - 1, sb.length)
         if (sb.isNotEmpty() && sb[sb.length - 1] == '\n') sb.delete(sb.length - 1, sb.length)
         if (sb.isEmpty() || (sb.isBlank() && runs.isEmpty() && images.isEmpty() && sb.none { it == ' ' })) return null
-        tv.markdownParagraphs(sb, runs, block.textAlign)
+        tv.markdownParagraphs(sb, runs, block.textAlign, rtl(tv))
         val strut = lineBox(block, 0, 0)
         // GeckoView stacks a block's line boxes unrounded (HA's 22.4 CSS px line is 33.6 device px at 1.5x) and snaps
         // each to the device px it falls on, so nine lines are 302 px and not 9 x 34 (x-census-markdown-sections-full-width

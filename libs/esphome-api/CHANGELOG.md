@@ -8,6 +8,8 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **Home Assistant's states on the device.** `ApiServer.followHomeAssistantStates` follows any entity's state and attributes, as ESPHome's `homeassistant` sensors do. Values arrive at `onHomeAssistantState`, `requestHomeAssistantStates` asks for them again, and `onHomeAssistantStates` says when a connection starts and stops sending them. Only a client that holds the device's key is asked.
+- **Home Assistant's actions from the device.** `ApiServer.callHomeAssistant(HomeAssistantAction)` runs one and reports Home Assistant's answer. The owner has to allow the device to perform actions in its ESPHome options first.
 - **A host can run an action's handler itself.** `ApiAction.invoke(call)` runs it as a call from Home Assistant would, so a host can publish its own action in front of another's (Glassworks does, to keep every shard's action auth-only). Additive: a minor version when it's next released.
 - **Date entities.** `DateEntity` is a calendar date Home Assistant reads and sets, such as a vacation start. Return a `DateData` with named year, month, and day fields, or null for unknown.
 - **Action and argument descriptions and examples.** `ApiAction.description` and `ActionArg.description` / `ActionArg.example` are sent in the action list (ESPHome's fields 5, 3 and 4), so Home Assistant's action picker shows them. ESPHome has no action-level example field, so none is sent.

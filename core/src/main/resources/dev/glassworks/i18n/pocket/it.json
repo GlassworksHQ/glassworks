@@ -1,0 +1,23 @@
+{
+  "pocket.name": "Glassworks Pocket",
+  "pocket.glassworks": "Glassworks",
+  "pocket.haApp": "App Home Assistant",
+  "pocket.back": "Torna al menu",
+  "pocket.opensWith": "Si apre con",
+  "pocket.opensWith.default": "Predefinita",
+  "pocket.opensWith.other": "Un’altra pagina",
+  "pocket.connectedTo": "Connesso a",
+  "pocket.drawnBy": "Disegnato da",
+  "pocket.drawnBy.vitro": "Vitro",
+  "pocket.drawnBy.browser": "Browser",
+  "pocket.drawnBy.note": "Questa modifica riavvia Glassworks.",
+  "pocket.wall": "Usa come pannello a parete",
+  "pocket.wall.body": "Glassworks si riavvia come pannello a parete sempre acceso, con voce e sensori. La tua plancia e il tuo accesso restano.",
+  "pocket.wall.yes": "Cambia",
+  "pocket.signOut": "Esci",
+  "pocket.signOut.body": "Accederai di nuovo dalla pagina di Home Assistant.",
+  "pocket.notNow": "Non ora",
+  "pocket.version": "Versione {version}",
+  "pocket.tip": "Le impostazioni di Home Assistant e di Glassworks sono in questo menu.",
+  "pocket.haApp.failed": "L’app Home Assistant non si è aperta"
+}

@@ -1,0 +1,73 @@
+{
+ "title": "A theme's own weight and line for heading titles, and everything of its subtitles, and card_mods of their own (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "theme_vars": {
+  "ha-heading-card-title-font-weight": "700",
+  "ha-heading-card-title-line-height": "2",
+  "ha-heading-card-subtitle-color": "#ff9800",
+  "ha-heading-card-subtitle-font-size": "18px",
+  "ha-heading-card-subtitle-font-weight": "300",
+  "ha-heading-card-subtitle-line-height": "1.5"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "heading",
+    "heading": "Living room",
+    "icon": "mdi:sofa"
+   },
+   {
+    "type": "heading",
+    "heading": "Lamps",
+    "heading_style": "subtitle",
+    "icon": "mdi:lamp"
+   },
+   {
+    "type": "heading",
+    "heading": "With a badge",
+    "tap_action": {
+     "action": "navigate",
+     "navigation_path": "/x"
+    },
+    "badges": [
+     {
+      "type": "entity",
+      "entity": "sensor.temp"
+     }
+    ]
+   },
+   {
+    "type": "heading",
+    "heading": "A line of 20 px",
+    "card_mod": {
+     "style": "ha-card { --ha-heading-card-title-line-height: 20px; --ha-heading-card-title-font-weight: normal; }"
+    }
+   },
+   {
+    "type": "heading",
+    "heading": "A subtitle of 40 px",
+    "heading_style": "subtitle",
+    "card_mod": {
+     "style": "ha-card { --ha-heading-card-subtitle-line-height: 40px; --ha-heading-card-subtitle-font-size: 1.5em; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.temp": {
+    "state": "21.5",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Mediaspelers",
+  "nowplaying.playersHint": "Toont de speler die speelt",
+  "nowplaying.auto": "Openen als er muziek start",
+  "nowplaying.wake": "Scherm aan houden zolang er muziek speelt",
+  "nowplaying.lyrics": "Songteksten tonen",
+  "nowplaying.lyricsHint": "Zoekt elk nummer op bij lrclib.net, dat de titel, artiest, album en duur krijgt",
+  "nowplaying.controlsHint": "Wil je de afspeelknoppen gebruiken? Open dit paneel onder ESPHome in Home Assistant, kies Configureren en sta toe dat het apparaat Home Assistant-acties uitvoert.",
+  "nowplaying.show": "Now Playing tonen",
+  "nowplaying.chooseFirst": "Kies een mediaspeler",
+  "nowplaying.waiting": "Wachten op Home Assistant",
+  "nowplaying.ready": "Opent als er muziek start",
+  "nowplaying.showing": "Toont {player}",
+  "nowplaying.play": "Afspelen",
+  "nowplaying.pause": "Pauzeren",
+  "nowplaying.previous": "Vorige",
+  "nowplaying.next": "Volgende",
+  "nowplaying.close": "Sluiten",
+  "nowplaying.position": "Positie",
+  "nowplaying.notAllowed": "Home Assistant reageerde niet. Sta in de ESPHome-opties van dit paneel toe dat het apparaat Home Assistant-acties uitvoert.",
+  "nowplaying.failed": "Dat lukte niet. Probeer het opnieuw."
+}

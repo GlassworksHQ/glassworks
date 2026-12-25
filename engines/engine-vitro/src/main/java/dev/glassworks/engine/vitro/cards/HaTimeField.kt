@@ -24,6 +24,8 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.Typed
+import dev.glassworks.engine.vitro.ui.TypedField
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -39,6 +41,16 @@ internal object HaTimeInput {
         val m = p.getOrNull(1)?.toIntOrNull() ?: 0
         val shown = if (!twelve) h else if (h == 0) 12 else if (h in 13..23) h - 12 else h
         return Parts("$shown", m.toString().padStart(2, '0'), if (twelve && h >= 12) "PM" else "AM")
+    }
+
+    /**
+     * What's typed in a field, [parts] with an empty half on a 24-hour clock, for one that's on [twelve] hours or not: the
+     * user can change that meanwhile. Null when it's no time to turn into the other's.
+     */
+    fun onClock(parts: Parts, twelve: Boolean): Parts? = when {
+        parts.half.isNotEmpty() == twelve -> parts
+        parts.hour.isEmpty() || parts.minute.isEmpty() -> null
+        else -> value(parts, !twelve, null)?.let { parts(it, twelve) }
     }
 
     /**
@@ -68,7 +80,8 @@ internal object HaTimeInput {
  * reports the whole time ([onChange]).
  */
 @SuppressLint("ViewConstructor")
-internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
+internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.context), TypedField {
+    override var typedName = ""
     private val look = HaInputLook(ctx)
     private val twelve = HaFormat.useAmPm()
     private val inputs = listOf(input("hh", EditorInfo.IME_ACTION_NEXT), input("mm", EditorInfo.IME_ACTION_DONE))
@@ -152,6 +165,23 @@ internal class HaTimeField(private val ctx: VitroCardContext) : ViewGroup(ctx.co
         }
         edited = false
         half?.show(p.half)
+    }
+
+    /** The hour, the minute and, on a 12-hour clock, the half of the day they're in. */
+    override fun typed(): Typed? = Typed.of(inputs, unsent = edited)?.let { it.with(it.texts?.plus(half?.shown.orEmpty())) }
+
+    override fun handOver() = leave.handOver()
+
+    override fun putBack(typed: Typed) {
+        if (disabled) return
+        val shown = typed.texts?.let { HaTimeInput.onClock(HaTimeInput.Parts(it[0], it[1], it[2]), twelve) }
+        binding = true
+        try {
+            typed.with(shown?.let { listOf(it.hour, it.minute) }).putIn(inputs) { v, text -> v.setText(text); edited = true }
+        } finally {
+            binding = false
+        }
+        shown?.let { half?.show(it.half) }
     }
 
     /** True when either field's text differs from the bound [value] (a live edit not yet committed). */

@@ -12,7 +12,8 @@ import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.CircleCropDrawable
+import dev.glassworks.engine.vitro.cards.CssCorners
+import dev.glassworks.engine.vitro.cards.RoundedCoverDrawable
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -52,7 +53,8 @@ class MushroomPictureTest {
     fun aPictureIsCroppedToACircleWhateverDrawsIt() {
         val src = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
         val out = Bitmap.createBitmap(36, 36, Bitmap.Config.ARGB_8888)
-        CircleCropDrawable(src).apply { setBounds(0, 0, 36, 36) }.draw(Canvas(out))
+        val circle = CssCorners.of(18f)
+        RoundedCoverDrawable(src, 1f) { circle }.apply { setBounds(0, 0, 36, 36) }.draw(Canvas(out))
         assertEquals("the corner is outside the circle", 0, Color.alpha(out.getPixel(1, 1)))
         assertEquals("the middle is the picture", Color.RED, out.getPixel(18, 18))
         assertEquals("a wide picture still fills the circle's height", Color.RED, out.getPixel(18, 2))

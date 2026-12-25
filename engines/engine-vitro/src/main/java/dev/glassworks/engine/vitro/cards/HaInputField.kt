@@ -33,6 +33,8 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.Typed
+import dev.glassworks.engine.vitro.ui.TypedField
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.max
@@ -142,6 +144,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
  */
 internal class FieldLeave(private val field: View, private val left: () -> Unit, private val dropped: () -> Unit) {
     private var pending = false
+    private var handedOver = false
 
     /** The focus went and what was typed hasn't been sent or dropped yet: a row drawn again meanwhile leaves it as it is. */
     val waiting: Boolean get() = pending
@@ -151,7 +154,14 @@ internal class FieldLeave(private val field: View, private val left: () -> Unit,
         if (field.isAttachedToWindow && field.isShown && field.isEnabled) left() else dropped()
     }
 
+    /** The text goes to the field that takes this one's place: the focus it loses for that isn't its user leaving it. */
+    fun handOver() { handedOver = true }
+
     fun lostFocus() {
+        if (handedOver) {
+            handedOver = false
+            return
+        }
         pending = true
         field.removeCallbacks(settle)
         field.post(settle)
@@ -200,7 +210,8 @@ internal class HaInputField(
      */
     private val draft: Boolean = false,
     private val fieldWidth: (Int) -> Int = { it },
-) : ViewGroup(ctx.context) {
+) : ViewGroup(ctx.context), TypedField {
+    override var typedName = ""
     private val look = HaInputLook(ctx)
     private val label = look.label("")
     private val typed: EditText? = if (icon == null) EditText(ctx.context) else null
@@ -332,6 +343,17 @@ internal class HaInputField(
         settingText = true
         try { shown.text = bound } finally { settingText = false }
         edited = false
+    }
+
+    override fun typed(): Typed? = typed?.let { Typed.of(listOf(it), unsent = edited || draft && it.length() > 0, secret = rules.password) }
+
+    override fun handOver() = leave.handOver()
+
+    override fun putBack(typed: Typed) {
+        val input = this.typed?.takeIf { !disabled } ?: return
+        settingText = true
+        try { typed.putIn(listOf(input)) { v, text -> v.setText(text); edited = true } } finally { settingText = false }
+        refresh()
     }
 
     /** What's in the field now, sent or not. */

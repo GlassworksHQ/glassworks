@@ -1,0 +1,71 @@
+{
+ "title": "HA in Hebrew: a vertical card of discovered devices beside a vertical tile and a shortcut, each with a Hebrew title (#4232)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "discovered-devices",
+    "vertical": true
+   },
+   {
+    "type": "tile",
+    "entity": "light.kitchen_ceiling",
+    "vertical": true
+   },
+   {
+    "type": "shortcut",
+    "label": "מטבח",
+    "description": "אורות",
+    "icon": "mdi:home",
+    "vertical": true
+   }
+  ]
+ },
+ "fixture": {
+  "flows": [
+   {
+    "flow_id": "f-zeroconf",
+    "handler": "demo",
+    "step_id": "confirm",
+    "context": {
+     "source": "zeroconf",
+     "title_placeholders": {
+      "name": "Kitchen speaker"
+     }
+    }
+   },
+   {
+    "flow_id": "f-user",
+    "handler": "demo",
+    "step_id": "user",
+    "context": {
+     "source": "user"
+    }
+   }
+  ],
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "מטבח",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

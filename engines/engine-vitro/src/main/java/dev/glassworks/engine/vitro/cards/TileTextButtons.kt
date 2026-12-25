@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.annotation.SuppressLint
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Canvas
+import android.graphics.Path
+import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -139,7 +141,7 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
         cssWrap()
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
-    private val fill = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+    private val fill = ctx.featureShape()
     private var said: String? = null
     private var indicator: View? = null
 
@@ -152,18 +154,31 @@ internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayou
     var middle = 0f
 
     init {
-        val radius = 12f * ctx.dp
         addView(label)
         // `overflow: hidden`, with the button's corners: of two lines the first and last px are cut.
         outlineProvider = ViewOutlineProvider.BACKGROUND
         clipToOutline = true
-        background = GradientDrawable().apply { cornerRadius = radius }
+        background = ctx.featureShape()
         // Over the text, but under what [working] shows.
         addView(View(ctx.context).apply { background = fill }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        applyHaRipple(this, radius, ctx.theme.dark)
+        featureRipple(ctx)
         isClickable = true
         isFocusable = true
         VitroAccess.role(this, A11yRole.BUTTON)
+    }
+
+    private val clip = Path()
+    private val box = RectF()
+
+    /** Before Android 13 a view clips to its outline only in corners of one length. */
+    override fun draw(canvas: Canvas) {
+        val corners = ctx.featureCorners()
+        if (corners.even != null) return super.draw(canvas)
+        val save = canvas.save()
+        box.set(0f, 0f, width.toFloat(), height.toFloat())
+        canvas.clipPath(corners.path(box, ctx.dp, clip))
+        super.draw(canvas)
+        canvas.restoreToCount(save)
     }
 
     fun longestWord(): Float = label.text.split(' ', '\n', '\t').maxOf { CssFlex.width(label, it) }
