@@ -39,9 +39,11 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.Typed
+import dev.glassworks.engine.vitro.ui.TypedField
 
 /** Native HA `todo-list` card (`hui-todo-list-card`): live items, checkboxes, completed section and add row. */
-class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, Draft {
+class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, Draft, TypedField {
     /** The list's `supported_features` ([TodoFeature]): what HA offers on it. */
     private var features = 0
 
@@ -87,6 +89,9 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         get() = input.text?.toString().orEmpty()
         set(v) = input.setText(v)
     override val draftKey: String = config.raw.toString()
+    override val typedName get() = "add"
+    override fun typed(): Typed? = Typed.of(listOf(input), unsent = input.length() > 0)
+    override fun putBack(typed: Typed) = typed.putIn(listOf(input)) { v, text -> v.setText(text) }
     private var items: List<TodoItem> = emptyList()
     private var fetchGeneration = 0
     private val hideCompleted = config.raw.optBoolean("hide_completed", false)

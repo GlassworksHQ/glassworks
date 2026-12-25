@@ -142,11 +142,15 @@ internal fun VitroView.buildCard(
     split?.cardStart()
     try {
         val conditions = card.visibility + card.conditionalConditions()
-        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
+        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+            it.setTag(R.id.vitro_card_config, card)
+            scheduler.made?.add(it)
+        }
         // Hidden, it loads nothing, nor does a card in it: [wrapConditions] opens and closes its gate.
         val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
         val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.withGate(gate))
         return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+            it.setTag(R.id.vitro_card_config, card)
             it.setTag(R.id.vitro_card_gate, gate)
             scheduler.made?.add(it)
         }

@@ -74,7 +74,7 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
     companion object {
         const val LOOK_MS = 1_000L
 
-        /** Two minutes: only a to-do list keeps what somebody hasn't sent, any other field starts over. */
+        /** Two minutes: what's typed stays ([TypedFields]), but a letter typed right then is lost, and in a pop-up all of it. */
         const val STILL = 120
     }
 }

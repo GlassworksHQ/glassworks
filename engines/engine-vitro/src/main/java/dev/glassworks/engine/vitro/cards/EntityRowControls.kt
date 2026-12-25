@@ -33,7 +33,6 @@ import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
-import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
@@ -46,6 +45,8 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.Typed
+import dev.glassworks.engine.vitro.ui.TypedField
 
 /**
  * The entities-card rows whose control isn't a switch, as HA's frontend (20261028.5) draws them inside
@@ -672,25 +673,6 @@ internal object EntityRowControls {
         return control
     }
 
-    /**
-     * The number row's slot in `hui-generic-entity-row`'s `.row` (a flex row): the slider's `.flex` or the `.box`, as
-     * wide as that flex item is, and never cut to the room the row has left. A flex item doesn't shrink under its
-     * minimum: the slider's `.flex` keeps its min-content (`ha-slider`'s `min-width: 100px` and its 8 px margins), and
-     * `.box` its `min-width: 45px`. So in a row too narrow for them (an entities card 150 px wide, `.info` down to its
-     * padding) the item starts right after the name and runs past the row's end, where the card's
-     * `#states > div > * { overflow: clip visible }` cuts it (`hui-input-number-entity-row.ts`,
-     * `hui-entities-card.ts`, frontend 20261125.1). A FrameLayout would cut it to the width its parent offers, so the
-     * slider was squeezed into the row and the box started 5 px early.
-     */
-    internal class NumberHolder(context: android.content.Context) : MirrorFrameLayout(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            val shown = (0 until childCount).map(::getChildAt).firstOrNull { it.visibility != View.GONE } ?: return
-            val width = if (shown is NumberBox) shown.flexWidth else shown.measuredWidth
-            if (width != measuredWidth) setMeasuredDimension(width, measuredHeight)
-        }
-    }
-
     /** A number attribute, or null for none and for one that isn't finite (`"NaN"`, `"Infinity"` parse as doubles). */
     internal fun numberAttr(s: EntityState?, key: String): Double? =
         ((s?.attributes?.get(key) as? Number)?.toDouble() ?: (s?.attributes?.get(key) as? String)?.toDoubleOrNull())?.takeIf { it.isFinite() }
@@ -755,7 +737,8 @@ internal object EntityRowControls {
         private val name: () -> String,
         /** The entities row's content width, px, for the flex shrink ([numberBoxWidthPx]); null in More Info, which doesn't shrink it. */
         private val rowContentWidth: (() -> Int)? = null,
-    ) : ViewGroup(ctx.context) {
+    ) : ViewGroup(ctx.context), TypedField, FlexItem {
+        override val typedName get() = entityId
         val input = EditText(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
@@ -796,7 +779,7 @@ internal object EntityRowControls {
          * The `.box` flex item's width in the row, px: what the row shares with the name. The view is as wide as the
          * field, which can run past it ([onMeasure]).
          */
-        var flexWidth = 0
+        override var flexWidth = 0
             private set
 
         /** The user typed in the field since it last showed [shown]: only then does leaving it send a value. */
@@ -831,6 +814,16 @@ internal object EntityRowControls {
             settingText = true
             try { input.setText(text) } finally { settingText = false }
             edited = false
+        }
+
+        override fun typed(): Typed? = Typed.of(listOf(input), unsent = edited)
+
+        override fun handOver() = leave.handOver()
+
+        override fun putBack(typed: Typed) {
+            if (!input.isEnabled) return
+            settingText = true
+            try { typed.putIn(listOf(input)) { v, text -> v.setText(text); edited = true } } finally { settingText = false }
         }
 
         /**
