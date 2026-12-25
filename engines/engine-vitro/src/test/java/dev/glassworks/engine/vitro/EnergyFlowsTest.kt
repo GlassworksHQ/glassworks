@@ -296,6 +296,20 @@ class EnergyFlowsTest {
     // ------------------------------------------------------------------ the flows
 
     @Test
+    fun aFlowsHomeTakesANamedColorAsCss() {
+        // hui-energy-sankey-card.ts and hui-power-sankey-card.ts read `--primary-color` straight: `red` is the browser's.
+        val named = ThemeCatalog(themes = mapOf("T" to ThemeCatalog.ThemeDefinition(base = mapOf("primary-color" to "red"))))
+        val themed = ctx.withTheme(ThemeResolver.resolve(named, true, "T"))
+        for ((type, kind) in listOf("energy-sankey" to EnergySankeyCardView.Kind.ENERGY, "power-sankey" to EnergySankeyCardView.Kind.POWER)) {
+            val card = show(EnergySankeyCardView(themed, LovelaceParser.parseCard(JSONObject("{type:'$type'}")), kind))
+            val drawn = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.draw(Canvas(it)) }
+            val seen = IntArray(card.width * card.height).also { drawn.getPixels(it, 0, card.width, 0, 0, card.width, card.height) }.toSet()
+            assertTrue("$type: the home is CSS red", 0xFFFF0000.toInt() in seen)
+            assertTrue("$type: and not the palette's", 0xFFF44336.toInt() !in seen)
+        }
+    }
+
+    @Test
     fun aTapOnAFlowSaysWhatItCarries() {
         val said = tips(show(card("energy-sankey")))
         assertTrue(said.toString(), "Home\n5.55 kWh" in said)

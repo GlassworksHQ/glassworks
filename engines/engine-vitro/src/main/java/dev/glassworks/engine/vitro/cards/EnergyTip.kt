@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.PopupWindow
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -56,6 +57,7 @@ internal object EnergyTip {
 
     fun toggle(ctx: VitroCardContext, from: View, words: String, above: Boolean = false) {
         if (shown?.isShowing == true) return close()
+        if (!OpenWindows.canOpen(ctx.context, from)) return
         val text = TextView(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)
             setTextColor(ctx.theme.primaryTextColor)
@@ -91,6 +93,7 @@ internal object EnergyTip {
             window.showAtLocation(from, Gravity.TOP or Gravity.LEFT, x, max(0, min(y, root.height - text.measuredHeight)))
             shown = window
             this.from = from
+            OpenWindows.add(OpenWindows.Window(ctx.context, from, showing = { window.isShowing }, close = window::dismiss))
         }
     }
 }

@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.iconLinePx
@@ -86,7 +88,7 @@ internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ct
     private var unsubscribeDisplay: (() -> Unit)? = null
     private var boundTextVersion: Long = HaText.version
 
-    /** Optional outer host (such as `entityNotFoundWarning`'s FrameLayout) that owns TalkBack's `contentDescription`. */
+    /** Optional outer host ([filledErrorCard]'s) that owns TalkBack's `contentDescription`. */
     internal var descriptionHost: android.view.View? = null
 
     internal fun watchDisplayStrings(onRefresh: () -> Unit) {
@@ -185,4 +187,29 @@ internal fun errorCardContent(
     }
     applyLocalizedTitle()
     if (title == null || !showTitle) watchDisplayStrings(::applyLocalizedTitle)
+}
+
+/**
+ * hui-error-card as tall as its slot (`:host, ha-card { height: 100% }`): its header ([errorCardContent]) at the top, as
+ * ha-card is a block box, and its fill and wash (`ha-card::after`, `inset: 0`) over the whole slot. A slot in a sections
+ * grid may be taller than the header: a card with `rows: 3`, a tile with features.
+ */
+internal fun filledErrorCard(
+    ctx: VitroCardContext,
+    severity: HaErrorSeverity = HaErrorSeverity.ERROR,
+    title: String? = null,
+    over: Int? = null,
+): FrameLayout {
+    val header = errorCardContent(ctx, severity, title, over)
+    return FrameLayout(ctx.context).apply {
+        background = header.background
+        header.background = null
+        foreground = header.foreground
+        header.foreground = null
+        // TalkBack reads the card once: the title to an administrator, the generic name to anyone else.
+        contentDescription = header.contentDescription
+        header.contentDescription = null
+        header.descriptionHost = this
+        addView(header, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
+    }
 }

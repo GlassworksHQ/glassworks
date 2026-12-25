@@ -16,11 +16,12 @@ import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
+import dev.glassworks.engine.vitro.cards.HistoryPoints
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.HistoryWork
-import dev.glassworks.engine.vitro.cards.LineChartHost
 import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.defaultHistoryChartHeight
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
 import dev.glassworks.engine.vitro.data.EntityState
@@ -40,6 +41,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 
 /** A history's lines, made off the main thread ([HistoryWork]): which are drawn, and that they're a full pass's. */
@@ -63,6 +65,9 @@ class HistoryWorkTest {
     }
     private val work by lazy { HistoryWork(Handler(Looper.getMainLooper())) }
 
+    /** Jobs an earlier test in this process never let finish: they stay counted. */
+    private val left = GraphWork.pending.get()
+
     private fun until(what: String, there: () -> Boolean) {
         repeat(1_000) {
             main.idle()
@@ -72,10 +77,10 @@ class HistoryWorkTest {
         error("never: $what")
     }
 
-    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() == 0 }.also { main.idle() }
+    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() <= left }.also { main.idle() }
 
-    /** What [meanwhile] does while the lines [view] needs for what [asks] sent are being made. */
-    private fun whileMade(view: View, asks: () -> Unit, meanwhile: () -> Unit) {
+    /** What [meanwhile] does, and then [after] each task of the main thread, while the lines [view] needs for what [asks] sent are being made. */
+    private fun whileMade(view: View, asks: () -> Unit, after: () -> Unit = {}, meanwhile: () -> Unit) {
         val hold = CountDownLatch(1)
         GraphWork.lines.execute { hold.await() }
         try {
@@ -86,7 +91,11 @@ class HistoryWorkTest {
         } finally {
             hold.countDown()
         }
-        drain()
+        val late = System.nanoTime() + 10_000_000_000
+        while (!main.isIdle || GraphWork.pending.get() > left) {
+            check(System.nanoTime() < late) { "the graph threads never got done" }
+            if (main.isIdle) Thread.sleep(2) else main.runOneTask().also { after() }
+        }
     }
 
     private fun value(at: Long) = JSONObject().put("s", if (at % 97 == 0L) "unavailable" else (20 + at * 7 % 13 / 10.0).toString()).put("lu", at * 60.0)
@@ -108,8 +117,15 @@ class HistoryWorkTest {
         JSONObject().put("type", "history-graph").put("hours_to_show", 24).put("entities", JSONArray(ids)))))
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
-    private fun hosts(v: View) = all(v).filterIsInstance<LineChartHost>()
-    private fun spec(v: View): LineChartSpec = hosts(v).single().spec
+    private fun hosts(v: View) = all(v).filterIsInstance<ZoomableChart>()
+
+    /** What [v]'s only line chart is drawn from. */
+    private fun spec(v: View): LineChartSpec {
+        val drawn = ReflectionHelpers.getField<Any>(v, "content")
+        if (v is MoreInfoHistoryView) return ReflectionHelpers.getField<List<LineChartSpec>>(drawn, "specs").single()
+        return ReflectionHelpers.getField<List<Pair<LineChartSpec, Any>>>(drawn, "lines").single().first
+    }
+
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
     private fun render(card: View) { ReflectionHelpers.callInstanceMethod<Any>(card, "render") }
 
@@ -206,7 +222,7 @@ class HistoryWorkTest {
             val info = show(MoreInfoHistoryView(ctx, ids[0], {}))
             send(true, ids[0], (900L downTo 1L).map { minute - it })
             main.idle()
-            assertEquals("nor More Info's, not even its answer", 1 to 0, hosts(info).size to GraphWork.pending.get())
+            assertEquals("nor More Info's, not even its answer", 1 to left, hosts(info).size to GraphWork.pending.get())
         } finally {
             hold.countDown()
         }
@@ -288,6 +304,47 @@ class HistoryWorkTest {
         assertEquals(now, spec(card).xMax)
     }
 
+    private fun gone(what: String, of: List<WeakReference<out Any>>) = until(what) {
+        System.gc()
+        of.all { it.get() == null }
+    }
+
+    private fun points(v: View): List<WeakReference<HistoryPoints>> = spec(v).lines.map { WeakReference(it.history!!) }
+
+    /** Three redraws, then hidden as a kept view: what the card kept before, and what it keeps at the end, with the card. A method of its own, as its locals hold on to things. */
+    private fun redrawnAndHidden(): Pair<List<WeakReference<out Any>>, List<WeakReference<out Any>>> {
+        val card = card()
+        sendAll()
+        drain()
+        val old = ArrayList<WeakReference<out Any>>()
+        repeat(3) {
+            old += points(card)
+            now += 60_000
+            render(card)
+            drain()
+        }
+        val last = spec(card)
+        card.visibility = View.INVISIBLE
+        send(false, ids[0], listOf(minute + 5))
+        drain()
+        assertSame("no more of them while it's hidden, whatever arrives", last, spec(card))
+        return old to points(card) + WeakReference(card)
+    }
+
+    private fun takeOut(card: View) = (card.parent as ViewGroup).removeView(card)
+
+    /** What a long history keeps for a tap goes with the lines it's from. */
+    @Test fun onlyTheLinesOnScreenKeepTheirPoints() {
+        val (old, last) = redrawnAndHidden()
+        gone("the redrawn ones' are gone", old)
+        assertTrue("the ones on screen aren't", last.all { it.get() != null })
+        takeOut(last.last().get() as View)
+        stream = null
+        refuse = null
+        main.idleFor(java.time.Duration.ofSeconds(2))
+        gone("a card that's gone keeps none", last)
+    }
+
     @Test fun linesThatComeWhileItsHiddenAreMadeAgainAsItShows() {
         val card = card()
         whileMade(card, ::sendAll) { card.visibility = View.INVISIBLE }
@@ -300,7 +357,9 @@ class HistoryWorkTest {
 
     @Test fun linesForAnotherWidthArentDrawn() {
         val card = card()
-        whileMade(card, ::sendAll) {
+        // Not even until the ones for the new width come.
+        fun fits() = assertTrue(hosts(card).isEmpty() || spec(card).heightCss == defaultHistoryChartHeight(ReflectionHelpers.callInstanceMethod(card, "chartWidthCss")))
+        whileMade(card, ::sendAll, ::fits) {
             card.layoutParams = card.layoutParams.apply { width = 900 }
             main.idle()
             assertEquals(900, card.width)
@@ -336,7 +395,7 @@ class HistoryWorkTest {
         assertTrue(hosts(refused).isEmpty())
         assertTrue(texts(refused).toString(), texts(refused).any { it.endsWith("refused") })
         val stopped = show(MoreInfoHistoryView(ctx, ids[0], {}))
-        whileMade(stopped, { send(true, ids[0], (1_200L downTo 1L).map { minute - it }) }, stopped::stop)
+        whileMade(stopped, { send(true, ids[0], (1_200L downTo 1L).map { minute - it }) }, meanwhile = stopped::stop)
         assertTrue(hosts(stopped).isEmpty())
     }
 

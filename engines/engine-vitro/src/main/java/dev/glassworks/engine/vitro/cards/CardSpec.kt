@@ -40,6 +40,8 @@ internal abstract class CardSpec(
     val gridDefaults: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
     /** `getGridOptions()`'s `min_columns` and `min_rows` for the type. Null: `HaGridSize(null, null)`, no minimum. */
     val gridMinimums: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
+    /** `getGridOptions()`'s `max_columns` and `max_rows` for the type. Null: no maximum. */
+    val gridMaximums: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
     /** HA_CARD_FULL_HEIGHT: the type's own `ha-card` is `height: 100%`, so a pinned card of this type fills its slot's height. */
     val fullHeight: Boolean = false,
     /** A card that starts a build chunk of its own (BuildScheduler.isHeavyCard). Null: its children decide. */

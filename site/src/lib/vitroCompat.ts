@@ -1673,8 +1673,8 @@ function unreadVariables(card: Obj, type: string, css: string): string[] {
   const names = new Set([...stripCssComments(css).matchAll(/--(ha-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
   return [...names].filter((name) => {
     const readers = Object.entries(CARD_VARIABLE_READERS).find(([start]) => name.startsWith(start))?.[1];
-    const subtitle = card.heading_style === "subtitle" && name.startsWith("ha-heading-card-title-");
-    return CARD_VARIABLES.has(name) && readers !== undefined && (!readers.includes(type) || subtitle);
+    const otherStyle = name.startsWith(card.heading_style === "subtitle" ? "ha-heading-card-title-" : "ha-heading-card-subtitle-");
+    return CARD_VARIABLES.has(name) && readers !== undefined && (!readers.includes(type) || otherStyle);
   });
 }
 
@@ -2101,7 +2101,10 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
     const honored = verdicts.filter((v): v is { kind: "honored"; host: boolean } => v.kind === "honored");
     if (honored.length === 0) continue;
     const host = honored.some((v) => v.host);
-    checkDeclarations(type, key, decls, sheet, host, host ? hostPlacement : {}, propertyReasons, notes);
+    const ignoresFontWeight =
+      type === "custom:mushroom-template-card" &&
+      (!("features" in card) || card.features == null || (Array.isArray(card.features) && card.features.length === 0));
+    checkDeclarations(type, key, decls, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
   }
 }
 
@@ -2142,6 +2145,7 @@ function checkDeclarations(
   sheet: Sheet,
   host: boolean,
   hostPlacement: Record<string, string>,
+  ignoresFontWeight: boolean,
   reasons: Set<string>,
   notes: Set<string>,
 ) {
@@ -2186,6 +2190,7 @@ function checkDeclarations(
       if (has(KNOWN_GAPS, name)) notes.add(gap(name, shown()));
       // Offsets without a position do nothing in the browser either.
       else if (OFFSETS.includes(name) && (position === undefined || position === "static")) continue;
+      else if (name === "font-weight" && surface && ignoresFontWeight) continue;
       else reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);
       continue;
     }

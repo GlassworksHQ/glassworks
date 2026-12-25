@@ -57,6 +57,12 @@ class ShardOverlays {
     /** Whether a shard other than [id] shows an urgent card now (a call): a shard's controls wait for it (#2489). */
     fun urgentShowing(id: String): Boolean = active.values.any { it.host.id != id && it.isShowing && it.urgent }
 
+    /** Whether any shard shows an urgent card now: touches are for it (#3919). */
+    fun urgentShowing(): Boolean = active.values.any { it.isShowing && it.urgent }
+
+    /** Whether a shard's card shows at ([x], [y]) in the window: a touch there is the card's, not the dashboard's (#3919). */
+    fun cardAt(x: Float, y: Float): Boolean = active.values.any { it.isShowing && it.covers(x, y) }
+
     fun languageChanged() {
         active.values.forEach { it.close.text = panelText("panel.close") }
     }
@@ -156,6 +162,11 @@ class ShardOverlays {
 
         override val isShowing: Boolean get() = frame.parent != null
         val urgent: Boolean get() = ::options.isInitialized && options.urgent
+
+        fun covers(x: Float, y: Float): Boolean {
+            val at = IntArray(2).also(frame::getLocationInWindow)
+            return x >= at[0] && x < at[0] + frame.width && y >= at[1] && y < at[1] + frame.height
+        }
 
         override fun update(view: View, options: OverlayOptions) = bind(view, options, textOnly = false)
 
