@@ -900,6 +900,8 @@ class PocketModeTest {
         tap(a, "Addresses")
         assertTrue(texts(a).toString(), listOf("At home", "None yet", "Away from home", base, "You signed in here").all { it in texts(a) })
         assertTrue("it says what plain http means", texts(a).any { it.startsWith("Without https") })
+        fun ink(words: String) = views(front(a)).filterIsInstance<android.widget.TextView>().single { it.isShown && it.text.startsWith(words) }.currentTextColor
+        assertEquals("quietly: the address works", ink("You signed in here"), ink("Without https"))
         assertTrue("not that there is none", texts(a).any { it.startsWith("Home Assistant hasn't said yet") })
         back(a)
         ha.facts = HomeFacts(null, null, null, null)

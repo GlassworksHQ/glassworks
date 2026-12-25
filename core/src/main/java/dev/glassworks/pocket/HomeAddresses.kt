@@ -144,6 +144,12 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
     private fun says(words: String, ink: Int = c.mu, sp: Float = 15f, under: Int = 16) = ui.text(sp, ink).apply { text = words; setLineSpacing(px(3).toFloat(), 1f) }
         .also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(under) }) }
 
+    /** Good to know of an address that works: quiet, with an open lock. Red is only for what keeps one from being saved. */
+    private fun caution(words: String, sp: Float): View = LinearLayout(context).apply {
+        addView(PocketSettings.Sign(context, PocketSettings.Sign.OPEN, c.mu).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, LayoutParams(px(16), px(16)).apply { marginEnd = px(7) })
+        addView(ui.text(sp, c.mu).apply { text = words; setLineSpacing(px(2).toFloat(), 1f) }, LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
     // ---- both of them
 
     private fun both() {
@@ -171,7 +177,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                 if (url != null && where != h.where && h.other?.checked != true) addView(ui.text(12.5f, c.mu).apply { text = T("pocket.addresses.unchecked"); setLineSpacing(px(2).toFloat(), 1f) }, top(4))
                 val only = url?.takeIf { where == Where.AWAY }?.let { if (HomeReach.onlyAtHome(h, it)) T("pocket.reach.homeOnly") else if (HomeReach.needsVpn(h, it)) T("pocket.reach.vpnOnly") else null }
                 if (only != null) addView(ui.text(12.5f, c.mu).apply { text = only; setLineSpacing(px(2).toFloat(), 1f) }, top(4))
-                if (where == Where.AWAY && readable(url)) addView(ui.text(12.5f, rose).apply { text = T("pocket.addresses.plain"); setLineSpacing(px(2).toFloat(), 1f) }, top(6))
+                if (where == Where.AWAY && readable(url)) addView(caution(T("pocket.addresses.plain"), 12.5f), top(6))
                 isFocusable = true
                 background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(OverlayLook.withAlpha(c.tx, 0.12f)), ui.surface(16f), ui.surface(16f, Color.WHITE, Color.TRANSPARENT))
                 saysButton()
@@ -236,7 +242,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             setPadding(px(16), px(15), px(16), px(15))
         }
         body.addView(field, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8) })
-        val plain = says(T("pocket.addresses.plain"), rose, 13.5f, 4)
+        val plain = caution(T("pocket.addresses.plain"), 13.5f).also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(6) }) }
         val wrong = says("", rose, 13.5f, 6).apply { visibility = GONE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         fun plainly() = field.text.toString().trim().startsWith("http://", ignoreCase = true)
         val save = ui.primary(T("pocket.addresses.save"))
