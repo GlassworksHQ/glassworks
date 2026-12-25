@@ -33,10 +33,14 @@ def markdown_files(args):
     return [ROOT / p for p in out.split('\0') if p]
 
 
-def added_since(commit):
-    """The brand images on the lines of Markdown added or changed since [commit]."""
-    diff = subprocess.run(['git', 'diff', '--unified=0', '--no-color', '--no-ext-diff', commit, '--', '*.md'],
+def markdown_diff(commit):
+    """What changed in the Markdown since [commit]; an error if git can't tell, so that the check never passes unread."""
+    return subprocess.run(['git', 'diff', '--unified=0', '--no-color', '--no-ext-diff', commit, '--', '*.md'],
                           cwd=ROOT, capture_output=True, encoding='utf-8', check=True).stdout
+
+
+def added_images(diff):
+    """The brand images on the lines a [diff] adds, a changed line being one taken away and one added."""
     return {url for line in diff.splitlines() if line.startswith('+') for url in URL.findall(line)}
 
 
@@ -71,7 +75,7 @@ def main(args):
         results = dict(zip(used, pool.map(status, used)))
     missing = sorted(u for u, (s, _) in results.items() if s in MISSING)
     unreachable = sorted(u for u, (s, _) in results.items() if s is None)
-    fails = missing if since is None else sorted(set(missing) & added_since(since))
+    fails = missing if since is None else sorted(set(missing) & added_images(markdown_diff(since)))
     for u in missing:
         known = '' if u in fails else "::warning::Not this change's: "
         print(f'{known}{u}: not on glassworks.dev ({results[u][0]}); used in {", ".join(sorted(used[u]))}')
