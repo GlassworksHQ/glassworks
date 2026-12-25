@@ -132,6 +132,30 @@ class SharpPicturesTest {
         draws(scroll, rows)
     }
 
+    /** Let go beyond a screen and a half, read again within one: small moves in between change nothing, either way. */
+    @Test fun oneAtTheBorderDoesntComeAndGo() = page(6, room = 9) { scroll, rows ->
+        fun px(y: Int) {
+            scroll.scrollTo(0, y)
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            turn(10)
+        }
+        rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 30 * i)) }
+        until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
+        val (first, shown) = rows[0].now to rows[0].all.size
+        // The first row ends at 720: so many px past that it's off screen.
+        repeat(5) { px(720 + 1_060); px(720 + 700) }
+        assertSame("held on both sides of a screen", first, rows[0].now)
+        assertEquals("and never read again", shown, rows[0].all.size)
+        px(720 + 1_100)
+        until("let go") { !rows[0].sharp }
+        val small = rows[0].all.size
+        repeat(5) { px(720 + 1_100); px(720 + 740) }
+        assertEquals("not read again until it's a screen away", small, rows[0].all.size)
+        px(720 + 700)
+        until("sharp again") { rows[0].sharp }
+        assertEquals("read once", small + 1, rows[0].all.size)
+    }
+
     /** A view that isn't on screen, because another one is, comes back as it was. */
     @Test fun aHiddenViewKeepsItsPhotos() = page(3, room = 9) { scroll, rows ->
         rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 30 * i)) }
