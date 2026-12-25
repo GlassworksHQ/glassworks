@@ -1782,10 +1782,12 @@ class HaDashboardClientTest {
         awaitCondition("first connection's parts") { server.commands("subscribe_entities").size == 2 }
         c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door"), first = setOf("sensor.kitchen_temp"), additive = true)
         awaitCondition("the added id") { server.commands("subscribe_entities").size == 3 }
+        val first = c.connection
         server.dropConnection()
         awaitConnection(2, "both parts on it") {
             server.sockets.size == 2 && server.sockets[1].received.count { it.optString("type") == "subscribe_entities" } == 2
         }
+        assertTrue("another connection", c.connection != first)
         readerBarrier(c)
         val again = server.sockets[1].received.filter { it.optString("type") == "subscribe_entities" }
         assertEquals("the view on screen first", setOf("sensor.kitchen_temp"), ids(again[0]))
