@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 import java.util.Locale
@@ -128,7 +129,7 @@ internal class RecorderFilterView(
             setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
             background = GradientDrawable().apply {
                 cornerRadius = ctx.dp * 8
-                setColor(theme.cardBackgroundColor)
+                setColor(theme.plainCardColor)
                 setStroke(ctx.px(1f).coerceAtLeast(1), borderNeutralQuiet(ctx))
             }
         }

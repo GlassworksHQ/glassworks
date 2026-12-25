@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -164,7 +165,7 @@ internal fun View.avoidKeyboard() {
 internal fun dialogSurface(theme: ResolvedTheme): Int =
     ThemeResolver.parseColor(theme.vars["ha-dialog-surface-background"])
         ?: ThemeResolver.parseColor(theme.vars["card-background-color"])
-        ?: theme.cardBackgroundColor
+        ?: theme.plainCardColor
 
 /**
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px

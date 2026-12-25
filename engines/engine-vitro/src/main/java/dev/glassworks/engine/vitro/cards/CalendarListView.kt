@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.ui.plainCardColor
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -224,7 +223,8 @@ internal class CalendarListView(
 
         init {
             setWillNotDraw(false)
-            setBackgroundColor(ctx.theme.plainCardColor)
+            // `--fc-classic-background`: `--ha-card-background`, else `--card-background-color` (fullcalendar-theme.ts).
+            setBackgroundColor(ctx.theme.cardBackgroundColor)
             // Stuck over a row, it takes the tap that would open the event under it.
             isClickable = true
             VitroAccess.notAControl(this)

@@ -1,0 +1,113 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import dev.glassworks.engine.vitro.cards.BubbleColors
+import dev.glassworks.engine.vitro.cards.dialogSurface
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardShape
+import dev.glassworks.engine.vitro.ui.plainCardColor
+import dev.glassworks.engine.vitro.ui.withCardShape
+import dev.glassworks.engine.vitro.ui.withoutCardSurface
+import dev.glassworks.testing.RepoFiles
+import java.io.File
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Home Assistant has two colors for a card: `--ha-card-background` is a card's own surface, and `--card-background-color`
+ * what a menu, a chart's tooltip or a gauge's needle takes. A theme with see-through cards sets both, and its menus are solid.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SolidCardColorTest {
+    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+    private fun theme(vararg vars: Pair<String, String>, dark: Boolean = true): ResolvedTheme =
+        ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars.toMap()))).put("default_theme", "T")), dark, "T")
+
+    private fun check(what: String, surface: Long, solid: Long, t: ResolvedTheme) {
+        fun hex(c: Int) = Integer.toHexString(c)
+        assertEquals("$what: a card's surface", java.lang.Long.toHexString(surface), hex(t.cardBackgroundColor))
+        assertEquals("$what: a menu", java.lang.Long.toHexString(solid), hex(t.plainCardColor))
+        assertEquals("$what: a dialog", java.lang.Long.toHexString(solid), hex(dialogSurface(t)))
+        assertEquals("$what: a Bubble button's icon", java.lang.Long.toHexString(solid), hex(BubbleColors(testContext(activity, theme = t)).iconBackground()))
+    }
+
+    @Test
+    fun withoutAThemeBothAreHomeAssistantsOwn() {
+        check("dark", 0xFF1C1C1C, 0xFF1C1C1C, theme())
+        check("light", 0xFFFFFFFF, 0xFFFFFFFF, theme(dark = false))
+    }
+
+    @Test
+    fun aThemesOneCardColorIsBoth() {
+        check("a color", 0xFF104276, 0xFF104276, theme("card-background-color" to "#104276"))
+        check("through another variable", 0xFF104276, 0xFF104276, theme("card-background-color" to "var(--mine)", "mine" to "#104276"))
+        check("said twice", 0xFF104276, 0xFF104276, theme("card-background-color" to "#104276", "ha-card-background" to "var(--card-background-color)"))
+    }
+
+    @Test
+    fun aSeeThroughCardLeavesTheRestSolid() {
+        check("both set", 0x4D78A0DC, 0xFF27231E, theme("card-background-color" to "#27231e", "ha-card-background" to "rgba(120, 160, 220, 0.3)"))
+        // `var(--card-background-color)` is Home Assistant's own where the theme sets a card's surface alone.
+        check("the surface alone", 0x4D78A0DC, 0xFF1C1C1C, theme("ha-card-background" to "rgba(120, 160, 220, 0.3)"))
+        check("in light mode", 0x4D78A0DC, 0xFFFFFFFF, theme("ha-card-background" to "rgba(120, 160, 220, 0.3)", dark = false))
+    }
+
+    @Test
+    fun aCardsOwnSurfaceLeavesItToo() {
+        val t = theme("card-background-color" to "#104276")
+        check("a card_mod's", 0xFF00FF00, 0xFF104276, t.withCardShape(mapOf(CardShape.BACKGROUND to "#00ff00")))
+    }
+
+    @Test
+    fun overThePhotosWhatAViewOpensStaysAsItWas() {
+        val t = theme("card-background-color" to "#104276", "ha-card-background" to "rgba(120, 160, 220, 0.3)").withoutCardSurface()
+        assertEquals(Color.TRANSPARENT, t.cardBackgroundColor)
+        assertEquals(Color.TRANSPARENT, t.plainCardColor)
+    }
+
+    /** Where Home Assistant's source takes `--ha-card-background`, the same in 20260930.5, 20261028.8 and 20261125.6. */
+    private val surfaces = mapOf(
+        "ui/CardSurface.kt" to "ha-card.ts",
+        "ui/CardSurfaceStyling.kt" to "ha-card.ts",
+        "ui/CardShape.kt" to "ha-card.ts, set by a card_mod",
+        "ui/ViewBadge.kt" to "ha-badge.ts",
+        "ui/IdleBlock.kt" to "takes the cards' surface off over the photos",
+        "theme/ThemeResolver.kt" to "reads it",
+        "cards/ButtonCardPicture.kt" to "ha-card.ts, under a button-card's picture",
+        "cards/CalendarCard.kt" to "ha-full-calendar.ts `#calendar`; hui-error-card.ts is an ha-card",
+        "cards/CalendarListView.kt" to "`--fc-page-bg-color`, then fullcalendar-theme.ts `--fc-classic-background`",
+        "cards/EnergyDevicesChart.kt" to "ha-chart-base.ts `textBorderColor`",
+        "cards/SankeyChart.kt" to "ha-chart-base.ts `textBorderColor`",
+        "cards/GaugeCard.kt" to "hui-error-card.ts is an ha-card",
+        "cards/PlantStatusCard.kt" to "hui-error-card.ts is an ha-card",
+        "cards/MiniMediaPlayerCard.kt" to "mini-media-player's style.ts, the card",
+        "cards/MmpTheme.kt" to "mini-media-player's style.ts, the card",
+        "cards/MushroomChipsCard.kt" to "Mushroom's theme.ts `--chip-background`",
+        "cards/WebIslandCardView.kt" to "ha-card.ts, a stack's behind an island",
+        "panels/ChartZoomBar.kt" to "ha-panel-history.ts: the bar is an ha-card",
+    )
+
+    @Test
+    fun onlyWhatIsACardsSurfaceInHomeAssistantReadsIt() {
+        val main = File(RepoFiles.root, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro")
+        val readers = main.walkTopDown().filter { it.extension == "kt" && Regex("\\bcardBackgroundColor\\b").containsMatchIn(it.readText()) }
+            .map { it.relativeTo(main).invariantSeparatorsPath }.toSortedSet()
+        assertEquals("a menu, a tooltip or the like takes plainCardColor; a card's surface is listed here with Home Assistant's source",
+            surfaces.keys.toSortedSet().toList(), readers.toList())
+    }
+}
