@@ -22,7 +22,9 @@ import android.widget.LinearLayout
  * whole shares the card's exact width (a 497.8 CSS px card is 746.7 device px at 1.5x, not its whole 747: GeckoView's
  * second card there starts at 379, not 380).
  */
-internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight, dev.glassworks.engine.vitro.cards.CssMinContent {
+internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight, dev.glassworks.engine.vitro.cards.CssMinContent, HaStack {
+    override var heightIsDefinite = false
+
     init { orientation = HORIZONTAL }
 
     override fun wantMinContent() {
