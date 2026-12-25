@@ -13,7 +13,7 @@ internal object WelcomeShaders {
     private fun read(name: String) = checkNotNull(WelcomeShaders::class.java.getResourceAsStream("/dev/glassworks/welcome/$name")) { name }
         .bufferedReader().use { it.readText() }.substringAfter("*/\n")
 
-    private fun program(name: String, vararg defines: String) =
+    private fun program(name: String, defines: List<String> = emptyList()) =
         read("head.glsl") + defines.joinToString("") { "#define" + ' ' + it + '\n' } + read("grad.glsl") + read(name)
 
     fun pieceVertex() = program("piece.vert")
@@ -22,7 +22,7 @@ internal object WelcomeShaders {
     fun blur() = program("blur.frag")
 
     /** The last pass. Without [burst], for the calm moments, none of what costs. */
-    fun light(burst: Boolean, split: Boolean = false) = program("light.frag", *listOfNotNull("BURST".takeIf { burst }, "SPLIT".takeIf { burst && split }).toTypedArray())
+    fun light(burst: Boolean, split: Boolean = false) = program("light.frag", listOfNotNull("BURST".takeIf { burst }, "SPLIT".takeIf { burst && split }))
 
     /** What's soft, all in one small picture. */
     fun glow() = program("glow.frag")

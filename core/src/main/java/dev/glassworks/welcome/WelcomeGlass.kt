@@ -43,7 +43,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     @Volatile var until = Float.MAX_VALUE
     @Volatile var untilGone = Float.MAX_VALUE
 
-    /** Its surface went while it ran (the window was put away): there's nothing left of it. */
+    /** Its surface went while it ran (the window was put away), or takes no more pictures: there's nothing left of it. */
     var onLost: (() -> Unit)? = null
 
     /** What it draws, for the log. */
@@ -80,7 +80,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         if (work != null) return
         val w = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); thread = this }.let { Handler(it.looper) }
         work = w
-        w.post { can = runCatching { egl.make() && choose(layout, width, height) }.getOrElse { Log.w(TAG, "can't draw it", it); false } }
+        w.post { can = runCatching { GlassTry.begin(context); egl.make() && choose(layout, width, height) }.getOrElse { Log.w(TAG, "can't draw it", it); false } }
     }
 
     private fun density() = resources.displayMetrics.density
@@ -109,7 +109,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         work = null
         val t = thread
         thread = null
-        w.post { frames.stop(); egl.free(); t?.quitSafely() }
+        w.post { frames.stop(); egl.free(); GlassTry.end(context); t?.quitSafely() }
     }
 
     private fun answer(ok: Boolean) {
@@ -126,7 +126,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         val w = work ?: return
         if (width <= 0 || height <= 0) return
         w.post {
-            val ok = can && runCatching { egl.onto(surface, width, height) && first() }.getOrElse { Log.w(TAG, "can't draw it", it); false }
+            val ok = can && runCatching { egl.onto(surface, width, height) && first().also { GlassTry.end(context) } }.getOrElse { Log.w(TAG, "can't draw it", it); false }
             main.post { answer(ok) }
         }
     }
@@ -197,6 +197,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private val took = FloatArray(1_200)
         private var flown = 0
         private var slow = 0
+        private var unshown = 0
 
         fun start() { if (!runs) { runs = true; last = 0L; vsync.postFrameCallback(this) } }
 
@@ -224,7 +225,8 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             if (egl.scale != (if (flying) l.scale else 1f)) egl.use(l, if (flying) l.scale else 1f)
             motion.at(time, gone)
             egl.renderer.draw(motion, (time * 60).toInt())
-            egl.show()
+            // A surface that takes no more pictures: the plain one, rather than the last of these for good.
+            if (egl.show()) unshown = 0 else if (++unshown == 10) { Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
         }
 
         private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) > 0.004f
@@ -349,7 +351,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     fun measure(layout: WelcomeShow.Layout, width: Int, height: Int, done: () -> Unit = {}) {
         thread = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); work = Handler(looper) }
         work?.post {
-            val ok = runCatching { egl.make() }.getOrDefault(false)
+            val ok = runCatching { GlassTry.begin(context); egl.make() }.getOrDefault(false)
             if (ok) {
                 motion.layout = layout
                 egl.width = width; egl.height = height
@@ -370,6 +372,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
                 Log.i(TAG, "measure: done")
             } else Log.i(TAG, "measure: no OpenGL ES 3 here: ${egl.renderer.problem}")
             egl.free()
+            GlassTry.end(context)
             thread?.quitSafely(); thread = null
             main.post { work = null; done() }
         }
@@ -389,8 +392,8 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private const val LONGEST = 0.05f
         private val MOMENTS = listOf(0.6f, 1.8f, 2.1f, 2.35f, 2.8f, 3.6f, 4.4f, 4.7f, 6f)
 
-        /** The device says it has OpenGL ES 3. Whether it's fast enough shows on [start]. */
+        /** The device says it has OpenGL ES 3. Whether it's fast enough shows on [start]. Not after a try that took the app down ([GlassTry]). */
         fun possible(context: Context): Boolean =
-            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.deviceConfigurationInfo?.let { it.reqGlEsVersion >= 0x30000 } == true
+            !GlassTry.failed(context) && (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.deviceConfigurationInfo?.let { it.reqGlEsVersion >= 0x30000 } == true
     }
 }

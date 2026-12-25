@@ -128,6 +128,7 @@ class PrefsPinTest {
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
         dev.glassworks.welcome.WelcomeSeen.seen(ctx) // #1878
+        dev.glassworks.welcome.GlassTry.failed(ctx)
         // The end of setup across the restart it needs (#1878): the light the stack had, taken once.
         dev.glassworks.setup.SetupPrefs(ctx).run { extrasOutcome = "[]"; markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice

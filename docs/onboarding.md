@@ -576,7 +576,9 @@ It is drawn with OpenGL ES 3 on a thread of its own (`WelcomeGlass`), from numbe
 (`WelcomeShow`). Before its first picture it draws its most expensive moment out of sight and takes the most a frame has
 time for (`WelcomeLevel`); it goes down a level if the panel turns out slower. While the app still starts it already makes
 its context and programs (`warmWelcome`). Without OpenGL ES 3, or below 30 frames a second at the lowest level, three
-plain screens fold into the mark instead; with animations off it's a still picture. What it costs on a panel:
+plain screens fold into the mark instead; with animations off it's a still picture. A graphics driver that takes the app
+down can't keep a new panel from its setup: the first picture is a try (`GlassTry`), and after one that never ended the
+next start shows the plain one. `WelcomeFramesTest` draws its moments on the emulators CI has for main. What it costs on a panel:
 `tools/perf/welcome.py <serial>`, and how long a boot takes to the button: `--boot`.
 
 The order is Wi-Fi → Home Assistant (sign in, add it) → Panes (choose, then each pane's own steps while that pane is

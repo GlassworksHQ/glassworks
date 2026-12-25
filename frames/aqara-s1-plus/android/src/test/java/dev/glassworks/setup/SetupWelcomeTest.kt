@@ -6,6 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.Mockup
+import dev.glassworks.welcome.GlassTry
+import dev.glassworks.welcome.WelcomeGlass
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +49,8 @@ class SetupWelcomeTest {
 
     @Test fun itComesFirstAndOneTapLeadsToTheFirstStep() {
         val s = up()
+        assertEquals("nothing to tap yet", listOf(title), SetupEyes.texts(s).distinct())
+        after(2_000)
         assertEquals(listOf(title, "Get started"), SetupEyes.texts(s).distinct())
         SetupEyes.button(s, "Get started").performClick()
         after(1_500)
@@ -60,6 +64,7 @@ class SetupWelcomeTest {
     @Test fun theStepsGoOnUnderIt() {
         val s = up()
         s.render(found)
+        after(2_000)
         assertTrue(SetupEyes.sees(s, title))
         SetupEyes.button(s, "Get started").performClick()
         after(1_500)
@@ -85,7 +90,7 @@ class SetupWelcomeTest {
             after(3_000)
             assertTrue(SetupEyes.sees(s, title))
             s.render(m)
-            after(2_500)
+            after(3_000)
             assertFalse("${m.helped} ${m.installer} ${m.improv.phase}", SetupEyes.sees(s, title))
         }
     }
@@ -94,7 +99,7 @@ class SetupWelcomeTest {
         val s = up()
         repeat(8) { after(2_000); s.render(offline) } // the app's own refresh doesn't start its time again
         assertTrue(SetupEyes.sees(s, title))
-        repeat(3) { after(2_000); s.render(offline) }
+        repeat(4) { after(2_000); s.render(offline) }
         assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))
     }
 
@@ -106,7 +111,13 @@ class SetupWelcomeTest {
         after(3_000)
         assertEquals(0, ran)
         SetupEyes.button(s, "Get started").performClick()
-        after(1_500)
+        // The app draws setup every other second, and at any news: no step flashes up on the way out.
+        repeat(6) {
+            after(100)
+            s.render(found)
+            assertEquals("${it * 100} ms on the way out", emptyList<String>(), SetupEyes.texts(s).filter { t -> t != title && t != "Get started" })
+        }
+        after(1_000)
         assertEquals(1, ran)
         assertEquals("nothing in between", emptyList<String>(), SetupEyes.texts(s))
         assertFalse("not up any more: whoever asks now does it at once", s.afterWelcome { ran++ })
@@ -139,11 +150,37 @@ class SetupWelcomeTest {
         assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
     }
 
+    /** The activity is made again, with the restart still waiting: the old one's timers restart nothing. */
+    @Test fun takenOffItsWindowItRestartsNothing() {
+        val s = up()
+        var ran = 0
+        s.afterWelcome { ran++ }
+        (s.parent as ViewGroup).removeView(s)
+        after(30_000)
+        assertEquals(0, ran)
+    }
+
+    /** A graphics driver took the app down in its first try: the next start has the plain one, once. */
+    @Test fun aTryThatTookTheAppDownIsNotMadeAgainAtOnce() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        GlassTry.begin(app)
+        assertFalse("this process is still in it", GlassTry.failed(app))
+        GlassTry.anotherProcess()
+        assertTrue(GlassTry.failed(app))
+        assertFalse(WelcomeGlass.possible(app))
+        val s = up()
+        assertTrue("the plain one", SetupEyes.sees(s, title))
+        assertFalse("and it may try again after that", GlassTry.failed(app))
+        GlassTry.begin(app); GlassTry.end(app); GlassTry.anotherProcess()
+        assertFalse("one that ended well", GlassTry.failed(app))
+    }
+
     /** A screen reader reads the title as it comes, and has a name for the button. */
     @Test fun itIsReadOut() {
         val s = up()
         val t = Mockup.label(s, title)
         assertTrue(t.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE)
+        after(2_000)
         val b = SetupEyes.button(s, "Get started")
         assertTrue(b.isFocusable && b.height >= 48 * s.resources.displayMetrics.density)
         SetupEyes.assertWhole("welcome", s, s.width, s.height)

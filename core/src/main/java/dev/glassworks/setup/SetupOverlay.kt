@@ -259,12 +259,17 @@ class SetupOverlay(
         setOnClickListener { goBack() }
         visibility = View.GONE
     }
-    private val welcome = WelcomeScene(context).apply {
+    /** Made when it's first needed: most panels never show it. */
+    private val welcomeScene = lazy { WelcomeScene(context).apply {
         onStart = { endWelcome() }
         onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
         onPlain = { see(0f); fade(1f, 250) }
-    }
+        // Under the rest: its mark flies to where the stack will be, and the words come in over it.
+        this@SetupOverlay.addView(this, 0)
+    } }
+    private val welcome by welcomeScene
+    private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
     private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
@@ -302,7 +307,6 @@ class SetupOverlay(
         isClickable = true // swallow touches meant for the page underneath
         isFocusable = true
         elevation = 20 * g.dp
-        addView(welcome) // under them: its mark flies to where the stack will be, and the words come in over it
         addView(stage)
         addView(words)
         addView(leaving)
@@ -359,7 +363,7 @@ class SetupOverlay(
         stage.measure(exact(w), exact(h))
         words.measure(exact(area.width), exact(area.height))
         leaving.measure(exact(area.width), exact(area.height))
-        if (welcome.visibility != View.GONE) welcome.measure(exact(w), exact(h))
+        if (welcomeUp) welcome.measure(exact(w), exact(h))
         back.measure(exact(px(52f)), exact(px(52f)))
         previewChip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
         setMeasuredDimension(w, h)
@@ -369,7 +373,7 @@ class SetupOverlay(
         val area = words.layoutParams as LayoutParams
         stage.layout(0, 0, stage.measuredWidth, stage.measuredHeight)
         for (v in arrayOf<View>(words, leaving)) v.layout(area.leftMargin, area.topMargin, area.leftMargin + v.measuredWidth, area.topMargin + v.measuredHeight)
-        if (welcome.visibility != View.GONE) welcome.layout(0, 0, right - left, bottom - top)
+        if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
         val edge = px(8f)
         back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
         val w = right - left
@@ -474,15 +478,17 @@ class SetupOverlay(
     fun warmWelcome(width: Int, height: Int) = welcome.warm(width, height)
 
     /** It won't come after all. */
-    fun noWelcome() { if (!welcoming) welcome.gone() }
+    fun noWelcome() { if (!welcoming && !leavingWelcome && welcomeScene.isInitialized()) welcome.gone() }
 
     /** Runs [then] once the welcome has gone, in the next scene's place. False when it isn't up. */
     fun afterWelcome(then: () -> Unit): Boolean {
-        if (welcoming) afterWelcome = then
-        return welcoming
+        val up = welcoming || leavingWelcome
+        if (up) afterWelcome = then
+        return up
     }
 
     private fun timeWelcome(m: Model) {
+        if (!welcoming) return // on its way out
         val alone = input == Input.NONE || (!m.preview && (m.helped || m.step == SetupFlow.DONE || m.installer != null || m.improv.phase in SENT_WIFI))
         // Not there yet: it takes its own time, and never more than a while.
         val stays = if (!welcomeReady) WELCOME_WAITS_MS else when { alone -> WELCOME_MS; m.preview -> { removeCallbacks(welcomeEnds); return }; reads() -> 3 * WELCOME_WAITS_MS; else -> WELCOME_WAITS_MS }
@@ -497,21 +503,35 @@ class SetupOverlay(
     private fun endWelcome() {
         if (!welcoming) return
         welcoming = false
+        leavingWelcome = true
         removeCallbacks(welcomeEnds)
-        val then = afterWelcome
-        afterWelcome = null
         arriving = true
         sky.shown = seen // under the glass, which covers it until it's gone
-        welcome.leave(stage.box, arriving = { stage.alpha = it * seen }, next = { if (then == null) model?.let { bind(it, true) } }) {
+        // The step's words come while the mark is on its way; none do where something else waits for its end.
+        fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
+        welcome.leave(stage.box, arriving = { stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
+            val then = afterWelcome
+            afterWelcome = null
             arriving = false
+            leavingWelcome = false
             stage.alpha = seen
             onWelcomed?.invoke()
             if (then != null) then() else model?.let(::bindStage)
         }
     }
 
+    /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
+    override fun onDetachedFromWindow() {
+        removeCallbacks(welcomeEnds)
+        afterWelcome = null
+        super.onDetachedFromWindow()
+    }
+
     /** The welcome is over. */
     var onWelcomed: (() -> Unit)? = null
+
+    /** "Get started" was tapped, and nothing of what comes next is there yet: the steps still go on underneath. */
+    private var leavingWelcome = false
 
     /** The mark is on its way to the stack's place: no plate lands before it. */
     private var arriving = false
@@ -519,10 +539,11 @@ class SetupOverlay(
     private fun dropWelcome() {
         val was = welcoming || arriving
         welcoming = false
+        leavingWelcome = false
         arriving = false
         afterWelcome = null
         removeCallbacks(welcomeEnds)
-        welcome.gone()
+        if (welcomeScene.isInitialized()) welcome.gone()
         if (was) onWelcomed?.invoke()
     }
 
@@ -543,7 +564,7 @@ class SetupOverlay(
     private val helloEnds = Runnable { endHello() }
 
     private fun moment(m: Model): Moment? = when {
-        welcoming -> Moment.WELCOME
+        welcoming || leavingWelcome -> Moment.WELCOME
         helloing -> Moment.HELLO
         // Only while the panel is being set up, also again after a reset, when Home Assistant still has it: one that only
         // has to sign in again has every other step done, and knows its home.
@@ -655,7 +676,7 @@ class SetupOverlay(
         viewing = null
         model = m
         loaded()
-        if (welcoming && !m.preview) { if (afterWelcome == null) afterWelcome = { opening(m, holdMs) }; timeWelcome(m); return }
+        if ((welcoming || leavingWelcome) && !m.preview) { if (afterWelcome == null) afterWelcome = { opening(m, holdMs) }; timeWelcome(m); return }
         if (helloing && !m.preview) { afterHello = { opening(m, holdMs) }; return }
         opening(m, holdMs)
     }
@@ -810,7 +831,7 @@ class SetupOverlay(
         seen = v
         sky.shown = if (welcoming && welcome.drawsAll) 0f else v // the boot screen is still there, until the glass is
         stage.alpha = if (welcoming || arriving) 0f else v
-        if (!welcome.drawsAll) welcome.alpha = v
+        if (welcomeUp && !welcome.drawsAll) welcome.alpha = v
         words.alpha = v
         back.alpha = v
         previewChip.alpha = v

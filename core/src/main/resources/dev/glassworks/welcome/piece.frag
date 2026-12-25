@@ -11,10 +11,10 @@ void main() {
   if (b.x < 0.) { float g = exp(-dot(u, u) * 4.5) * a.w; vec3 c = mix(grad(a.x), vec3(1.), a.y); o = vec4(c * g * a.z, 0.); return; }
   vec2 q = abs(u) - 1. + b.x;
   float s = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - b.x;
-  float w = fwidth(s) * .75 + b.z, inside = smoothstep(w, -w, s);
-  float line = smoothstep(b.y + w, b.y - w, abs(s));
+  float w = fwidth(s) * .75 + b.z, inside = 1. - smoothstep(-w, w, s);
+  float line = 1. - smoothstep(b.y - w, b.y + w, abs(s));
   float down = (u.x + u.y) * .5, run = d.w > 1.5 ? d.w - 2. : d.w < -.5 ? -1. - d.w : 0., level = -1.1 + 2.2 * run, fine = fwidth(down);
-  if (d.w < -.5) line *= smoothstep(level + .10, level - .02, down);
+  if (d.w < -.5) line *= 1. - smoothstep(level - .02, level + .10, down);
   vec2 m = d.xy + u * d.z, x = (m + 1.) * 30.;
   float t = clamp(((x.x + 11.) * 82. - (x.y - 41.) * 22.) / 7208., 0., 1.);
   float sx = (m.x - m.y) * .25 + .5, sy = (m.x + m.y) * .25 + .5;
@@ -32,13 +32,13 @@ void main() {
   if (tile > 0.) {
     float round = .3 * tile; vec2 h = abs(m) - 1. + round;
     float z = length(max(h, 0.)) + min(max(h.x, h.y), 0.) - round, f = fwidth(z) * .75;
-    float j = smoothstep(.037 + f, .037 - f, abs(z)) * tile * .75;
+    float j = (1. - smoothstep(.037 - f, .037 + f, abs(z))) * tile * .75;
     r = r * (1. - j) + vec4(vec3(.93, .97, 1.) * j, j) * inside;
-    r *= smoothstep(f, -f, z);
+    r *= 1. - smoothstep(-f, f, z);
   }
   if (d.z > .99 && d.w > -.5) {
     float y = m.x * .92 + m.y * .28 - V, f = fwidth(y);
-    float h = smoothstep(.18 + f, .18 - f, abs(y)) * (.62 + .38 * smoothstep(-.18, .18, y)) + .5 * smoothstep(.022 + f, .022 - f, abs(y + .29));
+    float h = (1. - smoothstep(.18 - f, .18 + f, abs(y))) * (.62 + .38 * smoothstep(-.18, .18, y)) + .5 * (1. - smoothstep(.022 - f, .022 + f, abs(y + .29)));
     r.rgb += inside * h * .30 * mix(.5, 1., a.y) * mix(grad(t), vec3(1.), .62);
   }
   if (d.w > 1.5) {

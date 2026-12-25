@@ -20,7 +20,7 @@ Uses the package's own activity; `--package` and `--activity` for another app th
 import argparse
 import json
 import re
-import subprocess
+import subprocess  # nosec B404: adb, with arguments of its own
 import sys
 import time
 
@@ -84,37 +84,41 @@ def main():
         return boot(shell, a.package)
 
     found = {'costs': {}, 'played': {}}
-    n = len(said(0))
-    start('--ez show_setup true --es setup_step welcome --ez welcome_measure true')
-    lines = until(n, lambda line: 'measure: done' in line or 'no OpenGL' in line, 120)
-    print(next((line for line in lines if ', ' in line and 'measure' in line), ''))
-    for line in lines:
-        m = re.match(r'measure: (\w+) at ([\d.]+): ([\d.E-]+) ms, ([\d.E-]+)', line)
-        if m:
-            found['costs'].setdefault(m[1], {})[m[2]] = [float(m[3]), float(m[4])]
-    if found['costs']:
-        times = list(next(iter(found['costs'].values())))
-        print('ms a frame at'.ljust(16) + ''.join(t.rjust(8) for t in times))
-        for level, c in found['costs'].items():
-            print(level.ljust(16) + ''.join(f'{c[t][0]:8.1f}' for t in times))
-        print('to work it out'.ljust(16) + ''.join(f"{found['costs'][next(iter(found['costs']))][t][1]:8.1f}" for t in times))
-
-    for level in ['', *[x for x in a.levels.split(',') if x]]:
+    try:
         n = len(said(0))
-        shell(f'dumpsys gfxinfo {a.package} reset', check=False)
-        start('--ez show_setup true --es setup_step welcome' + (f' --es welcome_level {level}' if level else ''))
-        until(n, lambda line: 'dearest' in line or "can't" in line, 30)
-        time.sleep(7)
-        window = shell(f'dumpsys gfxinfo {a.package}', check=False)
-        start('--ez show_setup false')
-        time.sleep(1.5)
-        lines = said(n)
-        ui = {k: v for k, v in re.findall(r'(Total frames rendered|Janky frames|50th percentile|95th percentile): ([^\n]+)', window)}
-        found['played'][level or 'as it picks'] = {'glass': lines, 'window': ui}
-        print(f"\n{level or 'as it picks'}")
+        start('--ez show_setup true --es setup_step welcome --ez welcome_measure true')
+        lines = until(n, lambda line: 'measure: done' in line or 'no OpenGL' in line, 120)
+        print(next((line for line in lines if ', ' in line and 'measure' in line), ''))
         for line in lines:
-            print('  ' + line)
-        print('  the window over it: ' + ', '.join(f'{k.lower()} {v}' for k, v in ui.items()))
+            m = re.match(r'measure: (\w+) at ([\d.]+): ([\d.E-]+) ms, ([\d.E-]+)', line)
+            if m:
+                found['costs'].setdefault(m[1], {})[m[2]] = [float(m[3]), float(m[4])]
+        if found['costs']:
+            times = list(next(iter(found['costs'].values())))
+            print('ms a frame at'.ljust(16) + ''.join(t.rjust(8) for t in times))
+            for level, c in found['costs'].items():
+                print(level.ljust(16) + ''.join(f'{c[t][0]:8.1f}' for t in times))
+            print('to work it out'.ljust(16) + ''.join(f"{found['costs'][next(iter(found['costs']))][t][1]:8.1f}" for t in times))
+
+        for level in ['', *[x for x in a.levels.split(',') if x]]:
+            n = len(said(0))
+            shell(f'dumpsys gfxinfo {a.package} reset', check=False)
+            start('--ez show_setup true --es setup_step welcome' + (f' --es welcome_level {level}' if level else ''))
+            until(n, lambda line: 'dearest' in line or "can't" in line, 30)
+            time.sleep(7)
+            window = shell(f'dumpsys gfxinfo {a.package}', check=False)
+            start('--ez show_setup false')
+            time.sleep(1.5)
+            lines = said(n)
+            ui = {k: v for k, v in re.findall(r'(Total frames rendered|Janky frames|50th percentile|95th percentile): ([^\n]+)', window)}
+            found['played'][level or 'as it picks'] = {'glass': lines, 'window': ui}
+            print(f"\n{level or 'as it picks'}")
+            for line in lines:
+                print('  ' + line)
+            print('  the window over it: ' + ', '.join(f'{k.lower()} {v}' for k, v in ui.items()))
+    finally:
+        # Also after a timeout or Ctrl-C: the panel never keeps a preview.
+        shell(f'am start -n {a.package}/{a.activity} --ez show_setup false', check=False)
     if a.out:
         with open(a.out, 'w') as f:
             json.dump(found, f, indent=1)

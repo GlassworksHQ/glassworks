@@ -129,7 +129,8 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         said = T("onboarding.welcome.title")
         requestLayout()
         start.text = T("onboarding.welcome.go")
-        start.visibility = if (button) VISIBLE else GONE
+        tappable = button
+        start.visibility = if (button) INVISIBLE else GONE
         start.isEnabled = true
         bar.visibility = if (button || goesOn <= 0) GONE else VISIBLE
         counts = if (bar.visibility == VISIBLE) goesOn else 0L
@@ -137,13 +138,14 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         for (v in words) v.translationY = 0f
         this.boot = boot
         this.only = only
+        told = false
         drawsAll = !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
-        if (!drawsAll) cool()
+        if (!drawsAll) { cool(); GlassTry.forgive(context) }
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
         stage = if (still) Stage.THERE else Stage.WAITING
         visibility = VISIBLE
         at(if (still) IN_MS else 0f)
-        if (still) post { if (stage == Stage.THERE) onReady?.invoke() }
+        if (still) post { if (stage == Stage.THERE) readyOnce() }
         requestLayout()
     }
 
@@ -160,12 +162,20 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     var until = Float.MAX_VALUE
     var untilGone = Float.MAX_VALUE
 
+    /** There is a button; it's there to be tapped, or for a key, from when it can be seen and until it was. */
+    private var tappable = false
+    private fun shows(alpha: Float) {
+        start.alpha = alpha
+        if (tappable) start.visibility = if (alpha > 0f) VISIBLE else INVISIBLE
+    }
+
     private var warmed: WelcomeGlass? = null
     private fun cool() { warmed?.free(); warmed = null }
 
     /** Nothing of it is left: it can be shown again. */
     fun gone() {
         after = null
+        removeCallbacks(stuck)
         cool()
         stop()
         dropGlass()
@@ -192,6 +202,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (glass != null && was == Stage.GLASS) {
             if (to != null) glass.moved(space(WelcomeShow.Spot(to, dp)))
             glass.leave()
+            postDelayed(stuck, STUCK_MS)
             return
         }
         target = to
@@ -199,7 +210,11 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         for (i in words.indices) wordsFrom[i] = words[i].alpha
         next()
         run(OUT_MS)
+        postDelayed(stuck, STUCK_MS)
     }
+
+    /** It never ended its way out (a driver that hangs): whoever waits goes on. */
+    private val stuck = Runnable { if (stage == Stage.LEAVING) { Log.w(WelcomeGlass.TAG, "stuck on its way out"); finish() } }
 
     private var onNext: (() -> Unit)? = null
 
@@ -207,7 +222,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private var onArriving: (Float) -> Unit = {}
     private var after: (() -> Unit)? = null
 
-    private fun moving() = isAttachedToWindow && isShown && width > 0 && Motion.animatorsOn(context)
+    /** On a window: Android still says so while it's being taken off one. */
+    private var here = false
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); here = true }
+
+    private fun moving() = here && isShown && width > 0 && Motion.animatorsOn(context)
 
     // ---- the clock
 
@@ -263,16 +283,19 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (!runs) return
         runs = false
         when (stage) {
-            Stage.COMING -> if (time >= length || !isAttachedToWindow || clock.animatedFraction >= 1f) { stage = Stage.THERE; at(IN_MS); readyOnce() }
+            Stage.COMING -> if (time >= length || !here || clock.animatedFraction >= 1f) { stage = Stage.THERE; at(IN_MS); readyOnce() }
             Stage.LEAVING -> finish()
             else -> {}
         }
     }
 
     override fun onDetachedFromWindow() {
+        here = false
+        removeCallbacks(stuck)
         clock.cancel()
         cool()
-        if (glass != null) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain() }
+        // Whoever waited for its way out goes with this window: nothing starts from here any more.
+        if (stage == Stage.LEAVING) gone() else if (glass != null) plain()
         super.onDetachedFromWindow()
     }
 
@@ -400,14 +423,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             Stage.WAITING -> if (visibility == VISIBLE && w > 0) begin()
             Stage.COMING -> at(time)
             Stage.THERE -> at(IN_MS)
-            Stage.GLASS -> glass?.moved(space()) // another size, or larger letters
+            Stage.PREPARING, Stage.GLASS -> glass?.moved(space()) // another size, or larger letters
             else -> {}
         }
     }
 
     private fun begin() {
-        if (!isAttachedToWindow) return
-        told = false
+        if (!here) return
         if (drawsAll) return prepare()
         // Whoever holds it may fade in yet: what counts is that it can be seen at all.
         if (!Motion.animatorsOn(context)) { stage = Stage.THERE; at(IN_MS); readyOnce(); return }
@@ -432,6 +454,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private fun prepare() {
         stage = Stage.PREPARING
         words.forEach { it.alpha = 0f }
+        shows(0f)
         val at = boot?.invoke() ?: ownBoot()
         from = at
         val asked = SystemClock.uptimeMillis()
@@ -463,6 +486,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 glass.moved(space())
                 letters.use(m)
                 stage = Stage.GLASS
+                lastT = -1f
                 letters.visibility = VISIBLE
                 letters.at(WelcomeMotion.START)
                 glass.play()
@@ -482,7 +506,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         drawsAll = false
         stack.visibility = VISIBLE
         onPlain?.invoke()
-        if (under || !isAttachedToWindow) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
+        if (under || !here) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
         requestLayout()
     }
 
@@ -500,13 +524,21 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     private val vsync = Choreographer.getInstance()
 
+    /** The glass's clock as the last frame had it, and when it last moved. */
+    private var lastT = -1f
+    private var lastX = -1f
+    private var ticked = 0L
+
     /** The words, by the glass's clock. */
     private val frames = object : Choreographer.FrameCallback {
         override fun doFrame(now: Long) {
             val glass = glass ?: return
-            vsync.postFrameCallback(this)
             val t = glass.time
             val x = glass.gone
+            val ms = SystemClock.uptimeMillis()
+            if (t != lastT || x != lastX || t >= until) { lastT = t; lastX = x; ticked = ms }
+            else if (ms - ticked > HANGS_MS && stage == Stage.GLASS) { Log.w(WelcomeGlass.TAG, "its thread hangs"); return plain() }
+            vsync.postFrameCallback(this)
             // Over the boot's own last picture, which it starts from.
             glass.alpha = if (x < GONE_AT) WelcomeMotion.part(t, WelcomeMotion.START, WelcomeMotion.START + 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + FADES)
             letters?.at(t)
@@ -515,7 +547,8 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             comes(name, t - WelcomeMotion.TITLE - 0.05f, 0.28f, out)
             val c = t - glass.ready
             for (v in arrayOf(start, bar)) {
-                v.alpha = WelcomeMotion.smooth(WelcomeMotion.part(c, 0f, 0.22f)) * (1f - out)
+                val a = WelcomeMotion.smooth(WelcomeMotion.part(c, 0f, 0.22f)) * (1f - out)
+                if (v === start) shows(a) else v.alpha = a
                 val k = 1f - WelcomeMotion.part(c, 0f, 0.5f)
                 v.translationY = (k * k * k * k * 12f + out * 6f) * dp
             }
@@ -630,7 +663,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         stack.phase = 2f * PI.toFloat() * run
         for (i in words.indices) {
             val k = PlateStack.OUT.getInterpolation(part(ms, WORDS_AT + ORDER[i] * 110f, 460f))
-            words[i].alpha = k
+            if (words[i] === start) shows(k) else words[i].alpha = k
             words[i].translationY = (1f - k) * 16f * dp
         }
         if (ring > 0f && ring < 1f || ringWas) invalidate()
@@ -655,7 +688,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 p.look.mix(fromLook[i], nothing, k)
             }
         }
-        for (i in words.indices) words[i].alpha = wordsFrom[i] * (1f - part(ms, 0f, 190f))
+        for (i in words.indices) (wordsFrom[i] * (1f - part(ms, 0f, 190f))).let { if (words[i] === start) shows(it) else words[i].alpha = it }
         onArriving(part(ms, OUT_MS * 0.66f, OUT_MS * 0.34f))
     }
 
@@ -731,6 +764,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         private const val SOFT = 0xA6F4F6FA.toInt()
 
         private const val STEP_MS = 34f
+
+        /** Its way out takes under a second and a half, however it goes. */
+        private const val STUCK_MS = 2_500L
+
+        /** The glass's clock stood still for so long: its thread hangs in the driver. */
+        private const val HANGS_MS = 3_000L
         private const val SLOWEST = 4f
 
         private const val SIDES = 24f

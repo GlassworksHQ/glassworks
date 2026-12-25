@@ -135,5 +135,6 @@ setup|extras_outcome|String|null
 setup|opening|String|null
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
+setup|welcome_glass_try|Boolean|false
 setup|welcomed|Boolean|false
 timers|anchor|String|null
