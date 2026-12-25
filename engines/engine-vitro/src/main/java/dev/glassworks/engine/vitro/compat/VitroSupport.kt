@@ -396,6 +396,9 @@ object VitroSupport {
         "ha-tile-icon-border-radius", "ha-card-features-border-radius", "ha-picture-border-radius",
         "ha-switch-thumb-box-shadow", "ha-entity-toggle-switch-size", "ha-entity-toggle-switch-width", "ha-entity-toggle-switch-thumb-size",
         "ha-slider-indicator-color", "ha-slider-track-size",
+        "ha-heading-card-title-font-weight", "ha-heading-card-title-line-height",
+        "ha-heading-card-subtitle-color", "ha-heading-card-subtitle-font-size", "ha-heading-card-subtitle-font-weight", "ha-heading-card-subtitle-line-height",
+        "ha-picture-card-background-color", "ha-picture-card-text-color", "ha-picture-icon-button-color", "ha-picture-icon-button-on-color",
     )
 
     /**
@@ -413,7 +416,9 @@ object VitroSupport {
         "ha-switch-" to setOf("entities"),
         "ha-entity-toggle-switch-" to setOf("entities"),
         "ha-slider-" to setOf("entities"),
-        "ha-heading-card-title-" to setOf("heading"),
+        "ha-heading-card-" to setOf("heading"),
+        "ha-picture-card-" to setOf("picture-entity", "picture-glance"),
+        "ha-picture-icon-button-" to setOf("picture-glance"),
         "ha-tile-icon-border-radius" to setOf(
             "tile", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices",
             "custom:mushroom-template-card",
