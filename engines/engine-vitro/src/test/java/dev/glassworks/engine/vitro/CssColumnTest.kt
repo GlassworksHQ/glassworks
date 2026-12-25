@@ -163,4 +163,17 @@ class CssColumnTest {
             (all(card).first { it is CssColumn } as ViewGroup).let { c -> (1 until c.childCount).map(c::getChildAt) }.also { assertEquals(6, it.size) }
         }
     }
+
+    /** A plain tile in a section's slot: its info row fills it to the px, so its name and state stay in its middle. */
+    @Test fun aPlainTilesRowFillsItsSlot() {
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+        for (dpi in listOf(160, 213, 240, 320, 420, 480)) {
+            val ctx = at(dpi)
+            val tile = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.desk"}""")))
+            tile.lay((324 * ctx.dp).toInt(), halfUp(56.0 * ctx.dp))
+            val column = all(tile).first { it is CssColumn } as ViewGroup
+            val row = column.getChildAt(0)
+            assertEquals("$dpi dpi", listOf(0, column.height), listOf(row.top, row.bottom))
+        }
+    }
 }

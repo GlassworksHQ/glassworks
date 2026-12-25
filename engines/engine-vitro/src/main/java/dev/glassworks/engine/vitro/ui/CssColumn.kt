@@ -116,6 +116,8 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        // From where the column really starts, when its margins in the card lost a part of a px ([around]).
+        val from = if (lostAroundPx != 0f) shiftPx else 0f
         var lost = lostTopPx.toDouble()
         for (i in 0 until childCount) {
             val c = getChildAt(i)
@@ -124,9 +126,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
             lost += lp?.lostAbovePx ?: 0f
             val top = c.top
             val exact = exactOf(c)
-            if (lost != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost) - top)
+            if (lost + from != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost + from) - top)
             lp?.startsPx = (top + lost + shiftPx - c.top).toFloat()
-            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + exact))
+            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + from + exact))
             lost += exact - c.measuredHeight + (lp?.lostBelowPx ?: 0f)
         }
     }
