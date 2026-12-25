@@ -19,6 +19,9 @@ internal object OpenMenus {
     fun add(menu: Menu) { open += menu }
     fun remove(menu: Menu) { open -= menu }
 
+    /** One of [owner]'s is open. */
+    fun any(owner: VitroView): Boolean = open.any { ownerOf(it.anchor) === owner }
+
     /** [owner]'s dashboard shows ([onScreen]) or not, or shows another view. */
     fun follow(owner: VitroView, onScreen: Boolean) {
         if (open.isEmpty()) return
