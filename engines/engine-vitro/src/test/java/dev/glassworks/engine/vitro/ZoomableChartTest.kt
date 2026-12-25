@@ -850,6 +850,30 @@ class ZoomableChartTest {
         }
     }
 
+    /** Zooming out, no line is ever cut off at the axis: they're drawn anew as the first value would leave it, and no more often. */
+    @Test fun aLineThatWouldLeaveTheAxisIsDrawnAnewAtOnce() {
+        val line = hosts(twoLines()).last()
+        line.show(45.0, 55.0)
+        idle()
+        val v = line.chart
+        touch(v, MotionEvent.ACTION_DOWN, 100f to 90f, after = 1_000)
+        touch(v, secondDown, 100f to 90f, 400f to 90f)
+        val said = ArrayList<String>()
+        for (i in 1..30) {
+            touch(v, MotionEvent.ACTION_MOVE, (100f + 4 * i) to 90f, (400f - 4 * i) to 90f)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+            val layer = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<dev.glassworks.engine.vitro.cards.ChartStretch>().single()
+            if (!layer.shows) continue
+            // 20 to 44 over the four hours, a value every ten minutes.
+            val (low, high) = listOf(line.zoom.start, line.zoom.end).map { 20 + Math.floor(it / 100 * 24) }
+            val axis = layer.axis!!.first
+            if (low < axis.min || high > axis.max) said += "step $i: $low to $high on ${axis.min} to ${axis.max}"
+        }
+        assertEquals(emptyList<String>(), said)
+        val drawn = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<dev.glassworks.engine.vitro.cards.ChartStretch>().single().drawings
+        assertTrue("drawn $drawn times in 30 steps", drawn in 3..12)
+    }
+
     /** The trial of #4221: pictures of a pinch, of a rest in it and of its end, to look at. */
     @Test fun picturesOfAPinch() {
         val dir = java.io.File("build/stretch").apply { mkdirs() }

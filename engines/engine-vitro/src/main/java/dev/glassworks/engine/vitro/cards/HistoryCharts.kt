@@ -359,6 +359,7 @@ object HaLineChart {
         // Drawn apart, they go on past the plot, as far as their own window does.
         val wide = pan?.drawn?.axis(from, to)
         val drawn = if (pan == null) lines else pan.drawn?.let { spec.at(it).linesShown() }.orEmpty()
+        pan?.fits(drawn, xMin.toDouble(), xMax.toDouble(), scale.min, scale.max) { (it - from) / (to - from).toDouble() * 100 }
         for (l in drawn) {
             val clip = ECharts.lineClip(if (wide == null) grid else RectF(xOf(wide.first.toDouble()).toFloat(), grid.top, xOf(wide.second.toDouble()).toFloat(), grid.bottom), l.width)
             val xs = DoubleArray(l.xs.size) { xOf(l.xs[it]) }

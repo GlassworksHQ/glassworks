@@ -19,7 +19,32 @@ import kotlin.math.min
  * How a chart is drawn while fingers move it (#4221, a trial): its lines apart from the rest ([ChartScene.series]), those of
  * the window [drawn], or none of them, on the value axis the last ones were drawn on.
  */
-class ChartPan(val drawn: ChartZoom?, var axis: Triple<ECharts.ValueScale, List<String>, Float>? = null)
+class ChartPan(val drawn: ChartZoom?, var axis: Triple<ECharts.ValueScale, List<String>, Float>? = null) {
+    /** How far out the window can go before a value drawn beyond it leaves the axis, percent of the time. */
+    var from = Double.NEGATIVE_INFINITY
+    var to = Double.POSITIVE_INFINITY
+
+    /** Looks through [lines], drawn past the window from [start] to [end] on the axis from [low] to [high]; [percent]: a time's place. */
+    internal fun fits(lines: List<ChartLine>, start: Double, end: Double, low: Double, high: Double, percent: (Double) -> Double) {
+        for (l in lines) for (i in l.xs.indices) {
+            val v = l.ys[i]
+            if (v.isNaN() || v in low..high) continue
+            // A step holds its value until the next point.
+            val until = if (l.step && i + 1 < l.xs.size) l.xs[i + 1] else l.xs[i]
+            if (l.xs[i] >= end) to = min(to, percent(l.xs[i])) else if (until <= start) from = max(from, percent(until))
+        }
+    }
+
+    internal companion object {
+        /**
+         * The trial's two ways, told apart on a panel by `setprop debug.vitro.stretch late`: lines drawn anew as soon as one of
+         * them would be cut off, or only once they're stretched too far.
+         */
+        fun soon(): Boolean = runCatching {
+            Class.forName("android.os.SystemProperties").getMethod("get", String::class.java).invoke(null, "debug.vitro.stretch") != "late"
+        }.getOrDefault(true)
+    }
+}
 
 /**
  * A chart's lines in a layer of their own over it, which each frame of a pinch only moves and stretches: the render thread
@@ -33,6 +58,10 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
     private var x0 = 0f
     private var sx = 1f
     private var sy = 1f
+
+    private var soon = true
+    private var from = Double.NEGATIVE_INFINITY
+    private var to = Double.POSITIVE_INFINITY
 
     /** The axis the lines were drawn on. */
     var axis: Triple<ECharts.ValueScale, List<String>, Float>? = null
@@ -76,12 +105,16 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
+    /** How often the lines were drawn (tests). */
+    internal var drawings = 0
+        private set
+
     val shows: Boolean get() = visibility == VISIBLE
 
     /** Whether the lines drawn last do for [zoom] too. */
     fun does(zoom: ChartZoom): Boolean {
         val k = (at.end - at.start) / (zoom.end - zoom.start)
-        return shows && k in 1 / MOST..MOST && zoom.start >= drawn.start - SLACK && zoom.end <= drawn.end + SLACK
+        return shows && k in 1 / MOST..MOST && (!soon || zoom.start >= from && zoom.end <= to) && zoom.start >= drawn.start - SLACK && zoom.end <= drawn.end + SLACK
     }
 
     /** The window to draw for [zoom]: a little more than it when it gets narrower, half of it more at both ends when it widens. */
@@ -92,14 +125,18 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
     }
 
     /** Shows the lines of [scene], drawn for [zoom] with those of [drawn], in a chart stretched by [sx] and [sy]. */
-    fun take(scene: ChartScene, zoom: ChartZoom, drawn: ChartZoom, axis: Triple<ECharts.ValueScale, List<String>, Float>?, sx: Float, sy: Float) {
+    fun take(scene: ChartScene, zoom: ChartZoom, pan: ChartPan, sx: Float, sy: Float) {
         val plot = scene.plot ?: return
         this.scene = scene
-        this.axis = axis
+        axis = pan.axis
+        from = pan.from
+        to = pan.to
+        if (!shows) soon = ChartPan.soon()
+        drawings++
         this.sx = sx
         this.sy = sy
         at = zoom
-        this.drawn = drawn
+        drawn = pan.drawn!!
         x0 = plot.left - PAD * plot.width()
         lines.layout(0, 0, ceil(plot.width() * (1 + 2 * PAD) * ctx.dp * sx).toInt(), height)
         if (!shows) {

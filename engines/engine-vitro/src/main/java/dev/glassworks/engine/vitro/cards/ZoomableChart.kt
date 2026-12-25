@@ -167,7 +167,7 @@ internal class ZoomableChart(
         if (!ready) return chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), null) }
         chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), pan) }
         val now = chart.builtScene ?: return
-        if (keep) over.place(now, z) else chart.stretch().let { (sx, sy) -> over.take(now, z, pan.drawn!!, pan.axis, sx, sy) }
+        if (keep) over.place(now, z) else chart.stretch().let { (sx, sy) -> over.take(now, z, pan, sx, sy) }
         if (keep) postDelayed(rest, REST_MS)
     }
 
