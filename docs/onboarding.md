@@ -563,6 +563,21 @@ buttons would leave no room, they scroll too. Nothing draws the whole screen as 
 things that loop (the rings on the Wi-Fi step, the ring that waits) hold still with animations off and while the dashboard
 loads behind.
 
+Before the first step, once, a new panel says **Welcome to Glassworks** (`welcome/`). It goes on from the boot screen's
+last picture: `LoadingOverlay.hold` keeps that one, and `WelcomeScene` takes its stack, wordmark and line from where they
+are. Everything goes on under it: Wi-Fi, discovery and Improv wait for nothing, and a restart that Home Assistant's
+address needs waits until it's over. It leaves with **Get started**. By itself it leaves 3 seconds after its words are there where
+nobody can tap, or where Kiln or a phone is setting the panel up already; and after 20 seconds without a touch (a
+minute with TalkBack). `SetupPrefs.welcomed` remembers it. A panel with any trace of an earlier setup never sees it, and
+one that was reset does.
+
+It is drawn with OpenGL ES 3 on a thread of its own (`WelcomeGlass`), from numbers that depend on nothing but the time
+(`WelcomeShow`). Before its first picture it draws its most expensive moment out of sight and takes the most a frame has
+time for (`WelcomeLevel`); it goes down a level if the panel turns out slower. While the app still starts it already makes
+its context and programs (`warmWelcome`). Without OpenGL ES 3, or below 30 frames a second at the lowest level, three
+plain screens fold into the mark instead; with animations off it's a still picture. What it costs on a panel:
+`tools/perf/welcome.py <serial>`, and how long a boot takes to the button: `--boot`.
+
 The order is Wi-Fi → Home Assistant (sign in, add it) → Panes (choose, then each pane's own steps while that pane is
 on) → the device's own steps → Done (`SetupFlow.ids`): nothing a pane asks needs to come before signing in, and the
 radio's Thread router can then join Home Assistant's Thread network from its own step. The arrow at the top left goes back
@@ -691,7 +706,7 @@ sign-in, HA connection and page changes, and every 2 s. The trigger is logged (`
 "Setup screen: <reasons> (step …)").
 
 Preview without changing state: `--ez show_setup true` (live step), `--es setup_step
-wifi|ha|signin|panes|radio|silent_updates|done` (a given step; a pane's or the device's step id opens that step), `--ez show_setup false` to close.
+welcome|wifi|ha|signin|panes|radio|silent_updates|done` (a given step; a pane's or the device's step id opens that step), `--ez show_setup false` to close.
 In preview, Skip, the manual URL and Continue save nothing, and "Preview · Close" is shown. `--ez show_signin true` = the Sign-in step.
 
 ## Build order
