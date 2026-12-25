@@ -62,6 +62,8 @@ object HaDisplay {
         val ids: Set<String>,
         /** Device id to its labels' ids, for the devices that have some. */
         val labels: Map<String, List<String>>,
+        /** The ones that are services (`entry_type`), not things. */
+        val services: Set<String> = emptySet(),
     ) {
         companion object {
             /** Before Home Assistant sent the list, or when it refused to. */
@@ -219,9 +221,11 @@ object HaDisplay {
         val namingParent = HashSet<String>()
         val ids = HashSet<String>(result.length() * 2)
         val labeled = HashMap<String, List<String>>()
+        val services = HashSet<String>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
             ids += d.optString("id")
+            if (d.optString("entry_type") == "service") services += d.optString("id")
             labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
@@ -232,7 +236,7 @@ object HaDisplay {
                 ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
             out[d.optString("id")] = name
         }
-        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled)
+        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */

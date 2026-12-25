@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import dev.glassworks.ui.Inter
 import java.util.Locale
+import dev.glassworks.engine.vitro.ui.viewport
 
 /** A text of the title card: sizes in dp, [line] NaN for `normal`, [family] null for the card's. */
 internal data class TitleText(val size: Float, val weight: Int, val line: Float, val color: Int, val letter: Float, val family: String? = null)
@@ -30,7 +31,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
         ThemeResolver.withPageVars(css.orEmpty(), it + ThemeResolver.parseCardMod(css.orEmpty(), it, ctx.theme).customProperties, ctx.theme)
     }
     private val windowWidth = ctx.windowWidthDp().toFloat()
-    private val windowHeight = ctx.context.resources.run { configuration.screenHeightDp.takeIf { it > 0 }?.toFloat() ?: (displayMetrics.heightPixels / displayMetrics.density) }
+    private val windowHeight = ctx.viewport.heightCss
 
     private fun length(raw: String, em: Float): Float? = CssFluidLength.dp(raw, em, windowWidth, windowHeight)
 

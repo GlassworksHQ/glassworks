@@ -475,8 +475,8 @@ class DeviceParityReportTest {
                     val sw = max(1, (cw / density).roundToInt()); val sh = max(1, (ch / density).roundToInt())
                     val ab = bitmap(a, cw, ch); val cb = bitmap(c, cw, ch)
                     // A More Info case's `masks` (CSS px from the dialog's top-left, a negative x from its right edge, as
-                    // the host harness reads them from HA's slot: ParityReport): HA's admin-only Settings and menu
-                    // buttons, which Vitro's sheet leaves out by design. Device px in the crop, where the slot starts at
+                    // the host harness reads them from HA's slot: ParityReport), such as HA's Settings and menu buttons were before #2473.
+                    // Device px in the crop, where the slot starts at
                     // (m, m); left out of the pixels, the ink and the shape on both sides. Cards keep every pixel.
                     val maskBoxes = if (!dialog && !panel) emptyList() else caseMasks(id).map { r ->
                         val x = if (r[0] < 0) ws[wi].getDouble("w") + r[0] else r[0]

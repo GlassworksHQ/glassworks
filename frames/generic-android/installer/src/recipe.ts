@@ -13,7 +13,7 @@
 // 6. Hand over to setup over the LAN (#34): the app's setup channel gives its address, Kiln links its page.
 // 7. Read whether the device has a PIN, pattern or password (#522), for Done's advice. Read-only.
 import type { PanelShell } from '@glassworks/adb';
-import { Steps, apkInfo, apkPermissions, compileInBackground, dropAdmin, kioskVersion, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
+import { Steps, apkInfo, apkPermissions, compileInBackground, dropAdmin, kioskVersion, overlayAllowed, startApp, type ApkInfo, type StepFn } from '@glassworks/app-adb';
 import { parsePreferredHome } from '@glassworks/lululemon-mirror-installer';
 import { SETUP_SOCKET, SetupChannel, type SetupState } from '@glassworks/setup-channel';
 import { APPS, MIN_API, androidName, appFor, type GenericApp } from './app';
@@ -251,7 +251,7 @@ async function grant(r: Steps, app: GenericApp, apk: Uint8Array, sdk: number): P
     if (!asks.has(perm)) { out.push({ what, result: 'not-asked' }); continue; }
     out.push(result(what, new RegExp(`${perm.replace(/\./g, '\\.')}: granted=true`).test(dump)));
   }
-  out.push(overlay ? result('overlay', /SYSTEM_ALERT_WINDOW: allow/.test(ops)) : { what: 'overlay', result: 'not-asked' });
+  out.push(overlay ? result('overlay', overlayAllowed(ops)) : { what: 'overlay', result: 'not-asked' });
   out.push(app.admin ? result('device-admin', admins.includes(`${app.package}/`)) : { what: 'device-admin', result: 'not-asked' });
   for (const g of out) r.detail(`${g.result.padEnd(9)} ${g.what}${g.detail ? `: ${g.detail}` : ''}`);
   return out;

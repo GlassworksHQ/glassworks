@@ -241,7 +241,7 @@ glue `frames/aqara-s1-plus/android/…/improv/ImprovSerialServer.kt`). [Improv S
   SSID keeping the strongest, strongest first; one RPC result `[ssid, rssi, YES|NO]` each, then an
   empty result.
 - A malformed packet (bad checksum or version, bad lengths, wrong strings) gets error 0x01, an
-  unknown command 0x02. Passwords are never logged (only their length, by `WifiProvisioner`).
+  unknown command 0x02. Neither passwords nor network names are ever logged, nor how long they are.
 
 While the installer's join runs, the panel's setup screen shows it in its Wi-Fi step like any join
 from the computer (`ImprovController.installerWifi`: connecting to <SSID> with WifiProvisioner's

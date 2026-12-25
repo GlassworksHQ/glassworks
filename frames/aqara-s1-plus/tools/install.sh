@@ -602,7 +602,17 @@ step "Permissions"
 try adb shell pm grant "$PKG" android.permission.RECORD_AUDIO
 try adb shell pm grant "$PKG" android.permission.CAMERA
 try adb shell pm grant "$PKG" android.permission.WRITE_SECURE_SETTINGS   # presence range
-try adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow                 # start from boot
+# Start from boot, the code Manage asks for, and changing Wi-Fi. Read back: Android can refuse it without an error.
+# A "Uid mode:" line, when there is one, overrides the package's own (AppOpsService).
+overlay_mode() {
+  adb shell appops get "$PKG" SYSTEM_ALERT_WINDOW 2>/dev/null | tr -d '\r' |
+    sed -n 's/^Uid mode: SYSTEM_ALERT_WINDOW: \([a-z]*\).*/1 \1/p; s/^ *SYSTEM_ALERT_WINDOW: \([a-z]*\).*/2 \1/p' | sort | sed -n '1s/^. //p'
+}
+try adb shell appops set "$PKG" SYSTEM_ALERT_WINDOW allow
+if [[ $DRY -eq 0 && "$(overlay_mode)" != allow ]]; then
+  echo "  WARNING: Android doesn't let Glassworks draw over other apps. The panel can't show the code Manage asks for or" >&2
+  echo "  change its Wi-Fi until this works: adb shell appops set $PKG SYSTEM_ALERT_WINDOW allow" >&2
+fi
 try adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow            # PackageInstaller fallback without root update service
 # Device admin (force-lock only) for instant screen-off. "already active" is fine.
 try adb shell dpm set-active-admin "$PKG/.AdminReceiver"

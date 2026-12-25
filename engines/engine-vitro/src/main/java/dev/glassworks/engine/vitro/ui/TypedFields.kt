@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -12,9 +13,16 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.model.CardConfig
+
+/** Somebody typed in the focused field in the last [ms]. A field can keep the focus for days with nobody there. */
+internal fun VitroView.typedWithin(ms: Long): Boolean {
+    val at = (findFocus() as? TypingField)?.typedAt ?: return false
+    return at > 0 && SystemClock.uptimeMillis() - at < ms
+}
 
 /** A view in a card with a field somebody types in: what's in it goes over to the same card built again ([TypedFields]). */
 internal interface TypedField {
@@ -36,9 +44,9 @@ internal interface TypedField {
 
 /**
  * What somebody typed in a field: [texts], one for each of its inputs and then what else it holds (a time's half of the
- * day), or null when nothing in it is unsent; which input has the focus ([focused], or -1); and its selection. A [secret] is a code. No data class: a `toString` would tell the text.
+ * day), or null when nothing in it is unsent; which input has the focus ([focused], or -1); and its selection, and when somebody last typed [at] it. A [secret] is a code. No data class: a `toString` would tell the text.
  */
-class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: Int = -1, private val from: Int = 0, private val to: Int = 0) {
+class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: Int = -1, private val from: Int = 0, private val to: Int = 0, private val at: Long = 0L) {
     /** Into [inputs], each text by [set], then the focus and the cursor. */
     fun putIn(inputs: List<EditText>, set: (EditText, String) -> Unit) {
         texts?.takeIf { it.size >= inputs.size }?.let { all -> inputs.zip(all).forEach { (input, text) -> set(input, text) } }
@@ -46,10 +54,11 @@ class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: 
         if (!input.requestFocus()) return
         val end = input.length()
         input.setSelection(from.coerceIn(0, end), to.coerceIn(0, end))
+        (input as? TypingField)?.typedAt = at
     }
 
     /** The same but for its [texts]. */
-    fun with(texts: List<String>?) = Typed(texts, secret, focused, from, to)
+    fun with(texts: List<String>?) = Typed(texts, secret, focused, from, to, at)
 
     /** Without the focus: its keyboard has closed by now. */
     fun textOnly(): Typed? = if (secret || texts == null) null else Typed(texts)
@@ -68,6 +77,7 @@ class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: 
                 if (unsent) inputs.map { it.text.toString() } else null, secret, focused,
                 from = if (composed >= 0) composed else input?.selectionStart ?: 0,
                 to = if (composed >= 0) composed else input?.selectionEnd ?: 0,
+                at = (input as? TypingField)?.typedAt ?: 0L,
             )
         }
     }
