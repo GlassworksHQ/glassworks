@@ -7,6 +7,9 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Seconds a page may take in the build; what it caches gets 90% of that. The blueprints wait up to a minute for GitHub
+  // when it's busy (src/lib/blueprints.ts), longer than the default 60 allows.
+  staticPageGenerationTimeout: 180,
   // The site reads the repo around it (frames/, packages/frame-card, tools/perf), so the root is the
   // repo, as for Kiln (kiln/apps/kiln/next.config.ts).
   turbopack: { root: repo },

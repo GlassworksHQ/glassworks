@@ -92,6 +92,45 @@ export class Session extends StandardSession {
     return this.afterFel(picked);
   }
 
+  /**
+   * Optional pre-Connect helper (`RecoveryMethod.action === 'adb-loader'`): opens the browser's USB picker
+   * synchronously inside the click, connects over WebUSB ADB, and sends `reboot:loader` (`Panel.rebootToLoader()`)
+   * so the person doesn't have to run `adb reboot loader` in a terminal.
+   */
+  restartToLoader(): Promise<void> {
+    const key = this.key;
+    if (!key) {
+      this.dispatch({ type: 'loader-restart', state: { phase: 'err', message: t('connect.adbLoader.notReady') } });
+      return Promise.resolve();
+    }
+    this.dropPanel();
+    const picked = this.d.devices.requestAdb(key, { authMs: UNDO_AUTH_MS });
+    this.dispatch({ type: 'loader-restart', state: { phase: 'busy' } });
+    return this.runRestartToLoader(picked);
+  }
+
+  private async runRestartToLoader(picked: Promise<PanelShell>): Promise<void> {
+    let panel: PanelShell | undefined;
+    const stillOpen = () => !this.closed;
+    try {
+      panel = await picked;
+      if (!stillOpen()) return;
+      if (!panel.rebootToLoader) {
+        throw new Error(t('connect.adbLoader.unsupported'));
+      }
+      await panel.rebootToLoader();
+      if (stillOpen()) {
+        this.dispatch({ type: 'loader-restart', state: { phase: 'ok' } });
+      }
+    } catch (e) {
+      if (!stillOpen()) return;
+      const message = notPicked(e) ? t('connect.adbLoader.noPanel') : (e instanceof Error ? e.message : String(e));
+      this.dispatch({ type: 'loader-restart', state: { phase: 'err', message } });
+    } finally {
+      await (panel as { close?: () => Promise<void> } | undefined)?.close?.().catch(() => {});
+    }
+  }
+
   /** Undo's rail puts Remove Glassworks before Recovery, so its recovery-mode list is step 2. */
   protected override pickAt(): number {
     return this.s.flow === 'undo' ? 2 : 1;

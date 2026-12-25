@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -26,6 +27,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -46,6 +48,7 @@ class TodoStatusAndDueTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = mutableListOf<JSONObject>()
+    private lateinit var main: Handler
     private var answer = true
     private var now = Instant.parse("2026-12-23T22:00:00Z").toEpochMilli()
 
@@ -70,6 +73,7 @@ class TodoStatusAndDueTest {
             },
             subscribeWs = { msg, onEvent, _ -> if (msg.optString("type") == "todo/item/subscribe") onEvent(JSONObject().put("items", items)); ({ }) },
         ))
+        main = ctx.main
         val card = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "todo-list", "entity": "todo.chores", "item_tap_action": "$tap"}""")))
         activity.setContentView(card)
         idle(200)
@@ -304,12 +308,12 @@ class TodoStatusAndDueTest {
 
     @Test
     fun aListWithoutDueDatesOrOffScreenRunsNoTimer() {
-        fun waiting() = shadowOf(Looper.getMainLooper()).let { it.idle(); it.nextScheduledTaskTime }
-        card(4, JSONArray().put(item("a", "needs_action")))
-        assertEquals("no due line", Duration.ZERO, waiting())
-        card(4, JSONArray().put(item("a", "needs_action", "2026-12-23T22:05:00Z")))
-        assertTrue("a due line", waiting() > Duration.ZERO)
+        // The card's own timer, not the main thread's next one: a dashboard an earlier test left can post there too (#4340).
+        fun waiting(card: TodoListCardView): Boolean { idle(0); return main.hasCallbacks(card.dueClock.tick) }
+        assertFalse("no due line", waiting(card(4, JSONArray().put(item("a", "needs_action")))))
+        val due = card(4, JSONArray().put(item("a", "needs_action", "2026-12-23T22:05:00Z")))
+        assertTrue("a due line", waiting(due))
         activity.setContentView(View(activity))
-        assertEquals("the card is gone", Duration.ZERO, waiting())
+        assertFalse("the card is gone", waiting(due))
     }
 }

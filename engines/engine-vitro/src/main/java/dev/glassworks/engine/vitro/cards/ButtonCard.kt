@@ -255,7 +255,12 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     override fun clearDefaultInnerPadding() = Unit
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val spec = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+            widthMeasureSpec
+        } else {
+            MeasureSpec.makeMeasureSpec(resolveSize(preferredWidthPx(), widthMeasureSpec), MeasureSpec.EXACTLY)
+        }
+        val w = MeasureSpec.getSize(spec)
         // `padding: 4% 0` is a share of the card's own width (its containing block's), kept unrounded.
         col.pad = if (modPadding) 0f else 0.04f * w
         col.exactCardWidth = exactWidth(w)
@@ -264,7 +269,39 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         } else {
             -1
         }
-        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        super.measureCard(spec, heightMeasureSpec)
+    }
+
+    /**
+     * CSS `max-content` width for sidebar flex sizing (`hui-sidebar-view` `#main` / `#sidebar`, `flex-basis: auto`,
+     * #4360). `ha-card` is a centered flex column over the icon, name and state:
+     * - `ha-state-icon` sets `width: 40%; --mdc-icon-size: 100%` over `<svg viewBox="0 0 24 24">`. Without a definite
+     *   `icon_height` (unset or `%`), CSS Images 3 §5.3 gives the replaced `<svg>` its 300 px default object width;
+     *   with a definite `icon_height`, the 1:1 viewBox gives that width; when hidden or empty, it contributes 0.
+     * - The name and state spans contribute their unwrapped single-line widths.
+     */
+    private fun preferredWidthPx(): Int {
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        val iconW = when {
+            !showIcon || iconEmpty -> 0f
+            iconHeightSpec != null && !iconHeightSpec.isPercent ->
+                iconHeightSpec.toDp(emFontDp = NAME_PX * ctx.theme.fontScale) * ctx.dp
+            else -> 300f * ctx.dp
+        }
+        val nameW = if (showName && label.text.isNotEmpty()) {
+            label.measure(unspecified, unspecified)
+            label.measuredWidth.toFloat()
+        } else {
+            0f
+        }
+        val stateW = if (showState && state.text.isNotEmpty()) {
+            state.measure(unspecified, unspecified)
+            state.measuredWidth.toFloat()
+        } else {
+            0f
+        }
+        val contentW = kotlin.math.ceil(maxOf(iconW, nameW, stateW).toDouble()).toInt()
+        return maxOf(suggestedMinimumWidth, paddingLeft + paddingRight + contentW)
     }
 
     /**

@@ -36,10 +36,13 @@ import java.net.InetSocketAddress
  * Two kinds of failure count: a throw that escapes (on a panel it would end the process), and one a card contained
  * (VitroFailures: the card shows HA's error card). The first must never happen; the second is a card bug to fix, so
  * the fuzz still finds it behind the containment. `-DfuzzTypes=tile,gauge` runs only those card types.
+ *
+ * In three classes, each with every third card type: Gradle hands its test processes whole classes, and this one alone
+ * took two to four minutes of one while the others ran out of work.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
-class HostileConfigFuzzTest {
+abstract class HostileConfigFuzzTest(private val third: Int) {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     private val types = listOf(
@@ -167,7 +170,7 @@ class HostileConfigFuzzTest {
         var cases = 0
         val only = System.getProperty("fuzzTypes")?.split(',')?.toSet()
         val pendingBefore = VitroCardContext.pendingImageLoads.get()
-        for (type in types.filter { only == null || it in only }) for (domain in domains) {
+        for (type in types.filterIndexed { i, type -> i % 3 == third && (only == null || type in only) }) for (domain in domains) {
             val e = "$domain.fuzz"
             val configs = hostileConfigs(type, e)
             // Every config once with a sane state, then the plain entity config with every hostile attribute map.
@@ -188,7 +191,7 @@ class HostileConfigFuzzTest {
         }
         // The cards' picture loads, all answered: none is left to land in a later test.
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
-        println("HostileConfigFuzzTest: $cases cases, ${failures.size} distinct failures")
+        println("${javaClass.simpleName}: $cases cases, ${failures.size} distinct failures")
         failures.forEach { (k, v) -> println("  $k -> $v") }
         assertTrue("${failures.size} distinct throws over $cases cases:\n" + failures.entries.joinToString("\n") { "${it.key} -> ${it.value}" }, failures.isEmpty())
     }
@@ -234,3 +237,9 @@ class HostileConfigFuzzTest {
         ShadowLooper.idleMainLooper()
     }
 }
+
+class HostileConfigFuzz1Test : HostileConfigFuzzTest(third = 0)
+
+class HostileConfigFuzz2Test : HostileConfigFuzzTest(third = 1)
+
+class HostileConfigFuzz3Test : HostileConfigFuzzTest(third = 2)
