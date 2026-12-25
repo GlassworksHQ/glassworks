@@ -17,6 +17,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -102,7 +103,7 @@ internal open class HaDialogView(
     }
 
     /** A row that runs from the page's inline start. */
-    protected open inner class Row : LinearLayout(ctx.context) {
+    open inner class Row : LinearLayout(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
             mirrorChildren(this)
