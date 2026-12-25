@@ -774,14 +774,15 @@ class EnergyDateSelectionTest {
         fun settle() = repeat(20) { idle(); Thread.sleep(10) }
         show(card)
         settle()
-        val chart = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().single()
-        assertTrue("today's", chart.isShown)
+        // A new one after the words: with the old one goes its zoom.
+        fun chart() = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().single()
+        assertTrue("today's", chart().isShown)
         graphAnswer = null
         val c = ctx.session.energyCollection("energy_lovelace")
         c.setPeriod(Instant.parse("2026-10-01T05:00:00Z").toEpochMilli(), Instant.parse("2026-11-01T04:59:59.999Z").toEpochMilli())
         c.refresh()
         settle()
-        assertFalse(chart.isShown)
+        assertFalse(chart().isShown)
         assertEquals(listOf("Loading statistics…"), texts(card))
         // Asked again by itself, and drawn once it's there.
         graphAnswer = JSONObject().put("sensor.in", JSONArray().put(row("2026-10-05T05:00:00Z")).put(row("2026-10-06T05:00:00Z")))
@@ -789,7 +790,7 @@ class EnergyDateSelectionTest {
         shadowOf(Looper.getMainLooper()).idleFor(61, TimeUnit.SECONDS)
         settle()
         assertEquals(before + 1, graphs.size)
-        assertTrue(chart.isShown)
+        assertTrue(chart().isShown)
     }
 
     @Test

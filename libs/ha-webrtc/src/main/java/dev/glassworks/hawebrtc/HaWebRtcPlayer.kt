@@ -83,6 +83,21 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
     // The player's thread only.
     private var runtime: WebRtcRuntime.Handle? = null
     private var stream: HaWebRtcStream? = null
+    private var peer: LibWebRtcPeer? = null
+    private var silent = false
+
+    private fun applyMuted(muted: Boolean) {
+        silent = muted
+        peer?.setMuted(muted)
+    }
+
+    private fun heardFrom(sound: Boolean) {
+        main.post {
+            if (closed || hasSound == sound) return@post
+            hasSound = sound
+            onSound?.invoke(sound)
+        }
+    }
 
     /** Where the report goes. Main thread. */
     public var listener: Listener? = null
@@ -93,6 +108,26 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
      * earlier release keep working. Main thread.
      */
     public var onSurface: ((ready: Boolean) -> Unit)? = null
+
+    /**
+     * Silences the camera's sound, or plays it again, at once and on the connection there is. It holds for the connections
+     * after it too. While every player is muted or has no sound, no audio output is open. Only for a player that plays
+     * sound ([HaWebRtcStream.Options.audio]); any other is silent whatever this says. Main thread.
+     */
+    public var muted: Boolean = false
+        @MainThread
+        set(value) {
+            if (field == value) return
+            field = value
+            worker?.post { applyMuted(value) }
+        }
+
+    /** Whether the camera sends sound, as it last answered. False for a player that doesn't play any. Main thread. */
+    public var hasSound: Boolean = false
+        private set
+
+    /** Called on the main thread when [hasSound] changes. Main thread. */
+    public var onSound: ((hasSound: Boolean) -> Unit)? = null
 
     /** Return audio changes, including a camera refusing the offer. Main thread. */
     public var onMicrophone: ((MicrophoneState) -> Unit)? = null
@@ -178,7 +213,9 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         thread = t
         worker = w
         val startActive = active
+        val startMuted = muted
         w.post {
+            silent = startMuted
             WebRtcRuntime.rendererUnavailable?.let { why ->
                 return@post report { it.onError(HaError(HaWebRtcStream.START_FAILED, "renderer: $why")) }
             }
@@ -189,10 +226,10 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
             // counts from here, that setup included, as its KDoc says.
             val s = HaWebRtcStream(channel, entityId, { config, audio, events ->
                 val made = checkNotNull(runtime) { "libwebrtc isn't ready" }
-                LibWebRtcPeer(made.factory, config, audio, video, events)
+                LibWebRtcPeer(made.factory, config, audio, video, events, muted = silent, onSound = ::heardFrom).also { peer = it }
             }, HandlerScheduler(w), options.stream)
             s.microphonePeers = WebRtcPeer.Factory { config, audio, events ->
-                LibWebRtcPeer(checkNotNull(runtime).factory, config, audio, video, events, sendAudio = true)
+                LibWebRtcPeer(checkNotNull(runtime).factory, config, audio, video, events, sendAudio = true, muted = silent, onSound = ::heardFrom).also { peer = it }
             }
             s.onMicrophone = { state ->
                 main.post { if (!closed) onMicrophone?.invoke(state) }
@@ -288,6 +325,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
         listener = null
         onMicrophone = null
         onMicrophoneLevel = null
+        onSound = null
         val w = worker ?: return
         val t = thread
         val queued = w.post {
@@ -296,6 +334,7 @@ public class HaWebRtcPlayer @JvmOverloads public constructor(
                 stream?.close()
             } finally {
                 stream = null
+                peer = null
                 try {
                     video.release()
                 } finally {

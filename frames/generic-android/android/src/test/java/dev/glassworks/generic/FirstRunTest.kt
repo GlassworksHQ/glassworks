@@ -46,6 +46,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /**
@@ -69,6 +70,8 @@ class FirstRunTest {
     private val open = ArrayList<ActivityController<*>>()
 
     @Before fun aPhoneWithAFreshInstall() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         GeckoShadows.reset()
         HaAuth.init(app)
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app)) // kept for the process
@@ -81,12 +84,14 @@ class FirstRunTest {
 
     @After fun tearDown() {
         open.reversed().forEach { runCatching { it.pause().stop().destroy() } }
+        ShadowChoreographer.setPaused(false)
         KioskPrefs(app).auth = null
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
     }
 
-    private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    /** Frame by frame: what draws for as long as it's there would never let Robolectric's own clock past it. */
+    private fun idle(ms: Long = 0) = repeat((ms / 16 + 1).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
     private fun started() = generateSequence { shadowOf(app).nextStartedActivity }.map { it.component?.className }.toList()
 
     /** Taps the app's icon: true when the question comes up. A panel's start makes its page and its service. */
