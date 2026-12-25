@@ -773,7 +773,7 @@ class VitroEngine(
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
             followWhile = follows::follow,
-            callWs = requests::call,
+            callWs = requests::call, connection = requests::connection,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId)) },

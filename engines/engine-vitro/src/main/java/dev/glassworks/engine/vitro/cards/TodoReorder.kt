@@ -123,7 +123,7 @@ internal class TodoReorder(
 
     // --- what Home Assistant is told: one move after the other
 
-    private class Move(val uid: String, val above: String?, val before: List<String>)
+    private class Move(val uid: String, val above: String?, val before: List<String>, val on: Any?)
 
     private val moves = ArrayDeque<Move>()
 
@@ -131,7 +131,7 @@ internal class TodoReorder(
     private var came: List<TodoItem>? = null
     private var missed = false
 
-    /** Home Assistant's list. False while a move is on its way: it may be from before it, and is shown after the last one's answer. */
+    /** Home Assistant's list. False while a move is on its way: it may be from before it, and waits for the last one's answer. */
     fun takes(list: List<TodoItem>): Boolean {
         if (moves.isEmpty()) return true
         came = list
@@ -141,7 +141,7 @@ internal class TodoReorder(
     private fun move(uid: String, above: String?) {
         val item = host.items.first { it.uid == uid }
         val rest = host.items - item
-        moves += Move(uid, above, host.items.map { it.uid })
+        moves += Move(uid, above, host.items.map { it.uid }, ctx.connection())
         // Not found (it went): -1, first of all, as there.
         val at = if (above == null) 0 else rest.indexOfFirst { it.uid == above } + 1
         host.items = rest.subList(0, at) + item + rest.subList(at, rest.size)
@@ -161,7 +161,10 @@ internal class TodoReorder(
     private fun answered(m: Move, ok: Boolean, error: JSONObject?) {
         if (moves.firstOrNull() !== m) return
         moves.removeFirst()
-        if (ok && moves.isNotEmpty()) return send()
+        // Another connection by now, or none: it may be another user's or another Home Assistant's. What wasn't sent is dropped.
+        val lost = ok && moves.isNotEmpty() && moves.first().on != ctx.connection()
+        if (ok && moves.isNotEmpty() && !lost) return send()
+        if (lost) moves.clear()
         val list = came
         came = null
         if (!ok) {
@@ -172,13 +175,20 @@ internal class TodoReorder(
             host.render()
             ctx.showToast(HaToast(listOf(HaText.ui(FAILED), error?.text("message").orEmpty()).filter { it.isNotEmpty() }.joinToString(". "), durationMs = ServiceCallFailure.TOAST_MS))
             host.read()
-        } else if (list != null) {
+        } else if (!lost && list != null && sameOrder(list, host.items)) {
             host.items = list
             host.render()
-        } else if (missed) {
+        } else if (lost || list != null || missed) {
+            // Another order may be the one from before the last move, and nothing newer has to come.
             host.read()
         }
         missed = false
+    }
+
+    /** Whether what's in both lists stands in the same order in them. */
+    private fun sameOrder(a: List<TodoItem>, b: List<TodoItem>): Boolean {
+        val both = a.mapTo(HashSet()) { it.uid }.apply { retainAll(b.mapTo(HashSet()) { it.uid }) }
+        return a.map { it.uid }.filter { it in both } == b.map { it.uid }.filter { it in both }
     }
 
     // --- the handle
@@ -262,6 +272,10 @@ internal class TodoHandle(context: Context, val uid: String) : FrameLayout(conte
 internal class TodoDrag(private val ctx: VitroCardContext, private val box: LinearLayout, private val dropped: (from: Int, to: Int) -> Unit) {
     private val slop = ViewConfiguration.get(ctx.context).scaledTouchSlop
     private val at = IntArray(2)
+
+    /** The handle that's held, and by which finger: another one on it changes nothing. */
+    private var held: View? = null
+    private var finger = 0
     private var downX = 0f
     private var downY = 0f
     private var fingerY = 0f
@@ -280,28 +294,40 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
     val active: Boolean get() = row != null
 
     fun touch(v: View, ev: MotionEvent) {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (active) return // another finger, on another handle
+            held = v
+            finger = ev.getPointerId(0)
+            downX = ev.rawX
+            downY = ev.rawY
+            // The page doesn't scroll under it.
+            v.parent?.requestDisallowInterceptTouchEvent(true)
+            return
+        }
+        val i = ev.findPointerIndex(finger)
+        if (held !== v || i < 0) return
+        // `rawX` and `rawY` are the first finger's of those that are down.
+        val x = ev.rawX + ev.getX(i) - ev.x
+        val y = ev.rawY + ev.getY(i) - ev.y
         when (ev.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                if (active) return // another finger, on another handle
-                downX = ev.rawX
-                downY = ev.rawY
-                // The page doesn't scroll under it.
-                v.parent?.requestDisallowInterceptTouchEvent(true)
-            }
             MotionEvent.ACTION_MOVE -> {
-                fingerY = ev.rawY
+                fingerY = y
                 // In any direction: whoever takes the handle wants to drag.
-                if (!active && (abs(fingerY - downY) > slop || abs(ev.rawX - downX) > slop)) start(v)
+                if (!active && (abs(y - downY) > slop || abs(x - downX) > slop)) start(v)
                 if (row === v) place()
             }
-            MotionEvent.ACTION_UP -> if (row === v) {
-                fingerY = ev.rawY
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (ev.actionIndex == i) {
+                held = null
+                if (row !== v) return
+                fingerY = y
                 place()
                 val (a, b) = from to to
                 stop()
                 dropped(a, b)
             }
-            MotionEvent.ACTION_CANCEL -> if (row === v) {
+            MotionEvent.ACTION_CANCEL -> {
+                held = null
+                if (row !== v) return
                 stop()
                 dropped(from, from)
             }
@@ -310,6 +336,7 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
 
     /** The row goes back. False when none was dragged. */
     fun cancel(): Boolean {
+        held = null
         if (!active) return false
         stop()
         return true

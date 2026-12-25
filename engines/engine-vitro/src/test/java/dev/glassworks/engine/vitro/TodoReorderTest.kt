@@ -57,6 +57,7 @@ class TodoReorderTest {
     private lateinit var card: TodoListCardView
     private lateinit var page: ScrollView
     private var version = "2026.12.2"
+    private var connection = 1
 
     private fun item(uid: String, status: String? = "needs_action", more: String = "") =
         JSONObject("""{"uid": "$uid", "summary": "Item $uid" $more}""").put("status", status ?: JSONObject.NULL)
@@ -69,7 +70,7 @@ class TodoReorderTest {
     private fun show(items: JSONObject, config: String = "{}", height: Int = 700, features: Int = 15) {
         state(features = features)
         val ctx = testContext(activity, session = testSession(store = store, haConfig = { JSONObject().put("version", version) },
-            showToast = { toasts += it }, callWs = { msg, done -> sent += msg; answers += done },
+            showToast = { toasts += it }, callWs = { msg, done -> sent += msg; answers += done }, connection = { connection },
             subscribeWs = { _, onEvent, _ -> lists += onEvent; { lists -= onEvent } }))
         card = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject(config).put("type", "todo-list").put("entity", "todo.chores")))
         page = ScrollView(activity).apply { addView(card, FrameLayout.LayoutParams(-1, -2)) }
@@ -269,6 +270,82 @@ class TodoReorderTest {
         assertEquals("the last list is there once nothing is on its way", listOf("b", "c", "a", "new"), names)
         comes(plain("c", "b"))
         assertEquals("and the next at once", listOf("c", "b"), names)
+    }
+
+    /** An integration may tell of no change after the last move: the list in hand is then the one from before it. */
+    @Test fun aListFromBeforeTheLastMoveIsReadAgainAndNotShown() {
+        show(plain("a", "b", "c"))
+        menu()
+        move("a", 1f)
+        move("a", 1f)
+        answer()
+        comes(plain("b", "a", "c"))
+        val open = lists.size
+        answer()
+        assertEquals("as it was let go", listOf("b", "c", "a"), names)
+        assertEquals("and asked for", open + 1, lists.size)
+        comes(plain("c", "b", "a"))
+        assertEquals("what's there is shown", listOf("c", "b", "a"), names)
+        assertEquals("the read is over", open, lists.size)
+    }
+
+    /** What waits for its turn was meant for the list of the connection it was made on. */
+    @Test fun aMoveThatWaitsIsDroppedWithItsConnection() {
+        show(plain("a", "b", "c"))
+        menu()
+        move("a", 1f)
+        move("c", -9f)
+        val open = lists.size
+        connection = 2
+        answer()
+        assertEquals("only the first was sent", listOf(told("a", "b")), sent.map { it.told() })
+        assertEquals("and the list is read", open + 1, lists.size)
+        comes(plain("b", "a", "c"))
+        assertEquals(listOf("b", "a", "c"), names)
+        move("c", -9f)
+        assertEquals("the next goes out on the new one", told("c", null), sent.last().told())
+    }
+
+    @Test fun movesThatWaitGoOutThoughTheModeEnds() {
+        show(plain("a", "b", "c"))
+        menu()
+        move("a", 1f)
+        move("c", -9f)
+        menu("Exit reorder mode")
+        answer()
+        assertEquals(listOf(told("a", "b"), told("c", null)), sent.map { it.told() })
+    }
+
+    /** Two fingers on one handle: the row follows the one that came first, and is let go with it. */
+    @Test fun aSecondFingerOnTheHandleChangesNothing() {
+        show(plain("a", "b", "c", "d"))
+        menu()
+        val h = handle("a")
+        val row = h.parent as View
+        val ids = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i } }
+        fun send(action: Int, vararg ys: Pair<Int, Float>) {
+            val at = Array(ys.size) { i -> MotionEvent.PointerCoords().apply { x = 10f; y = ys[i].second } }
+            val who = Array(ys.size) { i -> ids[ys[i].first] }
+            MotionEvent.obtain(0, 0, action, ys.size, who, at, 0, 0, 1f, 1f, 0, 0, 0, 0).let { h.onTouchEvent(it); it.recycle() }
+            idle(16)
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, 0 to 10f)
+        send(MotionEvent.ACTION_MOVE, 0 to 10f + h.height)
+        val down = row.translationY
+        assertTrue("$down", down > h.height / 2f)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 0 to 10f + h.height, 1 to 30f)
+        send(MotionEvent.ACTION_MOVE, 0 to 10f + h.height, 1 to 45f)
+        assertEquals("the second moves nothing", down, row.translationY, 0.01f)
+        send(MotionEvent.ACTION_POINTER_UP or second, 0 to 10f + h.height, 1 to 45f)
+        assertEquals("nor by going", down to 0, row.translationY to sent.size)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, 0 to 10f + h.height, 1 to 30f)
+        send(MotionEvent.ACTION_POINTER_UP, 0 to 10f + h.height, 1 to 30f)
+        assertEquals("let go with the first", listOf(told("a", "b")), sent.map { it.told() })
+        send(MotionEvent.ACTION_MOVE, 1 to 150f)
+        send(MotionEvent.ACTION_UP, 1 to 150f)
+        assertEquals("the one that's left drags nothing", 1, sent.size)
+        assertTrue(handles.all { (it.parent as View).translationY == 0f })
     }
 
     @Test fun aRefusedMoveIsUndoneAndTold() {
