@@ -77,6 +77,23 @@ internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
  * or 600 on a page under 600 px, which it asks at each measure.
  */
 internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: () -> Int) : LinearLayout(context) {
+    private val shadows = ShadowPane(this)
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        shadows.attach()
+    }
+
+    override fun onDetachedFromWindow() {
+        shadows.detach()
+        super.onDetachedFromWindow()
+    }
+
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        shadows.draw(canvas)
+        super.dispatchDraw(canvas)
+    }
+
     init {
         orientation = HORIZONTAL
         gravity = android.view.Gravity.CENTER_HORIZONTAL

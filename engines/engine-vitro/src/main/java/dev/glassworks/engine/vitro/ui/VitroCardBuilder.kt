@@ -76,8 +76,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
 internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, scrolls: () -> Boolean = { true }) {
-    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) ||
-        VitroView.keepsMoving(card, context) || spillsPastCard(cardView)) return
+    if (cardView.elevation != 0f || playsLiveVideo(card) || VitroView.keepsMoving(card, context)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {

@@ -225,7 +225,19 @@ class HaCardDrawable : GradientDrawable {
     }
 
     /** Whether this draws [boxShadows], round its box. */
-    internal val drawsShadow: Boolean
+    internal val drawsShadow: Boolean get() = castsShadow && !shadowElsewhere
+
+    /** Its shadow is drawn in a [ShadowPane] behind the card, not here. */
+    internal var shadowElsewhere = false
+
+    /** Draws the shadow of a card [w] x [h] px at [x], [y]. */
+    internal fun castAt(canvas: Canvas, x: Int, y: Int, w: Int, h: Int) {
+        if (bounds.width() != w || bounds.height() + bottomInset != h) setBounds(0, 0, w, h)
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(x.toFloat(), y.toFloat()) }, ringOuterRadii)
+    }
+
+    internal val castsShadow: Boolean
         get() = boxShadows != null && solidFill && rectangle &&
             (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
 
