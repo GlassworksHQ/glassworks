@@ -133,6 +133,28 @@ class HistoryChartsRtlTest {
         assertEquals(true, HaLineChart.scene(lineSpec(), 466f, ctx).texts.single { it.text == "hPa" }.rtl)
     }
 
+    /**
+     * Sensors without a unit have the unit `" "` (`BLANK_UNIT`, data/history.ts), so their axis has a name of one space and keeps its line over
+     * the top label. No unit at all (a statistics graph's) has none.
+     */
+    @Test
+    fun aBlankUnitKeepsItsLineOverThePlot() {
+        val ctx = chartTestContext(end)
+        fun top(unit: String?, rtl: Boolean): Float {
+            if (rtl) hebrew() else HaLocale.set(FrontendLocale(), notify = false)
+            val spec = LineChartSpec(lineSpec().lines, start, end, unit, 233f, containLabel = false)
+            val pts = HaLineChart.scene(spec, 466f, ctx).strokes.first().path.approximate(0.5f)
+            return (pts.indices step 3).minOf { pts[it + 2] }
+        }
+        for (rtl in listOf(false, true)) {
+            assertEquals("as high as with a written one", top("hPa", rtl), top(" ", rtl), 0.01f)
+            assertTrue("${top(" ", rtl)} under ${top(null, rtl)}", top(" ", rtl) - top(null, rtl) > 2f)
+        }
+        val unit = dev.glassworks.engine.vitro.cards.LineUnit(" ", ArrayList())
+        val spec = dev.glassworks.engine.vitro.cards.stateHistoryLineSpec(ctx, unit, start, end, 466.0, emptyMap(), emptyMap(), true, null, null, null, false, end) { null }.first
+        assertEquals(" ", spec.unit)
+    }
+
     /** Whether the leftmost ink of `°C`, drawn with [rtl], reaches the text's lower half: the C's does, the sign's doesn't. */
     private fun leftGlyphIsTall(rtl: Boolean): Boolean {
         val ctx = chartTestContext(end)
