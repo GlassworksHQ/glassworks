@@ -110,7 +110,7 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        loading = PocketLoading(this, page = { page?.view }, tryNow = ::open)
+        loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow)
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
         menu = PocketMenu(this)
@@ -204,6 +204,12 @@ class PocketActivity : Activity() {
         }
         auth.redirectGuard.onDashboardLoad()
         p.load(auth.externalize(url))
+    }
+
+    /** At once, on a page of its own: the old one's connection may be waiting up to 10 s before its next try. */
+    private fun tryNow() {
+        newPage()
+        open()
     }
 
     override fun onStart() {
