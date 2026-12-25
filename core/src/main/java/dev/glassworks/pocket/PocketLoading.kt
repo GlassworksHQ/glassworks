@@ -55,13 +55,13 @@ private val T = Catalog("pocket")
  * @param page what's under this screen now: the top plate carries it as it unfolds.
  * @param tryNow someone doesn't want to wait for the next try.
  * @param leave someone takes the other way than waiting ([elsewhere]).
- * @param here someone says that they're at home ([asks]).
+ * @param atHome someone says that they're at home ([asks]).
  * @param slow it has kept someone waiting for [SLOW_MS], and says so now.
  * @param over what's open over this screen, which this one mustn't silence.
  */
 @SuppressLint("ViewConstructor")
 internal class PocketLoading(context: Context, private val page: () -> View?, private val tryNow: () -> Unit,
-    private val leave: () -> Unit = {}, private val here: () -> Unit = {}, private val slow: () -> Unit = {}, private val over: () -> View? = { null }) : FrameLayout(context) {
+    private val leave: () -> Unit = {}, private val atHome: () -> Unit = {}, private val slow: () -> Unit = {}, private val over: () -> View? = { null }) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
     internal val clock = LoadingClock()
 
@@ -90,7 +90,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     private val other = button("") { leave() }
 
     /** Under both: [asks]. Of its own, so that no other button turns into it under a finger. */
-    private val mine = button("") { if (SystemClock.elapsedRealtime() - askedAt > QUESTION_MS) here() }
+    private val mine = button("") { if (SystemClock.elapsedRealtime() - askedAt > QUESTION_MS) atHome() }
     private var askedAt = 0L
 
     /** Asks on [button] whether someone is at home, or, with null, not any more. A tap that was on its way as it came up doesn't count. */
