@@ -16,7 +16,6 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
@@ -25,6 +24,7 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.HaUrls
+import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.PaneTitle
 import dev.glassworks.ui.Glass
@@ -208,7 +208,7 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
         body.addView(list)
 
         body.addView(ui.text(14f, c.mu).apply { text = T("pocket.homes.type") }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(18); bottomMargin = px(10) })
-        val address = EditText(context).apply {
+        val address = TypingField(context).apply {
             hint = EXAMPLE
             contentDescription = T("pocket.homes.type")
             textSize = 16f
