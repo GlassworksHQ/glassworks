@@ -329,11 +329,11 @@ class LayoutCardAreaGridTest {
 
     @Test fun intrinsicWidthsOfThermostatLightHorizontalStackAndEntities() {
         val store = EntityStore()
-        store.put(EntityState("climate.a", "heat", mapOf("friendly_name" to "Living", "current_temperature" to 21, "temperature" to 22, "hvac_modes" to listOf("off", "heat"))))
-        store.put(EntityState("light.a", "on", mapOf("friendly_name" to "Ceiling", "brightness" to 200, "supported_color_modes" to listOf("brightness"))))
-        store.put(EntityState("light.b", "off", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"))))
-        store.put(EntityState("sensor.long", "21.4", mapOf("friendly_name" to "Living Room Temperature Sensor", "unit_of_measurement" to "°C")))
-        store.put(EntityState("sensor.short", "45", mapOf("friendly_name" to "Hum", "unit_of_measurement" to "%")))
+        store.putLocal(EntityState("climate.a", "heat", mapOf("friendly_name" to "Living", "current_temperature" to 21, "temperature" to 22, "hvac_modes" to listOf("off", "heat"))))
+        store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Ceiling", "brightness" to 200, "supported_color_modes" to listOf("brightness"))))
+        store.putLocal(EntityState("light.b", "off", mapOf("friendly_name" to "Desk", "supported_color_modes" to listOf("onoff"))))
+        store.putLocal(EntityState("sensor.long", "21.4", mapOf("friendly_name" to "Living Room Temperature Sensor", "unit_of_measurement" to "°C")))
+        store.putLocal(EntityState("sensor.short", "45", mapOf("friendly_name" to "Hum", "unit_of_measurement" to "%")))
         val c = ctx(store)
 
         val therm = ThermostatCardView(c, LovelaceParser.parseCard(JSONObject("""{"type":"thermostat","entity":"climate.a"}""")))
