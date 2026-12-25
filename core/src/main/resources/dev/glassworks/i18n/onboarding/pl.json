@@ -200,7 +200,7 @@
   "onboarding.extras.add": "Dodaj",
   "onboarding.extras.added": "Dodano",
   "onboarding.extras.adding": "Dodawanie…",
-  "onboarding.extras.failed": "Nie udało się dodać: {names}. {why} Możesz to zrobić później w ustawieniach.",
+  "onboarding.extras.failed": "{names}: {why}",
   "onboarding.extras.photos": "Twoje zdjęcia i zegar, gdy nikt go nie używa.",
   "onboarding.extras.intercom": "Zadzwoń do innego panelu albo odbierz domofon."
 }

@@ -200,7 +200,7 @@
   "onboarding.extras.add": "Add",
   "onboarding.extras.added": "Added",
   "onboarding.extras.adding": "Adding…",
-  "onboarding.extras.failed": "{names} couldn't be added. {why} You can add it later in Settings.",
+  "onboarding.extras.failed": "{names}: {why}",
   "onboarding.extras.photos": "Your photos and a clock when nobody's using it.",
   "onboarding.extras.intercom": "Call another panel, or answer the door."
 }
