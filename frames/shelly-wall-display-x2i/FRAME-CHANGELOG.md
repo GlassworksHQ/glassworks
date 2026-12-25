@@ -8,8 +8,10 @@ hybrid-signed frame bundle ([docs/releasing.md](../../docs/releasing.md)).
 
 ## [Unreleased]
 
-### Added
+## [0.1.0] - 2026-12-25
 
-- **Initial signed frame bundle for the Shelly Wall Display X2i (`Jenna`).** Carries the shared Shelly Stargate
-  root helper and frame agent, Android 11 runtime resource overlays (`hotspot-name` and `boot-strings`), and the
-  1440×720 Glassworks boot animation, signed with Ed25519 + SLH-DSA-SHA2-128s.
+**First signed frame bundle for the Shelly Wall Display X2i.**
+
+Carries the shared Shelly Stargate root helper and frame agent, Android 11 runtime resource overlays
+(`hotspot-name` and `boot-strings`), and the 1440×720 Glassworks boot animation, signed with both Ed25519 and
+SLH-DSA-SHA2-128s and verified by `glassworks_verify` in the boot image before loading.

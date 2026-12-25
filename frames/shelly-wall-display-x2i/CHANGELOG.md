@@ -7,6 +7,14 @@ Home Assistant shows on the update card.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-25
+
+**First alpha release of Glassworks for the Shelly Wall Display X2i.**
+
+Turn the Shelly Wall Display X2i (`Jenna`) into an open Home Assistant wall panel over USB without opening the
+case—with local hardware control, auto-rotate, Assist voice, Sendspin/AirPlay audio, browser Kiln installation, and
+Undo back to stock Shelly software.
+
 ### Added
 
 - **Initial alpha release for the Shelly Wall Display X2i (`Jenna`).** Supports the 6.95-inch 1440×720 display
