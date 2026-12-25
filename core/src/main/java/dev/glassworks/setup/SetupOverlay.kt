@@ -261,6 +261,7 @@ class SetupOverlay(
     }
     private val welcome = WelcomeScene(context).apply {
         onStart = { endWelcome() }
+        onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
         onPlain = { see(0f); fade(1f, 250) }
     }
@@ -465,6 +466,12 @@ class SetupOverlay(
         stage.alpha = 0f
         welcome.show(button = input == Input.TOUCH, still = still, only = only, boot = boot)
     }
+
+    /** The welcome comes with this start, on a screen of [width] by [height] pixels: it gets ready beside everything else. */
+    fun warmWelcome(width: Int, height: Int) = welcome.warm(width, height)
+
+    /** It won't come after all. */
+    fun noWelcome() { if (!welcoming) welcome.gone() }
 
     /** Runs [then] once the welcome has gone, in the next scene's place. False when it isn't up. */
     fun afterWelcome(then: () -> Unit): Boolean {

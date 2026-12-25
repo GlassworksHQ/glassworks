@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 // Everything over the night: the corners' light, the glass, its halo. BURST adds the rings, which bend what's behind them,
-// the flare and the flash; RAYS that many steps along each ray; SPLIT parts the colors behind a ring.
-in vec2 v; out vec4 o; uniform sampler2D T, G, H; uniform vec2 Z, C; uniform float I, Y, F, X, M, W; uniform vec4 N[4], L; uniform vec3 J;
+// the flare and the flash; S is the light that runs over the glass; RAYS that many steps along each ray; SPLIT parts the colors behind a ring.
+in vec2 v; out vec4 o; uniform sampler2D T, G, H; uniform vec2 Z, C; uniform float I, Y, F, X, M, W; uniform vec4 N[4], L; uniform vec3 J, S;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec2 uv(vec2 p) { return vec2(p.x, Z.y - p.y) / Z; }
 void main() {
@@ -20,6 +20,7 @@ void main() {
   s.r = texture(T, uv(w - D * .35)).r; s.b = texture(T, uv(w + D * .35)).b;
 #endif
   vec3 c = b * (1. - s.a) + s.rgb + texture(G, g).rgb * .42 + texture(H, g).rgb * W;
+  float y = (dot(q, vec2(.8, .6)) - S.x) / S.y; c += s.a * exp(-y * y) * S.z * vec3(.86, .93, 1.);
 #ifdef RAYS
   if (Y > .003) {
     vec3 y = vec3(0.); vec2 st = (uv(C) - g) / (float(RAYS) + 2.), a = g + st * hash(p); float e = 1., f = pow(.92, 16. / float(RAYS));

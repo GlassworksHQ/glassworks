@@ -26,6 +26,7 @@ import kotlin.math.sqrt
 class WelcomeMotion : WelcomeShow() {
     override val dearest = BURST + 0.3f
     override val busy = 1f..STILL
+    override val ready = READY
 
     // ---- the pieces, the same every time
 
@@ -197,7 +198,7 @@ class WelcomeMotion : WelcomeShow() {
         val settle = part(t, 4.6f, 5.6f) * (1f - go)
         val yaw = (if (blown) -PI.toFloat() / 2f * (1f - inOut(part(t, BURST + 0.05f, 4.6f))) else 0f) + settle * 0.05f * sin(t * 0.7f)
         val pitch = if (blown) -0.42f * exp(-1.1f * since) * smooth(part(since, 0f, 0.35f)) * (1f - rest) else 0f
-        turnCamera(yaw, pitch)
+        turnCamera(yaw + leanX * LEAN * (1f - go), pitch + leanY * LEAN * (1f - go))
         // The light the pieces throw back: half way between where it comes from and who looks.
         val lx = -0.5f + 0.5f * sin(t * 1.3f)
         val ll = sqrt(lx * lx + 0.75f * 0.75f + 0.8f * 0.8f)
@@ -347,6 +348,11 @@ class WelcomeMotion : WelcomeShow() {
         flash = if (blown) 0.5f * exp(-14f * since) else 0f
         exposure = if (blown) 1f else 1f - 0.12f * inhale
         halo = if (blown) 0.55f else 0.45f
+        val run = part(t, SWEEP, SWEEP + 1.1f)
+        val far = 74f * layout.rest.unit
+        sweep = mix(-far, far, smooth(run))
+        sweepWidth = 11f * layout.rest.unit
+        sweepLight = if (run <= 0f || run >= 1f) 0f else 0.5f * sin(PI.toFloat() * run) * (1f - go)
         val apart = inOut(part(since, -0.02f, 1.5f))
         lights[0] = mix(cx, 0f, apart); lights[1] = mix(cy, 0f, apart)
         lights[2] = mix(cx, w, apart); lights[3] = mix(cy, hh, apart)
@@ -381,6 +387,12 @@ class WelcomeMotion : WelcomeShow() {
         /** The words and the button are there; nothing but a slow float after [STILL]. */
         const val READY = 4.5f
         const val STILL = 5.6f
+
+        /** Then one light runs over the glass. */
+        const val SWEEP = 5.7f
+
+        /** As far as a finger leans the panes, in radians. */
+        private const val LEAN = 0.34f
 
         /** The way out, from the tap to the next scene's stack. */
         const val OUT = 1.6f

@@ -16,17 +16,19 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
+import kotlin.math.abs
 
 /**
  * A [WelcomeShow] on screen: a thread of its own with an OpenGL ES 3 context, and the one clock of the scene. The words
  * over it read that clock ([time], [gone]) in their own frames, so a frame that comes late is late for all of it.
  *
  * Before it shows anything it draws its dearest moment out of sight and takes the most a frame has time for
- * ([WelcomeLevel]); [start] says when its first picture is on screen, or that this device can't. [free] gives back the
- * context, its pictures and the thread at once. Main thread, but for what runs on its own.
+ * ([WelcomeLevel]). That needs no view yet, so [warm] can do it while the app still starts. [start] says when its first
+ * picture is on screen, or that this device can't. [free] gives back the context, its pictures and the thread at once. Main thread, but for what runs on its own.
  */
 class WelcomeGlass(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
     /** Seconds since the boot screen, and since "Get started", below zero before that. */
@@ -45,7 +47,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
     private var work: Handler? = null
-    private var ready: ((Boolean) -> Unit)? = null
+    private var answers: ((Boolean) -> Unit)? = null
     private var asked: WelcomeLevel? = null
     private var layout: WelcomeShow.Layout? = null
     @Volatile private var playing = false
@@ -59,18 +61,33 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
      */
     fun start(layout: WelcomeShow.Layout, only: WelcomeLevel? = null, ready: (Boolean) -> Unit) {
         this.layout = layout
-        this.ready = ready
+        answers = ready
         asked = only
-        thread = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); work = Handler(looper) }
+        if (work == null) warm(layout, (layout.width * density()).toInt(), (layout.height * density()).toInt())
         // A surface that never comes (the window isn't drawn) is no scene either.
         main.postDelayed(late, LATE_MS)
         surfaceTexture?.let { onSurfaceTextureAvailable(it, width, height) }
     }
 
+    /** The context, its programs and the level, for a screen of [width] by [height] pixels: all that takes long before a first picture. */
+    fun warm(layout: WelcomeShow.Layout, width: Int, height: Int) {
+        if (work != null) return
+        val w = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); thread = this }.let { Handler(it.looper) }
+        work = w
+        w.post { can = runCatching { egl.make() && choose(layout, width, height) }.getOrElse { Log.w(TAG, "can't draw it", it); false } }
+    }
+
+    private fun density() = resources.displayMetrics.density
+
     private val late = Runnable { Log.w(TAG, "nothing to draw on after $LATE_MS ms"); answer(false) }
 
     /** The clock runs. */
     fun play() { playing = true; work?.post { frames.start() } }
+
+    /** A finger leans the panes: -1 to 1 across and down, 0 and 0 once it's lifted. They follow, and swing back. */
+    fun lean(x: Float, y: Float) { toX = x.coerceIn(-1f, 1f); toY = y.coerceIn(-1f, 1f) }
+    @Volatile private var toX = 0f
+    @Volatile private var toY = 0f
 
     /** "Get started": [gone] runs too. */
     fun leave() { leaving = true }
@@ -80,7 +97,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     fun free() {
         main.removeCallbacks(late)
-        ready = null
+        answers = null
         playing = false
         val w = work ?: return
         work = null
@@ -91,8 +108,8 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     private fun answer(ok: Boolean) {
         main.removeCallbacks(late)
-        val r = ready ?: return
-        ready = null
+        val r = answers ?: return
+        answers = null
         if (!ok) free()
         r(ok)
     }
@@ -103,7 +120,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         val w = work ?: return
         if (width <= 0 || height <= 0) return
         w.post {
-            val ok = runCatching { egl.make(surface, width, height) && first() }.getOrElse { Log.w(TAG, "can't draw it", it); false }
+            val ok = can && runCatching { egl.onto(surface, width, height) && first() }.getOrElse { Log.w(TAG, "can't draw it", it); false }
             main.post { answer(ok) }
         }
     }
@@ -125,23 +142,39 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     // ---- on the thread
 
     private val motion: WelcomeShow = WelcomeMotion()
+
+    /** When "Get started" comes. */
+    val ready get() = motion.ready
     private val egl = Egl()
     private val frames by lazy { Frames() }
 
-    /** Which level, then the first picture. */
-    private fun first(): Boolean {
-        motion.layout = layout ?: return false
+    /** This device can draw it, at [level]. */
+    private var can = false
+
+    /** The most a frame has time for. What one costs says about what the smaller ones will, so the hopeless ones aren't tried. */
+    private fun choose(layout: WelcomeShow.Layout, width: Int, height: Int): Boolean {
+        val from = SystemClock.uptimeMillis()
+        motion.layout = layout
+        egl.width = width; egl.height = height
         val took = StringBuilder()
+        var a = 0f
         val levels = asked?.let(::listOf) ?: WelcomeLevel.entries.toList()
         for (l in levels) {
+            if (a * l.scale * l.scale > 2f * FITS_MS && l != levels.last()) continue
             if (!egl.use(l, l.scale)) { Log.w(TAG, "$l: ${egl.renderer.problem}"); return false }
             motion.level = l
             motion.at(motion.dearest)
             val ms = egl.renderer.cost(motion, times = 2)
             took.append(l).append('=').append(ms).append(' ')
+            a = ms / (l.scale * l.scale)
             if (asked != null || ms <= FITS_MS || (l == levels.last() && ms <= LEAST_MS)) { level = l; break }
         }
-        Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: "none: too slow"}")
+        Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: "none: too slow"}; context ${egl.tookContext} ms, programs ${egl.tookPrograms} ms, level ${SystemClock.uptimeMillis() - from} ms")
+        return level != null
+    }
+
+    private fun first(): Boolean {
+        motion.layout = layout ?: return false
         val l = level ?: return false
         if (!egl.use(l, 1f)) return false
         motion.at(0f)
@@ -171,13 +204,14 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         override fun doFrame(now: Long) {
             if (!runs) return
             vsync.postFrameCallback(this)
-            val still = time > motion.busy.endInclusive && !leaving
+            val still = time > motion.busy.endInclusive && !leaving && motion.sweepLight == 0f && !leans()
             if (still && n++ % 2 == 1) return
             val ms = if (last == 0L) 0f else (now - last) / 1e6f
             last = now
             val step = (ms / 1000f).coerceAtMost(LONGEST)
             time += step
             if (leaving) gone = if (gone < 0f) 0f else gone + step
+            follow(step)
             val flying = time in motion.busy
             if (flying && flown < took.size) { took[flown++] = ms; watch(ms) }
             val l = level ?: return
@@ -185,6 +219,24 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             motion.at(time, gone)
             egl.renderer.draw(motion, (time * 60).toInt())
             egl.show()
+        }
+
+        private var speedX = 0f
+        private var speedY = 0f
+
+        private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) + abs(speedX) + abs(speedY) > 0.004f
+
+        /** On a soft spring after the finger, in small steps: a late frame doesn't throw them. */
+        private fun follow(step: Float) {
+            val free = time >= motion.ready && !leaving
+            val x = if (free) toX else 0f; val y = if (free) toY else 0f
+            repeat(4) {
+                val s = step / 4f
+                speedX += ((x - motion.leanX) * 130f - speedX * 15f) * s
+                speedY += ((y - motion.leanY) * 130f - speedY * 15f) * s
+                motion.leanX += speedX * s
+                motion.leanY += speedY * s
+            }
         }
 
         /** Less of it from here on where a dozen frames in a row came below thirty a second. */
@@ -212,26 +264,40 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
         private var config: EGLConfig? = null
         private var texture: SurfaceTexture? = null
-        var width = 0; private set
-        var height = 0; private set
+        var width = 0
+        var height = 0
+        var tookContext = 0L; private set
+        var tookPrograms = 0L; private set
         var scale = 0f; private set
         val renderer = WelcomeRenderer()
 
-        fun make(texture: SurfaceTexture, width: Int, height: Int): Boolean {
-            this.texture = texture; this.width = width; this.height = height
+        /** The context and the programs. No view is needed for it. */
+        fun make(): Boolean {
+            val from = SystemClock.uptimeMillis()
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             val v = IntArray(2)
             if (!EGL14.eglInitialize(display, v, 0, v, 1)) return false
             val configs = arrayOfNulls<EGLConfig>(1)
             val n = IntArray(1)
-            val want = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)
+            val want = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
             if (!EGL14.eglChooseConfig(display, want, 0, configs, 0, 1, n, 0) || n[0] == 0) return false
             config = configs[0]
             context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
-            if (context == EGL14.EGL_NO_CONTEXT || !surfaced(1f)) return false
-            if (renderer.make()) return true
-            Log.w(TAG, "can't draw it: ${renderer.problem}")
-            return false
+            if (context == EGL14.EGL_NO_CONTEXT) return false
+            // A dot to stand on until there's a view.
+            surface = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+            if (surface == EGL14.EGL_NO_SURFACE || !EGL14.eglMakeCurrent(display, surface, surface, context)) return false
+            tookContext = SystemClock.uptimeMillis() - from
+            val ok = renderer.make()
+            tookPrograms = SystemClock.uptimeMillis() - from - tookContext
+            if (!ok) Log.w(TAG, "can't draw it: ${renderer.problem}")
+            return ok
+        }
+
+        /** Draws on [texture] from now on. */
+        fun onto(texture: SurfaceTexture, width: Int, height: Int): Boolean {
+            this.texture = texture; this.width = width; this.height = height
+            return surfaced(1f)
         }
 
         /** A surface whose pictures are [scale] of the view's size: the system makes them fit. */
@@ -250,10 +316,10 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private fun part(px: Int, scale: Float) = (px * scale).toInt().coerceAtLeast(2)
 
         fun use(level: WelcomeLevel, scale: Float): Boolean =
-            (scale == this.scale || surfaced(scale)) && renderer.use(level, part(width, scale), part(height, scale))
+            (texture == null || scale == this.scale || surfaced(scale)) && renderer.use(level, part(width, scale), part(height, scale))
 
         fun sized(w: Int, h: Int) {
-            if (w == width && h == height || context == EGL14.EGL_NO_CONTEXT) return
+            if (w == width && h == height || texture == null || context == EGL14.EGL_NO_CONTEXT) return
             width = w; height = h
             val s = scale
             surfaced(s)
@@ -283,11 +349,11 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
      */
     fun measure(layout: WelcomeShow.Layout, width: Int, height: Int, done: () -> Unit = {}) {
         thread = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); work = Handler(looper) }
-        val texture = SurfaceTexture(0).apply { detachFromGLContext() }
         work?.post {
-            val ok = runCatching { egl.make(texture, width, height) }.getOrDefault(false)
+            val ok = runCatching { egl.make() }.getOrDefault(false)
             if (ok) {
                 motion.layout = layout
+                egl.width = width; egl.height = height
                 Log.i(TAG, "measure: ${android.opengl.GLES30.glGetString(android.opengl.GLES30.GL_RENDERER)}, $width x $height")
                 for (l in WelcomeLevel.entries) {
                     val from = System.nanoTime()
@@ -305,7 +371,6 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
                 Log.i(TAG, "measure: done")
             } else Log.i(TAG, "measure: no OpenGL ES 3 here: ${egl.renderer.problem}")
             egl.free()
-            texture.release()
             thread?.quitSafely(); thread = null
             main.post { work = null; done() }
         }

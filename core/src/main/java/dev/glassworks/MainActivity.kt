@@ -356,16 +356,17 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // effective orientation); until it is ready the loading screen draws 8-bit gradients.
         val real = android.graphics.Point().also { @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealSize(it) }
         val (long, short) = maxOf(real.x, real.y) to minOf(real.x, real.y)
-        when (rotation) {
-            ScreenRotation.LANDSCAPE, ScreenRotation.LANDSCAPE_FLIPPED -> Backdrop.prewarm(long, short)
-            ScreenRotation.PORTRAIT, ScreenRotation.PORTRAIT_FLIPPED -> Backdrop.prewarm(short, long)
-            ScreenRotation.AUTO -> Backdrop.prewarm(real.x, real.y)
+        val (wide, high) = when (rotation) {
+            ScreenRotation.LANDSCAPE, ScreenRotation.LANDSCAPE_FLIPPED -> long to short
+            ScreenRotation.PORTRAIT, ScreenRotation.PORTRAIT_FLIPPED -> short to long
+            ScreenRotation.AUTO -> real.x to real.y
             ScreenRotation.DEFAULT -> when (orientation) {
-                Orientation.LANDSCAPE -> Backdrop.prewarm(long, short)
-                Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> Backdrop.prewarm(short, long)
-                Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
+                Orientation.LANDSCAPE -> long to short
+                Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> short to long
+                Orientation.ANY -> real.x to real.y
             }
         }
+        Backdrop.prewarm(wide, high)
         // The baked frame only lines up in the screen's original orientation.
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
@@ -390,7 +391,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
             boot = { loadingOverlay.bootLook() }
             onWelcomed = { loadingOverlay.release() }
-            if (recreated?.getBoolean(STATE_WELCOMING) == true) welcome(still = true)
+            if (recreated?.getBoolean(STATE_WELCOMING) == true) welcome(still = true) else if (welcomeDue) warmWelcome(wide, high)
         }
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
@@ -754,7 +755,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             val restart = glassworks.restartAfterSetup || (shards?.needsRestart == true && !shards.busy)
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
-        if (welcomeDue && d.step == SetupFlow.DONE) { welcomeDue = false; loadingOverlay.release() } // set up without this screen: too late for a welcome
+        if (welcomeDue && d.step == SetupFlow.DONE) { welcomeDue = false; setupOverlay.noWelcome(); loadingOverlay.release() } // set up without this screen: too late for a welcome
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
         syncSetupScreenStay()
         syncImprovInline()
@@ -879,8 +880,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps())
         if (asked == WELCOME && intent.getBooleanExtra("welcome_measure", false)) {
             // What each level costs on this panel, in the log and out of sight (tools/perf/welcome.py). Changes nothing.
-            WelcomeGlass(this).measure(WelcomeShow.Layout(root.width / dp(), root.height / dp(), WelcomeShow.Spot(root.width / dp() / 2, root.height / dp() * 0.37f, 1.25f),
-                WelcomeShow.Spot(root.width / dp() / 2, root.height / dp() * 0.33f, 1.86f), WelcomeShow.Spot(root.width / dp() / 4, root.height / dp() / 2, 1.9f)), root.width, root.height)
+            WelcomeGlass(this).measure(WelcomeShow.Layout.about(root.width / dp(), root.height / dp()), root.width, root.height)
             return
         }
         if (asked == WELCOME && intent.getBooleanExtra("show_setup", true)) {

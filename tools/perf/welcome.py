@@ -4,7 +4,10 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 """What the welcome (#1878) costs on a panel: `welcome.py <serial>`, with an adb server that has it.
 
-Two parts, both previews, so nothing on the panel changes:
+With `--boot`, right after a new panel's first start: how long everything took from the boot animation's last frame to
+the button (goal: about 3 s). It only reads the logs.
+
+Without it two parts, both previews, so nothing on the panel changes:
 
 1. Every level at nine moments of the scene, drawn out of sight until the chip is done (WelcomeGlass.measure). It says
    what the panel could do, whatever it picks by itself.
@@ -24,12 +27,34 @@ import time
 LEVELS = ('FULL', 'GOOD', 'LEAN', 'BARE')
 
 
+def boot(shell, package):
+    """The boot's own marks and the app's, all in ms since the device came up."""
+    at = []
+    events = shell('logcat -b events -d -v uptime', check=False)
+    for mark, what in (('sf_stop_bootanim', 'the boot animation is told to stop'), ('wm_boot_animation_done', 'its last frame is gone')):
+        if m := re.search(mark + r'[^:]*: *\[?(\d+)', events):
+            at.append((int(m[1]), what))
+    if m := re.findall(r'^\s*([\d.]+).*am_proc_start[^\n]*' + re.escape(package) + r'[,\]]', events, re.M):
+        at.append((int(float(m[-1]) * 1000), "the app's process starts"))
+    for line in shell('logcat -d -v raw -s Glassworks.Welcome:V', check=False).splitlines():
+        if 'dearest' in line:
+            print(line)
+        if m := re.search(r'^(moves|its words are there).* at (\d+)$', line.strip()):
+            at.append((int(m[2]), 'the glass moves' if m[1] == 'moves' else 'the button is there'))
+    if not at:
+        sys.exit('no marks: the logs have rolled over, or the welcome did not come')
+    start = next((t for t, what in at if 'last frame' in what), at[0][0])
+    for t, what in sorted(at):
+        print(f'{(t - start) / 1000:8.2f} s  {what}')
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('serial')
     p.add_argument('--package', default='sh.edm.s1kiosk')
     p.add_argument('--activity', default='sh.edm.s1kiosk.MainActivity')
     p.add_argument('--levels', default=','.join(LEVELS))
+    p.add_argument('--boot', action='store_true', help='only read how long the last start took')
     p.add_argument('--out', help='also write everything here, as JSON')
     a = p.parse_args()
 
@@ -54,6 +79,9 @@ def main():
                 return lines
             time.sleep(1)
         sys.exit(f'nothing after {seconds} s; the panel said: {said(since)[-3:]}')
+
+    if a.boot:
+        return boot(shell, a.package)
 
     found = {'costs': {}, 'played': {}}
     n = len(said(0))

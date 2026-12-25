@@ -7,12 +7,15 @@ package dev.glassworks.welcome
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.SystemClock
+import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
@@ -49,6 +52,9 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     /** The words are there, and the button: the time it stays counts from here. */
     var onReady: (() -> Unit)? = null
+
+    /** A finger is on the panes: somebody is there. */
+    var onTouched: (() -> Unit)? = null
 
     /** It has begun without the glass after all: whoever holds it draws the background ([drawsAll]). */
     var onPlain: (() -> Unit)? = null
@@ -101,6 +107,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         this.boot = boot
         this.only = only
         drawsAll = boot != null && !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
+        if (!drawsAll) cool()
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
         stage = if (still) Stage.THERE else Stage.WAITING
         visibility = VISIBLE
@@ -109,9 +116,22 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         requestLayout()
     }
 
+    /**
+     * It will be shown soon, on a screen of [width] by [height] pixels: the glass gets ready now, beside whatever the app
+     * still has to do. [gone] gives it back where it never is.
+     */
+    fun warm(width: Int, height: Int) {
+        if (warmed != null || glass != null || !Motion.animatorsOn(context) || !WelcomeGlass.possible(context)) return
+        warmed = WelcomeGlass(context).apply { warm(WelcomeShow.Layout.about(width / dp, height / dp), width, height) }
+    }
+
+    private var warmed: WelcomeGlass? = null
+    private fun cool() { warmed?.free(); warmed = null }
+
     /** Nothing of it is left: it can be shown again. */
     fun gone() {
         after = null
+        cool()
         stop()
         dropGlass()
         stage = Stage.WAITING
@@ -181,7 +201,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private var runs = false
     private var told = false
 
-    private fun readyOnce() { if (!told) { told = true; onReady?.invoke() } }
+    private fun readyOnce() {
+        if (told) return
+        told = true
+        // Beside the event log's times of the boot (tools/perf/welcome.py).
+        Log.i(WelcomeGlass.TAG, "its words are there at ${SystemClock.uptimeMillis()}")
+        onReady?.invoke()
+    }
 
     /** Holds still where it is: nothing comes of the move it was in. */
     private fun stop() { runs = false; clock.cancel() }
@@ -208,6 +234,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     override fun onDetachedFromWindow() {
         clock.cancel()
+        cool()
         if (glass != null) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain() }
         super.onDetachedFromWindow()
     }
@@ -290,7 +317,9 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         words.forEach { it.alpha = 0f }
         val at = boot?.invoke() ?: return plain()
         from = at
-        val glass = WelcomeGlass(context).apply { alpha = 0f }
+        val from = SystemClock.uptimeMillis()
+        val glass = (warmed?.takeIf { only == null } ?: WelcomeGlass(context)).apply { alpha = 0f }
+        if (warmed === glass) warmed = null else cool()
         val letters = WelcomeLetters(context).apply { visibility = INVISIBLE }
         this.glass = glass
         this.letters = letters
@@ -310,6 +339,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 letters.visibility = VISIBLE
                 letters.at(0f, -1f)
                 glass.play()
+                Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - from} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
                 vsync.postFrameCallback(frames)
             }
             val word = at.word?.let(letters::source)
@@ -359,7 +389,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             // Over the boot's own last picture, which it starts from.
             glass.alpha = (if (x < GONE_AT) WelcomeMotion.part(t, 0f, 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + 0.22f))
             letters?.at(t, x)
-            val c = WelcomeMotion.part(t, WelcomeMotion.READY, WelcomeMotion.READY + 0.6f)
+            val c = WelcomeMotion.part(t, glass.ready, glass.ready + 0.6f)
             val out = if (x < 0f) 0f else WelcomeMotion.part(x, 0f, 0.42f)
             val s = back(c)
             start.alpha = min(1f, c * 2.4f) * (1f - out)
@@ -372,6 +402,22 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             onArriving(WelcomeMotion.part(x, GONE_AT - 0.15f, GONE_AT + 0.1f))
             if (x >= GONE_AT + 0.22f) finish()
         }
+    }
+
+    /** A finger anywhere on the scene leans the panes towards it, as a plate would under it. */
+    @SuppressLint("ClickableViewAccessibility") // nothing to click: "Get started" is a button of its own
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        val glass = glass
+        if (glass == null || stage != Stage.GLASS || !told) return super.onTouchEvent(e)
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                val reach = min(width, height) * 0.4f
+                glass.lean((e.x - box.left - BOX / 2f * box.unit) / reach, (e.y - box.top - BOX / 2f * box.unit) / reach)
+                onTouched?.invoke()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> glass.lean(0f, 0f)
+        }
+        return true
     }
 
     /** Past its end a little, and back. */

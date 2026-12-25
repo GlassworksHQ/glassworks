@@ -16,7 +16,12 @@ abstract class WelcomeShow {
     }
 
     /** The screen, and where the stack stands on it: as the boot left it, under the words, and in the next scene. */
-    class Layout(val width: Float, val height: Float, val boot: Spot, val rest: Spot, val next: Spot)
+    class Layout(val width: Float, val height: Float, val boot: Spot, val rest: Spot, val next: Spot) {
+        companion object {
+            /** About where they'll be, on a screen of this size: to measure by, before anything is laid out. */
+            fun about(w: Float, h: Float) = minOf(w, h).let { Layout(w, h, Spot(w / 2, h * 0.37f, it * 0.0026f), Spot(w / 2, h * 0.33f, it * 0.0039f), Spot(w / 4, h / 2, it * 0.004f)) }
+        }
+    }
 
     var layout = Layout(960f, 480f, Spot(480f, 176f, 1.25f), Spot(480f, 158f, 1.86f), Spot(236f, 240f, 1.9f))
 
@@ -29,6 +34,13 @@ abstract class WelcomeShow {
     /** The moment that costs the most, and between which times a lot moves: outside of those a frame is cheap. */
     abstract val dearest: Float
     abstract val busy: ClosedFloatingPointRange<Float>
+
+    /** From when on the button can be tapped, and the panes lean after a finger. */
+    abstract val ready: Float
+
+    /** How far the panes lean after a finger, -1 to 1 across and down ([WelcomeGlass.lean]). */
+    var leanX = 0f
+    var leanY = 0f
 
     // ---- what there is to draw
 
@@ -53,6 +65,14 @@ abstract class WelcomeShow {
     var flash = 0f; protected set
     var exposure = 1f; protected set
     var halo = 0f; protected set
+
+    /**
+     * The light that runs once over the glass, and only the glass, from its upper left to its lower right: where it is, dp
+     * from the stack's middle, how wide, and how bright. 0 without.
+     */
+    var sweep = 0f; protected set
+    var sweepWidth = 1f; protected set
+    var sweepLight = 0f; protected set
 
     /** Where the two corners' lights are (x, y each), and how bright they and the middle are. */
     val lights = FloatArray(4)

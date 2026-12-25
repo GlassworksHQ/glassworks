@@ -65,6 +65,34 @@ class WelcomeMotionTest {
         for (p in plates) { assertEquals("dashed", WelcomeMotion.DASHED, m.at(p, 20), 0f); assertEquals("no glass", 0f, m.at(p, 9), 0f) }
     }
 
+    /** The three panes lean after a finger, to either side, and stay where they stand. */
+    @Test fun thePanesLeanAfterAFinger() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f) }
+        fun edge(k: Int) = (0 until m.count).first { m.at(it, 13) == 0.3f && abs(m.at(it, 3)) > 30f }.let { m.at(it, k) }
+        val width = edge(3); val high = edge(4); val x = m.cx; val y = m.cy
+        m.leanX = 1f; m.at(8f)
+        val right = edge(3)
+        assertTrue("$width to $right", abs(right - width) > 3f)
+        m.leanX = -1f; m.at(8f)
+        assertTrue("the other way", (edge(3) - width) * (right - width) < 0f)
+        m.leanX = 0f; m.leanY = 1f; m.at(8f)
+        assertTrue("up and down too", abs(edge(4) - high) > 3f)
+        assertEquals(x, m.cx, 0f); assertEquals(y, m.cy, 0f)
+    }
+
+    /** One light runs over the glass, once, from one side of it to the other, after everything has settled. */
+    @Test fun oneLightRunsOverIt() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f) }
+        val lit = (0..1200).map { it / 60f }.filter { m.at(it); m.sweepLight > 0f }
+        assertTrue("${lit.first()}", lit.first() >= m.busy.endInclusive)
+        assertTrue("once: ${lit.size} frames from ${lit.first()} to ${lit.last()}", lit.size / 60f > lit.last() - lit.first() - 0.05f)
+        m.at(lit.first()); val from = m.sweep
+        m.at(lit.last())
+        assertTrue("from $from to ${m.sweep}", from < -100f && m.sweep > 100f)
+        m.at(lit[lit.size / 2], 0.9f)
+        assertTrue("not on the way out", m.sweepLight < 0.2f)
+    }
+
     /** Every moment on every screen at every level: only numbers, and never more pieces than there's room for. */
     @Test fun everyMomentIsDrawable() {
         for ((w, h) in screens) for (l in WelcomeLevel.entries) {
