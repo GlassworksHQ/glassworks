@@ -789,6 +789,83 @@ class PocketModeTest {
         assertFalse(texts(a).toString(), "Open another home" in texts(a))
     }
 
+    // ---- its addresses
+
+    @Test fun bothAddressesShowAndCanBeChanged() {
+        var knows = true
+        val server = dev.glassworks.web.HttpServer(0, { req ->
+            if (req.path == "/manifest.json") dev.glassworks.web.HttpResponse.text(200, """{"name":"Home Assistant"}""")
+            else if (knows) dev.glassworks.web.HttpResponse.text(200, """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}""")
+            else dev.glassworks.web.HttpResponse.text(400, """{"error":"invalid_grant"}""")
+        }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val a = pocket()
+            val id = KioskPrefs(app).homeId!!
+            fun other() = KioskPrefs(app).homes!!.get(id)!!.other
+            fun type(words: String) { views(front(a)).filterIsInstance<android.widget.EditText>().single().setText(words); tap(a, "Save") }
+            settings()
+            tap(a, "Addresses")
+            assertTrue(texts(a).toString(), listOf("At home", "None yet", "Away from home", base, "You signed in here").all { it in texts(a) })
+            assertTrue("it says what plain http means", texts(a).any { it.startsWith("Without https") })
+
+            tap(a, "At home")
+            type("not an address")
+            assertTrue(texts(a).toString(), "That isn't an address." in texts(a))
+            type("https://harbour.example")
+            assertTrue(texts(a).toString(), texts(a).any { it.startsWith("That address works from anywhere") })
+            knows = false
+            type("127.0.0.1:${server.localPort}")
+            await("another one") { idle(); true.takeIf { texts(a).any { it.startsWith("Another Home Assistant answers") } } }
+            assertNull("nothing is kept", other())
+            assertNotNull("and the sign-in is", KioskPrefs(app).homes!!.signIn(id))
+            knows = true
+            type("127.0.0.1:${server.localPort}")
+            await("kept") { idle(); other() }
+            assertEquals("http://127.0.0.1:${server.localPort}", KioskPrefs(app).homes!!.get(id)!!.atHome)
+            assertTrue(texts(a).toString(), "You typed it" in texts(a) && "None yet" !in texts(a))
+            assertEquals("the page is where it was", 1, loads().size)
+
+            tap(a, "Away from home")
+            type("192.168.1.10")
+            assertTrue(texts(a).toString(), "That address only works at home." in texts(a))
+            back(a)
+            tap(a, "At home")
+            tap(a, "Forget this address")
+            assertNull(other())
+            assertTrue("None yet" in texts(a))
+            back(a)
+            assertFalse("Addresses" in anywhere(a))
+            assertFalse("still in the app", shadowOf(a).isTaskMovedToBack)
+        } finally {
+            server.stop()
+        }
+    }
+
+    /** The one the page is on: the app goes there, signed in as before. */
+    @Test fun theAddressItWasSignedInAtCanMove() {
+        val server = dev.glassworks.web.HttpServer(0, { req ->
+            dev.glassworks.web.HttpResponse.text(200, if (req.path == "/manifest.json") """{"name":"Home Assistant"}""" else """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}""")
+        }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val a = pocket()
+            val id = KioskPrefs(app).homeId!!
+            KioskPrefs(app).homes!!.change(id) { it.copy(dashboard = "http://localhost:8123/lovelace/0", vitro = false) }
+            KioskPrefs(app).homes!!.keepSignIn(id, StoredAuth("http://localhost:8123", "http://localhost:8123/glassworks/", "made-up"))
+            settings("http://localhost:8123/lovelace/0")
+            tap(a, "Addresses")
+            tap(a, "At home")
+            views(front(a)).filterIsInstance<android.widget.EditText>().single().setText("127.0.0.1:${server.localPort}")
+            tap(a, "Save")
+            val to = "http://127.0.0.1:${server.localPort}"
+            await("the page moved: ${loads()}") { idle(); true.takeIf { loads().last() == "$to/lovelace/0?external_auth=1" } }
+            assertEquals(to, KioskPrefs(app).auth?.haBase)
+        } finally {
+            server.stop()
+        }
+    }
+
     // ---- a way out of every screen
 
     @Suppress("DEPRECATION") private fun back(a: Activity) { a.onBackPressed(); idle() }

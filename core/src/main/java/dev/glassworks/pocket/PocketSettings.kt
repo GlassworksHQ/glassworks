@@ -67,6 +67,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         fun signOut()
         fun openHome(id: String)
         fun addHome()
+        fun addresses()
         fun removeHome()
     }
 
@@ -109,6 +110,8 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
         group {
             home = if (now.homes().size > 1) Row("", sign = Sign.DOWN, wide = true) { homes.toggle() } else Row("", wide = true)
             addView(home)
+            line()
+            addView(Row(T("pocket.addresses.title"), sign = Sign.OUT) { actions.addresses() })
             line()
             addView(Row(T("pocket.homes.add"), sign = Sign.ADD) { actions.addHome() })
         }

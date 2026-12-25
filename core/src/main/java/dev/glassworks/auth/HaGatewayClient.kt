@@ -10,6 +10,7 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
 import dev.glassworks.manage.WhoIs
+import dev.glassworks.pocket.HomeFacts
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -205,11 +206,12 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             ProfileLanguage(value?.takeUnless { it.isNull("language") }?.optString("language")?.trim()?.takeIf { it.isNotEmpty() })
         }
 
-    /** What Home Assistant calls itself (`location_name`), or null when it didn't answer or has no name. */
-    fun homeName(haBase: String, accessToken: String): String? =
+    /** What Home Assistant says of itself ([HomeFacts]), or null when it didn't answer. */
+    fun homeFacts(haBase: String, accessToken: String): HomeFacts? =
         signedIn(haBase, accessToken) { ws, _ ->
-            ask(ws, 1, JSONObject().put("type", "get_config"))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
-                ?.optString("location_name")?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() }
+            fun result(id: Int, type: String) = ask(ws, id, JSONObject().put("type", type))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            val config = result(1, "get_config") ?: return@signedIn null
+            HomeFacts.of(config, cloud = result(2, "cloud/status"))
         }
 
     /**

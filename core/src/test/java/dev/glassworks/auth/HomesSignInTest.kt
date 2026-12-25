@@ -13,6 +13,8 @@ import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.PagePort
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
+import dev.glassworks.pocket.HomeAddress
+import dev.glassworks.pocket.HomeFacts
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
@@ -66,6 +68,7 @@ class HomesSignInTest {
             if (token == slow) { waiting.countDown(); go.await(20, TimeUnit.SECONDS) }
             when {
                 req.path == "/auth/revoke" -> HttpResponse.text(200, "")
+                req.path == "/manifest.json" -> HttpResponse.text(200, """{"name":"Home Assistant"}""")
                 token in ended -> HttpResponse.text(400, """{"error":"invalid_grant"}""")
                 form["grant_type"] == "authorization_code" -> HttpResponse.text(200, """{"access_token":"$name for new","refresh_token":"$name-new","expires_in":1800,"token_type":"Bearer"}""")
                 else -> HttpResponse.text(200, """{"access_token":"$name for $token","expires_in":1800,"token_type":"Bearer"}""")
@@ -87,7 +90,7 @@ class HomesSignInTest {
     /** [x] behind a certificate: what goes to it over https reaches the same server. */
     private val secure = "https://x.example"
     private fun secured(who: String) = StoredAuth(secure, "$secure/glassworks/", "x-$who")
-    private val names = HaAuth.homeNameClient
+    private val facts = HaAuth.homeFactsClient
 
     private fun until(what: String, holds: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
@@ -103,7 +106,7 @@ class HomesSignInTest {
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
         HaAuth.init(app)
         HaAuth.dashboardClient = { _, _ -> null }
-        HaAuth.homeNameClient = { _, _ -> null }
+        HaAuth.homeFactsClient = { _, _ -> null }
         val plain = UrlConnectionPoster()
         HaAuth.http = object : HttpPoster {
             override fun postForm(url: String, body: String) = plain.postForm(url.replace(secure, x.base), body)
@@ -121,7 +124,7 @@ class HomesSignInTest {
     @After fun tearDown() {
         x.stop(); y.stop()
         HaAuth.dashboardClient = dashboards
-        HaAuth.homeNameClient = names
+        HaAuth.homeFactsClient = facts
         HaAuth.http = http
         for (h in homes.all) HaAuth.removeHome(h.id)
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
@@ -440,7 +443,7 @@ class HomesSignInTest {
         val (a, b) = two()
         val go = CountDownLatch(1)
         val asking = CountDownLatch(1)
-        HaAuth.homeNameClient = { _, token -> if ("one" in token) { asking.countDown(); go.await(10, TimeUnit.SECONDS) }; if ("one" in token) "Harbour House" else "Cabin" }
+        HaAuth.homeFactsClient = { _, token -> if ("one" in token) { asking.countDown(); go.await(10, TimeUnit.SECONDS) }; HomeFacts(if ("one" in token) "Harbour House" else "Cabin", null, null, null) }
         HaAuth.ensureHomeName()
         assertTrue(asking.await(10, TimeUnit.SECONDS))
         HaAuth.openHome(b)
@@ -449,6 +452,61 @@ class HomesSignInTest {
         go.countDown()
         until("the first home's name") { homes.get(a)!!.title == "Harbour House" }
         assertEquals("Cabin", homes.get(b)!!.title)
+    }
+
+    // ---- another address of the same one
+
+    private fun check(home: String, vararg urls: String): HaAuth.Checked {
+        val got = LinkedBlockingQueue<HaAuth.Checked>()
+        HaAuth.checkAddress(home, urls.toList()) { got += it }
+        until("an answer") { shadowOf(Looper.getMainLooper()).idle(); got.isNotEmpty() }
+        return got.poll()!!
+    }
+
+    /** Only the home's own Home Assistant knows its sign-in. Whoever else answers costs it nothing. */
+    @Test fun anAddressSomeoneTypedIsAskedForTheHomesOwnHomeAssistant() {
+        val (a, _) = two()
+        val byName = x.base.replace("127.0.0.1", "localhost")
+        assertEquals("the first that answers", HaAuth.Checked.Same(byName), check(a, "http://127.0.0.1:9", byName))
+        y.ended += "x-one"
+        assertEquals(HaAuth.Checked.Another, check(a, y.base))
+        assertEquals(HaAuth.Checked.NoAnswer, check(a, "http://127.0.0.1:9"))
+        assertEquals("the sign-in stays", x.signIn("one"), homes.signIn(a))
+        assertFalse("and nobody is asked where this is", HaAuth.homeRefused)
+        assertEquals("x for x-one", token())
+    }
+
+    @Test fun aHomeThatMovedKeepsItsSignInAndItsDashboard() {
+        val (a, b) = two()
+        homes.change(a) { it.copy(dashboard = "${x.base}/lovelace/hall?kiosk") }
+        val moved = x.base.replace("127.0.0.1", "localhost")
+        assertTrue(HaAuth.moveHome(a, moved))
+        assertEquals("$moved/lovelace/hall?kiosk", prefs.urlSetting)
+        assertEquals(moved, prefs.haBase)
+        assertTrue(HaAuth.signedIn)
+        x.asked.clear()
+        assertEquals("x for x-one", token())
+        assertTrue("the client it was made for: ${x.asked}", "client_id=${x.base}/glassworks/" in x.asked.single())
+        assertEquals("the other home is where it was", x.signIn("two"), homes.signIn(b))
+        assertTrue("one that isn't open too", HaAuth.moveHome(b, moved))
+        assertEquals(moved, homes.get(b)!!.base)
+        assertEquals("with no page of its own", KioskPrefs.AUTO, homes.get(b)!!.dashboard)
+    }
+
+    @Test fun whereElseAHomeAnswersIsLearntFromIt() {
+        val (a, _) = two()
+        HaAuth.homeFactsClient = { _, _ -> HomeFacts("Harbour House", "https://harbour.example/", null, null) }
+        HaAuth.ensureHomeName()
+        until("its outside address") { homes.get(a)!!.away == "https://harbour.example" }
+        assertEquals(x.base, homes.get(a)!!.atHome)
+        homes.change(a) { it.copy(other = HomeAddress("https://typed.example", "manual")) }
+        HaAuth.askAgain(a)
+        until("asked again") { homes.get(a)!!.title == "Harbour House" }
+        finished("ha-home-name")
+        assertEquals("what someone typed stays", "https://typed.example", homes.get(a)!!.away)
+        homes.change(a) { it.copy(other = null) }
+        HaAuth.askAgain(a)
+        until("back to what it says") { homes.get(a)!!.away == "https://harbour.example" }
     }
 
     // ---- what goes out

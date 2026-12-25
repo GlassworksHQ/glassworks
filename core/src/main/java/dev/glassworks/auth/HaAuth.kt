@@ -17,6 +17,9 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.glassworks
 import dev.glassworks.frame.nodeName
+import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.discovery.HaUrls
+import dev.glassworks.pocket.HomeFacts
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
@@ -372,15 +375,15 @@ object HaAuth {
         }
     }
 
-    /** Pocket: asks the open home's Home Assistant for its name, and keeps it as the home's. Once per process and home. */
+    /** Pocket: asks the open home's Home Assistant for its name and its other address, and keeps them. Once per process and home. */
     fun ensureHomeName() {
         val home = home() ?: return
         val auth = prefs.homes?.signIn(home) ?: return
         if (!named.add(home)) return
         accessToken(force = false, home) { a ->
             Thread({
-                val name = (a as? Access.Ok)?.let { homeNameClient(auth.haBase, it.accessToken) }
-                if (name == null) named -= home else prefs.homes?.change(home) { it.copy(name = name) }
+                val facts = (a as? Access.Ok)?.let { homeFactsClient(auth.haBase, it.accessToken) }
+                if (facts == null) named -= home else prefs.homes?.change(home, facts::learntBy)
             }, "ha-home-name").apply { isDaemon = true }.start()
         }
     }
@@ -388,8 +391,48 @@ object HaAuth {
     /** The homes asked for their name in this process ([ensureHomeName]). */
     private val named = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
-    /** Asks Home Assistant what it calls itself; replaceable in tests. */
-    @Volatile internal var homeNameClient: (base: String, token: String) -> String? = dashboardGateway::homeName
+    /** As [ensureHomeName] for [home], also when it was asked before: what someone typed is gone, and what it says counts again. */
+    fun askAgain(home: String) { named -= home; ensureHomeName() }
+
+    /** Asks Home Assistant what it says of itself; replaceable in tests. */
+    @Volatile internal var homeFactsClient: (base: String, token: String) -> HomeFacts? = dashboardGateway::homeFacts
+
+    /** What came of asking at an address someone typed for a home they have ([checkAddress]). */
+    sealed interface Checked {
+        /** The same Home Assistant answers at [url]. */
+        data class Same(val url: String) : Checked
+        /** One that doesn't know the home's sign-in. */
+        data object Another : Checked
+        data object NoAnswer : Checked
+    }
+
+    /**
+     * Pocket: whether the home [id]'s Home Assistant answers at one of [urls], the first that does. Only its own knows the
+     * home's sign-in, so that's what it's asked. Someone typed the address, and that sends the sign-in there: nothing else
+     * may call this. A refusal changes nothing here. [done] runs on the main thread.
+     */
+    fun checkAddress(id: String, urls: List<String>, done: (Checked) -> Unit) = apart {
+        val url = urls.firstOrNull { val (status, body) = http.get("$it/manifest.json", 32 * 1024); HaUrls.looksLikeHaManifest(status, body) }
+        val auth = prefs.homes?.signIn(id)
+        val checked = when {
+            url == null -> Checked.NoAnswer
+            auth == null -> if (prefs.homes?.signInsReadable == true) Checked.Same(url) else Checked.NoAnswer // nobody is signed in: nothing to tell it by
+            else -> when (val r = tokens.refresh(auth.copy(haBase = url))) {
+                is TokenResult.Ok -> Checked.Same(url)
+                is TokenResult.Error -> if (r.isRevoked || r.code == "invalid_request" && r.httpStatus == 400) Checked.Another else Checked.NoAnswer
+            }
+        }
+        main.post { done(checked) }
+    }
+
+    /**
+     * Pocket: the home [id]'s Home Assistant has another address now, [url], which [checkAddress] found to be the same one.
+     * Its sign-in goes along. As with [openHome], close the page first when it's open. False when it couldn't be saved.
+     */
+    fun moveHome(id: String, url: String): Boolean = synchronized(homeLock) {
+        val homes = prefs.homes ?: return false
+        homes.move(id, url, HaDiscovery.SOURCE_MANUAL).also { if (it && home() == id) homeChanged() }
+    }
 
     /**
      * Pocket: opens the home [id]. From here the app's address, sign-in, dashboard, renderer and colors are that home's, and

@@ -15,10 +15,12 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.HaPageData
+import java.net.URI
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import org.json.JSONArray
@@ -30,7 +32,7 @@ private val T = Catalog("auth")
 data class HomeAddress(
     /** Its origin, `http://homeassistant.local:8123`. */
     val url: String,
-    /** How it was learnt, one of `HaDiscovery.SOURCE_*`, or "". */
+    /** How it was learnt, one of `HaDiscovery.SOURCE_*`, [HomeFacts.SOURCE], or "". */
     val source: String,
     /** The id its Home Assistant announces on the network ([KioskPrefs.haUrlId]), or null while that isn't known. */
     val id: String? = null,
@@ -47,6 +49,8 @@ data class Home(
     /** The dashboard it opens with, as [KioskPrefs.urlSetting]: a URL, or [KioskPrefs.AUTO] for Home Assistant's default. */
     val dashboard: String = KioskPrefs.AUTO,
     val addresses: List<HomeAddress> = emptyList(),
+    /** The same Home Assistant's other address, beside [base]: see [atHome] and [away]. Null while none is known. */
+    val other: HomeAddress? = null,
     /** Whether Vitro draws it, or null while nobody has said: then it does. */
     val vitro: Boolean? = null,
     /** Its dashboard's colors ([KioskPrefs.haColors]), as `Themes.encode` writes them. */
@@ -71,6 +75,13 @@ data class Home(
 
     /** [base]'s host, as someone would type it. */
     val host: String get() = base?.substringAfter("://")?.let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }.orEmpty()
+
+    /** [base] is one that only the home's own network knows, and [other] is for everywhere else. Else it's the other way round. */
+    private val homely: Boolean get() = TypedAddress.atHome(host)
+
+    /** Its address on the home's own network, and the one from anywhere else. Null while that isn't known. */
+    val atHome: String? get() = base?.let { if (homely) it else other?.url }
+    val away: String? get() = base?.let { if (homely) other?.url else it }
 
     /** What it's called on screen. */
     val title: String get() = name?.takeIf { it.isNotBlank() } ?: host
@@ -168,6 +179,20 @@ class Homes internal constructor(
         }
         if (!saved) throw SignInNotStored(if (auth == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
     }
+
+    /**
+     * The home [id]'s Home Assistant is at [url] now, and not at [Home.base]: its dashboard and its sign-in go with it, in one
+     * step. Only for `HaAuth.moveHome`, which has asked there. False when that couldn't be saved.
+     */
+    internal fun move(id: String, url: String, source: String): Boolean = synchronized(lock) {
+        val s = state()
+        val home = s.home(id) ?: return false
+        val kept = signIns() ?: return false
+        val next = home.copy(dashboard = if (home.isAuto) home.dashboard else url + path(home.dashboard), addresses = listOf(HomeAddress(url, source)) + home.addresses.drop(1))
+        save(s.with(homes = s.homes.map { if (it.id == id) next else it }), kept[id]?.let { kept + (id to it.copy(haBase = url)) })
+    }
+
+    private fun path(url: String) = runCatching { URI(url).run { rawPath.orEmpty() + (rawQuery?.let { "?$it" } ?: "") + (rawFragment?.let { "#$it" } ?: "") } }.getOrDefault("")
 
     /** Makes [id] the current home. Only for `HaAuth.openHome`. */
     internal fun open(id: String): Boolean = synchronized(lock) {
@@ -298,12 +323,15 @@ class Homes internal constructor(
 
         private fun <T> JSONArray?.list(item: (JSONArray, Int) -> T) = this?.let { a -> (0 until a.length()).map { item(a, it) } }.orEmpty()
 
+        private fun encode(a: HomeAddress) = JSONObject().put("url", a.url).put("source", a.source).putOpt("id", a.id).put("chosen", a.chosen)
+        private fun address(o: JSONObject) = HomeAddress(o.optString("url"), o.optString("source"), o.optString("id").ifEmpty { null }, o.optBoolean("chosen"))
+
         private fun encode(s: State): String = JSONObject()
             .put("homes", JSONArray(s.homes.map { h ->
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
-                    .put("addresses", JSONArray(h.addresses.map { JSONObject().put("url", it.url).put("source", it.source).putOpt("id", it.id).put("chosen", it.chosen) }))
+                    .put("addresses", JSONArray(h.addresses.map(::encode)))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
-                    .putOpt("dashboards", h.dashboards.ifEmpty { null })
+                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode))
             }))
             .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
 
@@ -313,7 +341,7 @@ class Homes internal constructor(
                     val id = h.getString("id")
                     Home(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
-                        addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map { HomeAddress(it.optString("url"), it.optString("source"), it.optString("id").ifEmpty { null }, it.optBoolean("chosen")) },
+                        addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"),
                     )

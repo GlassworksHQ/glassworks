@@ -1,0 +1,229 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.FocusFinder
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import android.widget.LinearLayout.LayoutParams.MATCH_PARENT
+import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+import android.widget.ScrollView
+import dev.glassworks.auth.HaAuth.Checked
+import dev.glassworks.engine.TypingField
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.PaneTitle
+import dev.glassworks.pocket.setup.TypedAddress
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Inter
+import dev.glassworks.ui.OverlayLook
+
+private val T = Catalog("pocket")
+
+/**
+ * The open home's two addresses, over the whole screen: the one on its own network and the one from anywhere else, where each
+ * came from, and a way to change them. A changed one has to answer as the same Home Assistant first ([Actions.check]).
+ */
+@SuppressLint("ViewConstructor")
+internal class HomeAddresses(context: Context, look: OverlayLook, private val home: () -> Home?, private val actions: Actions) : LinearLayout(context) {
+    enum class Where { AT_HOME, AWAY }
+
+    interface Actions {
+        /** Asks at each of [urls] for the home's own Home Assistant. */
+        fun check(urls: List<String>, done: (Checked) -> Unit)
+
+        /** [url] is the home's from now on, [where]. */
+        fun set(where: Where, url: String)
+
+        /** Nothing typed any more: what Home Assistant says of itself, if it says one. */
+        fun forget()
+
+        /** The sign at the top, which does what Android's Back does. */
+        fun back()
+    }
+
+    private val ui = Glass(context, look.colors)
+    private val c = ui.colors
+    private val rose = look.glassRose
+    private fun px(v: Int) = ui.px(v.toFloat())
+    private val body = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(20), px(8), px(20), px(24)) }
+
+    /** The one that's being changed, or null on the first screen. */
+    private var changing: Where? = null
+
+    init {
+        orientation = VERTICAL
+        setBackgroundColor(c.bg)
+        addView(PocketSettings.Sign(context, PocketSettings.Sign.BACK, c.tx).apply {
+            contentDescription = T("pocket.homes.close")
+            isFocusable = true
+            isClickable = true
+            saysButton()
+            setOnClickListener { actions.back() }
+        }, LayoutParams(px(48), px(48)).apply { setMargins(px(6), px(6), 0, 0) })
+        addView(ScrollView(context).apply { isVerticalScrollBarEnabled = false; isFocusable = false; addView(body) }, LayoutParams(MATCH_PARENT, 0, 1f))
+        show(null)
+    }
+
+    /** One screen back. False on the first one. */
+    fun back(): Boolean = (changing != null).also { if (it) show(null) }
+
+    /** Home Assistant said something new of itself, or someone else changed the homes. */
+    fun changed() { if (changing == null) show(null) }
+
+    private fun show(where: Where?) {
+        changing = where
+        body.removeAllViews()
+        if (where == null) both() else change(where)
+        if (isAttachedToWindow) arrive()
+    }
+
+    /** TalkBack starts at the title. */
+    private fun arrive() = post {
+        if (!isAttachedToWindow) return@post
+        if (!isInTouchMode) body.requestFocus()
+        body.getChildAt(0)?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        arrive()
+    }
+
+    /** Nothing under it gets a touch. */
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent) = true
+
+    override fun focusSearch(focused: View?, direction: Int): View? = FocusFinder.getInstance().findNextFocus(this, focused, direction) ?: focused
+
+    private fun title(words: String) {
+        PaneTitle.set(this, words)
+        body.addView(ui.heading(28f).apply { text = words; PaneTitle.heading(this) }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(20) })
+    }
+
+    private fun says(words: String, ink: Int = c.mu, sp: Float = 15f, under: Int = 16) = ui.text(sp, ink).apply { text = words; setLineSpacing(px(3).toFloat(), 1f) }
+        .also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(under) }) }
+
+    // ---- both of them
+
+    private fun both() {
+        val h = home() ?: return
+        title(T("pocket.addresses.title"))
+        says(T("pocket.addresses.body"))
+        for (where in Where.entries) {
+            val url = if (where == Where.AT_HOME) h.atHome else h.away
+            val from = when {
+                url == null -> null
+                url == h.base -> T("pocket.addresses.first")
+                h.other?.source == HomeFacts.SOURCE -> T("pocket.addresses.reported")
+                else -> T("pocket.addresses.typed")
+            }
+            body.addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                minimumHeight = px(76)
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(px(16), px(14), px(16), px(14))
+                addView(ui.text(12.5f, c.mu, Inter.MEDIUM).apply { text = label(where) })
+                addView(ui.text(16f).apply { text = url ?: T("pocket.addresses.none") }, top(6))
+                addView(ui.text(12.5f, c.mu).apply { text = from ?: if (where == Where.AWAY) T("pocket.addresses.none.away") else T("pocket.addresses.none.home"); setLineSpacing(px(2).toFloat(), 1f) }, top(4))
+                if (where == Where.AWAY && readable(url)) addView(ui.text(12.5f, rose).apply { text = T("pocket.addresses.plain"); setLineSpacing(px(2).toFloat(), 1f) }, top(6))
+                isFocusable = true
+                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(OverlayLook.withAlpha(c.tx, 0.12f)), ui.surface(16f), ui.surface(16f, Color.WHITE, Color.TRANSPARENT))
+                saysButton()
+                setOnClickListener { show(where) }
+            }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
+        }
+    }
+
+    private fun top(dp: Int) = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(dp) }
+    private fun label(where: Where) = if (where == Where.AT_HOME) T("pocket.addresses.home") else T("pocket.addresses.away")
+
+    /** Over plain http, and not just inside the house. */
+    private fun readable(url: String?) = url != null && url.startsWith("http://") && !TypedAddress.atHome(TypedAddress.shown(url))
+
+    // ---- one of them
+
+    private fun change(where: Where) {
+        val h = home() ?: return
+        val now = if (where == Where.AT_HOME) h.atHome else h.away
+        title(label(where))
+        val field = TypingField(context).apply {
+            setText(now.orEmpty())
+            hint = if (where == Where.AT_HOME) "homeassistant.local:8123" else "https://home.example.com"
+            contentDescription = label(where)
+            textSize = 16f
+            typeface = Inter.typeface(context, Inter.REGULAR, 16f)
+            setTextColor(c.tx)
+            setHintTextColor(c.fa)
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            background = ui.surface(14f)
+            setPadding(px(16), px(15), px(16), px(15))
+        }
+        body.addView(field, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8) })
+        val plain = says(T("pocket.addresses.plain"), rose, 13.5f, 4)
+        val wrong = says("", rose, 13.5f, 6).apply { visibility = GONE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+        val save = ui.primary(T("pocket.addresses.save"))
+        fun say(words: String?) { wrong.text = words.orEmpty(); wrong.visibility = if (words == null) GONE else VISIBLE }
+        fun typed() { say(null); plain.visibility = if (where == Where.AWAY && TypedAddress.candidates(field.text.toString()).any(::readable)) VISIBLE else GONE }
+        fun check() {
+            if (!save.isEnabled) return
+            val urls = TypedAddress.candidates(field.text.toString())
+            when {
+                urls.isEmpty() -> return say(T("pocket.homes.notAddress"))
+                where == Where.AWAY && urls.all(::onlyThere) -> return say(T("pocket.addresses.homeOnly"))
+                where == Where.AT_HOME && urls.none { TypedAddress.atHome(TypedAddress.shown(it)) } -> return say(T("pocket.addresses.everywhere"))
+                now != null && now in urls && urls.size == 1 -> return show(null)
+            }
+            say(null)
+            save.isEnabled = false
+            save.text = T("pocket.homes.checking")
+            actions.check(urls) { found ->
+                if (!field.isAttachedToWindow) return@check // gone back meanwhile
+                save.isEnabled = true
+                save.text = T("pocket.addresses.save")
+                when (found) {
+                    is Checked.Same -> {
+                        context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+                        if (found.url != now) actions.set(where, found.url)
+                        show(null)
+                    }
+                    Checked.Another -> say(T("pocket.addresses.another"))
+                    Checked.NoAnswer -> say(if (where == Where.AT_HOME) T("pocket.addresses.noAnswer.home") else T("pocket.homes.noAnswer"))
+                }
+            }
+        }
+        field.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = Unit
+            override fun afterTextChanged(s: Editable?) = typed()
+        })
+        typed()
+        field.setOnEditorActionListener { _, _, _ -> check(); true }
+        save.setOnClickListener { check() }
+        body.addView(save, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
+        if (now != null && now != h.base && h.other?.source != HomeFacts.SOURCE) body.addView(ui.ghost(T("pocket.addresses.forget")).apply {
+            setOnClickListener { actions.forget(); show(null) }
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
+    }
+
+    /** Known on the home's own network alone. Not the range Tailscale gives out, which someone reaches from anywhere with it on. */
+    private fun onlyThere(url: String): Boolean {
+        val host = TypedAddress.shown(url)
+        val part = host.split('.').map { it.toIntOrNull() ?: -1 }
+        return TypedAddress.atHome(host) && !(part.size == 4 && part[0] == 100 && part[1] in 64..127)
+    }
+}
