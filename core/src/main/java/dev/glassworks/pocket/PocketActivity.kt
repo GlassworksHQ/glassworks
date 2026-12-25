@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.KioskPrefs
@@ -23,26 +24,37 @@ import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.SidebarPlace
+import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.OverlayLook
 import org.json.JSONObject
 import kotlin.system.exitProcess
+
+private val T = Catalog("pocket")
 
 /**
  * Glassworks Pocket's one screen (#1878): the Home Assistant dashboard in an ordinary Android app ([PocketMode]). It
  * shares the page, its sign-in ([PageAuth]) and its messages ([PageMessages]) with the wall panel's [MainActivity] and
  * nothing else. The screen policy, panes, shards, setup and the settings corner are a wall panel's.
  *
- * Home Assistant's own header and sidebar always show: with no kiosk around them, they're how someone gets around.
+ * Home Assistant's own header and sidebar always show: with no kiosk around them, they're how someone gets around. The
+ * sidebar also holds this app's settings ([PocketSettings]) and the way to the Home Assistant app ([HomeAssistantApp]).
  */
 class PocketActivity : Activity() {
 
@@ -52,6 +64,8 @@ class PocketActivity : Activity() {
     private lateinit var root: FrameLayout
     private lateinit var loading: LoadingOverlay
     private lateinit var bar: LoadingBar
+    private lateinit var menu: PocketMenu
+    private var tip: PocketTip? = null
     private var page: Page? = null
     private var resumed = false
 
@@ -94,7 +108,9 @@ class PocketActivity : Activity() {
         loading = LoadingOverlay(this, scaleFloor = resources.displayMetrics.density)
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
+        menu = PocketMenu(this)
         newPage()
+        root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
@@ -153,6 +169,7 @@ class PocketActivity : Activity() {
     /** An empty page with no history, under everything else, in place of the one there was. */
     private fun newPage() {
         notDrawnAfterAll()
+        menu.finish() // it's over the old page's sidebar
         pageGone = false
         page?.let { root.removeView(it.view); it.close() }
         page = runtime.engine.open(this, pageHost, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
@@ -185,6 +202,10 @@ class PocketActivity : Activity() {
     override fun onStart() {
         super.onStart()
         visible = true
+        if (!handedOver && homeAssistantApp != (HomeAssistantApp.installed(this) != null)) {
+            homeAssistantApp = !homeAssistantApp
+            page?.post(JSONObject().put("type", "config").put("config", around.config())) // a sidebar beside the page draws its rows again
+        }
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open()
     }
@@ -203,6 +224,7 @@ class PocketActivity : Activity() {
     override fun onStop() {
         super.onStop()
         visible = false
+        tip?.goAway()
         handler.removeCallbacks(retry) // nobody is looking: no more tries until someone is
         if (!isChangingConfigurations) VitroSentinel.leftScreen()
     }
@@ -224,8 +246,83 @@ class PocketActivity : Activity() {
      */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (menu.back()) return
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
+    }
+
+    // ---- the app's own part of Home Assistant's sidebar
+
+    /** Vitro draws them in its sidebar. In the browser, Home Assistant has a row of its own for the settings (`settingsScreen`). */
+    private fun sidebarRows() = listOfNotNull(
+        SidebarRow("settings", T("pocket.glassworks"), STACK) { openSettings(it) },
+        if (homeAssistantApp) SidebarRow("app", T("pocket.haApp"), PHONE, leaves = true) { openHomeAssistantApp() } else null,
+    )
+
+    /** The Home Assistant app is on the phone, as this app last came to the front. */
+    private var homeAssistantApp = false
+
+    private fun openHomeAssistantApp() {
+        if (!HomeAssistantApp.open(this, currentUrl)) Toast.makeText(this, T("pocket.haApp.failed"), Toast.LENGTH_LONG).show()
+    }
+
+    private fun openSettings(from: SidebarPlace?) {
+        tip?.goAway()
+        HaAuth.ensureDashboards()
+        val now = PocketSettings.Now(
+            home = prefs.shownHost(prefs.url),
+            dashboard = { DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, it) },
+            vitro = prefs.vitroEnabled,
+            version = runtime.build.shown,
+            homeAssistantApp = from == null && homeAssistantApp,
+        )
+        menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors ?: NIGHT), settingsActions), from)
+    }
+
+    private val settingsActions = object : PocketSettings.Actions {
+        override fun back() { menu.back() }
+
+        override fun openWith(option: String) {
+            val list = Dashboards.latest.orEmpty()
+            prefs.urlSetting = DashboardOptions.urlFor(option, prefs.urlSetting, prefs.settingBase, prefs.haUrl, list) ?: return
+            menu.dismiss()
+            if (failed || pageGone) return open()
+            auth.redirectGuard.onDashboardLoad()
+            page?.loadHome(auth.externalize(prefs.url))
+        }
+
+        override fun drawWithVitro(on: Boolean) {
+            prefs.vitroEnabled = on
+            restart()
+        }
+
+        override fun openHomeAssistantApp() = this@PocketActivity.openHomeAssistantApp()
+        override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() }
+        override fun signOut() = HaAuth.signOut("pocket-settings")
+    }
+
+    /** Once ever, on the first dashboard Vitro draws with a menu button: with a wider screen the sidebar already shows. */
+    private fun showTip() {
+        if (prefs.pocketTipShown || tip != null || runtime.engine.drawing() == null) return
+        if (resources.configuration.screenWidthDp > SIDEBAR_SHOWS_DP) return
+        prefs.pocketTipShown = true
+        addTip()
+    }
+
+    private fun addTip() {
+        val dp = resources.displayMetrics.density
+        val view = PocketTip(this) { tip?.let(root::removeView); tip = null }
+        tip = view
+        root.addView(view, root.indexOfChild(menu), FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply {
+            topMargin = (HEADER_DP * dp).toInt()
+            marginStart = (TIP_START_DP * dp).toInt()
+        })
+    }
+
+    /** The tip did its job once someone reaches for the header it points at, and must not lie over the menu that opens. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_DP * resources.displayMetrics.density) tip?.goAway()
+        return super.dispatchTouchEvent(event)
     }
 
     // ---- the loading screen
@@ -261,6 +358,7 @@ class PocketActivity : Activity() {
     private fun showConnecting(url: String) = cover(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
 
     private fun cover(state: LoadingOverlay.State) {
+        menu.finish()
         pageShown = false
         hideBar()
         loading.show(state)
@@ -300,6 +398,7 @@ class PocketActivity : Activity() {
     // ---- what the page reports
 
     private val pageHost = object : PageHost {
+        override fun sidebarRows() = this@PocketActivity.sidebarRows()
         override fun trusts(url: String) = TrustedPages.trusts(url, HaAuth.signedInBase, prefs.secureHosts())
         override fun redirect(url: String): String? = auth.redirect(url)
         override fun onConnect(port: PagePort) = messages.onConnect(port)
@@ -376,8 +475,10 @@ class PocketActivity : Activity() {
             .put("lux", JSONObject.NULL).put("screenOn", true).put("voice", "off")
 
         override fun config(): JSONObject = JSONObject().put("hideHeader", false).put("hideSidebar", false).put("pageStorage", keepsPageStorage)
+            .put("settingsScreen", true)
         override val keepsPageStorage get() = runtime.engine.keepsPageStorage
         override fun launching() { frontendLoading = true }
+        override fun openSettings() = openSettings(null)
 
         override fun ready(why: String, settleMs: Long, signInPage: Boolean) {
             notDrawnAfterAll()
@@ -385,6 +486,7 @@ class PocketActivity : Activity() {
                 drawn = null
                 reveal("ready, ${why.ifEmpty { "page" }}", shown = !signInPage)
                 VitroSentinel.pageDrawn()
+                if (!signInPage) showTip()
             }
             drawn = show
             handler.postDelayed(show, settleMs.coerceIn(0L, SETTLE_MAX_MS))
@@ -406,10 +508,23 @@ class PocketActivity : Activity() {
     companion object {
         private const val TAG = "Glassworks"
         private const val BACKGROUND = 0xFF0A0B0F.toInt()
+        /** The settings' colors until the dashboard has said its own: the panel's own screens'. */
+        private val NIGHT = Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG)
         private const val MODE_PANEL = "panel"
         private const val REQ_PAGE = 1
         private const val RETRY_MS = 10_000L
         private const val SETTLE_MAX_MS = 1_000L
+
+        /** Home Assistant's narrow layout, with a menu button and no sidebar beside the page, up to this width. */
+        private const val SIDEBAR_SHOWS_DP = 870
+
+        /** The tip hangs from Home Assistant's 56 dp header, its point under the menu button's middle. */
+        private const val HEADER_DP = 52
+        private const val TIP_START_DP = 4
+
+        // The sidebar rows' icons, on a 24-unit grid: the stack of plates, and a phone.
+        private const val STACK = "M12,2.5L21.5,7.8L12,13.1L2.5,7.8ZM2.5,11.2L12,16.5L21.5,11.2V13.4L12,18.7L2.5,13.4ZM2.5,15.6L12,20.9L21.5,15.6V17.8L12,23.1L2.5,17.8Z"
+        private const val PHONE = "M8,2H16A2,2,0,0,1,18,4V20A2,2,0,0,1,16,22H8A2,2,0,0,1,6,20V4A2,2,0,0,1,8,2ZM8,5V18H16V5ZM10.5,19.5V20.5H13.5V19.5Z"
 
         /** Ends this process ([restart]); tests see it instead. */
         internal var exit: () -> Unit = { exitProcess(0) }
