@@ -30,8 +30,11 @@ class ManageTogetherTest {
 
     private val secrets = listOf("Brightside", "Garden Shed")
 
-    /** Not in a file someone keeps or sends on, and not in what another panel's page reads. */
-    @Test fun noBackupOrFleetCallCarriesTheWifiNetworkOrThePin() {
+    /**
+     * The Network page's rows (its networks nearby among them) and the PIN: not in a file someone keeps or sends on, nor in
+     * what another panel's page reads. That one's Wi-Fi tile does name the network the panel is on, as its Overview does.
+     */
+    @Test fun noBackupOrFleetCallCarriesTheNetworkPageOrThePin() {
         b.signInWithHa()
         for (p in listOf(ManageFleet.BACKUP, ManageFleet.HEALTH, ManageApi.SETTINGS)) {
             val r = b.get(p, api)
