@@ -424,6 +424,8 @@ async function main() {
   // after two, the next /next ends the app start ([restartPending]) and a fresh one draws them (lib/redraw.mjs frameStall).
   const frameState = frameStall.start();
   let restartPending = false;
+  /** The app's Zoom this app start draws at: the next screen's as it started (`zoom`, #4239). */
+  let startZoom = 0;
   /**
    * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
    * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
@@ -527,7 +529,8 @@ async function main() {
       // What the test app does, never what a page left open keeps polling. /next counts once it hands out a screen.
       if (APP_STEPS.has(u.pathname)) hang.saw(`${current?.id ?? 'no screen'}, ${stage ?? 'no'} side: ${u.pathname}`);
       if (req.method === 'GET' && u.pathname === '/plan') {
-        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness' });
+        startZoom = (waiting || queue[0])?.zoom || 0;
+        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness', zoom: startZoom });
         return send(res, status, body);
       }
       // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
@@ -615,6 +618,12 @@ async function main() {
         // driver's loop starts a fresh one for the screens still queued (a screen waiting for its release's fake waits on).
         if (restartPending) {
           restartPending = false;
+          current = null;
+          return send(res, 200, { done: true });
+        }
+        // GeckoView takes the zoom once, as its process starts: a screen of another one is the next app start's.
+        const next = waiting || queue[0];
+        if (next && (next.zoom || 0) !== startZoom) {
           current = null;
           return send(res, 200, { done: true });
         }

@@ -263,7 +263,7 @@ internal class HaWsTransport(
 
                 while (!closed.get()) {
                     // A clean close by HA (or its proxy) is still a lost connection: the panel shows it and retries.
-                    val raw = ws.receive() ?: throw IOException(if (silent === ws) NO_ANSWER else "Closed by Home Assistant")
+                    val raw = ws.receive() ?: throw IOException("Closed by Home Assistant")
                     lastHeard = System.nanoTime()
                     handleIncoming(JSONObject(raw))
                 }
@@ -365,6 +365,8 @@ internal class HaWsTransport(
     @Volatile private var brokenSend: Pair<HaSocket, Exception>? = null
 
     private fun whyEnded(ws: HaSocket?, e: Exception): String {
+        // However its read ended: a socket closed under its reader throws "Socket closed".
+        if (ws != null && silent === ws) return NO_ANSWER
         val send = brokenSend?.takeIf { it.first === ws }?.second ?: return e.message ?: e.javaClass.simpleName
         return "Sending failed: ${send.javaClass.simpleName}: ${send.message}"
     }

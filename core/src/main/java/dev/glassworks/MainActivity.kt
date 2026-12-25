@@ -105,12 +105,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private lateinit var root: android.widget.FrameLayout
 
     private val behind = dev.glassworks.screen.PageBehind({ page?.view }) { dispatchTouch(it) }
+    private val cover = dev.glassworks.screen.PageCover { page?.setCovered(it) }
 
     /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
-    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { behind.dark = it; page?.setDark(it) } }
+    private val blackout by lazy {
+        dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = { cover.black = it }) { behind.dark = it; page?.setDark(it) }
+    }
 
     /** Black while the display is off, until the screensaver is there for who walks up ([dev.glassworks.screen.ScreenPolicy.onDarkPage]). */
-    private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) {} }
+    private val darkPage by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }, onBlack = {}) {} }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -423,6 +426,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onStateChanged = {
             pushState()
+            if (!glassworks.screen.screenOn && ::settingsOverlay.isInitialized) settingsOverlay.screenOff()
             overlays.forEach { it.screenChanged() }
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
@@ -447,6 +451,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
         bottomCover?.let(p::setBottomCover)
+        // An activity started over in the dark: the black came before this page.
+        if (behind.dark) p.setDark(true)
+        if (cover.covered) p.setCovered(true)
         behind.hide()
         loadDashboard()
     }
@@ -570,7 +577,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         override fun setCovered(covered: Boolean) {
             if (covered) root.hideKeyboard()
             behind.covered = covered
-            page?.setCovered(covered)
+            cover.photos = covered
         }
 
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
@@ -991,13 +998,22 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** A failed load without a network: "Connecting to Wi-Fi…" while a join is underway or expected. */
     private fun showOffline() {
-        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input)
+        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input, offlineHint())
         offlineShown = true
         showLoadingScreen(
             if (t.connecting) LoadingOverlay.State.Connecting(t.title, t.detail, host = false)
             else LoadingOverlay.State.Offline(t.title, t.detail, t.action),
         )
     }
+
+    /** Where the way on is Bluetooth, and it didn't start: only this screen can say so, and what else there is. */
+    private fun offlineHint(): String {
+        val why = ImprovController.setupFacts.startError
+        if (why == null || wifiSettingsWay() != WifiSettingsWay.SEND) return OfflineText.SETUP_HINT
+        return OfflineText.noBluetooth(why, SettingsMenu.deviceSettingsTitle(glassworks.frame))
+    }
+
+    private fun wifiSettingsWay() = WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())
 
     /** Every setup tick while the no-network text is up: network back -> load now; else keep the text current. */
     private fun refreshOffline() {
@@ -1051,12 +1067,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }.getOrDefault(false)
 
     private fun openWifiSettings() {
-        when (WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())) {
+        when (wifiSettingsWay()) {
             WifiSettingsWay.DEVICE -> {}
             WifiSettingsWay.MENU -> return showSettings()
             WifiSettingsWay.SEND -> {
-                Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
-                return onImprovAction(WifiStep.Action.START)
+                onImprovAction(WifiStep.Action.START)
+                // Not started: the screen says so itself ([offlineHint]), and a toast that offers Bluetooth would be wrong.
+                if (ImprovController.setupFacts.startError != null) return refreshOffline()
+                return Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
             }
         }
         for (i in glassworks.frame.wifiSettingsIntents()) {

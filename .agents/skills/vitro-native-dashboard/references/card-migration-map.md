@@ -87,7 +87,7 @@ Two cases need extra care.
 
 **Plain row domains** — any domain
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -390,7 +390,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowCardMod.why` | a row's card_mod Vitro doesn't draw |
-| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row) |
+| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row) |
 | `defs.sliderRow.keys.entity.why` | slider-entity-row takes no other domain |
 | `defs.sliderRow.keys.attribute.why` | an attribute slider-entity-row doesn't slide |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
@@ -530,11 +530,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-start.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.why` | an area name or positive grid line numbers |
 | `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
-| `defs.layoutCardGap.why` | one px value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardAreas.why` | quoted rows of area names and `.` cells, or `none` |
+| `defs.layoutCardRowTracks.why` | row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat() |
+| `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat() |
+| `defs.layoutCardGap.why` | one px or em value, or two (the rows' gap, then the columns') |
 | `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
+| `defs.layoutCardAutoCard.gap` | an `auto` column with a card whose width Vitro doesn't measure |
+| `defs.layoutCardUnknownAreaCard.gap` | an unknown `grid-area` with a card whose width Vitro doesn't measure |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |

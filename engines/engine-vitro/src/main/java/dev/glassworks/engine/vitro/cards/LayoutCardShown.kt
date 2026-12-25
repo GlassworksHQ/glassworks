@@ -67,13 +67,23 @@ internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key
     else -> null
 }
 
-internal fun parseGap(layout: JSONObject): Float? {
+internal fun parseGap(layout: JSONObject, emFontDp: Float = 14f): Float? {
     val raw = layout.text("grid-gap") ?: layout.text("gap") ?: layout.text("grid-column-gap") ?: return null
-    return Regex("""(\d+(?:\.\d+)?)px""").find(raw.trim().split(SPACES).first())?.groupValues?.get(1)?.toFloatOrNull()
+    return parseGapToken(raw.trim().split(SPACES).first(), emFontDp)
 }
 
 /** The columns' gap of a two-value `grid-gap` (`8px 16px`: the rows' first, then the columns'); null for one value. */
-internal fun columnGap(gap: String?): Float? =
-    gap?.trim()?.split(SPACES)?.takeIf { it.size == 2 }?.get(1)?.lowercase()?.removeSuffix("px")?.toFloatOrNull()
+internal fun columnGap(gap: String?, emFontDp: Float = 14f): Float? =
+    gap?.trim()?.split(SPACES)?.takeIf { it.size == 2 }?.get(1)?.let { parseGapToken(it, emFontDp) }
+
+private fun parseGapToken(tok: String, emFontDp: Float): Float? {
+    val s = tok.lowercase(java.util.Locale.ROOT)
+    return when {
+        s == "0" || s == "0px" || s == "0em" -> 0f
+        s.endsWith("px") -> s.removeSuffix("px").toFloatOrNull()
+        s.endsWith("em") -> s.removeSuffix("em").toFloatOrNull()?.let { it * emFontDp }
+        else -> null
+    }
+}
 
 private val SPACES = Regex("""\s+""")

@@ -51,6 +51,8 @@ If Vitro turned itself off, please [report it](#report-a-card-that-looks-wrong) 
 
 With **Full screen** off, Vitro shows the dashboard's title or its view tabs. Swipe the tabs to see more views. On narrow screens, open the three-dot menu for Search, Assist and the actions available to your account. Assist uses the frame's Assist pane when available or opens Home Assistant's voice dialog over the dashboard. Home Assistant opens its own search and editing dialogs. A subview keeps its title and Back arrow even in full screen.
 
+**Zoom** in **Settings → Home Assistant & dashboard** sizes Vitro as it sizes Home Assistant's own page: a larger number makes everything larger, and fewer cards fit beside each other. Leave it empty for the size that suits your screen.
+
 Vitro draws the sidebar in your Home Assistant panel order and leaves hidden panels out. On screens wider than 870 CSS pixels, the menu button switches between panel names and icons alone. On narrower screens, or with the sidebar set to always hide, the menu button opens a drawer. Back closes the drawer. Kiosk settings still apply.
 
 The sidebar opens supported dashboards, Home, History and Activity in Vitro. Home Assistant opens other panels, including your profile and Settings, as well as the notification drawer. The summary tiles on Home still open Lights, Climate, Security and Maintenance natively with a Back button. Settings and its repair and update count appear only for administrators.

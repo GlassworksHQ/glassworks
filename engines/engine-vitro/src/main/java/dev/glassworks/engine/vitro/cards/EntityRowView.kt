@@ -19,6 +19,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.ui.IconHost
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -146,6 +147,12 @@ internal class EntityRowView(
     /** Whether the name was squeezed out by the end (tests). */
     internal val nameSqueezed: Boolean get() = squeezed
 
+    /** Single-line natural width for CSS `auto` grid tracks: padding + badge + `.info` margins + name + state/toggle. */
+    internal fun naturalWidthPx(): Int {
+        val endW = if (showingSwitch) CssMinContent.naturalWidthPx(toggle!!) else state?.desiredWidth(stateDir()) ?: 0
+        return padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + name.desiredWidth(textDir()) + nameMarginEnd + endW
+    }
+
     /**
      * A text the row draws: its words, its layout, where the layout sits in the row, px, and the clip used by
      * [drawRowLine] or [RowText.drawLines] (tests, the parity harness).
@@ -193,6 +200,7 @@ internal class EntityRowView(
         val mayBeStandIn = MdiIcons.isLoading
         val path = MdiIcons.pathFor(name)
         if (mayBeStandIn) MdiIcons.redrawWhenReady(this)
+        if (path.isEmpty) IconSets.await(this, name)
         if (path === iconPath && name == iconName && color == iconTint) return
         iconName = name
         iconPath = path

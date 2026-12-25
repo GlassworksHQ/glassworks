@@ -28,11 +28,12 @@ import java.lang.ref.WeakReference
  * opened the detail closes it when they go ([close]): nothing is read for it after that.
  */
 internal class LogbookDetailDialog(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     private val entry: LogbookEntry,
     private val users: HaLogbook.Users,
     private val leaving: () -> Unit = {},
 ) {
+    private val ctx = ctx.forDialog()
     private var dialog: Dialog? = null
     private var snapshot: (() -> Unit)? = null
     private val load = LogbookDetailLoad(ctx, entry, users) { render() }

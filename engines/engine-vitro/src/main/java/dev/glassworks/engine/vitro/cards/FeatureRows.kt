@@ -15,9 +15,11 @@ import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.pageRtl
 
 /** A card nested in a stack loses its grid layout but inherits the section's --column-gap. */
@@ -32,7 +34,7 @@ internal val VitroCardContext.featureColumnGapCss: Float
  * It takes the touches its features leave, and isn't clickable: TalkBack and a keyboard find nothing new, and a page that
  * scrolls still takes a touch over as it moves.
  */
-internal class FeatureColumn(context: Context, private val row: View) : LinearLayout(context) {
+internal class FeatureColumn(context: Context, private val row: View) : CssColumn(context) {
     /** The place of the feature beside the info (`features_position: inline`). */
     var inlineSlot: View? = null
 
@@ -42,8 +44,6 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
     /** Off for a Mushroom card, which centers what it has no room for. */
     var keepsInfoHeight = true
     private var taken = false
-
-    init { orientation = VERTICAL }
 
     /**
      * The info is never less than its `min-height` (`.content`): what a slot of fixed height has no room for, inside a border
@@ -69,21 +69,29 @@ internal class FeatureColumn(context: Context, private val row: View) : LinearLa
     fun syncRows() {
         for (p in pairs) p.line.visibility = if (p.left.visibility == GONE && p.right.visibility == GONE) GONE else VISIBLE
         var gaps = 0
+        var lost = 0f
         for (i in 1 until childCount) {
             val row = getChildAt(i)
             val lp = row.layoutParams as LinearLayout.LayoutParams
+            val css = lp as? RowParams
             if (row.visibility == GONE) {
                 gaps += lp.bottomMargin
+                lost += css?.lostBelowPx ?: 0f
                 continue
             }
             if (lp.topMargin != gaps) {
                 lp.topMargin = gaps
+                css?.lostAbovePx = lost
                 row.requestLayout()
             }
             gaps = 0
+            lost = 0f
         }
         // The top inset is the template card's (`feature-only`, [buildMushroomTemplate]).
-        if (paddingBottom != gaps) setPadding(paddingLeft, paddingTop, paddingRight, gaps)
+        if (paddingBottom != gaps) {
+            lostBottomPx = lost
+            setPadding(paddingLeft, paddingTop, paddingRight, gaps)
+        }
     }
 
     private fun isOutsideInfo(x: Float, y: Float): Boolean {
@@ -111,11 +119,12 @@ internal fun addFeatureRows(
     fixedHeight: Boolean,
     onInline: (View) -> Unit,
 ): List<InlineFeaturePair> {
-    fun featureLp() = LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(FEATURE_HEIGHT_CSS)).apply {
+    fun featureLp() = ctx.cssRow(MATCH_PARENT, FEATURE_HEIGHT_CSS, bottom = FEATURE_GAP_CSS).apply {
         leftMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
         rightMargin = ctx.px(FEATURE_SIDE_PAD_CSS)
-        bottomMargin = ctx.px(FEATURE_GAP_CSS)
     }
+    // `.content { min-height: 56px }`; a vertical tile's own is made of its lines.
+    if (row.minimumHeight == ctx.px(56f)) row.layoutParams = ctx.cssRow(MATCH_PARENT, 56f, least = true).apply { weight = 1f }
 
     // `features_position: inline`: HA shows the first feature beside the info (36 px tall, or 42 px with features
     // below in a fixed-height grid), and the rest below it in up to two columns separated by a 1 px divider

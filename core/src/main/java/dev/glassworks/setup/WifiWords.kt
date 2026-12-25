@@ -22,6 +22,7 @@ object WifiWords {
         WifiProvisioner.RADIO_DIDNT_COME_BACK -> T("onboarding.wifi.reason.radio_didnt_come_back")
         WifiProvisioner.UNUSABLE_PASSWORD -> T("onboarding.wifi.reason.unusable_password")
         WifiProvisioner.WRONG_PASSWORD -> T("onboarding.wifi.reason.wrong_password")
+        WifiProvisioner.KEPT_PASSWORD -> T("onboarding.wifi.reason.kept_password")
         WifiProvisioner.TIMED_OUT -> T("onboarding.wifi.reason.timed_out")
         WifiProvisioner.WIFI_OFF -> T("onboarding.wifi.reason.wifi_off")
         WifiProvisioner.WIFI_WONT_TURN_ON -> T("onboarding.wifi.reason.wifi_wont_turn_on")

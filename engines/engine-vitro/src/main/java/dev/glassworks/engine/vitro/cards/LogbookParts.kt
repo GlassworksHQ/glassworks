@@ -294,7 +294,7 @@ internal class LogbookInlineLine(
  * nothing (a letter a line, `overflow-wrap: anywhere`), in a box as wide as its widest line. The browser lets such a
  * line overflow its box; a TextView clips its text to its own, so the box takes the line in.
  */
-internal class LogbookValueText(context: Context) : TextView(context) {
+internal class LogbookValueText(context: Context) : dev.glassworks.engine.vitro.ui.CssWrapText(context) {
     /** The box and text broken letter by letter: kept as they are until either changes. */
     private var letters: Pair<Int, CharSequence>? = null
 

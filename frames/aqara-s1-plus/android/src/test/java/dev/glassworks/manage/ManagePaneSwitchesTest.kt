@@ -3,6 +3,7 @@ package dev.glassworks.manage
 import android.app.Application
 import dev.glassworks.pane.PaneState
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.pane.keyed
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -86,6 +87,12 @@ class ManagePaneSwitchesTest {
             problem = { problem }, nearby = { listOf("Garden Shed") }, open = { open }) { _, _, d -> d(null) }
         assertEquals(listOf("Wi-Fi: idle", "Wi-Fi: changing", "Wi-Fi: idle, failed"),
             manage.itemLines(listOf(item(open = true, problem = false), item(open = false, problem = false), item(open = true, problem = true))))
+    }
+
+    @Test fun diagnosticsCountTheSavedNetworksWithoutTheirNames() {
+        val saved = dev.glassworks.pane.SettingsItem.Group("Other saved networks", listOf(
+            dev.glassworks.pane.SettingsItem.Action("Garden Shed", { "" }, "Forget") { it(null) })).keyed(dev.glassworks.settings.WifiSettings.SAVED)
+        assertEquals(listOf("Other saved networks: 1"), manage.itemLines(listOf(saved)))
     }
 
     /** The Overview's tile names the network; the file people post doesn't. */

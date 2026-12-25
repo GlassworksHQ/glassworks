@@ -131,7 +131,7 @@ internal object HaCodeDialog {
         }
         val shown = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val content = EnterCodeView(ctx, numeric = codeFormat != "text", title = title, submitText = submitText,
+            val content = EnterCodeView(ctx.forDialog(), numeric = codeFormat != "text", title = title, submitText = submitText,
                 onSubmit = { settle(it) }, onCancel = { settle(null) })
             view = content
             dialog.setContentView(content)
@@ -180,7 +180,7 @@ internal class EnterCodeView(
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
     val wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
     val autofocus = !(screen.displayWidthDp <= 450 || screen.displayHeightDp <= 500)
@@ -231,8 +231,7 @@ internal class EnterCodeView(
         VitroAccess.notAControl(this)
 
         val dp = ctx.dp
-        // `--ha-border-radius-3xl` on the dialog, `--ha-border-radius-2xl` on the sheet's top corners.
-        val radius = (if (wide) 24f else 20f) * dp
+        val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * dp
         panel.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true

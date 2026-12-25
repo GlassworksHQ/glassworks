@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import android.view.animation.PathInterpolator
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -161,6 +162,7 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
 
     private fun setIcon(name: String?, center: Boolean, color: Int) {
         icon = name?.let { MdiIcons.pathFor(it) }
+        if (icon?.isEmpty == true) IconSets.await(this, name.orEmpty())
         iconCenter = center
         iconPaint.color = color
     }

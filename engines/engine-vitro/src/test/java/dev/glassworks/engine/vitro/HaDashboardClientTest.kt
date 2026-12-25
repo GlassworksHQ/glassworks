@@ -1782,10 +1782,12 @@ class HaDashboardClientTest {
         awaitCondition("first connection's parts") { server.commands("subscribe_entities").size == 2 }
         c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door"), first = setOf("sensor.kitchen_temp"), additive = true)
         awaitCondition("the added id") { server.commands("subscribe_entities").size == 3 }
+        val first = c.connection
         server.dropConnection()
         awaitConnection(2, "both parts on it") {
             server.sockets.size == 2 && server.sockets[1].received.count { it.optString("type") == "subscribe_entities" } == 2
         }
+        assertTrue("another connection", c.connection != first)
         readerBarrier(c)
         val again = server.sockets[1].received.filter { it.optString("type") == "subscribe_entities" }
         assertEquals("the view on screen first", setOf("sensor.kitchen_temp"), ids(again[0]))
@@ -4515,7 +4517,10 @@ class HaDashboardClientTest {
     fun aHalfOpenConnectionIsNoticedAndReconnected() {
         // Nothing comes back, not even a close: HA's host lost power, or a router dropped the connection's state.
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock)
+        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock, connect = { url ->
+            // What a real socket's read does when the socket is closed under it.
+            SpySocket(server.connect(url), ending = { throw java.net.SocketException("Socket closed") })
+        })
         c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }
