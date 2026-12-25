@@ -751,11 +751,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         super.onPausedChanged(paused)
         featurePausers.forEach { it(paused) }
         if (pulsing || pulseAnimator != null) syncPulse()
-        if (!paused) onResumed?.invoke()
     }
-
-    /** Run as the card stops waiting ([paused]): its view shown again, the screen back on. */
-    internal var onResumed: (() -> Unit)? = null
 
     private fun startPulse() {
         if (!pulsing || pulseAnimator != null || !isAttachedToWindow) return
