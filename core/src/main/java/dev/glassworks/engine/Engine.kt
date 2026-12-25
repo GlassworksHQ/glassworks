@@ -159,10 +159,18 @@ interface Page {
     /**
      * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
      * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
-     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound, a call and an
-     * open dialog go on. Does nothing by default, and after [close].
+     * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
+     * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */
     fun setCovered(covered: Boolean) {}
+
+    /**
+     * The panel sleeps with its display on: the activity is about to draw black over the page ([dark] true), and takes the
+     * touch that wakes it. An engine closes or hides every window of its own first, a dialog or a menu: it would lie over
+     * the black, and that touch would land on it. False once the panel is awake and the finger that woke it is up. Does
+     * nothing by default, and after [close].
+     */
+    fun setDark(dark: Boolean) {}
 
     /**
      * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why

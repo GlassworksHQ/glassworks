@@ -68,6 +68,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** The History panel's charts zoom with a bar under them, and one finger no longer moves a zoomed chart; before, a Reset zoom button. */
     HISTORY_ZOOM_BAR(2026, 11),
 
+    /** A finger that goes sideways along a chart takes the box with its values along; before, only a tap moves it. */
+    CHART_DRAG_BOX(2026, 11),
+
     /** A tapped timeline has a line at the time that was tapped, as the line charts have; before, only its box. */
     TIMELINE_TAP_LINE(2026, 11),
 

@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.CardBuild
 import dev.glassworks.engine.vitro.cards.CardBuilder
 import dev.glassworks.engine.vitro.cards.CardHost
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.EntitiesScroll
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.cssBlockText
 import dev.glassworks.engine.vitro.cards.HaErrorCardView
@@ -141,11 +142,15 @@ internal fun VitroView.buildCard(
     split?.cardStart()
     try {
         val conditions = card.visibility + card.conditionalConditions()
-        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also { scheduler.made?.add(it) }
+        if (conditions.isEmpty()) return makeCard(card, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+            it.setTag(R.id.vitro_card_config, card)
+            scheduler.made?.add(it)
+        }
         // Hidden, it loads nothing, nor does a card in it: [wrapConditions] opens and closes its gate.
         val gate = CardGate(parentCtx.scope.gate, shown = parentCtx.holds(conditions))
         val ctx = VitroCardContext(parentCtx.session, parentCtx.scope.withGate(gate))
         return makeCard(card, ctx, fillViewport, layout, islandGrid, ignoreStackCardMod).also {
+            it.setTag(R.id.vitro_card_config, card)
             it.setTag(R.id.vitro_card_gate, gate)
             scheduler.made?.add(it)
         }
@@ -189,7 +194,7 @@ private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", R
 private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     if (theme.cardShape.isEmpty() && cardVars.keys.none { it in CardShape.NAMES }) return withTheme(override)
     fun stays(name: String) = name !in CardShape.NAMES || name !in override.themeDeclared
-    return copy(theme = override.withCardShape(theme.cardShape.filterKeys(::stays)), cardVars = cardVars.filterKeys(::stays))
+    return forChild(cardVars.filterKeys(::stays), cardLayout).withTheme(override.withCardShape(theme.cardShape.filterKeys(::stays)))
 }
 
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
@@ -243,7 +248,7 @@ internal fun VitroView.makeCard(
     val ctx = if (!waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
-        val child = fontCtx.scope.forChild(scope, layout)
+        val child = fontCtx.scope.forChild(scope, layout).let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
         val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) })
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme)).also {
             it.scope.corners.templated = waits

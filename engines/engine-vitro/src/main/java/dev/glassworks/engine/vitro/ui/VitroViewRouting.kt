@@ -73,7 +73,10 @@ internal fun VitroView.rebuildForFonts() {
 internal fun VitroView.rebuildForTheme() {
     // HA's page re-renders in place: the view stays where it was scrolled.
     val scrolledTo = currentScroll()?.scrollY ?: 0
+    keptViews.rememberAll()
     dropBuiltViews(keepIslands = true)
+    // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
+    if (webViewIndex != null) return closePooledIslands()
     dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
@@ -304,6 +307,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     }
 
     keptViews.shown(index)
+    typedFields.shown(index)
     // Keep-alive cache: toggle visibility instead of destroying built native views. Pinned cards follow their view.
     for (i in 0 until contentHost.childCount) {
         val child = contentHost.getChildAt(i)
@@ -325,6 +329,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         finishBuild(index, viewCfg, t0, cached = cached != null)
         return
     }
+    typedFields.putBack(index)
     // The first screen is on screen; the cards below it follow ([SlicedBuild]), while 16 ms of the build are left
     // now, the rest once that screen is drawn.
     updateIslandsShown()
@@ -341,8 +346,10 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
 internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, cached: Boolean, slices: Int = 1, longestSliceMs: Long = -1) {
     if (!cached) {
         scheduler.rebuildWhenStatesLand(index, guessedStates.toSet())
-        keptViews.finished(index)
     }
+    // First the view's own fields: what [KeptViews] has is for a view that wasn't on screen as it went.
+    typedFields.finished(index, built = !cached)
+    if (!cached) keptViews.finished(index)
     // Islands the build didn't take back (their card is gone or changed) close; only this view's islands run.
     closePooledIslands()
     updateIslandsShown()

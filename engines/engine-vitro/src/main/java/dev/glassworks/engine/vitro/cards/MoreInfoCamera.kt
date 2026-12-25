@@ -194,7 +194,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
-        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost, host::dialogEndFraction) { full ->
+        // `ha-camera-player._muted`: a new dialog starts with sound, and one that was muted stays so while it's open.
+        var muted = false
+        val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
+        fun hear() { feedRef?.sound?.muted = muted || page?.quiet != false }
+        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost, host::dialogEndFraction, { muted = it; hear() }) { full ->
             fullscreen = full
             host.cameraFullscreen(if (full) ({ overlay.setFullscreen(false) }) else null)
             frame.updateRow()
@@ -214,7 +218,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         }
         feedRef = feed
         feed.onStreamStatus = badge::update
-        val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
+        if (page != null) {
+            feed.sound.onSound = overlay::hasSound
+            page.onQuiet = ::hear
+        }
+        hear()
         var rtc = false
         var unavailable = initial?.state == "unavailable"
         var micLevel = 0f
@@ -307,6 +315,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 overlay.release(dismissing = host.isDismissed)
                 badge.release()
                 stopListening()
+                page?.onQuiet = null
                 if (talk != null) page.dismiss(talk)
                 feed.stop()
             }

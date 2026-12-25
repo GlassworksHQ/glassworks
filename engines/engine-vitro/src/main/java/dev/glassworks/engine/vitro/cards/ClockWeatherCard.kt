@@ -776,7 +776,8 @@ internal fun snapped(out: RectF, l: Float, t: Float, r: Float, b: Float): RectF 
 
 internal object ClockWeatherCardSpec : CardSpec(
     type = "custom:clock-weather-card",
-    build = { ClockWeatherCardView(ctx, card) },
+    // Its `ha-card` has no height of its own set: in a slot with fixed rows it's as high as its content (#4233).
+    build = { OwnHeightSlot.of(ctx, card, ClockWeatherCardView(ctx, card)) },
     // getCardSize: estimateCardSize (src/utils/card-size.ts).
     masonry = MasonrySize.Static { ClockWeatherCardModel(raw, HaLocale.current, org.json.JSONObject()).cardSize() },
     // getGridOptions: 12 columns, at least 6.

@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaTarget
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GridCardLayout
@@ -506,6 +507,7 @@ internal object LogbookCardSpec : CardSpec(
     masonry = MasonrySize.Static { 9 + (if (titled()) 1 else 0) },
     // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
     gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, if (raw.truthyText("title") != null) 4 else 3) },
     fullHeight = true,
     heavy = { true },
     configError = { logbookError(raw) },
