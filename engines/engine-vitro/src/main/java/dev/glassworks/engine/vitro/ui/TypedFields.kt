@@ -24,7 +24,10 @@ internal interface TypedField {
     /** What was typed and hasn't been sent, and where the cursor is; null with neither text nor focus. */
     fun typed(): Typed?
 
-    /** Its text goes to another field: the focus it's about to lose is nobody leaving it, so it sends nothing for that. */
+    /**
+     * Its text goes to another field: the focus it's about to lose is nobody leaving it, so it sends nothing for that.
+     * Only for [TypedFields.note], right before the field is dropped: one that stays would miss its next real leaving.
+     */
     fun handOver() = Unit
 
     /** Shows [typed] as if it had been typed here. It sends nothing. */
