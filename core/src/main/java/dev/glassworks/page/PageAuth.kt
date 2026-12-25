@@ -72,17 +72,17 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
     /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
-    @Volatile private var movedTo: String? = null
-    @Volatile private var movedPlain = false
+    private class Moved(val url: String, val plain: Boolean)
+    @Volatile private var movedTo: Moved? = null
 
     /** The Home Assistant whose login page may be up. */
-    val loginBase: String? get() = movedTo ?: prefs.haBase
+    val loginBase: String? get() = movedTo?.url ?: prefs.haBase
 
     /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
     fun loginPage(): String? = loginBase?.let(signIn::start)
 
     /** [loginPage] at [url], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
-    fun loginPageAt(url: String, plain: Boolean): String { movedTo = url; movedPlain = plain; return signIn.start(url) }
+    fun loginPageAt(url: String, plain: Boolean): String { movedTo = Moved(url, plain); return signIn.start(url) }
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
@@ -125,7 +125,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     }
 
     /** The sign-in is [home]'s, whichever is open by the time it's there. */
-    private fun trade(url: String, home: String?, movedTo: String?) {
+    private fun trade(url: String, home: String?, movedTo: Moved?) {
         host.signInFinishing(url)
         Thread({
             val failed = when (val o = signIn.finish(url)) {
@@ -135,7 +135,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                     when {
                         homes == null || home == null -> { prefs.auth = o.auth; null }
                         movedTo == null -> { homes.keepSignIn(home, o.auth); null }
-                        HaAuth.moveHome(home, movedTo, o.auth, movedPlain) -> null
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.plain) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {

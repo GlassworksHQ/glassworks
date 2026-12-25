@@ -70,6 +70,9 @@ object HaAuth {
 
     /** How long someone waits for [checkAddress] at most. */
     private const val CHECK_MS = 20_000L
+
+    /** And for one of the addresses to say that it's a Home Assistant: the next one may be the right one. */
+    private const val EACH_MS = 6_000
     private val clock: () -> Long = android.os.SystemClock::elapsedRealtime
 
     /** The Manage log reads it as "Setup" (S1Manage.logSource). */
@@ -500,7 +503,7 @@ object HaAuth {
     private fun compare(auth: StoredAuth, base: String, token: () -> String?, where: Where, urls: List<String>, end: Long, going: () -> Boolean): Checked {
         fun left() = (end - clock()).toInt()
         fun on() = left() > 0 && going()
-        val there = urls.filter { on() && http.getWithin("$it/manifest.json", 32 * 1024, left()).let { (status, body) -> HaUrls.looksLikeHaManifest(status, body) } }
+        val there = urls.filter { on() && http.getWithin("$it/manifest.json", 32 * 1024, minOf(left(), EACH_MS)).let { (status, body) -> HaUrls.looksLikeHaManifest(status, body) } }
         if (there.isEmpty() || !on()) return Checked.NoAnswer
         val proof = token()?.takeIf { on() }?.let { homeProofClient(base, it) } ?: return Checked.CantAsk(there.first())
         if (where == Where.AWAY && proof.localOnly) return Checked.HomeOnly
