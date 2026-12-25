@@ -18,7 +18,7 @@
   "shards.add.installed": "Installerad",
   "shards.add.installedVersion": "Version {version}",
   "shards.add.intro": "Valfria funktioner från Glassworks.",
-  "shards.add.mismatch": "Nedladdningen var inte den kopia den här versionen av Glassworks väntar sig, så inget installerades.",
+  "shards.add.mismatch": "Nedladdningen var inte den kopia Glassworks väntar sig, så inget installerades.",
   "shards.add.needsCamera": "Den behöver en kamera, och den här panelen har ingen.",
   "shards.add.needsMicrophone": "Den behöver en mikrofon, och den här panelen har ingen.",
   "shards.add.needsSpeaker": "Den behöver en högtalare, och den här panelen har ingen.",

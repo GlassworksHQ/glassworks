@@ -75,7 +75,7 @@ class ShardStore(
      */
     @Synchronized fun removeAtNextStart(id: String): Boolean {
         if (id !in allIds()) return false
-        return commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }.also { onChanged() }
+        return commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }.also { if (it) onChanged() }
     }
 
     /** The ids of the shards turned on. Reads [state] only, so a panel with none on does nothing more at start. */
@@ -286,7 +286,7 @@ class ShardStore(
                 for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING)) e.remove("$id.$k")
                 e
             }) return true.also { onChanged() }
-        if (id in allIds()) commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }
+        if (id in allIds()) commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }.also { if (it) onChanged() }
         return false
     }
 

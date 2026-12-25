@@ -67,7 +67,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         val app = context.applicationContext ?: context
         val host = host(app)
         updates ?: OfficialUpdates(
-            OfficialCatalog.shipped, host.store, host.links(runtime.releases.id), installer(app), host.panel, CatalogPage.hardware(app),
+            { OfficialCatalog.shipped }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
             openPrefs = { ShardFiles.open(app, OfficialUpdates.PREFS) }, background = ::inBackground, freeSpace = { app.filesDir.usableSpace },
         ).also { updates = it }
     }

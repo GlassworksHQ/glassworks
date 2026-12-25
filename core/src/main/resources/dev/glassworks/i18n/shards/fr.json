@@ -18,7 +18,7 @@
   "shards.add.installed": "Installé",
   "shards.add.installedVersion": "Version {version}",
   "shards.add.intro": "Fonctionnalités facultatives de Glassworks.",
-  "shards.add.mismatch": "Le téléchargement n’était pas la copie attendue par cette version de Glassworks, donc rien n’a été installé.",
+  "shards.add.mismatch": "Le téléchargement n’était pas la copie attendue par Glassworks, donc rien n’a été installé.",
   "shards.add.needsCamera": "Il faut une caméra, et ce panneau n’en a pas.",
   "shards.add.needsMicrophone": "Il faut un micro, et ce panneau n’en a pas.",
   "shards.add.needsSpeaker": "Il faut un haut-parleur, et ce panneau n’en a pas.",

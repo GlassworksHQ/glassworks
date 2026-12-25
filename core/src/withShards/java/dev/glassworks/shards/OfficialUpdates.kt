@@ -21,6 +21,7 @@ import dev.glassworks.update.Releases
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -42,10 +43,11 @@ private val T = Catalog("shards")
  * Shards with another key are never looked at. Nothing here runs at start but reading the installed manifests.
  */
 class OfficialUpdates(
-    private val catalog: OfficialCatalog,
+    /** The app's own, read once a shard is installed. */
+    shipped: () -> OfficialCatalog,
     private val store: ShardStore,
     private val links: ShardLinks,
-    private val installer: CatalogInstaller,
+    makeInstaller: () -> CatalogInstaller,
     private val panel: ShardPanel,
     /** Whether this panel has a piece of hardware a shard may need ([OfficialCatalog.REQUIRES]). */
     private val has: (String) -> Boolean,
@@ -57,14 +59,17 @@ class OfficialUpdates(
     /** Whether a key is one of Glassworks' own ([OfficialShards]); a test passes its own. */
     private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
 ) {
+    private val catalog by lazy(shipped)
+    private val installer by lazy(makeInstaller)
     private val prefs by lazy(openPrefs)
     private val verifying = AtomicBoolean(false)
     @Volatile private var link: PanelExtensions.UpdatesLink? = null
     @Volatile private var releases: List<GithubRelease> = emptyList()
 
-    /** What each shard's card says beyond its versions: why the last install didn't work. */
-    private val messages = ConcurrentHashMap<String, String>()
-    private val installing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** Why the last install of a shard didn't work, while [version] is still the installed one. */
+    private class Message(val version: String, val text: String)
+    private val messages = ConcurrentHashMap<String, Message>()
+    private val installing: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /** Each shard's name and state for Home Assistant, made on a change: entities are read far more often. */
     @Volatile private var shown: Map<String, UpdateStateData> = emptyMap()
@@ -72,8 +77,10 @@ class OfficialUpdates(
     /** For the device that starts now. An older one's [PanelExtensions.Updates.stop] leaves a newer one connected. */
     fun connect(to: PanelExtensions.UpdatesLink): PanelExtensions.Updates {
         store.onChanged = { background(::refresh) }
-        shown = states()
-        link = to
+        synchronized(this) {
+            shown = states()
+            link = to
+        }
         return object : PanelExtensions.Updates {
             override fun entities() = this@OfficialUpdates.entities()
             override fun listed(releases: List<GithubRelease>) = this@OfficialUpdates.listed(releases)
@@ -106,14 +113,18 @@ class OfficialUpdates(
     }
 
     /** The app's catalog, with each installed shard's newer verified version in place of its entry. */
-    fun merged(): OfficialCatalog = OfficialCatalog(catalog.entries.map { e -> newest(e.id) ?: e })
+    fun merged(): OfficialCatalog {
+        val listed = catalog.entries.map { e -> newest(e.id) ?: e }
+        // One that came after this app, installed from its link: only what was found since can update it.
+        return OfficialCatalog(listed + installedOfficial().filter { catalog.entry(it.manifest.id) == null }.mapNotNull { found(it.manifest.id) })
+    }
 
     private fun installedOfficial() = store.ids().mapNotNull(store::installed).filter { official(it.publisher) }
 
     /** The newest version of installed shard [id] known here, from the app's catalog or verified since. */
     private fun newest(id: String): OfficialCatalog.Entry? {
         if (id !in store.ids()) return null
-        return listOfNotNull(catalog.entry(id)?.takeIf { it.gwp != null }, found(id)).reduceOrNull { a, b -> if (newer(b.version, a.version)) b else a }
+        return listOfNotNull(catalog.entry(id)?.takeIf { it.gwp != null && CatalogPage.cantRun(it, panel, has) == null }, found(id)).reduceOrNull { a, b -> if (newer(b.version, a.version)) b else a }
     }
 
     /** What [installed] can be updated to on this panel, or null. */
@@ -128,19 +139,25 @@ class OfficialUpdates(
     /** Verifies shard [id]'s newest release this panel can take, unless that's known already. */
     private fun look(id: String) {
         val installed = store.installed(id) ?: return
-        val versions = releases.mapNotNull { version(it, id) }.sortedWith { a, b -> ShardManifest.compareVersions(b, a) }
+        val copies = releases.mapNotNull { copy(it, id) }.toMap()
+        val versions = copies.keys.sortedWith { a, b -> ShardManifest.compareVersions(b, a) }
         // A verified release that's gone from the list, while an older one is still there, was withdrawn.
         found(id)?.let { f -> if (versions.isNotEmpty() && newer(f.version, versions.first())) forget(id) }
         val known = listOfNotNull(installed.manifest.version, newest(id)?.version).reduce { a, b -> if (newer(b, a)) b else a }
-        for (v in versions.filter { newer(it, known) }.take(MAX_TRIES)) {
-            if (refusedKey(v) in refused(id)) continue
+        fun key(v: String) = "$v#${copies[v]}$PANEL_SEPARATOR$panelKey"
+        val refused = refused(id)
+        for (v in versions.filter { newer(it, known) && key(it) !in refused }.take(MAX_TRIES)) {
             try {
-                save(verify(id, v))
+                val offer = verify(id, v)
+                if (store.installed(id) == null) return
+                save(offer)
                 EspHomeLog.i("Shard $id $v can be installed; $known is known here")
                 return
             } catch (e: ShardRefusal) {
+                // Someone updated it to this one meanwhile.
+                if (e.kind == ShardRefusal.Kind.NOT_NEWER) return
                 EspHomeLog.w("Shard $id $v isn't for this panel: ${e.message}")
-                prefs.edit().putStringSet("$id.$REFUSED", refused(id) + refusedKey(v)).apply()
+                prefs.edit().putStringSet("$id.$REFUSED", refused(id) + key(v)).apply()
             } catch (e: IOException) {
                 EspHomeLog.w("Shard $id $v couldn't be checked: ${e.message}")
                 return
@@ -148,11 +165,16 @@ class OfficialUpdates(
         }
     }
 
-    /** The version of [id] that [r] publishes, or null: drafts, betas and releases without its package don't count. */
-    private fun version(r: GithubRelease, id: String): String? {
+    /**
+     * The version of [id] that [r] publishes, with GitHub's digest of its package (a file put right later is another copy),
+     * or null: drafts, betas and releases without its package don't count.
+     */
+    private fun copy(r: GithubRelease, id: String): Pair<String, String>? {
         val v = r.tag.removePrefix("shards/$id/v").takeIf { it != r.tag && SEMVER.matches(it) } ?: return null
         val name = "$id-$v.gwp"
-        return v.takeIf { !r.draft && !r.prerelease && r.assets.any { a -> a.name == name && Releases.isReleaseDownload(a.url, r.tag, name) } }
+        if (r.draft || r.prerelease) return null
+        val asset = r.assets.firstOrNull { it.name == name && Releases.isReleaseDownload(it.url, r.tag, name) } ?: return null
+        return v to asset.digest?.let(Releases::hex).orEmpty()
     }
 
     /** Downloads [id] [version], checks it as an install would, and drops it: what the catalog would say of it. */
@@ -163,7 +185,8 @@ class OfficialUpdates(
         try {
             val m = staged.manifest
             if (m.id != id || m.version != version) throw refusal("the release has ${m.id} ${m.version}")
-            if (staged.current == null || !official(staged.publisher)) throw refusal("it isn't an update of Glassworks' own")
+            if (staged.current == null) throw IOException("it was removed meanwhile")
+            if (!official(staged.publisher)) throw refusal("it isn't signed by Glassworks")
             val size = staged.file.length()
             val listed = catalog.entry(id)
             return OfficialCatalog.Entry(
@@ -205,12 +228,11 @@ class OfficialUpdates(
 
     private fun forget(id: String) = prefs.edit().remove("$id.$ENTRY").apply()
 
-    /** Versions of [id] refused by this Glassworks on this Android; another one may take them. */
+    /** Copies of [id] refused by this Glassworks on this Android; another one may take them. */
     private fun refused(id: String): Set<String> =
         prefs.getStringSet("$id.$REFUSED", null).orEmpty().filterTo(HashSet()) { it.endsWith(PANEL_SEPARATOR + panelKey) }
 
     private val panelKey = "${panel.appVersion}/${panel.sdkInt}"
-    private fun refusedKey(version: String) = version + PANEL_SEPARATOR + panelKey
 
     // ------------------------------------------------------------------ Home Assistant
 
@@ -220,16 +242,19 @@ class OfficialUpdates(
         val to = link ?: return
         when {
             newUses(e, installed).isNotEmpty() -> return EspHomeLog.i("Shard $id ${e.version} uses more than ${installed.manifest.version}: someone has to install it")
-            to.busy() -> messages[id] = T("shards.update.appBusy")
+            to.busy() -> messages[id] = Message(installed.manifest.version, T("shards.update.appBusy"))
             !installing.add(id) -> return
             else -> {
                 messages.remove(id)
                 refresh()
-                installer.install(listOf(e), update = true, restart = to.restart) { why ->
+                fun done(why: String?) {
                     installing.remove(id)
-                    if (why != null) messages[id] = why
+                    if (why != null) messages[id] = Message(installed.manifest.version, why)
                     refresh()
                 }
+                // An update of the app or the frame that began meanwhile restarts it itself.
+                runCatching { installer.install(listOf(e), update = true, restart = { if (!to.busy()) to.restart() }, done = ::done) }
+                    .onFailure { EspHomeLog.w("Shard $id ${e.version} didn't install: $it"); done(T("shards.add.failed")) }
                 return
             }
         }
@@ -239,6 +264,7 @@ class OfficialUpdates(
     /** What Home Assistant sees changed: the states, or which shards there are. */
     private fun refresh() {
         val changed = synchronized(this) {
+            messages.keys.retainAll(store.ids())
             val now = states()
             (now.mapValues { it.value.title } != shown.mapValues { it.value.title }).also { shown = now }
         }
@@ -249,7 +275,7 @@ class OfficialUpdates(
         val m = i.manifest
         val e = updateOf(i)
         val more = e?.let { newUses(it, i) }.orEmpty()
-        val status = messages[m.id] ?: if (more.isEmpty()) "" else T("shards.update.moreAccess", "uses" to ShardLines.uses(more))
+        val status = messages[m.id]?.takeIf { it.version == m.version }?.text ?: if (more.isEmpty()) "" else T("shards.update.moreAccess", "uses" to ShardLines.uses(more))
         val release = e?.let { offer -> releases.firstOrNull { it.tag == offer.tag } }
         m.id to UpdateStateData(
             missingState = false,

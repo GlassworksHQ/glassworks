@@ -45,6 +45,7 @@ class OfficialUpdatesTest {
     private val links = ShardLinks { url, _, _ ->
         fetched += url.substringAfterLast('/')
         broken?.let { throw it }
+        during()
         ShardLinks.Fetched((served[url] ?: throw IOException("HTTP 404")).inputStream(), null, null)
     }
     private var published = 0
@@ -52,14 +53,22 @@ class OfficialUpdatesTest {
     private var checks = 0
     private var restarts = 0
     private var busy = false
+    private var catalogReads = 0
+
+    /** Runs as a package is fetched. */
+    private var during: () -> Unit = {}
+    private var noThreads = false
 
     /** Holds the installer's work until a test lets it go. */
     private var hold: MutableList<() -> Unit>? = null
 
     private inner class Panel {
         val store = ShardStore(File(work, "shards"), state, panel, { true })
-        val installer = CatalogInstaller(store, links, File(work, "downloads"), { 8L shl 30 }, { w -> hold?.add(w) ?: w() })
-        val updates = OfficialUpdates(OfficialCatalog(emptyList()), store, links, installer, panel, { true },
+        val installer = CatalogInstaller(store, links, File(work, "downloads"), { 8L shl 30 }, { w ->
+            if (noThreads) throw IllegalStateException("no thread")
+            hold?.add(w) ?: w()
+        })
+        val updates = OfficialUpdates({ catalogReads++; OfficialCatalog(emptyList()) }, store, links, { installer }, panel, { true },
             { app.getSharedPreferences("offers-test", Context.MODE_PRIVATE) }, { it() }, { 8L shl 30 }, official = { it == KEY.publicKey })
         val link = PanelExtensions.UpdatesLink({ published++ }, { relisted++ }, { checks++ }, { busy }, { restarts++ })
         lateinit var device: PanelExtensions.Updates
@@ -76,10 +85,10 @@ class OfficialUpdatesTest {
     }
 
     /** A release of [id] [version], served as [bytes]. */
-    private fun release(version: String, bytes: ByteArray?, id: String = "chime", draft: Boolean = false, pre: Boolean = false): GithubRelease {
+    private fun release(version: String, bytes: ByteArray?, id: String = "chime", draft: Boolean = false, pre: Boolean = false, digest: Int = 1): GithubRelease {
         val url = OfficialCatalog.url(id, version)
         if (bytes != null) served[url] = bytes
-        return GithubRelease(OfficialCatalog.tag(id, version), id, "What's new in $version.", "", draft, pre, listOf(ReleaseAsset("$id-$version.gwp", url, 100)))
+        return GithubRelease(OfficialCatalog.tag(id, version), id, "What's new in $version.", "", draft, pre, listOf(ReleaseAsset("$id-$version.gwp", url, 100, ByteArray(32) { digest.toByte() })))
     }
 
     /** What Home Assistant reads: installed, latest, in progress, summary, link. */
@@ -175,7 +184,7 @@ class OfficialUpdatesTest {
         p.store.install(gwp("1.0.0").inputStream())
         val shipped = OfficialCatalog(listOf(OfficialCatalog.Entry("chime", "Chime", "Rings.", "1.0.0", "Glassworks", 1, "1.2.0", 26, emptyList(),
             listOf("network"), emptyList(), KEY.publicKey.fingerprint, "MIT", "https://github.com/x", OfficialCatalog.Gwp(OfficialCatalog.url("chime", "1.0.0"), ByteArray(32), 1))))
-        val updates = OfficialUpdates(shipped, p.store, links, p.installer, panel, { true },
+        val updates = OfficialUpdates({ shipped }, p.store, links, { p.installer }, panel, { true },
             { app.getSharedPreferences("offers-test", Context.MODE_PRIVATE) }, { it() }, { 8L shl 30 }, official = { it == KEY.publicKey })
         fun row() = CatalogPage(updates.merged(), p.store, p.installer, panel, { restarts++ }) { true }.items()
             .filterIsInstance<SettingsItem.Group>().single().items.last()
@@ -205,6 +214,94 @@ class OfficialUpdatesTest {
         val newer = Panel().start()
         newer.device.listed(list)
         assertEquals("1.2.0", newer.entity().seen().latest)
+    }
+
+    @Test fun `many versions this panel can't run don't hide the one it can`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        val list = (0..3).map { release("2.0.$it", gwp("2.0.$it", api = 2)) } + release("1.1.0", gwp("1.1.0"))
+        p.start().device.listed(list)
+        assertEquals("three downloads at a time", 3, fetched.size)
+        p.device.listed(list)
+        assertEquals(5, fetched.size)
+        assertEquals("1.1.0", p.entity().seen().latest)
+    }
+
+    @Test fun `a broken package that's put right is looked at again`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.1.0", "junk".toByteArray(), digest = 1)))
+        p.device.listed(listOf(release("1.1.0", "junk".toByteArray(), digest = 1)))
+        assertEquals(1, fetched.size)
+        p.device.listed(listOf(release("1.1.0", gwp("1.1.0"), digest = 2)))
+        assertEquals("1.1.0", p.entity().seen().latest)
+    }
+
+    @Test fun `a shard removed or updated during its check spoils nothing for later`() {
+        val p = Panel()
+        val list = listOf(release("1.1.0", gwp("1.1.0")))
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start()
+        during = { p.store.remove("chime") }
+        p.device.listed(list)
+        assertTrue(p.device.entities().isEmpty())
+        p.store.install(gwp("1.0.0").inputStream())
+        during = { p.store.install(gwp("1.1.0").inputStream()) }
+        p.device.listed(list)
+        assertEquals("1.1.0", p.entity().seen().installed)
+        p.store.remove("chime")
+        p.store.install(gwp("1.0.0").inputStream())
+        during = {}
+        p.device.listed(list)
+        assertEquals("1.1.0", p.entity().seen().latest)
+    }
+
+    @Test fun `an install that can't start says so, and can be tried again`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        noThreads = true
+        p.entity().press(1)
+        assertFalse(p.entity().seen().inProgress)
+        assertTrue(p.entity().seen().summary.startsWith("Couldn't install it."))
+        // Updated on the Shards page instead: the card doesn't go on about it.
+        p.store.install(gwp("1.1.0").inputStream())
+        assertEquals("", p.entity().seen().summary)
+        p.store.remove("chime")
+        p.store.install(gwp("1.0.0").inputStream())
+        assertEquals("What's new in 1.1.0.", p.entity().seen().summary)
+        noThreads = false
+        p.entity().press(1)
+        assertEquals("1.1.0", p.entity().seen().installed)
+    }
+
+    @Test fun `an app update that begins meanwhile isn't cut short by the shard's restart`() {
+        val p = Panel()
+        p.store.install(p.store.stage(gwp("1.0.0").inputStream()), enableNew = true)
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        during = { busy = true }
+        p.entity().press(1)
+        assertEquals("1.1.0", p.entity().seen().installed)
+        assertEquals(0, restarts)
+    }
+
+    @Test fun `a panel without shards reads no catalog, and an older device leaves the newer one connected`() {
+        val p = Panel().start()
+        p.device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        assertEquals(0, catalogReads)
+        val older = p.device
+        p.start()
+        older.stop()
+        relisted = 0
+        p.store.install(gwp("1.0.0").inputStream())
+        assertEquals(1, relisted)
+    }
+
+    @Test fun `a shard the app's catalog doesn't list has its update on the Shards page too`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0", uses = listOf("network", "microphone")))))
+        assertEquals(listOf("chime 1.1.0"), p.updates.merged().entries.map { it.id + " " + it.version })
     }
 
     @Test fun `drafts, betas, other shards and releases without their package are no updates`() {

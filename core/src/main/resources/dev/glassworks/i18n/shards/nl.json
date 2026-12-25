@@ -18,7 +18,7 @@
   "shards.add.installed": "Geïnstalleerd",
   "shards.add.installedVersion": "Versie {version}",
   "shards.add.intro": "Optionele functies van Glassworks.",
-  "shards.add.mismatch": "De download was niet de kopie die deze versie van Glassworks verwacht, dus er is niets geïnstalleerd.",
+  "shards.add.mismatch": "De download was niet de kopie die Glassworks verwacht, dus er is niets geïnstalleerd.",
   "shards.add.needsCamera": "Hij heeft een camera nodig, en dit paneel heeft er geen.",
   "shards.add.needsMicrophone": "Hij heeft een microfoon nodig, en dit paneel heeft er geen.",
   "shards.add.needsSpeaker": "Hij heeft een luidspreker nodig, en dit paneel heeft er geen.",
