@@ -162,7 +162,7 @@ internal class TodoReorder(
         if (moves.firstOrNull() !== m) return
         moves.removeFirst()
         // Another connection by now, or none: it may be another user's or another Home Assistant's. What wasn't sent is dropped.
-        val lost = ok && moves.isNotEmpty() && moves.first().on != ctx.connection()
+        val lost = ok && moves.isNotEmpty() && moves.first().on.let { it == null || it != ctx.connection() }
         if (ok && moves.isNotEmpty() && !lost) return send()
         if (lost) moves.clear()
         val list = came
@@ -175,20 +175,24 @@ internal class TodoReorder(
             host.render()
             ctx.showToast(HaToast(listOf(HaText.ui(FAILED), error?.text("message").orEmpty()).filter { it.isNotEmpty() }.joinToString(". "), durationMs = ServiceCallFailure.TOAST_MS))
             host.read()
-        } else if (!lost && list != null && sameOrder(list, host.items)) {
-            host.items = list
-            host.render()
-        } else if (lost || list != null || missed) {
+        } else if (!lost && list != null) {
             // Another order may be the one from before the last move, and nothing newer has to come.
+            val now = inOrder(list, host.items)
+            host.items = now
+            host.render()
+            if (now != list) host.read()
+        } else if (lost || missed) {
             host.read()
         }
         missed = false
     }
 
-    /** Whether what's in both lists stands in the same order in them. */
-    private fun sameOrder(a: List<TodoItem>, b: List<TodoItem>): Boolean {
-        val both = a.mapTo(HashSet()) { it.uid }.apply { retainAll(b.mapTo(HashSet()) { it.uid }) }
-        return a.map { it.uid }.filter { it in both } == b.map { it.uid }.filter { it in both }
+    /** [list] with those of its items that are in [order] too in that one's order. The others keep their places. */
+    private fun inOrder(list: List<TodoItem>, order: List<TodoItem>): List<TodoItem> {
+        val place = HashMap<String, Int>()
+        for ((i, item) in order.withIndex()) place[item.uid] = i
+        val both = list.filter { it.uid in place }.sortedBy { place.getValue(it.uid) }.iterator()
+        return list.map { if (it.uid in place) both.next() else it }
     }
 
     // --- the handle

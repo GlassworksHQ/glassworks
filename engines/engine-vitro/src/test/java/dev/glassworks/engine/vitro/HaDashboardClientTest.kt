@@ -1783,6 +1783,7 @@ class HaDashboardClientTest {
         c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp", "binary_sensor.front_door"), first = setOf("sensor.kitchen_temp"), additive = true)
         awaitCondition("the added id") { server.commands("subscribe_entities").size == 3 }
         val first = c.connection
+        assertTrue("one to send on", first != null)
         server.dropConnection()
         awaitConnection(2, "both parts on it") {
             server.sockets.size == 2 && server.sockets[1].received.count { it.optString("type") == "subscribe_entities" } == 2

@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.DueRow
 import dev.glassworks.engine.vitro.cards.TodoHandle
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -57,7 +58,7 @@ class TodoReorderTest {
     private lateinit var card: TodoListCardView
     private lateinit var page: ScrollView
     private var version = "2026.12.2"
-    private var connection = 1
+    private var connection: Int? = 1
 
     private fun item(uid: String, status: String? = "needs_action", more: String = "") =
         JSONObject("""{"uid": "$uid", "summary": "Item $uid" $more}""").put("status", status ?: JSONObject.NULL)
@@ -348,12 +349,15 @@ class TodoReorderTest {
         move("a", 1f)
         move("a", 1f)
         answer()
-        comes(plain("b", "a", "c"))
+        comes(list(listOf(item("b"), item("a"), item("new"), item("c", more = """, "due": "2026-11-20""""))))
         val open = lists.size
         answer()
-        assertEquals("as it was let go", listOf("b", "c", "a"), names)
+        assertEquals("as it was let go, with what's new in it", listOf("b", "c", "new", "a"), names)
+        assertEquals("c is due now", 1, all(card).count { it.isShown && it is DueRow })
         assertEquals("and asked for", open + 1, lists.size)
-        comes(plain("c", "b", "a"))
+        // Only the read's answer: the card's own subscription hears nothing.
+        lists.last()(plain("c", "b", "a"))
+        idle()
         assertEquals("what's there is shown", listOf("c", "b", "a"), names)
         assertEquals("the read is over", open, lists.size)
     }
@@ -373,6 +377,19 @@ class TodoReorderTest {
         assertEquals(listOf("b", "a", "c"), names)
         move("c", -9f)
         assertEquals("the next goes out on the new one", told("c", null), sent.last().told())
+    }
+
+    /** Nobody knows what the list is on the connection that comes. */
+    @Test fun aMoveMadeWithoutAConnectionIsNotSentLater() {
+        show(plain("a", "b", "c"))
+        menu()
+        move("a", 1f)
+        connection = null
+        move("c", -9f)
+        connection = 2
+        val open = lists.size
+        answer()
+        assertEquals(1 to open + 1, sent.size to lists.size)
     }
 
     @Test fun movesThatWaitGoOutThoughTheModeEnds() {
