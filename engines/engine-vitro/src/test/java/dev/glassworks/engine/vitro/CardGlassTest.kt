@@ -268,6 +268,26 @@ class CardGlassTest {
         assertNotNull("back on screen", glass.picture)
     }
 
+    /** A card that comes or goes in a scroll has the cards looked for again: with a long card_mod sheet each, a Shelly XL stopped for half a second. */
+    @Test fun aThemesSheetIsReadOnce() {
+        show(tiles)
+        frame()
+        val read = glass.sheetsRead
+        assertTrue("$read", read in 1..2)
+        val first = cards.first()
+        val parent = first.parent as ViewGroup
+        val at = parent.indexOfChild(first)
+        repeat(3) {
+            parent.removeViewAt(at)
+            frame()
+            assertFalse("gone with its card", first.surface.fillElsewhere)
+            parent.addView(first, at)
+            idle(); frame()
+            assertTrue("and there again", first.surface.fillElsewhere)
+        }
+        assertEquals(read, glass.sheetsRead)
+    }
+
     @Test fun whatTheThemeSays() {
         fun of(vararg v: Pair<String, String>) = CardGlass.valueOf(ThemeResolver.resolve(catalog(theme(*v)), dark = true))
         assertEquals("blur(12px)", of(blur))

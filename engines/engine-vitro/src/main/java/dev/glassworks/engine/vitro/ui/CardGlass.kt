@@ -81,7 +81,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
      * background is taken care of here, with the glass over it.
      */
     fun follow(theme: ResolvedTheme, of: Any, under: Int, scrolling: View? = null, picture: Drawable? = null, fresh: () -> Drawable): Boolean {
-        val value = valueOf(theme)
+        read.clear()
+        val value = value(theme)
         if (value != css) { css = value; filter = BackdropFilter.parse(value); trim() }
         if (filter == null) { stop(); return false }
         this.fresh = fresh
@@ -177,12 +178,30 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         host.invalidate()
     }
 
+    /**
+     * What each theme on the page blurs ([valueOf]), by its variables: a card_mod sheet can be long, and the cards are looked for again
+     * each time one comes or goes, in the middle of a scroll too.
+     */
+    private val read = java.util.IdentityHashMap<Map<String, String>, String?>()
+    internal var sheetsRead = 0
+        private set
+
+    private fun value(theme: ResolvedTheme): String? {
+        if (theme.vars !in read) { sheetsRead++; read[theme.vars] = valueOf(theme) }
+        return read[theme.vars]
+    }
+
     private fun find(into: View) {
         seen = IslandSpill.epoch
         val had = pieces.associateBy { it.card }
         pieces.clear()
         fun walk(v: View) {
-            if (v is CardSurface && valueOf(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
+            if (v is CardSurface) {
+                val card = v.background
+                if (card != null && value(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
+                // What's on a card has no glass of its own.
+                if (card != null) return
+            }
             if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         walk(into)
