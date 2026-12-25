@@ -120,7 +120,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         override fun render() = renderItems()
         override fun read() { config.entity?.let { fetch(it) } }
     })
-    private val dueClock = TodoDueClock(ctx, rows) { !paused && isAttachedToWindow && failure == null }
+    internal val dueClock = TodoDueClock(ctx, rows) { !paused && isAttachedToWindow && failure == null }
 
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
