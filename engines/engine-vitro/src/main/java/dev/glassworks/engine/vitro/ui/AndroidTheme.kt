@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.res.Configuration
+import android.view.View
 import android.view.Window
 import android.widget.EditText
 import dev.glassworks.engine.vitro.panels.nativePanel
@@ -60,7 +61,7 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
 
     private fun now() = (owner.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    private fun inUse() = owner.sheetOpen || owner.nativePanel != null || OpenDialogs.any() || OpenMenus.any(owner) ||
+    private fun inUse() = owner.sheetOpen || owner.nativePanel != null || OpenDialogs.any(owner) || OpenWindows.holdsCards(owner) ||
         owner.session?.stateDraws?.fingerOn == true || typing()
 
     /** A field can keep the focus for days with nobody there: one that stays the same for [STILL] looks isn't typed in. */
@@ -74,7 +75,7 @@ internal class AndroidTheme(private val owner: VitroView, private val follow: ()
     companion object {
         const val LOOK_MS = 1_000L
 
-        /** Two minutes: only a to-do list keeps what somebody hasn't sent, any other field starts over. */
+        /** Two minutes: what's typed stays ([TypedFields]), but a letter typed right then is lost, and in a pop-up all of it. */
         const val STILL = 120
     }
 }
@@ -85,6 +86,12 @@ internal object OpenDialogs {
 
     fun add(window: Window) { windows += window }
 
-    /** By its parent, which a dialog has from show() on: it's attached only a frame later. */
-    fun any(): Boolean = windows.any { it.peekDecorView()?.parent != null }
+    /**
+     * One is in sight over [owner]'s activity. By its parent, which a dialog has from show() on: it's attached only a frame later.
+     * One that [OpenWindows] hides keeps its parent.
+     */
+    fun any(owner: VitroView): Boolean {
+        val activity = OpenWindows.activityOf(owner.context)
+        return windows.any { w -> OpenWindows.activityOf(w.context) === activity && w.peekDecorView()?.let { it.parent != null && it.visibility == View.VISIBLE } == true }
+    }
 }

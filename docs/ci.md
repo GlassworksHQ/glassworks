@@ -136,6 +136,20 @@ jobs**: every screen is then drawn afresh, in as many shards as that takes. Remo
 for other pull requests until the nightly, or a full manual run on main, saves a new one. **Re-run failed jobs** checks the
 same screens again, so it doesn't clear a true red.
 
+**A set can outlive a change of its key** (`tools/vitro-parity/lib/keptset.mjs`). A pull request that changes the code that
+drives or reads the page also draws the day's sample of 40 screens, which turns daily until every screen had its turn.
+Every screen it draws that has a stored picture is compared with it. When all match, `vitro-parity-kept` leaves a note, and
+runs with the new key use the old set; the job summary names the key the pictures were drawn with. Any difference, a shard
+that didn't report, or too few judged screens leaves no note, and runs with that key draw every screen afresh. A change to
+what the pictures are drawn from (the fake home, Home Assistant's frontend, the pins, the fixtures) always ends the set, and
+no set older than 36 hours is used. A change that
+alters how one kind of screen is captured (one dialog, one panel) can slip past the sample, unless the pull request's own
+cases show it: put the `device-fresh` label on such a pull request before its draw, and it leaves no note. A note that is
+already there counts until the next full run on main, and the label then only makes the runs of the pull request that has it
+draw afresh. Two such pull requests merged one after the other give a key neither of them proved. The
+nightly draws everything afresh all the same, and `vitro-parity-web-cache` counts how many of its pictures differ from the set
+before it: that shows over time whether a kept set misses a change.
+
 A pull request's draw of 10 shards or more starts only once `app` is green (`vitro-parity-go`). When `app` isn't, that
 job is red and says the pictures weren't drawn. **Re-run failed jobs** runs the failed app test again and then starts
 the draw by itself. For a red that isn't the change's own, add the `device-draw-anyway` label, say so in the pull

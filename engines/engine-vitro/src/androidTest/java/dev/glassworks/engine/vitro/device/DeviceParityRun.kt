@@ -293,6 +293,7 @@ class DeviceParityRun {
         val toast = batch.optJSONObject("toast")
         val popup = batch.optString("popup").takeIf { batch.has("popup") && !batch.isNull("popup") && it.isNotEmpty() }
         val cardTap = batch.optJSONObject("cardTap")?.let(CardTapStep::of)
+        val cardZoom = batch.optBoolean("cardZoom", false)
         val regionSpecs = batch.optJSONArray("regions")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
@@ -878,6 +879,16 @@ class DeviceParityRun {
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(1, otherSlots = null)
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: the pop-up $popup didn't open")
+            }
+            // A card's own charts zoomed (`card_zoom`, #3784): the page's by its probe, which waits for them, Vitro's here.
+            if (ready && cardZoom && engine == "vitro") for (n in 1..3) {
+                if (!CardTapStep.awaitGraph({ onMain { CardZoomStep.drawn(page.view) } })) Log.w(TAG, "$id vitro: zoomed without its charts")
+                onMain { CardZoomStep.zoom(page.view) }
+                SystemClock.sleep(CardTapStep.SETTLE_MS)
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(expect, otherSlots)
+                if (!ready || onMain { CardZoomStep.shows(page.view) }) break
+                Log.w(TAG, "$id vitro: its charts were made again after zoom $n")
             }
             // A touched card (tools/vitro-parity/lib/cardtap.mjs): one finger's tap on it, then the wait again.
             if (ready && cardTap != null) {
