@@ -335,7 +335,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         if (bmp != null) {
                             shownMediaUrl = target
                             showBitmap(bmp)
-                        } else broken?.show()
+                        } else {
+                            shownMediaUrl = null
+                            broken?.show()
+                        }
                     }
                 }
             } else {

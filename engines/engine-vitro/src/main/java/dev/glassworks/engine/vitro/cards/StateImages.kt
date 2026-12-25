@@ -68,7 +68,11 @@ internal class StateImageLoader(
                 if (bmp != null) {
                     shown = url
                     show(bmp)
-                } else failed()
+                } else {
+                    // The one before is asked for again when its state is back.
+                    shown = null
+                    failed()
+                }
             }
         }
     }
