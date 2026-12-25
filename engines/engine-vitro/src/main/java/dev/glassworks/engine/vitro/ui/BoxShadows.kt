@@ -77,7 +77,8 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
 
     /**
      * What a tile is copied with, unfiltered but for a [soft] one, which is drawn larger than it is. Said here, as a new Paint filters
-     * bitmaps by itself from Android 10 on.
+     * bitmaps by itself from Android 10 on: with one, a page of small shadows skipped 7 points more refreshes than without, for the same
+     * picture (Shelly Wall Display XL, 2026-12-25; why isn't known).
      */
     private val copy = Paint().apply { isFilterBitmap = soft }
     private val from = Rect()
