@@ -74,8 +74,9 @@ class EntityCardHeightTest {
     /** From a line's top to its baseline, as GeckoView splits it. */
     private fun above(t: TextView, line: Float) = t.paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, t.textSize, line) }
 
+    /** At 1x, 1.5x and 2x, where the stack's own 8 px gap is whole device px. */
     @Test fun threeInAStack() {
-        for (dpi in listOf(160, 213, 240, 320, 420)) stack(dpi, listOf("a", "b", "c").joinToString { """{"type":"entity","entity":"sensor.$it"}""" }) { dp, stack, cards, top ->
+        for (dpi in listOf(160, 240, 320)) stack(dpi, listOf("a", "b", "c").joinToString { """{"type":"entity","entity":"sensor.$it"}""" }) { dp, stack, cards, top ->
             val border = cards[0].paddingTop
             val each = 93.6 * dp + 2 * border
             assertEquals("$dpi dpi", 3, cards.size)

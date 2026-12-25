@@ -98,6 +98,7 @@ class BrokenPictureTest {
             val inner = 320 - card.paddingLeft - card.paddingRight
             assertEquals("$type: 16:9", inner * 9 / 16.0 + 2 * card.paddingTop, card.height.toDouble(), 1.0)
             val bmp = picture(card)
+            java.io.File("build/broken-$type.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertEquals("$type: gray", Color.GRAY, bmp.getPixel(60, 40))
             val icon = (0 until card.height).flatMap { y -> (0 until 320).filter { x -> bmp.getPixel(x, y) == 0xFF505050.toInt() }.map { it to y } }
             assertTrue("$type: its picture, ${icon.size} px", icon.size > 200)
