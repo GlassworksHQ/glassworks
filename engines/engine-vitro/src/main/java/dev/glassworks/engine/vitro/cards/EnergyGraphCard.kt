@@ -252,8 +252,9 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             showLegend()
             graph?.let { g -> data?.let { sayNoData(g, it) } }
         }
-        if (kind == Kind.POWER) host.draw(chart.heightCss) { z, w, h -> scene(drawn, z, w, h) }
-        else host.draw(chart.heightCss) { z, w, h, pan -> moved(drawn, z, w, h, pan) }
+        host.draw(chart.heightCss, aside(drawn).takeIf { kind == Kind.POWER }) { z, w, h, pan ->
+            if (kind == Kind.POWER && pan == null) scene(drawn, z, w, h) else moved(drawn, z, w, h, pan)
+        }
         // Once: a finger may be on it as it's drawn again.
         if (listens) return
         chart.setOnClickListener { guardedCallback("energy") { box(Float.NaN, Float.NaN, dragged = false) } }
@@ -296,6 +297,22 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         // What shows, for the box too.
         laidOut = had.layout
         return had.scene
+    }
+
+    /** What fingers want of the power chart: its lines for a window from the graph thread, and all of it once they're gone. */
+    private fun aside(drawn: EnergyChart) = ChartAside({ z, w, h, pan ->
+        val now = drawn.at(z)
+        pan.axis = now.values
+        now.Layout(w, h).let { { it.scene(ctx, pan) } }
+    }) { z, w, h, done ->
+        val turn = lines.last
+        val layout = drawn.at(z).Layout(w, h)
+        GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
+            guarded("energy") {
+                if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
+                done()
+            }
+        }
     }
 
     /** [drawn] at [zoom], also while fingers move it ([ChartPan]). */

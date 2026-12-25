@@ -44,6 +44,15 @@ class ChartPan(val drawn: ChartZoom?, var axis: Triple<ECharts.ValueScale, List<
 }
 
 /**
+ * For a chart whose lines are made on the graph thread. [lines], for a window, its size and a [ChartPan] to fill in: what makes
+ * them there. [whole] makes all of the chart for a window and calls back once the chart has it.
+ */
+internal class ChartAside(
+    val lines: (ChartZoom, Float, Float, ChartPan) -> () -> ChartScene,
+    val whole: (ChartZoom, Float, Float, () -> Unit) -> Unit,
+)
+
+/**
  * A chart's lines or bars in a layer of their own over it, which each frame of a pinch only moves and stretches: the render
  * thread then places a picture instead of painting them. They're drawn anew once they'd be stretched too far, an end of them
  * would show, or one of them would be cut off at the axis. The layer is there only while it's shown, and TalkBack never
@@ -51,7 +60,10 @@ class ChartPan(val drawn: ChartZoom?, var axis: Triple<ECharts.ValueScale, List<
  */
 internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.context) {
     private var scene: ChartScene? = null
-    private var at = ChartZoom.WHOLE
+
+    /** The window the lines were drawn for. */
+    var at = ChartZoom.WHOLE
+        private set
     private var drawn = ChartZoom.WHOLE
     private var x0 = 0f
 

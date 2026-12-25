@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cardMoves
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
 
@@ -60,14 +61,22 @@ internal class ZoomableChart(
     /** Its height without a slider, and its scene for a window, a width and a height, CSS px. */
     fun draw(heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene) = drawn(heightCss, scene, null)
 
-    /** The same for a chart whose lines can be drawn apart ([ChartPan]): while fingers move it, they're moved and stretched. */
-    fun draw(heightCss: Float, scene: (ChartZoom, Float, Float, ChartPan?) -> ChartScene) = drawn(heightCss, { z, w, h -> scene(z, w, h, null) }, scene)
+    /**
+     * The same for a chart whose lines or bars can be drawn apart ([ChartPan]): while fingers move it, they're moved and
+     * stretched. [aside]: they're made on the graph thread.
+     */
+    fun draw(heightCss: Float, aside: ChartAside? = null, scene: (ChartZoom, Float, Float, ChartPan?) -> ChartScene) =
+        drawn(heightCss, { z, w, h -> scene(z, w, h, null) }, scene, aside)
 
     private var apart: ((ChartZoom, Float, Float, ChartPan?) -> ChartScene)? = null
+    private var aside: ChartAside? = null
     private var stretch: ChartStretch? = null
 
-    private fun drawn(heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene, apart: ((ChartZoom, Float, Float, ChartPan?) -> ChartScene)?) {
+    private fun drawn(
+        heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene, apart: ((ChartZoom, Float, Float, ChartPan?) -> ChartScene)?, aside: ChartAside? = null,
+    ) {
         this.apart = apart
+        this.aside = aside
         naturalCss = heightCss
         this.scene = scene
         overlay()
@@ -143,48 +152,83 @@ internal class ZoomableChart(
     fun sceneSize(): Pair<Float, Float>? = chart.sceneSize()?.let { (w, h) -> w to (h - below).coerceAtLeast(0f) }
 
     private fun redraw() {
+        val z = zoom
+        removeCallbacks(rest)
+        if (apart != null && unsettled && (touched || slider?.pressed == true)) return move(z, anew = false)
+        val later = aside
+        val size = sceneSize()
+        if (!moving || later == null || size == null) return whole()
+        // The lines stay where the fingers left them until all of the chart is there.
+        later.whole(z, size.first, size.second) { if (moving && z == zoom && later === aside && !touched) whole() }
+    }
+
+    /** All of it, with nothing apart. */
+    private fun whole() {
         val draw = scene ?: return
         val z = zoom
         val below = below
-        removeCallbacks(rest)
-        val parts = apart
-        if (parts != null && unsettled && (touched || slider?.pressed == true)) return move(parts, z, below, anew = false)
         still()
         chart.setSizedScene { w, h -> draw(z, w, (h - below).coerceAtLeast(0f)) }
     }
 
-    /** A frame with fingers on it: the lines there are, moved and stretched, or anew if they don't do any more. */
-    private fun move(parts: (ChartZoom, Float, Float, ChartPan?) -> ChartScene, z: ChartZoom, below: Float, anew: Boolean) {
+    /** A frame with fingers on it: the lines there are, moved and stretched, or [anew] if they don't do any more. */
+    private fun move(z: ChartZoom, anew: Boolean) {
+        val parts = apart ?: return
+        val below = below
         val over = stretch ?: ChartStretch(ctx).also {
             stretch = it
             addView(it, 1, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
-        if (!moving) { moving = true; dev.glassworks.engine.vitro.ui.cardMoves(this, true) }
+        if (!moving) { moving = true; cardMoves(this, true) }
         // Not laid out yet: it comes with the slider, in the first frame.
-        val ready = over.height > 0
-        val keep = !anew && over.does(z)
+        if (over.height == 0) return chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), null) }
+        var keep = !anew && over.does(z)
+        if (!keep && aside != null) {
+            make(over, z)
+            // Meanwhile the ones there are. Before the first, the chart stays as it is.
+            if (!over.shows) return
+            keep = true
+        }
         val pan = ChartPan(if (keep) null else over.around(z), if (keep) over.axis else null)
-        if (!ready) return chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), null) }
         chart.setSizedScene { w, h -> parts(z, w, (h - below).coerceAtLeast(0f), pan) }
         val now = chart.builtScene ?: return
         if (keep) over.place(now) else chart.stretch().let { (sx, sy) -> over.take(now, z, pan, sx, sy) }
-        if (keep) postDelayed(rest, REST_MS)
+        if (z != over.at) postDelayed(rest, REST_MS)
+    }
+
+    private var making = false
+
+    /** The lines for [z] from the graph thread, one at a time: a window that's passed by then is left out. */
+    private fun make(over: ChartStretch, z: ChartZoom) {
+        val from = aside ?: return
+        val (w, h) = sceneSize() ?: return
+        if (making) return
+        making = true
+        val pan = ChartPan(over.around(z))
+        val lines = from.lines(z, w, h, pan)
+        GraphWork.run(ctx.main, { runCatching(lines) }) { made ->
+            making = false
+            if (!moving) return@run
+            // New data has come since: its own lines, then.
+            if (from !== aside) return@run move(zoom, anew = true)
+            chart.stretch().let { (sx, sy) -> over.take(made.getOrNull() ?: return@run, z, pan, sx, sy) }
+            // The fingers may be gone, and the rest of the chart on its way.
+            removeCallbacks(rest)
+            move(zoom, anew = false)
+        }
     }
 
     private var moving = false
 
     /** The fingers rest: the lines as they should be, meanwhile. */
-    private val rest = Runnable {
-        val parts = apart
-        if (parts != null && moving) move(parts, this@ZoomableChart.zoom, if (roomy && !grows) ROOM else 0f, anew = true)
-    }
+    private val rest = Runnable { if (moving) move(this@ZoomableChart.zoom, anew = true) }
 
     /** All in one again. */
     private fun still() {
         if (!moving) return
         moving = false
         stretch?.drop()
-        dev.glassworks.engine.vitro.ui.cardMoves(this, false)
+        cardMoves(this, false)
     }
 
     /** Its window has changed since [onSettled] was last told. */

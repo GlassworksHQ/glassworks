@@ -824,33 +824,14 @@ class ZoomableChartTest {
         }
     }
 
-    /** The lines' own layer takes no room: laid out again after a pinch, the card has its legend, slider and button as before it. */
-    @Test fun aPinchLeavesTheLegendTheSliderAndTheButtonWhereTheyAre() {
+    @Test fun fingersOnAHistoryGraphLeaveAllAroundItAsItIs() {
         for (height in listOf(ViewGroup.LayoutParams.WRAP_CONTENT, 500)) {
             val card = if (height > 0) both(JSONObject().put("grid_options", JSONObject().put("rows", 8)), height = height) else twoLines()
-            val line = hosts(card).last()
-            val legend = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartLegendView>().last()
-            fun again() { card.requestLayout(); all(card).forEach { it.forceLayout() }; idle() }
-            fun bounds(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { card.offsetDescendantRectToMyCoords(v, it) }
-            val before = Triple(card.height, line.height, bounds(legend))
-            pinch(line.chart)
-            again()
-            assertEquals("fingers down, $height", before, Triple(card.height, line.height, bounds(legend)))
-            touch(line.chart, secondUp, 140f to 30f, 320f to 30f)
-            touch(line.chart, MotionEvent.ACTION_UP, 140f to 30f)
-            idle()
-            again()
-            assertEquals("the fingers gone, $height", before, Triple(card.height, line.height, bounds(legend)))
-            assertTrue(line.zoom.isZoomed)
-            val (bar, button) = slider(line)!! to reset(line)!!
-            for (v in listOf(bar, button)) assertTrue("in the card, $height: ${bounds(v)}", bounds(v).let { it.height() > 0 && it.bottom <= before.third.top + 1 })
-            button.performClick()
-            idle()
-            assertTrue("the button still works", !line.zoom.isZoomed)
+            ChartPinches(card, hosts(card).last(), "history, $height", ::idle).check()
         }
     }
 
-    /** Zooming out, no line is ever cut off at the axis: they're drawn anew as the first value would leave it, and no more often. */
+    /** Zooming out, no line is ever cut off at the axis: they're drawn anew as the first of them would leave it, and seldom otherwise. */
     @Test fun aLineThatWouldLeaveTheAxisIsDrawnAnewAtOnce() {
         val line = hosts(twoLines()).last()
         line.show(45.0, 55.0)
@@ -872,44 +853,5 @@ class ZoomableChartTest {
         assertEquals(emptyList<String>(), said)
         val drawn = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<dev.glassworks.engine.vitro.cards.ChartStretch>().single().drawings
         assertTrue("drawn $drawn times in 30 steps", drawn in 3..12)
-    }
-
-    /** The trial of #4221: pictures of a pinch, of a rest in it and of its end, to look at. */
-    @Test fun picturesOfAPinch() {
-        val dir = java.io.File("build/stretch").apply { mkdirs() }
-        val said = StringBuilder()
-        for (out in listOf(false, true)) {
-            val card = twoLines()
-            val line = hosts(card)[1]
-            if (out) { line.show(40.0, 60.0); idle() }
-            fun frame() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
-            fun picture(name: String) = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888).also {
-                it.eraseColor(-1)
-                card.draw(android.graphics.Canvas(it))
-                java.io.File(dir, "$name-${if (out) "out" else "in"}.png").outputStream().use { f -> it.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, f) }
-            }
-            val v = line.chart
-            val (a, b) = if (out) 100f to 400f else 230f to 270f
-            touch(v, MotionEvent.ACTION_DOWN, a to 90f, after = 1_000)
-            touch(v, secondDown, a to 90f, b to 90f)
-            val step = if (out) -8 else 5
-            for (i in 1..14) {
-                touch(v, MotionEvent.ACTION_MOVE, (a - step * i) to 90f, (b + step * i) to 90f)
-                frame()
-                val layer = (0 until line.childCount).map { line.getChildAt(it) }.filterIsInstance<dev.glassworks.engine.vitro.cards.ChartStretch>().singleOrNull()
-                said.append("out=$out step $i ${line.zoom} shows=${layer?.shows} k=${(layer?.getChildAt(0))?.scaleX} x=${layer?.getChildAt(0)?.translationX} clipped=${v.builtScene!!.strokes.count { it.clip != null }}\n")
-                if (i == 8 || i == 14) picture("step$i")
-            }
-            val before = times(v)
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(150))
-            assertEquals("a rest changes no times", before, times(v))
-            picture("rest")
-            touch(v, secondUp, a to 90f, b to 90f)
-            touch(v, MotionEvent.ACTION_UP, a to 90f)
-            idle()
-            picture("end")
-            said.append("end clipped=${v.builtScene!!.strokes.count { it.clip != null }}\n")
-        }
-        java.io.File(dir, "said.txt").writeText(said.toString())
     }
 }

@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.RectF
 import android.os.Looper
 import android.view.View
@@ -236,6 +238,47 @@ class StatisticsZoomTest {
             assertNotNull(type, all(card).singleOrNull { it is ChartZoomSlider && it.isShown })
             val lo = chart.chart.builtScene!!.let { it.timeAt(it.plot!!.left) }
             assertTrue("$type: 40 % on", lo > start + 15 * hour)
+        }
+    }
+
+    @Test fun fingersOnAStatisticsGraphLeaveAllAroundItAsItIs() {
+        for (type in listOf("line", "bar")) {
+            val card = card(type)
+            ChartPinches(card, host(card), "statistics, $type") { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }.check()
+        }
+    }
+
+    /** The layer is just where the chart itself would draw its bars and lines, also where its end has a bar's room and where not. */
+    @Test fun whatIsDrawnApartIsWhereItWouldBe() {
+        for (type in listOf("line", "bar")) {
+            val card = card(type)
+            val chart = host(card)
+            // From its middle out to both ends.
+            chart.show(42.0, 58.0)
+            settle()
+            val fingers = ChartPinches(card, chart, type) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)) }
+            var drawings = 0
+            var compared = 0
+            fingers.move(100f to 400f, 230f to 270f, steps = 20) {
+                val l = fingers.layer?.takeIf { it.shows && it.drawings != drawings } ?: return@move
+                drawings = l.drawings
+                val apart = fingers.picture()
+                val zoom = chart.zoom
+                val scene = chart.chart.builtScene!!
+                val whole = Bitmap.createBitmap(apart.width, apart.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(-1) }
+                // The same frame, with all of it in the one scene.
+                scene.series.forEach { if (it is ChartScene.Fill) scene.fill(it) }
+                scene.series.forEach { if (it is ChartScene.Stroke) scene.stroke(it) else if (it is ChartScene.Lines) scene.lines(it) }
+                l.visibility = View.INVISIBLE
+                Canvas(whole).let { c -> c.save(); chart.draw(c); c.restore() }
+                l.visibility = View.VISIBLE
+                val p = scene.plot!!
+                val inside = { b: Bitmap -> Bitmap.createBitmap(b, p.left.toInt() + 3, p.top.toInt() + 3, p.width().toInt() - 6, p.height().toInt() - 6) }
+                val off = ChartPinches.differ(inside(apart), inside(whole), by = 60)
+                assertTrue("$type at $zoom: $off px differ", off < p.width() * p.height() / 100)
+                compared++
+            }
+            assertTrue("$type: compared $compared", compared >= 2)
         }
     }
 
