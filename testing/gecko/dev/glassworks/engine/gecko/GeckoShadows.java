@@ -163,9 +163,9 @@ public final class GeckoShadows {
         @Implementation
         protected static GeckoResult<GeckoPreferenceController.GeckoPreference<?>> getGeckoPref(String pref) {
             GeckoPreferenceController.GeckoPreference<?> p = allocate(GeckoPreferenceController.GeckoPreference.class);
-            setField(p, "pref", pref);
-            setField(p, "defaultValue", secureHosts);
-            setField(p, "userValue", secureHostsInProfile);
+            setField(p, GeckoPreferenceController.GeckoPreference.class, "pref", pref);
+            setField(p, GeckoPreferenceController.GeckoPreference.class, "defaultValue", secureHosts);
+            setField(p, GeckoPreferenceController.GeckoPreference.class, "userValue", secureHostsInProfile);
             return GeckoResult.fromValue(p);
         }
 
