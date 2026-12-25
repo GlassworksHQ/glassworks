@@ -674,7 +674,7 @@ class SetupFlowTest {
         assertFalse("nobody signed in: the dashboard", show(PocketActivity::class.java).isFinishing)
         dashboard!!.pause().stop()
         started()
-        PocketSetupActivity.addAnother(app)
+        PocketSetupActivity.addAnother(dashboard!!.get())
         assertEquals(listOf(PocketSetupActivity::class.java.name), started())
         val pages = engine.loads.size
         add(kept)
@@ -685,7 +685,7 @@ class SetupFlowTest {
 
         // One that is still there, and not made again.
         type(away)
-        PocketSetupActivity.addAnother(app)
+        PocketSetupActivity.addAnother(activity)
         controller.newIntent(PocketSetupActivity.addHome(app))
         idle()
         assertTrue(texts().toString(), "Looking for your home" in texts())
@@ -698,6 +698,7 @@ class SetupFlowTest {
         add(); type(away); logIn(away)
         see("Hi, Alex")
         declined.set(null, homes.all.last().id) // as dropAdded does when it can't be removed
+        activity.finish()
         controller.pause().stop().destroy()
         assertFalse("not over and over", show(PocketActivity::class.java).isFinishing)
         declined.set(null, null) // the next start
