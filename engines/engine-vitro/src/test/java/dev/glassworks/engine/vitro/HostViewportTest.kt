@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.ButtonCardCss
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -191,6 +192,38 @@ class HostViewportTest {
         assertSame("still shown: not built again", now, vv.viewCache[0])
         vv.keyboardOver(700, 650, left = 300)
         assertSame("nor for the keyboard", now, vv.viewCache[0])
+    }
+
+    /**
+     * What somebody types stays as the page's size gives another answer to an `@media` (#4061): the card with the query in its
+     * own sheet, whose config is another one then, one in a stack with it, and one beside it.
+     */
+    @Test fun whatIsTypedStaysAsAMediaQueryAnswersOtherwise() {
+        store.putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 127)))
+        store.putLocal(EntityState("input_text.note", "old", mapOf("min" to 0, "max" to 100, "mode" to "text")))
+        val css = """"card_mod": {"style": "@media (max-width: 600px) { ha-card { background: #00ff00; } }"}"""
+        val note = """{"type": "entities", "entities": ["input_text.note"]"""
+        for ((what, cards) in listOf(
+            "its own query" to """{"type": "todo-list", "entity": "todo.shopping", $css}""",
+            "a row's card" to "$note, $css}",
+            "a stack's query" to """{"type": "vertical-stack", $css, "cards": [$note}]}""",
+            "in a stack beside one" to """{"type": "vertical-stack", "cards": [${tile(0, "@media (max-width: 600px) { ha-card { opacity: 0.5; } }")}, $note, $css}]}""",
+            "in a conditional card" to """{"type": "conditional", "conditions": [], "card": $note, $css}}""",
+            "beside one" to """$note}, ${tile(0, "@media (max-width: 600px) { ha-card { opacity: 0.5; } }")}""",
+        )) {
+            val vv = page(700, 700, """{"cards": [$cards]}""")
+            fun field() = all(vv).filterIsInstance<EditText>().single { it.isShown }
+            for ((width, text) in listOf(500 to "Milk and br", 700 to "Milk and bread")) {
+                val old = field()
+                old.requestFocus()
+                old.setText(text)
+                old.setSelection(4, 8)
+                vv.resize(width, 700)
+                assertNotSame("$what, $width: built again", old, field())
+                assertEquals("$what, $width: the text", text, field().text.toString())
+                assertEquals("$what, $width: its focus and cursor", Triple(true, 4, 8), Triple(field().isFocused, field().selectionStart, field().selectionEnd))
+            }
+        }
     }
 
     /** A web card beside a card with an `@media` keeps its page and its size as the view is built again for the answer, as it does without one. */
