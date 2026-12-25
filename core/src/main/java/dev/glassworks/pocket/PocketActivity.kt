@@ -256,6 +256,7 @@ class PocketActivity : Activity() {
         val p = page ?: return
         loaded = true
         openedAt = prefs.haBase
+        openedFor = prefs.homes?.current?.base
         val login = if (HaAuth.signedIn && auth.loginBase == prefs.haBase) null else auth.loginPage()
         if (login != null) {
             VitroSentinel.setupShown() // no dashboard on this start
@@ -279,11 +280,15 @@ class PocketActivity : Activity() {
     /** [page] was told to load something. */
     private var loaded = false
 
-    /** The address [page] is at, and got its tokens for. */
+    /** The address [page] is at, and got its tokens for, and the one the home went by then ([Home.base]). */
     private var openedAt: String? = null
+    private var openedFor: String? = null
 
-    /** That's none of the home's any more: Home Assistant named another one, or someone changed it. The page gets no token there now. */
-    private val leftBehind get() = loaded && !pageGone && withHome { homes, home -> openedAt?.let { !HomeReach.isIts(homes, home, it) } } == true
+    /**
+     * The page is at the home's second address, and that's none of its own any more: Home Assistant named another one, or
+     * someone changed it. The page gets no token there now. A home that goes by another one itself opens anew ([changeHome]).
+     */
+    private val leftBehind get() = loaded && !pageGone && withHome { homes, home -> home.base == openedFor && openedAt?.let { !HomeReach.isIts(homes, home, it) } == true } == true
 
     private inline fun <R> withHome(ask: (Homes, Home) -> R): R? = prefs.homes?.let { homes -> homes.current?.takeIf { it.base != null }?.let { ask(homes, it) } }
 
@@ -654,6 +659,7 @@ class PocketActivity : Activity() {
         showConnecting(url)
         loaded = true
         openedAt = url
+        openedFor = null
         page?.load(auth.loginPageAt(url, where, plain))
     }
 

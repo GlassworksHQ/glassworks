@@ -1258,7 +1258,7 @@ class PocketModeTest {
     private val HOME = "home".hashCode().toLong()
 
     /** [pocket] at a home with an address of its own network, known by the look "home". */
-    private fun atHome(outside: String? = remote, sure: Boolean = true, inside: String = local): PocketActivity {
+    private fun atHome(outside: String? = remote, sure: Boolean = true, inside: String = local, wait: Long = 3_000): PocketActivity {
         val local = inside
         KioskPrefs(app).urlSetting = "$local/lovelace/0"
         assertTrue(choose(pocket = true))
@@ -1271,7 +1271,7 @@ class PocketModeTest {
         opened = c
         pass(48)
         c.seen()
-        pass(3_000) // the first start's words come once its picture stands
+        pass(wait) // the first start's words come once its picture stands
         return c.get()
     }
     private fun leaveAndComeBack(meanwhile: () -> Unit) { opened!!.pause().stop(); meanwhile(); opened!!.restart().resume(); idle() }
@@ -1369,12 +1369,14 @@ class PocketModeTest {
 
     /** It comes up over a page someone is using. */
     @Test fun theSmallQuestionTakesNoTapThatWasMeantForThePage() = withBothAddresses {
-        on("cafe")
+        on(null)
         val a = atHome()
         drawn()
+        on("cafe")
+        networkSays()
         fun yes(): android.view.View? = views(a.window.decorView).filterIsInstance<android.widget.TextView>().singleOrNull { it.isShown && it.text.toString() == "Yes" }
             ?.let { v -> generateSequence<android.view.View>(v) { it.parent as? android.view.View }.first { it.hasOnClickListeners() } }
-        await("the question: ${texts(a)}") { pass(48); yes() }.performClick()
+        await("the question: ${texts(a)}") { pass(16); yes() }.performClick()
         assertEquals(HOME, KioskPrefs(app).homes!!.current!!.sure)
         pass(1_100)
         yes()!!.performClick()
@@ -1461,7 +1463,7 @@ class PocketModeTest {
     }
 
     @Test fun onANetworkThatLooksLikeHomeItStartsOutsideAndMovesInOnceItsSure() = withBothAddresses { ha ->
-        val a = atHome(sure = false)
+        val a = atHome(sure = false, wait = 48) // it moves in by itself only for someone who just came
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
         drawn()
         await("moved in: ${loads()}") { idle(); true.takeIf { loads().last().startsWith("$local/") } }
@@ -1534,6 +1536,7 @@ class PocketModeTest {
         on(null)
         val a = atHome(outside = null)
         secondInBrowser()
+        idle()
         tap(a, "Open another home")
         assertTrue(texts(a).toString(), "Addresses" in texts(a) && "The other house" in texts(a))
         tap(a, "Addresses")
@@ -1672,7 +1675,7 @@ class PocketModeTest {
         app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
         KioskPrefs(app).urlSetting = "$local/lovelace/0"
         KioskPrefs(app).auth = StoredAuth(local, "$local/glassworks/", "made-up-refresh")
-        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(networks = listOf("home"), sure = HOME, other = HomeAddress(remote, "manual", checked = true)) }
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(networks = listOf("home"), sure = HOME) } // nobody answers here, and with a second address it would be there by now
         assertTrue(app.glassworks.engine is VitroEngine)
         val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
         opened = c
