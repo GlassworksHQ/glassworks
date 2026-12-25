@@ -146,6 +146,67 @@ class ShardPaneTest {
         p.stop()
     }
 
+    @Test fun `a screen that went dark can come back to the screensaver`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var now = 60_000L
+        var card = false
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, { card }, { now })
+        display.idle(60_000)
+        assertTrue(display.showing)
+        // A card was in front as it went dark, and left in the dark, where nobody counts.
+        card = true
+        display.idle(61_000)
+        display.idle(0)
+        card = false
+        display.idle(24 * 60 * 60 * 1000L)
+        assertTrue("somebody walks up", display.showing)
+        display.idle(0)
+        assertFalse(display.showing)
+        now += 5_000
+        display.idle(65_000)
+        assertTrue("still due", display.showing)
+        display.dismiss()
+        display.idle(65_000)
+        assertFalse("a touch starts the delay again", display.showing)
+        display.idle(0)
+        display.idle(24 * 60 * 60 * 1000L)
+        assertTrue("dark right after it, and somebody walks up", display.showing)
+        p.stop()
+    }
+
+    @Test fun `someone who lights a locked screen finds the screensaver, though the window has no focus yet`() {
+        val p = pane(object : TestShard() {
+            override fun start(context: ShardContext) {
+                context.screensaver.register { ctx, _ -> View(ctx) }
+            }
+        })
+        p.start()
+        val root = android.widget.FrameLayout(app)
+        var focus = false
+        var due = true
+        var arriving = true
+        val covered = { dev.glassworks.PanelCover.covered(screenOn = true, windowFocus = dev.glassworks.PanelCover.focus(focus, due, arriving), panelLayer = false) }
+        val display = IdleDisplay(root, { p.screensaver }, 60_000, covered, { 200_000L })
+        display.idle(130_000)
+        assertTrue("before the focus", display.showing)
+        focus = true
+        due = false
+        arriving = false
+        display.onPreDraw()
+        display.idle(131_000)
+        assertTrue("and after it", display.showing)
+        focus = false
+        display.onPreDraw()
+        assertFalse("a window in front of it", display.showing)
+        p.stop()
+    }
+
     @Test fun `the page rests only while the screensaver covers it and is awake before that goes`() {
         val root = android.widget.FrameLayout(app)
         val told = ArrayList<String>()
