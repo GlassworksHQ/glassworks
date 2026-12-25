@@ -50,6 +50,8 @@ class PreviewChangesNothingTest {
     private val base = "http://192.0.2.10:8123"
     private val outside = setOf("Choose a network", "Use another network", "Turn on Wi-Fi", "Sign in on this panel instead")
 
+    private var shards: TestShards? = null
+
     /** On the S1: the app's runtime takes its frame from this when it's first used. */
     private fun onTheS1() = ShadowBuild.setHardware(AqaraS1Plus.HARDWARE)
 
@@ -126,6 +128,11 @@ class PreviewChangesNothingTest {
         h.preview(null)
         h.advance(5_000)
         assertEquals("a saved setting changed", before, saved(h))
+        shards?.let {
+            assertTrue("the shards' tiles were tapped: $tapped", tapped.getValue(ShardsStep.ID).containsAll(listOf("Photos", "Intercom", "Continue")))
+            assertEquals("nothing is downloaded", emptyList<String>(), it.installs.map { i -> i.first })
+            assertEquals("nor picked for later", emptyList<String>(), it.offers.map { o -> o.id }.filter { id -> it.shards.picked(id) || it.shards.picked(id, preview = true) })
+        }
         assertNull("something of Android's was opened", shadowOf(h.activity).nextStartedActivity)
         assertEquals("a permission was asked for", started, shadowOf(h.activity).lastRequestedPermission)
         assertEquals("a page was loaded", emptyList<String>(), h.events.drop(events).filter { ".load " in it })
@@ -133,7 +140,7 @@ class PreviewChangesNothingTest {
     }
 
     /** A panel in use: signed in, added, every step answered. This is what the previews on a real panel run on. */
-    @Test fun onAPanelInUse() = GeckoPinHarness(prefs = { onTheS1(); online(); it.urlSetting = "$base/lovelace/0"; it.haSeen = true }).use { h ->
+    @Test fun onAPanelInUse() = GeckoPinHarness(prefs = { onTheS1(); shards = TestShards(RuntimeEnvironment.getApplication()).put(); online(); it.urlSetting = "$base/lovelace/0"; it.haSeen = true }).use { h ->
         h.signIn(base)
         h.advance(2_500)
         assertTrue("set up: no setup of its own", !h.setup().isShowing)
@@ -154,7 +161,7 @@ class PreviewChangesNothingTest {
     }
 
     /** A new one, where the steps ask rather than say they're done. */
-    @Test fun onANewPanel() = GeckoPinHarness(prefs = { onTheS1(); online() }).use { h ->
+    @Test fun onANewPanel() = GeckoPinHarness(prefs = { onTheS1(); shards = TestShards(RuntimeEnvironment.getApplication()).put(); online() }).use { h ->
         val tapped = walk(h)
         assertTrue("an address was sent: $tapped", "Connect" in tapped.getValue("signin"))
         assertEquals("and not taken", null, KioskPrefs(h.app).haBase)

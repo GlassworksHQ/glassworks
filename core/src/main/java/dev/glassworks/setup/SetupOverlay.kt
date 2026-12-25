@@ -205,7 +205,8 @@ class SetupOverlay(
     private fun flow(): List<String> = SetupFlow.ids(
         choices.isNotEmpty(),
         stepsById.filter { (_, v) -> v.first != OWN && (model?.preview == true || wanted(v.first)) }.keys.toList(),
-        ownIds,
+        // Nothing to add (they need Android 8, and one that is there already isn't offered): no such step.
+        ownIds.filter { it != ShardsStep.ID || shards == null || shards.offers.isNotEmpty() },
     )
 
     // ---- the pieces
@@ -590,6 +591,7 @@ class SetupOverlay(
     }
 
     private var unfolding = false
+    private var unfoldings = 0
 
     private fun unfold() {
         if (unfolding) return
@@ -597,13 +599,14 @@ class SetupOverlay(
         fun over() { gone(); if (preview) onClosePreview?.invoke() }
         if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
         unfolding = true
+        val run = ++unfoldings
         column.animate().cancel()
         words.animate().alpha(0f).setDuration(220).start()
         var asked = true
         fun go(b: Bitmap?) {
             if (!asked) return
             asked = false
-            if (!unfolding) return
+            if (!unfolding || run != unfoldings) return // called off, or called off and started again
             stage.unfold(b, each = { sky.shown = it }, done = { if (unfolding) over() })
         }
         postDelayed({ go(null) }, PICTURE_MS)
@@ -651,6 +654,7 @@ class SetupOverlay(
     fun hide() {
         cancelFinish()
         panes.forgetPreview()
+        shards?.forgetPreview()
         viewing = null // opened again, it starts on its own step, not the one last looked at
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         manualShown = false
@@ -680,7 +684,14 @@ class SetupOverlay(
 
     private fun cancelFinish() {
         removeCallbacks(opener)
-        if (unfolding) { unfolding = false; stage.fold(); sky.shown = 1f }
+        if (!unfolding) return
+        // Something brought setup back while its last plate became the dashboard: all of the screen comes back.
+        unfolding = false
+        stage.fold()
+        words.animate().cancel()
+        column.alpha = 1f
+        column.translationX = 0f
+        see(1f)
     }
 
     private var seen = 0f
@@ -753,7 +764,9 @@ class SetupOverlay(
         previewChip.put(T("onboarding.preview.close"))
         previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
-        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && m.step != SetupFlow.DONE && previous() != null) View.VISIBLE else View.GONE
+        // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
+        val works = primary in used && !primary.isEnabled
+        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && m.step != SetupFlow.DONE && !works && previous() != null) View.VISIBLE else View.GONE
         bindStage(m)
     }
 
@@ -786,14 +799,14 @@ class SetupOverlay(
         stage.tiles(choices.size + extras)
         val on = BooleanArray(choices.size + extras) { i ->
             if (i >= choices.size) return@BooleanArray shardTiles > 0 ||
-                current >= flow.indexOf(ShardsStep.ID) && shards?.let { it.picked(it.offers[i - choices.size].id) } == true
+                current >= flow.indexOf(ShardsStep.ID) && shards?.let { it.picked(it.offers[i - choices.size].id, m.preview) } == true
             val c = choices[i]
             val asks = stepsById.entries.firstOrNull { it.value.first == i }?.key
             when {
                 m.step == SetupFlow.DONE -> if (c.asksItself) c.on() else panes.wanted(i)
                 current < flow.indexOf(SetupFlow.PANES).coerceAtLeast(0) || choices.isEmpty() -> false
                 c.asksItself -> asks != null && current >= flow.indexOf(asks) && (picked[i] ?: c.on())
-                shown() == SetupFlow.PANES -> panes.shows(i)
+                stepDrawn == SetupFlow.PANES -> panes.shows(i)
                 else -> panes.wanted(i)
             }
         }
@@ -823,9 +836,11 @@ class SetupOverlay(
 
     /** Draws the step. A redraw touches only what changed: the focus stays, and nothing is read out again. */
     private fun draw(m: Model, stepChanged: Boolean) {
+        val before = stepDrawn
+        stepDrawn = null
         used.clear()
         used += cardBody
-        drawStep(m, stepChanged)
+        drawStep(m, entered = stepChanged || shown() != before)
         for (v in shared) {
             val on = v in used
             if ((v.visibility == View.VISIBLE) != on) v.visibility = if (on) View.VISIBLE else View.GONE
@@ -833,21 +848,25 @@ class SetupOverlay(
         }
     }
 
-    private fun drawStep(m: Model, stepChanged: Boolean) {
+    /**
+     * The step whose own words the last draw had; null when that was one of the [Moment]s, or a check. A step may become
+     * the current one under those: it is entered when its own words first come, whoever else saw the change.
+     */
+    private var stepDrawn: String? = null
+
+    private fun drawStep(m: Model, entered: Boolean) {
         primary.isEnabled = true; primary.alpha = 1f
         val shown = shown()
         // Also when the caller saw no change: a pane step's Continue clears `viewing` before the screen draws
         // the current step again, so that draw can't tell (the tablet run on 28c157d: the camera's
         // "Android allows the camera." stayed on Sign in).
-        if (stepChanged || shown != cardStep) status.visibility = View.GONE
+        if (entered || shown != cardStep) status.visibility = View.GONE
         cardStep = shown
         if (shown == null) return
         if (shown == SetupFlow.DONE) {
             cardTitle.put(T("onboarding.done.title"))
             cardBody.put(T("onboarding.done.opening"))
-            // A shard whose download failed after its step was over: said here, once.
-            val late = shards?.failedLate.orEmpty()
-            if (late.isNotEmpty()) showStatus(ShardsStep.said(late), ROSE) else status.visibility = View.GONE
+            status.visibility = View.GONE
             setContent(null)
             // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
             if (m.preview && input == Input.TOUCH) primary.shows(T("onboarding.continue")) { unfold() }
@@ -870,6 +889,7 @@ class SetupOverlay(
             hideKeyboard()
             return
         }
+        stepDrawn = shown
         if (input == Input.NONE) {
             // Nothing here takes a tap: the steps happen on a computer, or on a phone for Sign in. Before Home Assistant
             // added the panel, Sign in is the setup page's, which also finds Home Assistant.
@@ -893,14 +913,14 @@ class SetupOverlay(
                 shown == SetupFlow.HA -> bindHa(m, done)
                 else -> { bindSignin(m, done); null }
             }
-            SetupFlow.PANES -> bindPanes(m, stepChanged)
+            SetupFlow.PANES -> bindPanes(m, entered)
             else -> {
                 // A pane's step fills the card itself (SetupCard.content), slot included, and sets its status
                 // on every draw: it starts from none (SetupCard's promise). Its view stays attached when the step
                 // sets the same one again, so a redraw every couple of seconds never cuts a drag short (#524).
                 status.visibility = View.GONE
                 stepContentSet = false
-                stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, stepChanged) }
+                stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, entered) }
                 if (!stepContentSet) setContent(null)
                 hideKeyboard()
                 return
@@ -1105,10 +1125,10 @@ class SetupOverlay(
         return urlField
     }
 
-    private fun bindPanes(m: Model, stepChanged: Boolean): View {
+    private fun bindPanes(m: Model, entered: Boolean): View {
         cardTitle.put(T("onboarding.panes.title"))
         used -= cardBody
-        if (stepChanged) panes.load()
+        if (entered) panes.load()
         panes.bindTitles()
         foot.put(T("onboarding.panes.foot"))
         used += foot
@@ -1259,8 +1279,12 @@ class SetupOverlay(
 
         fun bindTitles() = tiles.forEachIndexed { i, t -> t.say(choices[i].title, choices[i].detail) }
 
+        /** The cards were read: before that they say nothing, and nothing may be applied from them. */
+        private var loaded = false
+
         /** Reads every card as it is (the step was just entered). */
         fun load() {
+            loaded = true
             choices.indices.forEach { on[it] = choices[it].asksItself || wanted(it) }
             problem = null
             sync()
@@ -1278,10 +1302,12 @@ class SetupOverlay(
         /** Continue: every card, each on its own thread, within [BUDGET_MS] in all; then on, or every problem. */
         fun apply(preview: Boolean) {
             if (applying) return
+            if (!loaded) { load(); redraw(); return }
             if (preview) { previewApplied = on.copyOf(); advance(); return } // nothing applied, nothing told
             applying = true
             problem = null
-            val wanted = on.copyOf()
+            // One that asks on a step of its own has no tile here: it is never turned off from here either.
+            val wanted = BooleanArray(on.size) { on[it] || choices[it].asksItself }
             redraw()
             val budget = panesBudgetMs
             Thread({
@@ -1290,7 +1316,8 @@ class SetupOverlay(
                     applying = false
                     problem = o.problem
                     problemAt = o.answer
-                    if (o.problem == null) onPanesDone?.invoke() else redraw()
+                    // Gone back to from a later step: on with that one, as after every other step ([Host.next]).
+                    if (o.problem == null) { viewing = null; onPanesDone?.invoke() } else redraw()
                 }
             }, "glassworks-setup-panes").apply { isDaemon = true; start() }
         }

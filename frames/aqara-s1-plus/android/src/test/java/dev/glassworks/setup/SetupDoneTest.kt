@@ -141,4 +141,31 @@ class SetupDoneTest {
         assertFalse("set up, lost its Wi-Fi", at(SetupFlow.WIFI, SetupFlow.HA, SetupFlow.SIGNIN))
         assertTrue("a later step", at(SetupFlow.SIGNIN, SetupFlow.WIFI, SetupFlow.HA))
     }
+
+    /** Wi-Fi goes while the last plate becomes the dashboard: setup is back, with all its words and buttons. */
+    @Test
+    fun setupThatComesBackWhileItUnfoldsHasItsWords() {
+        for (touch in listOf(true, false)) for (ms in listOf(1_350L, 1_500L, 1_800L, 2_100L, 2_300L)) {
+            val a = Mockup.activity()
+            val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            val m = SetupOverlay.Model(
+                step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+                haUrl = null, haSource = "", panelIp = "192.0.2.10", signedIn = false,
+            )
+            s.render(m)
+            Mockup.idle()
+            s.finish(m) {}
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+            assertTrue("$ms ms: still there", s.isShowing)
+            s.render(m.copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
+            after(3)
+            assertTrue("$ms ms: up", s.isShowing)
+            val words = SetupEyes.shown(s).filter { it.text.isNotBlank() }.toList()
+            assertTrue("$ms ms: words", words.isNotEmpty())
+            for (t in words) assertEquals("$ms ms, touch $touch: '${t.text}'", 1f, SetupEyes.up(t).fold(1f) { k, v -> k * v.alpha }, 0f)
+            after(5)
+            assertTrue("$ms ms: the end that was called off doesn't come", s.isShowing)
+        }
+    }
 }

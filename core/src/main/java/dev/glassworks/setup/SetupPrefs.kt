@@ -30,6 +30,11 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("extras_answered", false)
         set(v) { sp.edit().putBoolean("extras_answered", v).commit() }
 
+    /** What became of the shards picked in setup, until it was told ([ShardsInSetup]). */
+    var extrasOutcome: String?
+        get() = sp.getString("extras_outcome", null)
+        set(v) { sp.edit().putString("extras_outcome", v).commit() }
+
     val extrasMigrated: Boolean get() = sp.contains("extras_answered")
 
     val dashboardMigrated: Boolean get() = sp.contains("dashboard_answered")

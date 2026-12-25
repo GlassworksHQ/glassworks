@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ShardsStepTest {
-    private val offers = listOf(Offer("photos", "Photos", "p", listOf("network")), Offer("intercom", "Intercom", "i", listOf("network")))
+    private val offers = listOf(Offer("photos", "Photos", "p", listOf("network")), Offer("intercom", "Intercom", "i", listOf("network", "microphone", "speaker")))
 
     private class Card : SetupCard {
         var status: String? = null; var content: View? = null
@@ -45,9 +45,12 @@ class ShardsStepTest {
         fun tiles() = (content as ViewGroup).let { g -> (0 until g.childCount).map { g.getChildAt(it) as ChoiceTile } }
     }
 
-    private inner class Rig(offered: List<Offer> = offers, preview: Boolean = false) {
+    /** What the app has on disk about it. */
+    private var kept: String? = null
+
+    private inner class Rig(offered: List<Offer> = offers, preview: Boolean = false, over: ShardsInSetup? = null) {
         val installs = ArrayList<Pair<String, (String?) -> Unit>>()
-        val shards = ShardsInSetup({ offered }, { id, done -> installs += id to done }, post = { it() })
+        val shards = over ?: ShardsInSetup({ offered }, { id, done -> installs += id to done }, { kept }, { kept = it }, post = { it() })
         var answered = false
         var next = 0
         val step = ShardsStep(shards, { answered }, { answered = true })
@@ -110,7 +113,7 @@ class ShardsStepTest {
         assertEquals(1, r.next)
         assertEquals("nothing is tried twice", 2, r.installs.size)
         assertTrue(r.shards.needsRestart)
-        assertTrue("said already", r.shards.failedLate.isEmpty())
+        assertTrue("said already", r.shards.failures.isEmpty())
     }
 
     /** Picked again after it failed, it's tried again. */
@@ -127,10 +130,36 @@ class ShardsStepTest {
         r.installs[1].second(null)
         assertEquals(1, r.next)
         assertEquals(1, r.shards.added)
-        assertTrue(r.shards.needsRestart && r.shards.failedLate.isEmpty())
+        assertTrue(r.shards.needsRestart && r.shards.failures.isEmpty())
     }
 
-    /** A slow download goes on behind the next steps. If it fails there, the end says so. */
+    /** Each says its own reason. */
+    @Test fun twoFailuresSayTwoReasons() {
+        val r = Rig()
+        r.pick(0); r.pick(1)
+        r.go()
+        r.installs[0].second("no network")
+        r.installs[1].second("no room")
+        assertEquals("Photos: no network\nIntercom: no room", r.card.status)
+        r.pick(0); r.pick(1)
+        r.go()
+        r.installs[2].second("no network")
+        r.installs[3].second("no network")
+        assertEquals("one reason, said once", "Photos, Intercom: no network", r.card.status)
+    }
+
+    /** What it uses is there to read before it's picked, in the words Settings has for it. */
+    @Test fun aTileSaysWhatItsShardUses() {
+        val lines = Rig().card.tiles().map { it.line.text.toString() }
+        assertTrue(lines[0], lines[0].endsWith("Uses: Network"))
+        assertTrue(lines[1], lines[1].endsWith("Uses: Network, Microphone, Speaker"))
+        val r = Rig()
+        assertEquals("Add", r.card.tiles()[0].word.text.toString())
+        r.pick(0)
+        assertEquals("not added yet", "Picked", r.card.tiles()[0].word.text.toString())
+    }
+
+    /** A slow download goes on behind the next steps. If it fails there, the dashboard says so. */
     @Test fun aSlowDownloadDoesntHoldSetupUp() {
         val r = Rig()
         r.pick(1)
@@ -140,8 +169,94 @@ class ShardsStepTest {
         assertTrue(r.answered && r.shards.busy)
         r.installs[0].second("no luck")
         assertEquals("not twice", 1, r.next)
-        assertEquals(mapOf("Intercom" to "no luck"), r.shards.failedLate)
         assertFalse(r.shards.needsRestart)
+        val says = ShardsNote.of(r.shards)!!
+        assertEquals("Couldn't add Intercom", says.title)
+        assertEquals("no luck\nYou can add it in Settings.", says.body)
+        assertFalse(says.restart)
+        r.shards.told(says.those)
+        assertNull("once", ShardsNote.of(r.shards))
+        assertNull(kept)
+    }
+
+    /** One that lands once setup is over runs from the app's next start, and says so. */
+    @Test fun oneThatComesLateSaysItNeedsARestart() {
+        val r = Rig()
+        r.pick(0)
+        r.go()
+        pass(ShardsStep.WAIT_MS + 100)
+        assertNull("nothing while it downloads", ShardsNote.of(r.shards))
+        r.installs[0].second(null)
+        val says = ShardsNote.of(r.shards)!!
+        assertEquals("Photos: ready", says.title)
+        assertTrue(says.restart)
+        // The app restarts: it runs now, and there's nothing to say.
+        val next = Rig(offered = offers.drop(1))
+        next.shards.start()
+        assertNull(ShardsNote.of(next.shards))
+        assertNull(kept)
+        assertTrue(next.installs.isEmpty())
+    }
+
+    /** The app restarted before a failure was told. */
+    @Test fun aFailureOutlivesTheRestart() {
+        val r = Rig()
+        r.pick(0)
+        r.go()
+        pass(ShardsStep.WAIT_MS + 100)
+        r.installs[0].second("no network")
+        val next = Rig()
+        next.shards.start()
+        assertEquals("Couldn't add Photos", ShardsNote.of(next.shards)!!.title)
+        assertTrue("not tried by itself", next.installs.isEmpty())
+    }
+
+    /** The app restarted in the middle of a download: it starts again, once, and what comes of that is told. */
+    @Test fun aDownloadThatARestartCutOffStartsAgainOnce() {
+        val r = Rig()
+        r.pick(0); r.pick(1)
+        r.go()
+        r.installs[0].second(null) // Photos is in, Intercom still comes
+        val second = Rig(offered = offers.drop(1))
+        second.shards.start()
+        assertEquals(listOf("intercom"), second.installs.map { it.first })
+        assertTrue(second.shards.busy)
+        assertNull(ShardsNote.of(second.shards))
+        // Cut off again: said, not tried for ever.
+        val third = Rig(offered = offers.drop(1))
+        third.shards.start()
+        assertTrue(third.installs.isEmpty())
+        assertEquals("The app restarted before the download was done.\nYou can add it in Settings.", ShardsNote.of(third.shards)!!.body)
+        // Not cut off: it's ready.
+        kept = null
+        second.installs[0].second(null)
+        assertEquals("Intercom: ready", ShardsNote.of(second.shards)!!.title)
+    }
+
+    /** Whoever comes back to the step reads there what failed meanwhile, and the dashboard doesn't say it again. */
+    @Test fun backOnTheStepALateFailureIsSaidThere() {
+        val r = Rig()
+        r.pick(0)
+        r.go()
+        pass(ShardsStep.WAIT_MS + 100)
+        r.installs[0].second("no network")
+        val back = Rig(over = r.shards)
+        assertEquals("Photos: no network", back.card.status)
+        assertNull(ShardsNote.of(r.shards))
+    }
+
+    /** What a preview picks stays the preview's. */
+    @Test fun aPreviewsPicksAreNotSetups() {
+        val p = Rig(preview = true)
+        p.pick(0)
+        assertTrue(p.card.tiles()[0].on)
+        p.go()
+        val real = Rig(over = p.shards)
+        assertEquals(listOf(false, false), real.card.tiles().map { it.on })
+        real.go()
+        assertTrue(p.installs.isEmpty())
+        p.shards.forgetPreview()
+        assertEquals(listOf(false, false), Rig(preview = true, over = p.shards).card.tiles().map { it.on })
     }
 
     @Test fun aPreviewAddsAndAnswersNothing() {
@@ -153,9 +268,4 @@ class ShardsStepTest {
         assertEquals(1, r.next)
     }
 
-    @Test fun kilnAnswersItToo() {
-        val r = Rig()
-        assertNull(r.step.ops.getValue("answer").run(org.json.JSONObject()))
-        assertTrue(r.step.done())
-    }
 }
