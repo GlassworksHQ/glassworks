@@ -1136,14 +1136,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             (iconView.layoutParams as LayoutParams).gravity = h or v
         }
 
-        /** Locked, it isn't for a tap over the screensaver. */
-        override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { locked }
+        override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { locked } // not for a tap over the screensaver
 
         private fun tryUnlock() {
-            if (ctx.scope.lookOnly) {
-                ctx.scope.taps?.wake()
-                return
-            }
+            if (ctx.scope.lookOnly) return ctx.scope.taps?.wake() ?: Unit
             val exemptions = lock.optJSONArray("exemptions")
             if (exemptions != null) {
                 val user = ctx.haUser()
