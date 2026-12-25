@@ -40,5 +40,8 @@
     "name": "Front Door"
    }
   ]
- }
+ },
+ "device_viewports": [
+  "narrow"
+ ]
 }

@@ -75,6 +75,9 @@ internal class IdleBlock(
     /** For a view people use: what its cards open on the page. */
     private val opens = block.use?.let { BlockOpens(page, it, inFrontend) }
 
+    /** For a view over the screensaver: what a tap on it may do. */
+    private val taps = block.taps?.let { SaverTaps(page.mainHandler, it) }
+
     /** The page's theme or language changed: what shows is built again, though the view is the same. */
     private var stale = false
 
@@ -263,7 +266,7 @@ internal class IdleBlock(
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
             val theme = if (block.clearCards) resolved.withoutCardSurface(block.ink) else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
-                .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(block.ink.takeIf { block.clearCards }, opens?.let { o -> o::opens }))) }.withFontFamily(VitroFonts.familyFor(theme))
+                .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(block.ink.takeIf { block.clearCards }, opens?.let { o -> o::opens }, taps))) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -280,7 +283,8 @@ internal class IdleBlock(
             OpenWindows.use(h, page)
             return h // as tall as its cards: whoever placed it scrolls what doesn't fit
         }
-        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null })
+        taps?.let { OpenWindows.tapped(h, it) }
+        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null }, taps)
     }
 
     /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
@@ -319,6 +323,8 @@ internal class IdleBlock(
     }
 
     private fun release(it: Shown) {
+        taps?.waits()
+        ActionGestures.clear(it.host) // a tap that waits for a second one goes with its card
         OpenWindows.letGo(it.host)
         it.cards.forEach(::releaseBuildListeners)
         releaseBuildListeners(it.host)
@@ -332,6 +338,7 @@ internal class IdleBlock(
     override fun close() {
         if (closed) return
         closed = true
+        taps?.close()
         page.mainHandler.removeCallbacks(away)
         page.mainHandler.removeCallbacks(readAgain)
         endings.forEach { it() }

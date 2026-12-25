@@ -96,8 +96,8 @@ internal fun VitroCardContext.fetchBitmap(
         try {
             val code = conn.responseCode
             onHttpStatus?.invoke(code)
-            // A proxy's word that Home Assistant isn't there (a restart), not an answer of its own.
-            if (code in 502..504) noAnswer()
+            // A proxy's word that Home Assistant isn't there (a restart), not an answer of its own; nor is its 401, while the token is renewed.
+            if (code in 502..504 || code == 401 && VitroCardContext.sameOrigin(conn.url.toString(), haBase)) noAnswer()
             // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
             // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
             // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.

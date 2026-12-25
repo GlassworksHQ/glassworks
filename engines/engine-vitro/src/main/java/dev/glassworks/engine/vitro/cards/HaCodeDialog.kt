@@ -90,7 +90,7 @@ internal object HaCodeDialog {
 
     /**
      * Closes the dialog [context] (the page's activity) shows, as if never answered (neither callback runs), and
-     * forgets what was typed: the page is going away (`dispose`). Main thread.
+     * forgets what was typed: the page is going away (`close`). Main thread.
      */
     fun closeFor(context: Context) {
         val dialog = shown?.get() ?: return

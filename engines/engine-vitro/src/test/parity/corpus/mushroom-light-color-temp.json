@@ -1,0 +1,42 @@
+{
+ "title": "Mushroom light card: color temperature slider with color switch button",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.desk": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-light-card",
+  "entity": "light.desk",
+  "show_color_temp_control": true,
+  "show_color_control": true
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "color_temp",
+     "min_color_temp_kelvin": 2700,
+     "max_color_temp_kelvin": 6500,
+     "color_temp_kelvin": 4600,
+     "brightness": 200,
+     "rgb_color": [
+      255,
+      221,
+      190
+     ],
+     "friendly_name": "Desk Lamp"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}

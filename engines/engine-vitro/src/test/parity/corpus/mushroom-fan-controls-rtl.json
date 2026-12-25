@@ -1,0 +1,41 @@
+{
+ "title": "Mushroom fan card: slider, oscillate, and direction on a Hebrew RTL page",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.bedroom": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-fan-card",
+  "entity": "fan.bedroom",
+  "show_percentage_control": true,
+  "show_oscillate_control": true,
+  "show_direction_control": true
+ },
+ "fixture": {
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "oscillating": true,
+     "direction": "forward",
+     "supported_features": 7,
+     "friendly_name": "מאוורר חדר שינה"
+    }
+   }
+  },
+  "entities": [],
+  "devices": [],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.DragControl
 
 /**
  * HA's color temperature slider (`light-color-temp-picker` / `ha-control-slider` with `mode="cursor"`, vertical,
@@ -28,7 +29,7 @@ internal class ColorTempSliderView(
     private val minK: Int,
     private val maxK: Int,
     handleColor: Int = DEFAULT_HANDLE_COLOR,
-) : View(context) {
+) : View(context), DragControl {
     private val dp = resources.displayMetrics.density
     private val rect = RectF()
     private val clip = Path()

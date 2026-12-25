@@ -95,3 +95,12 @@ internal object DataImageLoader {
         return bmp
     }
 }
+
+/** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
+internal fun VitroCardContext.fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, box: PictureBox?, done: (LoadedPicture) -> Unit) {
+    val load = ImageLoads.start("data image", uri)
+    val generation = VitroImageCache.generation
+    DataImageLoader.load(uri, fullColor, ImagePool.forBox(box), main, context, maxDim, box = box) { bmp ->
+        try { (generation == VitroImageCache.generation).let { done(LoadedPicture(bmp?.takeIf { _ -> it }, refused = it && bmp == null)) } } finally { ImageLoads.end(load) }
+    }
+}

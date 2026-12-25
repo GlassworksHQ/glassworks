@@ -149,6 +149,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private val pictures get() = ctx.session.bigPictures(ctx.context)
     private var url: String? = null
     private var show: ((Bitmap?) -> Unit)? = null
+    private var refused: () -> Unit = {}
     private var asked = 0
     private var first: (() -> Unit)? = null
 
@@ -166,10 +167,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private var held: Bitmap? = null
 
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
-    fun load(url: String, done: (Bitmap?) -> Unit) {
+    fun load(url: String, refused: () -> Unit = {}, done: (Bitmap?) -> Unit) {
         val ask = ++asked
         this.url = url
         show = done
+        this.refused = refused
         shown = 0
         natural = null
         held = null
@@ -204,7 +206,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private fun begin(ask: Int) {
         val url = url ?: return
         val at = if (near() && !isCamera(url)) box() else null
-        ctx.loadImage(url, view, box = at) { got(ask, it) }
+        ctx.loadImage(url, view, box = at, refused = { if (ask == asked && shown == 0) refused() }) { got(ask, it) }
     }
 
     private fun got(ask: Int, bitmap: Bitmap?) {

@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Aanraakgebaren die Home Assistant informeren, van weergave wisselen of Assist starten.",
   "shards.add.description.intercom": "Maakt van het paneel een intercom: panelen bellen elkaar zonder dat je een server hoeft in te stellen, en ook een SIP-deurstation kan het laten rinkelen.",
   "shards.add.description.nowplaying": "Toont op volledig scherm wat een mediaspeler speelt, met albumhoes, bediening en songtekst.",
-  "shards.add.description.photos": "Een klok op volledig scherm over foto's uit Mijn media van Home Assistant of een Immich-album, als schermbeveiliging van het paneel.",
+  "shards.add.description.photos": "Je foto's en Immich-video's als schermbeveiliging van het paneel, met een klok en een nachtmodus, of alleen een grote klok.",
   "shards.add.failed": "Installeren lukte niet. Probeer het opnieuw.",
   "shards.add.fetch": "Downloaden lukte niet. Controleer de internetverbinding van het paneel en probeer het opnieuw.",
   "shards.add.heading": "Een shard toevoegen",

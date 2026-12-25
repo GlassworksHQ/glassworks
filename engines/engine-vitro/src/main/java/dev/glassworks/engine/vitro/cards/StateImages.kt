@@ -43,6 +43,8 @@ internal class StateImageLoader(
     private val images: JSONObject,
     /** The card's own image, for a state [images] doesn't list. */
     private val own: (EntityState?) -> String?,
+    /** The box for a picture that isn't there ([dev.glassworks.engine.vitro.ui.LoadedPicture.refused]). */
+    private val broken: BrokenPicture? = null,
     /** Shows a picture, or none. */
     private val show: (Bitmap?) -> Unit,
 ) {
@@ -55,12 +57,21 @@ internal class StateImageLoader(
         if (url != null && url == loading) return
         val mine = ++request
         loading = null
+        broken?.asked(url)
         if (url == null) {
             shown = null
             show(null)
         } else if (url != shown) {
             loading = url
-            ctx.loadImage(url, owner) { bmp ->
+            val refused = {
+                if (mine == request) {
+                    // The one before is asked for again when its state is back.
+                    shown = null
+                    show(null)
+                    broken?.show(url)
+                }
+            }
+            ctx.loadImage(url, owner, refused = refused) { bmp ->
                 if (mine != request) return@loadImage
                 loading = null
                 if (bmp != null) {
@@ -77,4 +88,11 @@ internal class StateImageLoader(
         val s = ctx.store[id]
         return if (s != null) MediaSourceResolver.imageEntityUrl(id, s) else url.takeUnless { ctx.store.isMissing(id) }
     }
+}
+
+/** The last path segment of [url] ("kitchen.jpg"), decoded; null for a `data:` image, which has no file. */
+internal fun pictureFileName(url: String?): String? {
+    if (url == null || url.trimStart().startsWith("data:")) return null
+    val name = url.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
+    return runCatching { java.net.URLDecoder.decode(name, "UTF-8") }.getOrDefault(name).ifBlank { null }
 }
