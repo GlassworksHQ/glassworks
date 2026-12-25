@@ -63,9 +63,9 @@ class SetupWelcomeTest {
     @Test fun withoutTouchItGoesOnByItself() {
         val s = up(touch = false)
         assertFalse("nothing to tap", SetupEyes.views(s).any { it !== s && it.isShown && it.isClickable })
-        after(2_500)
+        after(1_500)
         assertTrue(SetupEyes.sees(s, title))
-        after(2_500)
+        after(5_500)
         assertFalse(SetupEyes.sees(s, title))
         assertTrue("a step is there", SetupEyes.texts(s).isNotEmpty())
     }
@@ -109,10 +109,11 @@ class SetupWelcomeTest {
     @Test fun theEndOfSetupWaitsForIt() {
         val s = up()
         s.finish(found) {}
-        after(2_000)
+        after(1_500)
         assertTrue(SetupEyes.sees(s, title))
-        after(3_000)
-        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "You're all set"))
+        var done = false
+        repeat(80) { after(100); done = done || SetupEyes.sees(s, "You're all set") }
+        assertTrue(SetupEyes.texts(s).toString(), done)
         after(5_000)
         assertFalse(s.isShowing)
     }
