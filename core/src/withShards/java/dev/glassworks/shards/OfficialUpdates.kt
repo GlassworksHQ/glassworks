@@ -207,7 +207,7 @@ class OfficialUpdates(
             .put("license", e.license).put("source", e.source)
             .put("gwp", JSONObject().put("url", gwp.url).put("sha256", Releases.hex(gwp.sha256)).put("size", gwp.size))
         val text = JSONObject().put("format", OfficialCatalog.FORMAT).put("shards", JSONArray(listOf(o))).toString()
-        prefs.edit().putString("${e.id}.$ENTRY", text).remove("${e.id}.$REFUSED").apply()
+        prefs.edit().putString("${e.id}.$ENTRY", text).apply()
     }
 
     private fun forget(id: String) = prefs.edit().remove("$id.$ENTRY").apply()
