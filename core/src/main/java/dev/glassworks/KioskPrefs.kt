@@ -636,6 +636,11 @@ class KioskPrefs(
         get() = sp.getInt(SCREENSAVER_SEC, 60)
         set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
 
+    /** Only with a screensaver picked: without one there's nothing to keep. */
+    override var approachKeepsSaver: Boolean
+        get() = sp.getBoolean("screensaver_stays_on_approach", false) && screensaver.isNotEmpty()
+        set(v) = sp.edit().putBoolean("screensaver_stays_on_approach", v).apply()
+
     /** The dashboard whose view shows over the screensaver ([dev.glassworks.screen.SaverView]): its `url_path`, or empty for none. */
     var saverDashboard: String
         get() = sp.getString("screensaver_dashboard", "").orEmpty()
