@@ -149,6 +149,7 @@ class SetupDoneTest {
         // Frames 16 ms apart: by itself a test's animation runs to its end at once.
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        fun frames(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
         for (touch in listOf(true, false)) for (ms in listOf(1_350L, 1_500L, 1_800L, 2_100L, 2_300L)) {
             val a = Mockup.activity()
             val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
@@ -160,16 +161,16 @@ class SetupDoneTest {
             s.render(m)
             Mockup.idle()
             s.finish(m) {}
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+            frames(ms)
             assertTrue("$ms ms: still there", s.isShowing)
             if (ms > 1_300L) assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
             s.render(m.copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
-            after(3)
+            frames(3_000)
             assertTrue("$ms ms: up", s.isShowing)
             val words = SetupEyes.shown(s).filter { it.text.isNotBlank() }.toList()
             assertTrue("$ms ms: words", words.isNotEmpty())
             for (t in words) assertEquals("$ms ms, touch $touch: '${t.text}' in ${SetupEyes.up(t).map { "${it.javaClass.simpleName} ${it.alpha}" }.toList()}", 1f, SetupEyes.up(t).fold(1f) { k, v -> k * v.alpha }, 0f)
-            after(5)
+            frames(5_000)
             assertTrue("$ms ms: the end that was called off doesn't come", s.isShowing)
         }
     }
