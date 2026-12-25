@@ -1389,7 +1389,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
-    private var wakeKeyCode: Int? = null
+    /** The keys held down that brought back the dashboard, each a device and its code: theirs until they're released. */
+    private val wakeKeys = HashSet<Pair<Int, Int>>()
 
     /**
      * A key wakes a screen that sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
@@ -1398,23 +1399,24 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
         val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        val key = event.deviceId to event.keyCode
         if (glassworks.screen.blackout) {
             if (down) {
-                wakeKeyCode = event.keyCode
+                wakeKeys += key
                 glassworks.screen.wake("key")
             }
             return true
         }
         // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
-        if (down && event.repeatCount == 0) wakeKeyCode = null
-        if (wakeKeyCode == event.keyCode) {
-            if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
+        if (down && event.repeatCount == 0) wakeKeys -= key
+        if (key in wakeKeys) {
+            if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeys -= key
             return true
         }
         val photos = extensionLayer?.screensaverShowing == true
         if (!event.isTyped() && !(photos && event.isPressOrMove())) return false
         glassworks.screen.userActivity()
-        if (photos) wakeKeyCode = event.keyCode
+        if (photos) wakeKeys += key
         return photos
     }
 
