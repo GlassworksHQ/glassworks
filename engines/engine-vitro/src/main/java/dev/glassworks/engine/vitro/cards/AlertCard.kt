@@ -4,11 +4,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.animation.ValueAnimator
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
-import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -35,8 +32,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     HaTileLikeCardView(ctx, config.raw.optBoolean("vertical", false)) {
     private val raw = config.raw
     private val entityId = config.entity.orEmpty()
-    private val wash = GradientDrawable().apply { cornerRadius = ctx.theme.cardBorderRadiusDp * ctx.dp }
-    private val washView = View(ctx.context).apply { background = wash; isClickable = false; isFocusable = false }
+    private val washView = AlertWash(ctx.context)
     private var pulse: ValueAnimator? = null
     private var pulsing = false
 
@@ -52,7 +48,6 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private var tappable = false
 
     init {
-        // `ha-card::before { inset: 0 }`: the padding box, inside the card's border.
         addView(washView, 0, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         shapeWash()
         val tap = ActionConfig.parse(raw.actionOf("tap_action"), "more-info")
@@ -72,12 +67,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
     override val actionsBlocked: Boolean get() = super.actionsBlocked || empty
 
-    /** The wash inside the card's border and corners, as they are now. */
-    private fun shapeWash() {
-        val border = cardTheme.drawnBorderPx(ctx.dp)
-        wash.cornerRadius = (cardTheme.cardBorderRadiusDp * ctx.dp - border).coerceAtLeast(0f)
-        (washView.layoutParams as MarginLayoutParams).setMargins(border, border, border, border)
-    }
+    private fun shapeWash() = washView.fitInside(drawnBorderSides, cardTheme.cardBorderRadiusDp * ctx.dp)
 
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) = shapeWash()
 
@@ -104,7 +94,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             else -> HaStateColor.cssColor(ctx, spec)
         }
         pulsing = active && raw.optBoolean("pulse", false) && color != null
-        if (color != null) wash.setColor(color) else wash.setColor(Color.TRANSPARENT)
+        washView.color = color ?: Color.TRANSPARENT
         updatePulse()
         val name = config.name(s) ?: s.displayName
         val area = HaDisplay.areaOf(entityId)?.let { HaDisplay.areaName(it) }
@@ -128,7 +118,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // HA's `@media (prefers-reduced-motion: reduce)`: no pulse, the wash held at `--ha-alert-pulse-opacity`. Android's
         // "Remove animations" is the panel's reduced motion. A card that waits ([paused]: culled, its view hidden, the
         // screen off) holds it too, and pulses again as it resumes.
-        if (!isAttachedToWindow || paused || animationsOff()) {
+        if (!isAttachedToWindow || paused || !AnimatorScale.animating(context)) {
             washView.alpha = 0.3f
             return
         }
@@ -148,13 +138,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * cell taller than its content (a vertical alert's two rows) the card is as tall as its content, at the cell's top.
      */
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable (1.5
-        // device px at 1.5x) where GeckoView draws the border floored (1): the container runs half a px past each edge, and
-        // GeckoView snaps its far edge out to the next px. The info is a px wider than the card's content leaves it, and a
-        // text that fits only there keeps a letter more ("Locked · 3 hr.…", "Open · 5 min. ago · Ha…": device run, w150).
-        val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
-        val far = -kotlin.math.floor(-over + 0.5f).toInt()
-        (row.layoutParams as MarginLayoutParams).let { lp -> if (lp.rightMargin != far) lp.setMargins(0, lp.topMargin, far, lp.bottomMargin) }
+        placeContainer()
+        val placed = row.layoutParams as MarginLayoutParams
         hostInset = 0
         if (empty && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) {
             // The empty host of a card that rendered nothing: no height of its own outside a grid cell.
@@ -175,10 +160,12 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         // as it; the view is the host, which fills the cell around it ([hostInset]).
         val cell = MeasureSpec.getSize(heightMeasureSpec)
         row.measure(
-            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - far).coerceAtLeast(0), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - placed.leftMargin - placed.rightMargin).coerceAtLeast(0), MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec((cell - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.AT_MOST),
         )
-        val content = minOf(cell, row.measuredHeight + paddingTop + paddingBottom)
+        // What a border thicker than usual, or a bottom one of its own, adds to the row's height.
+        val border = if (placed.topMargin > 0 || borderPastTopPx(BORDER_BOTTOM) != 0) placed.topMargin + placed.bottomMargin else 0
+        val content = minOf(cell, row.measuredHeight + paddingTop + paddingBottom + border)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(content, MeasureSpec.EXACTLY))
         hostInset = cell - content
         setMeasuredDimension(measuredWidth, cell)
@@ -190,6 +177,14 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
      * its surface, border and shadow stop at the card ([HaCardDrawable.bottomInset]); a touch below the card is the cell's.
      */
     private var hostInset = 0
+
+    /**
+     * ha-tile-container's `.container { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable (1.5 device
+     * px at 1.5x) where GeckoView draws the border floored (1): the container runs half a px past each edge, and GeckoView
+     * snaps its far edge out to the next px. The info is a px wider than the card's content leaves it, and a text that fits
+     * only there keeps a letter more ("Locked · 3 hr.…", "Open · 5 min. ago · Ha…": device run, w150).
+     */
+    override val runsOverEnd: Boolean get() = true
 
     /** The `ha-card`'s own height, in px: the view's less what the cell leaves under it (tests). */
     internal val cardBoxHeight: Int get() = measuredHeight - hostInset
@@ -209,9 +204,6 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && hostInset > 0 && ev.y >= height - hostInset) return false
         return super.dispatchTouchEvent(ev)
     }
-
-    private fun animationsOff(): Boolean =
-        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
     /** Nothing at all while [empty]: no surface, no border, no ripple. */
     override fun draw(canvas: android.graphics.Canvas) {

@@ -97,6 +97,8 @@ internal class LiveCameraFeed(
     /** Only a two-way More Info dialog opts in. Detach before closing the player so Stop runs on its worker. */
     var onMicrophone: ((CameraMicrophone?) -> Unit)? = null
     var onTalkUnavailable: (() -> Unit)? = null
+
+    internal val sound = CameraFeedSound()
     var onFrameVisibility: ((Boolean) -> Unit)? = null
     var onSnapshotError: (() -> Unit)? = null
     var onStreamStatus: ((CameraStatus) -> Unit)? = null
@@ -702,6 +704,7 @@ internal class LiveCameraFeed(
         onStreamStatus?.invoke(CameraStatus.reported(ctx, entityId, plan, slots, shownKind,
             webRtcFailed = webRtcVideo == false && offered == listOf(CameraStreamKind.WEB_RTC)))
         onMicrophone?.invoke(slots[CameraStreamKind.WEB_RTC]?.takeIf { it.frame.alpha > 0f }?.stream?.microphone)
+        sound.follow(slots.values, foreground, knowledge.twoWayAudio(entityId))
         // The still polls only while nothing streams: once MJPEG (or video) draws, its frames are the picture.
         if (slots.values.any { it.hasFrame && it.frame.alpha > 0f }) stopPolling()
         // WebRTC alone (no slot for HLS, its turn not come yet, or HLS not loaded) gets a shorter wait for video when
@@ -753,6 +756,7 @@ internal class LiveCameraFeed(
             frame.addView(created.view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             requireNotNull(target).addView(frame, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             created.listener = listenerFor(kind, slot)
+            sound.listenTo(created)
             if (created.surfaceReady) slot.surfaceAt = SystemClock.elapsedRealtime()
             created.start()
             if (!onScreen) created.setRendering(false)

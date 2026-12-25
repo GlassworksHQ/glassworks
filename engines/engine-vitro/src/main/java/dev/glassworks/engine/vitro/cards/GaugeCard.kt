@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -128,6 +129,20 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             }
         }
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * `ha-card.fixed-height`: in a section, with `rows` a number. The name is at the card's end then, and the gauge in the middle
+     * of what's left over it, where any other gauge is centered together with its name.
+     */
+    private val fixedHeight = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") is Number
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!fixedHeight) return
+        val nameTop = col.height - col.paddingBottom - nameView.height
+        nameView.offsetTopAndBottom(nameTop - nameView.top)
+        dial.offsetTopAndBottom(col.paddingTop + Math.round((nameTop - col.paddingTop - dial.height) / 2f) - dial.top)
     }
 
     /**
@@ -503,6 +518,9 @@ internal object GaugeCardSpec : CardSpec(
     type = "gauge",
     build = { GaugeCardView(ctx, card) },
     masonry = MasonrySize.Static { 4 },
+    // hui-gauge-card's getGridOptions, from HA 2026.11 on. A 2026.10 has none and squeezes the gauge into one row; Vitro
+    // doesn't (docs/vitro-differences.md).
+    gridMinimums = { HaGridSize(null, 2) },
     fullHeight = true,
     configError = { entityCard() },
 )

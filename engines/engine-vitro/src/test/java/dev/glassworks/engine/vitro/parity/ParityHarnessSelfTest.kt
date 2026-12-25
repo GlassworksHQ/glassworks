@@ -802,6 +802,12 @@ class ParityHarnessSelfTest {
             assertEquals(200, get(http, "/static/ok.png"))
             assertEquals(listOf("/static/stale.png"), http.missing.toList())
         }
+        // An image entity's address is its fixture's, which is there; the capture saved the address HA asked for.
+        FixtureHttp(dir, setOf("/api/image_proxy/image.gone"), imageAt = { "/static/ok.png" }).use { http ->
+            assertEquals(404, get(http, "/api/image_proxy/image.gone"))
+            assertEquals(200, get(http, "/api/image_proxy/image.door"))
+            assertEquals("named as HA's page asked for it", listOf("/api/image_proxy/image.gone"), http.missing.toList())
+        }
     }
 
     @Test

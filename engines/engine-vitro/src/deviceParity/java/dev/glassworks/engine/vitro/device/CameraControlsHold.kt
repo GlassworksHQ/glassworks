@@ -22,11 +22,9 @@ internal object CameraControlsHold {
     fun hold(views: Sequence<View>, zoomed: Boolean = false): AutoCloseable {
         val all = views.toList()
         val badges = all.filterIsInstance<CameraStreamBadge>()
+        for (b in badges) b.captureShows = zoomed
         if (zoomed) for (o in all.filterIsInstance<CameraPlayerOverlay>()) o.zoomMiddle()
-        for (b in badges) {
-            b.captureShows = zoomed
-            b.captureHold = true
-        }
+        for (b in badges) b.captureHold = true
         return AutoCloseable {
             for (b in badges) {
                 b.captureHold = false

@@ -79,7 +79,7 @@ class CompatCheckerTest {
         // its entities out, so HA's frontend draws the view.
         val all = card(
             """{"type": "custom:auto-entities", "filter": {"include": [{"area": "kitchen", "domain": "light"},
-                {"or": [{"device": "Lamp"}, {"domain": "switch"}]}], "exclude": [{"integration": "hue"}]}}""",
+                {"or": [{"device": "Lamp"}, {"domain": "switch"}]}], "exclude": [{"integration": "hue*"}]}}""",
         ).unsupportedOptions
         assertTrue(all.toString(), listOf("include[0].area", "include[1].or[0].device", "exclude[0].integration").all { k -> all.any { k in it } })
         assertFalse(all.toString(), all.any { ".domain" in it })
@@ -197,6 +197,11 @@ class CompatCheckerTest {
         val cases = listOf(
             Triple("""{"type": "heading", "heading": "Hall"}""", "--ha-heading-card-title-font-size: 20px", false),
             Triple("""{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}""", "--ha-heading-card-title-font-size: 20px", true),
+            Triple("""{"type": "heading", "heading": "Hall"}""", "--ha-heading-card-subtitle-color: red", true),
+            Triple("""{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}""", "--ha-heading-card-subtitle-color: red; --ha-heading-card-subtitle-line-height: 2", false),
+            Triple("""{"type": "picture-glance", "image": "/local/a.png", "entities": ["light.a"]}""", "--ha-picture-card-text-color: red; --ha-picture-icon-button-on-color: red", false),
+            Triple("""{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}""", "--ha-picture-card-background-color: red", false),
+            Triple("""{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}""", "--ha-picture-icon-button-color: red", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", false),
             Triple("""{"type": "button", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", true),
             Triple("""{"type": "entities", "entities": ["light.a"]}""", "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false),
@@ -528,8 +533,14 @@ class CompatCheckerTest {
         for (type in listOf("entity", "template", "light")) {
             assertNative("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""")
         }
-        // The tile, laid out from its outer edge, doesn't.
-        assertIsland("""{"type": "tile", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""", "`border-left: 4px solid")
+        // So do HA's tile and the cards built like it.
+        for (body in listOf(
+            """"type": "tile", "entity": "light.a"""", """"type": "toggle-group", "entities": ["light.a"]""", """"type": "shortcut", "label": "A"""",
+            """"type": "alert", "entity": "lock.a"""", """"type": "home-summary", "summary": "light"""", """"type": "updates"""", """"type": "repairs"""", """"type": "discovered-devices"""",
+        )) {
+            val drawn = assertNative("""{$body, "card_mod": {"style": ${style(stripe)}}}""")
+            assertTrue("$body: ${drawn.notes}", drawn.notes.none { "border-left" in it })
+        }
         assertIsland("""{"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ${style("ha-card { border-left: 4px solid red !important; }")}}}""", "`border-left: 4px solid")
     }
 
@@ -1243,6 +1254,27 @@ class CompatCheckerTest {
         assertTrue(VitroSupport.BENIGN_PROPERTIES.keys.none { it in VitroSupport.CASCADE_PROPERTIES })
         assertFalse(VitroSupport.UNDRAWN_MARKDOWN_TAGS.keys.any { it !in dev.glassworks.engine.vitro.cards.MdHtml.WHITELIST })
     }
+
+    @Test
+    fun miniMediaPlayerPrimitiveIdleViewStaysNativeAndArrayOrAfterFallsBack() {
+        for (raw in listOf("true", "false", "null", "\"on\"", "5")) {
+            assertNative("""{"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": $raw}""")
+        }
+        assertIsland("""{"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": []}""", "`idle_view`")
+        assertIsland("""{"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": {"after": 5}}""", "`idle_view.after`")
+    }
+
+    @Test
+    fun mushroomTemplateCardIgnoresHaCardFontWeightOnlyWithoutFeatures() {
+        val css = style("ha-card { font-weight: 600; }")
+        assertNative("""{"type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "Check", "card_mod": {"style": $css}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "A\nB", "vertical": true, "multiline_secondary": true, "icon": "mdi:alert", "badge_text": "1", "card_mod": {"style": ${style("ha-card { font-weight: bold; }")}}}""")
+        assertNative("""{"type": "custom:mushroom-template-card", "primary": "Empty", "features": [], "card_mod": {"style": $css}}""")
+        // Same sheet with features must NOT hit the cached no-features entry.
+        assertIsland("""{"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp", "features": [{"type": "toggle"}], "card_mod": {"style": $css}}""", "font-weight")
+        // Other cards still don't ignore ha-card font-weight.
+        assertIsland("""{"type": "custom:mushroom-entity-card", "entity": "light.a", "card_mod": {"style": $css}}""", "font-weight")
+    }
 }
 
 /**
@@ -1251,6 +1283,7 @@ class CompatCheckerTest {
  * configs never need to be in the repo.
  */
 class CompatCheckerLocalDashboardsTest {
+
     @Test
     fun realDashboardsRenderFullyNative() {
         val env = System.getenv("VITRO_PARITY_DIR")

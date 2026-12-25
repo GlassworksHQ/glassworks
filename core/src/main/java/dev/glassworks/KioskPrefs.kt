@@ -168,6 +168,11 @@ class KioskPrefs(
                 .commit()
         }
 
+    /** Pocket has said once where its settings are ([dev.glassworks.pocket.PocketTip]). */
+    var pocketTipShown: Boolean
+        get() = sp.getBoolean(KEY_POCKET_TIP_SHOWN, false)
+        internal set(v) = sp.edit().putBoolean(KEY_POCKET_TIP_SHOWN, v).apply()
+
     /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own. */
     private val vitroKey: String get() = if (pocket) KEY_POCKET_VITRO_ENABLED else KEY_VITRO_ENABLED
 
@@ -783,6 +788,7 @@ class KioskPrefs(
         private const val KEY_POCKET = "pocket"
         const val KEY_VITRO_ENABLED = "vitro_enabled"
         private const val KEY_POCKET_VITRO_ENABLED = "pocket_vitro_enabled"
+        private const val KEY_POCKET_TIP_SHOWN = "pocket_tip_shown"
         private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"
         private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"
         private const val KEY_VITRO_OFF_REASON = "vitro_off_reason"

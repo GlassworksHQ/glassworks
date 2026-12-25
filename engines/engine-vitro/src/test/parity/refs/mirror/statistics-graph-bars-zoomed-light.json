@@ -1,0 +1,232 @@
+{
+ "case": "statistics-graph-bars-zoomed-light",
+ "frame": "mirror",
+ "source": "fakeha",
+ "pngSha256": "fd85c0312c06909772b6a92eca8af83503f2bd3bdc3aafd7b9879c2bbaf7db59",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 720,
+  "height": 1280,
+  "density": 1.5
+ },
+ "clip": {
+  "x": 102,
+  "y": 16,
+  "width": 516,
+  "height": 352
+ },
+ "docSize": {
+  "width": 720,
+  "height": 1280
+ },
+ "slots": [
+  {
+   "x": 110,
+   "y": 24,
+   "w": 500,
+   "h": 335.8,
+   "type": "hui-statistics-graph-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Energy",
+   "x": 17,
+   "y": 21,
+   "w": 70.59,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Grid (change)",
+   "x": 224.84,
+   "y": 299.59,
+   "w": 72.3,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "sensor.grid": {
+   "s": "2237.99",
+   "a": {
+    "state_class": "total_increasing",
+    "unit_of_measurement": "kWh",
+    "device_class": "energy",
+    "friendly_name": "Grid"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "energy": {
+      "default": "mdi:lightning-bolt"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.energy.name": "Energy"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.grid"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.grid",
+     "display_unit_of_measurement": "kWh",
+     "has_mean": false,
+     "mean_type": 0,
+     "has_sum": true,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "kWh",
+     "unit_class": "energy"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-01T15:08:00.000Z",
+    "statistic_ids": [
+     "sensor.grid"
+    ],
+    "period": "day",
+    "units": {
+     "energy": "kWh"
+    },
+    "types": [
+     "change"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.grid": [
+     {
+      "start": 1793491200000,
+      "end": 1793577600000,
+      "change": 2.02
+     },
+     {
+      "start": 1793577600000,
+      "end": 1793664000000,
+      "change": 6.21
+     },
+     {
+      "start": 1793664000000,
+      "end": 1793750400000,
+      "change": 2.61
+     },
+     {
+      "start": 1793750400000,
+      "end": 1793836800000,
+      "change": 4.58
+     },
+     {
+      "start": 1793836800000,
+      "end": 1793923200000,
+      "change": 4.31
+     },
+     {
+      "start": 1793923200000,
+      "end": 1794009600000,
+      "change": 3.31
+     },
+     {
+      "start": 1794009600000,
+      "end": 1794096000000,
+      "change": 5.29
+     },
+     {
+      "start": 1794096000000,
+      "end": 1794182400000,
+      "change": 2.39
+     },
+     {
+      "start": 1794182400000,
+      "end": 1794268800000,
+      "change": 5.88
+     },
+     {
+      "start": 1794268800000,
+      "end": 1794355200000,
+      "change": 2.8
+     },
+     {
+      "start": 1794355200000,
+      "end": 1794441600000,
+      "change": 4.09
+     }
+    ]
+   }
+  }
+ ]
+}

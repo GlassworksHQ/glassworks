@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -181,6 +182,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
             send(null)
             return
         }
+        val over = OpenWindows.spot(ctx.context)
         checkRegistryDefaultCode(ctx, entityId, "alarm_control_panel") { hasDefaultCode ->
             val latest = ctx.store[entityId]
             if (detached || gen != requestGen || latest == null || latest.state == "unavailable") {
@@ -200,6 +202,7 @@ internal fun TileCardView.buildAlarmModesFeature(cfg: JSONObject?, entityId: Str
                     title = title,
                     submitText = title,
                     onCancel = { if (gen == requestGen) bind(ctx.store[entityId]) },
+                    over = over,
                     onCode = { code -> send(code) },
                 )
             }
@@ -294,6 +297,7 @@ internal fun TileCardView.protectedLock(entityId: String): (service: String, sen
             send(null)
             return@invoke
         }
+        val over = OpenWindows.spot(ctx.context)
         checkRegistryDefaultCode(ctx, entityId, "lock") { hasDefaultCode ->
             if (!goesOn()) return@checkRegistryDefaultCode
             if (hasDefaultCode) {
@@ -306,7 +310,7 @@ internal fun TileCardView.protectedLock(entityId: String): (service: String, sen
                     "open" -> "ui.card.lock.open"
                     else -> "ui.card.lock.lock"
                 })
-                HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label) { code -> send(code) }
+                HaCodeDialog.ask(ctx, codeFormat = "text", title = label, submitText = label, over = over) { code -> send(code) }
             }
         }
     }

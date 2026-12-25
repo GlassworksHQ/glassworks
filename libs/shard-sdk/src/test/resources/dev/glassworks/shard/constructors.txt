@@ -32,3 +32,9 @@ dev/glassworks/shard/Setting$TextList (Ljava/lang/String;Ljava/lang/String;Ljava
 dev/glassworks/shard/Setting$TimeOfDay (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;I)V
 dev/glassworks/shard/MediaPlayerState (Ldev/glassworks/shard/MediaPlayback;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLjava/util/Set;Z)V
 dev/glassworks/shard/MediaPlayerState (Ldev/glassworks/shard/MediaPlayback;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLjava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+dev/glassworks/shard/ShardEvent$GestureMade (Ldev/glassworks/shard/TouchGesture;)V
+dev/glassworks/shard/TouchGesture$CornerHold (Ldev/glassworks/shard/ScreenCorner;)V
+dev/glassworks/shard/TouchGesture$CornerSequence (Ljava/util/List;)V
+dev/glassworks/shard/TouchGesture$CornerTaps (Ldev/glassworks/shard/ScreenCorner;I)V
+dev/glassworks/shard/TouchGesture$FingerHold (I)V
+dev/glassworks/shard/TouchGesture$TwoFingerSwipe (Ldev/glassworks/shard/SwipeDirection;)V
