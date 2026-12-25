@@ -861,7 +861,10 @@ class VitroView(
         openNative()
     }
 
-    private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+    /** [entityId]'s details (a link's `more-info-view=details`), which are Vitro's own for every entity. */
+    internal fun openMoreInfoDetails(entityId: String) = showMoreInfo(entityId, null, details = true)
+
+    private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, details: Boolean = false) {
         // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
         val before = moreInfo
         val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
@@ -903,7 +906,7 @@ class VitroView(
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
             blockDashboardFocus(true)
-            sheet.show(entityId)
+            sheet.show(entityId, details)
             moreInfo = sheet
             addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } catch (e: Exception) {

@@ -29,10 +29,10 @@ import kotlin.math.max
 internal interface GroupedRows {
     val ctx: VitroCardContext
 
-    /** [tv], its lines as tall as CSS has them: 22.4 px at 14, 19.2 at 12, unrounded until they're placed. */
-    fun FractionalColumn.line(size: Float, tv: TextView, lp: LinearLayout.LayoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) {
+    /** [tv], its lines as tall as CSS has them: 22.4 px at 14, 19.2 at 12, unrounded until they're placed. [tall]: their `line-height`. */
+    fun FractionalColumn.line(size: Float, tv: TextView, lp: LinearLayout.LayoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT), tall: Float = LINE) {
         addView(tv, lp)
-        exactHeight(tv) { size * LINE * ctx.dp * ctx.theme.fontScale * tv.lineCount }
+        exactHeight(tv) { size * tall * ctx.dp * ctx.theme.fontScale * tv.lineCount }
     }
 
     fun FractionalColumn.list(list: FractionalColumn) {
@@ -49,7 +49,7 @@ internal interface GroupedRows {
         }
     }
 
-    fun text(size: Float, color: Int, weight: Int, words: String, cut: Boolean = false, end: Boolean = false): TextView = cssText(ctx, size, color, weight, exactEllipsis = cut).apply {
+    fun text(size: Float, color: Int, weight: Int, words: String, cut: Boolean = false, end: Boolean = false, view: GeckoCutText = GeckoCutText(ctx.context)): TextView = cssText(ctx, size, color, weight, exactEllipsis = cut, view = view).apply {
         (this as? GeckoCutText)?.pageParagraph = true
         text = words
         if (cut) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
@@ -68,12 +68,15 @@ internal interface GroupedRows {
     /** A border's or a divider's 1 px, a whole device px or more of it as a page draws it. */
     val line: Int get() = CardSurface.borderPx(1f, ctx.dp)
 
-    /** `ha-list-item-value`: the label in what the value leaves, the value at most 60 % and at the row's end. */
-    fun FractionalColumn.fact(label: String, value: View, first: Boolean = false) {
+    /**
+     * `ha-list-item-value`: the label in what the value leaves, the value at most 60 % and at the row's end. [icon]: 20 px after
+     * them both, for a row that's a button. Returns the row.
+     */
+    fun FractionalColumn.fact(label: String, value: View, first: Boolean = false, icon: View? = null): LinearLayout {
         if (!first) addView(View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }, LinearLayout.LayoutParams(MATCH_PARENT, line))
         val row = object : MirrorLinearLayout(ctx.context) {
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
+                val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - (if (icon == null) 0 else ctx.px(20f) + ctx.px(12f))
                 value.measure(MeasureSpec.makeMeasureSpec((inner * 0.6f).toInt(), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 value.layoutParams.width = value.measuredWidth
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -83,19 +86,28 @@ internal interface GroupedRows {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = ctx.px(40f)
             setPadding(ctx.px(12f), ctx.px(8f), ctx.px(12f), ctx.px(8f))
-            addView(text(14f, ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = ctx.px(16f) })
+            addView(text(14f, ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = ctx.px(if (icon == null) 16f else 12f) })
             addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            icon?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { leftMargin = ctx.px(12f) }) }
         }
         row(row, minHeight = 40f, padBlock = 8f)
+        return row
     }
 
-    /** The list's name over it, [on] whose page it is. */
-    fun FractionalColumn.heading(words: String, on: View, top: Float) = line(14f, text(14f, ctx.theme.secondaryTextColor, Inter.MEDIUM, words), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        topMargin = ctx.px(top)
-        // `margin-inline-start`: from the page's own side.
-        if (pageRtl(on)) rightMargin = ctx.px(13f) else leftMargin = ctx.px(13f)
-        bottomMargin = ctx.px(4f)
-    })
+    /** The list's name over it, [on] whose page it is. [normal]: its line is the font's own (`line-height: normal`). */
+    fun FractionalColumn.heading(words: String, on: View, top: Float, normal: Boolean = false) {
+        val tv = text(14f, ctx.theme.secondaryTextColor, Inter.MEDIUM, words)
+        val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            topMargin = ctx.px(top)
+            // `margin-inline-start`: from the page's own side.
+            if (pageRtl(on)) rightMargin = ctx.px(13f) else leftMargin = ctx.px(13f)
+            bottomMargin = ctx.px(4f)
+        }
+        if (!normal) return line(14f, tv, lp)
+        tv.text = words
+        normalLineBox(tv)
+        addView(tv, lp)
+    }
 
     companion object {
         /** `--ha-line-height-normal`. */
