@@ -71,6 +71,9 @@ class ScreenPolicy(
     internal companion object {
         const val TICK_MS = 1000L
 
+        /** Longer than any screensaver waits. */
+        const val DUE_MS = 24 * 60 * 60 * 1000L
+
         /** How long the dashboard may take to be in front again once someone approaching lit a locked screen. */
         const val ARRIVE_MS = 5_000L
         /**
@@ -398,18 +401,23 @@ class ScreenPolicy(
     /**
      * [wake], from the policy itself when [dropsWaitingSleep] is false: a test hold's start or renewal, a [hold], the
      * screen coming back on. Those keep a sleep asked for during the test hold ([sleep]) waiting for its end; a wake
-     * someone asks for (Home Assistant, a person approaching) drops it. With [toSaver] the idle time goes on, so a
-     * screensaver that was due is up before the screen is lit.
+     * someone asks for (Home Assistant, a person approaching) drops it. With [toSaver] the screensaver is due
+     * now, and up before the screen is lit.
      */
     private fun wake(reason: String, dropsWaitingSleep: Boolean, toSaver: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
         arrivedAt = if (toSaver) now else 0L
-        onIdle?.invoke(if (toSaver) now - lastActivity else 0)
+        if (toSaver) {
+            // Due whenever the screen went off: also soon after somebody used it.
+            nearAt = now
+            lastActivity = now - DUE_MS
+        }
+        onIdle?.invoke(if (toSaver) DUE_MS else 0)
         endArrival(now)
         Log.i(logTag, "wake ($reason)")
         offByRequest = false
         if (dropsWaitingSleep) sleepAfterTestHold = null
-        if (toSaver) nearAt = now else lastActivity = now
+        if (!toSaver) lastActivity = now
         setKeepOn(true)
         keepAwake()
         if (blackout) endBlackout()
