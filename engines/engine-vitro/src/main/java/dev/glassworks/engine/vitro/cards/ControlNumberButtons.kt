@@ -50,7 +50,7 @@ internal class ControlNumberButtons(private val ctx: VitroCardContext, private v
     private fun stepButton(iconName: String, sign: Int) = StepIconBox(ctx).apply {
         isClickable = true
         isFocusable = true
-        applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+        featureRipple(ctx)
         contentDescription = if (sign > 0) HaText.ui("ui.components.number-buttons.increment")
         else HaText.ui("ui.components.number-buttons.decrement")
         VitroAccess.role(this, A11yRole.BUTTON)

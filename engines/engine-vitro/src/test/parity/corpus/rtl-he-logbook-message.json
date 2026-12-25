@@ -1,0 +1,48 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): a logbook row with an English message (#3027)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "logbook",
+  "target": {
+   "entity_id": [
+    "light.ceiling"
+   ]
+  },
+  "hours_to_show": 24
+ },
+ "fixture": {
+  "states": {
+   "light.ceiling": {
+    "state": "on",
+    "last_changed": "-80m",
+    "attributes": {
+     "friendly_name": "Ceiling",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  },
+  "devices": [],
+  "areas": [],
+  "logbook": [
+   {
+    "when": "-20m",
+    "name": "Backup",
+    "message": "finished and uploaded",
+    "domain": "backup"
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "admin": false
+ }
+}

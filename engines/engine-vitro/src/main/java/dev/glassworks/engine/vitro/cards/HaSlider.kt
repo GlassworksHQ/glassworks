@@ -67,6 +67,10 @@ internal class HaHorizontalSliderView(
     private val clipPath = Path()
     private val bounds = RectF()
     private val handleRect = RectF()
+    private val corners get() = ctx.featureCorners()
+
+    /** `--slider-track-bar-border-radius`: `min(var(--control-slider-border-radius), var(--ha-border-radius-md))`. */
+    private val barCorners get() = corners.atMost(8f)
     private var fraction = 0f
     private var active = false
 
@@ -344,10 +348,8 @@ internal class HaHorizontalSliderView(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val r = (if (haGeometry || mushroom) 12f else 10f) * ctx.dp
         bounds.set(0f, 0f, w, h)
-        clipPath.reset()
-        clipPath.addRoundRect(bounds, r, r, Path.Direction.CW)
+        (if (mushroom) MUSHROOM_CORNERS else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
         canvas.save()
         canvas.clipPath(clipPath)
         // Right to left: everything below drawn mirrored ([mirrored]).
@@ -362,8 +364,8 @@ internal class HaHorizontalSliderView(
                 val v = fraction.coerceIn(0f, 1f)
                 val end = if (showHandle) v * (w - 2f * m - hs) + 2f * m + hs else v * w
                 fillPaint.color = accentColor
-                val br = 8f * ctx.dp
-                canvas.drawRoundRect(end - w, 0f, end, h, br, br, fillPaint)
+                handleRect.set(end - w, 0f, end, h)
+                barCorners.draw(canvas, handleRect, ctx.dp, fillPaint)
                 if (showHandle) {
                     // ha-control-slider.ts:641-646 centers the 50%-high ::after in the unsnapped bar.
                     // Snap both edges, so a 31.5 px handle can span 32 full rows without moving the fill.
@@ -459,6 +461,10 @@ internal class HaHorizontalSliderView(
     }
 
     private companion object {
+        /** `mushroom-slider`'s, and those of a slider that isn't one of HA's. */
+        val MUSHROOM_CORNERS = CssCorners.of(12f)
+        val PLAIN_CORNERS = CssCorners.of(10f)
+
         const val VALUE_MS = 160L
         const val COLOR_MS = 180L
         const val TILT_STRIPES = 24
@@ -481,6 +487,7 @@ internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
+    private val box = RectF()
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
     /** What [gradientPaint]'s shader was built for: the width, the Kelvin range and `.inactive`. */
@@ -639,7 +646,6 @@ internal class HaColorTempBarView(
         }
         // `.inactive`: --control-slider-background-opacity 0.4.
         gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
-        val r = 12f * ctx.dp
         // Right to left ([mirrored]): the whole bar drawn mirrored, its gradient `to left` and its cursor at `(1 - v)`.
         val flip = mirrored
         if (flip) {
@@ -647,8 +653,10 @@ internal class HaColorTempBarView(
             canvas.scale(-1f, 1f, w / 2f, 0f)
         }
         // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
-        canvas.drawRoundRect(0f, 0f, w, h, r, r, gradientPaint)
-        cursor.draw(canvas, w, h, if (hasValue) fraction else null)
+        box.set(0f, 0f, w, h)
+        val corners = ctx.featureCorners()
+        (if (flip) corners.flipped() else corners).draw(canvas, box, ctx.dp, gradientPaint)
+        cursor.draw(canvas, w, h, if (hasValue) fraction else null, mirrored = flip)
         if (flip) canvas.restore()
     }
 

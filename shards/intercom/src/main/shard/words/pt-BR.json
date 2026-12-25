@@ -23,7 +23,7 @@
   "intercom.account.title": "Conta SIP",
   "intercom.display_name.title": "Nome nas chamadas",
   "intercom.display_name.detail": "O que o outro lado vê quando o painel liga. Deixe vazio para mostrar a conta.",
-  "intercom.beta": "Nesta versão beta, você pode ver o vídeo de porteiros eletrônicos compatíveis. Seu painel só envia áudio.",
+  "intercom.beta": "Nesta versão beta, o vídeo funciona com outros painéis e porteiros eletrônicos compatíveis.",
   "intercom.problem.busy": "O painel já está em uma chamada.",
   "intercom.problem.microphone_busy": "O microfone está ocupado: uma conversa por voz está usando.",
   "intercom.problem.speaker_busy": "O alto-falante está ocupado.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "Não deu para alcançar {name}. Confira se ele está ligado e se a sua rede deixa os painéis se comunicarem por UDP {port} e pelas portas de áudio.",
   "intercom.panel.failed": "Não deu para ligar para {name}: {why}",
   "intercom.problem.several_panels": "Mais de um painel tem esse nome. Renomeie um no Home Assistant.",
-  "intercom.problem.no_address": "Esse painel ainda não tem endereço."
+  "intercom.problem.no_address": "Esse painel ainda não tem endereço.",
+  "intercom.camera.title": "Câmera nas chamadas",
+  "intercom.camera.detail": "Mostra a câmera deste painel quando você liga ou atende aqui. Você pode parar durante a chamada.",
+  "intercom.camera.unavailable": "A câmera não está disponível. Verifique se o Glassworks pode usá-la e se a privacidade da câmera está desativada.",
+  "intercom.camera.will_show": "Vão ver você quando a chamada começar.",
+  "intercom.camera.start": "Iniciar vídeo",
+  "intercom.camera.stop": "Parar vídeo",
+  "intercom.problem.no_camera": "A câmera não está disponível nesta chamada.",
+  "intercom.problem.cant_camera": "Não foi possível mudar o vídeo (erro {code})."
 }

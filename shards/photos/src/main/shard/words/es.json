@@ -4,9 +4,17 @@
   "photos.folder": "Carpeta",
   "photos.hint": "Indica una carpeta de «My media» en Home Assistant. Deja el campo vacío para ver las fotos de la carpeta principal.",
   "photos.interval": "Cambiar la foto cada",
+  "photos.videos": "Reproducir vídeos",
+  "photos.videosHint": "Los vídeos del álbum se reproducen sin sonido, hasta 30 segundos de cada uno.",
   "photos.clock": "Mostrar reloj",
+  "photos.night": "Modo nocturno del salvapantallas",
+  "photos.nightHint": "Oscurece las fotos y muestra el reloj con dígitos cálidos y tenues. Home Assistant también puede activarlo.",
+  "photos.nightAuto": "Activar en una habitación oscura",
+  "photos.nightAutoHint": "El modo nocturno también se activa solo cuando el sensor de luz del panel indica que la habitación está a oscuras.",
   "photos.missing": "No se pueden cargar las fotos de Home Assistant",
   "photos.immich": "Immich",
+  "photos.none": "Sin fotos, solo un reloj",
+  "photos.noneHint": "Un reloj grande sobre una pantalla negra. No carga nada.",
   "photos.immichUrl": "Dirección de Immich",
   "photos.immichUrlHint": "Por ejemplo, https://photos.example.com",
   "photos.immichKey": "Clave de API",
@@ -26,5 +34,6 @@
   "photos.errPermission": "A la clave de API le falta un permiso. Dale {permissions}.",
   "photos.errOther": "Immich ha enviado una respuesta que Photos no puede usar.",
   "photos.missingImmich": "No se pueden cargar las fotos de Immich",
-  "photos.statusHa": "Fotos de Home Assistant (My media)"
+  "photos.statusHa": "Fotos de Home Assistant (My media)",
+  "photos.statusNone": "Un reloj, sin fotos"
 }

@@ -234,6 +234,7 @@ internal abstract class RecorderPanelView(
     private fun showSources(show: Boolean) {
         if (sourcesShown == show) return
         sourcesShown = show
+        if (!show) highlight.clear()
         sources()
     }
 

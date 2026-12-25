@@ -22,6 +22,14 @@ internal class HaBrandPictures(private val ctx: VitroCardContext, private val ch
     // retaining it after the shared image cache releases it.
     private val icons = mutableMapOf<String, WeakReference<Bitmap>>()
     private var token: String? = null
+
+    /**
+     * The integrations whose picture waits for one of [AT_ONCE] loads, each with where it goes. The image loader keeps
+     * what it was given, so a logbook of many integrations would stand before the next screen's pictures, also once it's
+     * closed.
+     */
+    private val waiting = LinkedHashMap<String, MutableList<ImageView>>()
+    private var loading = 0
     private var closed = false
     private var attempts = 0
     private var refreshing = false
@@ -61,6 +69,7 @@ internal class HaBrandPictures(private val ctx: VitroCardContext, private val ch
         unwatch?.invoke()
         unwatch = null
         token = null
+        waiting.clear()
         stopFetching()
     }
 
@@ -71,6 +80,7 @@ internal class HaBrandPictures(private val ctx: VitroCardContext, private val ch
             ctx.main.postDelayed(fetch, REFRESH_MS)
             if (ok && next != token) {
                 icons.clear()
+                waiting.clear()
                 token = next
                 changed()
             }
@@ -83,27 +93,47 @@ internal class HaBrandPictures(private val ctx: VitroCardContext, private val ch
     /** [domain]'s picture, filled in once it's read; null until Home Assistant's token is here ([changed] then) and for no domain. */
     fun icon(domain: String): ImageView? {
         if (!INTEGRATION_DOMAIN.matches(domain)) return null
-        val current = token ?: return null
+        if (token == null) return null
         val image = ImageView(ctx.context)
         icons[domain]?.get()?.takeUnless { it.isRecycled }?.let {
             image.setImageBitmap(it)
             return image
         }
+        waiting.getOrPut(domain) { ArrayList() } += image
+        next()
+        return image
+    }
+
+    private fun next() {
+        while (loading < AT_ONCE) {
+            val (domain, images) = waiting.entries.firstOrNull() ?: return
+            waiting.remove(domain)
+            load(domain, images)
+        }
+    }
+
+    private fun load(domain: String, images: List<ImageView>) {
+        val current = token ?: return
+        loading++
         val name = if (ctx.theme.dark) "dark_icon.png" else "icon.png"
         val path = "/api/brands/integration/$domain/$name?token=${Uri.encode(current)}"
         // The proxy uses only its own query parameter. Never send the panel's Authorization header.
         ctx.loadImage(path, public = true, fullColor = true) { bitmap ->
             if (bitmap != null && current == token) {
                 icons[domain] = WeakReference(bitmap)
-                image.setImageBitmap(bitmap)
+                images.forEach { it.setImageBitmap(bitmap) }
             }
+            loading--
+            next()
         }
-        return image
     }
 
     companion object {
         /** What an integration's domain can be, so nothing else gets into an address. */
         val INTEGRATION_DOMAIN = Regex("[a-z0-9_]+")
+
+        /** One of the image loader's three threads stays free for everything else. */
+        private const val AT_ONCE = 2
         private const val REFRESH_MS = 30 * 60 * 1000L
         private val RETRIES_MS = longArrayOf(500, 1000, 2000, 5000, 10000, 15000)
     }

@@ -211,15 +211,12 @@ internal fun TileCardView.tileExactCardHeightPx(): Double {
 /**
  * ha-tile-info's two line boxes, exact device px: the primary's font (`--ha-font-size-m`, 14 px) on
  * `--ha-line-height-normal` (1.6), and the secondary's (`--ha-font-size-s`, 12 px) on `--ha-line-height-condensed`
- * (1.2), both in the theme's font scale: 22.4 and 14.4 CSS px by default, or as [style] has them. ha-tile-info sets those sizes itself, so
- * card-mod's `ha-card { font-size }` doesn't reach a tile's lines; a card drawn here that isn't a tile takes it
- * ([modSp]: the primary at it, the secondary at three quarters of it, at least 12). The view lays its lines out at
- * these, rounded ([TileCardView.onCardModApplied]).
+ * (1.2), both in the theme's font scale: 22.4 and 14.4 CSS px by default, or as [style] has them. Both ha-tile-info
+ * and Mushroom's mushroom-state-info set their own sizes, so card-mod's `ha-card { font-size }` never scales them
+ * (#3310).
  */
-internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle, modSp: Float?): Pair<Float, Float> {
-    if (modSp == null) return ctx.scaledSp(style.primary.line) * ctx.dp to ctx.scaledSp(style.secondary.line) * ctx.dp
-    return ctx.scaledSp(modSp) * 1.6f * ctx.dp to ctx.scaledSp((modSp * 0.75f).coerceAtLeast(12f)) * 1.2f * ctx.dp
-}
+internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle): Pair<Float, Float> =
+    ctx.scaledSp(style.primary.line) * ctx.dp to ctx.scaledSp(style.secondary.line) * ctx.dp
 
 /**
  * The secondary line's box, whole px. [underPrimary], in a vertical tile at its own height, it ends where the two lines do
@@ -227,7 +224,7 @@ internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle, modSp: Floa
  * put both lines a px low (#3502). In a fixed info height each line is centred in a box of its own.
  */
 internal fun tileSecondaryBoxPx(ctx: VitroCardContext, style: TileInfoStyle, underPrimary: Boolean): Int {
-    val (first, second) = tileLinePx(ctx, style, null)
+    val (first, second) = tileLinePx(ctx, style)
     return if (underPrimary) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
 }
 
@@ -257,7 +254,7 @@ internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: 
  */
 internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
     if (!vertical) return 0f
-    val (primary, secondary) = tileLinePx(ctx, infoStyle, null)
+    val (primary, secondary) = tileLinePx(ctx, infoStyle)
     if (!fixedInfo) return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
     val dp = ctx.dp
     val box = if (title.visibility == View.VISIBLE) maxOf(32f * dp, primary) else 32f * dp
@@ -281,6 +278,6 @@ internal fun TileCardView.alignTileOriginY(
     ExactOrigin.alignTileY(
         this, iconFrame, iconBadge, title, state, ctx, shift,
         vertical = vertical, fixedInfo = fixedInfo,
-        lines = tileLinePx(ctx, infoStyle, null), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
+        lines = tileLinePx(ctx, infoStyle), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
     )
 }

@@ -78,7 +78,7 @@ class MoreInfoSensorTest {
         putLocal(EntityState(SENSOR, "792", attributes + mapOf("unit_of_measurement" to "lx", "friendly_name" to "Study Desk Sensor Illuminance")))
     }
 
-    private fun idle() = ShadowLooper.idleMainLooper()
+    private fun idle() = withGraphWork { ShadowLooper.idleMainLooper() }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 

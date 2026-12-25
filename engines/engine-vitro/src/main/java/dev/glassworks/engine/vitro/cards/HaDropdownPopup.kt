@@ -98,7 +98,7 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         }
         window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
         open = window
-        OpenWindows.add(OpenWindows.Window(anchor.context, anchor, showing = { open === window }, close = ::dismiss))
+        OpenWindows.add(OpenWindows.Window(anchor.context, anchor, menu = true, showing = { open === window }, close = ::dismiss))
         anchor.addOnAttachStateChangeListener(this)
         // ha-dropdown selects only ha-icon-button triggers, in the button's current color.
         if (!menu.triggerSelected) when (placement) {

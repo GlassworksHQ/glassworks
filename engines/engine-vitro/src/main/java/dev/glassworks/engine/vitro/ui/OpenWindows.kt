@@ -31,15 +31,20 @@ import java.util.WeakHashMap
  */
 internal object OpenWindows {
     /**
-     * [anchor]: what it belongs to on the page, if anything. [dialog]: itself, if it's one, else [showing] says whether it's
-     * there. [close] cancels it, at once: there's nobody to see it fade.
+     * [anchor]: what it belongs to on the page, if anything. [menu]: one somebody chooses from, not a tooltip ([holdsCards]).
+     * [dialog]: itself, if it's one, else [showing] says whether it's there. [close] cancels it, at once: there's nobody to see it fade.
      */
     class Window(
-        val context: Context, val anchor: View? = null, val input: Boolean = false, val unsaved: () -> Boolean = { false },
+        val context: Context, val anchor: View? = null, val menu: Boolean = false, val input: Boolean = false, val unsaved: () -> Boolean = { false },
         private val dialog: Dialog? = null, private val showing: () -> Boolean = { false }, private val close: () -> Unit,
     ) {
         internal var over: Any? = null
         private var hidden = false
+        /**
+         * Out of sight, with something nobody has sent yet: its card closes it as it goes. The panel's return to its start page
+         * closes one on another view; on the start page it waits for somebody.
+         */
+        internal val keepsText: Boolean get() = hidden && unsaved()
 
         /** However it went. A dialog leaves the screen with its window, where a hidden one still is: `isShowing` is false for both. */
         internal val gone: Boolean get() = if (dialog != null) dialog.window?.peekDecorView()?.parent == null else !showing()
@@ -100,6 +105,9 @@ internal object OpenWindows {
         endAll(view)
         inUse.remove(view)
     }
+
+    /** New cards now would take something of [owner]'s away from somebody: a menu that's open, or text that waits hidden. */
+    fun holdsCards(owner: VitroView): Boolean = mine(owner).any { it.menu || it.keepsText }
 
     /** Whether somebody can see the dashboard one for [context] would open over, and [anchor] on it. */
     fun canOpen(context: Context, anchor: View? = null): Boolean {

@@ -70,6 +70,17 @@ class FakeShardContextTest {
         }
     }
 
+    @Test fun `the speaker is given while something else holds it, as on a panel`() {
+        val context = FakeShardContext(app)
+        val shard = Busy()
+        context.runShard(shard) {
+            context.claimHeld(shard, Claim.Kind.SPEAKER, true)
+            assertEquals("ClaimHeld(SPEAKER, true)", shard.events.last().toString())
+            assertTrue(shard.ctx.speaker.take())
+            shard.ctx.speaker.release()
+        }
+    }
+
     @Test fun `events reach the shard, and the context follows them`() {
         val context = FakeShardContext(app)
         val shard = Busy()

@@ -51,6 +51,8 @@ import java.util.Locale
 import kotlin.math.abs
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import org.json.JSONArray
 
 /**
@@ -65,24 +67,32 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val fitMode: String? =
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
     private val img = ImageView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
+    /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
+    private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
+    private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE
+    private val glanceOff = ctx.cssVarColor("ha-picture-icon-button-color") ?: GLANCE_INACTIVE
+    private val glanceOn = ctx.cssVarColor("ha-picture-icon-button-on-color") ?: GLANCE_ACTIVE
+
     /**
      * The bar's name or title, `white-space: nowrap; text-overflow: ellipsis`, cut where GeckoView cuts it: a narrow
      * picture-glance's title shows its first letters clipped where no letter fits before the "…"
      * (x-census-picture-glance-camera-ids-titled at 150 px: "F", not a lone "…").
      */
     private val caption = GeckoCutText(ctx.context).apply {
+        pageParagraph = true
         val scaled = ctx.scaledSp(13f)
         textSize = scaled
-        setTextColor(Color.WHITE)
+        setTextColor(barText)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
         includeFontPadding = false
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
     /** The footer's state, at the end when the name shows too. */
-    private val stateCaption = textView(ctx, 16f, Color.WHITE, Inter.REGULAR).apply {
+    private val stateCaption = textView(ctx, 16f, barText, Inter.REGULAR).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
+        transformationMethod = PageParagraph
     }
     /**
      * The camera the card hands to hui-image, which shows it before any image: a picture-entity's own camera, whatever
@@ -253,7 +263,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             } else {
                 FrameLayout(ctx.context).apply { addView(caption, LayoutParams(MATCH_PARENT, ctx.px(48f))) }
             }
-            bar.setBackgroundColor(0x4D000000)
+            bar.setBackgroundColor(barFill)
             bar.setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
             addView(bar, LayoutParams(MATCH_PARENT, ctx.px(48f), Gravity.BOTTOM))
         } else if (config.type == "picture-glance") {
@@ -270,7 +280,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 // `.box` lies beside the image that has the card's actions: a press on it isn't one on the picture.
                 isClickable = true
                 VitroAccess.notAControl(this)
-                setBackgroundColor(0x4D000000)
+                setBackgroundColor(barFill)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
                 if (!config.title.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
                 addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -307,7 +317,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this, dropped = { if (loadingMediaUrl == target) loadingMediaUrl = null }) { bmp ->
+                    ctx.loadImage(target, this) { bmp ->
                         if (gen != mediaGen) return@loadImage
                         loadingMediaUrl = null
                         if (bmp != null) {
@@ -458,7 +468,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      * optional 12 px state line beneath it (`this._config.show_state === true || entityConf.show_state === true`,
      * hui-picture-glance-card.ts:290-303). A [dialog] row's icons open More Info by default, the other row's toggle.
      */
-    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean, cardShowState: Boolean): LinearLayout = LinearLayout(ctx.context).apply {
+    private fun buildGlanceIcons(entries: List<EntityRowConfig>, dialog: Boolean, cardShowState: Boolean): LinearLayout = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.TOP or Gravity.END
         entries.forEach { entry ->
@@ -478,9 +488,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val showsEntityState = cardShowState || entry.showsState
             val stateText = if (showsEntityState) {
                 GeckoCutText(ctx.context).apply {
+                    pageParagraph = true
                     val scaled = ctx.scaledSp(12f)
                     textSize = scaled
-                    setTextColor(Color.WHITE)
+                    setTextColor(barText)
                     cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                     includeFontPadding = false
                     maxLines = 1
@@ -517,9 +528,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 target.isFocusable = true
                 val name = s?.friendlyName ?: entry.entity
                 target.contentDescription = entry.nameFor(s)?.ifEmpty { null } ?: name
-                // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), white (`state-on`) where HA's
+                // hui-picture-glance-card: `--ha-picture-icon-button-color` (#a9a9a9), or `-on-color` (white, `state-on`) where HA's
                 // `stateActive` holds: a sensor's value too, not only `on` (x-census-picture-glance-camera-ids-titled).
-                val tint = if (s != null && HaStateActive.of(s)) GLANCE_ACTIVE else GLANCE_INACTIVE
+                val tint = if (s != null && HaStateActive.of(s)) glanceOn else glanceOff
                 icon.setIcon(MdiIcons.resolveIconName(entry.icon, s), tint)
                 if (stateText != null) {
                     val label = if (s != null) glanceEntityStateText(entry, s) else ""
@@ -721,25 +732,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             val st = s ?: return null
             val tok = (st.attributes["access_token"] as? String)?.takeIf { it.isNotEmpty() } ?: return null
             return "/api/image_proxy/$entityId?token=$tok&state=${st.state}"
-        }
-
-        /**
-         * hui-picture-glance-card's `.state` text (hui-picture-glance-card.ts:294-301): when `attribute` is set,
-         * `prefix + attributes[attribute] + suffix` (missing/null attributes render empty); else `formatEntityState`.
-         */
-        internal fun glanceEntityStateText(entry: EntityRowConfig, s: EntityState): String {
-            val attr = entry.attribute
-            if (attr != null) {
-                val raw = s.attributes[attr]
-                val value = when {
-                    raw == null || raw === JSONObject.NULL -> ""
-                    raw is Double && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e15 -> raw.toLong().toString()
-                    raw is Float && raw.isFinite() && raw == kotlin.math.floor(raw) && abs(raw) < 1e7 -> raw.toLong().toString()
-                    else -> raw.toString()
-                }
-                return "${entry.prefix.orEmpty()}$value${entry.suffix.orEmpty()}"
-            }
-            return s.plainState()
         }
     }
 }

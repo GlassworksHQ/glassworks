@@ -3,7 +3,6 @@
 package dev.glassworks.shard.photos
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -12,39 +11,36 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Shader
-import android.graphics.Typeface
-import android.icu.text.DateFormat as Skeleton
 import android.media.ExifInterface
+import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
-import android.text.format.DateFormat
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.immich.ImmichAsset
 import dev.glassworks.shard.HomeAssistantMedia
 import dev.glassworks.shard.ShardContext
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 
-/** Android's explicit clock preference wins. In automatic mode use the panel's locale, even on a US device. */
-internal fun photoTime(context: Context, locale: Locale, now: Date): String {
-    val panel = context.createConfigurationContext(Configuration().apply { setLocale(locale) })
-    val skeleton = if (DateFormat.is24HourFormat(panel)) Skeleton.HOUR24_MINUTE else "hm"
-    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(now)
-}
-
-/** One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. */
+/**
+ * One displayed bitmap and one decode at most. Rotate and crop in the canvas without a third bitmap. Without photos
+ * ([PhotoKeys.NONE]) it's a large clock on black, and loads nothing.
+ *
+ * A video of an Immich album shows its still first, as any photo, then plays over it ([VideoSlide]), one at a time. The
+ * next picture follows when it ends. One the panel can't play stays a still.
+ */
 internal class PhotoView(
     context: Context,
     private val shard: ShardContext,
     private val media: HomeAssistantMedia,
     private val immich: ImmichSource,
+    private val room: RoomLight,
+    private val newPlayer: () -> MediaPlayer = ::MediaPlayer,
 ) : FrameLayout(context) {
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -52,101 +48,111 @@ internal class PhotoView(
     @Volatile private var generation = 0
     private var index = 0
     private var photo: Bitmap? = null
+    private var video: VideoSlide? = null
+
+    /** A video being opened, on the worker. */
+    @Volatile private var opening: VideoBytes? = null
+
+    /** Videos this screensaver couldn't play: they stay stills. */
+    private val stills = HashSet<String>()
     private val transform = Matrix()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val shade = Paint()
-    private val time = label()
-    private val date = label()
-    private val message = label()
-    private val clock = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(time)
-        addView(date)
-    }
-
-    init {
-        setWillNotDraw(false)
-        addView(clock, LayoutParams(-1, -2, Gravity.BOTTOM))
-        message.gravity = Gravity.CENTER
-        addView(message, LayoutParams(-1, -2, Gravity.CENTER))
-    }
-
-    private fun label() = TextView(context).apply {
+    private val clock = PhotoClock(context) { shard.words.language }
+    private val message = TextView(context).apply {
         setTextColor(Color.WHITE)
         includeFontPadding = false
         setShadowLayer(5f, 0f, 1f, 0x88000000.toInt())
+        gravity = Gravity.CENTER
+    }
+    private var source = PhotoKeys.HA
+    private var night = false
+
+    init {
+        setWillNotDraw(false)
+        addView(clock)
+        addView(message, LayoutParams(-1, -2, Gravity.CENTER))
+        updateNight()
     }
 
-    private var edge = 0
+    private var screenWidth = 0
+    private var screenHeight = 0
 
+    /** Text gets its size here, before its own measure: one changed later, while Android lays out, wouldn't count. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val next = minOf(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-        if (next > 0 && edge != next && !worker.isShutdown) {
-            edge = next
-            prepareLabels()
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0 && (w != screenWidth || h != screenHeight) && !worker.isShutdown) {
+            screenWidth = w
+            screenHeight = h
+            val edge = minOf(w, h)
+            message.setPadding(edge / 14, 0, edge / 14, 0)
+            message.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.046f)
+            updateClock()
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    private fun prepareLabels() {
-        val inset = edge / 14
-        clock.setPadding(inset, 0, inset, inset)
-        time.typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        time.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.17f)
-        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.044f)
-        message.setPadding(inset, 0, inset, 0)
-        message.setTextSize(TypedValue.COMPLEX_UNIT_PX, edge * 0.046f)
-        updateClock()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0 || worker.isShutdown) return
-        shade.shader = LinearGradient(0f, h - edge * 0.6f, 0f, h.toFloat(), Color.TRANSPARENT, 0xb0000000.toInt(), Shader.TileMode.CLAMP)
-        refresh()
+        shade.shader = LinearGradient(0f, h - minOf(w, h) * 0.6f, 0f, h.toFloat(), Color.TRANSPARENT, 0xb0000000.toInt(), Shader.TileMode.CLAMP)
+        restart()
     }
 
-    private val tick = object : Runnable {
-        override fun run() {
-            val now = Date()
-            val locale = Locale.forLanguageTag(shard.words.language)
-            time.text = photoTime(context, locale, now)
-            val pattern = DateFormat.getBestDateTimePattern(locale, Skeleton.MONTH_WEEKDAY_DAY)
-            date.text = SimpleDateFormat(pattern, locale).format(now)
-            main.postDelayed(this, 60_000L - now.time % 60_000L)
-        }
-    }
-
+    /** The source, and the clock for it. The clock is all there is without photos, so it always shows then. */
     private fun updateClock() {
-        main.removeCallbacks(tick)
-        clock.visibility = if (shard.prefs.getBoolean(PhotoKeys.CLOCK, true)) VISIBLE else GONE
-        if (clock.visibility == VISIBLE) tick.run()
+        source = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null))
+        val alone = source == PhotoKeys.NONE
+        clock.show(alone || shard.prefs.getBoolean(PhotoKeys.CLOCK, true), alone, screenWidth, screenHeight)
     }
 
+    /**
+     * Night mode went on or off, or the room got dark or light. Only colors change: the photo stays, and nothing is
+     * loaded again. The light sensor runs only while it has a say.
+     */
+    fun updateNight() {
+        val auto = shard.prefs.getBoolean(PhotoKeys.NIGHT_AUTO, false)
+        if (auto && !worker.isShutdown) room.start() else room.stop()
+        night = shard.prefs.getBoolean(PhotoKeys.NIGHT, false) || auto && room.dark
+        val color = if (night) NIGHT_TEXT else Color.WHITE
+        clock.color(color)
+        message.setTextColor(color)
+        invalidate()
+    }
+
+    /** Another setting or the language changed. */
     fun refresh() {
         if (width <= 0 || height <= 0 || worker.isShutdown) return
-        cancel()
         updateClock()
+        restart()
+    }
+
+    private fun restart() {
+        cancel()
         message.text = ""
         index = 0
-        load()
+        if (source != PhotoKeys.NONE) load()
     }
 
     private fun load() {
         val w = width
         val h = height
         val request = generation
-        val fromImmich = PhotoKeys.source(shard.prefs.getString(PhotoKeys.SOURCE, null)) == PhotoKeys.IMMICH
+        val fromImmich = source == PhotoKeys.IMMICH
         val folder = shard.prefs.getString(PhotoKeys.FOLDER, "").orEmpty().trim()
         val url = shard.prefs.getString(PhotoKeys.IMMICH_URL, "").orEmpty()
         val album = shard.prefs.getString(PhotoKeys.IMMICH_ALBUM, "").orEmpty()
+        val videos = fromImmich && shard.prefs.getBoolean(PhotoKeys.VIDEOS, false)
         val position = index++
         pending = worker.submit {
+            var asset: ImmichAsset? = null
             val image = runCatching {
                 if (fromImmich) {
                     // The key is read here, on the worker, and goes no further than the client.
                     val closed = { request != generation || Thread.currentThread().isInterrupted }
-                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, closed) { file ->
+                    immich.photo(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), album, shard.files, position, videos, closed) { file, from ->
+                        asset = from
                         if (request == generation) decode(file, w, h) else null
                     }
                 } else {
@@ -160,6 +166,7 @@ internal class PhotoView(
                     image?.first?.recycle()
                     return@post
                 }
+                endVideo()
                 if (image != null) {
                     val (bitmap, orientation) = image
                     val rotation = when (orientation) {
@@ -185,10 +192,56 @@ internal class PhotoView(
                 } else if (photo == null) {
                     message.text = shard.words(if (fromImmich) "photos.missingImmich" else "photos.missing")
                 }
-                val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(10, 600)
-                main.postDelayed(::load, seconds * 1000L)
+                val clip = asset?.takeIf { image != null && it.video && it.id !in stills }
+                if (clip != null) open(clip.id, url) else later()
             }
         }
+    }
+
+    /** The next picture, after the time set between two. */
+    private fun later() {
+        val seconds = shard.prefs.getFloat(PhotoKeys.INTERVAL, 60f).toLong().coerceIn(10, 600)
+        main.postDelayed(::load, seconds * 1000L)
+    }
+
+    /** Starts to read video [id], whose still is on the screen, then plays it. */
+    private fun open(id: String, url: String) {
+        val request = generation
+        pending = worker.submit {
+            val bytes = runCatching { immich.video(url, shard.secrets.get(PhotoKeys.IMMICH_KEY), id) { request != generation } }.getOrNull()
+            opening = bytes
+            // [cancel] ran before it could see this one: opening it fails.
+            if (request != generation) bytes?.cancel()
+            val opened = bytes != null && runCatching { bytes.open() }.isSuccess
+            if (!opened) bytes?.close()
+            main.post {
+                if (opening === bytes) opening = null
+                if (request != generation) return@post
+                if (opened) play(id, bytes!!) else later()
+            }
+        }
+    }
+
+    private fun play(id: String, bytes: VideoBytes) {
+        val slide = VideoSlide(context, bytes, newPlayer()) { played ->
+            if (played) return@VideoSlide load()
+            stills += id
+            endVideo()
+            later()
+        }
+        video = slide
+        // Under the clock and the message.
+        addView(slide, 0, LayoutParams(-1, -1))
+        invalidate()
+    }
+
+    private fun endVideo() {
+        video?.let {
+            video = null
+            it.release()
+            removeView(it)
+        }
+        invalidate()
     }
 
     private fun decode(file: File, w: Int, h: Int): Pair<Bitmap, Int>? {
@@ -205,21 +258,46 @@ internal class PhotoView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (source == PhotoKeys.NONE) return canvas.drawColor(Color.BLACK)
         canvas.drawColor(0xff101823.toInt())
         photo?.let { canvas.drawBitmap(it, transform, paint) }
-        if (clock.visibility == VISIBLE) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
+        if (video == null) shades(canvas)
+    }
+
+    /** Over a video, night mode and the shade behind the clock come after its frame. */
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+        super.drawChild(canvas, child, drawingTime).also { if (child === video) shades(canvas) }
+
+    private fun shades(canvas: Canvas) {
+        if (night) canvas.drawColor(NIGHT_SHADE)
+        if (clock.shown) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
     }
 
     private fun cancel() {
         generation++
         main.removeCallbacksAndMessages(null)
         pending?.cancel(true)
+        opening?.let { bytes ->
+            opening = null
+            bytes.cancel()
+            Thread({ bytes.close() }, "photos-video").start()
+        }
         photo = null
-        invalidate()
+        endVideo()
     }
 
     fun close() {
         cancel()
+        clock.stop()
+        room.stop()
         worker.shutdownNow()
+    }
+
+    private companion object {
+        /** Night mode's text: a dim amber, light enough to read across a dark bedroom. */
+        const val NIGHT_TEXT = 0xffa85c2c.toInt()
+
+        /** What night mode puts over a photo: about a sixth of its light is left. */
+        const val NIGHT_SHADE = 0xd4000000.toInt()
     }
 }
