@@ -58,6 +58,14 @@ class ThemeVarsTest {
         return if (cardMod.isEmpty()) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(cardMod, null))
     }
 
+    @Test fun aNamedColorIsTheBrowsers() {
+        val named = ctx(mapOf("ha-slider-thumb-color" to "red", "ha-heading-card-title-color" to "Yellow", "ha-switch-border-color" to "transparent", "ha-switch-background-color" to "banana"))
+        assertEquals(0xFFFF0000.toInt(), named.cssVarColor("ha-slider-thumb-color"))
+        assertEquals(0xFFFFFF00.toInt(), named.cssVarColor("ha-heading-card-title-color"))
+        assertEquals(0, named.cssVarColor("ha-switch-border-color"))
+        assertNull(named.cssVarColor("ha-switch-background-color"))
+    }
+
     @Test fun aCardModBeatsTheThemeAndMayNameEithersVariables() {
         val theme = mapOf("ha-slider-thumb-color" to "#ff0000", "my-green" to "#00ff00")
         assertEquals(0xFFFF0000.toInt(), ctx(theme).cssVarColor("ha-slider-thumb-color"))

@@ -81,6 +81,10 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   };
   const ctx = {
     window, document, console,
+    history: {
+      pushState: (state, _, path) => { steps.push(path); goTo(path); },
+      replaceState: (state, _, path) => { steps[steps.length - 1] = path; goTo(path); },
+    },
     location: { origin, pathname, search: search ?? (externalAuth ? "?external_auth=1" : "") },
     URL, URLSearchParams,
     TextEncoder,
@@ -119,10 +123,17 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
     getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] ?? "" }),
   };
+  // The page's history, by path, and where it is now.
+  const steps = [ctx.location.pathname + ctx.location.search];
+  const goTo = (path) => {
+    const at = new URL(path, origin);
+    Object.assign(ctx.location, { pathname: at.pathname, search: at.search, hash: at.hash, href: at.href });
+  };
+  goTo(steps[0]);
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
+    steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
     edit(on) { editing = on; },
     emit(type, detail, source) {
@@ -1358,6 +1369,26 @@ test("the sidebar hold waits for ha-sidebar to render, and a frame never sends i
   frame.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
   frame.advance(500);
   assert.deepEqual(actions, ["hold"]);
+});
+
+test("navigate opens a view in place, and the one that shows is no new step for Back", () => {
+  const p = page({ hui: true, search: "", pathname: "/lovelace/0" });
+  const go = (path, replace = false) => p.send({ type: "navigate", url: "https://homeassistant.local" + path, replace });
+  go("/lovelace/0");
+  assert.deepEqual(p.steps, ["/lovelace/0"]);
+  // Asked for one after another, before the app hears of either: the last one is where the page ends up.
+  go("/lovelace/1");
+  go("/lovelace/0");
+  go("/lovelace/0");
+  assert.deepEqual(p.steps, ["/lovelace/0", "/lovelace/1", "/lovelace/0"]);
+  p.location.search = "?edit=1";
+  go("/lovelace/0");
+  assert.equal(p.steps.length, 4, "the same view behind a query is another address");
+  go("/lovelace/2", true);
+  assert.deepEqual(p.steps.slice(3), ["/lovelace/2"]);
+  assert.equal(p.events.filter((e) => e.type === "location-changed").length, 6, "Home Assistant hears of each");
+  p.send({ type: "navigate", url: "https://example.com/lovelace/3" });
+  assert.equal(p.location.pathname, "/lovelace/2");
 });
 
 test("moreInfo opens the entity's dialog with Home Assistant's own event", () => {

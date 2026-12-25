@@ -245,6 +245,21 @@ class NowPlaying(val state: PlaybackState, val title: String?, val artist: Strin
 - `artist`: Its artist.
 - `album`: Its album.
 
+#### ShardEvent.GestureMade
+
+Someone made a deliberate gesture on the touchscreen (`PanelEventKind.GESTURES`). The dashboard got the touches
+too; this only tells you. Not sent for the touch that wakes the screen or ends the screensaver, for one on
+a shard's card, nor while setup, the settings menu, a pane's card or an urgent shard card is in front.
+
+The first `PanelControls` control you use right after it, within two seconds, answers the person, so it doesn't
+count toward that control's limit a minute.
+
+```kotlin
+class GestureMade(val gesture: TouchGesture) : ShardEvent()
+```
+
+- `gesture`: Which gesture.
+
 ### PanelEventKind
 
 A kind of the panel's own events a shard can `PanelControls.listen` for. Later SDKs may add kinds.
@@ -259,6 +274,7 @@ enum class PanelEventKind
 - `KEYS`: `ShardEvent.KeyPressed`, on a panel with keys.
 - `VIEW`: `ShardEvent.ViewChanged`.
 - `NOW_PLAYING`: `ShardEvent.NowPlaying`.
+- `GESTURES`: `ShardEvent.GestureMade`, on a panel with a touchscreen. Since `apiVersion` 2.
 
 ### KeyPress
 
@@ -298,6 +314,99 @@ enum class PlaybackState
 - `IDLE`: Nothing plays.
 - `PLAYING`: Playing.
 - `PAUSED`: Paused.
+
+### TouchGesture
+
+A deliberate touch gesture someone made on the panel's screen (`ShardEvent.GestureMade`). The panel recognizes it and
+says which one it was, never where else the screen was touched. It only watches: the dashboard gets every touch too,
+so what's under the fingers reacts as always.
+
+Later SDKs may add kinds: keep an `else` branch in every `when` over them.
+
+```kotlin
+abstract class TouchGesture
+```
+
+#### TouchGesture.CornerTaps
+
+Quick taps in one corner, `count` of them, at least two. Sent once the run of taps is over, a short pause after
+the last one, so three taps are never two taps first. Never for `ScreenCorner.TOP_LEFT`: taps there open the
+panel's settings.
+
+```kotlin
+class CornerTaps(val corner: ScreenCorner, val count: Int) : TouchGesture()
+```
+
+- `corner`: Which corner.
+- `count`: How many taps, 2 or more.
+
+#### TouchGesture.CornerHold
+
+One finger pressed and held in a corner for about a second. Sent while it's still down.
+
+```kotlin
+class CornerHold(val corner: ScreenCorner) : TouchGesture()
+```
+
+- `corner`: Which corner.
+
+#### TouchGesture.CornerSequence
+
+Different corners tapped one after another. Sent at each tap from the second on, with the corners so far, oldest
+first, at most the last eight: compare the last ones with the order you wait for. A tap in the same corner as the
+one before, a touch anywhere else or a pause of over a second starts again.
+
+```kotlin
+class CornerSequence(val corners: List<ScreenCorner>) : TouchGesture()
+```
+
+- `corners`: The corners, oldest first; each differs from the one before it.
+
+#### TouchGesture.FingerHold
+
+Two or three fingers put down together, anywhere, and held still for about a second. Sent while they're down.
+
+```kotlin
+class FingerHold(val fingers: Int) : TouchGesture()
+```
+
+- `fingers`: How many fingers, 2 or 3.
+
+#### TouchGesture.TwoFingerSwipe
+
+Two fingers swiped quickly the same way, side by side: not a pinch, a turn or a slow drag.
+
+```kotlin
+class TwoFingerSwipe(val direction: SwipeDirection) : TouchGesture()
+```
+
+- `direction`: Which way the fingers went.
+
+### ScreenCorner
+
+A corner of the panel's screen, as the person sees it (`TouchGesture`). The same in every language.
+
+```kotlin
+enum class ScreenCorner
+```
+
+- `TOP_LEFT`: Top left. Five taps here open the panel's settings, so it has no `TouchGesture.CornerTaps`.
+- `TOP_RIGHT`: Top right.
+- `BOTTOM_LEFT`: Bottom left.
+- `BOTTOM_RIGHT`: Bottom right.
+
+### SwipeDirection
+
+Which way fingers moved (`TouchGesture.TwoFingerSwipe`).
+
+```kotlin
+enum class SwipeDirection
+```
+
+- `LEFT`: To the left.
+- `RIGHT`: To the right.
+- `UP`: Up.
+- `DOWN`: Down.
 
 ## Settings
 
@@ -722,11 +831,13 @@ the panel says no: the shard asked too often (each control has its own limit a m
 or something the person or Home Assistant put in front matters more (setup, the settings menu, an urgent card
 that isn't yours, a screen Home Assistant turned off). The panel's log names the shard behind each one. Any thread.
 
+A control that answers a person's gesture (`ShardEvent.GestureMade`) doesn't count toward its limit.
+
 ```kotlin
 interface PanelControls
 ```
 
-- `fun listen(kinds: Set<PanelEventKind>)`: Asks for the panel's events of these `kinds`: from now on `Shard.onEvent` hears them, and the current value of each that has one right away (all but `PanelEventKind.KEYS`). Replaces the kinds asked for before; an empty set stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
+- `fun listen(kinds: Set<PanelEventKind>)`: Asks for the panel's events of these `kinds`: from now on `Shard.onEvent` hears them, and the current value of each that has one right away (all but `PanelEventKind.KEYS` and `PanelEventKind.GESTURES`). Replaces the kinds asked for before; an empty set stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
 - `fun wakeScreen(): Boolean`: Wakes the screen as a touch would, and keeps it on until `letScreenSleep`, until the shard stops, or for ten minutes, whichever comes first. False when a touch wouldn't wake it now either (Home Assistant turned the screen off), or when the panel says no. At most six a minute.
 - `fun letScreenSleep()`: Lets go of `wakeScreen`: the screen sleeps when the panel's own idle timeout says so. It never turns it off.
 - `fun showView(path: String): Boolean`: Shows a view of one of the dashboards in the panel's own Home Assistant, in place, like tapping a link to it: `path` is the dashboard and the view, such as `/lovelace/kitchen` or `/dashboard-hall/0`. Only dashboards: anything else (Home Assistant's settings, its developer tools, another site), a query, a fragment, `..` or an escaped character is refused. The panel's dashboard setting doesn't change: a reload shows it again. At most six a minute.

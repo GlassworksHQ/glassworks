@@ -820,16 +820,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     var activeCardMod: CardModStyle = CardModStyle()
         private set
 
-    /** Base CSS prepended to this card's `card_mod.style` (e.g. mod-card's `NO_STYLE`). */
-    protected open val defaultCardModCss: String? get() = null
+    /** This card's `card_mod.style` with the card's own `ha-card { }` beside it, where the cascade has it (e.g. mod-card's `NO_STYLE`). */
+    protected open fun withOwnCss(style: String?): String? = style
 
     /** Applies `card_mod.style` (string or `"."` entry) natively; Jinja templates subscribe via HA `render_template`. */
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
-        val base = defaultCardModCss
         fun apply(css: String?) {
-            val style = ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css)
-            if (style != null) applyStyleCss(if (base == null) style else "$base\n$style") else base?.let(::applyStyleCss)
+            withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let(::applyStyleCss)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
