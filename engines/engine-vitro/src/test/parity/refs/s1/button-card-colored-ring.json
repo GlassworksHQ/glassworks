@@ -2,7 +2,7 @@
  "case": "button-card-colored-ring",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "52e635c91e1b6768992674d9cc45ce2898f38a0d5932d88185e85421296d5977",
+ "pngSha256": "7b79eb0529451408d8ef49a41a001b676ec4e3824a45e11935277f357fbe4f01",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,7 +18,7 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 192
+  "height": 152
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 176,
+   "h": 136,
    "type": "hui-vertical-stack-card"
   }
  ],
@@ -38,8 +38,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Ring",
-   "x": 239.45,
-   "y": 28,
+   "x": 233.45,
+   "y": 22,
    "w": 33.09,
    "h": 20,
    "size": 16.8,
@@ -51,8 +51,8 @@
    "slot": 0,
    "clipped": false,
    "text": "Glow",
-   "x": 237.16,
-   "y": 120,
+   "x": 231.16,
+   "y": 94,
    "w": 37.69,
    "h": 20,
    "size": 16.8,

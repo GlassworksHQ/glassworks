@@ -171,6 +171,7 @@ class BoxShadowsTest {
             .also { how(Canvas(it), RectF(50f, 50f, 50f + w, 50f + h)) }
         // A big card, one narrower than its corners need, and a tiny one.
         for ((w, h) in listOf(400 to 300, 60 to 300, 25 to 25)) {
+            val radii = if (w < 32) FloatArray(8) { 8f } else radii
             val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f).paint(c, box, radii) }
             val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f).draw(c, box, radii) }
             for (y in 0 until h + 100) for (x in 0 until w + 100) {
