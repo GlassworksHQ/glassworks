@@ -54,7 +54,7 @@ internal fun TextView.drawText(canvas: Canvas, past: Int, shift: Int = 0, clipRi
 }
 
 /** A plain TextView that can show its letters past its line ([ShowsInkPastLine]). Built in code only. */
-internal class InkText(context: Context) : TextView(context), ShowsInkPastLine {
+internal class InkText(context: Context) : CssWrapText(context), ShowsInkPastLine {
     override var inkPast = 0
         set(value) {
             if (field == value) return

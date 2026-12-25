@@ -20,7 +20,9 @@ import org.json.JSONObject
  * token, a password, a secret or auth (HA's own `hassTokens` among them). Values past [MAX_VALUE] and keys past
  * [MAX_KEYS] or [MAX_TOTAL] are left out.
  */
-class HaPageStorage(private val prefs: SharedPreferences) {
+class HaPageStorage(private val prefs: SharedPreferences, private val space: String = "") {
+    /** Where the copy is: each home of Glassworks Pocket has one of its own ([HaPageData.space]). */
+    private val key = keyOf(space)
 
     /**
      * Keeps [json] (the page's `localStorage` as one object of strings, read at [at]) as [url]'s origin's copy, replacing
@@ -59,7 +61,7 @@ class HaPageStorage(private val prefs: SharedPreferences) {
     private fun keep(origin: String, items: JSONObject, times: JSONObject, reported: Boolean) {
         // The origin and its items in one record: a read never pairs one origin with another's items.
         val text = JSONObject().put("origin", origin).put("items", items).put("times", times).put("reported", reported).toString()
-        if (prefs.getString(KEY_COPY, null) != text) prefs.edit().putString(KEY_COPY, text).apply()
+        if (prefs.getString(key, null) != text) prefs.edit().putString(key, text).apply()
     }
 
     /**
@@ -85,7 +87,7 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         record(OAuth.origin(url) ?: return null)?.optJSONObject("times")?.optLong(key)?.takeIf { it > 0 }
 
     private fun record(origin: String): JSONObject? {
-        val text = prefs.getString(KEY_COPY, null) ?: return null
+        val text = prefs.getString(key, null) ?: return null
         val copy = read?.takeIf { it.first == text }?.second
             ?: runCatching { JSONObject(text) }.getOrNull()?.also { read = text to it } ?: return null
         return copy.takeIf { it.optString("origin") == origin }
@@ -94,7 +96,7 @@ class HaPageStorage(private val prefs: SharedPreferences) {
     /** Runs [changed] on the main thread whenever another copy is kept, until the returned handle is called. */
     fun watch(changed: () -> Unit): () -> Unit {
         // The preferences hold their listeners weakly: the handle keeps it.
-        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> if (key == KEY_COPY) changed() }
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, k -> if (k == key) changed() }
         prefs.registerOnSharedPreferenceChangeListener(listener)
         return { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
@@ -105,6 +107,7 @@ class HaPageStorage(private val prefs: SharedPreferences) {
      * (or is no use), so a crash in between loses nothing. Nothing of ours is kept in here.
      */
     fun moveKept(url: String, key: String, save: (String) -> Boolean) {
+        if (space.isNotEmpty()) return // an earlier version's, which had one place
         val name = "$KEY_KEPT${OAuth.origin(url) ?: return}/$key"
         if (save(prefs.getString(name, null) ?: return)) prefs.edit().remove(name).apply()
     }
@@ -138,8 +141,18 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         /** A key that may hold a credential: never kept. */
         private val SECRET = Regex("token|passw|secret|auth|credential|session|cookie", RegexOption.IGNORE_CASE)
 
-        fun of(context: Context): HaPageStorage =
-            HaPageStorage(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE))
+        private fun keyOf(space: String) = if (space.isEmpty()) KEY_COPY else "$KEY_COPY:$space"
+
+        /** The open home's ([HaPageData.space]). */
+        fun of(context: Context): HaPageStorage = of(context, HaPageData.space)
+
+        private fun of(context: Context, space: String) =
+            HaPageStorage(context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE), space)
+
+        /** Removes the copy kept under [space], after any write already sent with [putLater]. */
+        internal fun forget(context: Context, space: String) {
+            writes.execute { runCatching { of(context, space).run { prefs.edit().remove(key).apply() } } }
+        }
 
         /**
          * [put] off the caller's thread (a copy is parsed and cleaned, up to a few hundred KiB), on one writer for the
@@ -157,8 +170,9 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         private fun later(context: Context, write: (HaPageStorage) -> Unit) {
             if (closed) return
             val app = context.applicationContext
+            val space = HaPageData.space // the home it's from, which may be closed when it's written
             // A report queued before a reset's [clear] runs before it; one that comes after it is dropped here.
-            writes.execute { if (!closed) runCatching { write(of(app)) } }
+            writes.execute { if (!closed) runCatching { write(of(app, space)) } }
         }
 
         /**

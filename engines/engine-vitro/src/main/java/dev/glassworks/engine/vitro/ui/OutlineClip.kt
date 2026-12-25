@@ -7,9 +7,11 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
 import android.view.ViewGroup
@@ -62,20 +64,27 @@ internal object OutlineClip {
     fun needsClip(card: CardSurface): String? {
         if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
         val bg = card.background ?: return "no background"
-        if (bg !is GradientDrawable) return "background " + bg.javaClass.simpleName
-        val radius = outlineRadius(bg, card.width, card.height) ?: return "background shape"
+        val shape = roundShape(bg) ?: return "background " + bg.javaClass.simpleName
+        val radius = outlineRadius(shape, card.width, card.height) ?: return "background shape"
         return contentReachesCorners(card, radius)
     }
 
     /**
      * Why [card]'s own surface needs its outline clip, whatever its content draws, or null when its background paints
-     * only inside its own shape: a GradientDrawable, which rounds its fill and border itself on every Android version.
-     * Anything else (a card_mod gradient's layers, another outline) can paint past the rounding and keeps the clip.
+     * only inside its own shape: a GradientDrawable, which rounds its fill and border itself on every Android version, with
+     * or without gradients under it. Anything else (another outline) can paint past the rounding and keeps the clip.
      */
     fun surfaceNeedsClip(card: CardSurface): String? {
         if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
         val bg = card.background ?: return "no background"
-        return if (bg is GradientDrawable) null else "background " + bg.javaClass.simpleName
+        return if (roundShape(bg) != null) null else "background " + bg.javaClass.simpleName
+    }
+
+    /** What rounds [bg] and all it paints: itself, or the card's border over gradients that are as round ([CssBackgroundDrawable]). */
+    private fun roundShape(bg: Drawable): GradientDrawable? = when {
+        bg is GradientDrawable -> bg
+        bg is LayerDrawable && (0 until bg.numberOfLayers - 1).all { bg.getDrawable(it) is CssBackgroundDrawable } -> bg.getDrawable(bg.numberOfLayers - 1) as? GradientDrawable
+        else -> null
     }
 
     /**
@@ -145,6 +154,22 @@ internal object OutlineClip {
             return true
         }
     }
+
+    /** The radius of the outline [v] clips to; 0 for none, or one Android can't clip to. Android 6 tells a card's alone: else the largest there can be. */
+    fun clipRadius(v: View): Float {
+        // After a layout these are still the bounds of the last draw. They're set to what the view's next draw sets them to anyway:
+        // it keeps its own note that its size changed, so that draw still sets them and builds the outline anew.
+        v.background?.let { b -> if (b.bounds.width() != v.width || b.bounds.height() != v.height) b.setBounds(0, 0, v.width, v.height) }
+        outline.setEmpty()
+        v.outlineProvider?.getOutline(v, outline)
+        if (outline.isEmpty || !outline.canClip()) return 0f
+        if (Platform.hasGradientDrawableGetters) return outline.radius
+        return (v.background as? HaCardDrawable)?.takeIf { v.outlineProvider === ViewOutlineProvider.BACKGROUND }?.evenRadius ?: (min(v.width, v.height) / 2f)
+    }
+
+    /** Whether [part], itself a rounded rect of [partRadius], is inside [box] with corners of [radius]. */
+    fun holds(box: RectF, radius: Float, part: RectF, partRadius: Float): Boolean = Box(box.width(), box.height(), radius)
+        .containsRoundRect(part.left - box.left, part.top - box.top, part.right - box.left, part.bottom - box.top, partRadius)
 
     /** Null when [v] (at [ox], [oy] in the card) draws nothing outside the card's rounded rect; else why. */
     private fun viewInside(v: View, ox: Float, oy: Float, box: Box): String? {

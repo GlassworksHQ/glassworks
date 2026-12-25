@@ -8,6 +8,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.ui.Attention
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
@@ -268,7 +269,7 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
         val kids = (0 until g.childCount).map { g.getChildAt(it) }.filter { it.visibility != View.GONE }
         val pads = (g.paddingTop + g.paddingBottom).toFloat()
         val own = when {
-            g is android.widget.LinearLayout && g.orientation == android.widget.LinearLayout.VERTICAL -> pads + kids.sumOf { outer(it).toDouble() }.toFloat()
+            g is android.widget.LinearLayout && g.orientation == android.widget.LinearLayout.VERTICAL -> ((g as? CssColumn)?.uncutPaddingsPx ?: pads) + kids.sumOf { outer(it).toDouble() }.toFloat()
             g is android.widget.LinearLayout || g is android.widget.HorizontalScrollView || maxOfChildren(g) -> pads + (kids.maxOfOrNull(::outer) ?: 0f)
             else -> return v.measuredHeight.toFloat()
         }
@@ -278,7 +279,9 @@ internal class ExactHeights(private val maxOfChildren: (View) -> Boolean) {
 
     private fun outer(c: View): Float {
         val lp = c.layoutParams as? android.view.ViewGroup.MarginLayoutParams
-        return of(c) + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0)
+        val css = lp as? CssColumn.RowParams
+        val height = css?.heightPx?.takeUnless(Float::isNaN) ?: of(c)
+        return height + (lp?.topMargin ?: 0) + (lp?.bottomMargin ?: 0) + (css?.run { lostAbovePx + lostBelowPx } ?: 0f)
     }
 
     /** [v]'s top before rounding in [root]: the exact heights of what's above it in each vertical column it's in. */

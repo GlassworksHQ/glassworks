@@ -5,6 +5,7 @@
 package dev.glassworks.pocket.setup
 
 import android.content.Context
+import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.HaAuth
@@ -13,10 +14,15 @@ import dev.glassworks.auth.StoredAuth
 import dev.glassworks.auth.UrlConnectionPoster
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.Homes
+import dev.glassworks.pocket.PocketActivity
+import dev.glassworks.pocket.PocketMode
 
 /**
- * What [PocketSetupActivity] ends with: a home, and how the app gets in. [save] is the one place that writes it down, so
- * whoever keeps homes changes this and nothing else.
+ * What [PocketSetupActivity] ends with: a home, and how the app gets in. This is the one place that writes it down. On a
+ * first run there are no homes yet, and it goes into the app's own settings ([save]), which become the first home once the
+ * app is Glassworks Pocket ([becomePocket]). After that a home joins the others as someone signs in to it ([add]).
  */
 internal class SetupHome(
     /** Its origin: "http://homeassistant.local:8123". */
@@ -29,22 +35,62 @@ internal class SetupHome(
     val auth: StoredAuth? = null,
     /** The dashboard that opens, by its path. Null: Home Assistant's default. */
     val dashboard: String? = null,
+    /** Which of the app's homes it is, once it's one of them ([add]). */
+    val id: String? = null,
 ) {
-    fun with(name: String = this.name, auth: StoredAuth? = this.auth, dashboard: String? = this.dashboard) = SetupHome(url, source, name, auth, dashboard)
+    fun with(name: String = this.name, auth: StoredAuth? = this.auth, dashboard: String? = this.dashboard, id: String? = this.id) = SetupHome(url, source, name, auth, dashboard, id)
+
+    private val opensWith get() = dashboard?.let { "$url/$it" } ?: KioskPrefs.AUTO
 
     companion object {
         /**
-         * Keeps [home]. On a first run it's called after each step with what's known by then, so that the setup goes on
-         * where it was left. The install stays a fresh one until [dev.glassworks.pocket.FirstRun] says otherwise. False
-         * when the sign-in couldn't be stored (Android's key store is out).
+         * Pocket: [home], signed in, is one of the app's homes from here on. It isn't open yet. [space] has the storage its
+         * login page used ([Homes.newSpace]). Null when it couldn't be saved.
+         */
+        fun add(context: Context, home: SetupHome, space: String?): SetupHome? =
+            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space)?.let { home.with(id = it.id) }
+
+        /** Pocket: opens [home], which was [add]ed, with its dashboard. Close the last home's page first. False when it couldn't be saved. */
+        fun open(context: Context, home: SetupHome): Boolean {
+            val homes = KioskPrefs(context).homes ?: return false
+            val id = home.id ?: return false
+            return homes.change(id) { it.copy(name = home.name.ifEmpty { null } ?: it.name, dashboard = home.opensWith) } && open(context, id)
+        }
+
+        /** [open] for a home as it is. One that was open and that nobody ever signed in to goes, as it does in [PocketActivity]. */
+        fun open(context: Context, id: String): Boolean {
+            HaAuth.init(context)
+            val before = KioskPrefs(context).homes?.current
+            if (!HaAuth.openHome(id)) return false
+            if (before != null && before.id != id && !before.used) HaAuth.removeHome(before.id)
+            return true
+        }
+
+        /** Ends a first run: the app is Glassworks Pocket, and [home] its only home. False when that couldn't be saved. */
+        fun becomePocket(context: Context, runtime: GlassworksRuntime, home: SetupHome): Boolean {
+            if (!save(context, home) || !PocketMode.choose(context, runtime, pocket = true)) return false
+            FirstRun.done(context)
+            val homes = KioskPrefs(context).homes
+            if (home.name.isNotEmpty()) homes?.current?.let { now -> homes.change(now.id) { it.copy(name = home.name) } }
+            return true
+        }
+
+        /** The app was ended just as it became Pocket: a home is written, and it isn't Pocket yet. The setup writes it again. */
+        private fun noHomesYet(prefs: KioskPrefs): Boolean = prefs.pocket || !prefs.homesFile.started || prefs.homesFile.clear()
+
+        /**
+         * Keeps [home] on a first run, after each step with what's known by then, so that the setup goes on where it was
+         * left. The install stays a fresh one until [FirstRun] says otherwise. False when it couldn't be saved (Android's
+         * key store is out, say).
          */
         fun save(context: Context, home: SetupHome): Boolean {
             val prefs = KioskPrefs(context)
             HaAuth.init(context)
+            if (!noHomesYet(prefs)) return false
             val before = prefs.auth
             if (before != null && before != home.auth) end(context, prefs)
-            prefs.setHaUrl(home.url, home.source)
-            prefs.urlSetting = home.dashboard?.let { "${home.url}/$it" } ?: KioskPrefs.AUTO
+            if (!prefs.setHaUrl(home.url, home.source)) return false
+            prefs.urlSetting = home.opensWith
             if (home.auth != null && home.auth != before) {
                 try { prefs.auth = home.auth } catch (_: SignInNotStored) { return false }
                 HaAuth.signInStored("setup-in")
@@ -59,9 +105,10 @@ internal class SetupHome(
             return SetupHome(url, prefs.haUrlSource.ifEmpty { HaDiscovery.SOURCE_MANUAL }, auth = prefs.auth?.takeIf { it.isFor(url) })
         }
 
-        /** Forgets it all, and ends its sign-in at Home Assistant too. */
+        /** Forgets what a first run has kept, and ends its sign-in at Home Assistant too. */
         fun forget(context: Context) {
             val prefs = KioskPrefs(context)
+            noHomesYet(prefs)
             if (prefs.hasAuth) {
                 HaAuth.init(context)
                 end(context, prefs)

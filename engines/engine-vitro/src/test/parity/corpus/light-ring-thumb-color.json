@@ -1,0 +1,49 @@
+{
+ "title": "A light's ring in a theme that sets only --scrollbar-thumb-color: the ring is that color",
+ "theme_vars": {
+  "scrollbar-thumb-color": "#2e7d32",
+  "disabled-text-color": "#3f51b5"
+ },
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "light.light_on_dimmed": "on"
+ },
+ "card": {
+  "type": "light",
+  "entity": "light.light_on_dimmed"
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

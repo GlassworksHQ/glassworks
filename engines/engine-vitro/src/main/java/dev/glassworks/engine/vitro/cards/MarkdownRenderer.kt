@@ -35,6 +35,7 @@ import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
@@ -161,6 +162,14 @@ class MdIconSpan(
         canvas.translate(x, y - xHeightPx / 2f - sizePx / 2f + shiftPx)
         drawable.draw(canvas)
         canvas.restore()
+    }
+
+    companion object {
+        /** Draws [view] again as the icons in its text that are still to come arrive. */
+        fun await(view: TextView) {
+            val text = view.text as? Spanned ?: return
+            for (icon in text.getSpans(0, text.length, MdIconSpan::class.java)) IconSets.await(view, icon.iconName)
+        }
     }
 }
 
@@ -936,6 +945,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         for ((view, fresh) in updates) {
             view.contentDescription = fresh.contentDescription
             view.text = fresh.text
+            MdIconSpan.await(view)
         }
         return true
     }
@@ -1258,6 +1268,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         sb.setSpan(CssLineBoxSpan(runs, strut, cumulative = true, snapsBaselines = true), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         state.backgrounds.attach(sb)
         tv.text = sb
+        MdIconSpan.await(tv)
         MdCheckboxSpan.describe(sb)?.let { tv.contentDescription = it }
         images.forEach { span ->
             if (!span.picture.ready) load(span.src, span.picture, tv) {

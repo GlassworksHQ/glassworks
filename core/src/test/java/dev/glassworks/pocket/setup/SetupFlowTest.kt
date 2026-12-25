@@ -33,6 +33,7 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.engine.Drawing
 import dev.glassworks.engine.Engine
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
@@ -54,6 +55,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -84,12 +86,18 @@ class SetupFlowApp : Application(), GlassworksApp {
     object NotingEngine : Engine {
         val loads = CopyOnWriteArrayList<String>()
         lateinit var host: PageHost
+
+        /** The hosts of the pages that are open. */
+        val pages = CopyOnWriteArrayList<PageHost>()
         override val started: EngineSettings? = null
         override fun isContentProcess(processName: String) = false
+        override fun drawing() = Drawing(null) // Vitro's, as Pocket starts out
         override fun open(activity: Activity, host: PageHost, background: Int): Page {
             this.host = host
+            pages += host
             return object : Page {
                 override val view = View(activity)
+                override fun close() { pages -= host }
                 override fun load(url: String) { loads += url }
                 override fun reload() = Unit
                 override fun goBack() = Unit
@@ -122,6 +130,13 @@ class SetupFlowTest {
     private val realRevoke = SetupHome.revoke
     private val realHttp = PocketSetupActivity.http
     private val realConnect = PocketSetupActivity.connect
+    private val realAuthHttp = HaAuth.http
+    private val realExit = PocketSetupActivity.exit
+    private val adder = PocketSetupActivity::class.java.getDeclaredField("adder").apply { isAccessible = true }
+    private var dashboard: ActivityController<PocketActivity>? = null
+
+    /** How often the app ended itself to start again. The real one would end the tests, and Gradle calls that a success. */
+    private var ends = 0
 
     /** The exchange of a code for a sign-in waits here while it's closed. */
     private var exchange = CountDownLatch(0)
@@ -148,6 +163,8 @@ class SetupFlowTest {
     ))
 
     @Before fun setUp() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
         Inter.load = { font.readBytes() }
         shadowOf(app.packageManager).run {
@@ -157,8 +174,11 @@ class SetupFlowTest {
         HaAuth.init(app)
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app)) // kept for the process
         engine.loads.clear()
+        engine.pages.clear()
+        adder.set(null, null)
+        PocketSetupActivity.exit = { ends++ }
         PocketSetupActivity.http = { http }
-        PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url) answers("cabin") else answers("main", "upstairs", "energy") }
+        PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
         SetupHome.revoke = { ended += it }
         animated = false
     }
@@ -167,6 +187,10 @@ class SetupFlowTest {
         exchange.countDown()
         animated = false
         runCatching { controller.pause().stop().destroy() }
+        runCatching { dashboard?.pause()?.stop()?.destroy() }
+        ShadowChoreographer.setPaused(false)
+        HaAuth.http = realAuthHttp
+        PocketSetupActivity.exit = realExit
         PocketSetupActivity.takeCurtain(app)
         PocketSetupActivity.http = realHttp
         PocketSetupActivity.connect = realConnect
@@ -181,12 +205,8 @@ class SetupFlowTest {
         set(v) {
             field = v
             Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, if (v) 1f else 0f)
-            ShadowChoreographer.setPaused(v)
-            if (v) ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         }
-    private fun idle(ms: Long = 50) = shadowOf(Looper.getMainLooper()).run {
-        if (animated) repeat((ms / 16 + 1).toInt()) { idleFor(Duration.ofMillis(16)) } else idleFor(Duration.ofMillis(ms))
-    }
+    private fun idle(ms: Long = 50) = repeat((ms / 16 + 1).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
     private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
     private fun texts() = views(activity.window.decorView).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }
 
@@ -324,7 +344,8 @@ class SetupFlowTest {
         type(one); logIn(one)
         until("the dashboard", ms = 200) { FirstRun.open(app).not() }
         assertEquals("$one/cabin", KioskPrefs(app).url)
-        assertEquals(listOf(PocketActivity::class.java.name), started())
+        assertEquals("the browser started with the first one's address as the safe one", 1, ends)
+        assertEquals("exactly one home", 1, homes.all.size)
         assertEquals("the first home's sign-in", three, ended.poll(5, TimeUnit.SECONDS)?.haBase)
     }
 
@@ -370,5 +391,265 @@ class SetupFlowTest {
         dev.glassworks.discovery.HaDiscovery::class.java.getDeclaredMethod("stopBrowse").apply { isAccessible = true }.invoke(first) // its minute is over
         tap("Glassworks Pocket")
         until("another one", ms = 5) { browse.get(search.get(activity)) != null }
+    }
+
+    // ---- a home more, in an app that's Pocket already
+
+    private val away = "https://cabin.example"
+    private val homes get() = KioskPrefs(app).homes!!
+
+    /** What Home Assistant hears of a home's sign-in that ends. */
+    private val revoked = LinkedBlockingQueue<String>()
+
+    /** Pocket, with [three] open and its dashboard up. */
+    private fun pocket() {
+        HaAuth.http = object : HttpPoster {
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if ("revoke" in body || "revoke" in url) { revoked += url; return 200 to "" }
+                return 200 to """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}"""
+            }
+        }
+        val home = SetupHome(three, "manual", "Maple Street", StoredAuth(three, "$three/glassworks/", "made-up-first"), "main")
+        assertTrue(SetupHome.becomePocket(app, app.glassworks, home))
+        show(PocketActivity::class.java)
+        assertEquals(1, homes.all.size)
+        assertEquals(1, engine.pages.size)
+    }
+
+    private fun show(type: Class<PocketActivity>): PocketActivity {
+        val c = Robolectric.buildActivity(type, Intent(app, type))
+        c.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        c.setup()
+        idle()
+        dashboard = c
+        return c.get()
+    }
+
+    /** "Add a home", over the dashboard. */
+    private fun add(saved: android.os.Bundle? = null) {
+        controller = Robolectric.buildActivity(PocketSetupActivity::class.java, PocketSetupActivity.addHome(app))
+        controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        if (saved == null) controller.setup() else controller.setup(saved)
+        dashboard?.pause()?.stop()
+        idle()
+    }
+
+    /** The process ends with the setup in front. What Android keeps of it: */
+    private fun killed(): android.os.Bundle {
+        val kept = android.os.Bundle()
+        controller.pause().stop().saveInstanceState(kept).destroy()
+        dashboard?.destroy()
+        dashboard = null
+        adder.set(null, null)
+        engine.loads.clear()
+        return kept
+    }
+
+    @Test fun aHomeMoreOpensAndTheFirstStaysSignedIn() {
+        pocket()
+        val first = homes.current!!.id
+        add()
+        assertFalse("it waits while someone only looks", dashboard!!.get().isFinishing)
+        type(away)
+        assertTrue("one page at a time, and the icon mustn't end the login", dashboard!!.get().isFinishing)
+        assertEquals("the login page alone", 1, engine.pages.size)
+        assertFalse("not in the open home's cookies", homes.pageSpace.isEmpty())
+        val space = homes.pageSpace
+        assertEquals("nothing is added yet", 1, homes.all.size)
+        logIn(away)
+        see("Hi, Alex")
+        assertEquals("added, not open", first, homes.current!!.id)
+        until("the dashboard") { homes.current!!.id != first }
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        val now = homes.current!!
+        assertEquals("$away/cabin", KioskPrefs(app).url)
+        assertEquals("Maple Street", now.title)
+        assertEquals(space, now.space)
+        assertEquals("", homes.pageSpace.removePrefix(space))
+        assertEquals("made-up-first", homes.signIn(first)?.refreshToken)
+        assertEquals("made-up-refresh", homes.signIn(now.id)?.refreshToken)
+        assertTrue(ended.isEmpty() && revoked.isEmpty())
+        show(PocketActivity::class.java)
+        assertTrue(engine.loads.last(), engine.loads.last().startsWith("$away/cabin"))
+        controller.pause().stop()
+        assertTrue(activity.isFinishing)
+    }
+
+    /** The browser reads the plain http addresses it trusts once, as it starts. */
+    @Test fun aNewHttpHomeStartsTheAppAgain() {
+        pocket()
+        add(); type(one); logIn(one)
+        until("the end") { ends == 1 }
+        assertEquals("$one/cabin", KioskPrefs(app).url)
+        assertEquals(2, homes.all.size)
+    }
+
+    @Test fun anAddressTwoHousesShareIsAskedAbout() {
+        pocket()
+        val first = homes.current!!.id
+        fun typeSame() {
+            until("the address field", ms = 500) { "Where's your home?" in texts() }
+            views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText(three)
+            tap("Continue")
+            see("You have this address already")
+        }
+        add()
+        typeSame()
+        assertTrue(texts().toString(), "Maple Street" in texts())
+        back()
+        assertTrue("Where's your home?" in texts())
+        typeSame()
+        val before = engine.loads.size
+        tap("Add another home")
+        until("the login page") { engine.loads.size > before }
+        logIn(three)
+        see("Which one opens first?")
+        tap("Open upstairs".takeIf { it in texts() } ?: "Open main")
+        assertEquals(2, homes.all.size)
+        assertNotEquals(first, homes.current!!.id)
+        assertEquals(listOf(three, three), homes.all.map { it.base })
+        assertEquals("made-up-first", homes.signIn(first)?.refreshToken)
+        assertEquals("cookies apart", 2, homes.all.map { it.space }.distinct().size)
+    }
+
+    @Test fun orItsTheHomeSomeoneMeant() {
+        pocket()
+        val second = homes.add(away, "manual", "Cabin", signIn = StoredAuth(away, "$away/glassworks/", "made-up-second"))!!
+        add()
+        until("the address field", ms = 500) { "Where's your home?" in texts() }
+        views(activity.window.decorView).filterIsInstance<EditText>().last { it.isShown }.setText("cabin.example")
+        tap("Continue")
+        see("You have this address already")
+        tap("Cabin")
+        assertEquals(second.id, homes.current!!.id)
+        assertTrue("its page first", dashboard!!.get().isFinishing && engine.pages.isEmpty())
+        assertEquals(listOf(PocketActivity::class.java.name), started())
+        assertEquals(2, homes.all.size)
+    }
+
+    @Test fun backLeadsOutOneStepAtATime() {
+        pocket()
+        val first = homes.current!!.id
+        add()
+        assertTrue("Looking for your home" in texts())
+        back()
+        assertTrue("to the dashboard, as it was", activity.isFinishing && !dashboard!!.get().isFinishing)
+        assertEquals(emptyList<String?>(), started())
+        controller.pause().stop().destroy()
+
+        add(); type(away)
+        back()
+        assertTrue("Where's your home?" in texts())
+        assertTrue("the login page closed", engine.pages.isEmpty())
+        type(away); logIn(away)
+        see("Hi, Alex")
+        assertEquals(2, homes.all.size)
+        back()
+        assertTrue("Where's your home?" in texts())
+        assertEquals("still signed in, should they go on", 2, homes.all.size)
+        back()
+        assertEquals("nobody wants it", listOf(first), homes.all.map { it.id })
+        until("its end") { revoked.isNotEmpty() }
+        assertTrue(revoked.poll()!!.startsWith(away))
+        assertEquals(first, homes.current!!.id)
+        assertEquals("the dashboard again", listOf(PocketActivity::class.java.name), started())
+        assertEquals("the login page's cookies are to go", 2, homes.spacesGone.size)
+    }
+
+    @Test fun theIconLeadsBackToTheLogin() {
+        pocket()
+        add(); type(away)
+        controller.pause().stop()
+        val a = show(PocketActivity::class.java)
+        assertTrue(a.isFinishing)
+        assertEquals(listOf(PocketSetupActivity::class.java.name), started())
+        assertEquals("the login page is as it was", 1, engine.pages.size)
+        back(); back()
+        assertTrue("and not once it's over", adder.get(null) == null)
+    }
+
+    @Test fun killedAtTheLoginPageItGoesOnThere() {
+        pocket()
+        add(); type(away)
+        val kept = killed()
+        assertEquals(1, homes.all.size)
+        add(kept)
+        until("the login page") { engine.loads.any { it.startsWith("$away/auth/authorize") } }
+        logIn(away)
+        until("the dashboard") { homes.current!!.base == away }
+        assertEquals(2, homes.all.size)
+    }
+
+    @Test fun killedOnceSignedInTheHomeIsThere() {
+        pocket()
+        val first = homes.current!!.id
+        add(); type(away); logIn(away)
+        see("Hi, Alex")
+        val kept = killed()
+        assertFalse("no token in what Android keeps", kept.toString().contains("made-up") || kept.keySet().any { "made-up" in kept.get(it).toString() })
+        assertEquals("the one that was open still is", first, homes.current!!.id)
+        assertEquals(2, homes.all.size)
+        show(PocketActivity::class.java).let { assertFalse("the app starts as ever", it.isFinishing) }
+        dashboard!!.pause().stop()
+        started()
+        add(kept)
+        see("Hi, Alex")
+        until("the dashboard") { homes.current!!.id != first }
+        assertEquals("the same one, not a third", 2, homes.all.size)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun hears(name: String, url: String) {
+        (PocketSetupActivity::class.java.getDeclaredField("homes").apply { isAccessible = true }.get(activity) as MutableMap<String, dev.glassworks.discovery.HaDiscovery.Found>)[url] =
+            dev.glassworks.discovery.HaDiscovery.Found(name, url)
+        PocketSetupActivity::class.java.getDeclaredMethod("heard").apply { isAccessible = true }.invoke(activity)
+        idle(3_000)
+    }
+
+    @Test fun theHomeSomeoneHasIsntFoundAgain() {
+        pocket()
+        add()
+        hears("Maple Street", three)
+        assertTrue(texts().toString(), "You have the Home Assistant on this Wi-Fi already. For another home, type its address." in texts())
+        hears("Cabin", one)
+        assertTrue(texts().toString(), "There it is" in texts() && "Cabin" in texts())
+        assertFalse("Maple Street" in texts())
+        lookAgain()
+        hears("Harbour House", three) // another house's, at the same address
+        assertTrue(texts().toString(), "Harbour House" in texts())
+        tap("That's my home")
+        assertTrue("You have this address already" in texts())
+    }
+    private fun lookAgain() { tap("Use a different one"); tap("Look again") }
+
+    @Test fun withNoHomeLeftItsTheWayToOne() {
+        pocket()
+        assertTrue(HaAuth.removeHome(homes.current!!.id))
+        dashboard!!.pause().stop().destroy()
+        val a = show(PocketActivity::class.java)
+        assertEquals(listOf(PocketSetupActivity::class.java.name), started())
+        assertFalse(a.isFinishing)
+        add()
+        back()
+        assertTrue("out of the app: nothing is behind it", shadowOf(activity).isTaskMovedToBack && !activity.isFinishing)
+        type(three); logIn(three)
+        see("Which one opens first?")
+        tap("Open main")
+        assertEquals(1, homes.all.size)
+        assertEquals("$three/main", KioskPrefs(app).url)
+    }
+
+    @Test fun aHomeThatCouldntBeSavedIsSaid() {
+        pocket()
+        add(); type(three.replace("20", "22")); logIn(three.replace("20", "22"))
+        see("Which one opens first?")
+        assertTrue(HaAuth.removeHome(homes.all.last().id)) // the disk is full, say
+        tap("Open main")
+        assertTrue(texts().toString(), "That home couldn't be saved" in texts())
+        assertTrue("Try again" in texts())
+        assertEquals(emptyList<String?>(), started())
+        back()
+        assertTrue("Where's your home?" in texts())
     }
 }

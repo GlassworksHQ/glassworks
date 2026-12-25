@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.energy.Sankey
 import dev.glassworks.engine.vitro.energy.SankeyLayout
 import dev.glassworks.engine.vitro.energy.SankeyLink
 import dev.glassworks.engine.vitro.energy.SankeyNode
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.floor
@@ -29,14 +30,16 @@ internal class SankeyChart(
     private val sankey: Sankey, private val vertical: Boolean, private val written: (Double) -> String,
     /** Whether each name has its value under it. */
     private val values: Boolean, private val widthCss: Float, private val heightCss: Float,
+    /** Unrounded container width (`ResizeObserver.contentRect.width`) that HA's `ha-sankey-chart` uses for label room `d`. */
+    private val labelWidthCss: Float = widthCss,
 ) {
     /** What a tap is on: a node, or a link and the nodes it joins. */
     class Hit(val node: SankeyNode?, val link: SankeyLink?, val from: SankeyNode?, val to: SankeyNode?)
 
     private val sections = sankey.nodes.filter { it.value > 0 }.distinctBy { it.index }.size
 
-    /** The room a name has beside its node, before the next section. */
-    private val beside = widthCss / max(1, sections) - 30f - DISTANCE
+    /** The room a name has beside its node, before the next section (`ha-sankey-chart.ts`: `contentRect.width / sections - 30 - 5`). */
+    private val beside = labelWidthCss / max(1, sections) - 30f - DISTANCE
 
     // HA's layout spreads the nodes over the whole canvas, and only moves them by its margins at the start.
     private val inX = if (vertical) EDGE else 0f
@@ -96,6 +99,7 @@ internal class SankeyChart(
 
     private fun name(s: ChartScene, ctx: VitroCardContext, n: SankeyNode, r: RectF) {
         val text = n.label + if (values) "\n\u200E" + written(n.value).trim() else ""
+        val au = GeckoTextCut.appUnitsPerDevPx(ctx.dp)
         val size: Float
         val lines: List<String>
         if (vertical) {
@@ -105,11 +109,11 @@ internal class SankeyChart(
             val room = r.width() + 6
             size = min(SIZE, max(room - MARGIN, 1f) / word * SIZE)
             if (size <= 1) return
-            lines = ZrText.wrap(text, room.toDouble()) { ZrText.charWidth(it, size) }
+            lines = ZrText.wrap(text, room.toDouble()) { ZrText.charWidth(it, size, au) }
         } else {
-            size = ZrText.fit(text, SIZE, beside, r.height() + 8)
+            size = ZrText.fit(text, SIZE, beside, r.height() + 8, au)
             if (size <= 0) return
-            lines = ZrText.wrap(text, beside.toDouble()) { ZrText.charWidth(it, size) }
+            lines = ZrText.wrap(text, beside.toDouble()) { ZrText.charWidth(it, size, au) }
         }
         val x = if (vertical) r.centerX() else r.right + DISTANCE
         val top = if (vertical) r.bottom + DISTANCE - 2 else r.centerY() - lines.size * size / 2

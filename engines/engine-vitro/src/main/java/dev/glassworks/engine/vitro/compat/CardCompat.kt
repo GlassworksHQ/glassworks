@@ -10,7 +10,9 @@ import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModClasses
+import dev.glassworks.engine.vitro.theme.CssMedia
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -394,6 +396,8 @@ object CardCompat {
         override fun iterator(): MutableIterator<String> = throw UnsupportedOperationException("the check only adds")
     }
 
+    private fun readsMedia(query: String) = VisibilityCondition.evaluateMediaQuery(query, 0, 0) != null
+
     private const val SHEET_CACHE = 256
     private val sheetCache = object : LinkedHashMap<List<Any>, List<Pair<Int, String>>>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, List<Pair<Int, String>>>?) = size > SHEET_CACHE
@@ -412,7 +416,8 @@ object CardCompat {
         notes: MutableSet<String>,
     ) {
         // Template blocks go; expressions become a placeholder so the shape around them still parses.
-        val css = JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(rawCss), " "), TPL)
+        // The rules in an `@media` Vitro can read are drawn at some size of the page, so they're checked as any other.
+        val css = JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(CssMedia.resolve(rawCss, ::readsMedia)), " "), TPL)
         topLevelAtRules(css).forEach { at ->
             if (at !in HARMLESS_AT_RULES) reasons += "card_mod `@$at` rules aren't evaluated natively"
         }
@@ -436,7 +441,7 @@ object CardCompat {
         val hostDecls = if (selected == null) {
             rules.filter { (_, _, v) -> v.any { it is Sel.Honored && it.host } }.flatMap { (_, decls, _) -> decls }
         } else {
-            ThemeResolver.cssRulesImportant(JINJA_EXPR.replace(JINJA_BLOCK.replace(selected, " "), TPL))
+            ThemeResolver.cssRulesImportant(JINJA_EXPR.replace(JINJA_BLOCK.replace(CssMedia.resolve(selected, ::readsMedia), " "), TPL))
                 .filter { ThemeResolver.isHostSelector(it.first) }.flatMap { it.second }
         }
         val hostPlacement = (listOf("position", "width", "transform") + OFFSETS).mapNotNull { name ->

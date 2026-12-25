@@ -31,12 +31,16 @@ import java.util.TimeZone
  *
  * Needs no device and no Home Assistant: CI runs it on the committed references. Regenerating them needs HA:
  * tools/vitro-parity/run.sh. Options (Gradle -P): vitroParityCases, vitroParityFrames, vitroParityOut,
- * vitroParityLocal (a local corpus of real dashboards), vitroParityCollect, vitroParityUpdateBaseline.
+ * vitroParityLocal (a local corpus of real dashboards), vitroParityCollect, vitroParityUpdateBaseline. CI draws the
+ * generated cases in shards, a subclass each (ParityShards.kt).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class VitroParityHarnessTest {
+open class VitroParityHarnessTest {
+    /** The shard of the selected cases this class draws, with a report of its own beside the others'. Null: all of them. */
+    protected open val shard: Int? = null
+
     @Test
     fun corpusMatchesHomeAssistant() {
         val fontFile = File(RepoFiles.root, "core/src/main/res/font/inter.ttf")
@@ -62,7 +66,7 @@ class VitroParityHarnessTest {
         }
         if (unknown.isNotEmpty() || badCases.isNotEmpty() || staleOpen.isNotEmpty()) fail("Vitro parity: " + (unknown + badCases + staleOpen).joinToString("; "))
         val frames = allFrames.filter { ParityFiles.onlyFrames == null || it.id in ParityFiles.onlyFrames!! }
-        val outDir = ParityFiles.out
+        val outDir = shard?.let { File(ParityFiles.out, "shard-$it") } ?: ParityFiles.out
         val tz = TimeZone.getDefault()
         val locale = Locale.getDefault()
         val results = ArrayList<ParityResult>()
@@ -81,7 +85,7 @@ class VitroParityHarnessTest {
                 dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
                 shared?.haConfig?.optString("time_zone")?.takeIf { it.isNotBlank() }?.let { TimeZone.setDefault(TimeZone.getTimeZone(it)) }
                 dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
-                val cases = ParityCase.loadAll(root).filter { ParityFiles.selects(it.id) }
+                val cases = ParityCase.loadAll(root).filter { ParityFiles.selects(it.id) && ParityFiles.inShard(it.id, shard) }
                 val baseline = ParityBaseline(File(root, "baseline.json"))
                 val open = ParityOpen(File(root, "open.json"))
                 val wanted = LinkedHashMap<String, LinkedHashSet<String>>()

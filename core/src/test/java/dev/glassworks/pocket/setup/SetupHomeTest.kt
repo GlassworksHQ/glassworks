@@ -8,8 +8,10 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.pocket.HomesMove
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -81,5 +83,48 @@ class SetupHomeTest {
         assertTrue(prefs.isAutoUrl)
         assertEquals("", prefs.dashboardsJson)
         assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
+    }
+
+    // ---- one more home, once the app is Pocket
+
+    private fun pocket() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base)))
+        assertTrue(HomesMove.toPocket(prefs))
+    }
+
+    @Test fun anotherHomeLeavesTheOpenOneAsItIs() {
+        pocket()
+        val homes = prefs.homes!!
+        val first = homes.current!!.id
+        val space = homes.newSpace()
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), space)!!
+        homes.endSpace()
+        assertEquals("not opened yet", first, prefs.homeId)
+        assertEquals("nobody is signed out", auth(base), prefs.auth)
+        assertEquals(space, homes.get(added.id!!)!!.space)
+
+        assertTrue(SetupHome.open(app, added.with(name = "Cabin", dashboard = "upstairs")))
+        assertEquals(added.id, prefs.homeId)
+        assertEquals("$other/upstairs", prefs.url)
+        assertEquals("Cabin", homes.current!!.title)
+        assertEquals(auth(base), homes.signIn(first))
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test fun aHomeNobodySignedInToGoesAsAnotherOneOpens() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MANUAL))
+        assertTrue(HomesMove.toPocket(prefs))
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), prefs.homes!!.newSpace())!!
+        prefs.homes!!.endSpace()
+        assertTrue(SetupHome.open(app, added))
+        assertEquals(listOf(added.id), prefs.homes!!.all.map { it.id })
+    }
+
+    @Test fun aHomeThatIsGoneIsntOpened() {
+        pocket()
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!
+        assertTrue(HaAuth.removeHome(added.id!!))
+        assertFalse(SetupHome.open(app, added))
+        assertEquals(base, prefs.haBase)
     }
 }

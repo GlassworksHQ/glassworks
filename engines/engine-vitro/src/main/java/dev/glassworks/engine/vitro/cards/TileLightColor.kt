@@ -30,7 +30,10 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal val LIGHT_COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
 
@@ -48,6 +51,19 @@ internal class TileLightColor(
     private var inactive = false
     private var reportedHue: Float? = null
     private var liveHue: Float? = null
+
+    /**
+     * The hue and saturation sent last. Until Home Assistant has reported them, the next edit starts from these: the light may
+     * still report an older one, which would come back with it. (Home Assistant's own feature has that bug, #2263.)
+     */
+    private var sent: List<Number>? = null
+
+    /** Those sent before [sent] since Home Assistant last reported one: a report of these is late, not someone else's. */
+    private var older = emptyList<List<Number>>()
+
+    /** What Home Assistant had reported last as [sent] went out. Anything else since, but for [older], is from somewhere else, and counts. */
+    private var before: List<*>? = null
+    private val forgetSent = Runnable { forget() }
 
     init {
         orientation = HORIZONTAL
@@ -93,7 +109,53 @@ internal class TileLightColor(
         }
     }
 
+    private fun reported(): List<*>? = ctx.store.delivered(entityId)?.attributes?.get("hs_color") as? List<*>
+
+    /**
+     * Whether [hs] is [color] as a light may report it back. Most work in xy, and Home Assistant rounds that: a pale color's hue
+     * comes back up to 31 degrees off. So it's how far apart the two are on the color wheel, where the saturation is the radius.
+     */
+    private fun isIt(hs: List<*>?, color: List<Number>): Boolean {
+        fun at(c: List<*>): Pair<Double, Double>? {
+            val turn = Math.toRadians((c.getOrNull(0) as? Number)?.toDouble() ?: return null)
+            val s = (c.getOrNull(1) as? Number)?.toDouble() ?: return null
+            return s * cos(turn) to s * sin(turn)
+        }
+        val (x, y) = hs?.let(::at) ?: return false
+        val (u, v) = at(color) ?: return false
+        return hypot(x - u, y - v) <= ROUNDED
+    }
+
+    /** Whether [hs] came since [sent], from somewhere else. */
+    private fun elsewhere(hs: List<*>?): Boolean =
+        hs != before && (older + listOfNotNull(sent)).none { isIt(hs, it) }
+
+    private fun checkSent() {
+        val now = reported()
+        // What the tile shows counts as well: a color picked in More Info stands there before the light reports it.
+        val shown = ctx.store[entityId]?.attributes?.get("hs_color") as? List<*>
+        val last = sent ?: return
+        // What was reported before it went out is no answer, however close the two are: pale colors all are.
+        if (now != before && isIt(now, last) || elsewhere(now) || elsewhere(shown)) forget() else before = now
+    }
+
+    private fun forget() {
+        sent = null
+        older = emptyList()
+        before = null
+        ctx.main.removeCallbacks(forgetSent)
+    }
+
+    private fun answered(color: List<Number>, ok: Boolean) {
+        if (sent !== color) return
+        if (!ok) return forget()
+        ctx.main.removeCallbacks(forgetSent)
+        ctx.main.postDelayed(forgetSent, VitroCardContext.OPTIMISTIC_SETTLE_MS)
+        checkSent()
+    }
+
     fun bind(state: EntityState?) {
+        if (state == null || state.state == "unavailable") forget() else checkSent()
         val supported = state?.domain == "light" &&
             (state.attributes["supported_color_modes"] as? List<*>)?.any { it in LIGHT_COLOR_MODES } == true
         visibility = if (supported) VISIBLE else GONE
@@ -108,10 +170,11 @@ internal class TileLightColor(
     private fun send(isHue: Boolean, value: Int) {
         val state = ctx.store[entityId] ?: return
         if (state.state == "unavailable") return
-        val hs = state.attributes["hs_color"] as? List<*>
+        checkSent()
+        val hs = sent ?: state.attributes["hs_color"] as? List<*>
         val color = if (isHue) {
             val sat = (hs?.getOrNull(1) as? Number)?.takeIf {
-                it.toDouble() != 0.0 && state.attributes["color_mode"] in LIGHT_COLOR_MODES
+                it.toDouble() != 0.0 && (sent != null || state.attributes["color_mode"] in LIGHT_COLOR_MODES)
             }
             listOf<Number>(value, sat ?: 100)
         } else {
@@ -120,10 +183,17 @@ internal class TileLightColor(
         // Use both pending components for the next edit, even before the first state echo.
         val rgb = LightColor.hsvToArgb(color[0].toFloat(), color[1].toFloat() / 100f, 1f)
         val mode = state.attributes["color_mode"]?.takeIf { it in LIGHT_COLOR_MODES } ?: "hs"
+        val late = older + listOfNotNull(sent)
+        forget()
+        sent = color
+        older = late
+        before = reported()
+        // For a call nobody answers. The answer starts a shorter wait.
+        ctx.main.postDelayed(forgetSent, 2 * VitroCardContext.OPTIMISTIC_SETTLE_MS)
         ctx.callOptimistic(
             ctx.proposed(entityId, "on", "hs_color" to color, "color_mode" to mode, "rgb_color" to rgbList(rgb)),
             "light", "turn_on", JSONObject().put("entity_id", entityId).put("hs_color", JSONArray(color)),
-        )
+        ) { ok -> answered(color, ok) }
     }
 
     private inner class Axis(val isHue: Boolean) : View(ctx.context) {
@@ -150,6 +220,7 @@ internal class TileLightColor(
         private var shaderInactive = false
         private var shaderHue: Float? = null
         private val cursor = if (isHue) null else ColorSliderCursor(ctx)
+        private val round = RoundClip(this)
         private val window = if (isHue) HueWindow(ctx) else null
         private val mirrored get() = !isHue && pageRtl(this)
         private val trackWidth get() = maxOf(width * 12f * featureColumns / columnSize.coerceAtLeast(1), height * 3f, 1f)
@@ -307,12 +378,16 @@ internal class TileLightColor(
                 else -> 255
             }
             box.set(0f, 0f, w, h)
-            ctx.featureCorners().draw(canvas, box, ctx.dp, gradient)
+            canvas.save()
+            // The hue's window casts its shadow past the corners.
+            if (isHue) ctx.featureCorners().draw(canvas, box, ctx.dp, gradient)
+            else round.fill(canvas, ctx.featureCorners(), ctx.dp, gradient)
             val handle = !preview && reported != null
             if (window != null && handle) window.draw(canvas, center, h, thickness)
             val fraction = value / 100f
             val position = if (!handle) null else if (mirrored) 1f - fraction else fraction
             cursor?.draw(canvas, w, h, position, trackStart, exactWidth, thickness)
+            canvas.restore()
         }
     }
 
@@ -358,6 +433,13 @@ internal class TileLightColor(
     }
 
     companion object {
+        /**
+         * How far on the color wheel, of a radius of 100, a light may report off what it was sent: 5.8 at most, over every hue and
+         * saturation through hs_to_xy and xy_to_hs of Home Assistant 2026.12.2's util/color.py. A lamp that can't show a
+         * strong color reports the nearest it can, which may be further off.
+         */
+        private const val ROUNDED = 6.0
+
         private val SPECTRUM = intArrayOf(Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED)
     }
 }

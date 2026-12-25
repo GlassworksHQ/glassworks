@@ -27,6 +27,8 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.MainActivity
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
+import dev.glassworks.auth.FrontendUrls
+import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaSocket
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.HttpPoster
@@ -44,8 +46,11 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.Home
+import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
+import dev.glassworks.pocket.names
 import dev.glassworks.pocket.setup.SetupStage.Pose
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Motion
@@ -59,14 +64,17 @@ private val T = Catalog("pocket")
 /**
  * From a fresh install to the dashboard (#1878, docs/design/pocket): how Glassworks is used, which home, who you are and
  * which dashboard opens. [MainActivity] opens it while [FirstRun] is open. With [ADD_HOME] it starts at the home instead,
- * and ends with `RESULT_OK` once [SetupHome.save] has it, for an app that's Glassworks Pocket already.
+ * for an app that's Glassworks Pocket already ([PocketActivity] opens it): the one way to add a home.
  *
- * On a first run each step is kept as it's done ([SetupHome]), so leaving the app, or losing its process, goes on from
- * there. The sign-in is Home Assistant's own page, as [dev.glassworks.page.PageAuth]'s is, but for the home picked here
- * and not the one the app may already have.
+ * Each step is kept as it's done ([SetupHome]), so leaving the app, or losing its process, goes on from there. The sign-in
+ * is Home Assistant's own page, as [dev.glassworks.page.PageAuth]'s is, but for the home picked here and not the open one.
+ *
+ * [PocketActivity] waits under it with its page while someone only looks around, and goes before the login page opens
+ * ([PocketActivity.letGo]): the engine has one page, and a tap on the app's icon would end everything over that activity,
+ * the login someone is in the middle of too. From there on it's made again for whichever home opens.
  */
 class PocketSetupActivity : Activity() {
-    private enum class Step { CHOOSE, FIND, FOUND, LOST, SIGN, HELLO, PICK, LAUNCH }
+    private enum class Step { CHOOSE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
 
     private val handler = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "pocket-setup").apply { isDaemon = true } }
@@ -78,6 +86,7 @@ class PocketSetupActivity : Activity() {
 
     private var step = Step.CHOOSE
     private var adding = false
+    private val me = Any()
     private var visible = false
 
     /** The dashboard's own activity is on its way: this one leaves once that covers it, or a black screen shows between them. */
@@ -94,6 +103,12 @@ class PocketSetupActivity : Activity() {
 
     private var search: HaDiscovery? = null
     private val homes = LinkedHashMap<String, HaDiscovery.Found>()
+
+    /** Those of [homes] that someone can still add. */
+    private val news get() = homes.values.filterNot(::have)
+
+    /** What was picked, and how it was found, while [Step.ALREADY] asks about it. */
+    private var twice: Pair<HaDiscovery.Found, String>? = null
     private var searchingSince = 0L
     private var lost: SetupScenes.Lost? = null
     private var typed = ""
@@ -107,6 +122,9 @@ class PocketSetupActivity : Activity() {
     /** Home Assistant sent the page back, and its code is being traded for a sign-in: the page under the sheet's word is empty. */
     private var finishing = false
 
+    /** Where the login page of a home that's being added keeps its cookies ([Homes.newSpace]). */
+    private var space: String? = null
+
     private val night get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     private val moves get() = Motion.animatorsOn(this)
 
@@ -119,6 +137,10 @@ class PocketSetupActivity : Activity() {
             finish()
             return
         }
+        if (adding) {
+            adder = me
+            HaAuth.init(this)
+        }
         Language.refresh()
         window.setFormat(PixelFormat.RGBA_8888) // its lights band on an RGB565 surface
         Platform.drawUnderBars(window)
@@ -127,22 +149,45 @@ class PocketSetupActivity : Activity() {
         sheet = SignInSheet(this, night, close = ::closeSignIn, again = ::signInAgain)
         stage.sheet = sheet
         setContentView(stage)
-        start()
+        if (adding) startAdding(savedInstanceState) else start()
     }
 
     /** Where it was left, or the beginning. */
     private fun start() {
-        val kept = if (adding || !FirstRun.pocketPicked(this)) null else SetupHome.saved(this)
+        val kept = if (!FirstRun.pocketPicked(this)) null else SetupHome.saved(this)
         home = kept
         when {
-            adding -> go(Step.FIND)
             !FirstRun.pocketPicked(this) -> go(Step.CHOOSE)
             kept == null -> go(Step.FIND)
-            else -> {
-                if (kept.source == HaDiscovery.SOURCE_MANUAL) typed = kept.url else homes[kept.url] = HaDiscovery.Found("", kept.url)
-                if (kept.auth != null) go(Step.HELLO) else { go(whereFrom); go(Step.SIGN) }
-            }
+            else -> goOn(kept)
         }
+    }
+
+    private fun goOn(kept: SetupHome) {
+        if (kept.source == HaDiscovery.SOURCE_MANUAL) typed = kept.url else homes[kept.url] = HaDiscovery.Found(kept.name, kept.url)
+        if (kept.auth != null) go(Step.HELLO) else { go(whereFrom); go(Step.SIGN) }
+    }
+
+    /** At the home, or where it was when Android ended the app under it. */
+    private fun startAdding(saved: Bundle?) {
+        val url = saved?.getString(AT) ?: return go(Step.FIND)
+        val id = saved.getString(AT_ID)
+        val auth = id?.let { KioskPrefs(this).homes?.signIn(it) }
+        if (id != null && auth == null) return go(Step.FIND)
+        val kept = SetupHome(url, saved.getString(AT_SOURCE).orEmpty(), saved.getString(AT_NAME).orEmpty(), auth, id = id)
+        home = kept
+        if (saved.getBoolean(AT_LOGIN)) goOn(kept) else go(Step.FIND)
+    }
+
+    /** Only which home. Its sign-in is where every home's is. */
+    override fun onSaveInstanceState(out: Bundle) {
+        super.onSaveInstanceState(out)
+        val at = home?.takeIf { adding && !handedOver } ?: return
+        out.putString(AT, at.url)
+        out.putString(AT_SOURCE, at.source)
+        out.putString(AT_NAME, at.name)
+        out.putString(AT_ID, at.id)
+        out.putBoolean(AT_LOGIN, step >= Step.SIGN)
     }
 
     override fun onStart() {
@@ -150,7 +195,7 @@ class PocketSetupActivity : Activity() {
         visible = true
         if (handedOver) return
         if (covered) return openPocket() // it was on its way, and this came back instead
-        if (!adding && !FirstRun.open(this)) { // made a wall panel over adb while this was in the background
+        if (if (adding) !PocketMode.on(this) else !FirstRun.open(this)) { // made a wall panel over adb while this was in the background
             startActivity(Intent(this, if (PocketMode.on(this)) PocketActivity::class.java else MainActivity::class.java))
             finish()
             return
@@ -173,6 +218,7 @@ class PocketSetupActivity : Activity() {
             stopLooking()
             closePage()
             work.shutdown()
+            if (isFinishing && adder === me) adder = null // one that Android only takes down for now comes back
         }
         super.onDestroy()
     }
@@ -188,20 +234,24 @@ class PocketSetupActivity : Activity() {
     override fun onBackPressed() = when (step) {
         Step.CHOOSE -> { moveTaskToBack(true); Unit }
         Step.FIND, Step.FOUND -> toBeginning()
-        Step.LOST -> if (homes.isEmpty()) toBeginning() else go(Step.FOUND)
+        Step.LOST -> if (news.isEmpty()) toBeginning() else go(Step.FOUND)
+        Step.ALREADY -> go(if (news.isEmpty() || twice?.second == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND)
         Step.SIGN -> closeSignIn()
         Step.HELLO, Step.PICK -> go(whereFrom)
         Step.LAUNCH -> Unit
     }
 
     /** Where the home was picked: among those on this Wi-Fi, or by its address. */
-    private val whereFrom get() = if (homes.isEmpty() || home?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND
+    private val whereFrom get() = if (news.isEmpty() || home?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND
 
     private fun toBeginning() {
         if (adding) {
-            home?.auth?.let(::giveUp)
-            setResult(RESULT_CANCELED)
-            finish()
+            dropAdded()
+            when {
+                KioskPrefs(this).homeId == null -> moveTaskToBack(true) // nothing is behind this
+                PocketActivity.waits -> { adder = null; finish() }
+                else -> openPocket()
+            }
             return
         }
         FirstRun.pickPocket(this, false)
@@ -225,8 +275,9 @@ class PocketSetupActivity : Activity() {
                 heard()
                 later(if (onHomeNetwork()) GIVE_UP_MS else AWAY_MS) { showLost(if (onHomeNetwork()) T("pocket.setup.lost.sub") else T("pocket.setup.lost.away")) }
             }
-            Step.FOUND -> stage.show(scenes.found(homes.values.toList()), Pose.FOUND)
+            Step.FOUND -> stage.show(scenes.found(news), Pose.FOUND)
             Step.LOST -> showLost(null)
+            Step.ALREADY -> stage.show(scenes.already(mine().filter { FrontendUrls.sameOrigin(it.base, twice?.first?.url) }, KioskPrefs(this).homes?.all.orEmpty().names()), Pose.FOUND)
             Step.SIGN -> openSignIn()
             Step.HELLO -> hello()
             Step.PICK -> showPick(0)
@@ -264,6 +315,8 @@ class PocketSetupActivity : Activity() {
         override fun use(home: HaDiscovery.Found) = useHome(home, HaDiscovery.SOURCE_MDNS)
         override fun tryAddress(typed: String) = checkAddress(typed)
         override fun askAgain() = go(Step.HELLO)
+        override fun openHome(id: String) = openInstead(id)
+        override fun addAnyway() { twice?.let { (found, source) -> useHome(found, source, anyway = true) } }
         override fun skipPreviews() = finishSetup(null)
         override fun open() = launch()
     }
@@ -304,10 +357,10 @@ class PocketSetupActivity : Activity() {
         if (homes.isEmpty()) return
         when (step) {
             // A moment to see it happen, and for a second home to answer.
-            Step.FIND -> handler.postDelayed({ if (step == Step.FIND && !isDestroyed && homes.isNotEmpty()) go(Step.FOUND) },
+            Step.FIND -> handler.postDelayed({ if (step == Step.FIND && !isDestroyed && homes.isNotEmpty()) { if (news.isEmpty()) showLost(T("pocket.setup.lost.known")) else go(Step.FOUND) } },
                 maxOf(SECOND_HOME_MS, searchingSince + (if (moves) LOOKS_MS else 0) - SystemClock.uptimeMillis()))
             // Found after all: unless someone chose to type, or has begun to.
-            Step.LOST -> if (gaveUp && lost?.field?.text.isNullOrBlank()) go(Step.FOUND)
+            Step.LOST -> if (gaveUp && news.isNotEmpty() && lost?.field?.text.isNullOrBlank()) go(Step.FOUND)
             else -> Unit
         }
     }
@@ -335,7 +388,7 @@ class PocketSetupActivity : Activity() {
     private fun checkAddress(text: String) {
         val form = lost ?: return
         typed = text
-        val candidates = HomeAddress.candidates(text)
+        val candidates = TypedAddress.candidates(text)
         if (candidates.isEmpty()) return form.says(if (text.isBlank()) T("pocket.setup.address.empty") else T("pocket.setup.address.wrong", "example" to example))
         form.checking(true)
         look()
@@ -344,8 +397,8 @@ class PocketSetupActivity : Activity() {
             handler.post {
                 if (turn != asked || isDestroyed) return@post
                 if (url == null) form.says(when {
-                    HomeAddress.localName(candidates.first()) && !Platform.resolvesLocalNames -> T("pocket.setup.address.noLocalNames", "example" to example)
-                    else -> T("pocket.setup.address.noAnswer", "host" to HomeAddress.shown(candidates.first()))
+                    TypedAddress.localName(candidates.first()) && !Platform.resolvesLocalNames -> T("pocket.setup.address.noLocalNames", "example" to example)
+                    else -> T("pocket.setup.address.noAnswer", "host" to TypedAddress.shown(candidates.first()))
                 })
                 else useHome(HaDiscovery.Found("", url), HaDiscovery.SOURCE_MANUAL)
             }
@@ -355,14 +408,30 @@ class PocketSetupActivity : Activity() {
     /** An address like the one to type: a name only where Android can look it up ([Platform.resolvesLocalNames]). */
     private val example get() = if (Platform.resolvesLocalNames) "homeassistant.local" else "192.168.1.20"
 
-    private fun useHome(found: HaDiscovery.Found, source: String) {
+    private fun useHome(found: HaDiscovery.Found, source: String, anyway: Boolean = false) {
         val before = home
         if (before?.auth != null && before.auth.isFor(found.url)) return go(Step.HELLO) // back from the dashboards, and still signed in
+        if (!anyway && mine().any { FrontendUrls.sameOrigin(it.base, found.url) }) { // the same one, or another house's: only a person knows
+            twice = found to source
+            return go(Step.ALREADY)
+        }
         account = null
         pick = null
-        if (adding) before?.auth?.let(::giveUp)
+        dropAdded()
         keep(SetupHome(found.url, source, found.name))
         go(Step.SIGN)
+    }
+
+    /** The homes the app had before this one. */
+    private fun mine(): List<Home> = if (adding) KioskPrefs(this).homes?.all.orEmpty().filter { it.id != home?.id } else emptyList()
+
+    /** One of [mine], as far as its address and its name say. */
+    private fun have(f: HaDiscovery.Found) = mine().any { FrontendUrls.sameOrigin(it.base, f.url) && (f.name.isEmpty() || it.name.isNullOrBlank() || it.name == f.name) }
+
+    /** Someone signed in to a home here and went back for another one, or for none: it goes again, and its sign-in ends. */
+    private fun dropAdded() {
+        home?.id?.let(HaAuth::removeHome)
+        if (adding) home = null
     }
 
     /** What's known so far. False when it couldn't be written. */
@@ -371,13 +440,14 @@ class PocketSetupActivity : Activity() {
         return adding || SetupHome.save(this, next)
     }
 
-    /** Ends a sign-in made here that nobody will use. A first run's is ended by [SetupHome.save], which kept it. */
+    /** Ends a sign-in made here that nobody will use, and that nothing has kept. */
     private fun giveUp(auth: StoredAuth) { Thread({ SetupHome.revoke(auth) }, "setup-revoke").apply { isDaemon = true }.start() }
 
     // ---- who you are
 
     private fun openSignIn() {
         val at = home ?: return go(Step.FIND)
+        if (adding) PocketActivity.letGo()
         stage.show(scenes.quiet(T("pocket.setup.signIn")), Pose.SIGN)
         sheet.open(at.url)
         // The browser takes the main thread for a moment as it starts: once the sheet is up.
@@ -389,7 +459,9 @@ class PocketSetupActivity : Activity() {
         finishing = false
         sheet.waiting()
         if (page == null) {
-            engineMade = true
+            engineMade = !adding
+            if (adding) space = KioskPrefs(this).homes?.newSpace()
+            PocketActivity.engineOpens(glassworksRuntime, KioskPrefs(this))
             page = glassworksRuntime.engine.open(this, loginHost, sheet.color).also { sheet.page(it.view) }
         }
         VitroSentinel.setupShown() // no dashboard on this start
@@ -411,6 +483,8 @@ class PocketSetupActivity : Activity() {
         sheet.page(null)
         page?.close()
         page = null
+        if (space != null) KioskPrefs(this).homes?.endSpace()
+        space = null
     }
 
     private fun loginProblem(text: String) {
@@ -432,10 +506,12 @@ class PocketSetupActivity : Activity() {
                     loginProblem(T("pocket.setup.signIn.failed"))
                 }
                 is PanelSignIn.Outcome.SignedIn -> {
-                    val signed = home?.with(auth = outcome.auth) ?: return@ask
-                    if (!keep(signed)) {
+                    val at = home ?: return@ask giveUp(outcome.auth)
+                    val signed = at.with(auth = outcome.auth)
+                    val kept = if (adding) SetupHome.add(this, signed, space) else signed.takeIf(::keep)
+                    home = kept ?: at
+                    if (kept == null) {
                         giveUp(outcome.auth)
-                        home = signed.with(auth = null)
                         return@ask loginProblem(T("pocket.setup.signIn.notStored"))
                     }
                     token = outcome.first.accessToken
@@ -467,8 +543,10 @@ class PocketSetupActivity : Activity() {
             Asked(access?.let { HomeAccount.ask(at.url, it, dark, connect) }, signedOut)
         }) { a ->
             when {
+                // Whoever answers here now may be another house's: with other homes around, [PocketActivity] asks.
+                a.signedOut && adding -> finishSetup(null)
                 a.signedOut -> { keep(SetupHome(at.url, at.source, at.name)); go(Step.SIGN) }
-                a.account == null -> stage.show(scenes.noAnswer(HomeAddress.shown(at.url)), Pose.HELLO)
+                a.account == null -> stage.show(scenes.noAnswer(TypedAddress.shown(at.url)), Pose.HELLO)
                 else -> { account = a.account; pick = null; greet(a.account) }
             }
         }
@@ -503,7 +581,7 @@ class PocketSetupActivity : Activity() {
         val who = account ?: return
         val i = pick?.row?.chosen?.coerceAtLeast(0) ?: 0
         val chosen = who.dashboards.getOrNull(i) ?: who.dashboards.first()
-        val card = pick?.row?.card(i)
+        val card = pick?.row?.takeIf { it.isAttachedToWindow }?.card(i)
         step = Step.LAUNCH
         turn++
         val art = OutlineArt(this, SetupScenes.titleOf(chosen), chosen.outline, who.look)
@@ -513,6 +591,7 @@ class PocketSetupActivity : Activity() {
         val from = IntArray(2)
         card?.getLocationInWindow(spot)
         stage.getLocationInWindow(from)
+        this.leaf = leaf
         stage.addView(leaf, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         stage.show(scenes.quiet(T("pocket.setup.opening", "name" to SetupScenes.titleOf(chosen))), Pose.LAUNCH)
         leaf.visibility = View.INVISIBLE
@@ -537,6 +616,8 @@ class PocketSetupActivity : Activity() {
         }
     }
 
+    private var leaf: View? = null
+
     private fun run(leaf: DashboardLeaf, a: DashboardLeaf.Place, b: DashboardLeaf.Place, ms: Long, arrives: Boolean = false, end: () -> Unit) {
         ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
@@ -552,31 +633,43 @@ class PocketSetupActivity : Activity() {
         }
     }
 
-    /** Everything is known: it's written down, and the app is Glassworks Pocket from here on. */
+    /** Everything is known: it's written down, and the home opens. On a first run the app is Glassworks Pocket from here on. */
     private fun finishSetup(dashboard: String?, art: OutlineArt? = null) {
-        val done = home?.with(dashboard = dashboard) ?: return
-        SetupHome.save(this, done)
-        if (adding) {
-            setResult(RESULT_OK)
-            finish()
-            return
-        }
-        if (!PocketMode.choose(this, glassworksRuntime, pocket = true)) { // never without an address: it's the one that was saved
-            Log.w(TAG, "Pocket setup: the mode didn't change")
-            return go(Step.FIND)
-        }
-        FirstRun.done(this)
+        val at = home ?: return
+        val done = at.with(name = account?.homeName.orEmpty().ifEmpty { at.name }, dashboard = dashboard)
+        if (adding) PocketActivity.letGo()
+        if (if (adding) SetupHome.open(this, done) else SetupHome.becomePocket(this, glassworksRuntime, done)) leaveFor(art) else notSaved()
+    }
+
+    /** Someone has a home at that address already, and that's the one they meant. */
+    private fun openInstead(id: String) {
+        PocketActivity.letGo()
+        dropAdded()
+        if (SetupHome.open(this, id)) leaveFor(null) else notSaved()
+    }
+
+    private fun notSaved() {
+        Log.w(TAG, "Pocket setup: the home couldn't be saved")
+        leaf?.let(stage::removeView)
+        leaf = null
+        if (step == Step.ALREADY) return go(Step.ALREADY)
+        step = Step.PICK
+        turn++
+        stage.show(scenes.notSaved(), Pose.HELLO)
+    }
+
+    /** To the dashboard of the home that's open now, with [art] on the screen until it's there. */
+    private fun leaveFor(art: OutlineArt?) {
         engineMade = false
-        // The engine reads the hosts it trusts once. Another home than the one it was made for takes a new process.
-        val started = glassworksRuntime.engine.started
-        if (started != null && started.secureHosts != KioskPrefs(this).secureHosts()) return restart(PocketActivity::class.java)
+        if (PocketActivity.needsRestart(glassworksRuntime, KioskPrefs(this))) return restart(PocketActivity::class.java)
         curtain = art
-        covered = true
         openPocket()
     }
 
     /** In this same task (the manifest). */
     private fun openPocket() {
+        covered = true
+        adder = null
         startActivity(Intent(this, PocketActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
@@ -645,8 +738,19 @@ class PocketSetupActivity : Activity() {
     companion object {
         private const val TAG = "Glassworks"
         private const val ADD_HOME = "add_home"
+        private const val AT = "at"
+        private const val AT_SOURCE = "at_source"
+        private const val AT_NAME = "at_name"
+        private const val AT_ID = "at_id"
+        private const val AT_LOGIN = "at_login"
 
-        /** Starts at the home, for an app that's Glassworks Pocket already: `RESULT_OK` once [SetupHome.save] has the new one. */
+        /** Someone is adding a home: the app's icon leads back there, not to the dashboard ([PocketActivity]). */
+        internal val addsHome get() = adder != null
+
+        /** The [me] of the one that does: another may already be up as the last one's end comes. */
+        private var adder: Any? = null
+
+        /** Starts at the home, for an app that's Glassworks Pocket already. */
         fun addHome(context: Context): Intent = Intent(context, PocketSetupActivity::class.java).putExtra(ADD_HOME, true)
 
         /** This process has made Pocket's engine, and isn't Pocket yet. */

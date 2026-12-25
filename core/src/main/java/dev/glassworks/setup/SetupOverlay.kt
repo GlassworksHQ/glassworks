@@ -26,7 +26,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -39,6 +38,7 @@ import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.TypingField
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GroupedRail
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -119,6 +119,8 @@ class SetupOverlay(
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
+        /** With [signinMoved]: it is another Home Assistant, which somebody chose, not the same one moved. */
+        val signinChosen: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
@@ -678,7 +680,7 @@ class SetupOverlay(
         addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(spotWaitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    private val urlField = EditText(context).apply {
+    private val urlField = TypingField(context).apply {
         textSize = 18f
         typeface = Inter.typeface(context, Inter.REGULAR, 18f)
         setTextColor(TX)
@@ -1234,7 +1236,11 @@ class SetupOverlay(
         }
         qrGlow.visibility = View.VISIBLE
         cardTitle.text = T("onboarding.signin.title")
-        cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
+        cardBody.text = when {
+            !m.signinMoved -> T("onboarding.signin.body")
+            m.signinChosen -> T("onboarding.signin.chosen")
+            else -> T("onboarding.signin.moved")
+        }
         plainLeft.text = T("onboarding.signin.on_panel")
         plainLeft.visibility = View.VISIBLE
         plainLeft.setOnClickListener { onUsePanel?.invoke() }

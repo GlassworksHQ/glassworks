@@ -46,31 +46,35 @@ test("HA's page sends every page subscription the harness accepts from an island
   assert.ok(want.length > 0);
   const { startFake } = await import('../lib/fake.mjs');
   const before = process.env.GW_VITRO_PARITY_HA;
-  for (const release of releases()) {
-    // The fake serves the release its environment names (fakehome.py reads it when it starts).
-    process.env.GW_VITRO_PARITY_HA = release;
-    const fake = await startFake(ROOT, CORPUS, { cards: [{ type: 'markdown', content: 'Page subscriptions' }], id: 'page-subscriptions' });
-    const browser = await browserLib.launch();
-    try {
-      const ctx = await browser.newContext({ viewport: { width: 1024, height: 600 } });
-      await ctx.addInitScript(([origin, now]) => {
-        localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'page-subscriptions', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: now + 1e12, refresh_token: 'x' }));
-      }, [fake.origin, Date.now()]);
-      const page = await ctx.newPage();
-      const sent = new Set();
-      page.on('websocket', (ws) => ws.on('framesent', (f) => {
-        let m;
-        try { m = JSON.parse(f.payload); } catch { return; }
-        for (const one of Array.isArray(m) ? m : [m]) if (one && typeof one === 'object') sent.add(canonical(one));
-      }));
-      await page.goto(fake.origin + fake.path, { waitUntil: 'load' });
-      // HA's page subscribes once it has connected: wait for every one, or 30 s.
-      for (let t = 0; t < 300 && !want.every((w) => sent.has(w)); t++) await page.waitForTimeout(100);
-      assert.deepEqual(want.filter((w) => !sent.has(w)), [], `HA ${release}'s page didn't send these page subscriptions`);
-    } finally {
-      await browser.close();
-      fake.stop();
+  try {
+    for (const release of releases()) {
+      // The fake serves the release its environment names (fakehome.py reads it when it starts).
+      process.env.GW_VITRO_PARITY_HA = release;
+      const fake = await startFake(ROOT, CORPUS, { cards: [{ type: 'markdown', content: 'Page subscriptions' }], id: 'page-subscriptions' });
+      let browser;
+      try {
+        browser = await browserLib.launch(); // one that doesn't start still stops the fake
+        const ctx = await browser.newContext({ viewport: { width: 1024, height: 600 } });
+        await ctx.addInitScript(([origin, now]) => {
+          localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'page-subscriptions', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: now + 1e12, refresh_token: 'x' }));
+        }, [fake.origin, Date.now()]);
+        const page = await ctx.newPage();
+        const sent = new Set();
+        page.on('websocket', (ws) => ws.on('framesent', (f) => {
+          let m;
+          try { m = JSON.parse(f.payload); } catch { return; }
+          for (const one of Array.isArray(m) ? m : [m]) if (one && typeof one === 'object') sent.add(canonical(one));
+        }));
+        await page.goto(fake.origin + fake.path, { waitUntil: 'load' });
+        // HA's page subscribes once it has connected: wait for every one, or 30 s.
+        for (let t = 0; t < 300 && !want.every((w) => sent.has(w)); t++) await page.waitForTimeout(100);
+        assert.deepEqual(want.filter((w) => !sent.has(w)), [], `HA ${release}'s page didn't send these page subscriptions`);
+      } finally {
+        await browser?.close();
+        fake.stop();
+      }
     }
+  } finally {
+    if (before === undefined) delete process.env.GW_VITRO_PARITY_HA; else process.env.GW_VITRO_PARITY_HA = before;
   }
-  if (before === undefined) delete process.env.GW_VITRO_PARITY_HA; else process.env.GW_VITRO_PARITY_HA = before;
 });

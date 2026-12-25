@@ -319,6 +319,9 @@ class HaDashboardClient(
     /** Whether [mayOpen] answers from what Home Assistant said on this connection ([Listener.onAccessKnown]). */
     fun accessKnown(): Boolean = metadata.accessKnownNow()
 
+    /** The connection of now: each new one has another number. Null while there's none to send on. */
+    val connection: Int? get() = transport.generation.takeIf { transport.isAuthenticated }
+
     /** Sends an arbitrary HA WebSocket command (used by Tier 3 custom card `hass.callWS` bridge). */
     fun callWs(msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) {
         val copy = JSONObject(msg.toString())

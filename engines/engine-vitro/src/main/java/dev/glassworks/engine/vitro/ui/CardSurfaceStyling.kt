@@ -46,8 +46,12 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
     return widths to colors
 }
 
-/** The color of `--card-background-color` itself, which a `--ha-card-background` set on a card leaves alone: a gauge's needle, a chart's tooltip. */
-internal val ResolvedTheme.plainCardColor: Int get() = if (cardShape.isEmpty()) cardBackgroundColor else color("card-background-color")
+/**
+ * The color of `--card-background-color` itself: what Home Assistant gives a menu, a chart's tooltip or a gauge's needle.
+ * [ResolvedTheme.cardBackgroundColor] is `--ha-card-background`, a card's own surface, which a theme can make see-through,
+ * and a card_mod can set for one card.
+ */
+internal val ResolvedTheme.plainCardColor: Int get() = solidCardColor ?: color("card-background-color")
 
 /** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
@@ -123,6 +127,14 @@ internal fun buildSeamlessSurface(
         borderWidths = intArrayOf(strokePx, strokePx, strokePx, strokePx),
     )
 }
+
+/** What draws the card's border: its surface, or, over gradients, the last of its layers ([buildCardModSurface]). */
+internal val CardSurface.borderSurface: HaCardDrawable?
+    get() = when (val d = background) {
+        is HaCardDrawable -> d
+        is LayerDrawable -> d.getDrawable(d.numberOfLayers - 1) as? HaCardDrawable
+        else -> null
+    }
 
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
@@ -214,7 +226,9 @@ internal fun buildCardModSurface(
         Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
     val gradient = mod.backgroundGradient?.takeIf { frameFill }
     val layers = (mod.backgroundLayers ?: shapeLayers)?.takeIf { frameFill }
-    val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
+    // A gradient without a color of its own (`linear-gradient(…)` alone) has nothing under it.
+    val themeColor = theme.cardBackgroundLayers?.let { it.color ?: Color.TRANSPARENT } ?: theme.cardBackgroundColor
+    val fillColor = if (frameFill) mod.backgroundColor ?: themeColor else Color.TRANSPARENT
     val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && !anyBorder
     if (invisibleSurface) {
         // Transparent, borderless card (`background: transparent; border: none;`): drop the rounded

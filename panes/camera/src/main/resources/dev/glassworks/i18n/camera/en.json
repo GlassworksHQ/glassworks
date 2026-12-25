@@ -14,6 +14,7 @@
   "camera.problem.denied": "Android hasn't allowed the camera",
   "camera.problem.error": "camera error {error}",
   "camera.problem.first": "no first frame in {seconds} s",
+  "camera.problem.never": "Android lists a camera here, but it has never opened. Home Assistant gets no camera until it does",
   "camera.problem.noCamera": "this device has no camera",
   "camera.problem.none": "no camera: {reason}",
   "camera.problem.open": "couldn't open the camera: {reason}",

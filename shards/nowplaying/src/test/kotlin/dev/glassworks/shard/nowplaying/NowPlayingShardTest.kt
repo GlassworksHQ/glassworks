@@ -5,8 +5,10 @@ package dev.glassworks.shard.nowplaying
 import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.SeekBar
 import android.widget.TextView
 import dev.glassworks.esphome.ButtonEntity
 import dev.glassworks.shard.MediaCommand
@@ -149,6 +151,29 @@ class NowPlayingShardTest {
         context.mediaPlayers.result = MediaCommandResult.NO_ANSWER
         button("nowplaying.play")!!.performClick()
         assertTrue("nowplaying.notAllowed" in texts())
+    }
+
+    /** The panel goes black under a finger on the bar: Android ends the touch, and a SeekBar says it stopped as if it had lifted. */
+    @Test fun `a touch on the song's place that's cut off moves nothing`() = run {
+        play()
+        play(song(MediaPlayback.PAUSED))
+        activity.setContentView(context.fullScreen.view)
+        pass(1_000)
+        val bar = button("nowplaying.position") as SeekBar
+        val sent = context.mediaPlayers.player(kitchen).sent
+        fun touch(action: Int, part: Float) { MotionEvent.obtain(0, 0, action, bar.width * part, bar.height / 2f, 0).let { bar.dispatchTouchEvent(it); it.recycle() }; pass() }
+        val real = bar.progress
+        assertTrue("0:12" in texts())
+        touch(MotionEvent.ACTION_DOWN, .5f)
+        touch(MotionEvent.ACTION_MOVE, .8f)
+        assertTrue("it follows the finger", bar.progress > 2 * real && "0:12" !in texts())
+        touch(MotionEvent.ACTION_CANCEL, .8f)
+        assertEquals(emptyList<String>(), sent)
+        assertEquals("the song's real place again", real, bar.progress)
+        assertTrue(texts().toString(), "0:12" in texts())
+        touch(MotionEvent.ACTION_DOWN, .5f)
+        touch(MotionEvent.ACTION_UP, .5f)
+        assertEquals("a lift moves it: $sent", 1, sent.count { it.startsWith("seek ") })
     }
 
     @Test fun `closed by its button or Back, it stays away until other music`() = run {

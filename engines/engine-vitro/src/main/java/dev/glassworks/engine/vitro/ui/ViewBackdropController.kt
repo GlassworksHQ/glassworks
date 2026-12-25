@@ -299,13 +299,13 @@ internal class ViewBackdropController(private val host: VitroView) {
 
     /**
      * Decode target dimension in device px: display long edge, bounded to [MIN_DECODE_DIM]..[MAX_DECODE_DIM].
-     * Always uses `displayMetrics` rather than `host.width`/`host.height` so a dashboard arriving before the first
+     * Always uses the display rather than `host.width`/`host.height` so a dashboard arriving before the first
      * layout (e.g. warm cache) decodes at the real display resolution and keeps the exact same cache key after layout
      * (including on devices where system bars make `host` slightly smaller than the display).
      */
     internal fun targetDecodeDim(): Int {
-        val dm = host.resources.displayMetrics
-        return max(dm.widthPixels, dm.heightPixels).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
+        val display = host.resources
+        return max(display.displayWidthPx, display.displayHeightPx).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
     }
 
     private fun scrollTargetOf(viewRoot: View?): View? = when (viewRoot) {

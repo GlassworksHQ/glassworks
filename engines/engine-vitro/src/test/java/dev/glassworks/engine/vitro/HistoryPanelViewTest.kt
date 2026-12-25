@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.RecorderPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -76,6 +77,13 @@ class HistoryPanelViewTest {
 
     /** When set, the picker's answers wait here until a test runs them (HA still answering). */
     private var pickerHeld: ArrayList<() -> Unit>? = null
+
+    /** Before the test: another class can have left some that never come, as its main thread is gone. */
+    private val onTheirWay = GraphWork.pending.get()
+
+    /** Nothing this test started is left on the graph threads, for the next one to wait for. */
+    @After
+    fun nothingIsOnItsWay() = awaitThat("nothing on its way") { GraphWork.pending.get() <= onTheirWay }
 
     private fun answerPicker() {
         val held = pickerHeld!!.toList()
@@ -412,6 +420,8 @@ class HistoryPanelViewTest {
     })))
     private val rangeEnd = java.time.Instant.parse("2025-12-10T16:00:00Z").toEpochMilli()
 
+    private fun statsIn(view: HistoryPanelView) = org.robolectric.util.ReflectionHelpers.getField<Boolean>(view, "statsDone")
+
     private fun waiting(view: HistoryPanelView) =
         org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.cards.HistoryWork>(view, "work").waiting
 
@@ -426,12 +436,13 @@ class HistoryPanelViewTest {
             subs[0].onEvent(temps(10_800, 8), true)
             answerStats()
             awaitThat("the lines are asked for") { waiting(view) }
+            awaitThat("the statistics are there, and ask for them again") { statsIn(view) }
             assertTrue("no chart, no empty words", view.isLoading && charts(view).isEmpty())
             assertFalse(HaText.ui("ui.panel.history.no_results_title") in texts(view))
         } finally {
             held.countDown()
         }
-        awaitThat("the chart") { charts(view).isNotEmpty() }
+        awaitThat("the chart, with no newer one on its way") { charts(view).isNotEmpty() && !waiting(view) }
         assertFalse(view.isLoading)
         val first = charts(view).single()
         val again = java.util.concurrent.CountDownLatch(1)
@@ -444,6 +455,39 @@ class HistoryPanelViewTest {
             again.countDown()
         }
         awaitThat("a new one") { charts(view).single() !== first }
+    }
+
+    /**
+     * A long range asks for its lines twice, for the history and once more with the statistics. The first chart stays until the
+     * second one's lines are made, and gives way to it at once: the panel is never empty in between (#4307).
+     */
+    @Test
+    fun aChartStaysUntilTheNextOnesLinesAreMade() {
+        putTemp()
+        val view = panel("/history?entity_id=$temp&$range")
+        val (one, two) = List(2) { java.util.concurrent.CountDownLatch(1) }
+        GraphWork.lines.execute { one.await() }
+        try {
+            subs[0].onEvent(temps(10_800, 8), true)
+            awaitThat("the history's lines are asked for") { waiting(view) }
+            // Behind those, and before the ones the statistics ask for.
+            GraphWork.lines.execute { two.await() }
+            answerStats()
+            awaitThat("the statistics are there") { statsIn(view) }
+            one.countDown()
+            awaitThat("the history's chart") { charts(view).isNotEmpty() }
+            val first = charts(view).single()
+            repeat(20) { idle(); Thread.sleep(2) }
+            assertTrue("the next one is being made", waiting(view))
+            assertEquals("it stays meanwhile", first, charts(view).single())
+            assertFalse(view.isLoading)
+            two.countDown()
+            awaitThat("the next chart") { charts(view).single() !== first }
+            assertFalse("the last one", waiting(view))
+        } finally {
+            one.countDown()
+            two.countDown()
+        }
     }
 
     @Test
@@ -510,7 +554,6 @@ class HistoryPanelViewTest {
             answerStats()
             awaitThat("nothing found") { HaText.ui("ui.panel.history.no_results_title") in texts(view) }
             assertFalse(view.isLoading)
-            awaitThat("nothing on its way, for the next test") { GraphWork.pending.get() == 0 }
         }
     }
 

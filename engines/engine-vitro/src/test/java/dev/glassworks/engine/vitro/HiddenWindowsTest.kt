@@ -14,7 +14,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoRows
 import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
@@ -35,6 +36,7 @@ import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemRow
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.showLightColorInput
+import dev.glassworks.engine.vitro.cards.UpdateBackupDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -147,6 +149,11 @@ class HiddenWindowsTest {
         return Open(d, all(v).filterIsInstance<HaButton>().last())
     }
 
+    private fun backup(): Open {
+        UpdateBackupDialog.ask(ctx) { if (it != UpdateBackupDialog.Answer.NONE) did += "$it" }; idle(300)
+        return Open(UpdateBackupDialog.lastShown!!, UpdateBackupDialog.lastView!!.create)
+    }
+
     private fun date(): Open {
         val f = one<DateTimeFields>()
         f.open(LocalDate.of(2026, 12, 24)) { did += "date $it" }; idle(300)
@@ -204,6 +211,7 @@ class HiddenWindowsTest {
     }
 
     @Test fun aConfirmationClosesEveryWay() = check("confirmation", closes, ::confirmation)
+    @Test fun aBackupQuestionClosesEveryWay() = check("backup", closes, ::backup)
     @Test fun aCodeClosesEveryWayAndCountsAsCancelled() {
         check("code", closes, ::code)
         did.clear()
@@ -260,7 +268,10 @@ class HiddenWindowsTest {
 
     @Test fun tooltipsAndTheCameraMenuCloseEveryWay() {
         check("energy tip", closes) { EnergyTip.toggle(ctx, one<TileCardView>(), "Words"); idle(); popup() }
-        check("camera menu", closes) { CameraSnapshotMenu(ctx, "camera.a").show(one<TileCardView>()); idle(); popup() }
+        check("More Info's menu", closes) {
+            MoreInfoMenu(ctx).show(one<TileCardView>(), listOf(listOf(MoreInfoMenu.Item(MoreInfoRows.Row.SNAPSHOT, "download", "Download snapshot") {})))
+            idle(); popup()
+        }
         check("times tip", closes) {
             val time = TextView(activity).apply { text = "Now" }
             (one<TileCardView>().parent as ViewGroup).addView(time)
@@ -307,6 +318,20 @@ class HiddenWindowsTest {
             w.dialog!!.dismiss(); one<DateTimeFields>().dialog?.close(); idle(600)
             HaConfirmDialog.forget()
         }
+    }
+
+    /** The cards are current before the black clears (#3986), with the waking finger still down: a window waits until it's up. */
+    @Test fun aWindowStaysAwayUntilTheWakingFingerIsUpThoughTheCardsAreBack() {
+        val w = date()
+        val decor = w.dialog!!.window!!.decorView
+        vv.cover.setDark(true); vv.cover.set(true); idle(600)
+        vv.cover.set(false); idle(600)
+        assertFalse("the cards go on", vv.cover.resting)
+        assertFalse("the finger is still down", decor.visibility == View.VISIBLE)
+        vv.cover.setDark(false); idle(600)
+        assertTrue(w.showing())
+        assertEquals("it's up", View.VISIBLE, decor.visibility)
+        w.dialog.dismiss(); one<DateTimeFields>().dialog?.close(); idle(600)
     }
 
     /** Every touch in a dialog goes by the activity first (#4119), one that's hidden under the black too: neither it nor what it covers acts. */

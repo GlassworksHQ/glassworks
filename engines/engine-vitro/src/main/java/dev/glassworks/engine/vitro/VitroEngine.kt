@@ -27,6 +27,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatWarmup
@@ -236,7 +237,7 @@ class VitroEngine(
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
-        private val vitroView = VitroView(activity, store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
+        private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
         @Volatile private var client: HaDashboardClient? = null
@@ -302,7 +303,6 @@ class VitroEngine(
             return next
         }
 
-
         /**
          * What the fallback page reports, on its way to [host]. Only while it is in front: a page behind the native
          * dashboard shows no loading or offline screen and says nothing of where it is. A move of Home Assistant's own
@@ -310,6 +310,7 @@ class VitroEngine(
          * permissions and ports always go through; a crashed content process only while the page is in front.
          */
         private val fallbackHost = object : PageHost {
+            override fun onTyped() = host.onTyped()
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
                     handBack.loading = true
@@ -324,10 +325,7 @@ class VitroEngine(
                 if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
-            override fun onFirstPaint() {
-                trip.firstPaint()
-                if (fallbackInFront()) host.onFirstPaint()
-            }
+            override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
@@ -361,6 +359,7 @@ class VitroEngine(
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
+            override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
             override fun redirect(url: String): String? = host.redirect(url)
             override fun opensWindow(url: String): Boolean = host.opensWindow(url)
             override fun onContentGone(killed: Boolean) {
@@ -444,7 +443,7 @@ class VitroEngine(
         private fun cardModPanel(viewIndex: Int): JSONObject {
             val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
             val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
-            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, vitroView.viewport.widthDp <= 870)
         }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
@@ -774,7 +773,7 @@ class VitroEngine(
             callServiceWithOutcome = ::callService,
             callServiceWithError = ::callServiceWithError,
             followWhile = follows::follow,
-            callWs = requests::call,
+            callWs = requests::call, connection = requests::connection,
             navigate = { path -> navigateInPlace(path) },
             navigateReplace = { path -> navigateInPlace(path, replace = true) },
             openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId)) },
@@ -847,6 +846,7 @@ class VitroEngine(
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
         override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
+        override fun setBottomCover(area: android.graphics.Rect?) = vitroView.bottomCover.set(area)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
             IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) },
                 inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }
@@ -1073,7 +1073,7 @@ class VitroEngine(
             }
             currentOrigin = origin
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
-            IslandCardSizes.useStore(vitroView.context.applicationContext.cacheDir, origin)
+            IslandCardSizes.useStore(HaPageData.cacheDir(vitroView.context), origin)
             displayedDashboard = null
             firstPaintReported = false
             vitroView.showStatus("Connecting to Home Assistant…")

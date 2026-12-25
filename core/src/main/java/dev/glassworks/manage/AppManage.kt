@@ -36,6 +36,7 @@ import dev.glassworks.manage.SessionStore
 import dev.glassworks.manage.Tile
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
 import dev.glassworks.platform.Platform
@@ -60,8 +61,10 @@ import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
+import dev.glassworks.settings.WifiSettings
 import dev.glassworks.setup.SetupState
 import dev.glassworks.update.UpdateManager
+import dev.glassworks.update.UpdateModel
 import java.io.File
 import java.io.IOException
 import java.net.NetworkInterface
@@ -157,9 +160,9 @@ open class AppManage(
 
     val server = ManageServer(
         host = host,
-        haBase = { prefs.haBase },
+        address = { prefs.haBase },
         setUp = ::setUp,
-        sessions = SessionStore(File(dir, "sessions.json")),
+        sessions = SessionStore(File(dir, "sessions.json"), pin = { runtime.pinLock(app).id }),
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
@@ -170,6 +173,7 @@ open class AppManage(
         scripts = { name -> runCatching { app.assets.open("manage/$name").use { it.readBytes() } }.getOrNull() },
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
+        pin = runtime.pinLock(app),
     )
 
     /**
@@ -292,13 +296,22 @@ open class AppManage(
             if (Looper.myLooper() == Looper.getMainLooper()) f() else Handler(Looper.getMainLooper()).post(f)
         }
 
+        override val screen: PanelScreen? get() = runtime.panelScreen
+
+        override val remoteControl = object : RemoteControl { override val allowed: Boolean get() = prefs.remoteControl }
+
+        override fun update(): PanelUpdate? = runtime.updates?.let { u ->
+            val m = u.model
+            PanelUpdate(m.latestOffer?.version?.toString()?.takeIf { m.updateAvailable }, m.currentPhase != UpdateModel.Phase.IDLE, tap = u.silentUpdates?.silent == false)
+        }
+
         override fun diagnostics(): String = buildString {
             val s = status()
             appendLine("Version: ${runtime.build.product} ${s.version} (${runtime.build.versionCode})")
             appendLine("Frame: ${runtime.frame.board}, Android ${Build.VERSION.RELEASE}, ${Build.MODEL}")
             appendLine("Device up: ${SystemClock.elapsedRealtime() / 1000} s; app up ${s.uptimeMs / 1000} s")
             appendLine("Home Assistant: ${s.haBase ?: "none"}; panel signed in: ${HaAuth.signedIn}${if (HaAuth.movedAway) " (moved)" else ""}; added: ${prefs.haSeen}")
-            for (t in s.tiles) appendLine("${t.label}: ${t.value} (${t.detail})")
+            for (t in s.tiles) appendLine(tileLine(t))
             appendLine()
             appendLine("Panes:")
             for (p in s.panes) appendLine("  ${p.id}: ${p.state.kind} ${p.state.detail}")
@@ -336,7 +349,9 @@ open class AppManage(
                 else if (v(i.title) == CoreSettings.STAR_TITLE) emptyList()
                 else listOf("${v(i.title)}: ${v(i.detail)}")
             is SettingsItem.Note -> listOf(v(i.text))
-            is SettingsItem.Group -> listOf("${i.title}:") + itemLines(i.items).map { "  $it" }
+            // The saved networks: how many, never their names (#460).
+            is SettingsItem.Group -> if (i.copyKey == WifiSettings.SAVED) listOf("${i.title}: ${i.items.size}")
+                else listOf("${i.title}:") + itemLines(i.items).map { "  $it" }
             is SettingsItem.Choice -> listOf("${i.title}: ${v(i.value)}")
             // Its password is shown on request only (Show), never here: whether one is set.
             is SettingsItem.SignIn -> listOf("${i.title}: ${v { i.shown(i.isSet()) }}")
@@ -347,7 +362,10 @@ open class AppManage(
             // What each button does now, without its links (they carry the Home Assistant address).
             is SettingsItem.Blueprints -> listOf("${dev.glassworks.pane.BLUEPRINTS}:") + runCatching { i.card(dev.glassworks.pane.BlueprintSurface.PANEL) }.getOrNull()
                 ?.let { c -> listOfNotNull(c.note?.let { "  $it" }) + c.rows.map { (bp, a) -> "  ${bp.name}: ${a::class.simpleName}" } }.orEmpty()
-            is SettingsItem.Action -> listOf("${i.title}: ${v(i.detail)}")
+            is SettingsItem.Action -> listOf(if (i.copyKey == CoreSettings.OTHER_HOME) i.title else "${i.title}: ${v(i.detail)}")
+            // Never a network's name (#460): whether a change is under way, and whether the last one didn't work.
+            is SettingsItem.Wifi -> listOf("${i.title}: " + listOfNotNull(if (runCatching { i.open() }.getOrDefault(true)) "idle" else "changing",
+                "failed".takeIf { runCatching { i.problem() }.getOrDefault(false) }).joinToString())
             // A native view's typed twin, as the Manage page shows it; never a secret (SettingsItem.Native).
             is SettingsItem.Native -> itemLines(dev.glassworks.pane.SettingsChange.twinOf(i))
             // Its twin too: what a link opens is the person's (the notifications' words), not the panel's state.
@@ -377,7 +395,7 @@ open class AppManage(
             Log.w(TAG, "can't read the Wi-Fi link", e)
             return Tile(manageText("manage.wifi.label"), manageText("manage.unknown"), "", null)
         } ?: return Tile(manageText("manage.wifi.label"), manageText("manage.disconnected"), "", Tile.Tone.PROBLEM)
-        return Tile(manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"), listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK)
+        return wifiTile(link)
     }
 
     private fun engineTile(): Tile = engineTile(runtime.engine.name, vitroTurnedOff = prefs.vitroTurnedOff != null,
@@ -429,6 +447,16 @@ open class AppManage(
             u.onCommand(UpdateManager.CMD_CHECK)
             return null
         }
+
+        // Not the Google Play version's: Play installs those, with someone at the screen.
+        override val canInstallUpdate: Boolean get() = runtime.releases.playId == null && runtime.updates?.model?.updateAvailable == true
+
+        override fun installUpdate(): String? {
+            val u = runtime.updates ?: return manageText("manage.overview.noUpdates")
+            if (!canInstallUpdate) return manageText("manage.overview.current")
+            u.onCommand(UpdateManager.CMD_INSTALL)
+            return null
+        }
     }
 
     /**
@@ -472,6 +500,14 @@ open class AppManage(
 
         /** How long a restart or reboot waits, so the page that started it reaches the browser first. */
         const val ACTION_DELAY_MS = 1_000L
+
+        /** A tile's line in the diagnostics file, which people post: never the Wi-Fi network's name. */
+        fun tileLine(t: Tile) = "${t.label}: ${t.inFile ?: t.value} (${t.detail})"
+
+        fun wifiTile(link: WifiLink) = Tile(
+            manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+        )
 
         internal fun memoryTile(total: Long, available: Long): Tile {
             val label = manageText("manage.memory.label")

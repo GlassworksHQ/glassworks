@@ -1,0 +1,108 @@
+{
+ "title": "layout-card grid view: mediaquery switches grid-template-areas and columns across widths",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "1fr 1fr 1fr",
+   "grid-template-rows": "auto",
+   "grid-gap": "8px",
+   "grid-template-areas": "\"top top side\"\n\"a b side\"",
+   "mediaquery": {
+    "(max-width: 1055px)": {
+     "grid-template-columns": "1fr 1fr",
+     "grid-template-areas": "\"top top\"\n\"a b\"\n\"side side\""
+    }
+   }
+  },
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp",
+    "view_layout": {
+     "grid-area": "top"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.porch_lamp",
+    "view_layout": {
+     "grid-area": "a"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk_lamp",
+    "view_layout": {
+     "grid-area": "b"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.reading_lamp",
+    "view_layout": {
+     "grid-area": "side"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Reading Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

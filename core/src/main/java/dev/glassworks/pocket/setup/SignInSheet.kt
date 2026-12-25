@@ -115,7 +115,7 @@ internal class SignInSheet(context: Context, night: Boolean, close: () -> Unit, 
     /** The page in it is at [url] now. Nothing for the empty one between two pages. */
     fun at(url: String) {
         if (!url.startsWith("https://") && !url.startsWith("http://")) return
-        address.text = HomeAddress.shown(url)
+        address.text = TypedAddress.shown(url)
         lock.visibility = if (url.startsWith("https://")) VISIBLE else GONE // nothing locks a plain connection
     }
 

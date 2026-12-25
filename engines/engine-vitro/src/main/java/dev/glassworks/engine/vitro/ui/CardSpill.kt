@@ -16,9 +16,28 @@ import android.view.ViewParent
  * walk stops at the [VitroView], whose grids don't clip.
  * Views that spill at once (two rows of features) may share what's round them: it clips again once the last one stops.
  * [unspill] puts back each clip as it was and tells the card again. Each runs once per change, so a view can call
- * them on every measure. Call [unspill] when [from] leaves the window: its card keeps a list of the views that spill.
+ * them on every measure.
+ *
+ * Out of the window [from] holds nothing: its card keeps a list of the views that spill, and one rebuilt around a new view
+ * would stay a spilling card, with no layer, for a view nobody has. Back in the window it spills again by itself. A container
+ * that takes a card out and puts the same one back (layout-card's columns) leaves what's in it unmeasured.
  */
-internal class CardSpill(private val from: View) {
+internal class CardSpill(private val from: View) : View.OnAttachStateChangeListener {
+    /** What [from] last asked for. */
+    private var wanted = false
+
+    init {
+        from.addOnAttachStateChangeListener(this)
+    }
+
+    override fun onViewAttachedToWindow(v: View) {
+        // Measured before it was here, it knew only the boxes round it then.
+        if (wanted && card == null) release()
+        if (wanted) hold()
+    }
+
+    override fun onViewDetachedFromWindow(v: View) = release()
+
     /** Whether [from] spills now, and the card it told (null with no card round it). */
     var spilled = false
         private set
@@ -28,6 +47,16 @@ internal class CardSpill(private val from: View) {
     private val unclipped = ArrayList<ViewGroup>(0)
 
     fun spill() {
+        wanted = true
+        hold()
+    }
+
+    fun unspill() {
+        wanted = false
+        release()
+    }
+
+    private fun hold() {
         if (spilled) return
         spilled = true
         var p: ViewParent? = from as? ViewGroup ?: from.parent
@@ -46,7 +75,7 @@ internal class CardSpill(private val from: View) {
         }
     }
 
-    fun unspill() {
+    private fun release() {
         if (!spilled) return
         spilled = false
         val c = card

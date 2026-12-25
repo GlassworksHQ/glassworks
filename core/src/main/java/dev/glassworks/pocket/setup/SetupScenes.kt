@@ -23,8 +23,10 @@ import android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.Home
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
@@ -113,7 +115,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         addView(ui.text(14f, 0xFFD4D4D8.toInt()).apply { this.text = text }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ui.px(8f) })
     }, 16f)
 
-    fun address(typed: String, go: () -> Unit) = add(EditText(context).apply {
+    fun address(typed: String, go: () -> Unit) = add(TypingField(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = Inter.typeface(context, Inter.REGULAR, 16f)
         setTextColor(Glass.TX)
@@ -187,6 +189,8 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         fun use(home: HaDiscovery.Found)
         fun tryAddress(typed: String)
         fun askAgain()
+        fun openHome(id: String)
+        fun addAnyway()
         fun skipPreviews()
         fun open()
     }
@@ -209,13 +213,13 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         if (one == null) return SetupScene(context, T("pocket.setup.several")).apply {
             heading()
             sub(T("pocket.setup.several.sub"))
-            homes.forEachIndexed { i, h -> home(nameOf(h), HomeAddress.shown(h.url), if (i == 0) 20f else 10f) { taps.use(h) } }
+            homes.forEachIndexed { i, h -> home(nameOf(h), TypedAddress.shown(h.url), if (i == 0) 20f else 10f) { taps.use(h) } }
             other(T("pocket.setup.type"), above = 14f) { taps.typeAddress() }
         }
         return SetupScene(context, T("pocket.setup.found")).apply {
             heading()
             sub(T("pocket.setup.found.sub"))
-            home(nameOf(one), HomeAddress.shown(one.url), 20f)
+            home(nameOf(one), TypedAddress.shown(one.url), 20f)
             primary(T("pocket.setup.found.yes")) { taps.use(one) }
             other(T("pocket.setup.found.other")) { taps.typeAddress() }
         }
@@ -243,6 +247,21 @@ internal class SetupScenes(private val context: Context, private val taps: Taps)
         }
 
         fun says(text: String) { checking(false); problem.text = text; problem.visibility = View.VISIBLE }
+    }
+
+    /** The homes someone has at the address they picked ([same]): it may be one of them, or another house with the same address. */
+    fun already(same: List<Home>, names: Map<String, String>) = SetupScene(context, T("pocket.homes.already")).apply {
+        heading()
+        sub(T("pocket.homes.already.body"))
+        same.forEachIndexed { i, h -> home(names.getValue(h.id), h.host, if (i == 0) 20f else 10f) { taps.openHome(h.id) } }
+        other(T("pocket.homes.already.add"), above = 14f) { taps.addAnyway() }
+    }
+
+    /** All is known, and Android couldn't write it down. */
+    fun notSaved() = SetupScene(context, T("pocket.homes.notSaved")).apply {
+        heading()
+        space(8f)
+        primary(T("pocket.setup.tryAgain")) { taps.open() }
     }
 
     /** Signed in, and Home Assistant hasn't said yet who that is. */

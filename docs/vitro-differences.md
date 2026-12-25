@@ -19,6 +19,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
+## The dashboard's size
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Conditions and `vh` sizes while Android's bars show for a moment | The page's height jumps: at 800 px it went to 728 and then 848, with 800 on the screen (seen on GeckoView, Android 10) | The height stays at what's on the screen | A swipe from the edge shouldn't hide a card | #4159, `HostViewportTest` |
+| Conditions and `vh` sizes while the keyboard is open | Not compared: no keyboard came up on the emulator | The height stays as it was before the keyboard opened | A card shouldn't come or go while someone types | #4159, `HostViewportTest` |
+
 ## Typing in a card
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -43,12 +50,16 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | Where a line of Thai breaks in a narrow entities row | GeckoView finds Thai words with a language model, which can split one: "พฤศจิกายน" (November) loses its last letter to the next line at 150 px (seen on its page) | The word stays whole, as Android's dictionary has it | Matching it would mean shipping GeckoView's model, to break inside a word. Most text breaks the same in both | #4092, no test |
+| "fi" and "fl" in a one-line label, such as "Office" | GeckoView draws the letters apart (measured on its page, 14 px at 1.5x: "Office" is 1.75 device px wider) | Android joins them, so the label is a little narrower. Where it's too long, its "…" can stand a letter or two elsewhere, or it just fits. A text that wraps breaks where GeckoView's does | Setting them apart keeps such a label out of Android 10's text cache, so it's measured again each time. Of the 4,422 names and texts in our sample dashboards, 114 have such a pair | #3509, #2809, `OptionalLigaturesTest` |
 
 ## Cards
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
+| Reordering a to-do list, once nobody looks at it any more | The mode never ends by itself (read in `hui-todo-list-card.ts`) | It ends when another view, the screensaver or Home Assistant's own page takes its place, or the screen goes dark | On a wall panel the next person would find drag handles there | #3587, `TodoReorderTest` |
+| A new place for a to-do item that Home Assistant refuses | The item stays where it was dropped until the list's next update, and nothing is said (read in the source, not tried) | It goes back, and a message says why | Nobody should think it worked | #3587, `TodoReorderTest` |
+| Dragging a to-do item | With a finger, only an outline jumps from place to place, and the small clock beside a due date starts a drag too (read in `ha-sortable.ts` and the card, not tried). There's no way to do it with a screen reader | The row follows the finger, and only its handle drags. The handle has "Move up" and "Move down" for TalkBack, and Alt with an arrow key does the same | It's easier to see where it goes, and a touch on the date still opens the item | #3587, `TodoReorderTest` |
 | A single-line GitHub alert (`> [!NOTE] Hello`) in a to-do item's description | Drops the whole paragraph and shows an empty alert box (read in `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`) | Keeps `"Hello"` as the alert's text | Dropping the user's words into an empty alert loses content | #3774, `TodoDescriptionTest` |
 | A tap just above or below a name in a chart's legend, on its value, or between two entries | Nothing: the name is a button only as high as its letters (read in the source, not tried) | The name's own tap, usually More Info, over the whole height of the row. The space between two entries is split between them | A finger needs more room than a mouse: the letters are 2 mm high on a small panel | #4220, `ChartLegendTest` |
 | A long history or statistics graph that gets wider, or whose data came before its page was laid out | Its lines keep only the points there was room for before, until new data comes; zoomed, they look coarse (read in the source, and seen on its page in a CI run) | They're sampled again for each new width | The points are there | #3784, `cardtap.test.mjs` for how the comparison handles it |
@@ -60,6 +71,31 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | An entities card in a vertical stack or a grid card with a set number of rows that's too low for it | It runs on past its place, over the cards under it (tried on its page, 2026.12) | It ends where its place does, and its rows scroll in it | Cards over each other can't be read or tapped | #4194, `EntitiesScrollTest` |
 | A gauge given one row in a section, on Home Assistant 2026.10 | It squeezes the gauge into one row; from 2026.11 on it gives it two (read in the source, not tried) | Two rows on every release | A gauge can't be read in one row | #4236, `CoreCardGridSizesTest` |
 | The dot at the end of a small light card's arc, at full brightness | Missing in Firefox and on a panel (seen on its page at 150 px). The dot is a dash of no length, half a unit before the arc's end, and the browser leaves it out. Chromium draws it | The dot is there | It's what Home Assistant asks the browser for, and it shows where to take the slider | The parity case `m-light-light-on-full` |
+| Every size on a phone whose screen density GeckoView can't draw, such as 2.625x | The page, and cards shown in a web view, are drawn at 2.609x, 0.6% smaller (measured on its page) | Its own cards use the phone's real density | GeckoView can only draw densities where a device pixel is a whole number of 60ths of a CSS pixel | #3493, no test |
+| An administrator's gear and ⋮ menu in More Info, on a panel that hides Home Assistant's sidebar (the default) | They're always there (seen on its page) | They're left out, but for a camera's snapshot. With the sidebar in view they're all there | Each of them ends in Home Assistant's settings, or a tap or two from them. Whoever hid the sidebar may not want those within reach of everybody at the panel | #2473, `MoreInfoRowsTest` |
+| "Reset favorites" and "Copy favorites" in that menu | They change the favorites right there (read in the source, not tried) | They're not there; "Edit favorites" opens Home Assistant's dialog | Home Assistant has no address that leads to them | #2473, `MoreInfoRowsTest` |
+| "Edit person" in that menu, for a person written in YAML | It's there, though the page can't change such a person: the check compares `false` with the word "false" (read in the source, not tried) | It's not there | A row that leads nowhere helps nobody | #2473, `MoreInfoRowsTest` |
+
+## Under the audio tab
+
+While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) sits on the middle of the screen's bottom edge and takes the touches there. Home Assistant has nothing like it.
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| The end of a page while the tab shows | No tab | The page scrolls up to 56 px further, so its last row can stand clear of the tab. A picture that scrolls with the page doesn't reach into that strip | A tap on the last row would open the music's controls | #3996, `BottomCoverTest` |
+| A pinned card, a view's footer, a sidebar's tabs or the History page's zoom bar under the tab | No tab | It moves up over the tab, and back once the tab is gone. One beside the tab stays. Pinned cards right above it move up by as much, and if one of those has no room, none of them moves | The same | #3996, `BottomCoverTest`, `HistoryZoomTest` |
+| A panel view whose card fills the screen, a pinned card as tall as the screen, a web card that fills the view, and Home Assistant's own pages | No tab | They stay as they are, and the tab covers their bottom middle | They'd have to shrink each time a song starts | #3996, `BottomCoverTest` |
+
+## Styles (card_mod) and layout-card
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A horizontal or vertical stack pinned with `position: fixed` and no `height` | The stack is as tall as the window and lies over the whole page, because its own `:host` has `height: 100%` (seen on its page) | A bar as tall as its cards | Whoever pins a stack wants a bar, and nobody can use the page under the other one | #4016, `HostViewportTest` |
+| A pinned card over other cards | A card that comes later in the YAML can lie over it (seen on its page) | The pinned card is always on top | That's what pinning is for | #3883, no test |
+| `@supports`, an `@media` other than `min-` and `max-` `width` and `height` in px and `orientation`, and any `@media` in a theme's own `card-mod-card` | It applies the styles when the query holds: `(hover: none)`, `(min-width: 40em)` and `(width >= 600px)` too (seen on its page; a theme's read in card_mod's source, not tried) | The styles are left out | Vitro only applies styles when it knows that the query holds | #4016, `CompatCheckerTest` |
+| A layout-card inside another layout-card, or a layout-card with a vertical `layout.margin` in a masonry or sidebar view | Its margins merge with the ones around it, and inside a layout-card it has no top margin unless it's the first card, and no bottom margin unless it's the last (seen on its page) | The margins are added up, so it sits a few pixels lower | We know of no dashboard with it | #3761, no test |
+| A horizontal or vertical stack, a grid card, a thermostat or a weather card in a layout-card's columns, in any of its column layouts (vertical, horizontal and masonry). By its source, a humidifier and an empty state too | Each is as tall as its whole column, with empty room in or under it: 320 px between two entities cards in our test view (seen on its page) | As tall as its content, with the next card right under it | Nobody wants the gap. It comes from `height: 100%` on those cards, meant for other places | #4173, `LayoutCardPutBackTest` |
+| A card whose own padding is wider than its place (`padding-left: 400px` on a card 324 px wide) | The card grows past its place (seen on its page) | It stays inside its place | No card we know of has it: the widest side padding in our sample dashboards is 22 px | #4093, no test |
 
 ## Tile features
 
@@ -71,6 +107,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
 | The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
+| A light's hue and then its saturation (or the other way round), changed quickly in a tile | The second command takes the other value from what the light last reported, so a color picked a moment ago can come back (its handlers sent it in a test) | The color sent last counts until Home Assistant reports it or another one, or refuses it, and for five seconds after its answer at most. Only a late report of an earlier edit is left out. A lamp that reports another color than it was sent, because it can't show that one, can still bring the old value back | What was just picked shouldn't be undone | #2263, `TileLightColorTest` |
 
 ## Energy
 
@@ -88,6 +125,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Send" in mini-media-player with an empty text | It sends an empty message (read in the source, not tried) | Nothing is sent | A speaker has nothing to say then | `MmpAddsTest` |
 | swipe-card with `loop`, swiped back from the first card | The number says "3 / 3", but the card is empty until the next touch (filmed on its page, swipe-card 5.0.0) | The last card shows | The empty card is a fault of the original: it shows a copy that was never filled in | #3898, `SwipeCardTest` |
 | A finger that goes sideways along a chart in a swipe-card, on Home Assistant 2026.11 and later | The card slides, and the box with the chart's values goes along (read in the source, not tried) | The card slides, without a box | The finger is for one of them: a chart that took it would leave no way past a card that's all chart | #4045, `ZoomableChartTest` |
+| The value axis while two fingers zoom a chart | It fits what shows in every frame, so its numbers and the lines' height keep changing | It stays until something would leave it or the fingers rest for a tenth of a second, and is right once they're gone | The lines or bars are moved as a picture meanwhile, which made a week of four sensors 56 frames a second instead of 38 on an S1 Plus | #4221, `ChartPinches` |
 | The round handle on a tapped chart's time axis, on Home Assistant 2026.10 | Dragging it moves the box with the values (read in the source, not tried) | There's no handle. Tap another time instead | 2026.11 replaced it with dragging along the chart itself, which Vitro has from that release on | #4045 |
 | A `card_mod` style written for Mushroom 4 (`mushroom-shape-icon` or `.primary` on a template card) | Works with Mushroom 4. With Mushroom 5 it does nothing: those parts are gone (tried on its page, Mushroom 5.3.0) | Does nothing, whichever version Home Assistant has | Vitro draws Mushroom's cards as version 5 does. The checker says "has no effect in Mushroom 5" | #4011, `NativeOptionsTest` |
 | The number over the slider in slider-entity-row | It shows at the first touch (read in the source, not tried) | It shows once the finger slides 4 px along it | Until then the finger may be about to scroll the page | #3881, `ThumbLabelTest` |
@@ -95,3 +133,4 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | mini-media-player's color and its border | The color stops inside the border (seen on its page) | The color goes under the border too | With a 1 px border it's about 8 of 255 steps in that line. 3 of the 318 sample views set a border on it, all 1 px | #4128, no test |
 | A Mushroom climate card squeezed to ~71 CSS px wide (a 2-column row at 150 px) with both temperature controls and `hvac_modes` | The 42 px mode-switch button leaves a 12 px sliver of the temperature pill showing a cut fragment such as `"2."` (seen on its page, Mushroom 5.3.0) | Drops the 0-px temperature pill and shows the mode-switch button alone | A cut fragment of a number helps nobody | #3682, `MushroomClimateAndChipsNativeTest` |
 | clock-weather-card in a section slot that's too short, with the next card lying over it | The dot that marks the temperature in today's bar shines through the card on top (seen on its page) | The card on top covers the dot too | The dot has nothing to say on another card | #4233, no test |
+| An icon of another set (`hue:`) in a card shown in a web view, when the set's script loads after the card | It stays empty until the card is made again (seen on its page with hass-hue-icons 1.2.53) | It's drawn once the script is there | An icon that's only missing because of its timing helps nobody | #3350, `island-detect.e2e.test.mjs` |

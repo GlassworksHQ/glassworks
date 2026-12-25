@@ -60,7 +60,7 @@ internal class HaSwitchView(
     /** Whether the thumb or its shadow runs out of the view: nothing round it clips it then. */
     private val spills = thumbCss > heightCss ||
         casts.any { it.reach + maxOf(abs(it.dx), abs(it.dy)) > heightCss / 2f + SPILL_FROM }
-    private val spill = CardSpill(this)
+    private val spill = CardSpill(this).also { if (spills) it.spill() }
 
     private var endTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -134,14 +134,11 @@ internal class HaSwitchView(
         animator?.cancel()
         animator = null
         progress = if (on) 1f else 0f
-        spill.unspill()
         super.onDetachedFromWindow()
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (spills) spill.spill()
-    }
+    /** Fixed CSS width (`widthCss`, 38 dp by default) for read-only intrinsic sizing ([CssMinContent]). */
+    internal val naturalWidthPx: Int get() = ctx.px(widthCss)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured). As tall as the taller of the two.

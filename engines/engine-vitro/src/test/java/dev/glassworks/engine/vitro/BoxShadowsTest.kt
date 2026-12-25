@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -149,5 +150,58 @@ class BoxShadowsTest {
             "0 0.1em 5px red" to null, "0 0 -5px red" to null, "0 0 5px nocolor" to null, "red" to null,
         )
         for ((css, want) in cases) assertEquals(css, want, BoxShadows.parse(css, text))
+    }
+
+    /** An elevation has no ring and no color, so a filled card draws such a shadow itself (#4293). */
+    @Test fun aFilledCardDrawsARingAndAGlowOfItsOwn() {
+        val card = tile("ha-card { background: #202020; border: none; border-radius: 0; box-shadow: 0 0 0 3px rgb(255,0,0); }")
+        val bmp = drawn(card)
+        fun red(x: Int, y: Int) = Color.green(bmp.getPixel(x, y)) < 40 && Color.red(bmp.getPixel(x, y)) > 240
+        assertTrue("a 3 px ring", (0..2).all { red(160, 160 + it) } && !red(160, 163) && !red(160, 158))
+        assertEquals(0f, card.elevation, 0f)
+        assertEquals("a glow", 0f, tile("ha-card { background: #202020; box-shadow: 0 0 10px #03a9f4; }").elevation, 0f)
+        assertTrue("a plain dark one stays an elevation", tile("ha-card { background: #202020; box-shadow: 0 2px 8px #000; }").elevation > 0f)
+    }
+
+    /** A blurred shadow is worked out once and copied after that, by every card that has it, and looks as it does worked out in place. */
+    @Test fun aBlurIsWorkedOutOnceForAllTheCardsThatHaveIt() {
+        val layers = BoxShadows.parse("0 3px 10px 2px rgba(3,169,244,0.8), 0 0 4px red", Color.BLACK)!!
+        val radii = floatArrayOf(12f, 12f, 20f, 20f, 0f, 0f, 5f, 5f)
+        fun draw(w: Int, h: Int, how: (Canvas, RectF) -> Unit) = Bitmap.createBitmap(w + 100, h + 100, Bitmap.Config.ARGB_8888)
+            .also { how(Canvas(it), RectF(50f, 50f, 50f + w, 50f + h)) }
+        // A big card, one narrower than its corners need, and a tiny one.
+        for ((w, h) in listOf(400 to 300, 60 to 300, 25 to 25)) {
+            val radii = if (w < 32) FloatArray(8) { 8f } else radii
+            // Skia blurs a shape this small up to 10 levels apart in two px of a corner, by where on a canvas it's painted.
+            val apart = if (w < 32) 12 else 6
+            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).paint(c, box, radii) }
+            val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).draw(c, box, radii) }
+            for (y in 0 until h + 100) for (x in 0 until w + 100) {
+                val (a, b) = inPlace.getPixel(x, y) to copied.getPixel(x, y)
+                assertTrue("$w x $h at $x, $y: ${Integer.toHexString(a)}, ${Integer.toHexString(b)}", abs(Color.alpha(a) - Color.alpha(b)) <= apart && listOf(16, 8, 0).all { sh -> abs((a shr sh and 255) * Color.alpha(a) - (b shr sh and 255) * Color.alpha(b)) <= apart * 255 })
+            }
+        }
+    }
+
+    /** The cards share a small glow's bitmap. A wide blur would be megabytes, so it's drawn in place, and no card has one. */
+    @Test fun tenCardsShareOneBitmapAndAWideBlurHasNone() {
+        fun page(shadow: String): Int {
+            val before = BoxShadows.made
+            val cards = List(10) { tile("ha-card { background: transparent; box-shadow: $shadow; }") }
+            for ((i, card) in cards.withIndex()) repeat(3) {
+                (card.parent as? ViewGroup)?.removeView(card)
+                val bmp = drawn(card, w = 200 + 10 * i)
+                assertTrue("$shadow shows", dark(bmp, 160, 164) > 0.02)
+            }
+            return BoxShadows.made - before
+        }
+        assertEquals("a glow", 1, page("0 0 12px 2px #000001"))
+        assertEquals("0 20px 60px", 0, page("0 20px 60px rgba(0,0,0,0.6)"))
+    }
+
+    /** Below Android 9 a hardware canvas has no live blur: a wide one on a filled card stays an elevation there, a small one doesn't. */
+    @Test @Config(sdk = [26]) fun onAnOlderPanelAWideBlurStaysAnElevation() {
+        assertTrue(tile("ha-card { background: #202020; box-shadow: 0 0 60px #03a9f4; }").elevation > 0f)
+        assertEquals(0f, tile("ha-card { background: #202020; box-shadow: 0 0 12px #03a9f4; }").elevation, 0f)
     }
 }
