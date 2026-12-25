@@ -304,4 +304,20 @@ class MushroomThemeSizesTest {
         val menu = all(select).filterIsInstance<HaSelectMenuBox>().single()
         assertEquals("select height = control-height", 50, menu.height)
     }
+
+    @Test
+    fun narrowHorizontalCardCentersOverflowingIconAndGap() {
+        val custom = ctx(mapOf("mush-spacing" to "16px", "mush-icon-size" to "46px"))
+        val light = MushroomLightCardView(
+            custom,
+            LovelaceParser.parseCard(
+                JSONObject("""{"type":"custom:mushroom-light-card","entity":"light.desk","layout":"horizontal","show_brightness_control":true}"""),
+            ),
+        )
+        place(light, w = 150)
+        // stateItem gets half of (150 - 16) = 67 px; icon (46) + gap (16) = 62 px centered inside 67 px -> left ~ 3 px,
+        // matching mushroom-state-item's `justify-content: center` instead of pinning at paddingLeft (16 px).
+        val iconFrame = light.iconView.parent as View
+        assertTrue("overflowing horizontal icon centers left of padding (got ${iconFrame.left})", iconFrame.left in 0..6)
+    }
 }

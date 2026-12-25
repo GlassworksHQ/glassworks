@@ -208,7 +208,23 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val spacingPx = ctx.px(sizes.spacingDp)
         val iconPx = ctx.px(sizes.iconSizeDp)
         val badgePx = ctx.px(sizes.badgeSizeDp)
-        val stateItem = MirrorLinearLayout(ctx.context).apply {
+        val stateItem = object : MirrorLinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                // mushroom-state-item's `.container` has `justify-content: center`: when the icon and its gap
+                // overflow a narrow horizontal half (e.g. a wide `--mush-icon-size`/`--mush-spacing` at 150 px),
+                // CSS centers the overflowing icon+gap instead of pinning the icon to paddingStart.
+                if (!vertical && !appearance.noInfo && appearance.iconType != "none" && childCount >= 1) {
+                    val inner = (r - l) - paddingLeft - paddingRight
+                    val contentW = getChildAt(0).measuredWidth + spacingPx
+                    if (contentW > inner) {
+                        val shift = Math.floorDiv(inner - contentW + 1, 2)
+                        val dx = if (rtlByHand(this)) -shift else shift
+                        for (i in 0 until childCount) getChildAt(i).offsetLeftAndRight(dx)
+                    }
+                }
+            }
+        }.apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             clipChildren = false
             // Its own end padding (horizontal) mustn't cut the badge either.
