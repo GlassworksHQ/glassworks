@@ -192,6 +192,9 @@ class SetupStage(context: Context) : ViewGroup(context) {
     /** Which tiles are there. New ones drop on one after the other when [land]. */
     fun turnOn(on: BooleanArray, land: Boolean) = marks.turnOn(on, land && moving())
 
+    /** How many tiles lie on the stack. */
+    val lit: Int get() = marks.lit
+
     // ---- the light
 
     fun turnTo(light: SetupLight) {
@@ -367,6 +370,8 @@ class SetupStage(context: Context) : ViewGroup(context) {
             lay()
             invalidate()
         }
+
+        val lit: Int get() = tiles.count { it.on }
 
         fun turnOn(on: BooleanArray, land: Boolean) {
             var fresh = 0
