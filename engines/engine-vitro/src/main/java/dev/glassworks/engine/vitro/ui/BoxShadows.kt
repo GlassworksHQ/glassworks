@@ -74,7 +74,12 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
      * which is worked out and drawn as it was before the wide ones were kept too (#4391).
      */
     private val tint: Int? = if (small && !soft) null else layers.map { it.color or OPAQUE }.distinct().singleOrNull()
-    private val copy = Paint(if (soft) Paint.FILTER_BITMAP_FLAG else 0)
+
+    /**
+     * What a tile is copied with. From Android 10 on a new Paint filters bitmaps by itself: every piece of the tile then takes a draw of
+     * its own, and a dashboard of small shadows skipped 7 points more refreshes for the same picture (Shelly Wall Display XL, 2026-12-25).
+     */
+    private val copy = Paint().apply { isFilterBitmap = soft }
     private val from = Rect()
     private val to = RectF()
     private var tile: Tile? = null
@@ -147,6 +152,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         t.lastDrawn = SystemClock.uptimeMillis()
         val bitmap = t.bitmap ?: return
         copy.color = tint ?: OPAQUE
+        val with = if (tint == null && !soft) null else copy
         // The middle px of a side stands for all of it: what's past the corners is the same along it.
         val midX = reach + w / 2
         val midY = reach + h / 2
@@ -164,7 +170,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
                 1 -> { from.top = midY; from.bottom = midY + 1; to.top = box.top + h / 2; to.bottom = bottom }
                 else -> { from.top = midY + 1; from.bottom = bitmap.height; to.top = bottom; to.bottom = box.bottom + reach }
             }
-            if (!from.isEmpty && !to.isEmpty) canvas.drawBitmap(bitmap, from, to, copy)
+            if (!from.isEmpty && !to.isEmpty) canvas.drawBitmap(bitmap, from, to, with)
         }
     }
 

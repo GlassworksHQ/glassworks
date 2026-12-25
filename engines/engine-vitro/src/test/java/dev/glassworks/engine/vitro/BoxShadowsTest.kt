@@ -9,6 +9,8 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.view.View.MeasureSpec
@@ -277,6 +279,18 @@ class BoxShadowsTest {
             held.at(60)
             val bitmap = BoxShadows.tiles.values.single().get()!!.bitmap!!
             assertEquals(css, bytes, bitmap.byteCount / (bitmap.width * bitmap.height))
+        }
+    }
+
+    /** Copied without filtering, which a new Paint has on from Android 10: a small one without a Paint at all, as ever. */
+    @Test fun aShadowIsCopiedUnfiltered() {
+        for ((css, filtered) in listOf("0 2px 6px rgba(0,0,0,0.45)" to null, "0 14px 38px rgba(0,0,0,0.34)" to false)) {
+            val with = ArrayList<Boolean?>()
+            val canvas = object : Canvas(page) {
+                override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) { with += paint?.isFilterBitmap }
+            }
+            BoxShadows(BoxShadows.parse(css, Color.BLACK)!!, 1f, 18f).draw(canvas, RectF(150f, 150f, 650f, 450f), FloatArray(8) { 18f })
+            assertEquals(css, List(8) { filtered }, with)
         }
     }
 
