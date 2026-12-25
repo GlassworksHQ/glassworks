@@ -23,7 +23,7 @@ internal fun VitroView.layerPanelCards(card: CardConfig, built: View, wrapped: V
     val column = if (card.type == "vertical-stack") PanelLayers.columnOf(built) else null
     val cards = if (column == null) listOf(wrapped to card) else card.childCards.mapIndexedNotNull { i, child -> column.getChildAt(i)?.let { it to child } }
     layerPool.buildingLayers?.parks = true
-    val scrolls = { wrapped.height > scroller.height - scroller.paddingTop - scroller.paddingBottom }
+    val scrolls = { wrapped.height > scroller.height - scroller.paddingTop - scroller.ownPaddingBottom }
     fun shown(v: View) = v.visibility == View.VISIBLE
     for ((view, config) in cards) PanelLayers.rank(config)?.let { cacheCardAsLayer(view, config, ctx, it) { scrolls() && shown(view) } }
     // The cards are laid out before the stack has its height: they look again when the view starts or stops scrolling, and
