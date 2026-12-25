@@ -584,6 +584,10 @@ object ImprovController {
 
     private val bootCheck = Runnable {
         if (!hasNetwork() && prefs.improvAuto) {
+            if (app.glassworks.pinLock(app).locksWifiSetup(input)) {
+                Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start, but a settings PIN is set: not starting Improv automatically")
+                return@Runnable
+            }
             Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start: starting Improv")
             start("no network after boot", isAuto = true)
         } else {

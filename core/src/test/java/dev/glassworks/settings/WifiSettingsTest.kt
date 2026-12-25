@@ -9,6 +9,7 @@ import dev.glassworks.net.WifiChange
 import dev.glassworks.net.WifiChange.Last
 import dev.glassworks.net.WifiChange.State
 import dev.glassworks.net.WifiChange.Why
+import dev.glassworks.pane.copyKey
 import dev.glassworks.provisioning.SettingsWifiRadio
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -55,5 +56,21 @@ class WifiSettingsTest {
         assertTrue(WifiSettings.detail(State.GoingBack("Garden Shed", home, Why.MAYBE_PASSWORD), null, false), "maybe because of a wrong password" in WifiSettings.detail(State.GoingBack("Garden Shed", home, Why.MAYBE_PASSWORD), null, false))
         assertEquals(WifiChange.Joined.Superseded, SettingsWifiRadio.joined("superseded", secured = true))
         assertEquals(WifiChange.Joined.Failed(Why.TIMED_OUT), SettingsWifiRadio.joined("cancelled", secured = true))
+    }
+
+    @Test fun offlineOnPanelOffersSetUpWifiAction() {
+        var opened = false
+        val offline = WifiSettings.items(change = null, connected = { false }, setup = { opened = true })
+        val action = offline.single() as dev.glassworks.pane.SettingsItem.Action
+        assertEquals("Set up Wi-Fi", action.title)
+        assertEquals("Open", action.label)
+        assertEquals(WifiSettings.SETUP, action.copyKey)
+        var doneErr: String? = "unset"
+        action.run { doneErr = it }
+        assertTrue(opened)
+        assertEquals(null, doneErr)
+
+        assertTrue("hidden while online", WifiSettings.items(change = null, connected = { true }, setup = { opened = true }).isEmpty())
+        assertTrue("omitted on Manage (no setup callback)", WifiSettings.items(change = null, connected = { false }, setup = null).isEmpty())
     }
 }

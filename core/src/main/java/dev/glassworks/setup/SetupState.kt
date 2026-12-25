@@ -181,6 +181,13 @@ data class SetupInputs(
     val signinMoved: Boolean = false,
     /** Offline, and Wi-Fi is joining or has a network to join ([OfflineText.expectsJoin]). Read only without touch. */
     val joinExpected: Boolean = false,
+    /**
+     * Offline Wi-Fi setup stays behind the settings PIN (a PIN is set on a panel with touch, and nobody past it opened
+     * Wi-Fi setup): losing the network doesn't bring the setup screen up by itself.
+     */
+    val wifiSetupLocked: Boolean = false,
+    /** Someone opened Wi-Fi setup from Settings while offline: show the Wi-Fi step at once, without waiting for the grace period. */
+    val wifiSetupRequested: Boolean = false,
 )
 
 data class SetupRules(
@@ -242,12 +249,12 @@ object SetupState {
         val ownPending = i.ownSteps.firstOrNull { !it.done }
 
         val reasons = ArrayList<String>(4)
-        // Improv's Allow prompt and the installer's join progress live in the Wi-Fi step: no grace then.
-        val wifiSetupActive = i.improv.running || (i.installer != null && i.installer.phase != InstallerWifi.Phase.CONNECTED)
+        // Improv's Allow prompt, the installer's join progress, and an explicit open from Settings live in the Wi-Fi step: no grace then.
+        val wifiSetupActive = i.improv.running || (i.installer != null && i.installer.phase != InstallerWifi.Phase.CONNECTED) || i.wifiSetupRequested
         // A fresh panel has no network to wait for: show setup at once instead of a "waiting" screen.
         // Without touch, nothing waits for Wi-Fi it won't get: only this screen says how to set it up.
         val noTouchStuck = i.input == Input.NONE && !i.joinExpected
-        if (!i.online && (i.offlineForMs >= rules.offlineGraceMs || wifiSetupActive || i.neverSetUp || noTouchStuck)) reasons += "offline"
+        if (!i.online && (wifiSetupActive || i.neverSetUp || (!i.wifiSetupLocked && (i.offlineForMs >= rules.offlineGraceMs || noTouchStuck)))) reasons += "offline"
         if (i.online && !i.haKnown) reasons += "home assistant not found"
         // Not while the person signs in on Home Assistant's own login page ("Sign in on this panel instead"), from the tap
         // on, while that page loads too: Add it follows Sign in, so it asks once the page shows Home Assistant.

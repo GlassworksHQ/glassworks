@@ -60,7 +60,7 @@ To close it again before the 30 minutes end, use **Settings → Security → Clo
 
 If a panel cannot reach Wi-Fi during setup, it can broadcast its own temporary hotspot so you can configure it from any phone (including iPhone) with no USB cable and no Bluetooth:
 
-1. **When it starts:** Opens automatically if the panel has had no network connection for 3 minutes after startup, or immediately when you tap **Set up from a phone** on the Wi-Fi setup screen. It never activates while the panel is already connected to a network.
+1. **When it starts:** Opens automatically if the panel has had no network connection for 3 minutes after startup (unless a [settings PIN](#settings-pin) is set on a touch panel), or immediately when you tap **Set up from a phone** on the Wi-Fi setup screen. It never activates while the panel is already connected to a network.
 2. **Join the hotspot:** Scan the QR code on the panel with your phone's camera (or enter the displayed network name and password manually). On the Aqara S1 Plus, iOS and Android 11+ open the setup page automatically like a captive portal; on other devices, open `http://<address>:8099/setup` in your browser and pair with the 6-digit code.
 3. **Send your home Wi-Fi:** Pick your home network from the scan list (or type a hidden SSID under **Other…**) and enter its password. The panel shuts down its hotspot, connects to your home network, and shows connection status along with its new home-network IP address on its screen (you can also find the IP in your router's DHCP list or in Home Assistant once discovered). Reconnect your phone to your normal Wi-Fi, open `http://<panel-ip>:8099/setup` at that new IP, and pair again with a fresh 6-digit code to continue setting up Home Assistant and the radio.
 4. **When it closes:** Stops automatically as soon as Wi-Fi is submitted, after 15 minutes (or Android's shorter idle timeout when nobody joins), or when you tap **Close setup Wi-Fi**. If connecting to your home Wi-Fi fails, the panel retries for 3 minutes before reopening its setup hotspot (unless you explicitly tapped **Close setup Wi-Fi**).
@@ -189,9 +189,10 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 **What it does**
 
 - **On the panel**, the settings menu asks for the PIN on a keypad every time it opens, however you open it: the corner taps, the notification, or an intent. Closing the menu locks it again. So does the screen going off. A menu left alone closes after 5 minutes, and the keypad after 30 seconds.
+- **When the panel is offline**, it stays on the dashboard (or a neutral connecting screen if it started offline) instead of opening the Wi-Fi setup screen, the setup Wi-Fi hotspot, or Bluetooth setup by themselves, and goes back to the dashboard as soon as its network returns. To recover Wi-Fi without a network, open Settings with the corner taps, enter the PIN, and choose **Network → Set up Wi-Fi**. Closing it, the screen turning off, or leaving it idle for 5 minutes locks it again and stops any setup Wi-Fi or Bluetooth setup it opened.
 - **On Manage**, signing in with the code the panel shows asks for the PIN too. Otherwise anyone at the panel could ask for a code from their phone and skip the keypad.
 - **The dashboard is never locked.** The PIN is about managing the panel, not using it.
-- **On a panel without touch**, such as the lululemon Mirror, there's no menu to lock, so the PIN only covers signing in to Manage with the code.
+- **On a panel without touch**, such as the lululemon Mirror, there's no menu or keypad to lock, so the PIN only covers signing in to Manage with the code, and offline Wi-Fi recovery stays automatic.
 
 **If you forget it,** sign in to Manage with Home Assistant as an administrator. That sign-in never asks for the PIN, and it can change the PIN or turn it off without the current one. That's also why a panel needs a Home Assistant on your local network before it takes a PIN, and why its address has to stay on your network while there is one. A browser signed in with the panel's code has to give the current PIN first. On the panel, being in the menu is enough. A [reset](#actions-that-need-the-panels-code) clears the PIN.
 
@@ -203,7 +204,7 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 
 **What it doesn't do:** it keeps people from changing the panel's settings. It doesn't stop someone with adb access or the hardware in their hands. It also doesn't cover:
 
-- **The setup screen**, which comes back when the panel loses its Wi-Fi or Home Assistant and is how you get it working again. While that screen's setup Wi-Fi is on, the setup page takes the panel's code alone, but it can only change the Wi-Fi.
+- **Other setup steps**, such as signing in again if Home Assistant moved or signed the panel out (and Wi-Fi setup on a panel without touch, where there's no keypad). While a setup Wi-Fi hotspot is on after you opened Wi-Fi setup, the setup page takes the panel's code alone, but it can only change the Wi-Fi.
 - **Setup over the network while someone allowed it** ([Set up over the network](#set-up-over-the-network)). With a PIN set, it stays closed until you allow it, even if Home Assistant hasn't added the panel yet. Allowed in the panel's settings or on Manage, the setup page can change everything for those 30 minutes. Allowed with the button in Home Assistant, it can't change anything while a PIN is set.
 - **A network someone else runs.** Whoever moves the panel to their own Wi-Fi, with a server there that pretends to be your Home Assistant at the same address, can get past the PIN. An `https://` address with a real certificate prevents that.
 

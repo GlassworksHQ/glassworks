@@ -50,6 +50,7 @@
   "onboarding.wifi.online": "This panel is online and ready for Home Assistant.",
   "onboarding.wifi.use_another": "Use another network",
   "onboarding.wifi.choose": "Choose a network",
+  "onboarding.wifi.close": "Close",
   "onboarding.wifi.other_ways": "Other ways to connect ›",
   "onboarding.wifi.join_failed": "Couldn't join {network}: {detail}",
   "onboarding.wifi.unknown_error": "unknown error",

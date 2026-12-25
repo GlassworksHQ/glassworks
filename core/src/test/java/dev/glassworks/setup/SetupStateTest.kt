@@ -535,4 +535,21 @@ class SetupStateTest {
         assertTrue(d.improv.actions.isEmpty())
         assertEquals("a touchscreen keeps Stop", listOf(WifiStep.Action.STOP), SetupState.decide(mirror.copy(input = Input.TOUCH)).improv.actions)
     }
+
+    @Test
+    fun offlineWifiSetupStaysHiddenBehindSettingsPinUntilRequested() {
+        val offline = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true)
+        assertFalse("offline past grace does not open setup while PIN-locked", SetupState.decide(offline).show)
+        // A panel that was never set up still opens setup.
+        assertTrue(SetupState.decide(offline.copy(neverSetUp = true)).show)
+        // Explicit request from Settings (after entering the PIN) opens Wi-Fi setup right away, even within the grace.
+        val opened = SetupState.decide(offline.copy(offlineForMs = 5_000, wifiSetupLocked = false, wifiSetupRequested = true))
+        assertTrue(opened.show)
+        assertEquals(SetupFlow.WIFI, opened.step)
+        // Once the known network returns, setup finishes and clears.
+        val backOnline = SetupState.decide(offline.copy(online = true, offlineForMs = 0, showing = true, wifiSetupLocked = false, wifiSetupRequested = false))
+        assertFalse(backOnline.show)
+        assertEquals(SetupFlow.DONE, backOnline.step)
+    }
 }
