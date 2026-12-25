@@ -13,6 +13,7 @@ import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
@@ -20,6 +21,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.ActionGestures
+import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -140,9 +143,9 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
     val content = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
-        // Match HA's ha-control-select-menu (line-height: 1.4 on both lines, matching HaControlSelectMenu).
-        addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
-        addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
+        // ha-control-select-menu's texts sit in a <button>: its host's `line-height: 1.4` doesn't reach them.
+        addView(labelView, LinearLayout.LayoutParams(MATCH_PARENT, buttonLinePx(labelView)))
+        addView(valueView, LinearLayout.LayoutParams(MATCH_PARENT, buttonLinePx(valueView)))
     }
     val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
     val leading = slotIcon?.let { MdiIconView(ctx.context) }
@@ -153,6 +156,7 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         private val insets = FeatureIconInsets(ctx)
         override fun readOriginY(card: View) {
             insets.place(arrow, card, this)
+            placeButtonLines(card, this, listOf(labelView, valueView))
             leading?.let { insets.place(it, card, this) }
         }
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -162,8 +166,8 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
     }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        // ha-control-select-menu without leading icon: 20px start, 10px end; zero top/bottom padding so the 1.4
-        // line-height 2-line column (36.4px) centers inside the 42px tile feature row without clamping at 30px.
+        // ha-control-select-menu without leading icon: 20px start, 10px end; zero top/bottom padding so its two lines (about 34px)
+        // center inside the 42px tile feature row without clamping at 30px.
         setPaddingRelative(ctx.px(20f), 0, ctx.px(10f), 0)
         featureRipple(ctx)
         isClickable = true
@@ -203,15 +207,11 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
             val labelSizeCss = if (hasValue) 12f else 40f / 3f
             labelView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, labelSizeCss * ctx.theme.fontScale)
             labelView.setCssLetterSpacing(if (hasValue) 0.4f / 12f else 0.25f / labelSizeCss)
-            val labelBoxH = lineBoxPx(ctx, labelSizeCss, 1.4f)
-            val labelLp = labelView.layoutParams as LinearLayout.LayoutParams
-            if (labelLp.height != labelBoxH) {
-                labelLp.height = labelBoxH
-                labelView.layoutParams = labelLp
-            }
+            takeButtonLine(labelView)
             (labelView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             (valueView as? GeckoCutText)?.rtlEllipsis = pageRtl(box)
             valueView.setTextIfChanged(selectedLabel.orEmpty())
+            takeButtonLine(valueView)
             valueView.setTextColor(fg)
             valueView.visibility = if (hasValue) VISIBLE else GONE
             arrow.setIcon("mdi:menu-down", fg)
@@ -230,4 +230,37 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
         }
     }
     return box
+}
+
+/** [tv]'s line in a `<button>`, px, and how much of it is over the baseline: taller where another font draws the text too, as with Hebrew. */
+private fun buttonLine(tv: TextView): Pair<Int, Float> = normalLineOf(tv).let { (line, above) -> maxOf(buttonLinePx(tv), line) to above }
+
+/** Makes [tv] as high as its line ([buttonLine]); [placeButtonLines] puts it in place. */
+private fun takeButtonLine(tv: TextView) {
+    val line = buttonLine(tv).first
+    val lp = tv.layoutParams
+    if (lp.height == line) return
+    lp.height = line
+    tv.layoutParams = lp
+}
+
+/**
+ * Puts the shown ones of [lines], a label over its value in [box], on GeckoView's baselines: the lines stand in the middle of the feature's
+ * row, which starts at a part of a px at some densities (half a one at 1.5x, [CssColumn]), and each baseline is rounded once from [card]'s
+ * exact top. Centered in whole px, they were a px apart or low.
+ */
+internal fun placeButtonLines(card: View, box: View, lines: List<TextView>) {
+    val row = box.layoutParams as? CssColumn.RowParams
+    val shown = lines.filter { it.visibility != View.GONE }
+    val each = shown.map(::buttonLine)
+    var y = (row?.startsPx ?: 0f) + ((row?.heightPx?.takeUnless(Float::isNaN) ?: box.height.toFloat()) - each.sumOf { it.first }) / 2.0
+    var v: View = box
+    while (v !== card) { y += v.top; v = v.parent as? View ?: return }
+    val f = ExactOrigin.ofY(card)
+    for ((i, tv) in shown.withIndex()) {
+        val (line, above) = each[i]
+        val now = GeckoSnap.topIn(tv, card) + tv.drawnBaseline
+        tv.offsetTopAndBottom(ExactOrigin.snap(f, y + above) - now)
+        y += line
+    }
 }

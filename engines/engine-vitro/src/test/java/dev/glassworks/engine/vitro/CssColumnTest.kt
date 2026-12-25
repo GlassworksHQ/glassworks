@@ -11,7 +11,12 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.HaControlSelectMenu
+import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -20,6 +25,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssRow
 import org.json.JSONObject
@@ -164,6 +170,59 @@ class CssColumnTest {
         }
     }
 
+    /** An entities card: 16 px round rows of 40 px, 8 px apart, and two of them in a stack, 8 px apart too. */
+    @Test fun anEntitiesCardsRowsAndAStacksGap() {
+        for (name in listOf("a", "b", "c")) store.putLocal(EntityState("switch.$name", "on", mapOf("friendly_name" to name)))
+        val card = """{"type": "entities", "entities": ["switch.a", "switch.b", "switch.c"]}"""
+        for (dpi in listOf(160, 213, 240, 320, 420, 480)) {
+            val ctx = at(dpi)
+            val one = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject(card)))
+            one.lay((324 * ctx.dp).toInt())
+            val own = (16 + 3 * 40 + 2 * 8 + 16) * ctx.dp
+            val border = one.exactHeightPx - own
+            assertTrue("$dpi dpi: ${one.exactHeightPx} for $own and its border", border >= 0f && border <= 2 * ctx.dp + 0.01f)
+            val stack = ExactStackColumn(activity).apply {
+                dividerDrawable = android.graphics.drawable.GradientDrawable().apply { setSize(0, ctx.px(8f)) }
+                showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+                gapLostPx = 8f * ctx.dp - ctx.px(8f)
+            }
+            repeat(4) { stack.addView(EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject(card))), LinearLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+            stack.lay((324 * ctx.dp).toInt())
+            val each = one.exactHeightPx + 8 * ctx.dp
+            for (i in 0..3) assertEquals("$dpi dpi: card $i", (i * each).toDouble(), stack.getChildAt(i).top.toDouble(), 0.51)
+            assertEquals("$dpi dpi: the stack", 4 * each - 8 * ctx.dp, stack.exactHeightPx, 0.02f)
+        }
+    }
+
+    /** stack-in-card's own gap, uncut as a vertical stack's: each further card adds its height and 8 CSS px. */
+    @Test fun aStackInCardsGap() {
+        store.putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "a")))
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            val ctx = at(dpi)
+            fun stack(count: Int): StackInCardView {
+                val cards = List(count) { """{"type": "entities", "entities": ["switch.a"]}""" }.joinToString()
+                return StackInCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:stack-in-card", "cards": [$cards]}""")), { EntitiesCardView(ctx, it) })
+                    .apply { lay((324 * ctx.dp).toInt()) }
+            }
+            val card = (stack(1).children[0] as ExactHeight).exactHeightPx
+            assertEquals("$dpi dpi", 3 * (card + 8 * ctx.dp), stack(4).exactHeightPx - stack(1).exactHeightPx, 0.02f)
+        }
+    }
+
+    /** A dropdown's label and value sit in a `<button>`, whose lines are the font's normal ones: closer than at 1.4. */
+    @Test fun aDropdownsLinesAreAButtons() {
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "supported_features" to 4, "effect" to "rainbow", "effect_list" to listOf("rainbow"))))
+        val ctx = at(320)
+        val tile = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.desk", "features": [{"type": "light-effect"}]}""")))
+        tile.lay((324 * ctx.dp).toInt())
+        val lines = all(tile).filterIsInstance<TextView>().filter { it.text.toString() in listOf("Effect", "rainbow") }
+        assertEquals(2, lines.size)
+        for (tv in lines) {
+            val fm = tv.paint.fontMetrics
+            assertEquals("${tv.text}", CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize, tv.typeface)[0].toInt(), tv.height)
+        }
+    }
+
     /** A plain tile in a section's slot: its info row fills it to the px, so its name and state stay in its middle. */
     @Test fun aPlainTilesRowFillsItsSlot() {
         store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
@@ -174,6 +233,25 @@ class CssColumnTest {
             val column = all(tile).first { it is CssColumn } as ViewGroup
             val row = column.getChildAt(0)
             assertEquals("$dpi dpi", listOf(0, column.height), listOf(row.top, row.bottom))
+        }
+    }
+
+    /** More Info's menu: its label is 12 px over a value and 14 px alone, and each has its own line, also when it goes back. */
+    @Test fun aMenusLabelTakesTheLineOfItsSizeEachTime() {
+        for (dpi in listOf(160, 240, 320, 420)) {
+            val menu = HaControlSelectMenu(at(dpi), "mdi:fan", "Fan mode")
+            val (label, value) = all(menu).filterIsInstance<TextView>()
+            fun line(sizeCss: Float): Int {
+                val fm = android.text.TextPaint(label.paint).apply { textSize = sizeCss * dpi / 160f }.fontMetrics
+                return CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, sizeCss * dpi / 160f, label.typeface)[0].toInt()
+            }
+            val options = listOf("auto" to "Auto")
+            fun heights() = listOf(label.layoutParams.height, value.layoutParams.height)
+            for ((picked, own) in listOf("auto" to 12f, null to 14f, "auto" to 12f)) {
+                menu.bind(options, picked, true)
+                menu.setLabel("Fan mode")
+                assertEquals("$dpi dpi, $picked", listOf(line(own), line(14f)), heights())
+            }
         }
     }
 }

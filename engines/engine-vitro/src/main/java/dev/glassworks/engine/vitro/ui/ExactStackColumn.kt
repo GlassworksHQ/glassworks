@@ -69,6 +69,9 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     private var settlingY = false
     private var exactEnabled = true
 
+    /** What the gap between two shown cards (the middle divider) lost to whole px. */
+    internal var gapLostPx = 0f
+
     /** Extra CSS px above the first shown child compared to [paddingTop] (fractional padding). */
     protected open fun paddingTopDeltaPx(): Double = 0.0
 
@@ -79,8 +82,14 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     protected open fun reportsExactHeight(): Boolean = true
 
     private fun topDelta(child: View): Double {
-        val lp = child.layoutParams as? CardParams ?: return 0.0
-        return if (lp.exactTopMarginPx.isNaN()) 0.0 else lp.exactTopMarginPx.toDouble() - lp.topMargin
+        val gap = if (gapLostPx == 0f || child === firstShown()) 0.0 else gapLostPx.toDouble()
+        val lp = child.layoutParams as? CardParams ?: return gap
+        return gap + if (lp.exactTopMarginPx.isNaN()) 0.0 else lp.exactTopMarginPx.toDouble() - lp.topMargin
+    }
+
+    private fun firstShown(): View? {
+        for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != View.GONE) return it }
+        return null
     }
 
     private fun bottomDelta(child: View): Double {
@@ -303,7 +312,7 @@ open class ExactRow(
     context: Context,
     private val stretchToTallest: Boolean = false,
 ) : LinearLayout(context), ExactHeight, HandsOnOriginY {
-    class RowParams : LinearLayout.LayoutParams {
+    open class RowParams : LinearLayout.LayoutParams {
         internal var naturalWidth = -1
         internal var naturalHeight = -1
         internal var naturalMainHeight = -1

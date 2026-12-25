@@ -82,6 +82,10 @@ internal fun TextView.centerRunAt(center: Float): Float {
 internal fun lineBoxPx(ctx: VitroCardContext, sizeCss: Float, lineHeight: Float): Int =
     Math.round(sizeCss * lineHeight * ctx.dp * ctx.theme.fontScale)
 
+/** [tv]'s line in a `<button>`, px: the browser sets a button's `line-height` back to `normal`, whatever its host has, unless it sets one itself. */
+internal fun buttonLinePx(tv: TextView): Int =
+    tv.paint.fontMetrics.let { CssLineBoxSpan.normalLine(-it.ascent, it.descent, tv.textSize, tv.typeface)[0].toInt() }
+
 /**
  * `ha-more-info-state-header`: the state (36 px, `--ha-line-height-condensed`; in the primary color with
  * `stateAccent`) over the time row: when it last changed (16 px / 500, `ha-relative-time capitalize`; a tap shows
@@ -392,9 +396,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            // line-height 1.4 on both lines in LTR; Gecko's `line-height: normal` in RTL (#2292).
-            addView(labelText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
-            addView(valueText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
+            // Gecko's `line-height: normal`, with a script's own font in RTL (#2292).
+            addView(labelText, LayoutParams(MATCH_PARENT, buttonLinePx(labelText)))
+            addView(valueText, LayoutParams(MATCH_PARENT, buttonLinePx(valueText)))
         }
         addView(content, if (rtl) 0 else 1, LayoutParams(0, MATCH_PARENT, 1f))
         labelText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
@@ -457,7 +461,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             applyNormalLine(valueText as GeckoCutText, label.orEmpty(), 14f)
         } else {
             labelText.layoutParams = (labelText.layoutParams as LayoutParams).apply {
-                height = if (label == null) lineBoxPx(ctx, 14f, 1.4f) else lineBoxPx(ctx, 12f, 1.4f)
+                height = buttonLinePx(labelText)
             }
         }
         isEnabled = enabled
