@@ -210,10 +210,10 @@ object NativeOptions {
     }
 
     private fun expandColumnTokens(raw: String): List<String> =
-        dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.splitTopLevel(raw).flatMap { tok ->
+        GridTemplateAreas.splitTopLevel(raw).flatMap { tok ->
             val m = AREA_REPEAT.find(tok)
             if (m != null) {
-                val inner = dev.glassworks.engine.vitro.cards.LayoutCardAreaGrid.splitTopLevel(m.groupValues[2])
+                val inner = GridTemplateAreas.splitTopLevel(m.groupValues[2])
                 List(m.groupValues[1].toInt().coerceIn(1, 24)) { inner }.flatten()
             } else {
                 listOf(tok)

@@ -257,22 +257,8 @@ internal class LayoutCardAreaGrid(
         private val EM_VAL = Regex("""^([0-9]+(?:\.[0-9]+)?)em$""", RegexOption.IGNORE_CASE)
         private val MODELLED_ROW_ATOM = Regex("""^(?:auto|0|0fr|[0-9]+(?:\.[0-9]+)?(?:px|em)|fit-content\(\s*100%\s*\))$""", RegexOption.IGNORE_CASE)
 
-        /** Splits [text] on ASCII whitespace outside parentheses. */
-        internal fun splitTopLevel(text: String): List<String> {
-            val parts = ArrayList<String>()
-            val cur = StringBuilder()
-            var depth = 0
-            for (c in text.trim()) {
-                when {
-                    c == '(' -> { depth++; cur.append(c) }
-                    c == ')' -> { depth--; cur.append(c) }
-                    c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
-                    else -> cur.append(c)
-                }
-            }
-            if (cur.isNotEmpty()) parts += cur.toString()
-            return parts
-        }
+        /** Splits [text] on ASCII whitespace outside parentheses ([GridTemplateAreas.splitTopLevel]). */
+        internal fun splitTopLevel(text: String): List<String> = GridTemplateAreas.splitTopLevel(text)
 
         /** True when every token of [raw] is a row track [parseRowTracks] models accurately. */
         internal fun isModelledRowTracks(raw: String): Boolean {

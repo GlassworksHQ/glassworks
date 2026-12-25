@@ -39,6 +39,23 @@ internal object GridTemplateAreas {
         return rows
     }
 
+    /** Splits [text] on ASCII whitespace outside parentheses. */
+    fun splitTopLevel(text: String): List<String> {
+        val parts = ArrayList<String>()
+        val cur = StringBuilder()
+        var depth = 0
+        for (c in text.trim()) {
+            when {
+                c == '(' -> { depth++; cur.append(c) }
+                c == ')' -> { depth--; cur.append(c) }
+                c in " \t\r\n\u000c" && depth == 0 -> if (cur.isNotEmpty()) { parts += cur.toString(); cur.clear() }
+                else -> cur.append(c)
+            }
+        }
+        if (cur.isNotEmpty()) parts += cur.toString()
+        return parts
+    }
+
     private fun isNameCodePoint(c: Char): Boolean =
         c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' || c.code >= 0x80
 }
