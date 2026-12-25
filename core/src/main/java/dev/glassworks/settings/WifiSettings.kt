@@ -64,6 +64,7 @@ object WifiSettings {
     fun why(w: Why): String = when (w) {
         Why.PASSWORD -> settingsText("settings.wifi.whyPassword")
         Why.NO_CONNECTION -> settingsText("settings.wifi.whyConnection")
+        Why.MAYBE_PASSWORD -> settingsText("settings.wifi.whyMaybePassword")
         Why.NO_HOME_ASSISTANT -> settingsText("settings.wifi.whyHomeAssistant")
         Why.TIMED_OUT -> settingsText("settings.wifi.whyTime")
         Why.INTERRUPTED -> settingsText("settings.wifi.whyRestart")

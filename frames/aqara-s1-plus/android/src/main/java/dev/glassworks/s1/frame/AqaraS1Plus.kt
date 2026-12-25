@@ -107,6 +107,8 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
 
     override val systemSettingsTitle: String get() = SETTINGS_TITLE
 
+    override val systemSettingsNote: String get() = SETTINGS_NOTE
+
     /**
      * The S1's firmware has no Android Settings app. Its own one (com.lumi.settings: Network, Sounds,
      * Display, Updates, Advanced settings incl. factory reset) is normally reached from Aqara's
@@ -128,6 +130,9 @@ class AqaraS1Plus(private val aqaraCloud: AqaraCloud = AqaraCloud()) : Frame {
 
         /** What the settings menu calls the S1's own settings app (com.lumi.settings). */
         val SETTINGS_TITLE: String get() = T("s1.settings_app")
+
+        /** Its WLAN page drops every saved network but the connected one as it opens (seen on a panel, 2026-12-25). */
+        val SETTINGS_NOTE: String get() = T("s1.settings_app.note")
 
         /** How a panel without the loader gets a frame update (#139): over the air with our root helper, else Kiln. */
         const val NEEDS_LOADER = "The app's radio bundle puts the frame loader into the boot image over the air " +

@@ -127,6 +127,9 @@ interface Frame {
     /** What the settings call the device's own settings app when it isn't Android's (the S1's: Aqara's); null for Android's. */
     val systemSettingsTitle: String? get() = null
 
+    /** What to know before opening that app from the settings, or null when there is nothing (the S1's: what Aqara's WLAN page does). */
+    val systemSettingsNote: String? get() = null
+
     /**
      * Whether the panel's screen takes a tap. [Input.NONE] (a screen whose touch doesn't work, like the
      * lululemon Mirror's): the panel only displays. Setup shows its address and a QR code for the setup page

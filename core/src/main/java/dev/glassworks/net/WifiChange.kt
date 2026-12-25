@@ -90,6 +90,9 @@ class WifiChange(
     enum class Why {
         PASSWORD, NO_CONNECTION, NO_HOME_ASSISTANT, TIMED_OUT, INTERRUPTED,
 
+        /** It didn't come up in time, and it has a password: Android often doesn't say that one is wrong (an S1 Plus, 2026-12-25). */
+        MAYBE_PASSWORD,
+
         /** Newer Wi-Fi details from another channel took over, and their network didn't work either. */
         REPLACED,
     }
