@@ -54,19 +54,19 @@ object StrayColor {
         val across = w - SQUARE + 1
         val down = h - SQUARE + 1
         for (m in masked) for (y in max(0, m.top - SQUARE + 1) until min(down, m.bottom)) for (x in max(0, m.left - SQUARE + 1) until min(across, m.right)) hidden[y * across + x] = true
-        val one = side(a, w, meanA, meanB, across, down, hidden, 0.0)
-        val other = side(b, w, meanB, meanA, across, down, hidden, one.first)
+        val one = side(a, b, w, meanA, meanB, across, down, hidden, 0.0)
+        val other = side(b, a, w, meanB, meanA, across, down, hidden, one.first)
         return if (other.second != null) other else one
     }
 
     /** The worst flat square of [px] past [floor], against the squares of the other side; null when none is. */
-    private fun side(px: IntArray, w: Int, own: IntArray, other: IntArray, across: Int, down: Int, hidden: BooleanArray, floor: Double): Pair<Double, Rect?> {
+    private fun side(px: IntArray, otherPx: IntArray, w: Int, own: IntArray, other: IntArray, across: Int, down: Int, hidden: BooleanArray, floor: Double): Pair<Double, Rect?> {
         var worst = max(floor, SAME).let { it * it }
         var at: Rect? = null
         for (y in 0 until down) for (x in 0 until across) {
             val i = y * across + x
             if (close(own[i], other[i]) || hidden[i] || ParityDiff.yiq(own[i], other[i]) <= worst || !flat(px, w, x, y)) continue
-            val best = nearest(own[i], other, across, down, hidden, x, y, worst)
+            val best = nearest(own[i], otherPx, w, other, across, down, hidden, x, y, worst)
             if (best > worst) {
                 worst = best
                 at = Rect(x, y, x + SQUARE, y + SQUARE)
@@ -75,8 +75,12 @@ object StrayColor {
         return (if (at == null) floor else sqrt(worst)) to at
     }
 
-    /** The smallest squared distance from [color] to [other]'s squares within [NEAR] of ([x], [y]); stops at one within [enough]. */
-    private fun nearest(color: Int, other: IntArray, across: Int, down: Int, hidden: BooleanArray, x: Int, y: Int, enough: Double): Double {
+    /**
+     * The smallest squared distance from [color] to [other]'s squares within [NEAR] of ([x], [y]), and to the one px in the
+     * middle of each: a shape 3 or 4 px thick that sits half a px off has no square of its own color, but a px of it. Stops
+     * at one within [enough].
+     */
+    private fun nearest(color: Int, px: IntArray, w: Int, other: IntArray, across: Int, down: Int, hidden: BooleanArray, x: Int, y: Int, enough: Double): Double {
         var best = Double.MAX_VALUE
         for (dy in NEARBY) {
             val yy = y + dy
@@ -86,6 +90,7 @@ object StrayColor {
                 // Masked pixels never excuse a color.
                 if (xx < 0 || xx >= across || hidden[yy * across + xx]) continue
                 best = min(best, ParityDiff.yiq(color, other[yy * across + xx]))
+                if (best > enough) best = min(best, ParityDiff.yiq(color, px[(yy + SQUARE / 2) * w + xx + SQUARE / 2]))
                 if (best <= enough) return best
             }
         }

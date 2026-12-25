@@ -94,6 +94,20 @@ class StrayColorTest {
     }
 
     @Test
+    fun aThinShapeHalfAPixelOffIsTheSameColor() {
+        // A bullet, or the bar in a switch's icon: 3 px on one side, 2 px and two half ones on the other.
+        val w = 41
+        val h = 30
+        fun shape(sharp: Boolean) = IntArray(w * h) { i ->
+            fun share(at: Int) = when { sharp -> if (at in 0..2) 1.0 else 0.0; at in 1..2 -> 1.0; at == 0 || at == 3 -> 0.5; else -> 0.0 }
+            val v = (255 * share(i % w - 18) * share(i / w - 14)).roundToInt()
+            Color.rgb(v, v, v)
+        }
+        assertEquals(0.0, StrayColor.worst(shape(true), shape(false), w, h).first, 0.0)
+        assertEquals(0.0, StrayColor.worst(shape(false), shape(true), w, h).first, 0.0)
+    }
+
+    @Test
     fun aColorNearEnoughExcusesAFill() {
         val w = 60
         val h = 40
