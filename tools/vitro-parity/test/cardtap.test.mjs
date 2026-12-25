@@ -135,7 +135,8 @@ test("a zoomed card is one with charts of its own, alone on its screens, or a Mo
   assert.equal(cardZoom({ id: 'a', card: graph }), null);
   assert.equal(cardZoom({ id: 'a', card: graph, card_zoom: true }), true);
   assert.equal(cardZoom({ id: 'a', card, more_info: 'sensor.a', card_zoom: true }), true);
-  for (const bad of [{ card }, { card: graph, card_tap: { x: 0, y: 0 } }, { card: graph, panel: '/history' }, { card, more_info: 'light.a', more_info_handoff: true }]) {
+  for (const type of ['energy-usage-graph', 'energy-devices-detail-graph', 'power-sources-graph']) assert.equal(cardZoom({ id: 'a', card: { type }, card_zoom: true }), true);
+  for (const bad of [{ card }, { card: { type: 'energy-devices-graph' } }, { card: graph, card_tap: { x: 0, y: 0 } }, { card: graph, panel: '/history' }, { card, more_info: 'light.a', more_info_handoff: true }]) {
     assert.throws(() => cardZoom({ id: 'a', card_zoom: true, ...bad }), /nothing else opened/, JSON.stringify(bad));
   }
   assert.throws(() => cardZoom({ id: 'a', card: graph, card_zoom: 1 }), /true or nothing/);
@@ -168,6 +169,14 @@ test("the page's charts are zoomed once they're all drawn, and waited for", (t) 
   assert.equal(cardZoomSettle(false), 0);
   two[0]._zoomRange = [0, 100];
   assert.equal(cardZoomSettle(false), 1, 'a chart made since');
+  // A page's energy cards.
+  for (const [name, zooms] of [['hui-energy-usage-graph-card', true], ['hui-power-sources-graph-card', true], ['hui-statistics-graph-card', true], ['hui-sensor-card', false]]) {
+    asked.length = 0;
+    const own = [chart(true)];
+    page(own, name);
+    cardZoomSettle(false);
+    assert.equal(asked.length === 1, zooms, name);
+  }
   page(two, 'ha-more-info-history');
   assert.equal(cardZoomSettle(false), 1, 'the dialog has its own');
 });
