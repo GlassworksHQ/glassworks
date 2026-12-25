@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /**
  * The corners of what opens over the dashboard, CSS px, as the theme has them. Each follows the element Home Assistant builds
@@ -30,8 +29,7 @@ internal object DialogCorners {
 
     /** Null where the theme says nothing, or only a browser can read it, which the log says once. */
     private fun read(theme: ResolvedTheme, name: String): Float? {
-        val own = theme.vars[name] ?: return null
-        val value = if ("var(" in own) ThemeResolver.resolveValue(own, theme.vars, 0) else own
+        val value = theme.vars[name] ?: return null
         val even = CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale)?.even
         if (even == null) UnreadCss.note(name, value)
         return even

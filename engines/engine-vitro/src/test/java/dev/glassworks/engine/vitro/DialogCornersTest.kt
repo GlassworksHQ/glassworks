@@ -57,6 +57,8 @@ class DialogCornersTest {
         assertEquals("not More Info's sheet, and not a bare popover", listOf(6f, 20f, 6f, 24f, 8f), all("ha-dialog-border-radius" to "6px"))
         assertEquals("square", listOf(0f, 20f, 0f, 24f, 8f), all("ha-dialog-border-radius" to "0"))
         assertEquals("a rem is 14 px on Home Assistant's page", listOf(7f, 20f, 7f, 24f, 8f), all("ha-dialog-border-radius" to "0.5rem"))
+        assertEquals("one of Home Assistant's own names", listOf(0f, 20f, 0f, 24f, 8f), all("ha-dialog-border-radius" to "var(--ha-border-radius-square)"))
+        assertEquals("a name nobody sets: as if it said nothing", listOf(24f, 20f, 20f, 24f, 8f), all("ha-dialog-border-radius" to "var(--nobody)"))
         assertEquals("through another variable", listOf(14f, 20f, 14f, 24f, 8f), all("ha-dialog-border-radius" to "var(--mine)", "mine" to "14px"))
     }
 
