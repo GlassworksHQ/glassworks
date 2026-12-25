@@ -220,7 +220,7 @@ class VitroEngine(
         HaFrontend.cacheDir = java.io.File(activity.applicationContext.cacheDir, HaPageData.FRONTEND_CACHE)
         Log.i(logTag, "Starting $VERSION_NAME (native Lovelace renderer; fallback=${fallback.name.ifEmpty { "lazy" }})")
         // A recreated activity opens a new page: the old one's socket and reader thread go with it.
-        activePage?.dispose()
+        activePage?.close()
         return VitroPage(activity, host, background).also { activePage = it }
     }
 
@@ -247,7 +247,7 @@ class VitroEngine(
         private val refused = VitroSignIn.Refused()
         private var signInRetry = false
 
-        /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [dispose]. */
+        /** A network that comes up wakes the connection's reconnect at once, rather than after its backoff, until [close]. */
         private val networkWake = dev.glassworks.engine.vitro.data.NetworkWake(activity) {
             main.post { if (!disposed) client?.networkAvailable() }
         }
@@ -672,10 +672,8 @@ class VitroEngine(
         /** Where the island server proxies to: the loaded origin, or before any load the configured one (sign-in first). */
         val proxyOrigin: String? get() = currentOrigin ?: settings(activity.applicationContext).dashboard?.let(OAuth::origin)
 
-        override fun close() = dispose()
-
         /** The page ends, or its activity is gone: close the Home Assistant connection, so its reader thread no longer holds this page. */
-        fun dispose() {
+        override fun close() {
             cameraTalk.setActive(false)
             if (disposed) return
             disposed = true
@@ -858,7 +856,7 @@ class VitroEngine(
             CompatWarmup.warmTheme()
             stopPageCallbacks = VitroPageCallbacks.register(
                 activity, { vitroView.activityShown = it; if (!it) cameraTalk.hide() },
-                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::dispose, vitroView.keptViews,
+                { cameraTalk.setResumed(it); assist.setResumed(it) }, ::close, vitroView.keptViews,
             )
             vitroView.keptViews.home = { viewOf(configuredDashboard()?.let { homeInstead(it, overviewHome) }, displayedDashboard, vitroView.dashboard, currentUserId()) }
             networkWake.start()
