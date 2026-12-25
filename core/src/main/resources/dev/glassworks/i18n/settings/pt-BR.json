@@ -228,6 +228,8 @@
   "settings.shards.official": "Do Glassworks",
   "settings.shards.on": "Ligado",
   "settings.shards.onHint": "Rodando. Desligar reinicia o Glassworks.",
+  "settings.shards.saver": "Quando ele começa e mais, na página {screen}",
+  "settings.shards.saverUnused": "Não está em uso. Escolha-o na página {screen}.",
   "settings.shards.paused": "O Glassworks pausou os shards que estavam ligados porque não conseguiu iniciar duas vezes seguidas. {why} Ligue cada um de novo quando quiser.",
   "settings.shards.publisher": "Editor",
   "settings.shards.publisherClaims": "{publisher} · chave {fingerprint} · não assinado pelo Glassworks",

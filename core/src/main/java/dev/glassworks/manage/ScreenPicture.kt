@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.Window
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageCapture
+import dev.glassworks.engine.ShowsPrivate
 import dev.glassworks.platform.WindowPicture
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
@@ -35,14 +36,16 @@ class ScreenPicture(
     private val page: () -> Page?,
     /** The layer that makes a sleeping screen black: never part of a picture. */
     private val blackout: () -> View?,
-    /** Something a picture leaves out is on screen: the settings menu, setup, a QR code. */
+    /** Something a picture leaves out is on screen: the settings menu, setup, a QR code. What [ShowsPrivate] is looked for here. */
     private val private: () -> Boolean,
 ) {
+    private fun leftOut() = private() || ShowsPrivate.on(root)
+
     private val main = Handler(Looper.getMainLooper())
 
     /** Main thread. [asleep]: the screen is dark. [front]: the app is what the screen shows. [done] on any thread, once. */
     fun take(maxSide: Int, asleep: Boolean, front: Boolean, done: (PanelScreen.Shot) -> Unit) {
-        if (private()) return done(PanelScreen.Shot.Private)
+        if (leftOut()) return done(PanelScreen.Shot.Private)
         val w = root.width
         val h = root.height
         if ((!front && !asleep) || w <= 0 || h <= 0) return done(PanelScreen.Shot.Nothing)
@@ -65,7 +68,7 @@ class ScreenPicture(
             fun finish() {
                 below?.recycle()
                 // Looked at again: a menu that opened while the picture was taken may be in it.
-                if (private()) { out.recycle(); return done(PanelScreen.Shot.Private) }
+                if (leftOut()) { out.recycle(); return done(PanelScreen.Shot.Private) }
                 Thread({ done(encode(out, asleep)) }, "glassworks-picture").start()
             }
             if (asleep) { layers(out, scale, below); return finish() }

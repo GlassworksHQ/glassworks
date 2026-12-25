@@ -915,7 +915,9 @@ class GeckoBehaviourPinTest {
             listOf("""{"success":false,"type":"reply","id":4}"""),
             h.send(port, org.json.JSONObject().put("type", "getExternalAuth").put("id", 4)).map { it.toString() },
         )
-        assertTrue(h.logs("Glassworks").contains("getExternalAuth from $dash refused (not the signed-in Home Assistant)"))
+        val refused = h.logs("Glassworks").single { it.startsWith("getExternalAuth from") }
+        assertEquals("getExternalAuth from $base refused (not the signed-in Home Assistant)", refused)
+        assertTrue("the page's path isn't in the log", dash.removePrefix(base).let { it.length > 1 && it !in refused })
         assertEquals(
             listOf("""{"success":false,"type":"reply","id":5}"""),
             h.send(port, org.json.JSONObject().put("type", "revokeExternalAuth").put("id", 5)).map { it.toString() },

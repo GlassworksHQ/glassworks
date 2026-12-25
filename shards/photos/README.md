@@ -6,7 +6,7 @@ or an **Immich** album, with an optional clock, or just a large clock on a black
 ## Set it up
 
 1. Open **Shards** in the panel's settings or in Manage, and choose **Install and enable** for Photos. Glassworks restarts to run it. In the Google Play version Photos is already in the app: just turn it on. (To install a copy you built yourself, see [Writing a shard](../../docs/shards-authoring.md#install).)
-2. Under **Shards → Photos**, choose the source: **Home Assistant (My media)**, the default, **Immich**, or **No photos, just a clock**. Set it up as below.
+2. Under **Shards → Photos**, choose the source: **Home Assistant (My media)**, the default, **Immich**, or **No photos, just a clock**. Set it up as below. The **Screensaver** row at the top says whether Photos is in use, and opens the **Screen** page for step 4.
 3. Choose the time between pictures (10 seconds to 10 minutes) and whether to show the clock. Without photos there's neither to set.
 4. Under **Screen**, select **Photos** as the screensaver. The default is **None**. The screensaver starts after one minute unless you change the delay. If the screen turns off when idle, it turns off on time even with the screensaver up, so make that time longer than the delay (Settings says when it isn't). If the screen wakes when someone's near, **When someone walks up** decides what they find: the dashboard, or the screensaver until they touch it. The screensaver never keeps the screen awake.
 
