@@ -33,10 +33,12 @@
   "shards.add.unavailable": "Scegli uno shard disponibile che non sia già installato.",
   "shards.add.unverified": "{publisher} · non firmato da Glassworks",
   "shards.add.update": "Aggiorna",
-  "shards.add.updateDetail": "Glassworks lo scarica da GitHub e verifica che sia esattamente la copia attesa da questa versione. Se è attivo, Glassworks si riavvia.",
+  "shards.add.updateDetail": "Glassworks lo scarica da GitHub e verifica che sia la copia pubblicata da Glassworks. Se è attivo, Glassworks si riavvia.",
   "shards.add.updateHint": "Ora è installata la versione {version}.",
   "shards.add.updateRow": "Aggiorna {name} alla {version}",
   "shards.add.updateTitle": "Aggiornare {name} alla {version}?",
   "shards.add.uses": "Usa",
-  "shards.add.working": "Download e verifica in corso…"
+  "shards.add.working": "Download e verifica in corso…",
+  "shards.update.appBusy": "Glassworks sta installando un altro aggiornamento. Riprova quando ha finito.",
+  "shards.update.moreAccess": "Questa versione usa anche: {uses}. Installala in Shards, sul pannello o dalla pagina Gestisci."
 }
