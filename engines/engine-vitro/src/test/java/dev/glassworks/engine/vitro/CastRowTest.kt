@@ -12,6 +12,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.cards.FractionalHeight
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
@@ -105,5 +107,24 @@ class CastRowTest {
         assertTrue("the text starts past the card", left(why, c) > 150)
         assertTrue("the name isn't squeezed to nothing", name.width > 100)
         assertTrue("cut 16 px in", row.clipToPadding && row.paddingRight == 16)
+    }
+
+    @Test fun onARightToLeftPageTheIconIsAtTheRightAndTheTextAtTheLeft() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val c = card("""{"type": "cast"}""", width = 500)
+            val icon = all(c).filterIsInstance<MdiIconView>().single()
+            val name = text(c, "Home Assistant Cast")
+            val why = text(c, "Cast API unavailable")
+            assertEquals("8 px in from the row's start, 16 px inside the border", 500 - 1 - 16 - 8, left(icon, c) + icon.width)
+            assertEquals("the name 24 px after the icon", left(icon, c) - 24, left(name, c) + name.width)
+            assertEquals("the text ends at the other side", 1 + 16, left(why, c))
+            // Wrapped, its lines start at the right.
+            val narrow = text(card("""{"type": "cast"}""", width = 300), "Cast API unavailable")
+            assertEquals(2, narrow.lineCount)
+            assertEquals(narrow.width.toFloat(), narrow.layout.getLineRight(1), 1f)
+        } finally {
+            HaLocale.reset()
+        }
     }
 }
