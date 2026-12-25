@@ -1,10 +1,11 @@
 {
- "title": "A color option knows only Home Assistant's own names: a theme's crimson-color isn't asked, and Red isn't red (#4217)",
+ "title": "A color option knows only Home Assistant's own names: red is the theme's red-color, crimson is the browser's (#4217)",
  "frames": [
   "s1"
  ],
  "theme_vars": {
   "crimson-color": "#00c853",
+  "tomato-color": "#00c853",
   "red-color": "#ff9800"
  },
  "card": {
@@ -30,8 +31,8 @@
      },
      {
       "entity": "switch.pump",
-      "name": "Red",
-      "color": "Red"
+      "name": "tomato",
+      "color": "tomato"
      }
     ]
    }
