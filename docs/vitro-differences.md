@@ -46,6 +46,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | An alert card with a thick border from card_mod (`border: 4px solid`) | The whole card grows by the border: 92 device px tall at 1.5x (seen on its page) | The card stays in its slot, 84 device px tall | Rare: none of the 80 sample dashboards has an alert card | #4136, no test |
 | A see-through border on a menu, a picker or a camera's controls | The box's own color goes under its border | A line of 1 to 2 device px between them shows what's behind the box, about 10 of 255 steps lighter or darker | Nobody can see it at a normal size | #4120, no test |
 | A calendar card whose `entities` are maps (`- entity: calendar.meals`) | It asks for a calendar with no such name and shows an error (read in `hui-calendar-card.ts` and `data/calendar.ts`) | The calendar named in `entity` | The dashboard's author meant that one, and other cards take the same form | #861, `LovelaceModelTest` |
+| A gauge given one row in a section, on Home Assistant 2026.10 | It squeezes the gauge into one row; from 2026.11 on it gives it two (read in the source, not tried) | Two rows on every release | A gauge can't be read in one row | #4236, `CoreCardGridSizesTest` |
 
 ## Tile features
 
