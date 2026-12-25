@@ -177,6 +177,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         override fun takesTapOverIdle(x: Float, y: Float) = idleView?.takesTap(x, y) == true
 
         override fun bindIdle(prefs: KioskPrefs) {
+            // One of its settings changed, from Manage say: a screensaver that's up comes back as it's set now.
+            val shown = display?.takeIf { it.showing }?.idleFor
             dismiss()
             val id = prefs.screensaver
             idleView = page?.let { dev.glassworks.shards.IdleView(prefs, it) }
@@ -191,6 +193,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             )
             runtime.screen.saverShowing = { screensaverShowing }
             runtime.screen.onIdle = display?.let { it::idle }
+            shown?.let { display?.idle(it) }
         }
 
         override fun pause() {
