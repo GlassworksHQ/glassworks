@@ -375,8 +375,7 @@ class MoreInfoDetailsTest {
         assertTrue("no half of a character", TextPieces.cut("\uD83D\uDE00".repeat(9_000) ).all { !it[0].isLowSurrogate() })
     }
 
-    /** Each line takes every word that fits, as a browser's: Android's own way moves one down to even them out. */
-    /** Android's own rule evens a text's lines out, so its first one ends early. Seen on a device; the host's fonts don't show it. */
+    /** Each line takes every word that fits, as a browser's. Android's own way evens them out: seen on a device, the host's fonts don't show it. */
     @Test fun aLongTextFillsEachLine() {
         val words = "A sentence that goes on for quite some time, so that it needs more than one line in the dialog, and more than eighty characters in YAML."
         val text = all(details(open(mapOf("about" to words)))).filterIsInstance<TextView>().single { it.text.startsWith("A sentence") }
