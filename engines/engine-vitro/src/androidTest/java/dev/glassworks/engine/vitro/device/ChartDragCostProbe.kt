@@ -80,6 +80,8 @@ class ChartDragCostProbe {
                 val chart = checkNotNull(found) { "no $kind chart was drawn" }
                 val times = ArrayList<Double>()
                 var boxes = 0
+                // The frame's work that opened the box: the move that did was sent at the end of the frame before.
+                var opened = Double.NaN
                 val done = CountDownLatch(1)
                 val down = SystemClock.uptimeMillis()
                 fun touch(action: Int, x: Float) = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, chart.height * 0.4f, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
@@ -92,7 +94,7 @@ class ChartDragCostProbe {
                             val t = Debug.threadCpuTimeNanos()
                             if (step > 1) times += (t - before) / 1e6
                             before = t
-                            if (step > 1 && ChartTips.showing != null) boxes++
+                            if (step > 1 && ChartTips.showing != null && boxes++ == 0) opened = times.last()
                             if (step == 0) touch(MotionEvent.ACTION_DOWN, from) else if (step <= STEPS) touch(MotionEvent.ACTION_MOVE, from + chart.width * 0.8f * step / STEPS)
                             if (step == STEPS + 1) {
                                 touch(MotionEvent.ACTION_CANCEL, from)
@@ -107,7 +109,7 @@ class ChartDragCostProbe {
                 check(boxes > STEPS / 2) { "only $boxes of $STEPS moves had a box" }
                 val steps = times.drop(5).sorted()
                 Log.i("ChartDragCost", "$kind round $round: first %.1f, median %.1f, p95 %.1f, max %.1f ms, $boxes boxes".format(java.util.Locale.ROOT,
-                    times.take(5).max(), steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last()))
+                    opened, steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last()))
             }
         } finally {
             ins.runOnMainSync { activity.finish() }

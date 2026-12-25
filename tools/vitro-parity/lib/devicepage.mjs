@@ -3450,7 +3450,8 @@ export function probeSource(topLevelViewCards) {
       };
     }
     if (opts?.cardTap) r.cardTap = (${cardTapState})(opts.cardTap);
-    if (opts?.cardZoom) r.chartsPending = (r.chartsPending || 0) + (${cardZoomSettle})(!!opts.moreInfo);
+    // A count of its own: the run waits 3 s for the others while they hold, and takes no picture while this one does.
+    if (opts?.cardZoom) r.cardZoomPending = (${cardZoomSettle})(!!opts.moreInfo);
     if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
