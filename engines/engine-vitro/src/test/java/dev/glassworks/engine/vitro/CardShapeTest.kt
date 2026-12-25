@@ -301,7 +301,7 @@ class CardShapeTest {
         val card = themed("linear-gradient(90deg, #ff0000, #000066)", more = arrayOf("ha-card-border-radius" to "20px")).filterIsInstance<CardSurface>().single()
         val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.GREEN); card.draw(Canvas(it)) }
         assertEquals("its corner", Color.GREEN, bmp.getPixel(1, 1))
-        assertEquals("inside it", 0, Color.green(bmp.getPixel(20, card.height / 2)))
+        assertEquals("inside it", 0, Color.green(bmp.getPixel(card.width - 10, card.height / 2)))
         assertFalse("a tile's content stays inside", card.clipToOutline)
     }
 
