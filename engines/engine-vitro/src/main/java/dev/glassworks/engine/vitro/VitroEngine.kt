@@ -672,7 +672,9 @@ class VitroEngine(
         /** Where the island server proxies to: the loaded origin, or before any load the configured one (sign-in first). */
         val proxyOrigin: String? get() = currentOrigin ?: settings(activity.applicationContext).dashboard?.let(OAuth::origin)
 
-        /** The activity is gone: close the Home Assistant connection, so its reader thread no longer holds this page. */
+        override fun close() = dispose()
+
+        /** The page ends, or its activity is gone: close the Home Assistant connection, so its reader thread no longer holds this page. */
         fun dispose() {
             cameraTalk.setActive(false)
             if (disposed) return
