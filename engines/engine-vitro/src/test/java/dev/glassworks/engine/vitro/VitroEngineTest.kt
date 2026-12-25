@@ -166,6 +166,22 @@ class VitroEngineTest {
         }
     }
 
+    /** The panel can sleep under black with its photos up, and either can go first. */
+    @Test fun aCamerasSoundWaitsUnderThePhotosAndUnderTheBlack() {
+        val page = openPage(vitro())
+        val talk = page.javaClass.getDeclaredField("cameraTalk").apply { isAccessible = true }.get(page) as dev.glassworks.engine.vitro.camera.CameraTalkPage
+        fun after(what: () -> Unit): Boolean { what(); idle(); return talk.quiet }
+        assertFalse("on screen", talk.quiet)
+        assertTrue("the photos", after { page.setCovered(true) })
+        assertTrue("and the black", after { page.setDark(true) })
+        assertTrue("the black alone", after { page.setCovered(false) })
+        assertFalse("awake", after { page.setDark(false) })
+        assertTrue("the black first", after { page.setDark(true) })
+        assertTrue("then the photos", after { page.setCovered(true) })
+        assertTrue("the photos alone", after { page.setDark(false) })
+        assertFalse("neither", after { page.setCovered(false) })
+    }
+
     /** The old dashboard can still be tapped until the next one's config is here, and a page can go while the panel sleeps. */
     @Test fun aWindowOpenedWhileTheNextDashboardLoadsGoesWithTheOldOneAndNoneOutlivesThePage() {
         val page = readyPage()

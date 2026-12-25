@@ -256,6 +256,9 @@ interface PageHost {
     /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
     fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean = false
 
+    /** Somebody typed in the page: never what, and not what its own scripts write ([countTyping]). Main thread. */
+    fun onTyped() {}
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
@@ -270,6 +273,12 @@ interface PageHost {
      * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
      */
     fun allowsLoad(url: String): Boolean = true
+
+    /**
+     * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in
+     * a frame of the dashboard (a Vitro island) says no: the dashboard keeps its size for the keyboard, with all that's in it.
+     */
+    val clearsKeyboard: Boolean get() = true
 
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)

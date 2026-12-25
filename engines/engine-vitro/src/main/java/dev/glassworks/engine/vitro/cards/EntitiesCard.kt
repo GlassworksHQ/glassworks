@@ -15,7 +15,6 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.AttributeValues
-import dev.glassworks.engine.vitro.compat.IgnoredKeys
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONArray
@@ -26,7 +25,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
@@ -73,13 +71,14 @@ class EntitiesCardView(
      * The card's exact height (#3305): its column's exact stack ([FractionalColumn.exactHeight]: the header's 64.8 px, a
      * divider's 1, a two-line row's 44.8, the rest at their own heights) and the card's whole borders around it. A card
      * reporting none left every card under it in a section at a whole px, its fraction lost (#3298's device run). NaN
-     * with a header or a footer (a graph, buttons), whose heights this doesn't model. Stretched to a grid's row, it
-     * reports the same: its own height, which the grid stretches it from, not the row's.
+     * with a header or a footer (a graph, buttons), whose heights this doesn't model, and with a height of its own
+     * ([EntitiesScroll]). Stretched to a grid's row, it reports the same: its own height, which the grid stretches it from,
+     * not the row's.
      */
     override val exactHeightPx: Float
         get() {
             val col = column ?: return Float.NaN
-            if (headerFooter?.none != true) return Float.NaN
+            if (headerFooter?.none != true || col.parent !== this) return Float.NaN
             // The paddings and margins from the card down to its column: the card's own height round the column.
             var insets = 0
             var v: View = col
@@ -156,6 +155,7 @@ class EntitiesCardView(
             // In a card lower than its rows they run on over the padding, to the card's edge, as `#states`' overflow does.
             clipToPadding = false
         }.also { column = it }
+        val scroll = if (EntitiesScroll.wanted(ctx, config)) EntitiesScroll(ctx, col) else null
         // A graph's redraw waits with the card ([onPausedChanged]).
         val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
         val title = config.title
@@ -246,10 +246,13 @@ class EntitiesCardView(
                 // hui-entities-toggle.ts styles, 20261125.1): a long title is cut right at the toggle.
                 header.addView(masterSwitch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
-            col.addView(header)
             // With a title the header is 20 px, the title's 28.8 px line and 16 px: 97.2 device px at 1.5, which put
             // every row a fifth of a px lower than the whole 97 (the device run's `entities` at every width).
-            if (nameLine) col.exactHeight(header) { (20f + 28.8f + 16f) * ctx.dp }
+            val exact = if (nameLine) ({ (20f + 28.8f + 16f) * ctx.dp }) else null
+            if (scroll != null) scroll.title(header, exact) else {
+                col.addView(header)
+                if (exact != null) col.exactHeight(header, exact)
+            }
             headerView = header
         } else {
             col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
@@ -714,7 +717,7 @@ class EntitiesCardView(
                 val line = dividerLine(ctx)
                 col.addView(line, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
                     marginStart = ctx.px(16f); marginEnd = ctx.px(16f)
-                    if (col.childCount > (if (headerView != null) 1 else 0)) topMargin = ctx.px(8f)
+                    if (col.childCount > (if (headerView?.parent === col) 1 else 0)) topMargin = ctx.px(8f)
                 })
                 col.exactHeight(line) { ctx.dp }
                 gapRows += line
@@ -759,8 +762,8 @@ class EntitiesCardView(
         building = false
         refreshFilter()
         // HA's `header` and `footer` around the column ([EntitiesHeaderFooter]).
-        val (card, height) = parts.around(col)
-        addView(card, LayoutParams(MATCH_PARENT, height))
+        val (card, height) = parts.around(scroll ?: col)
+        addView(card, LayoutParams(MATCH_PARENT, if (scroll != null) MATCH_PARENT else height))
     }
 
     private companion object {
@@ -771,26 +774,3 @@ class EntitiesCardView(
         fun dividerLine(ctx: VitroCardContext): View = View(ctx.context).apply { setBackgroundColor(ctx.theme.dividerColor) }
     }
 }
-
-/** An entities card with this many rows or more takes long to make (its spec's `heavy`). */
-private const val HEAVY_ENTITY_ROWS = 10
-
-internal object EntitiesCardSpec : CardSpec(
-    type = "entities",
-    build = { EntitiesCardView(ctx, card, cardBuilder = childBuilder) },
-    // hui-entities-card's getCardSize: 2 for a title or the header toggle, its rows (at least 1), the header and
-    // footer's.
-    masonry = MasonrySize.Static {
-        val rows = raw.optJSONArray("entities")?.length() ?: 0
-        (if (raw.text("title") != null || showHeaderToggle(raw)) 2 else 0) + rows.coerceAtLeast(1) + headerFooter()
-    },
-    // hui-entities-card's getGridOptions: 12 columns, at least 3, and rows for its content.
-    gridMinimums = { HaGridSize(3, null) },
-    fullHeight = true,
-    heavy = { card -> (card.raw.optJSONArray("entities")?.length() ?: 0) >= HEAVY_ENTITY_ROWS },
-    optionCheck = { IgnoredKeys.confirmationNotes(raw, notes) },
-    configError = configError@{
-        val e = raw.opt("entities") as? JSONArray ?: return@configError "Entities must be specified"
-        processConfigEntities(e)
-    },
-)

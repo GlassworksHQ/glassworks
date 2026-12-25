@@ -21,6 +21,7 @@ class GeckoPrefsTest {
         assertFalse(p.containsKey("layout.css.devPixelsPerPx"))
         // The apps leave GeckoView's canvas as it comes: only a test turns its acceleration off.
         assertFalse(p.containsKey("gfx.canvas.accelerated"))
+        assertEquals("a page is laid out above the keyboard (#4204)", false, p["dom.interactive_widget_default_resizes_visual"])
     }
 
     @Test

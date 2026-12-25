@@ -375,6 +375,7 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
     cardElevationDp = 0f,
     primaryTextColor = ink.text,
     secondaryTextColor = ink.quiet,
+    solidCardColor = ink.ground ?: Color.TRANSPARENT,
 )
 
 private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

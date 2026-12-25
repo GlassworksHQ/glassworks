@@ -2051,6 +2051,12 @@ export function moreInfoDialog(opts) {
       const player = sr.querySelector('ha-camera-player');
       const box = player?.shadowRoot?.querySelector('.viewport')?.getBoundingClientRect();
       if (!box?.width) return null;
+      // The fake's stream is silent, and the mute button comes with a sound (#2347).
+      if (!player._status?.hasAudio) {
+        player._status = { ...player._status, hasAudio: true };
+        window.__gwCameraTalkAt = nowMs();
+        return null;
+      }
       if (player._zoom?.scale !== 2) {
         player._doubleClick({ clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 });
         window.__gwCameraTalkAt = nowMs();
@@ -3372,6 +3378,25 @@ export function frameMark(opts, slot) {
 }
 
 /**
+ * Asks the page's energy collections for a comparison (`energy_compare`, #4229), as the energy date picker's menu does, and
+ * answers how many don't have it yet: `{mode, collections}` of lib/casekeys.mjs's screenCompare. A collection is asked once it
+ * has its first data, and once only. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function energyComparePending({ mode, collections }) {
+  const conn = document.querySelector('home-assistant')?.hass?.connection;
+  let pending = 0;
+  for (const key of collections) {
+    const c = conn?.[`_${key}`];
+    if (c?.state && c.compare !== mode) {
+      c.setCompare(mode);
+      Promise.resolve(c.refresh()).catch(() => {}); // refused: it stays pending, and the run says so
+    }
+    if (!c?.state || c.state.compareMode !== mode || !c.state.startCompare) pending++;
+  }
+  return pending;
+}
+
+/**
  * The probe as the device run sends it: an expression of `opts`, with lib/slots.mjs's walk inlined. With `moreInfo`, HA's
  * More Info dialog for that entity is opened if it isn't yet ([moreInfoDialog]), and read as the one slot. HA's masonry
  * columns are checked first ([masonrySettle]), then the page probed, and each top-level card's slot gets its masonry
@@ -3397,6 +3422,7 @@ export function probeSource(topLevelViewCards) {
     const a = (${apexSettle})(opts);
     const rows = (${sliderRowSettle})();
     const h = (${hasSettle})();
+    const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
     const extra = {
       ...(opts && opts.moreInfo ? { dialog: (${moreInfoDialog})(opts) } : {}),
       ...(opts && opts.dialogKind ? { dialog: (${actionDialog})(opts) } : {}),
@@ -3424,7 +3450,8 @@ export function probeSource(topLevelViewCards) {
       };
     }
     if (opts?.cardTap) r.cardTap = (${cardTapState})(opts.cardTap);
-    if (opts?.cardZoom) r.chartsPending = (r.chartsPending || 0) + (${cardZoomSettle})(!!opts.moreInfo);
+    // A count of its own: the run waits 3 s for the others while they hold, and takes no picture while this one does.
+    if (opts?.cardZoom) r.cardZoomPending = (${cardZoomSettle})(!!opts.moreInfo);
     if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
@@ -3438,6 +3465,7 @@ export function probeSource(topLevelViewCards) {
     r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
+    r.energyPending = compared;
     return r;
   }`;
 }
@@ -3468,15 +3496,19 @@ export async function chartsInView(r) {
 }
 
 /**
- * A history graph card's charts, or with [moreInfo] the dialog's, showing 40 to 60 % of their time (`card_zoom`,
+ * A history, statistics, energy or power graph card's charts, or with [moreInfo] the dialog's, showing 40 to 60 % of their time (`card_zoom`,
  * lib/cardtap.mjs, #3784): asked for once every one is drawn, and again of one made since. 1 until they all say so and have
  * stopped moving, else 0. Runs inside HA's page: self-contained, as [pageProbe].
+ *
+ * `ha-chart-base` thins out a line as its data comes, for its width then, and not again for another. A section is one 150 px
+ * column until its ResizeObserver first reports ([cardTapState]): statistics that came before it left a 672 px chart with a
+ * point or two for each half hour, which shows once it's zoomed (CI, #4275). So each takes its data again at the width it has.
  */
 export function cardZoomSettle(moreInfo) {
   const charts = [];
   const walk = (root, inside) => {
     for (const e of root.querySelectorAll('*')) {
-      const here = inside || e.localName === (moreInfo ? 'ha-more-info-history' : 'hui-history-graph-card');
+      const here = inside || (moreInfo ? e.localName === 'ha-more-info-history' : /^hui-(history|statistics|energy-[a-z-]+|power-sources)-graph-card$/.test(e.localName));
       if (here && e.localName === 'ha-chart-base') charts.push(e);
       if (e.shadowRoot) walk(e.shadowRoot, here);
     }
@@ -3486,7 +3518,11 @@ export function cardZoomSettle(moreInfo) {
   const shows = (c) => c._zoomRange?.[0] === 40 && c._zoomRange?.[1] === 60;
   if (!charts.length || drawn.length < charts.length) return 1;
   let asked = false;
-  for (const c of charts) if (!shows(c)) { c.zoom(40, 60); asked = true; }
+  for (const c of charts) {
+    const width = c._contentWidth ?? c.clientWidth;
+    if (c.__gwSampledAt !== width) { c.__gwSampledAt = width; c.requestUpdate('data'); asked = true; }
+    if (!shows(c)) { c.zoom(40, 60); asked = true; }
+  }
   // Its own animation to the new axes, and the slider's coming.
   if (asked) window.__gwCardZoomed = performance.now();
   return asked || performance.now() - window.__gwCardZoomed < 1500 ? 1 : 0;

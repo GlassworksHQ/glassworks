@@ -198,12 +198,15 @@ def outputs():
     }
 
 
-def write_pngs():
-    src = os.path.join(BRAND, "app-icon.svg")
+def write_pngs(name="ic_launcher.png", svg=None):
+    """The icon at each density: app-icon.svg, or `svg`'s text."""
+    if svg is None:
+        with open(os.path.join(BRAND, "app-icon.svg"), encoding="utf-8") as f:
+            svg = f.read()
     for density, px in PNGS.items():
-        out = os.path.join(RES, f"mipmap-{density}", "ic_launcher.png")
+        out = os.path.join(RES, f"mipmap-{density}", name)
         os.makedirs(os.path.dirname(out), exist_ok=True)
-        subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), "-o", out, src], check=True)
+        subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), "-o", out], input=svg.encode(), check=True)
 
 
 def main(argv):

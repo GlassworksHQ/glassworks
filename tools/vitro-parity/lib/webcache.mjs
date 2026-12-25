@@ -43,6 +43,7 @@ export const GLOBAL_INPUTS = [
   'tools/vitro-parity/sdk-pins.txt',
   'tools/vitro-parity/device.mjs',
   'tools/vitro-parity/lib/batches.mjs',
+  'tools/vitro-parity/lib/casekeys.mjs',
   'tools/vitro-parity/lib/localestrings.mjs',
   'tools/vitro-parity/lib/devicepage.mjs',
   'tools/vitro-parity/lib/harness.mjs',
@@ -143,6 +144,7 @@ export function isCacheableWebResult(batch, webJson) {
   if (textsMissing(webJson.dump)) return false; // HA's cards may keep an empty or a raw text (#3777)
   if (hasBatchCamera(batch)) return false;
   if (!Array.isArray(webJson.dump?.slots) || !hasItsPopUp(batch, webJson)) return false;
+  if (batch.card_zoom && webJson.dump.cardZoomPending !== 0) return false; // its charts weren't zoomed, or nobody looked
   if (batch.overflow) return false;
   const dpr = webJson.dump.dpr ?? (batch.canvas || CANVAS).density;
   const bottom = Math.max(0, ...webJson.dump.slots.map((x) => (x.y + x.h) * dpr + (webJson.dump.viewY || 0)));
@@ -201,6 +203,8 @@ export function webScreenKey({ batch, casesById, release, fakeApp, dashboardTemp
     popup: batch.popup ?? null,
     card_tap: batch.card_tap ?? null,
     ...(batch.card_zoom ? { card_zoom: true } : {}),
+    ...(batch.energy_compare ? { energy_compare: batch.energy_compare } : {}),
+    ...(batch.storage ? { storage: batch.storage } : {}),
     more_info: batch.more_info ?? null,
     more_info_tab: batch.more_info_tab ?? null,
     more_info_clean_areas: batch.more_info_clean_areas ?? null,

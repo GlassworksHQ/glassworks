@@ -1,0 +1,100 @@
+{
+ "title": "auto-entities: a rule it doesn't know in a filter entry, which it refuses with an error card",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Garden",
+     "show_header_toggle": false
+    },
+    "filter": {
+     "include": [
+      {
+       "domain": "switch"
+      }
+     ],
+     "exclude": [
+      {
+       "entity": "switch.pond_pump"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:auto-entities",
+    "card": {
+     "type": "entities",
+     "title": "Garden",
+     "show_header_toggle": false
+    },
+    "filter": {
+     "include": [
+      {
+       "domain": "switch"
+      },
+      {
+       "entity": "switch.awning"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.pond_pump": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Pond pump"
+    }
+   },
+   "sensor.soil": {
+    "state": "34",
+    "attributes": {
+     "friendly_name": "Soil moisture",
+     "unit_of_measurement": "%"
+    }
+   },
+   "light.path": {
+    "state": "on",
+    "attributes": {
+     "friendly_name": "Path light"
+    }
+   },
+   "switch.awning": {
+    "state": "off",
+    "attributes": {
+     "friendly_name": "Awning"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "switch.pond_pump",
+    "pl": "esphome",
+    "en": "Pond pump"
+   },
+   {
+    "ei": "sensor.soil",
+    "pl": "esphome",
+    "en": "Soil moisture"
+   },
+   {
+    "ei": "light.path",
+    "pl": "hue",
+    "en": "Path light"
+   },
+   {
+    "ei": "switch.awning",
+    "pl": "esphome",
+    "en": "Awning"
+   }
+  ]
+ }
+}

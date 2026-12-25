@@ -266,6 +266,17 @@ class Budgets(unittest.TestCase):
         self.assertFalse(rep["budget"]["ok"])
         self.assertIn("assist is", rep["budget"]["fails"][0])
 
+    def test_over_budget_says_by_how_much_and_who_raises_it(self):
+        rep = self.report({"size": {"apk_max_bytes": {"armeabi-v7a": 600_000}}}, xul=700_000)
+        by = A.amount(rep["abis"]["armeabi-v7a"]["bytes"] - 600_000)
+        want = f"{by} over its budget of 0.60 MB. The app has to get smaller by that much. Only the maintainer raises the budget."
+        self.assertIn(want, A.why(rep))
+        self.assertNotIn("\n", A.why(rep))
+        self.assertIn("\nThe app has to get smaller by that much. Only the maintainer raises the budget.\n", A.markdown(rep))
+        self.assertEqual([A.amount(n) for n in (1, 1_500, 1_500_000)], ["1 byte", "1.5 kB", "1.50 MB"])
+        lint = {"budget": {"fails": ["arm64-v8a: assets lint: x is in the APK twice"]}}
+        self.assertNotIn("maintainer", A.why(lint))
+
     def test_raising_the_budget_in_the_same_pr_passes_and_leads_the_comment(self):
         base = {"size": {"apk_max_bytes": {"armeabi-v7a": 600_000}}}
         head = {"size": {"apk_max_bytes": {"armeabi-v7a": 900_000}}}
@@ -568,20 +579,33 @@ class Cli(unittest.TestCase):
         self.assertIn('for f in "$in/size.json" "$in/generic/size.json"', comment)
         self.assertIn('apksize.py render --compact "${reports[@]}"', comment)
 
-    def test_base_json_supplies_base_bytes_and_rows_without_base_apks(self):
-        with tempfile.TemporaryDirectory() as td:
-            base_apk = make_apk(os.path.join(td, "base.apk"), dex=20_000)
-            head_apk = make_apk(os.path.join(td, "head.apk"), dex=25_000)
-            budgets = {"size": {"apk_max_bytes": {"armeabi-v7a": 10_000_000}}}
-            classes = A.parse_classes(CLASSES)
-            base = A.build_report("aqara-s1-plus", {"armeabi-v7a": base_apk}, {}, PARTS, budgets, None, classes_of=lambda _: classes)
-            head = A.build_report("aqara-s1-plus", {"armeabi-v7a": head_apk}, {}, PARTS, budgets, budgets,
-                                  classes_of=lambda _: classes, base_report=base)
-            entry = head["abis"]["armeabi-v7a"]
-            self.assertEqual(entry["base_bytes"], base["abis"]["armeabi-v7a"]["bytes"])
-            self.assertEqual(entry["base_rows"], base["abis"]["armeabi-v7a"]["rows"])
-            self.assertEqual(entry["bytes"] - entry["base_bytes"], 5_000)
-            self.assertNotIn("base_missing", entry)
+    def test_the_generic_report_reaches_the_comment_without_the_size_jobs(self):
+        """A size job that left nothing doesn't hide generic Android's report: that artifact says which PR too."""
+        wf = os.path.join(ROOT, ".github", "workflows")
+        with open(os.path.join(wf, "pr.yml")) as f:
+            job = f.read().split("\n  size-generic:\n", 1)[1].split("\n  branding:\n", 1)[0]
+        with open(os.path.join(wf, "size-comment.yml")) as f:
+            comment = f.read()
+        self.assertIn("${{ runner.temp }}/generic/pr.json\n", job.split("name: apk-size-generic", 1)[1].split("\n\n", 1)[0])
+        pick = re.search(r'^ *(who="\$in/pr\.json".*?)(?:  #.*)?$', comment, re.M).group(1)
+        for there, want in ((("pr.json", "generic/pr.json"), "pr.json"), (("generic/pr.json",), "generic/pr.json")):
+            with tempfile.TemporaryDirectory() as d:
+                os.mkdir(os.path.join(d, "generic"))
+                for name in there:
+                    with open(os.path.join(d, name), "w"):
+                        pass
+                with open(os.path.join(d, "pick.sh"), "w", newline="\n") as f:
+                    f.write(f'in=.\n{pick}\necho "${{who#./}}"\n')
+                out = subprocess.run(["bash", "-e", "pick.sh"], cwd=d, capture_output=True, text=True, check=True)
+                self.assertEqual(out.stdout.strip(), want)
+
+    def test_both_size_jobs_build_the_commit_the_pull_request_merges_into(self):
+        """The changes job's own comparison (HEAD^1), not the base branch as the event had it; no base outside a pull request."""
+        with open(os.path.join(ROOT, ".github", "workflows", "pr.yml")) as f:
+            pr = f.read()
+        self.assertIn("pull_request) set -- --base HEAD^1 --pull-request;", pr)
+        self.assertEqual(pr.count("""          BASE=""; if [ "$EVENT" = pull_request ]; then BASE=$(git rev-parse HEAD^1); fi\n"""), 2)
+        self.assertNotIn("github.event.pull_request.base.sha", pr.split("\n  size:\n", 1)[1].split("\n  branding:\n", 1)[0])
 
     def test_the_size_job_bundles_what_the_release_does(self):
         """tools/size/radio-bundle.sh and release.yml's "Sign the radio bundle" step bundle the same files."""

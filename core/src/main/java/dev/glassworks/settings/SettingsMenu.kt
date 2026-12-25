@@ -30,11 +30,12 @@ object SettingsMenu {
     fun requested(boolExtra: (String) -> Boolean?): Boolean =
         boolExtra(EXTRA) == true || boolExtra(LEGACY_EXTRA) == true
 
-    /** The detail under the link to the device's own settings app, last on the Screen page, quieter than the rest (#63): none. */
-    const val DEVICE_SETTINGS_DETAIL = ""
     /** The link on a device whose own settings app is the system's. */
     val ANDROID_TITLE: String get() = settingsText("settings.device.android")
 
     /** The link's name on [frame]: its own settings app's ([Frame.systemSettingsTitle]), else Android's. */
     fun deviceSettingsTitle(frame: Frame): String = frame.systemSettingsTitle ?: ANDROID_TITLE
+
+    /** The detail under it: what to know first ([Frame.systemSettingsNote]). Without one there is none, and the row is quieter than the rest (#63). */
+    fun deviceSettingsDetail(frame: Frame): String = frame.systemSettingsNote.orEmpty()
 }

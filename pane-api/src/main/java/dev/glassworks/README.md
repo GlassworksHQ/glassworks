@@ -458,6 +458,11 @@ password when the field was left empty (keep the stored one), or null for Clear.
 `SettingsChange.signIn` checks the name (no colon or spaces, at most 64) and the password (at most
 128), and refuses an empty one while none is stored. Never put a password in a log, an entity or the
 diagnostics.
+One with `digits` is the panel's own settings PIN, typed on a keypad there; the settings API and backups leave it out.
+
+**The Wi-Fi network** (`SettingsItem.Wifi`, only on the core's Network page) follows the same rule for its
+password, and its row is never in the settings API, so copying settings between panels leaves Wi-Fi alone.
+Manage asks for the panel's code before a change.
 
 **Order.** `settingsOrder` puts the core's Dashboard, Screen and Network first, then the panes'
 sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security, Labs
@@ -557,6 +562,7 @@ on the same port as the QR-code sign-in pages. The core has the whole page; a fr
 | `manage.HaSignIn` | Sign in through HA as an OAuth client of the local HA only: PKCE, `auth/current_user` must say `is_admin`, the refresh token revoked at once |
 | `manage.SessionStore` | The page's own sessions: a SHA-256 of the cookie on disk, 30 days when remembered, tied to the HA address |
 | `manage.PanelCode` | The 6-digit code on the panel's screen: one purpose and browser, 5 minutes, 5 tries, 10 wrong in 15 min locks entry |
+| `manage.ManagePin`, `settings.PinLock` | The optional PIN: asked after the panel's code and before the panel's menu, one count of wrong tries for both. `PinLock.set` and `clear` don't check who asks: call them only for the person at the open menu, a browser that gave the current PIN, or a Home Assistant administrator |
 | `manage.ManageLog`, `LogcatTail`, `Redact` | The 7-day log across reboots, fed from the app's own logcat, and the redaction for it and the diagnostics file |
 | `manage.ManageHost` | What the frame supplies: `status()` (`PanelStatus`: tiles, `PaneRow`s with a `PaneState`, the settings sections), `actions`, `diagnostics()` |
 
