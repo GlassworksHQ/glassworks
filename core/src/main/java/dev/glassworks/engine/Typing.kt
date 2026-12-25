@@ -88,7 +88,7 @@ private object Newer {
 }
 
 /** Every field of ours somebody types in: the panel hears of it ([DialogInput.typed]), whatever window it's in. Main thread. */
-@SuppressLint("AppCompatCustomView", "ViewConstructor")
+@SuppressLint("ViewConstructor", "AppCompatCustomView")
 class TypingField(context: Context) : EditText(context) {
     /** When somebody last typed in it, or in the field it took over from: [SystemClock.uptimeMillis], 0 if never. */
     var typedAt = 0L
