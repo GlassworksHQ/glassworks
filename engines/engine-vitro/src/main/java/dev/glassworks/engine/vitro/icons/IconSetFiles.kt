@@ -87,10 +87,12 @@ internal class IconSetFiles(
         }
     }
 
+    /** Each address, the first and where a redirect leads, is asked only when it's on Home Assistant's own origin ([ours]). */
     private fun open(address: String): HttpURLConnection? {
-        var target = address
+        var target = URL(address)
         repeat(MAX_REDIRECTS + 1) {
-            val conn = (URL(target).openConnection() as HttpURLConnection).apply {
+            if (!ours(target)) return null
+            val conn = (target.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 5_000
                 readTimeout = 8_000
                 instanceFollowRedirects = false
@@ -100,7 +102,7 @@ internal class IconSetFiles(
                 when (val code = conn.responseCode) {
                     200 -> { kept = true; return conn }
                     in 502..504 -> throw Failed()
-                    301, 302, 303, 307, 308 -> target = address(URL(URL(target), conn.getHeaderField("location") ?: return null).toString()) ?: return null
+                    301, 302, 303, 307, 308 -> target = runCatching { URL(target, conn.getHeaderField("location")) }.getOrNull() ?: return null
                     else -> return null
                 }
             } finally {
@@ -112,7 +114,10 @@ internal class IconSetFiles(
 
     /** [url] in full, or null when it isn't on [base]. */
     private fun address(url: String): String? =
-        runCatching { URL(URL("$base/"), url).toString() }.getOrNull()?.takeIf { it.startsWith("http") && VitroCardContext.sameOrigin(it, base) }
+        runCatching { URL(URL("$base/"), url) }.getOrNull()?.takeIf(::ours)?.toString()
+
+    private fun ours(url: URL): Boolean =
+        (url.protocol == "http" || url.protocol == "https") && VitroCardContext.sameOrigin(url.toString(), base)
 
     private fun check() {
         if (!carryOn()) throw Stopped(Why.IN_USE)
