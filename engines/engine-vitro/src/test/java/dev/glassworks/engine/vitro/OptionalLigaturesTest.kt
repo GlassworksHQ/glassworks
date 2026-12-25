@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.LogbookValueText
 import dev.glassworks.engine.vitro.cards.TodoText
@@ -136,6 +137,7 @@ class OptionalLigaturesTest {
         for ((what, v) in wrapping) {
             v.cssTypeface = VitroFonts.system(400)
             v.setTextSize(TypedValue.COMPLEX_UNIT_PX, 60f)
+            v.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT) // a second text asks for them
             fun wide(features: String?) = TextPaint(v.paint).apply { fontFeatureSettings = features }.measureText("Main Office")
             val box = ceil(wide(null)).toInt()
             assertTrue("$what: the letters apart need more than $box", wide(NO_OPTIONAL_LIGATURES) > box + 1)
