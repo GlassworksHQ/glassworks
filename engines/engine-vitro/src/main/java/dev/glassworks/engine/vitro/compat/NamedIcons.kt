@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.compat
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
@@ -18,6 +17,7 @@ import org.json.JSONObject
  */
 internal object NamedIcons {
     private val T = Catalog("vitro")
+    /** Never one of MDI's prefixes, so trimmed and in lower case such a name is its key (`MdiIcons.keyOf`). */
     private val NAME = Regex("""^\s*(?!(?:mdi|hass|hassio|hademo):)[a-z][a-z0-9_-]*:[a-z0-9_-]+\s*$""", RegexOption.IGNORE_CASE)
 
     /** What the checkers say about a native card with such an icon: they can't know what the panel finds. The site's and the audit script's say the same. */
@@ -40,7 +40,7 @@ internal object NamedIcons {
     /** The `icon` keys of a card's own config: a card it holds is walked by itself. */
     private fun collect(o: JSONObject, into: MutableSet<String>) {
         for (key in o.keys()) when (val value = o.opt(key)) {
-            is String -> if ((key == "icon" || key.endsWith("_icon")) && NAME.matches(value)) into += MdiIcons.keyOf(value)
+            is String -> if ((key == "icon" || key.endsWith("_icon")) && NAME.matches(value)) into += value.trim().lowercase()
             is JSONObject -> if (key != "card") collect(value, into)
             is JSONArray -> if (key != "cards") for (i in 0 until value.length()) value.optJSONObject(i)?.let { collect(it, into) }
         }

@@ -416,6 +416,9 @@ class IconSetsTest {
         val stack = """{"type": "vertical-stack", "cards": [{"type": "tile", "entity": "a.b", "icon": " PHU:Ard "}, {"type": "entities", "entities": [{"entity": "a.b", "icon": "hue:bulb"}]}]}"""
         val others = """{"type": "tile", "entity": "a.b", "icon": "mdi:lamp"}, {"type": "tile", "entity": "a.b", "name": "kuf:no"}, {"type": "custom:acme-card", "icon": "kuf:theirs"}"""
         assertEquals(setOf("phu:ard", "hue:bulb"), views("$stack, $others").views[0].namedIcons)
+        for (name in listOf(" PHU:Ard ", "hue:Bulb-Group", "tst:a_b")) {
+            assertEquals("the key IconSets has it by", setOf(MdiIcons.keyOf(name)), views("""{"type": "tile", "entity": "a.b", "icon": "$name"}""").views[0].namedIcons)
+        }
     }
 
     /** One script never answers: Home Assistant's page may get it, so the view needn't wait for hours. */
