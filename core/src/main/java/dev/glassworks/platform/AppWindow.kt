@@ -19,20 +19,14 @@ internal object AppWindow {
      */
     fun onSplashEnd(activity: Activity, gone: (icon: View?) -> Unit): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
-        listen(activity, gone)
+        Api31.onSplashEnd(activity, gone)
         return true
-    }
-
-    @TargetApi(Build.VERSION_CODES.S)
-    private fun listen(activity: Activity, gone: (View?) -> Unit) = activity.splashScreen.setOnExitAnimationListener { splash ->
-        gone(splash.iconView)
-        splash.remove()
     }
 
     /** The radius of the screen's own corners in pixels, 0 where Android doesn't say (before 12). */
     fun corner(view: View): Float {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
-        return view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+        return Api31.corner(view)
     }
 
     /** [turn] can move a view: Android 10 and later. */
@@ -41,5 +35,16 @@ internal object AppWindow {
     /** Draws [view] through [matrix], with nothing laid out again; null puts it back. Nothing where it can't ([turns]). */
     fun turn(view: View, matrix: Matrix?) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) view.setAnimationMatrix(matrix)
+    }
+
+    /** Loaded only where these calls exist: a class that names them fails verification on an older Android. */
+    @TargetApi(Build.VERSION_CODES.S)
+    private object Api31 {
+        fun onSplashEnd(activity: Activity, gone: (View?) -> Unit) = activity.splashScreen.setOnExitAnimationListener { splash ->
+            gone(splash.iconView)
+            splash.remove()
+        }
+
+        fun corner(view: View): Float = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
     }
 }

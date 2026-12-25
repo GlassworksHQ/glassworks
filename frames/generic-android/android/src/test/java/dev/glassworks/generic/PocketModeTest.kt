@@ -371,6 +371,7 @@ class PocketModeTest {
     @Test fun backOnTheLoginPageLeavesTheAppAndKeepsThePage() {
         val a = vitroPocket()
         fun nativeShown() = views(a.window.decorView).any { it.javaClass.simpleName == "VitroView" && it.isShown }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10)) // Vitro's own view waits over a page that never says it's ready
         assertFalse("the browser shows the login page", nativeShown())
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()
