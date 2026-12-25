@@ -69,6 +69,8 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.SetupState
+import dev.glassworks.setup.ShardsNote
+import dev.glassworks.setup.ShardsStep
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.ui.SetupLight
@@ -424,6 +426,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
             else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
         )
+        glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
         // The app restarted at setup's very end: on with the dashboard opening, over the connecting screen.
         SetupPrefs(this).takeOpening()?.let { o ->
             Log.i(TAG, "Setup screen: opening the dashboard after the app's restart")
@@ -721,9 +724,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             glassworks.setupHotspot?.cancel() // setup is over: its hotspot too (#197)
             hotspotAsked = false
             val shards = glassworks.setupShards(this)
-            // A shard that still downloads doesn't hold the dashboard up: it starts with the app's next start.
-            val restart = glassworks.restartAfterSetup || shards?.needsRestart == true
-            if (restart) glassworks.restartAfterSetup = false
+            // One restart for all of it: a shard that still downloads doesn't hold the dashboard up, nor is it worth a
+            // restart of its own to come. The dashboard tells what became of it ([syncShardsNote]).
+            val restart = glassworks.restartAfterSetup || (shards?.needsRestart == true && !shards.busy)
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
@@ -736,14 +739,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
     private fun restartIntoDashboard() {
-        val shards = glassworks.setupShards(this)
-        // Never halfway through a shard's install; its download has its own time limits.
-        if (shards?.busy == true && shardsWaited++ < SHARDS_WAIT_S) { handler.postDelayed(::restartIntoDashboard, 1_000); return }
-        SetupPrefs(this).markOpening(SetupLight.now, shards?.added ?: 0)
+        glassworks.restartAfterSetup = false // only now: setup may come back first (Wi-Fi went), and end again
+        // A download it cuts off is taken up again by the next start ([ShardsInSetup.start]).
+        SetupPrefs(this).markOpening(SetupLight.now, glassworks.setupShards(this)?.added ?: 0)
         restartProcess()
     }
-
-    private var shardsWaited = 0
 
     /** How the dashboard under the setup screen is doing, for the plate that unfolds into it. */
     private fun dashboardState(): SetupOverlay.PageState = when {
@@ -769,7 +769,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** Every step a preview can show: all the panes' steps, as if every pane were on. */
-    private fun previewFlow() = SetupFlow.ids(setupPanes.isNotEmpty(), paneSteps.map { it.id }, deviceSteps.map { it.id })
+    private fun previewFlow() = SetupFlow.ids(setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps())
+
+    /** The device's own steps, without the shards' where there is none to add ([SetupOverlay] leaves it out too). */
+    private fun previewOwnSteps() = deviceSteps.map { it.id }.filter { it != ShardsStep.ID || glassworks.setupShards(this)?.offers?.isNotEmpty() == true }
 
     private fun setupModel(d: dev.glassworks.setup.SetupDecision, step: String, done: Set<String>, preview: Boolean) =
         SetupOverlay.Model(
@@ -846,7 +849,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      */
     private fun applySetupPreview(intent: Intent) {
         val asked = intent.getStringExtra("setup_step")
-        val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, deviceSteps.map { it.id })
+        val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps())
         if (asked != null && step == null) Log.e(TAG, "setup_step '$asked' is not a step: ${previewFlow()}")
         when {
             intent.getBooleanExtra("show_signin", false) -> startSetupPreview(SetupFlow.SIGNIN)
@@ -1488,10 +1491,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * steps aside while something does and comes back after. Every setup tick, so it follows those within 2 s.
      */
     private fun syncCornerHint() {
+        syncShardsNote()
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
         val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
-            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || shardsNoteUp
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
@@ -1499,6 +1503,29 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private var cornerHintAdded = false
+
+    private val shardsNote by lazy {
+        ShardsNote(this).apply {
+            onTold = { says -> glassworks.setupShards(this@MainActivity)?.told(says.those); syncCornerHint() }
+            onRestart = { says -> glassworks.setupShards(this@MainActivity)?.told(says.those); restartProcess() }
+            root.addView(this, android.widget.FrameLayout.LayoutParams(-1, -1))
+        }
+    }
+
+    /** The note is on the dashboard: the corner hint, which has the same place, waits. */
+    private var shardsNoteUp = false
+
+    /** What became of a shard picked in setup, on the dashboard once nothing covers it. Every setup tick, as the hint. */
+    private fun syncShardsNote() {
+        val says = if (touchScreen) glassworks.setupShards(this)?.let(ShardsNote::of) else null
+        if (says == null && !shardsNoteUp) return
+        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
+            threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null
+        val now = says?.takeIf { !covered }
+        if ((now != null) != shardsNoteUp) Log.i(TAG, "Shards note: ${if (now != null) "shown" else "hidden"}")
+        shardsNoteUp = now != null
+        shardsNote.show(now)
+    }
 
     /**
      * Got it, or the gesture opened the menu: the hint goes for good. The menu opened another way (the notification)
@@ -2032,8 +2059,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         const val HOLD_CAPTURE_MS = 100L
         private const val SETUP_TICK_MS = 2_000L
 
-        /** How long setup's restart waits for a shard that still downloads. */
-        private const val SHARDS_WAIT_S = 30
         private const val SETTINGS_TICK_MS = 2_000L
         /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */
         private const val NOT_READY = "not ready"

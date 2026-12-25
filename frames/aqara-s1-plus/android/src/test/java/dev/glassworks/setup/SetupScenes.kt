@@ -72,6 +72,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         save("05-signin")
         // Signed in: the second plate lands, and it says hi until its time is over.
         s.greet("Alex Rivera", light)
+        watch()
         s.render(at(SetupFlow.HA))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_800))
         Mockup.layout(s, w, h)

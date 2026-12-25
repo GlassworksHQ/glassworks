@@ -122,7 +122,9 @@ class GlassworksRuntime(
     override fun setupShards(context: Context): ShardsInSetup? = synchronized(this) {
         val host = extensions.takeIf { touch } ?: return null
         val ctx = context.applicationContext
-        shardsInSetup ?: ShardsInSetup({ host.offers(ctx) }, { id, done -> host.installAndEnable(ctx, listOf(id), done) }).also { shardsInSetup = it }
+        shardsInSetup ?: SetupPrefs(ctx).let { kept ->
+            ShardsInSetup({ host.offers(ctx) }, { id, done -> host.installAndEnable(ctx, listOf(id), done) }, { kept.extrasOutcome }, { kept.extrasOutcome = it })
+        }.also { shardsInSetup = it }
     }
 
     /** The frame's screen takes a tap: read once, when setup first asks (a binder call). */

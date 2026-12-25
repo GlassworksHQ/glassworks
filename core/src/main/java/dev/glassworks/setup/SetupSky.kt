@@ -42,9 +42,9 @@ class SetupSky(private val dp: Float) : Drawable() {
     /** The light it's in, or turning to. */
     val light: SetupLight get() = to.light
 
-    /** How far the new light has come in, 0 to 1. */
+    /** How far the new light has come in, 0 to 1. The old one's picture goes with it. */
     var mix = 1f
-        set(v) { field = v; invalidateSelf() }
+        set(v) { field = v; if (v >= 1f) from = null; invalidateSelf() }
 
     /** How much of the sky there is: it goes as the dashboard comes. */
     var shown = 1f
@@ -54,27 +54,34 @@ class SetupSky(private val dp: Float) : Drawable() {
         if (light == to.light) return
         from = to
         to = Glows(light)
-        shade(to, bounds)
         mix = 0f
     }
 
-    override fun onBoundsChange(bounds: Rect) {
-        shade(to, bounds)
-        from?.let { shade(it, bounds) }
+    /** Setup is off the screen: back to the brand's light, and no picture kept. The next one is made when it's drawn. */
+    fun rest() {
+        to = Glows(SetupLight.BRAND)
+        mix = 1f
+        shown = 1f
     }
 
+    /** How many pictures it holds. Tests. */
+    val pictures: Int get() = listOfNotNull(from, to).count { it.baked != null }
+
+    override fun onBoundsChange(bounds: Rect) {
+        for (g in listOfNotNull(from, to)) { g.top.shader = null; g.baked = null }
+    }
+
+    /** Made when it's first drawn: a panel that is set up never draws it, and makes nothing. */
     private fun shade(g: Glows, b: Rect) {
-        if (b.isEmpty) return
+        if (g.top.shader != null || b.isEmpty) return
         val glows = glows(g.light, b.width(), b.height())
         g.top.shader = glow(b, glows[0], g.light.a)
         g.bottom.shader = glow(b, glows[1], g.light.b)
         val w = (b.width() + 1) / 2
         val h = (b.height() + 1) / 2
-        if (g.baked?.let { it.width == w && it.height == h } == true) return
-        g.baked = null
         Bakery.bake("setup sky ${w}x$h", { bake(glows, w, h) }) { made ->
             // Another size since, or a light that was turned from again: only the last one asked for is kept.
-            if ((g === to || g === from) && (bounds.width() + 1) / 2 == made.width && (bounds.height() + 1) / 2 == made.height) {
+            if ((g === to || g === from) && g.top.shader != null && (bounds.width() + 1) / 2 == made.width && (bounds.height() + 1) / 2 == made.height) {
                 g.baked = made
                 invalidateSelf()
             }
@@ -88,18 +95,40 @@ class SetupSky(private val dp: Float) : Drawable() {
     }
 
     override fun draw(canvas: Canvas) {
-        val b = bounds
         if (shown <= 0f) return
-        night.alpha = part(1f)
-        canvas.drawRect(b, night)
-        if (mix < 1f) from?.let { paint(canvas, it, 1f - mix) }
-        paint(canvas, to, mix)
+        shade(to, bounds)
+        from?.let { shade(it, bounds) }
+        val new = to.baked
+        val old = from
+        // Pictures are opaque: the new one comes in over the old one at full strength, so there's no dip on the way.
+        // Without pictures the glows are see-through: the night, and each at its share.
+        if (new != null) {
+            if (old != null && mix < 1f) under(canvas, old)
+            picture(canvas, to, new, mix)
+        } else {
+            night.alpha = part(1f)
+            canvas.drawRect(bounds, night)
+            if (old != null && mix < 1f) old.baked?.let { picture(canvas, old, it, 1f - mix) } ?: glows(canvas, old, 1f - mix)
+            glows(canvas, to, mix)
+        }
     }
 
-    private fun paint(canvas: Canvas, g: Glows, k: Float) {
+    private fun under(canvas: Canvas, g: Glows) {
+        val b = g.baked
+        if (b != null) return picture(canvas, g, b, 1f)
+        night.alpha = part(1f)
+        canvas.drawRect(bounds, night)
+        glows(canvas, g, 1f)
+    }
+
+    private fun picture(canvas: Canvas, g: Glows, b: Bitmap, k: Float) {
+        g.picture.alpha = part(k)
+        canvas.drawBitmap(b, null, bounds, g.picture)
+    }
+
+    private fun glows(canvas: Canvas, g: Glows, k: Float) {
         val a = part(k)
         if (a == 0) return
-        g.baked?.let { g.picture.alpha = a; canvas.drawBitmap(it, null, bounds, g.picture); return }
         g.top.alpha = a
         g.bottom.alpha = a
         canvas.drawRect(bounds, g.top)

@@ -49,9 +49,14 @@ class SetupShapesTest {
 
     /** The button that goes on is whole on the screen, not under its edge or its scroll. */
     private fun wayOn(at: String, s: View, w: Int, h: Int) {
-        val go = SetupEyes.shown(s).firstOrNull { it.isClickable && it.text.toString() in listOf("That's my home", "Continue", "Open", "Connect") } ?: return
+        val go = SetupEyes.shown(s).firstOrNull { it.isClickable && it.text.toString() in listOf("That's my home", "Continue", "Open Home", "Connect", "Allow camera access") }
+        assertEquals("$at has a button that goes on", at !in byThemselves, go != null)
+        if (go == null) return
         assertTrue("$at: '${go.text}' is whole on the screen", SetupEyes.whole(s, go))
     }
+
+    /** The scenes that go on by themselves, or by something on a row or on a phone. */
+    private val byThemselves = setOf("01-wifi", "02-wifi-joining", "05-signin", "06-hello", "07-add", "14-opening")
 
     private fun spoken(at: String, s: View, w: Int, h: Int) {
         val dp = s.resources.displayMetrics.density
@@ -82,15 +87,26 @@ class SetupShapesTest {
     /** A slow panel keeps no picture of the step that goes, and nothing on it moves for ever. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aSlowPanelDrawsLess() {
+        var rings = false
+        var turned = 1f
         fun pictures(slow: Boolean): Int {
             var most = 0
+            rings = false
+            turned = 1f
             SetupScenes(1440, 720, { TestFrames.s1() }) { _, _ -> }.apply {
                 overlay.slow = slow
-                watch = { most = maxOf(most, SetupEyes.views(overlay).filterIsInstance<ImageView>().count { it.isShown && (it.drawable as? BitmapDrawable)?.bitmap?.let { b -> b.width > 300 } == true }) }
+                watch = {
+                    rings = rings || SetupEyes.views(overlay).filterIsInstance<SetupStage>().single().rings
+                    turned = minOf(turned, (overlay.background as SetupSky).mix)
+                    most = maxOf(most, SetupEyes.views(overlay).filterIsInstance<ImageView>().count { it.isShown && (it.drawable as? BitmapDrawable)?.bitmap?.let { b -> b.width > 300 } == true })
+                }
             }.all()
             return most
         }
         assertEquals("a slow panel", 0, pictures(slow = true))
+        assertTrue("no rings that go on for ever", !rings)
+        assertEquals("the sky has its new light at once", 1f, turned, 0f)
         assertEquals("any other: the step that goes fades as a picture", 1, pictures(slow = false))
+        assertTrue("its rings go on, and the sky turns", rings && turned < 1f)
     }
 }

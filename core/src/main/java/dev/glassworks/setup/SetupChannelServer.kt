@@ -45,11 +45,12 @@ object SetupChannelServer {
     fun start(context: Context, runtime: Glassworks) {
         if (server != null) return
         val app = context.applicationContext
-        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output ->
-            val backend = AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true }
-            channels(app, runtime, backend)({ true }).serve(input, output)
-        }.also { it.start() }
+        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output -> usb(app, runtime).serve(input, output) }.also { it.start() }
     }
+
+    /** A connection over USB: Kiln's. Public for tests. */
+    fun usb(app: Context, runtime: Glassworks): SetupChannel =
+        channels(app, runtime, AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true })({ true })
 
     /**
      * Makes a channel per connection, over the panes' steps as setup takes them (Glassworks.setupSteps). [mayChange]

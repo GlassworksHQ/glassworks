@@ -65,6 +65,8 @@ class DeviceSetupStepsTest {
         val mirror = KioskApp.runtime(TestFrames.mirror(app), build = AppBuild("1.0.0", 10000, debug = false))
         assertTrue("no touch: nobody could tap its buttons", mirror.deviceSetupSteps(app).none { it.id == ThisDeviceStep.ID })
         assertTrue(mirror.deviceSetupSteps(app).none { it.id == "dashboard" })
+        assertTrue(mirror.deviceSetupSteps(app).none { it.id == dev.glassworks.setup.ShardsStep.ID })
+        assertEquals(null, mirror.setupShards(app))
         val tablet = KioskApp.runtime(TestFrames.tablet(app), build = AppBuild("1.0.0", 10000, debug = false))
         assertEquals(listOf(ShardsStep.ID, ThisDeviceStep.ID, SilentUpdatesStep.ID, "dashboard"), tablet.deviceSetupSteps(app).map { it.id })
     }

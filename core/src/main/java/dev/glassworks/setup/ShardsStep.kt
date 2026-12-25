@@ -12,11 +12,12 @@ import dev.glassworks.PanelExtensions
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
-import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.LineIcon
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val T = Catalog("onboarding")
 
@@ -24,7 +25,8 @@ private val T = Catalog("onboarding")
  * Setup's "Add a little extra?" (#1878): the official shards this panel can run and doesn't have, all off to start with.
  * Continue downloads the picked ones ([ShardsInSetup]) and goes on as soon as they're in, or after [WAIT_MS] while they
  * still come: a shard never holds setup up. One that couldn't be added is said in one line, and the next Continue goes
- * on, or tries again where it was picked again. Never required; [answered] keeps the answer across restarts. Kiln asks the same on its own screen, and answers this.
+ * on, or tries again where it was picked again. One that fails later is told on the dashboard ([ShardsNote]). Never
+ * required; [answered] keeps the answer across restarts. Kiln asks the same on its own screen, and answers this.
  */
 class ShardsStep(
     private val shards: ShardsInSetup,
@@ -36,8 +38,6 @@ class ShardsStep(
     override val reason: String get() = T("onboarding.extras.title")
 
     override fun done(): Boolean = answered() || shards.offers.isEmpty()
-
-    override val ops = mapOf("answer" to SetupOp { markAnswered(); null })
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
@@ -51,12 +51,15 @@ class ShardsStep(
 
         override fun bind(card: SetupCard, entered: Boolean) {
             if (entered) { adding = false; problem = null; main.removeCallbacks(goOn) }
+            // What failed after setup had gone on: whoever comes back here reads it here.
+            if (!host.preview && !adding && !shards.busy) shards.failures.takeIf { it.isNotEmpty() }?.let { problem = said(it); shards.told(it) }
             fill()
             card.title(T("onboarding.extras.title"))
             card.body(T("onboarding.extras.body"))
             for ((offer, tile) in tiles) {
-                val on = shards.picked(offer.id)
-                tile.say(offer.name, line(offer), word = if (on) T("onboarding.extras.added") else T("onboarding.extras.add"))
+                val on = shards.picked(offer.id, host.preview)
+                val uses = T("onboarding.extras.uses", "what" to PanelExtensions.usesInWords(offer.uses))
+                tile.say(offer.name, "${line(offer)}\n$uses", word = if (on) T("onboarding.extras.picked") else T("onboarding.extras.add"))
                 tile.on = on
                 tile.isEnabled = !adding
             }
@@ -74,7 +77,7 @@ class ShardsStep(
             rows.removeAllViews()
             tiles = shards.offers.mapIndexed { i, offer ->
                 offer to ChoiceTile(context, icon(offer.id), wide = true, ChoiceTile.Role.SWITCH).also { t ->
-                    t.onTap = { if (!adding) { shards.pick(offer.id, !shards.picked(offer.id)); problem = null; host.redraw() } }
+                    t.onTap = { if (!adding) { shards.pick(offer.id, !shards.picked(offer.id, host.preview), host.preview); problem = null; host.redraw() } }
                     rows.addView(t, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = (10 * context.resources.displayMetrics.density).toInt() })
                 }
             }
@@ -84,15 +87,14 @@ class ShardsStep(
             if (host.preview || shards.nothingToAdd) return next()
             problem = null
             adding = true
-            host.redraw()
+            host.redraw() // no way back meanwhile: a button that works hides it (SetupOverlay)
             main.postDelayed(goOn, WAIT_MS)
-            shards.add { failed ->
-                if (!adding) { shards.failedLate += failed; return@add } // setup went on without it: the end says so
-                if (failed.isEmpty()) return@add next()
+            shards.add {
+                if (!adding) return@add // setup went on without it: the dashboard tells ([ShardsNote])
+                if (shards.failures.isEmpty()) return@add next()
                 adding = false
                 main.removeCallbacks(goOn)
-                problem = said(failed)
-                host.redraw()
+                host.redraw() // says it
             }
         }
 
@@ -120,34 +122,44 @@ class ShardsStep(
             else -> offer.description
         }
 
-        /** Why each didn't come, in one line. */
-        fun said(failed: Map<String, String>): String = T("onboarding.extras.failed", "names" to failed.keys.joinToString(), "why" to failed.values.first())
+        /** Why each didn't come, a line for each reason. */
+        fun said(failed: List<ShardsInSetup.Fate>): String = failed.groupBy { it.why.orEmpty() }
+            .map { (why, those) -> T("onboarding.extras.failed", "names" to those.joinToString { it.name }, "why" to why) }.joinToString("\n")
     }
 }
 
 /**
- * The shards picked in setup and what came of them, once per process. They're downloaded one after the other, so one that
- * fails takes no other with it. A new one starts with the app's next start: setup restarts it once, at its very end
- * ([needsRestart]). Main thread, but for what [install] runs.
+ * The shards picked in setup and what became of each, so nobody who picked one is left wondering: it came, or it failed
+ * and why. Kept on disk ([load], [save]) until it was told, on the step or on the dashboard ([ShardsNote]): the app may
+ * restart in between, at setup's own end too. A download that a restart cut off is taken up again, once ([start]).
+ *
+ * They're downloaded one after the other, so one that fails takes no other with it. A new one starts with the app's next
+ * start: setup restarts it once, at its very end ([needsRestart]). Main thread, but for what [install] runs.
  */
 class ShardsInSetup(
     private val read: () -> List<PanelExtensions.Offer>,
     private val install: (id: String, done: (String?) -> Unit) -> Unit,
+    private val load: () -> String? = { null },
+    private val save: (String?) -> Unit = {},
     private val post: (() -> Unit) -> Unit = Handler(Looper.getMainLooper()).let { h -> { block -> h.post(block) } },
 ) {
+    enum class State { ADDING, AGAIN, CAME, FAILED }
+
+    /** What became of one that was picked. [why] it failed, in the panel's words. */
+    class Fate(val id: String, val name: String, val state: State, val why: String? = null)
+
     /** What the panel could add when setup asked first: it stays as shards are added, so their tiles do. */
     val offers: List<PanelExtensions.Offer> by lazy { runCatching(read).getOrDefault(emptyList()) }
 
     private val wanted = LinkedHashSet<String>()
+
+    /** What a preview picked: nothing of it is ever added, nor on when setup asks for real. */
+    private val tryOut = HashSet<String>()
+
     private val tried = HashSet<String>()
     private val waiting = ArrayDeque<String>()
-    private val told = ArrayList<(Map<String, String>) -> Unit>()
-
-    /** Names of the shards that couldn't be added this time, and why. */
-    private val failed = LinkedHashMap<String, String>()
-
-    /** Those that failed after setup had gone on: nobody was told yet. */
-    val failedLate = LinkedHashMap<String, String>()
+    private val told = ArrayList<() -> Unit>()
+    private val fates = LinkedHashMap<String, Fate>()
 
     /** How many were added. */
     var added = 0
@@ -158,23 +170,56 @@ class ShardsInSetup(
         private set
 
     /** A shard was added, and starts with the app. */
-    var needsRestart = false
-        private set
+    val needsRestart: Boolean get() = ready.isNotEmpty()
 
-    fun picked(id: String) = id in wanted
-    fun pick(id: String, on: Boolean) { if (id !in tried) { if (on) wanted += id else wanted -= id } }
+    /** Those that couldn't be added, and nobody was told yet. */
+    val failures: List<Fate> get() = fates.values.filter { it.state == State.FAILED }
+
+    /** Those that were added since the app started: they run from its next start on. */
+    val ready: List<Fate> get() = fates.values.filter { it.state == State.CAME }
+
+    fun picked(id: String, preview: Boolean = false) = id in if (preview) tryOut else wanted
+
+    fun pick(id: String, on: Boolean, preview: Boolean = false) {
+        if (preview) { if (on) tryOut += id else tryOut -= id }
+        else if (id !in tried) { if (on) wanted += id else wanted -= id }
+    }
+
+    fun forgetPreview() = tryOut.clear()
 
     val nothingToAdd: Boolean get() = wanted.all { it in tried }
 
-    /** Adds the picked ones, then tells [done] those that failed: none when all went well. */
-    fun add(done: (Map<String, String>) -> Unit) {
-        if (!busy) failed.clear()
-        waiting += wanted.filter { it !in tried }
-        waiting.forEach { failedLate -= name(it) }
+    /**
+     * The app started: those that were in by then run now. A download that the restart cut off starts again, and one that
+     * was cut off twice is said to have failed.
+     */
+    fun start() {
+        val kept = runCatching { parse(load()) }.getOrDefault(emptyList())
+        if (kept.isEmpty() || fates.isNotEmpty()) return
+        for (f in kept) when {
+            f.state == State.FAILED -> fates[f.id] = f
+            f.state == State.CAME || offers.none { it.id == f.id } -> {} // it's there, and runs
+            f.state == State.AGAIN -> fates[f.id] = Fate(f.id, f.name, State.FAILED, T("onboarding.extras.cut_off"))
+            else -> { fates[f.id] = Fate(f.id, f.name, State.AGAIN); wanted += f.id }
+        }
+        keep()
+        if (!nothingToAdd) add {}
+    }
+
+    /** Adds the picked ones, then calls [done]: [failures] has those that couldn't be. */
+    fun add(done: () -> Unit) {
+        for (id in wanted.filter { it !in tried }) {
+            waiting += id
+            if (fates[id]?.state != State.AGAIN) fates[id] = Fate(id, name(id), State.ADDING)
+        }
+        keep()
         tried += wanted
         told += done
         if (!busy) { busy = true; next() }
     }
+
+    /** They were told: nothing more to say about them. */
+    fun told(those: List<Fate>) { those.forEach { fates -= it.id }; keep() }
 
     private fun name(id: String) = offers.firstOrNull { it.id == id }?.name ?: id
 
@@ -182,15 +227,25 @@ class ShardsInSetup(
         val id = waiting.removeFirstOrNull()
         if (id == null) {
             busy = false
-            val failures = failed.toMap()
-            told.toList().also { told.clear() }.forEach { it(failures) }
+            told.toList().also { told.clear() }.forEach { it() }
             return
         }
         fun ended(why: String?) = post {
-            if (why == null) { needsRestart = true; added++ }
-            else { wanted -= id; tried -= id; failed[name(id)] = why } // it can be picked again
+            if (why == null) { added++; fates[id] = Fate(id, name(id), State.CAME) }
+            else { wanted -= id; tried -= id; fates[id] = Fate(id, name(id), State.FAILED, why) } // it can be picked again
+            keep()
             next()
         }
         runCatching { install(id, ::ended) }.onFailure { ended(it.message ?: it::class.java.simpleName) }
+    }
+
+    private fun keep() = save(if (fates.isEmpty()) null else JSONArray(fates.values.map { f ->
+        JSONObject().put("id", f.id).put("name", f.name).put("state", f.state.name).put("why", f.why)
+    }).toString())
+
+    private fun parse(kept: String?): List<Fate> = JSONArray(kept ?: return emptyList()).let { a ->
+        (0 until a.length()).map(a::getJSONObject).map { o ->
+            Fate(o.getString("id"), o.getString("name"), State.valueOf(o.getString("state")), o.optString("why").ifEmpty { null })
+        }
     }
 }
