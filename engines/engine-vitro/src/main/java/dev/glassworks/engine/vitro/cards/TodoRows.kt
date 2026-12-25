@@ -349,8 +349,9 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val extra = (if (item.due != null) 1 else 0) + (if (item.description != null) 1 else 0)
         if (!modern) return if (isMultiline(item)) 16f + 21f * (1 + extra) else 40f
         // `ha-row-item`: 12 px above and below; a multiline row's column has 8 px more on each side.
-        // The delete button is 48 px in the same padding.
-        if (!isMultiline(item)) return 24f + maxOf(if (deletes) TODO_DELETE else 20f, 14f * 1.6f * ctx.theme.fontScale)
+        // The delete button is 48 px in the same padding, the drag handle 24.
+        val end = if (host.reorder != null && !item.completed) TodoReorder.ICON else if (deletes) TODO_DELETE else 20f
+        if (!isMultiline(item)) return 24f + maxOf(end, 14f * 1.6f * ctx.theme.fontScale)
         return multilineHeight(1, extra)
     }
 

@@ -190,7 +190,7 @@ internal class TodoReorder(
     fun handle(item: TodoItem, row: View, enabled: Boolean, color: Int, gapCss: Float, slotCss: Float): View = TodoHandle(ctx.context, item.uid).apply {
         val into = ctx.px(HANDLE - slotCss - EARLY)
         addView(MdiIconView(ctx.context).apply { setIcon("mdi:drag-horizontal-variant", color) },
-            FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER_VERTICAL or if (pageRtl(card)) Gravity.RIGHT else Gravity.LEFT).apply {
+            FrameLayout.LayoutParams(ctx.px(ICON), ctx.px(ICON), Gravity.CENTER_VERTICAL or if (pageRtl(card)) Gravity.RIGHT else Gravity.LEFT).apply {
                 val side = ctx.px(4f + EARLY)
                 if (pageRtl(card)) rightMargin = side else leftMargin = side
             })
@@ -211,6 +211,9 @@ internal class TodoReorder(
         /** The handle's touch area, CSS px, of which [EARLY] are in the gap before its icon. */
         private const val HANDLE = 48f
         private const val EARLY = 4f
+
+        /** The handle's icon, CSS px. From 2026.12 a row is as high as it needs. */
+        const val ICON = 24f
 
         const val UP = "ui.panel.config.automation.editor.move_up"
         const val DOWN = "ui.panel.config.automation.editor.move_down"

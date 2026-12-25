@@ -135,7 +135,8 @@ class TodoReorderTest {
         assertTrue("$texts", "Reorder items" in texts && "Active" !in texts && "No status" !in texts)
         assertEquals("one list in Home Assistant's order, the done ones under it", listOf("a", "x", "b", "d"), names)
         assertEquals("each that isn't done", listOf("a", "x", "b"), handles.map { it.uid })
-        assertTrue("48 px wide", handles.all { it.width == 48 && it.height == (it.parent as View).height })
+        assertEquals("48 px each way", listOf(48 to 48), handles.map { it.width to it.height }.distinct())
+        assertTrue("the whole row's height", handles.all { it.height == (it.parent as View).height })
         val tops = handles.map { h -> IntArray(2).also(h::getLocationOnScreen)[1] }
         assertEquals("one right after the other", tops.drop(1), tops.zip(handles) { y, h -> y + h.height }.dropLast(1))
         menu("Exit reorder mode")
