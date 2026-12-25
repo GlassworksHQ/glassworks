@@ -4,17 +4,16 @@
 // a set of values, formats, units and number formats, and writes what it answers into the fixture Vitro's port must match
 // (`MultiEntityRowModelTest`).
 //
-// What it touches: reads five source files of that tag from GitHub (checked against the hashes below) into the cache folder,
-// and writes engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/rows/multiple-entity-row.json. No Home Assistant.
+// What it touches: reads five source files of that tag from GitHub (checked against the hashes below), keeps them in
+// memory, and writes engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/rows/multiple-entity-row.json. No Home Assistant.
 //
 //   node tools/vitro-parity/multiple-entity-row-oracle.mjs          # write the fixture
 //   node tools/vitro-parity/multiple-entity-row-oracle.mjs --check  # exit 1 when it differs
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
-import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const TAG = 'v4.13.1';
 const FILES = {
@@ -26,29 +25,35 @@ const FILES = {
 };
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = resolve(here, '../../engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/rows/multiple-entity-row.json');
-const cache = join(process.env.GW_PERF_CACHE || join(homedir(), '.cache/glassworks-perf'), `multiple-entity-row-${TAG}`);
 
+// The files stay in memory: each one checked, then loaded from there under a scheme of its own.
+const sources = new Map();
 for (const [file, sha256] of Object.entries(FILES)) {
-  const to = join(cache, file);
-  if (!existsSync(to)) {
-    const r = await fetch(`https://raw.githubusercontent.com/benct/lovelace-multiple-entity-row/${TAG}/src/${file}`);
-    if (!r.ok) throw new Error(`${file}: ${r.status}`);
-    mkdirSync(dirname(to), { recursive: true });
-    writeFileSync(to, Buffer.from(await r.arrayBuffer()));
-  }
-  const got = createHash('sha256').update(readFileSync(to)).digest('hex');
-  if (got !== sha256) throw new Error(`${to} isn't the pinned ${file} (sha256 ${got})`);
+  const r = await fetch(`https://raw.githubusercontent.com/benct/lovelace-multiple-entity-row/${TAG}/src/${file}`);
+  if (!r.ok) throw new Error(`${file}: ${r.status}`);
+  const bytes = Buffer.from(await r.arrayBuffer());
+  const got = createHash('sha256').update(bytes).digest('hex');
+  if (got !== sha256) throw new Error(`${file} isn't the pinned one (sha256 ${got})`);
+  sources.set(`mer-src:${file}`, bytes.toString('utf8'));
 }
+// The templates' module (TypeScript, with lit) is needed for one test of a string.
+sources.set('mer-src:templates.js', 'export const hasTemplate = () => false');
 
-// Its imports have no extension, and the templates' module (TypeScript, with lit) is needed for one test of a string.
+// Its imports have no extension.
 registerHooks({
   resolve(spec, ctx, next) {
-    if (spec === './templates') return { url: 'data:text/javascript,export const hasTemplate = () => false', shortCircuit: true };
-    return next(spec.startsWith('.') && !spec.endsWith('.js') ? `${spec}.js` : spec, ctx);
+    if (sources.has(spec)) return { url: spec, shortCircuit: true };
+    if (!ctx.parentURL?.startsWith('mer-src:')) return next(spec, ctx);
+    const from = new URL(ctx.parentURL.slice('mer-src:'.length), 'file:///');
+    const url = `mer-src:${new URL(spec, from).pathname.slice(1).replace(/(\.js)?$/, '.js')}`;
+    if (!sources.has(url)) throw new Error(`${ctx.parentURL} imports ${spec}, which isn't in FILES`);
+    return { url, shortCircuit: true };
   },
-  load(url, ctx, next) { return next(url, url.startsWith('file:') ? { ...ctx, format: 'module' } : ctx); },
+  load(url, ctx, next) {
+    return sources.has(url) ? { format: 'module', source: sources.get(url), shortCircuit: true } : next(url, ctx);
+  },
 });
-const { entityStateDisplay } = await import(pathToFileURL(join(cache, 'entity.js')).href);
+const { entityStateDisplay } = await import('mer-src:entity.js');
 
 // What Home Assistant formats itself isn't the card's: those answers are left out.
 const HA = Symbol('ha');

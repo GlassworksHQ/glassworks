@@ -221,7 +221,7 @@ class MultiEntityRowTest {
     @Test fun aNewValueLaysOutItsRowAlone() {
         garden()
         fun power(i: Int, watts: String) = put("sensor.power$i", watts, "unit_of_measurement" to "W")
-        (1..6).forEach { power(it, "1200") }
+        for (i in 1..6) power(i, "1200")
         var asked = 0
         var measured = 0
         val page = object : FrameLayout(activity) {
@@ -237,7 +237,10 @@ class MultiEntityRowTest {
         fun shown(i: Int) = ParityViews.all(views[i]).filterIsInstance<TextView>().first { "W" in it.text }
         asked = 0
         measured = 0
-        for (step in 1..10) { (1..6).forEach { power(it, "${1200 + step}") }; ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS) }
+        for (step in 1..10) {
+            for (i in 1..6) power(i, "${1200 + step}")
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        }
         assertEquals("1,210 W", shown(5).text.toString().replace('\u00a0', ' '))
         assertEquals("60 values of the same width", 0 to 0, asked to measured)
         power(3, "8")
