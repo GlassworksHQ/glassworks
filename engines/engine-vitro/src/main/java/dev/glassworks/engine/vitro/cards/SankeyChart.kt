@@ -30,14 +30,16 @@ internal class SankeyChart(
     private val sankey: Sankey, private val vertical: Boolean, private val written: (Double) -> String,
     /** Whether each name has its value under it. */
     private val values: Boolean, private val widthCss: Float, private val heightCss: Float,
+    /** Unrounded container width (`ResizeObserver.contentRect.width`) that HA's `ha-sankey-chart` uses for label room `d`. */
+    private val labelWidthCss: Float = widthCss,
 ) {
     /** What a tap is on: a node, or a link and the nodes it joins. */
     class Hit(val node: SankeyNode?, val link: SankeyLink?, val from: SankeyNode?, val to: SankeyNode?)
 
     private val sections = sankey.nodes.filter { it.value > 0 }.distinctBy { it.index }.size
 
-    /** The room a name has beside its node, before the next section. */
-    private val beside = widthCss / max(1, sections) - 30f - DISTANCE
+    /** The room a name has beside its node, before the next section (`ha-sankey-chart.ts`: `contentRect.width / sections - 30 - 5`). */
+    private val beside = labelWidthCss / max(1, sections) - 30f - DISTANCE
 
     // HA's layout spreads the nodes over the whole canvas, and only moves them by its margins at the start.
     private val inX = if (vertical) EDGE else 0f

@@ -512,6 +512,16 @@ class EnergyFlowsTest {
             listOf(value),
             dev.glassworks.engine.vitro.cards.ZrText.wrap(value, 64.0) { dev.glassworks.engine.vitro.cards.ZrText.charWidth(it, 12f, au) },
         )
+        // w324/s-energy-sankey-combine_sources-false: ResizeObserver contentRect.width is 436 / 1.5 = 290.6667 CSS px
+        // (whereas clientWidth rounds up to 291, where 13.5 px lets "Low tariff" stay on one line at 1/40).
+        val narrow = 436f / 1.5f / 6f - 35f // 13.4444 CSS px
+        val narrowSize = dev.glassworks.engine.vitro.cards.ZrText.fit("Low tariff exported", 12f, narrow, 60f, au)
+        assertEquals(
+            listOf("Low ", "tariff ", "exported"),
+            dev.glassworks.engine.vitro.cards.ZrText.wrap("Low tariff exported", narrow.toDouble()) {
+                dev.glassworks.engine.vitro.cards.ZrText.charWidth(it, narrowSize, au)
+            },
+        )
     }
 
     /** Twenty-five readings in two seconds: the first and the last are drawn, and nothing else until something changes. */
