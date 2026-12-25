@@ -151,14 +151,14 @@ class HttpClient(
 
     /** [input] until [end], in System.nanoTime. */
     private class Timed(private val input: InputStream, private val socket: Socket, private val readMs: Int, private val end: Long) : InputStream() {
-        private fun wait() {
+        private fun hurry() {
             val left = (end - System.nanoTime()) / 1_000_000
             if (left <= 0) throw SocketTimeoutException("the answer took too long")
             socket.soTimeout = minOf(left, readMs.toLong()).toInt()
         }
 
-        override fun read(): Int { wait(); return input.read() }
-        override fun read(b: ByteArray, off: Int, len: Int): Int { wait(); return input.read(b, off, len) }
+        override fun read(): Int { hurry(); return input.read() }
+        override fun read(b: ByteArray, off: Int, len: Int): Int { hurry(); return input.read(b, off, len) }
     }
 
     /** The first [length] bytes of [input]; ending sooner is an error. */
