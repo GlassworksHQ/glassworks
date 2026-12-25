@@ -111,7 +111,7 @@ class ChartTapsTest {
         val u = LineUnit(unit, of.toMutableList())
         val spec = stateHistoryLineSpec(ctx, u, now - hours * hour, now, 600.0, emptyMap(), emptyMap(), names, null, null, null, false).first
         val scene = HaLineChart.scene(spec, 600f, ctx)
-        return HistoryLineWords(ctx, u, spec, showNames = names).at(scene, scene.xOf(now - hoursAgo * hour), 100f)
+        return HistoryLineWords(ctx, u, spec).at(scene, scene.xOf(now - hoursAgo * hour), 100f)
     }
 
     @Test fun aLineChartSaysEverySeriesAtTheNearestPoint() {
@@ -182,6 +182,32 @@ class ChartTapsTest {
         val other = t.tip.parts[0].rows[2].color!!
         assertEquals(other, t.marks.lift(other))
         assertEquals("0x4269d0 as ECharts lifts it", 0x7F4873E4, ChartScene().apply { lit = setOf(0xFF4269D0.toInt()) }.lift(0x7F4269D0))
+    }
+
+    /** A week with a value a minute: ECharts has only the points the chart has room for (`downSampleLineData`). */
+    @Test fun aLongHistorySaysADrawnPointAndTheOthersTheirLastValueBeforeIt() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val minutes = 7 * 24 * 60
+        val busy = LineEntity("sensor.in", "Inside", (minutes downTo 1).map { LineState((it % 50).toString(), now - it * 60_000.0) })
+        // Every value its own, so a wrong one shows.
+        val rare = LineEntity("sensor.out", "Outside", (minutes / 7 downTo 1).map { LineState(it.toString(), now - it * 7 * 60_000.0 + 1_000) })
+        val u = LineUnit("°C", mutableListOf(busy, rare))
+        val spec = stateHistoryLineSpec(ctx, u, now - minutes * 60_000L, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val scene = HaLineChart.scene(spec, 600f, ctx)
+        val drawn = spec.lines.flatMap { it.xs.toList() }.toSet()
+        assertTrue("${drawn.size} of $minutes", drawn.size < minutes / 2)
+        for (part in 1..9) {
+            val x = scene.plot!!.left + scene.plot!!.width() * part / 10
+            val tapped = HistoryLineWords(ctx, u, spec).at(scene, x, 100f)!!
+            val time = drawn.minByOrNull { kotlin.math.abs(it - scene.timeAt(x)) }!!
+            val lines = said(tapped)!!.lines()
+            assertEquals(spaced(dev.glassworks.engine.vitro.data.HaFormat.formatDateTimeWithSeconds(time.toLong())), lines[0])
+            for ((entity, line) in listOf(busy, rare).zip(lines.drop(1))) {
+                val last = entity.states.last { it.lastChanged <= time }
+                assertEquals("${entity.name} at $time", "${entity.name}: ${last.state} °C", line.replace(",", ""))
+            }
+        }
     }
 
     @Test fun nothingIsSaidOutsideThePlot() {
@@ -283,7 +309,7 @@ class ChartTapsTest {
     private fun statistics(at: Long, result: JSONObject, types: List<String>, period: String? = "hour", bars: Boolean = false, names: Map<String, String> = mapOf("sensor.in" to "Inside", "sensor.out" to "Outside")): ChartTapWords.Tapped? {
         val input = StatisticsChartData.Input(ids = listOf("sensor.in", "sensor.out").filter { result.has(it) }, result = result, statTypes = types, hideLegend = false, names = names,
             current = emptyMap(), statUnits = emptyMap(), unit = "kWh", colors = listOf(0xFF0000FF.toInt(), 0xFFFF0000.toInt()), nowMs = now, minYAxis = null, maxYAxis = null, fitYData = false, period = period, bars = bars)
-        val out = StatisticsChartData.prepare(input, 600f, 1f, null)
+        val out = StatisticsChartData.prepare(input, 600f, 1f)
         val scene = out.bars?.scene(600f, 300f, ctx) ?: HaLineChart.scene(out.spec(300f), 600f, ctx)
         return StatisticsWords(ctx, out).at(scene, scene.xOf(at.toDouble()), 100f)
     }
@@ -494,6 +520,40 @@ class ChartTapsTest {
         card.visibility = View.GONE
         idle()
         assertNull("it would float over the next view", showing())
+    }
+
+    /** A finger on [v] that goes through [xs] at [y], px, and lifts unless it's [taken]. What [said] after each step. */
+    private fun drag(v: View, xs: List<Float>, y: Float, taken: Boolean = false, said: () -> String?): List<String?> {
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) { android.view.MotionEvent.obtain(at, at, action, x, y, 0).let { v.dispatchTouchEvent(it); it.recycle() }; idle() }
+        send(android.view.MotionEvent.ACTION_DOWN, xs[0])
+        val out = xs.drop(1).map { send(android.view.MotionEvent.ACTION_MOVE, it); said() }
+        send(if (taken) android.view.MotionEvent.ACTION_CANCEL else android.view.MotionEvent.ACTION_UP, xs.last())
+        return out
+    }
+
+    /** #4045, on a chart that doesn't zoom. */
+    @Test fun aSidewaysFingerTakesAStatisticsBoxAlongFrom202611() {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
+        for (v in listOf("2026.10.3", "2026.12.1")) {
+            version = v
+            val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{\"type\": \"statistics-graph\", \"chart_type\": \"bar\", \"days_to_show\": 1, \"stat_types\": \"change\", \"entities\": [\"sensor.in\"]}")))
+            show(card)
+            waitFor { charts(card).single().builtScene?.plot != null }
+            val chart = charts(card).single()
+            val scene = chart.builtScene!!
+            val xs = listOf(5.0, 4.0, 3.0, 2.0).map { scene.xOf(now - it * hour + 5 * 60_000) }
+            val said = drag(chart, xs, 100f) { showing()?.lines()?.get(0) }
+            if (v == "2026.10.3") assertEquals(v, listOf(null, null, null), said)
+            else {
+                assertEquals("each bar in turn: $said", 3, said.filterNotNull().distinct().size)
+                assertEquals("it stays as the finger lifts", said.last(), showing()?.lines()?.get(0))
+                drag(chart, xs, 100f, taken = true) { null }
+                assertNull("and goes with a touch that's taken away", showing())
+            }
+            ChartTips.close()
+        }
     }
 
     @Test fun anHoursBarStandsInItsMiddleOnlyWhenTheCardSaysHour() {

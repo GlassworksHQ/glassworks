@@ -27,6 +27,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import java.math.BigDecimal
@@ -401,6 +402,12 @@ object HaGraphColors {
         return HaStateColor.chart(theme, "color-${i + 1}") ?: (0xFF000000.toInt() or PALETTE[i])
     }
 
+    /** `getColorByIndex` as a card draws it (`computeCssColor`): `--color-N` alone, a name in it HA's own palette's. */
+    fun plain(ctx: VitroCardContext, index: Int): Int {
+        val i = index % PALETTE.size
+        return HaStateColor.cssColor(ctx, ctx.theme.vars["color-${i + 1}"]) ?: (0xFF000000.toInt() or PALETTE[i])
+    }
+
     /** HA's `luminosity` (relative luminance, WCAG). */
     fun luminosity(c: Int): Double {
         fun ch(v: Int): Double { val s = v / 255.0; return if (s <= 0.03928) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4) }
@@ -576,7 +583,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
      * exact width ([HaGridLayout.LayoutParams.exactWidthCss]), less what sits around the chart in that cell. A
      * 497.8 px card's chart is 464.47 px, where its 747 device px make 464.67, and ECharts takes 464, not 465.
      */
-    private fun boxWidthCss(): Float {
+    internal fun boxWidthCss(): Float {
         val own = width / density
         var v: View = this
         while (true) {

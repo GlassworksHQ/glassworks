@@ -126,6 +126,8 @@
              this one, and nobody else can start the activity itself. -->
         <activity
             android:name="dev.glassworks.pocket.PocketActivity"
+            android:icon="@mipmap/ic_launcher_pocket"
+            android:roundIcon="@mipmap/ic_launcher_pocket"
             android:exported="false"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Pocket"
@@ -134,6 +136,8 @@
         <activity-alias
             android:name="dev.glassworks.generic.Pocket"
             android:targetActivity="dev.glassworks.pocket.PocketActivity"
+            android:icon="@mipmap/ic_launcher_pocket"
+            android:roundIcon="@mipmap/ic_launcher_pocket"
             android:enabled="false"
             android:exported="true">
             <intent-filter>

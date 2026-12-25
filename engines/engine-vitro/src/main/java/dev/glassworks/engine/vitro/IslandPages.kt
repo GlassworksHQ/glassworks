@@ -39,6 +39,7 @@ internal class IslandPages(
         /** The page this host is for, set once the engine opened it. */
         var page: Page? = null
         override fun onTyped() = host.onTyped()
+        override val clearsKeyboard get() = false
         override fun onPageStart(url: String) {}
         override fun onPageStop(success: Boolean) {}
         override fun onFirstPaint() {}

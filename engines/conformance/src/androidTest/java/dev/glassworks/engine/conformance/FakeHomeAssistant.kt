@@ -97,7 +97,11 @@ class FakeHomeAssistant {
             return
         }
         pages += p
-        val body = (if (p == TYPING_PAGE) TYPING else PAGE.replace("PATH", p.replace("<", "&lt;"))).toByteArray()
+        val body = when (p) {
+            KEYBOARD_PAGE -> KEYBOARD
+            TYPING_PAGE -> TYPING
+            else -> PAGE.replace("PATH", p.replace("<", "&lt;"))
+        }.toByteArray()
         out.write(
             ("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nCache-Control: no-store\r\n" +
                 "Content-Length: ${body.size}\r\nConnection: close\r\n\r\n").toByteArray(),
@@ -237,6 +241,12 @@ class FakeHomeAssistant {
             "<script>const e=(i)=>document.getElementById(i);let n=0,last='';setInterval(()=>{e('own').value=++n;e('own').dispatchEvent(new Event('input',{bubbles:true}));" +
             "const now='/typed/'+[document.activeElement.id||'none',encodeURIComponent(e('text').value)||'-',e('password').value.length,n>9?'own':'soon'].join('/');" +
             "if(now!==last){last=now;fetch(now)}},200)</script>"
+
+        /** A page with a field in a dialog at its bottom, as Home Assistant's own on a narrow screen, at an address that's no dashboard. It says its sizes by the paths it asks for: `/said/height/top/bottom/focused`. */
+        const val KEYBOARD_PAGE = "/auth/keyboard"
+        private const val KEYBOARD = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width, user-scalable=no, viewport-fit=cover, initial-scale=1'>" +
+            "<body style='margin:0;background:#8bc'><div style='position:fixed;left:0;right:0;bottom:0;background:#fff;padding:8px'><input id=f style='font-size:18px;padding:8px;width:60%'></div>" +
+            "<script>const f=document.getElementById('f');let last='';setInterval(()=>{const r=f.getBoundingClientRect(),now='/said/'+[innerHeight,Math.round(r.top),Math.round(r.bottom),document.activeElement.tagName].join('/');if(now!==last){last=now;fetch(now)}},200)</script>"
 
         /** The page a browser engine shows: a colored band and a line of text, so a capture isn't one flat color. */
         private const val PAGE = """<!doctype html><html><head><meta charset="utf-8">

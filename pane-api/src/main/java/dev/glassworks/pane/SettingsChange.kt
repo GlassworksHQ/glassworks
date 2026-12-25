@@ -80,7 +80,7 @@ object SettingsChange {
     fun canChange(i: SettingsItem): Boolean = when (i) {
         is SettingsItem.Text -> runCatching { i.enabled() }.getOrDefault(false)
         is SettingsItem.Switch, is SettingsItem.Slider, is SettingsItem.Duration, is SettingsItem.TimeRange, is SettingsItem.Choice,
-        is SettingsItem.SignIn, is SettingsItem.Action -> true
+        is SettingsItem.SignIn, is SettingsItem.Action, is SettingsItem.Wifi -> true
         else -> false
     }
 
@@ -93,6 +93,7 @@ object SettingsChange {
         is SettingsItem.Choice -> i.title
         is SettingsItem.SignIn -> i.title
         is SettingsItem.Action -> i.title
+        is SettingsItem.Wifi -> i.title
         is SettingsItem.Link -> i.title
         is SettingsItem.Group -> i.title
         is SettingsItem.States -> i.title
@@ -190,6 +191,30 @@ object SettingsChange {
         try { item.save(u to password.ifEmpty { null }, done) } catch (e: Throwable) { done(COULD_NOT_SIGN_IN) }
     }
 
+    /**
+     * Joins the Wi-Fi network [network] with [password] ([SettingsItem.Wifi]) after the checks every surface makes: a
+     * name of 1 to 32 bytes (Wi-Fi's limit), a password of at most 63 characters or 64 hex digits (empty for an open
+     * network), neither with control characters. Whether the password fits the network's security is the join's to
+     * say. The password is never in what [done] says, nor in a thrown exception's text.
+     */
+    fun wifi(item: SettingsItem.Wifi, network: String, password: String, done: (String?) -> Unit) {
+        // The name goes to the join exactly as picked or typed: Android matches a network by its exact bytes, and a
+        // name may really start or end with a space. A stray space typed by mistake fails the join, which goes back.
+        wifiProblem(item, network, password)?.let { return done(it) }
+        runCatching { item.join(network, password, done) }.onFailure { done(COULD_NOT_JOIN) }
+    }
+
+    /** What [wifi] refuses before it joins, or null: a surface checks this before asking for the panel's code. */
+    fun wifiProblem(item: SettingsItem.Wifi, network: String, password: String): String? = when {
+        !runCatching { item.open() }.getOrDefault(false) -> WIFI_BUSY
+        network.isBlank() -> T("pane.wifi.pick")
+        network.toByteArray(Charsets.UTF_8).size > WIFI_NAME_MAX -> T("pane.wifi.name_long", "max" to WIFI_NAME_MAX)
+        network.any { it.code < 0x20 || it.code == 0x7f } -> T("pane.wifi.name_characters")
+        password.length > WIFI_PASSWORD_MAX -> T("pane.wifi.password_long", "max" to WIFI_PASSWORD_MAX)
+        password.any { it.code < 0x20 || it.code == 0x7f } -> T("pane.wifi.password_characters")
+        else -> null
+    }
+
     /** Clear: the sign-in is removed. */
     fun clear(item: SettingsItem.SignIn, done: (String?) -> Unit) {
         try { item.save(null, done) } catch (e: Throwable) { done(COULD_NOT_SIGN_IN) }
@@ -249,6 +274,18 @@ object SettingsChange {
     val TYPE_PASSWORD: String get() = T("pane.change.password_empty")
     /** A set sign-in's password field: the stored one never shows, so it takes a new one. */
     val NEW_PASSWORD: String get() = T("pane.change.password_new")
+
+    /** A Wi-Fi network's name: 32 bytes ([wifi]). */
+    const val WIFI_NAME_MAX = 32
+    /** A WPA passphrase is 8 to 63 characters, a raw key 64 hex digits ([wifi]). */
+    const val WIFI_PASSWORD_MAX = 64
+    /** The Wi-Fi sheet's fields and its button, on both surfaces. */
+    val WIFI_NAME: String get() = T("pane.wifi.name")
+    val WIFI_PASSWORD: String get() = T("pane.wifi.password")
+    val WIFI_JOIN: String get() = T("pane.wifi.join")
+    val WIFI_BUSY: String get() = T("pane.wifi.busy")
+    /** A Wi-Fi join that threw: no exception text, which could hold what was typed. */
+    val COULD_NOT_JOIN: String get() = T("pane.wifi.not_started")
 
     val CANT_NOW: String get() = T("pane.change.cant_now")
     val CANT_HERE: String get() = T("pane.change.cant_here")

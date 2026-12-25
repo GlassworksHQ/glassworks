@@ -80,6 +80,14 @@ class ManagePaneSwitchesTest {
         assertEquals(listOf("Dashboard sign-in: set"), manage.itemLines(listOf(item)))
     }
 
+    /** #660: the Wi-Fi row names networks on the screens; the file says only whether a change is under way or failed. */
+    @Test fun diagnosticsNeverNameAWifiNetwork() {
+        fun item(open: Boolean, problem: Boolean) = dev.glassworks.pane.SettingsItem.Wifi("Wi-Fi", { "Back on Brightside Home" }, "", "Change",
+            problem = { problem }, nearby = { listOf("Garden Shed") }, open = { open }) { _, _, d -> d(null) }
+        assertEquals(listOf("Wi-Fi: idle", "Wi-Fi: changing", "Wi-Fi: idle, failed"),
+            manage.itemLines(listOf(item(open = true, problem = false), item(open = false, problem = false), item(open = true, problem = true))))
+    }
+
     /** About's star line is an ask, not a setting: the diagnostics file leaves it out (its address would break the indent). */
     @Test fun diagnosticsLeaveOutTheStarLine() {
         val cs = dev.glassworks.settings.CoreSettings

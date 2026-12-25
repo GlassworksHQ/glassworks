@@ -112,6 +112,7 @@ class GeckoBehaviourPinTest {
               media.autoplay.block-webaudio: false
               browser.tabs.warnOnClose: false
               dom.disable_beforeunload: true
+              dom.interactive_widget_default_resizes_visual: false
 
             """.trimIndent(),
             f.readText(),

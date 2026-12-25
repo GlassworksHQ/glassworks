@@ -293,6 +293,8 @@ class DeviceParityRun {
         val toast = batch.optJSONObject("toast")
         val popup = batch.optString("popup").takeIf { batch.has("popup") && !batch.isNull("popup") && it.isNotEmpty() }
         val cardTap = batch.optJSONObject("cardTap")?.let(CardTapStep::of)
+        val energyCompare = batch.optJSONObject("energyCompare")?.let(EnergyCompareStep::of)
+        val storage = batch.optJSONObject("storage")
         val cardZoom = batch.optBoolean("cardZoom", false)
         val regionSpecs = batch.optJSONArray("regions")?.let { a ->
             (0 until a.length()).mapNotNull { i ->
@@ -367,11 +369,12 @@ class DeviceParityRun {
         if (engine == "vitro") dev.glassworks.engine.vitro.cards.HaTimelineChart.resetGenericColors()
         if (engine == "vitro") {
             val storage = dev.glassworks.web.HaPageStorage.of(activity)
-            if (chrome != null) {
-                storage.put(haOrigin, JSONObject().put("dockedSidebar", JSONObject.quote(chromeSidebar)).toString())
-            } else {
-                storage.put(haOrigin, "{}")
-            }
+            // The choices HA's page has kept, as the app hands Vitro its copy: the header's sidebar mode, and over it the
+            // case's own, as content.js sets them on HA's page.
+            val kept = JSONObject()
+            if (chrome != null) kept.put("dockedSidebar", JSONObject.quote(chromeSidebar))
+            batch.optJSONObject("storage")?.let { own -> own.keys().forEach { kept.put(it, own.getString(it)) } }
+            storage.put(haOrigin, kept.toString())
         }
         val host = Host(haOrigin)
         val passive = engine == "vitro" && batch.optBoolean("moreInfoHandoff")
@@ -406,6 +409,7 @@ class DeviceParityRun {
                     "&gw_batch=" + java.net.URLEncoder.encode(id, "UTF-8") +
                     (lang?.let { "&gw_lang=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: "") +
                     (if (panel != null) "&gw_recorder=" + java.net.URLEncoder.encode(recorder?.toString() ?: "{}", "UTF-8") else "") +
+                    (if (storage != null) "&gw_storage=" + java.net.URLEncoder.encode(storage.toString(), "UTF-8") else "") +
                     (if (chrome != null) "&gw_chrome=1&gw_sidebar=" + java.net.URLEncoder.encode(chromeSidebar, "UTF-8") else "")
             onMain { page.load(url) }
             // Vitro's start installs the strings of the frontend build this origin served last (#2882): after the run's
@@ -433,14 +437,17 @@ class DeviceParityRun {
             var chromeOpen = engine == "web" && chrome != null
             var toastOpen = false
             var popupOpen = false
+            var compareOn = false
             // What the island wait found (Vitro only): how many islands drew, and which pages draw nothing (IslandMiss).
             var islandWait: IslandWait? = null
 
             fun webSurface() = engine == "web" || (passive && dialogOpen)
+            // A More Info case zooms the dialog's charts, so there's nothing to see of it before that opens.
+            fun zoomDue() = cardZoom && (moreInfo == null || dialogOpen)
             fun dump(freeze: Boolean, deadline: Long = Long.MAX_VALUE, frameMark: Boolean = false): JSONObject? = when {
                 webSurface() -> webProbe(
                     control, freeze, if (dialogOpen) moreInfo else null, if (dialogOpen) actionDialog else null,
-                    toast = toastOpen, popup = popupOpen, frameMark = frameMark, deadline = deadline,
+                    toast = toastOpen, popup = popupOpen, frameMark = frameMark, deadline = deadline, energyCompare = compareOn,
                 )?.also { d ->
                     // Web rects are CSS px in the page: on screen, they sit where the page's view does.
                     val at = onMain { IntArray(2).also { page.view.getLocationOnScreen(it) } }
@@ -466,7 +473,9 @@ class DeviceParityRun {
                         popup = popupOpen,
                         toastId = if (toastOpen) VitroDump.PARITY_TOAST_ID else null,
                         captureStatistics = freeze, handedOff = engine == "vitro" && HandoffScreen.handedOff(impl),
-                    ).put("covered", engine == "vitro" && HandoffScreen.covered(impl, page))
+                    ).put("covered", engine == "vitro" && HandoffScreen.covered(impl, page)).also { d ->
+                        if (compareOn) d.put("energyPending", energyCompare!!.pending(VitroDump.vitroView(page.view)?.session))
+                    }
                 }
             }
             // Vitro's screenshot is the frame its window last handed to the screen, and its dump the views' layout now.
@@ -550,6 +559,8 @@ class DeviceParityRun {
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
                     // never settle while the chart/timeline hasn't drawn yet.
                     if (dialogOpen && d.optBoolean("codeFocusPending")) continue
+                    // Nor while a comparison the screen asked for isn't in: the plain charts hold still meanwhile (#4229).
+                    if (compareOn && d.optInt("energyPending", 1) > 0) continue
                     if (ScreenReadiness.dialogStillPending(
                             dialogOpen, d.optInt("dialogPending"), moreInfoTab, waited, timeoutMs, d.optBoolean("cameraPending"),
                         )
@@ -574,6 +585,7 @@ class DeviceParityRun {
                     if (panelOpen && d.optInt("panelPending") > 0 && waited < timeoutMs / 2) continue
                     // Never a page whose charts aren't zoomed for a case that zooms them: two such pages would match.
                     if (panelOpen && d.optBoolean("panelZoomPending")) continue
+                    if (webSurface() && zoomDue() && d.optInt("cardZoomPending", 1) > 0) continue
                     // Requested chrome surfaces (header, overflow menu, docked/overlay sidebar, underlying cards) are
                     // required for a valid comparison: never accept a capture while chromePending > 0 (#2211).
                     if (chromeOpen && d.optInt("chromePending") > 0) {
@@ -687,6 +699,13 @@ class DeviceParityRun {
                 http("POST", "$control/transition", ByteArray(0))
                 since = SystemClock.elapsedRealtime()
                 ready = awaitReady(expect, otherSlots)
+            }
+            // The energy cards' comparison, once they have drawn without one: asked of both sides, then the wait again.
+            if (ready && energyCompare != null) {
+                compareOn = true
+                since = SystemClock.elapsedRealtime()
+                ready = awaitReady(expect, otherSlots)
+                if (last?.optInt("energyPending", 1) != 0) dialogError = "$engine: the energy comparison never arrived"
             }
             // Vitro's page is ready before its islands are: each island is a web page of its own that loads its card's
             // code and draws after Vitro has laid the card out, and a blank island is as stable as a drawn one, as is
@@ -1077,6 +1096,11 @@ class DeviceParityRun {
             }
             if (passive && (!dialogOpen || finalDump.optJSONArray("slots")?.length() != 1)) ready = false
             if (stringsError != null) ready = false
+            // A case with `card_zoom` whose charts don't show it is no picture of that case, on either side.
+            if (zoomDue() && (if (engine == "web") finalDump.optInt("cardZoomPending", 1) > 0 else !onMain { CardZoomStep.shows(page.view) })) {
+                ready = false
+                dialogError = dialogError ?: "$engine: its charts never showed the zoom"
+            }
             if (engine == "web" && !dialogOpen && !toastOpen && !popupOpen) {
                 webCalendarScrolls = CalendarScrollPick.webScrolls(finalDump)
                 webTops = WholeTops.Web.of(finalDump)
@@ -1196,6 +1220,8 @@ class DeviceParityRun {
                     opened?.close()
                 }
             }
+            // No other screen starts from this one's.
+            if (storage != null && engine == "vitro") dev.glassworks.web.HaPageStorage.of(activity).put(haOrigin, "{}")
             VitroClock.reset()
         }
     }
@@ -1460,7 +1486,7 @@ class DeviceParityRun {
     private fun webProbe(
         control: String, freeze: Boolean, moreInfo: String? = null, dialogKind: String? = null,
         toast: Boolean = false, popup: Boolean = false, frameMark: Boolean = false, deadline: Long = Long.MAX_VALUE,
-        cardTap: Boolean = false, chartsInView: Boolean = false,
+        cardTap: Boolean = false, chartsInView: Boolean = false, energyCompare: Boolean = false,
     ): JSONObject? {
         if (SystemClock.elapsedRealtime() >= deadline) return null
         val ask = JSONObject().put("freeze", freeze).apply {
@@ -1471,6 +1497,7 @@ class DeviceParityRun {
             if (frameMark) put("frameMark", true)
             if (cardTap) put("cardTap", true)
             if (chartsInView) put("chartsInView", true)
+            if (energyCompare) put("energyCompare", true)
         }
         val id = JSONObject(http("POST", "$control/probe/request", ask.toString().toByteArray())).getString("id")
         val until = minOf(deadline, SystemClock.elapsedRealtime() + 10_000)
