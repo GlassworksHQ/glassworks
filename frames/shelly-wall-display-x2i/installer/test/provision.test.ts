@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
 import { HOME, PKG, VENDOR_APPS } from '../src/app';
 import { code } from '../src/kiln';
@@ -24,30 +24,29 @@ describe('x2i provision & unprovision', () => {
     expect(panel.vendorDeviceOwner).toBe(true);
   });
 
-  it('kiln giveBack reboots straight into RockUSB Loader after removing Glassworks', async () => {
+  it('kiln giveBack queues detached graceful svc power reboot loader atomically with pm enable', async () => {
     const panel = new FakeX2iAndroid();
     await provision(panel, { apk: APK });
-    const reboot = vi.fn(async () => {});
-    const r = await code.giveBack(Object.assign(panel, { rebootToLoader: reboot }), () => {});
+    const r = await code.giveBack(panel, () => {});
     expect(r).toMatchObject({ app: 'removed', inRecovery: true });
-    expect(reboot).toHaveBeenCalledTimes(1);
+    expect(panel.loaderRebootQueued).toBe(true);
+    expect(panel.vendorDeviceOwner).toBe(true);
+    expect(panel.disabled.size).toBe(0);
   });
 
-  it('kiln giveBack also reboots into Loader when Glassworks is disabled (uninstall refused)', async () => {
+  it('kiln giveBack also queues Loader reboot when Glassworks is disabled (uninstall refused)', async () => {
     const base = new FakeX2iAndroid();
     await provision(base, { apk: APK });
-    const reboot = vi.fn(async () => {});
     const panel: PanelShell = {
       push: () => Promise.resolve(),
-      rebootToLoader: reboot,
       run: async (cmd) => (cmd.startsWith('pm uninstall ') ? { out: 'Failure\n', code: 1 } : base.run(cmd)),
     };
     const r = await code.giveBack(panel, () => {});
     expect(r).toMatchObject({ app: 'disabled', inRecovery: true });
-    expect(reboot).toHaveBeenCalledTimes(1);
+    expect(base.loaderRebootQueued).toBe(true);
   });
 
-  it('kiln giveBack does not claim inRecovery when Stargate drops ADB before rebootToLoader', async () => {
+  it('kiln giveBack still reaches Loader even if Stargate kills ADB immediately after pm enable', async () => {
     const base = new FakeX2iAndroid({ stargateKillsAdb: true });
     await provision(base, { apk: APK });
     const out = await unprovision(base, () => {}, async () => {}, 25);
@@ -56,29 +55,18 @@ describe('x2i provision & unprovision', () => {
 
     const base2 = new FakeX2iAndroid({ stargateKillsAdb: true });
     await provision(base2, { apk: APK });
-    const reboot = vi.fn(async () => {});
-    // Exercise giveBack with fake timers so the 15 s Stargate timeout settles immediately.
-    vi.useFakeTimers();
-    try {
-      const pending = code.giveBack(Object.assign(base2, { rebootToLoader: reboot }), () => {});
-      await vi.advanceTimersByTimeAsync(16_000);
-      const r = await pending;
-      expect(r.app).toBe('removed');
-      expect((r as { inRecovery?: boolean }).inRecovery).toBeUndefined();
-      expect(reboot).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
+    const r = await code.giveBack(base2, () => {});
+    expect(r).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(base2.loaderRebootQueued).toBe(true);
+    expect(base2.adbOff).toBe(true);
   });
 
   it('retrying Undo after a partial failure (app already uninstalled, enable disconnected) reaches Loader', async () => {
     const base = new FakeX2iAndroid();
     await provision(base, { apk: APK });
     let failEnable = true;
-    const reboot = vi.fn(async () => {});
     const flaky: PanelShell = {
       push: () => Promise.resolve(),
-      rebootToLoader: reboot,
       run: async (cmd) => {
         if (failEnable && cmd.startsWith('pm enable ')) {
           failEnable = false;
@@ -89,20 +77,18 @@ describe('x2i provision & unprovision', () => {
     };
     await expect(code.giveBack(flaky, () => {})).rejects.toThrow('USB disconnected');
     expect(base.installed.has(PKG)).toBe(false);
-    expect(reboot).not.toHaveBeenCalled();
+    expect(base.loaderRebootQueued).toBe(false);
 
     const retry = await code.giveBack(flaky, () => {});
     expect(retry).toMatchObject({ app: 'removed', inRecovery: true });
-    expect(reboot).toHaveBeenCalledTimes(1);
+    expect(base.loaderRebootQueued).toBe(true);
   });
 
   it('unprovision reports running and skips Loader reboot when both uninstall and disable fail', async () => {
     const base = new FakeX2iAndroid();
     await provision(base, { apk: APK });
-    const reboot = vi.fn(async () => {});
     const panel: PanelShell = {
       push: () => Promise.resolve(),
-      rebootToLoader: reboot,
       run: async (cmd) => {
         if (cmd.startsWith('pm uninstall ')) return { out: 'Failure\n', code: 1 };
         if (cmd.startsWith('pm disable-user ')) return { out: 'Error: failed\n', code: 1 };
@@ -112,7 +98,7 @@ describe('x2i provision & unprovision', () => {
     const r = await code.giveBack(panel, () => {});
     expect(r.app).toBe('running');
     expect((r as { inRecovery?: boolean }).inRecovery).toBeUndefined();
-    expect(reboot).not.toHaveBeenCalled();
+    expect(base.loaderRebootQueued).toBe(false);
   });
 
   it('throws when pm enable cloud.shelly.stargate times out without confirming Stargate started', async () => {
@@ -120,18 +106,9 @@ describe('x2i provision & unprovision', () => {
     await provision(base, { apk: APK });
     const hung: PanelShell = {
       push: () => Promise.resolve(),
-      run: async (cmd) => (cmd === 'pm enable cloud.shelly.stargate' ? new Promise(() => {}) : base.run(cmd)),
+      run: async (cmd) => (cmd.startsWith('pm enable cloud.shelly.stargate') ? new Promise(() => {}) : base.run(cmd)),
     };
     await expect(unprovision(hung, () => {}, async () => {}, 25)).rejects.toThrow(/Timed out waiting to re-enable/);
-  });
-
-  it('giveBack does not claim inRecovery when rebootToLoader is refused by adbd', async () => {
-    const panel = new FakeX2iAndroid();
-    await provision(panel, { apk: APK });
-    const reboot = vi.fn(async () => { throw new Error('Socket open failed'); });
-    const r = await code.giveBack(Object.assign(panel, { rebootToLoader: reboot }), () => {});
-    expect(r.app).toBe('removed');
-    expect((r as { inRecovery?: boolean }).inRecovery).toBeUndefined();
-    expect(reboot).toHaveBeenCalledTimes(1);
+    await expect(unprovision(hung, () => {}, async () => {}, 25, { rebootToLoader: true })).rejects.toThrow(/Timed out waiting to re-enable/);
   });
 });

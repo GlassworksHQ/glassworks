@@ -9,8 +9,8 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.Looper
 import dev.glassworks.KioskPrefs
+import dev.glassworks.pocket.setup.HaAuthForATest
 import dev.glassworks.pocket.setup.SetupHome
-import dev.glassworks.auth.HaAuth
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaChoice
@@ -478,7 +478,7 @@ class HomesTest {
             assertTrue(SetupHome.save(c, SetupHome(base, "manual", auth = signIn(who, base), dashboard = "garden")))
             assertTrue(HomesMove.toPocket(KioskPrefs(c)))
         }
-        HaAuth.init(app)
+        val haAuth = HaAuthForATest(app)
         val real = SetupHome.revoke
         SetupHome.revoke = {}
         try {
@@ -495,7 +495,7 @@ class HomesTest {
             throw AssertionError("never got through")
         } finally {
             SetupHome.revoke = real
-            HaAuth.init(app)
+            haAuth.end()
         }
     }
 
