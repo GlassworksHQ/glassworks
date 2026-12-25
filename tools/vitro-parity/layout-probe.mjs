@@ -3,7 +3,7 @@
 // parity harness's fake HA (tools/perf/fakeha.py with fakehome.py, on 127.0.0.1) with every pinned community card as a
 // Lovelace resource:
 //
-//   node tools/vitro-parity/layout-probe.mjs <case.json> [--frame s1] [--json]   # one case, as HA lays it out
+//   node tools/vitro-parity/layout-probe.mjs CASE.json [--frame s1] [--json]     # one case, as HA lays it out
 //   node tools/vitro-parity/layout-probe.mjs --all                               # every case: writes layout.json
 //
 // One case: opens the case's view and prints every card on it (every `hui-card`, inside stacks and grids too) with
@@ -40,7 +40,7 @@ const all = argv.includes('--all');
 const workersArg = opt('--workers');
 const workers = workersArg ? Math.max(1, parseInt(workersArg, 10) || 1) : 5;
 if (!all && (!argv[0] || argv[0].startsWith('--'))) {
-  console.error('usage: layout-probe.mjs <case.json> [--frame s1] [--json] | --all [--frame s1] [--workers N]');
+  console.error('usage: layout-probe.mjs CASE.json [--frame s1] [--json] | --all [--frame s1] [--workers N]');
   process.exit(2);
 }
 const frame = JSON.parse(readFileSync(join(CORPUS, 'frames.json'), 'utf8')).frames.find((f) => f.id === (opt('--frame') || 's1'));
