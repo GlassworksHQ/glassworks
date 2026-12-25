@@ -87,7 +87,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
                 info.className = android.widget.Button::class.java.name
             }
         }
-        setOnClickListener { retrying(); tryNow() }
+        setOnClickListener { retrying(); changed(); tryNow() }
     }
     private val stack = PlateStack(context)
     private val pocket = PocketMark(context)
@@ -308,7 +308,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val under = top + box + WORD_GAP_DP * dp
         put(word, under)
         put(line, under + word.measuredHeight + LINE_GAP_DP * dp)
-        put(again, line.bottom + BUTTON_GAP_DP * dp)
+        put(again, line.top + maxOf(line.measuredHeight, 2 * line.lineHeight) + BUTTON_GAP_DP * dp) // two lines' room, also while there's one
         stack.layout(0, 0, w, h)
         for (i in stood.indices) stack.stacked(i, standAt, stood[i])
         full.fill(0f, 0f, w.toFloat(), h.toFloat(), AppWindow.corner(this), standAt.unit) // the page ends with the screen's own corners
@@ -390,7 +390,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         word.alpha = PlateStack.OUT.getInterpolation(span(a, 420f, 820f)) * spoken
         show(line, clock.said * spoken)
         show(again, bad * spoken)
-        again.isEnabled = clock.troubled && open < 0f
+        again.isEnabled = clock.troubled && open < 0f && retryAt > 0 // not while it's trying already
 
         night = span(clock.passed, 0f, 400f)
         hole = clear > 0f

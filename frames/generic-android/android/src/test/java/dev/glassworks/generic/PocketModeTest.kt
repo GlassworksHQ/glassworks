@@ -299,6 +299,20 @@ class PocketModeTest {
         assertEquals("at once when it's back", 3, loads().size)
     }
 
+    @Test fun tryNowTriesAtOnceOnAPageOfItsOwn() {
+        val a = pocket()
+        val first = session
+        first.progressDelegate!!.onPageStart(first, "$base/lovelace/0?external_auth=1")
+        first.progressDelegate!!.onPageStop(first, false)
+        idle()
+        views(loading(a)).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "Try now" }.performClick()
+        idle()
+        assertTrue("a new page: the old one's connection may be waiting", first !== session)
+        assertEquals("$base/lovelace/0?external_auth=1", loads().last())
+        assertEquals(2, loads().size)
+        assertTrue(covered(a))
+    }
+
     @Test fun aLoadThatFailsAfterLeavingWaitsForSomeoneToLook() {
         pocket()
         session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
