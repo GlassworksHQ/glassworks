@@ -673,7 +673,6 @@ class DeviceParityReportTest {
             println("Vitro device parity: dropped ${n.first} stale check(s), ${n.second} whole entr${if (n.second == 1) "y" else "ies"}, from ${knownFile.name}")
         }
         write(outDir, cards, verdicts, skipped, staleFails, affected != null, adbRedrawn)
-        if (known.pending > 0) println("Vitro device parity: ${known.pending} known check(s) wait for the issue CI files for their card type (\"pending\" in ${knownFile.name})")
         val counts = verdicts.values.groupingBy { it.status }.eachCount()
         println("Vitro device parity: ${cards.size} cards; " + counts.entries.joinToString { "${it.value} ${it.key}" } +
             "; ${skipped.size} not run on the device; report: ${File(outDir, "index.html")}")
@@ -686,7 +685,8 @@ class DeviceParityReportTest {
         val shifted = cards.filter { verdicts.getValue(it).status == "shifted" }
         if (shifted.isNotEmpty()) println("Vitro device parity: accepted, a part one device px from HA's place (PixelShift.MAX_PX): " + shifted.joinToString("; ") { "${it.key}: ${it.shift}" })
         // Loud, not judged: a Vitro screen that drew no frame after its layout is a capture problem the gate can't see
-        // through, and hiding it as "unsettled" alone would let a card go unjudged run after run.
+        // through, and hiding it as "unsettled" alone would let a card go unjudged run after run. A pull request's own
+        // case fails below, with every other reason but a neighbour's spill (DeviceKnown.unjudgedFailing).
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
         if (unframed.isNotEmpty()) println("::warning title=Vitro device parity::${unframed.size} card-width(s) not judged: Vitro's screen " +
             "drew no frame after its layout: " + unframed.joinToString { it.key })
@@ -711,7 +711,7 @@ class DeviceParityReportTest {
             errors += "${c.key}: ${knownFile.name} lists ${v.stale.joinToString()}, which pass${if (v.stale.size == 1) "es" else ""} by a clear margin now " +
                 "in a case this pull request can affect: remove ${if (v.staleEntry) "the entry" else "${if (v.stale.size == 1) "it" else "them"} from the entry"} (device.sh --prune-known)"
         }
-        errors += DeviceKnown.unjudgedFailing(unsettled + covered, affected)
+        errors += DeviceKnown.unjudgedFailing(cards.filter { it.unsettled != null }, affected)
         errors += PanelWords.unjudged(
             PanelWords.marked(corpus), PanelWords.planned(dir), judged = cards.filter { it.gates != null }.map { it.case }.toSet(),
             unsettled = cards.filter { it.unsettled != null }.associate { it.case to it.unsettled!! }, skipped = skipped,
@@ -961,7 +961,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 }
                 for ((check, issue) in checks) {
                     if (check !in CHECKS) add("device-known.json $k: `$check` isn't a check (${CHECKS.joinToString()})")
-                    if (!Regex("^#\\d+$").matches(issue) && issue != PENDING) add("device-known.json $k: `$check` needs the GitHub issue that tracks it (\"#123\"), not \"$issue\" (tools/vitro-parity/report_issues.py --write-device-known links them)")
+                    if (!Regex("^#\\d+$").matches(issue)) add("device-known.json $k: `$check` needs the GitHub issue that tracks it (\"#123\"), not \"$issue\" (tools/vitro-parity/report_issues.py --write-device-known links them)")
                 }
             }
         }
@@ -1116,21 +1116,12 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
             file.writeText(text.replace("\\/", "/"))
         }
 
-        /** How many checks the list holds as [PENDING], waiting for the issue CI files for their card type. */
-        val pending: Int get() = keys.sumOf { k -> entry(k).values.count { it == PENDING } }
-
         companion object {
             /** Entry metadata key marking a check ceiling (`"level": "borderline"` or `"level": "scoped"`): never a check name. */
             const val LEVEL = "level"
             const val BORDERLINE = "borderline"
             const val SCOPED = "scoped"
             val LEVELS = setOf(BORDERLINE, SCOPED)
-            /**
-             * A check whose issue CI's reporter files after this list lands (`vitro-parity-issues`, which files only from
-             * `main` and `exp/vitro`): known meanwhile, and replaced by the issue's number with `--write-device-known`.
-             * Only the list's first build writes it; `--update-known` leaves a new difference without one ("").
-             */
-            const val PENDING = "pending"
 
             /**
              * The cards whose stale checks fail the run: only a pull request's own cases ([affected], affected.py's, not
@@ -1142,8 +1133,10 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
 
             /**
              * What a pull request's run ([affected]: affected.py's cases, without the smoke set; null on a push, which
-             * fails on none of this) fails on among the [unjudged] cards: a case of its own whose screen spent its halvings
-             * (#1447), so the bisect cap can't hide a regression in the very cases it can change. Not one another case's
+             * fails on none of this) fails on among the [unjudged] cards: a case of its own, whatever the reason, so a
+             * regression can't hide in the very cases it can change. Its screen spent its halvings (#1447), was never drawn
+             * or was still changing, its island was blank, or HA's masonry didn't settle (#1612): often one bad capture,
+             * so the message says to run it again and names no difference. Not one another case's
              * spill covers past half ([NeighbourSpill.unjudged]): such a card had only ever been scored with that card's
              * pixels in it, so not judging it loses nothing a run could see, and any run's packing puts the same spill
              * there. The run warns about it instead, with its covered share.
@@ -1152,7 +1145,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 if (affected == null) return emptyList()
                 fun spill(c: Card) = c.unsettled?.contains(NeighbourSpill.UNJUDGED) == true
                 return unjudged.filter { it.case in affected && !spill(it) }
-                    .map { "${it.key}: not judged (${it.unsettled}), and it's a case this pull request can affect" }
+                    .map { "${it.key}: not judged, run it again (${it.unsettled}). It's a case this pull request can affect, so it has to be compared" }
             }
 
             const val COMMENT = "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the " +
