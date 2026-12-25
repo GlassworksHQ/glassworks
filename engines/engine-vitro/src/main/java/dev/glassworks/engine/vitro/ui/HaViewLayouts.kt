@@ -75,6 +75,10 @@ internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
 /**
  * The masonry view's `#columns`: a row of `flex: 1 0 0` columns, centered, each at most [maxColumnPx] wide: 500 px,
  * or 600 on a page under 600 px, which it asks at each measure.
+ *
+ * A column is a fraction of a device px wide at times, a third of the page's 1069 say. Each one's edges are rounded where
+ * they fall, as GeckoView paints them, and its cards are told the exact width ([CarrierParams], as a horizontal stack's
+ * are): the height of a button, a gauge or a picture follows from it (#4446).
  */
 internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: () -> Int) : LinearLayout(context) {
     init {
@@ -89,17 +93,45 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
             // column back.
             fun hasShown(c: View) = c is ViewGroup && (0 until c.childCount).any { c.getChildAt(it).visibility != GONE }
             val shown = (0 until childCount).count { hasShown(getChildAt(it)) }
-            val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-            val w = if (shown == 0) 0 else min(maxColumnPx(), inner / shown).coerceAtLeast(0)
+            val size = MeasureSpec.getSize(widthMeasureSpec)
+            // The page's own width is whole px; a masonry card's in a section can be a fraction ([ExactOrigin.exactWidthOf]).
+            val known = ExactOrigin.exactWidthOf(this, size)?.takeIf { ExactOrigin.knowsWidth(this) }
+            val inner = ExactOrigin.whole((known?.toDouble() ?: size.toDouble()) - paddingLeft - paddingRight).coerceAtLeast(0.0)
+            val w = if (shown == 0) 0.0 else min(maxColumnPx().toDouble(), inner / shown)
+            var at = ExactOrigin.of(this) + paddingLeft + (inner - w * shown) / 2
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
-                val lp = c.layoutParams as LayoutParams
-                val want = if (hasShown(c)) w else 0
+                val lp = c.layoutParams as CarrierParams
+                val mine = if (hasShown(c)) w else 0.0
+                val left = ExactOrigin.roundHalfUp(at)
+                val want = ExactOrigin.roundHalfUp(at + mine) - left
                 if (lp.width != want || lp.weight != 0f) { lp.width = want; lp.weight = 0f }
+                ExactOrigin.give(c, ExactOrigin.fraction(at), mine.toFloat(), widthKnown = true)
+                lefts[i] = left
+                at += mine
             }
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
+
+    /** Each column's left edge, px from the row's, as of the last measure. */
+    private var lefts = IntArray(0)
+
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        if (lefts.size < childCount) lefts = lefts.copyOf(childCount)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // Android mirrors them itself where it lays out right to left.
+        if (layoutDirection == LAYOUT_DIRECTION_RTL) return
+        for (i in 0 until childCount) getChildAt(i).let { if (it.left != lefts[i]) it.offsetLeftAndRight(lefts[i] - it.left) }
+    }
+
+    override fun generateDefaultLayoutParams() = CarrierParams(0, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?) = if (p is LayoutParams) CarrierParams(p) else CarrierParams(p ?: generateDefaultLayoutParams())
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?) = p is CarrierParams
 }
 
 /**
@@ -109,6 +141,9 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
  * main column when there's too little. Narrower, one column with every card in config order.
  */
 internal class SidebarColumnsLayout(context: Context, private val main: View, private val sidebar: View) : ViewGroup(context) {
+    /** The two columns' left edges, px from this view's, as of the last measure. */
+    private val lefts = IntArray(2)
+
     init {
         addView(main)
         addView(sidebar)
@@ -119,58 +154,72 @@ internal class SidebarColumnsLayout(context: Context, private val main: View, pr
      * column's content width is what it takes when it may take all of [inner] (CSS's max-content, capped at the room:
      * past it, the flexbox ends the same way).
      */
-    private fun split(inner: Int): Pair<Int, Int> {
+    private fun split(inner: Int): Pair<Double, Double> {
         val room = MeasureSpec.makeMeasureSpec(inner, MeasureSpec.AT_MOST)
         val anyH = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         main.measure(room, anyH)
         sidebar.measure(room, anyH)
-        val maxMain = (1620 * resources.displayMetrics.density).roundToInt()
-        val maxSide = (380 * resources.displayMetrics.density).roundToInt()
-        return widths(inner, main.measuredWidth, sidebar.measuredWidth, maxMain, maxSide)
+        val dp = resources.displayMetrics.density.toDouble()
+        return exactWidths(inner.toDouble(), main.measuredWidth.toDouble(), sidebar.measuredWidth.toDouble(), 1620 * dp, 380 * dp)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val total = MeasureSpec.getSize(widthMeasureSpec)
         val inner = (total - paddingLeft - paddingRight).coerceAtLeast(0)
-        val (mw, sw) = split(inner)
+        val (m, s) = split(inner)
+        // `justify-content: center`.
+        val from = paddingLeft + ((inner - m - s) / 2).coerceAtLeast(0.0)
+        val edges = doubleArrayOf(from, from + m, from + m + s)
+        // A column its cards' own widths decide is only known in whole px; the usual one, with the side at its 380 px, is known.
+        val known = s == 380.0 * resources.displayMetrics.density
         val anyH = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        main.measure(MeasureSpec.makeMeasureSpec(mw, MeasureSpec.EXACTLY), anyH)
-        sidebar.measure(MeasureSpec.makeMeasureSpec(sw, MeasureSpec.EXACTLY), anyH)
+        for ((i, column) in listOf(main, sidebar).withIndex()) {
+            val left = ExactOrigin.roundHalfUp(edges[i])
+            lefts[i] = left
+            ExactOrigin.give(column, ExactOrigin.fraction(edges[i]), if (known) (edges[i + 1] - edges[i]).toFloat() else Float.NaN, known)
+            column.measure(MeasureSpec.makeMeasureSpec(ExactOrigin.roundHalfUp(edges[i + 1]) - left, MeasureSpec.EXACTLY), anyH)
+        }
         setMeasuredDimension(total, paddingTop + paddingBottom + max(main.measuredHeight, sidebar.measuredHeight))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val inner = r - l - paddingLeft - paddingRight
-        // `justify-content: center`.
-        val x0 = paddingLeft + ((inner - main.measuredWidth - sidebar.measuredWidth) / 2).coerceAtLeast(0)
-        main.layout(x0, paddingTop, x0 + main.measuredWidth, paddingTop + main.measuredHeight)
-        val sx = x0 + main.measuredWidth
-        sidebar.layout(sx, paddingTop, sx + sidebar.measuredWidth, paddingTop + sidebar.measuredHeight)
+        for ((i, column) in listOf(main, sidebar).withIndex()) {
+            column.layout(lefts[i], paddingTop, lefts[i] + column.measuredWidth, paddingTop + column.measuredHeight)
+        }
     }
+
+    override fun generateDefaultLayoutParams() = CarrierParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(p: LayoutParams) = CarrierParams(p)
+    override fun checkLayoutParams(p: LayoutParams?) = p is CarrierParams
 
     companion object {
         /**
          * Flexbox for `#main` (grow 2, shrink 1, `min-width: 0`) and `#sidebar` (grow 1, shrink 0) in [inner] px, from
          * their content widths and maximums: (main, sidebar).
          */
-        fun widths(inner: Int, mainContent: Int, sideContent: Int, maxMain: Int, maxSide: Int): Pair<Int, Int> {
+        fun widths(inner: Int, mainContent: Int, sideContent: Int, maxMain: Int, maxSide: Int): Pair<Int, Int> =
+            exactWidths(inner.toDouble(), mainContent.toDouble(), sideContent.toDouble(), maxMain.toDouble(), maxSide.toDouble())
+                .let { (m, s) -> m.roundToInt() to s.roundToInt() }
+
+        /** [widths] with their fractions of a px. */
+        fun exactWidths(inner: Double, mainContent: Double, sideContent: Double, maxMain: Double, maxSide: Double): Pair<Double, Double> {
             // Hypothetical sizes: the bases clamped by max-width.
-            var m = min(mainContent, maxMain).toDouble()
-            var s = min(sideContent, maxSide).toDouble()
+            var m = min(mainContent, maxMain)
+            var s = min(sideContent, maxSide)
             val free = inner - m - s
             if (free >= 0) {
                 // Grow 2 : 1, a frozen item's share going to the other.
                 var mg = m + free * 2 / 3
                 var sg = s + free / 3
-                if (sg > maxSide) { mg += sg - maxSide; sg = maxSide.toDouble() }
-                if (mg > maxMain) { sg = min(maxSide.toDouble(), sg + (mg - maxMain)); mg = maxMain.toDouble() }
+                if (sg > maxSide) { mg += sg - maxSide; sg = maxSide }
+                if (mg > maxMain) { sg = min(maxSide, sg + (mg - maxMain)); mg = maxMain }
                 m = mg
                 s = sg
             } else {
                 // Only the main column shrinks (`flex-shrink: 0` on the sidebar), down to 0.
                 m = max(0.0, m + free)
             }
-            return m.roundToInt() to s.roundToInt()
+            return m to s
         }
     }
 }
@@ -180,6 +229,18 @@ internal class SidebarStackLayout(context: Context) : LinearLayout(context) {
     init {
         orientation = VERTICAL
     }
+
+    // The one column is as wide as the page leaves it, and says so to its cards.
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) for (i in 0 until childCount) {
+            ExactOrigin.give(getChildAt(i), 0f, (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat(), widthKnown = true)
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    override fun generateDefaultLayoutParams() = CarrierParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+    override fun generateLayoutParams(p: ViewGroup.LayoutParams?) = if (p is LayoutParams) CarrierParams(p) else CarrierParams(p ?: generateDefaultLayoutParams())
+    override fun checkLayoutParams(p: ViewGroup.LayoutParams?) = p is CarrierParams
 }
 
 /**
@@ -230,7 +291,24 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             if (child.isLayoutRequested && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
             return
         }
+        if (settlingY) return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        // The cards over it are measured: it's told where it starts before its own measure, and needs no second one.
+        if (lp != null && !fractionOnly) placeFirst(child, lp)
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
+        val exact = if (exactRun) ExactHeight.of(child, child.measuredHeight) else Double.NaN
+        if (exact.isNaN()) exactRun = false else exactExtra += exact - child.measuredHeight
+    }
+
+    /** What the cards measured so far in this pass are taller by than their whole px, while each reports its exact height. */
+    private var exactExtra = 0.0
+    private var exactRun = true
+
+    private fun placeFirst(child: View, lp: CardParams) {
+        val f = ExactOrigin.fraction(ExactOrigin.ofY(this) + if (exactRun) exactExtra else 0.0)
+        if (lp.originFractionY == f) return
+        lp.originFractionY = f
+        if (readsFractionInMeasure(child)) ExactOrigin.remeasureY(child)
+        else if (ExactOrigin.relayoutY(child) && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
     }
 
     override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
@@ -249,6 +327,8 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             if (lp.topMargin != want) lp.topMargin = want
             first = false
         }
+        exactExtra = 0.0
+        exactRun = !fractionOnly
         super.onMeasure(widthMeasureSpec, unbounded)
         val fy = ExactOrigin.ofY(this)
         ExactHeight.settleFractionsY(
