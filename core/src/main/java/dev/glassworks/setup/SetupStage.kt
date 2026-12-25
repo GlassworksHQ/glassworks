@@ -37,7 +37,7 @@ import kotlin.math.min
  * Its own drawing around [PlateStack], which has the plates: one under the tiles with the lower two, one over them with
  * the last. Nothing here loops but the Wi-Fi step's [rings]. Not read out: the words beside it say all of it. Main thread.
  */
-internal class SetupStage(context: Context) : ViewGroup(context) {
+class SetupStage(context: Context) : ViewGroup(context) {
     private val lower = PlateStack(context, SIDE, SIDE, CORNER)
     private val upper = PlateStack(context, SIDE, SIDE, CORNER)
     private val marks = Marks(context)
