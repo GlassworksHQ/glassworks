@@ -74,6 +74,9 @@ import dev.glassworks.setup.ShardsNote
 import dev.glassworks.setup.ShardsStep
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.welcome.WelcomeGlass
+import dev.glassworks.welcome.WelcomeLevel
+import dev.glassworks.welcome.WelcomeShow
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.provisioning.ImprovWifiStatus
@@ -385,6 +388,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onStepDone = { refreshSetup() }
             page = ::dashboardState
             takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
+            boot = { loadingOverlay.bootLook() }
+            onWelcomed = { loadingOverlay.release() }
             if (recreated?.getBoolean(STATE_WELCOMING) == true) welcome(still = true)
         }
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
@@ -429,6 +434,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
             else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
         )
+        if (welcomeDue) loadingOverlay.hold()
         glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
         // The app restarted at setup's very end: on with the dashboard opening, over the connecting screen.
         SetupPrefs(this).takeOpening()?.let { o ->
@@ -748,7 +754,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             val restart = glassworks.restartAfterSetup || (shards?.needsRestart == true && !shards.busy)
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
-        if (d.step == SetupFlow.DONE) welcomeDue = false // set up without this screen: too late for a welcome
+        if (welcomeDue && d.step == SetupFlow.DONE) { welcomeDue = false; loadingOverlay.release() } // set up without this screen: too late for a welcome
         if (setupOverlay.isShowing || d.step == SetupFlow.DONE) setupCarried = false
         syncSetupScreenStay()
         syncImprovInline()
@@ -871,9 +877,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun applySetupPreview(intent: Intent) {
         val asked = intent.getStringExtra("setup_step")
         val step = SetupFlow.parse(asked, setupPanes.isNotEmpty(), paneSteps.map { it.id }, previewOwnSteps())
+        if (asked == WELCOME && intent.getBooleanExtra("welcome_measure", false)) {
+            // What each level costs on this panel, in the log and out of sight (tools/perf/welcome.py). Changes nothing.
+            WelcomeGlass(this).measure(WelcomeShow.Layout(root.width / dp(), root.height / dp(), WelcomeShow.Spot(root.width / dp() / 2, root.height / dp() * 0.37f, 1.25f),
+                WelcomeShow.Spot(root.width / dp() / 2, root.height / dp() * 0.33f, 1.86f), WelcomeShow.Spot(root.width / dp() / 4, root.height / dp() / 2, 1.9f)), root.width, root.height)
+            return
+        }
         if (asked == WELCOME && intent.getBooleanExtra("show_setup", true)) {
             setupOverlay.hide() // from its start, also when it's up
-            setupOverlay.welcome()
+            setupOverlay.welcome(only = WelcomeLevel.entries.firstOrNull { it.name == intent.getStringExtra("welcome_level") })
             startSetupPreview(SetupFlow.WIFI)
             return
         }
@@ -884,6 +896,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             intent.getBooleanExtra("show_setup", false) || step != null -> startSetupPreview(step)
         }
     }
+
+    private fun dp() = resources.displayMetrics.density
 
     private fun startSetupPreview(step: String?) {
         Log.i(TAG, "Setup screen preview (step ${step ?: "live"})")

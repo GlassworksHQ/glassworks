@@ -1,0 +1,332 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.welcome
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.Process
+import android.util.Log
+import android.view.Choreographer
+import android.view.TextureView
+
+/**
+ * A [WelcomeShow] on screen: a thread of its own with an OpenGL ES 3 context, and the one clock of the scene. The words
+ * over it read that clock ([time], [gone]) in their own frames, so a frame that comes late is late for all of it.
+ *
+ * Before it shows anything it draws its dearest moment out of sight and takes the most a frame has time for
+ * ([WelcomeLevel]); [start] says when its first picture is on screen, or that this device can't. [free] gives back the
+ * context, its pictures and the thread at once. Main thread, but for what runs on its own.
+ */
+class WelcomeGlass(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+    /** Seconds since the boot screen, and since "Get started", below zero before that. */
+    @Volatile var time = 0f
+        private set
+    @Volatile var gone = -1f
+        private set
+
+    /** Its surface went while it ran (the window was put away): there's nothing left of it. */
+    var onLost: (() -> Unit)? = null
+
+    /** What it draws, for the log. */
+    @Volatile var level: WelcomeLevel? = null
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private var thread: HandlerThread? = null
+    private var work: Handler? = null
+    private var ready: ((Boolean) -> Unit)? = null
+    private var asked: WelcomeLevel? = null
+    private var layout: WelcomeShow.Layout? = null
+    @Volatile private var playing = false
+    @Volatile private var leaving = false
+
+    init { surfaceTextureListener = this; isOpaque = true; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    /**
+     * Gets everything ready for [layout], and calls [ready]: true with the scene's first picture there, false where it
+     * can't be drawn, or not fast enough. [only]: this level, however slow it is (a preview's, for measuring).
+     */
+    fun start(layout: WelcomeShow.Layout, only: WelcomeLevel? = null, ready: (Boolean) -> Unit) {
+        this.layout = layout
+        this.ready = ready
+        asked = only
+        thread = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); work = Handler(looper) }
+        // A surface that never comes (the window isn't drawn) is no scene either.
+        main.postDelayed(late, LATE_MS)
+        surfaceTexture?.let { onSurfaceTextureAvailable(it, width, height) }
+    }
+
+    private val late = Runnable { Log.w(TAG, "nothing to draw on after $LATE_MS ms"); answer(false) }
+
+    /** The clock runs. */
+    fun play() { playing = true; work?.post { frames.start() } }
+
+    /** "Get started": [gone] runs too. */
+    fun leave() { leaving = true }
+
+    /** Another place for the stack in the next scene, or another size. */
+    fun moved(to: WelcomeShow.Layout) { layout = to; work?.post { motion.layout = to } }
+
+    fun free() {
+        main.removeCallbacks(late)
+        ready = null
+        playing = false
+        val w = work ?: return
+        work = null
+        val t = thread
+        thread = null
+        w.post { frames.stop(); egl.free(); t?.quitSafely() }
+    }
+
+    private fun answer(ok: Boolean) {
+        main.removeCallbacks(late)
+        val r = ready ?: return
+        ready = null
+        if (!ok) free()
+        r(ok)
+    }
+
+    // ---- the surface
+
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        val w = work ?: return
+        if (width <= 0 || height <= 0) return
+        w.post {
+            val ok = runCatching { egl.make(surface, width, height) && first() }.getOrElse { Log.w(TAG, "can't draw it", it); false }
+            main.post { answer(ok) }
+        }
+    }
+
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) { work?.post { egl.sized(width, height) } }
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+
+    /** The thread may be drawing on it: that one lets it go. */
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        val w = work ?: return true
+        val lost = onLost
+        free()
+        // After what [free] has posted, which ends the thread once that's through.
+        if (!w.post { surface.release() }) surface.release()
+        main.post { lost?.invoke() }
+        return false
+    }
+
+    // ---- on the thread
+
+    private val motion: WelcomeShow = WelcomeMotion()
+    private val egl = Egl()
+    private val frames by lazy { Frames() }
+
+    /** Which level, then the first picture. */
+    private fun first(): Boolean {
+        motion.layout = layout ?: return false
+        val took = StringBuilder()
+        val levels = asked?.let(::listOf) ?: WelcomeLevel.entries.toList()
+        for (l in levels) {
+            if (!egl.use(l, l.scale)) { Log.w(TAG, "$l: ${egl.renderer.problem}"); return false }
+            motion.level = l
+            motion.at(motion.dearest)
+            val ms = egl.renderer.cost(motion, times = 2)
+            took.append(l).append('=').append(ms).append(' ')
+            if (asked != null || ms <= FITS_MS || (l == levels.last() && ms <= LEAST_MS)) { level = l; break }
+        }
+        Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: "none: too slow"}")
+        val l = level ?: return false
+        if (!egl.use(l, 1f)) return false
+        motion.at(0f)
+        egl.renderer.draw(motion, 0)
+        return egl.show()
+    }
+
+    /** Each vsync's moment, or every other's once nothing but the float is left. */
+    private inner class Frames : Choreographer.FrameCallback {
+        private val vsync = Choreographer.getInstance()
+        private var last = 0L
+        private var n = 0
+        private var runs = false
+        private val took = FloatArray(1_200)
+        private var flown = 0
+        private var slow = 0
+
+        fun start() { if (!runs) { runs = true; last = 0L; vsync.postFrameCallback(this) } }
+
+        fun stop() {
+            if (!runs) return
+            runs = false
+            vsync.removeFrameCallback(this)
+            say()
+        }
+
+        override fun doFrame(now: Long) {
+            if (!runs) return
+            vsync.postFrameCallback(this)
+            val still = time > motion.busy.endInclusive && !leaving
+            if (still && n++ % 2 == 1) return
+            val ms = if (last == 0L) 0f else (now - last) / 1e6f
+            last = now
+            val step = (ms / 1000f).coerceAtMost(LONGEST)
+            time += step
+            if (leaving) gone = if (gone < 0f) 0f else gone + step
+            val flying = time in motion.busy
+            if (flying && flown < took.size) { took[flown++] = ms; watch(ms) }
+            val l = level ?: return
+            if (egl.scale != (if (flying) l.scale else 1f)) egl.use(l, if (flying) l.scale else 1f)
+            motion.at(time, gone)
+            egl.renderer.draw(motion, (time * 60).toInt())
+            egl.show()
+        }
+
+        /** Less of it from here on where a dozen frames in a row came below thirty a second. */
+        private fun watch(ms: Float) {
+            slow = if (ms > SLOW_MS) slow + 1 else 0
+            if (slow < 12 || asked != null) return
+            slow = 0
+            val next = WelcomeLevel.entries.getOrNull((level ?: return).ordinal + 1) ?: return
+            Log.i(TAG, "slower than thirty a second: down to $next")
+            level = next
+            motion.level = next
+            egl.use(next, next.scale)
+        }
+
+        private fun say() {
+            val t = took.copyOf(flown).also { it.sort() }
+            if (flown > 0) Log.i(TAG, "$level ${egl.width} x ${egl.height}: $flown frames in flight; ms in the middle ${t[flown / 2]}, at the 95th ${t[flown * 95 / 100]}, at worst ${t.last()}; ${t.count { it > 20f }} over 20, ${t.count { it > 34f }} over 34")
+        }
+    }
+
+    /** The context and the surface it draws on. */
+    private inner class Egl {
+        private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
+        private var context: EGLContext = EGL14.EGL_NO_CONTEXT
+        private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
+        private var config: EGLConfig? = null
+        private var texture: SurfaceTexture? = null
+        var width = 0; private set
+        var height = 0; private set
+        var scale = 0f; private set
+        val renderer = WelcomeRenderer()
+
+        fun make(texture: SurfaceTexture, width: Int, height: Int): Boolean {
+            this.texture = texture; this.width = width; this.height = height
+            display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val v = IntArray(2)
+            if (!EGL14.eglInitialize(display, v, 0, v, 1)) return false
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val n = IntArray(1)
+            val want = intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, ES3, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT, EGL14.EGL_NONE)
+            if (!EGL14.eglChooseConfig(display, want, 0, configs, 0, 1, n, 0) || n[0] == 0) return false
+            config = configs[0]
+            context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+            if (context == EGL14.EGL_NO_CONTEXT || !surfaced(1f)) return false
+            if (renderer.make()) return true
+            Log.w(TAG, "can't draw it: ${renderer.problem}")
+            return false
+        }
+
+        /** A surface whose pictures are [scale] of the view's size: the system makes them fit. */
+        private fun surfaced(scale: Float): Boolean {
+            val t = texture ?: return false
+            if (surface != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                EGL14.eglDestroySurface(display, surface)
+            }
+            t.setDefaultBufferSize(part(width, scale), part(height, scale))
+            surface = EGL14.eglCreateWindowSurface(display, config, t, intArrayOf(EGL14.EGL_NONE), 0)
+            this.scale = scale
+            return surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, context)
+        }
+
+        private fun part(px: Int, scale: Float) = (px * scale).toInt().coerceAtLeast(2)
+
+        fun use(level: WelcomeLevel, scale: Float): Boolean =
+            (scale == this.scale || surfaced(scale)) && renderer.use(level, part(width, scale), part(height, scale))
+
+        fun sized(w: Int, h: Int) {
+            if (w == width && h == height || context == EGL14.EGL_NO_CONTEXT) return
+            width = w; height = h
+            val s = scale
+            surfaced(s)
+            level?.let { renderer.use(it, part(w, s), part(h, s)) }
+        }
+
+        fun show() = EGL14.eglSwapBuffers(display, surface)
+
+        fun free() {
+            if (context != EGL14.EGL_NO_CONTEXT) {
+                renderer.free()
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+                EGL14.eglDestroyContext(display, context)
+            }
+            // Not eglTerminate: the display is the whole process's, the system's own drawing too.
+            EGL14.eglReleaseThread()
+            context = EGL14.EGL_NO_CONTEXT
+            surface = EGL14.EGL_NO_SURFACE
+            texture = null
+        }
+    }
+
+    /**
+     * What each level costs at each of the scene's moments, in the log, a line each: for a panel in hand
+     * (tools/perf/welcome.py). [start] must not have been called, and it isn't for showing afterwards.
+     */
+    fun measure(layout: WelcomeShow.Layout, width: Int, height: Int, done: () -> Unit = {}) {
+        thread = HandlerThread("glassworks-welcome", Process.THREAD_PRIORITY_DISPLAY).apply { start(); work = Handler(looper) }
+        val texture = SurfaceTexture(0).apply { detachFromGLContext() }
+        work?.post {
+            val ok = runCatching { egl.make(texture, width, height) }.getOrDefault(false)
+            if (ok) {
+                motion.layout = layout
+                Log.i(TAG, "measure: ${android.opengl.GLES30.glGetString(android.opengl.GLES30.GL_RENDERER)}, $width x $height")
+                for (l in WelcomeLevel.entries) {
+                    val from = System.nanoTime()
+                    if (!egl.use(l, l.scale)) { Log.i(TAG, "measure: $l ${egl.renderer.problem}"); continue }
+                    motion.level = l
+                    val made = (System.nanoTime() - from) / 1e6f
+                    Log.i(TAG, "measure: $l made in $made ms")
+                    for (t in MOMENTS) {
+                        val work = System.nanoTime()
+                        repeat(20) { motion.at(t) }
+                        val cpu = (System.nanoTime() - work) / 2e7f
+                        Log.i(TAG, "measure: $l at $t: ${egl.renderer.cost(motion, times = 5)} ms, $cpu to work it out")
+                    }
+                }
+                Log.i(TAG, "measure: done")
+            } else Log.i(TAG, "measure: no OpenGL ES 3 here: ${egl.renderer.problem}")
+            egl.free()
+            texture.release()
+            thread?.quitSafely(); thread = null
+            main.post { work = null; done() }
+        }
+    }
+
+    companion object {
+        const val TAG = "Glassworks.Welcome"
+        private const val ES3 = 0x40
+        private const val LATE_MS = 4_000L
+
+        /** A frame has 16.6 ms, and the window over it needs some of them. The last level may take longer: never under 30 a second. */
+        private const val FITS_MS = 10.5f
+        private const val LEAST_MS = 26f
+        private const val SLOW_MS = 34f
+
+        /** The clock never jumps further than this in one frame. */
+        private const val LONGEST = 0.05f
+        private val MOMENTS = listOf(0f, 1.8f, 2.1f, 2.35f, 2.8f, 3.6f, 4.4f, 4.7f, 6f)
+
+        /** The device says it has OpenGL ES 3. Whether it's fast enough shows on [start]. */
+        fun possible(context: Context): Boolean =
+            (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.deviceConfigurationInfo?.let { it.reqGlEsVersion >= 0x30000 } == true
+    }
+}

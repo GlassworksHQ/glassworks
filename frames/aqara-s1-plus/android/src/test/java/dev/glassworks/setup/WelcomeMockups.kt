@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import dev.glassworks.frame.Frame
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.Mockup
+import dev.glassworks.welcome.WelcomeScene
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before

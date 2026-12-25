@@ -1,0 +1,91 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.welcome
+
+import dev.glassworks.setup.LoadingOverlay
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The welcome's moves as numbers: they start where the boot stands and end as the mark, on every screen. */
+class WelcomeMotionTest {
+    private val screens = listOf(960f to 480f, 480f to 480f, 1280f to 800f, 500f to 889f, 360f to 800f)
+    private fun layout(w: Float, h: Float) = WelcomeShow.Layout(w, h, WelcomeShow.Spot(w / 2, h * 0.37f, 1.25f), WelcomeShow.Spot(w / 2, h * 0.33f, 1.86f), WelcomeShow.Spot(w / 4, h / 2, 1.9f))
+
+    /** Piece [i]'s number [k]: 0 to 2 its middle, 3 to 8 its two edges, then what it's made of. */
+    private fun WelcomeShow.at(i: Int, k: Int) = pieces[i * WelcomeShow.FLOATS + k]
+
+    /** The first moment is the boot's last picture: three plates, each as high over its place as the boot left it, dead still. */
+    @Test fun itStartsWhereTheBootStands() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(0f) }
+        assertEquals(3, m.count)
+        assertEquals(480f, m.cx, 0f)
+        for (n in 0..2) { // back to front: the lowest first
+            val i = 2 - n
+            assertEquals("plate $i", -((1 - i) * 19f + LoadingOverlay.BOOT_LIFTS[i]) * 1.25f, m.at(n, 1), 0.02f)
+            assertEquals("front on to the light, no depth", 0.866f * 30f * 1.25f, m.at(n, 3), 0.02f)
+        }
+        val still = FloatArray(3) { m.at(it, 1) }
+        m.at(0.016f)
+        for (n in 0..2) assertEquals("it sets off slowly", still[n], m.at(n, 1), 0.02f)
+        for (k in 0..3) assertEquals("no ring yet", 0f, m.rings[k * 4 + 3], 0f)
+        assertEquals("nor light", 0f, m.lit.sum() + m.flare + m.flash, 0f)
+    }
+
+    /** It never jumps: from one frame to the next no whole plate moves further than an eye takes for a move. */
+    @Test fun theStackDrawsBreathWithoutAJump() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(0f) }
+        var last = FloatArray(3) { m.at(it, 1) }
+        for (f in 1..100) { // up to just before the burst
+            m.at(f / 50f)
+            val glass = (0 until m.count).filter { m.at(it, 13) >= 0f }
+            val now = FloatArray(3) { m.at(glass[it], 1) }
+            for (n in 0..2) assertTrue("frame $f: ${last[n]} to ${now[n]}", abs(now[n] - last[n]) < 2.5f)
+            last = now
+        }
+    }
+
+    @Test fun itEndsAsTheMark() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(5.6f) }
+        val plates = (0 until m.count).filter { m.at(it, 13) == 0.3f && abs(m.at(it, 3)) > 30f }
+        assertEquals("three whole plates", 3, plates.size)
+        assertEquals(480f, m.cx, 0.1f)
+        assertEquals(480f * 0.33f, m.cy, 0.1f)
+    }
+
+    @Test fun theWayOutEndsAsTheNextScenesOutlines() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f, 1.4f) }
+        assertEquals(240f, m.cx, 0.01f)
+        assertEquals(240f, m.cy, 0.01f)
+        val plates = (0 until m.count).filter { m.at(it, 13) == 0.3f }
+        assertEquals(3, plates.size)
+        for (p in plates) { assertEquals("dashed", WelcomeMotion.DASHED, m.at(p, 20), 0f); assertEquals("no glass", 0f, m.at(p, 9), 0f) }
+    }
+
+    /** Every moment on every screen at every level: only numbers, and never more pieces than there's room for. */
+    @Test fun everyMomentIsDrawable() {
+        for ((w, h) in screens) for (l in WelcomeLevel.entries) {
+            val m = WelcomeMotion().apply { layout = layout(w, h); level = l }
+            var most = 0
+            for (f in 0..420) {
+                val t = f / 60f
+                m.at(t, if (t > 6f) t - 6f else -1f)
+                most = maxOf(most, m.count)
+                for (k in 0 until m.count * WelcomeShow.FLOATS) assertTrue("$l $w x $h at $t: number $k is ${m.pieces[k]}", m.pieces[k].isFinite())
+                assertTrue((m.rings + m.lights + m.lit).all { it.isFinite() })
+            }
+            assertTrue("$l: $most", most in 40..WelcomeShow.MOST)
+        }
+    }
+
+    /** The same moment is the same picture, whatever came before it. */
+    @Test fun aMomentIsAMoment() {
+        val a = WelcomeMotion().apply { at(3f) }
+        val b = WelcomeMotion().apply { for (f in 0..400) at(f / 60f); at(3f) }
+        assertEquals(a.count, b.count)
+        for (k in 0 until a.count * WelcomeShow.FLOATS) assertEquals("$k", a.pieces[k], b.pieces[k], 0f)
+    }
+}

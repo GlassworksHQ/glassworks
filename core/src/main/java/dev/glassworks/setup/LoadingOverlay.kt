@@ -197,7 +197,34 @@ class LoadingOverlay(
         postDelayed(settle, maxOf(SETTLE_MS, HOLD_MS - (now - shownSince)))
     }
 
+    /**
+     * The boot's last picture stays as it is: the welcome goes on from there ([dev.glassworks.welcome.WelcomeScene]).
+     * [release] once that's over.
+     */
+    fun hold() {
+        held = true
+        boot?.cancel()
+        boot = null
+        bootAt(0)
+    }
+
+    fun release() {
+        if (!held) return
+        held = false
+        bootAt(BOOT_END_MS)
+    }
+
+    private var held = false
+
+    /** The stack as it's drawn, its wordmark and the line under it: the boot's, wherever this screen has them. Null before it's laid out. */
+    fun bootLook(): dev.glassworks.welcome.WelcomeScene.Boot? {
+        if (!isShowing || width == 0 || word.layout == null) return null
+        val unit = STACK_CSS * scale() / 120f
+        return dev.glassworks.welcome.WelcomeScene.Boot(dev.glassworks.ui.PlateStack.Place(stack.left.toFloat(), stack.top.toFloat(), unit), word, line.takeIf { it.text.isNotEmpty() })
+    }
+
     private fun settle() {
+        if (held) { postDelayed(settle, HOLD_MS); return }
         val t = target ?: return
         if (t == state) return
         val now = SystemClock.uptimeMillis()
