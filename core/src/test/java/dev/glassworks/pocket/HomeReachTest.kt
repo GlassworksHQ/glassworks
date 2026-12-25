@@ -181,6 +181,19 @@ class HomeReachTest {
         assertEquals("not without it", outside, here.on(cafe))
     }
 
+    /** Its first Wi-Fi may be a café's: someone who set it up over a VPN never said that they were at home. */
+    @Test fun aHomeSetUpWithNothingToKnowItByTakesNoWifiForItsOwn() {
+        val new = one.copy(networks = emptyList())
+        for ((from, counts) in listOf(mobile.vpn() to true, ours.copy(look = null) to true, mobile to false)) {
+            val h = HomeReach.learnt(new, from)
+            assertEquals("$from", if (counts) from.which else null, h.sure)
+            assertEquals("asks: $from", Way.Nowhere, h.on(cafe))
+            assertFalse("$from", HomeReach.mayCarry(h, local, cafe))
+            assertEquals("once someone said so, it's known by that alone", listOf("ours"), HomeReach.learnt(h, ours).networks)
+        }
+        assertEquals("nothing was sent without a network", new, HomeReach.learnt(new, none))
+    }
+
     @Test fun withNoNetworkNothingIsTakenForHome() {
         assertEquals(outside, both.on(none))
         assertEquals("the only one", inside, one.on(none))

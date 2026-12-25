@@ -460,8 +460,8 @@ class PocketSetupActivity : Activity() {
         return adding || SetupHome.save(this, next)
     }
 
-    /** Ends a sign-in made here that nobody will use, and that nothing has kept. */
-    private fun giveUp(auth: StoredAuth) { Thread({ SetupHome.revoke(auth) }, "setup-revoke").apply { isDaemon = true }.start() }
+    /** Ends a sign-in made here, [on] that network, that nobody will use, and that nothing has kept. On another one nobody is told, as its token would go there. */
+    private fun giveUp(auth: StoredAuth, on: HomeNetwork?) { Thread({ if (!auth.haBase.startsWith("http://") || stillOn(on)) SetupHome.revoke(auth) }, "setup-revoke").apply { isDaemon = true }.start() }
 
     // ---- who you are
 
@@ -535,19 +535,19 @@ class PocketSetupActivity : Activity() {
         finishing = true
         sheet.finishing()
         val on = loginOn
-        ask({ if (url.startsWith("http://") && !stillOn(on)) PanelSignIn.Outcome.Failed("another_network") else signIn.finish(url) }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth) } }) { outcome ->
+        ask({ if (url.startsWith("http://") && !stillOn(on)) PanelSignIn.Outcome.Failed("another_network") else signIn.finish(url) }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth, on) } }) { outcome ->
             when (outcome) {
                 is PanelSignIn.Outcome.Failed -> {
                     Log.w(TAG, "Pocket setup: the sign-in failed: ${outcome.reason}")
                     loginProblem(T("pocket.setup.signIn.failed"))
                 }
                 is PanelSignIn.Outcome.SignedIn -> {
-                    val at = home ?: return@ask giveUp(outcome.auth)
+                    val at = home ?: return@ask giveUp(outcome.auth, on)
                     val signed = at.with(auth = outcome.auth, on = on)
                     val kept = if (adding) SetupHome.add(this, signed, space) else signed.takeIf(::keep)
                     home = kept ?: at
                     if (kept == null) {
-                        giveUp(outcome.auth)
+                        giveUp(outcome.auth, on)
                         return@ask loginProblem(T("pocket.setup.signIn.notStored"))
                     }
                     token = outcome.first.accessToken

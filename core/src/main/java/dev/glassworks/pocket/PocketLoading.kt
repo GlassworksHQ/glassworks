@@ -80,17 +80,24 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     /** The seconds to the next try, under [line] and apart from it: TalkBack says what's wrong once, and not every second. */
     private val wait = text(15f, Inter.REGULAR, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
-    private val again = button(T("pocket.loading.tryNow")) { stuck?.invoke() ?: run { retrying(); changed(); tryNow() } }
+    private val again = button(T("pocket.loading.tryNow")) {
+        val then = stuck
+        if (then == null) { retrying(); changed(); tryNow() } else if (SystemClock.elapsedRealtime() - stuckAt > HomeWord.LATE_TAP_MS) then()
+    }
 
     /** What [again] does while waiting is no use ([stuck]). */
     private var stuck: (() -> Unit)? = null
+
+    /** What that's about, and since when: a tap on what the button was before doesn't count. */
+    private var stuckOn: Any? = null
+    private var stuckAt = 0L
     val isStuck get() = stuck != null
 
     /** Another way than waiting, beside [again] or under it: [elsewhere]. */
     private val other = button("") { leave() }
 
     /** Under both: [asks]. Of its own, so that no other button turns into it under a finger. */
-    private val mine = button("") { if (SystemClock.elapsedRealtime() - askedAt > QUESTION_MS) atHome() }
+    private val mine = button("") { if (SystemClock.elapsedRealtime() - askedAt > HomeWord.LATE_TAP_MS) atHome() }
     private var askedAt = 0L
 
     /** Asks on [button] whether someone is at home, or, with null, not any more. A tap that was on its way as it came up doesn't count. */
@@ -191,8 +198,10 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         changed()
     }
 
-    /** Nothing gets through by waiting: it says [words] and [why], and [act] is on the button, which does [then]. */
-    fun stuck(words: String, why: String, act: String, then: () -> Unit) {
+    /** Nothing gets through by waiting: it says [words] and [why], and [act] is on the button, which does [then], for the network [on]. */
+    fun stuck(words: String, why: String, act: String, on: Any?, then: () -> Unit) {
+        if (stuck == null || again.text.toString() != act || stuckOn != on) stuckAt = SystemClock.elapsedRealtime()
+        stuckOn = on
         startOver()
         opened = null
         clock.cover()
@@ -640,8 +649,6 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         /** A new try shows once it has taken this long. */
         const val SETTLE_MS = 600L
 
-        /** So long after it came up, [mine] is a button. */
-        const val QUESTION_MS = 1_000L
         private const val SPLASH_WAIT_MS = 700L
 
         /** How much later than the approved phone stack this one starts: the plate is in the pocket first. */

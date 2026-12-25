@@ -1335,6 +1335,96 @@ class PocketModeTest {
         assertNull("nobody said so of this one", KioskPrefs(app).homes!!.current!!.sure)
     }
 
+    /** What the stuck screen says and offers is about the network the phone is on, also when it's on another one by now. */
+    @Test fun theStuckScreenFollowsTheNetwork() {
+        on(null)
+        val a = atHome(outside = null)
+        assertTrue(texts(a).toString(), "You're away from Harbour House" in texts(a))
+        on("cafe")
+        networkSays()
+        pass(1_300)
+        assertTrue(texts(a).toString(), "Are you at Harbour House?" in texts(a))
+        tapOnce(a, "I'm home here")
+        assertNull("that finger was on its way to Add an address", KioskPrefs(app).homes!!.current!!.sure)
+        pass(1_100)
+        on("cafe", which = 5) // the same Wi-Fi, connected again
+        networkSays()
+        pass(1_300)
+        tapOnce(a, "I'm home here")
+        assertNull("nor one that was about the last network", KioskPrefs(app).homes!!.current!!.sure)
+        pass(1_100)
+        assertEquals(emptyList<String>(), loads())
+        tap(a, "I'm home here")
+        assertEquals("$local/lovelace/0?external_auth=1", loads().last())
+        assertEquals(5L, KioskPrefs(app).homes!!.current!!.sure)
+    }
+
+    /** It comes up over a page someone is using. */
+    @Test fun theSmallQuestionTakesNoTapThatWasMeantForThePage() = withHomeAssistant {
+        on("cafe")
+        val a = atHome()
+        drawn()
+        fun yes(): android.view.View? = views(a.window.decorView).filterIsInstance<android.widget.TextView>().singleOrNull { it.isShown && it.text.toString() == "Yes" }
+            ?.let { v -> generateSequence<android.view.View>(v) { it.parent as? android.view.View }.first { it.hasOnClickListeners() } }
+        await("the question: ${texts(a)}") { pass(48); yes() }.performClick()
+        assertNull(KioskPrefs(app).homes!!.current!!.sure)
+        pass(1_100)
+        yes()!!.performClick()
+        assertEquals("cafe".hashCode().toLong(), KioskPrefs(app).homes!!.current!!.sure)
+    }
+
+    /** Nobody has signed in to it yet, so nothing says which network is its own: whoever has the address on the next one mustn't get what was typed. */
+    @Test fun theLoginPageOfANewHomeStartsOverOnAnotherNetwork() {
+        pocket(signedIn = false)
+        val before = closes()
+        networkSays()
+        pass(1_500)
+        assertEquals("the same network", before, closes())
+        on("cafe")
+        networkSays()
+        pass(48)
+        assertEquals(before + 1, closes())
+        pass(1_500)
+        assertTrue(loads().last(), loads().last().startsWith("$base/auth/authorize?"))
+    }
+
+    /** Someone signs in to their home where it is now. The address the app still has has nothing to do with that. */
+    @Test fun theLoginPageAtANewAddressStaysOnAnotherNetwork() = withHomeAssistant { ha ->
+        val a = signedInByName()
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(networks = listOf("home")) }
+        ha.up = false
+        settings()
+        tap(a, "Addresses")
+        tap(a, "Away from home")
+        type(a, "https://harbour.example")
+        awaitText(a, "Your Home Assistant no longer answers")
+        tap(a, "Sign in there")
+        val before = closes()
+        on("cafe")
+        networkSays()
+        pass(1_500)
+        assertEquals("it's https, and may stay", before, closes())
+        leaveAndComeBack { on(null) }
+        assertEquals("also with a look at another app", before, closes())
+        assertTrue(loads().last(), loads().last().startsWith("https://harbour.example/auth/authorize?"))
+    }
+
+    /** Homes' internet comes and goes: what someone was looking at is still where they go on. */
+    @Test fun eachTryIsForThePageSomeoneWasOn() {
+        val a = atHome()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/garden?external_auth=1", emptyList(), false)
+        leaveAndComeBack { on(null) }
+        failsToLoad()
+        pass(3_500)
+        val tries = loads().size
+        tap(a, "Try now")
+        failsToLoad()
+        pass(12_000)
+        assertTrue("$tries: ${loads()}", loads().size >= tries + 2)
+        assertEquals(setOf("$remote/lovelace/garden?external_auth=1"), loads().drop(1).toSet())
+    }
+
     /** Android shows an app that it holds back no network at all, and says so again as it lets it out: maybe somewhere else. */
     @Test fun aPageDoesntGoOnWhileThereIsNoNetworkToBeSeen() {
         atHome()

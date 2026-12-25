@@ -6,6 +6,7 @@ package dev.glassworks.pocket
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.widget.LinearLayout
@@ -31,10 +32,14 @@ internal class HomeWord(context: Context, words: String, private val act: Pair<S
         accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         addView(ui.text(14.5f, weight = Inter.MEDIUM).apply { text = words; maxWidth = ui.px(260f) }, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         act?.let { (label, then) ->
-            addView(ui.ghost(label).apply { setOnClickListener { goAway(); then() } }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ui.px(14f) })
+            addView(ui.ghost(label).apply { setOnClickListener { if (!early) { goAway(); then() } } }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { marginStart = ui.px(14f) })
         }
-        setOnClickListener { goAway() }
+        setOnClickListener { if (!early) goAway() }
     }
+
+    /** A tap that was on its way to the page as this came up over it. */
+    private val upSince = SystemClock.elapsedRealtime()
+    private val early get() = act != null && SystemClock.elapsedRealtime() - upSince < LATE_TAP_MS
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -60,8 +65,11 @@ internal class HomeWord(context: Context, words: String, private val act: Pair<S
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean = leaving
 
-    private companion object {
-        const val SAYS_MS = 4_000L
-        const val OFFERS_MS = 10_000L
+    companion object {
+        private const val SAYS_MS = 4_000L
+        private const val OFFERS_MS = 10_000L
+
+        /** A question that comes up where something else was takes no answer for as long: that tap was meant for what was there. */
+        const val LATE_TAP_MS = 1_000L
     }
 }

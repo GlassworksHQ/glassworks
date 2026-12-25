@@ -76,13 +76,18 @@ object HomeReach {
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to
-     * know again only counts until it goes: whether it always leads home is for someone to say ([Home.vpnHome]).
+     * know again only counts until it goes: whether it always leads home is for someone to say ([Home.vpnHome]). Mobile
+     * data is nobody's home. But from then on the home is [known], and no Wi-Fi is taken for its own any more.
      */
     fun learnt(home: Home, net: HomeNetwork): Home = when {
-        !net.local -> if (net.vpn) home.copy(sure = net.which) else home
-        net.look == null || home.networks.firstOrNull() == net.look -> home.copy(sure = net.which)
-        else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look)).take(MOST), sure = net.which)
+        !net.any -> home
+        !net.local && !net.vpn -> known(home)
+        !net.local || net.look == null || home.networks.firstOrNull() == net.look -> known(home).copy(sure = net.which)
+        else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
     }
+
+    /** [home] as one that was signed in to somewhere. If nobody can say what that network looks like, that isn't a reason to take the next one for the home's ([first]). */
+    fun known(home: Home): Home = if (home.networks.isEmpty()) home.copy(networks = listOf(NO_LOOK)) else home
 
     /** The one the home goes by, or its other one once that proved to be the same Home Assistant's ([HomeAddress.checked]). */
     private fun ready(home: Home, url: String) = url == home.base || home.other?.checked == true
@@ -176,6 +181,9 @@ object HomeReach {
 
     /** Forgets what's in use: another home opens. */
     internal fun reset() { using = null; silent = null }
+
+    /** In [Home.networks]: a network that hadn't said what it looks like. None that has looks like this. */
+    private const val NO_LOOK = ""
 
     /** A house has a few of them, and a phone sees the next router's look once a new one comes. */
     private const val MOST = 8

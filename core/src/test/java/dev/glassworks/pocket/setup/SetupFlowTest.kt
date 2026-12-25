@@ -299,6 +299,19 @@ class SetupFlowTest {
         assertTrue("Where's your home?" in texts())
     }
 
+    /** By then the phone is on another Wi-Fi, where somebody else may have that address. */
+    @Test fun butNotOnAnotherNetwork() {
+        exchange = CountDownLatch(1)
+        open(); type(three); logIn(three)
+        until("the exchange") { exchanged[three] == 1 }
+        back()
+        net = cafe
+        exchange.countDown()
+        repeat(200) { Thread.sleep(5); idle(20) }
+        assertTrue("whoever has it there gets no token", ended.isEmpty())
+        assertNull(KioskPrefs(app).auth)
+    }
+
     @Test fun aSlowSignInNeverShowsTheEmptyPageUnderIt() {
         exchange = CountDownLatch(1)
         open(); type(three)

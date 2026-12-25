@@ -112,7 +112,8 @@ data class HomeNetwork(
          * A network by its router, its range of addresses, its name servers and its domain, which any app may read. Only a
          * digest of them: the app never needs to know them again. Without the phone's own address, which changes. With IPv4,
          * IPv6's routers and name servers are left out: they change with the provider's range, and come in later. In two
-         * parts, the router and the range first: a router that names another name server is still the same house's.
+         * parts, the router and the range first, then the name servers and the domain. Only a network with both the same
+         * looks like the home's ([HomeReach.looks]).
          */
         internal fun lookOf(gateways: List<InetAddress>, addresses: List<Pair<InetAddress, Int>>, dns: List<InetAddress>, domains: String): String? {
             fun text(a: InetAddress) = a.hostAddress.orEmpty().substringBefore('%')

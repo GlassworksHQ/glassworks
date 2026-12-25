@@ -108,9 +108,10 @@ internal class SetupHome(
         fun save(context: Context, home: SetupHome): Boolean {
             val prefs = KioskPrefs(context)
             HaAuth.init(context)
+            val may = mayEnd(context)
             if (!noHomesYet(prefs)) return false
             val before = prefs.auth
-            if (before != null && before != home.auth) end(context, prefs)
+            if (before != null && before != home.auth) end(prefs, may)
             if (!prefs.setHaUrl(home.url, home.source)) return false
             prefs.urlSetting = home.opensWith
             if (home.auth != null && home.auth != before) {
@@ -138,34 +139,35 @@ internal class SetupHome(
          */
         fun mayAsk(context: Context, home: SetupHome): Boolean {
             val net = HomeNetwork.now(context)
-            home.id?.let { id -> return KioskPrefs(context).homes?.get(id)?.let { HomeReach.mayCarry(it.known(), home.url, net) } == true }
+            home.id?.let { id -> return KioskPrefs(context).homes?.get(id)?.let { HomeReach.mayCarry(HomeReach.known(it), home.url, net) } == true }
             val made = Home("", addresses = listOf(HomeAddress(home.url, home.source, plain = home.plain)), used = true)
-            return HomeReach.mayCarry((home.on?.let { HomeReach.learnt(made, it) } ?: made).known(), home.url, net)
+            return HomeReach.mayCarry(HomeReach.known(home.on?.let { HomeReach.learnt(made, it) } ?: made), home.url, net)
         }
 
-        /** Someone has signed in to it, so that it was never on any network isn't a reason to take this one for it. */
-        private fun Home.known() = if (networks.isEmpty()) copy(networks = listOf("")) else this
+        /** Whether Home Assistant may hear that what a first run has [saved] is over: that sends the token. Asked before any of it goes. */
+        private fun mayEnd(context: Context): Boolean = saved(context)?.takeIf { it.auth != null }?.let { mayAsk(context, it) } == true
 
-        /** Forgets what a first run has kept, and ends its sign-in at Home Assistant too. */
+        /** Forgets what a first run has kept, and ends its sign-in at Home Assistant too, where its token may go. Elsewhere nobody is told. */
         fun forget(context: Context) {
             val prefs = KioskPrefs(context)
+            val may = mayEnd(context)
             noHomesYet(prefs)
             if (prefs.hasAuth) {
                 HaAuth.init(context)
-                end(context, prefs)
+                end(prefs, may)
             }
             if (prefs.haUrl.isNotEmpty()) prefs.setHaUrl("", "")
             if (!prefs.isAutoUrl) prefs.urlSetting = KioskPrefs.AUTO
         }
 
-        private fun end(context: Context, prefs: KioskPrefs) {
+        private fun end(prefs: KioskPrefs, tell: Boolean) {
             prefs.homesFile.firstRun = null
             val old = prefs.auth
             try { prefs.auth = null } catch (_: SignInNotStored) { return }
             HaAuth.signInStored("setup-out") // drops the token and the dashboards it had
             Dashboards.clear()
             prefs.dashboardsJson = ""
-            if (old != null) Thread({ revoke(old) }, "setup-revoke").apply { isDaemon = true }.start()
+            if (old != null && tell) Thread({ revoke(old) }, "setup-revoke").apply { isDaemon = true }.start()
         }
 
         /** Tests see it instead of the network. */

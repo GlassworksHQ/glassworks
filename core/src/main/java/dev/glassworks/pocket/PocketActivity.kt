@@ -214,7 +214,7 @@ class PocketActivity : Activity() {
             handler.post(::restart)
             return true
         }
-        if (url != null) open()
+        if (url != null) { left = null; open() }
         return url != null
     }
 
@@ -246,12 +246,12 @@ class PocketActivity : Activity() {
 
     /**
      * The dashboard, or Home Assistant's login page while nobody is signed in to that Home Assistant, in a new page if the
-     * last one's process is gone. [at]: a page of it instead of the one it opens with.
+     * last one's process is gone. As long as no page was there since, it's the one someone had in front of them ([left]).
      */
-    private fun open(at: String? = null) {
+    private fun open() {
         handler.removeCallbacks(retry)
         failed = false
-        if ((!HaAuth.signedIn || auth.loginBase == prefs.haBase) && noWay()) return // a sign-in at a new address goes on
+        if ((!HaAuth.signedIn || !signsInElsewhere) && noWay()) return // a sign-in at a new address goes on
         if (pageGone) newPage()
         val p = page ?: return
         loaded = true
@@ -261,7 +261,7 @@ class PocketActivity : Activity() {
             p.load(login)
             return
         }
-        val url = at ?: prefs.url
+        val url = left?.let { was -> prefs.haBase?.let { Homes.moved(was, it) } } ?: prefs.url
         if (url.isEmpty()) {
             Log.w(TAG, "Pocket: no dashboard address")
             if (visible) addHome() // else as someone looks ([onStart])
@@ -297,10 +297,10 @@ class PocketActivity : Activity() {
         val name = home.title
         val why = if (home.away?.let { HomeReach.needsVpn(home, it) } == true) T("pocket.reach.vpnOff") else T("pocket.reach.out.why")
         when {
-            way == HomeReach.Way.Portal -> loading.stuck(T("pocket.reach.portal"), T("pocket.reach.portal.why"), T("pocket.loading.tryNow"), ::tryNow)
-            net.local -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here")) { imHome(net) }
-            net.vpn -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.vpn")) { if (HaAuth.vpnLeadsHome()) openThere() else toast(T("pocket.notDone")) }
-            else -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.add"), ::showAddresses)
+            way == HomeReach.Way.Portal -> loading.stuck(T("pocket.reach.portal"), T("pocket.reach.portal.why"), T("pocket.loading.tryNow"), net.which, ::tryNow)
+            net.local -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here"), net.which) { imHome(net) }
+            net.vpn -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.vpn"), net.which) { if (HaAuth.vpnLeadsHome()) openThere() else toast(T("pocket.notDone")) }
+            else -> loading.stuck(T("pocket.reach.out", "home" to name), why, T("pocket.reach.add"), net.which, ::showAddresses)
         }
         showWayOut()
         true
@@ -335,8 +335,7 @@ class PocketActivity : Activity() {
 
     /** The home at the address it's reached at now: a page of its own, where the last one was. */
     private fun openThere() {
-        val shown = shownPage() ?: left
-        left = shown // until a page is there again
+        left = shownPage() ?: left // until a page is there again
         asksHere = false
         failed = false
         unreached = false
@@ -349,7 +348,7 @@ class PocketActivity : Activity() {
         closePage()
         if (needsRestart(runtime, prefs)) { handler.post(::restart); return } // an address the browser doesn't have as a safe one: no microphone there
         newPage()
-        open(at = shown?.let { p -> prefs.haBase?.let { Homes.moved(p, it) } })
+        open()
     }
 
     /** The page of the open home that someone has in front of them. */
@@ -366,10 +365,13 @@ class PocketActivity : Activity() {
     private fun leaveNetwork() {
         if (askedAbout?.let(HaAuth::stillOn) == false) { askedAbout = null; word?.goAway(); if (asksHere) { asksHere = false; if (failed) sayUnreachable(); showWayOut() } }
         if (page == null || !HomeNetwork.now(this).any) return
-        if (if (auth.loginBase != prefs.haBase) !auth.lostNewAddress else withHome { _, home -> HomeReach.noLonger(this, home) } != true) return
+        if (if (signsInElsewhere) !auth.lostLogin else withHome { _, home -> HomeReach.noLonger(this, home) || !HaAuth.signedIn && home.networks.isEmpty() && auth.lostLogin } != true) return
         Log.i(TAG, "Pocket: not on the network of the page's address any more")
         closeForNow()
     }
+
+    /** The login page at a new address is up ([signInThere]). The address in use has nothing to do with it. */
+    private val signsInElsewhere get() = !pageGone && auth.loginBase != prefs.haBase
 
     /** The page closes, and what opens in its place is found out once the app is in front and on a network. */
     private fun closeForNow() {
@@ -392,8 +394,9 @@ class PocketActivity : Activity() {
      * on at the home's other address once the app comes to the front ([onStart]), or where it can't stay.
      */
     private fun networkChanged() {
-        if (!visible) return
+        if (!visible || signsInElsewhere) return
         if (withHome { homes, home -> HomeReach.stale(this, homes, home) && (failed || loading.isShowing || untouched || !HomeReach.stillGood(this, homes, home)) } == true || pageGone) openThere()
+        else if (loading.isStuck && HomeNetwork.now(this).any) open() // what it says and offers is about the network
         else if (pageShown) HaAuth.lookAround()
     }
 
@@ -442,11 +445,12 @@ class PocketActivity : Activity() {
             open()
             return
         }
+        if (!handedOver) leaveNetwork() // Android may not have said so in the background
         // No network to be seen, and the page may only be used on one: Android held the app back, or the phone is on none. Which
         // one comes says whether the page may go on, and not the other way round.
-        if (!handedOver && page != null && !HomeNetwork.now(this).any && auth.loginBase == prefs.haBase && withHome { _, home -> HomeReach.atHome(home) } == true) { closeForNow(); return openThere() }
+        if (!handedOver && page != null && !HomeNetwork.now(this).any && !signsInElsewhere && withHome { _, home -> HomeReach.atHome(home) } == true) { closeForNow(); return openThere() }
         // Home by now, or out: the page goes on where the home is reached best.
-        if (!handedOver && withHome { homes, home -> HomeReach.stale(this, homes, home) } == true) return openThere()
+        if (!handedOver && !signsInElsewhere && withHome { homes, home -> HomeReach.stale(this, homes, home) } == true) return openThere()
         if (!handedOver && pageGone && left != null) return openThere()
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open() else if (!handedOver && pageShown) HaAuth.lookAround()
@@ -561,6 +565,7 @@ class PocketActivity : Activity() {
             val list = Dashboards.latest.orEmpty()
             prefs.urlSetting = DashboardOptions.urlFor(option, prefs.urlSetting, prefs.settingBase, prefs.haUrl, list) ?: return
             menu.dismiss()
+            left = null
             if (failed || pageGone) return open()
             auth.redirectGuard.onDashboardLoad()
             page?.loadHome(auth.externalize(prefs.url))

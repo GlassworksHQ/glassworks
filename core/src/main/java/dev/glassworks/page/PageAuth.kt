@@ -79,14 +79,17 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     /** The Home Assistant whose login page may be up. */
     val loginBase: String? get() = movedTo?.url ?: prefs.haBase
 
+    /** The network [loginPage] came up on, in Pocket. */
+    @Volatile private var loginOn: HomeNetwork? = null
+
     /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
-    fun loginPage(): String? = loginBase?.let(signIn::start)
+    fun loginPage(): String? { loginOn = HaAuth.here(); return loginBase?.let(signIn::start) }
 
     /** [loginPage] at [url], [where], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
     fun loginPageAt(url: String, where: Where, plain: Boolean): String { movedTo = Moved(url, where, plain, HaAuth.here()); return signIn.start(url) }
 
-    /** The login page at a new address is up, and the phone has left the network where someone gave that address: whoever has it here must not get their password. */
-    val lostNewAddress: Boolean get() = movedTo?.let { it.url.startsWith("http://") && !HaAuth.stillOn(it.on) } == true
+    /** The login page is at a plain http address, and the phone has left the network it came up on: whoever has that address here must not get the password. */
+    val lostLogin: Boolean get() = loginBase?.startsWith("http://") == true && !HaAuth.stillOn(movedTo?.on ?: loginOn)
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
