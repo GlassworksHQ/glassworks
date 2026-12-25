@@ -155,7 +155,7 @@ internal object HaConfirmDialog {
 
     /**
      * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
-     * the page that asked is going away (`dispose`). Main thread.
+     * the page that asked is going away (`close`). Main thread.
      */
     fun closeFor(context: android.content.Context) {
         // The card's context may wrap the page's (a card's own fonts): any context in its chain is the page's.

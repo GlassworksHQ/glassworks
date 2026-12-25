@@ -615,14 +615,15 @@ jobs:
           results=$esphome_api/build/test-results/test
           reports="$results/TEST-dev.glassworks.esphome.EspHomeKeepaliveTest.xml $results/TEST-dev.glassworks.esphome.EspHomeActionsCameraTest.xml
             $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
-            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
+            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml $results/TEST-dev.glassworks.esphome.EspHomeTimesTest.xml
             $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
           # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the build cache holds these tests' results from a run without it.
           # On a failure, the report's message holds the Python client's output.
           ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --continue \
             :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
             --tests dev.glassworks.esphome.EspHomeActionsCameraTest --tests dev.glassworks.esphome.EspHomeHaEventTest \
-            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest --rerun \
+            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest \
+            --tests dev.glassworks.esphome.EspHomeTimesTest --rerun \
             :bluetooth-proxy:testDebugUnitTest --tests dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest --rerun \
             || { cat $reports; exit 1; }
           for report in $reports; do

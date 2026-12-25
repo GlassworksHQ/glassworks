@@ -115,7 +115,8 @@ internal class IdleDisplay(
     private var interrupted = false
 
     /** How long the panel had been idle at the last count. */
-    private var idleFor = 0L
+    var idleFor = 0L
+        private set
 
     val showing: Boolean get() = active != null
 
@@ -134,8 +135,20 @@ internal class IdleDisplay(
             leave()
             return
         }
-        if (interrupted() || elapsed < delayMs) {
+        if (elapsed == 0L) {
+            // The count starts anew and says by itself when it's due: a screen that went dark can come back to the screensaver,
+            // whatever was in front as it did.
+            interrupted = false
+            earliest = 0
+            leave()
+            return
+        }
+        if (interrupted()) {
             dismiss()
+            return
+        }
+        if (elapsed < delayMs) {
+            leave()
             return
         }
         val provider = selected()
