@@ -4,7 +4,7 @@
  "source": "fakeha",
  "pngSha256": "ccb588f1c86ff9e174d2b533d98a5a1c6697d6b680c63dda9e58f68f5bd34646",
  "oraclePatch": "#4287",
- "oraclePatchSha256": "42f29f2032de5247dc1432bdaef072a6444736a6a30ade885785408304b6bcc7",
+ "oraclePatchSha256": "b49d78669741eb337f45833eaac21bdaf0784dbdd9881aaee59b58a8d1c29b91",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
