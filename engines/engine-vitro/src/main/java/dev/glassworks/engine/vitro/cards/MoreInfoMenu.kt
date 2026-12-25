@@ -10,40 +10,44 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.PopupWindow
-import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.HaDropdown
-import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 
-/** ha-more-info-dialog.ts (20261125.1), downloadSnapshotMenuItem. Available to members too.
- * The kiosk never requests or saves a snapshot. Only show the Glassworks notice. */
-internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val entityId: String) {
+/** The \u22ee menu of More Info's header (`ha-dropdown`, bottom-end): its rows in groups a line parts. */
+internal class MoreInfoMenu(private val ctx: VitroCardContext) {
+    /** One row. [run]s after the menu has closed. */
+    class Item(val row: MoreInfoRows.Row, val icon: String, val label: String, val run: () -> Unit)
+
     private var popup: PopupWindow? = null
-    private var download: View? = null
+    private val views = HashMap<MoreInfoRows.Row, View>()
+    private var disabled = emptySet<MoreInfoRows.Row>()
 
     fun close() {
         popup?.dismiss()
     }
 
-    fun update(state: EntityState?) {
-        download?.apply {
-            isEnabled = state?.state != "unavailable"
-            alpha = if (isEnabled) 1f else .5f
+    /** The rows that take no tap now, in an open menu too. */
+    fun disable(rows: Set<MoreInfoRows.Row>) {
+        disabled = rows
+        for ((row, view) in views) {
+            view.isEnabled = row !in rows
+            view.alpha = if (view.isEnabled) 1f else .5f
         }
     }
 
-    fun show(anchor: View) {
+    fun show(anchor: View, groups: List<List<Item>>) {
         if (popup != null || !OpenWindows.canOpen(ctx.context, anchor)) return
         val theme = ctx.theme
-        val label = HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")
         val layer = HaDropdown(anchor, theme) { close() }
-        download = layer.addItem("download", label).apply {
-            setOnGuardedClick {
-                if (ctx.store[entityId]?.state == "unavailable") return@setOnGuardedClick
-                close()
-                ctx.showToast(HaToast.unsupported())
+        for ((i, group) in groups.withIndex()) {
+            if (i > 0) layer.addDivider()
+            for (item in group) views[item.row] = layer.addItem(item.icon, item.label).apply {
+                setOnGuardedClick {
+                    if (item.row in disabled || popup?.isShowing != true) return@setOnGuardedClick
+                    close()
+                    item.run()
+                }
             }
         }
         val window = PopupWindow(layer, MATCH_PARENT, MATCH_PARENT, true).apply {
@@ -51,14 +55,14 @@ internal class CameraSnapshotMenu(private val ctx: VitroCardContext, private val
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             setOnDismissListener {
                 popup = null
-                download = null
+                views.clear()
                 layer.restoreTrigger()
             }
         }
         popup = window
-        update(ctx.store[entityId])
+        disable(disabled)
         window.showAtLocation(anchor, Gravity.NO_GRAVITY, 0, 0)
-        OpenWindows.add(OpenWindows.Window(ctx.context, anchor, showing = window::isShowing, close = window::dismiss))
+        OpenWindows.add(OpenWindows.Window(ctx.context, anchor, menu = true, showing = window::isShowing, close = window::dismiss))
         layer.focusFirst(theme.primaryTextColor)
     }
 }

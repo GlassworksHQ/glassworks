@@ -35,14 +35,13 @@ internal class MoreInfoRows private constructor(
     companion object {
         /**
          * An administrator gets all of them where Home Assistant's sidebar is in view. Without one, as a panel is by default,
-         * only what leads nowhere else: every other row ends in Home Assistant's settings, which its owner has put out of
-         * reach (docs/vitro-differences.md). Anybody else has a camera's snapshot, as in Home Assistant.
+         * none that leads into Home Assistant's settings, which its owner has put out of reach (docs/vitro-differences.md):
+         * its own dialog does at every view. Anybody has a camera's snapshot, as in Home Assistant.
          */
         fun of(about: About, admin: Boolean, sidebarHidden: Boolean, version: String?): MoreInfoRows {
             val snapshot = if (about.domain == "camera" && HaRelease.has(HaChange.CAMERA_SNAPSHOT_ROW, version)) listOf(Row.SNAPSHOT) else emptyList()
             val groups = when {
-                !admin -> listOf(snapshot)
-                sidebarHidden -> listOf(snapshot, listOf(Row.DETAILS))
+                !admin || sidebarHidden -> listOf(snapshot)
                 else -> listOf(
                     snapshot, listOf(Row.ADD_TO),
                     if (about.favorites) listOf(Row.EDIT_FAVORITES) else emptyList(),
@@ -54,6 +53,22 @@ internal class MoreInfoRows private constructor(
             }
             return MoreInfoRows(admin && !sidebarHidden, groups.filter { it.isNotEmpty() })
         }
+
+        /** `getFavoritesDialogHandler`, for an entity of the registry. */
+        fun hasFavorites(s: EntityState): Boolean {
+            val features = (s.attributes["supported_features"] as? Number)?.toInt() ?: 0
+            return when (s.domain) {
+                "light" -> (s.attributes["supported_color_modes"] as? List<*>).orEmpty().any { it in COLOR_MODES }
+                "cover" -> features and (SET_POSITION or SET_TILT_POSITION) != 0
+                "valve" -> features and SET_POSITION != 0
+                "timer" -> true
+                else -> false
+            }
+        }
+
+        private const val SET_POSITION = 4
+        private const val SET_TILT_POSITION = 128
+        private val COLOR_MODES = setOf("color_temp", "hs", "xy", "rgb", "rgbw", "rgbww")
 
         /**
          * `_shouldShowEditIcon` and `_goToEdit`: an automation's or a scene's by its `id`, a person's too, a script's by its

@@ -1,0 +1,136 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import dev.glassworks.engine.vitro.cards.MoreInfoRows.Row
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.HaToast
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+
+/**
+ * The gear and the \u22ee menu in [header]: what [MoreInfoRows] gives the open entity, and where each leads (#2473). Home Assistant's
+ * views of its dialog open in its frontend ([inFrontend]), its pages at their address. [leave] closes the dialog.
+ */
+internal class MoreInfoActions(
+    private val ctx: VitroCardContext,
+    private val header: MoreInfoSheetHeader,
+    private val inFrontend: () -> ((entityId: String, view: String, reason: String) -> Unit)?,
+    private val leave: () -> Unit,
+) {
+    /** Home Assistant's sidebar is in view, so its settings are in reach anyway. */
+    var sidebarInView = false
+
+    private val menu = MoreInfoMenu(ctx)
+    private var id: String? = null
+    private var uniqueId: String? = null
+
+    /** How often an entity was opened: an answer for the one before is nobody's. */
+    private var opened = 0
+
+    init {
+        header.onSettings = { hand("settings", "an entity's settings") }
+        header.onMenu = { anchor -> now()?.let { (about, rows) -> menu.show(anchor, rows.groups.map { g -> g.map { item(it, about) } }) } }
+    }
+
+    fun open(entityId: String) {
+        close()
+        id = entityId
+        refresh()
+        // A script's page is by its registry's unique id, which the dashboard's own registry list leaves out.
+        if (entityId.startsWith("script.") && now()?.second?.settings == true) {
+            val asked = opened
+            ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, _ ->
+                ctx.main.post {
+                    if (asked != opened) return@post
+                    uniqueId = (result as? JSONObject)?.takeIf { ok && !it.isNull("unique_id") }?.optString("unique_id")?.ifEmpty { null }
+                }
+            }
+        }
+    }
+
+    fun close() {
+        opened++
+        id = null
+        uniqueId = null
+        menu.close()
+        header.offer(settings = false, menu = false)
+    }
+
+    /** The entity's state, the user or the registry may have changed what there is. */
+    fun refresh() {
+        header.applyBreadcrumbStyle()
+        val rows = now()?.second
+        header.offer(settings = rows?.settings == true, menu = rows != null && rows.groups.isNotEmpty())
+        menu.disable(if (id?.let { ctx.store[it] }?.state == "unavailable") setOf(Row.SNAPSHOT) else emptySet())
+    }
+
+    private fun now(): Pair<MoreInfoRows.About, MoreInfoRows>? {
+        val id = id ?: return null
+        val s = ctx.store[id]
+        val entry = HaDisplay.registry[id]
+        val about = MoreInfoRows.About(
+            domain = id.substringBefore('.'),
+            favorites = entry != null && s != null && MoreInfoRows.hasFavorites(s),
+            device = entry?.deviceId != null, service = entry?.deviceId in HaDisplay.deviceRegistry.services,
+            edit = s?.let { MoreInfoRows.editPath(it, uniqueId) },
+        )
+        // Without a way to Home Assistant's pages none of the rows that need one is there.
+        val reach = sidebarInView && inFrontend() != null
+        val admin = runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
+        return about to MoreInfoRows.of(about, admin, sidebarHidden = !reach, ctx.haConfig().optString("version").ifEmpty { null })
+    }
+
+    private fun item(row: Row, about: MoreInfoRows.About): MoreInfoMenu.Item = when (row) {
+        Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) {
+            // The panel never asks for a snapshot, nor keeps one.
+            ctx.showToast(HaToast.unsupported())
+        }
+        Row.ADD_TO -> MoreInfoMenu.Item(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item")) { hand("add_to", "adding an entity to an automation") }
+        Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) { hand("info", EDITS_FAVORITES) }
+        Row.DEVICE, Row.SERVICE -> MoreInfoMenu.Item(row, if (row == Row.SERVICE) "transit-connection-variant" else "devices", deviceInfo(row == Row.SERVICE)) {
+            id?.let { HaDisplay.registry[it]?.deviceId }?.let { go("/config/devices/device/$it") }
+        }
+        Row.EDIT -> MoreInfoMenu.Item(row, "pencil-outline", edit(about.domain)) { about.edit?.let(::go) }
+        Row.RELATED -> MoreInfoMenu.Item(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related")) { hand("related", "what an entity is related to") }
+        Row.DETAILS -> MoreInfoMenu.Item(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details")) { hand("details", "an entity's details") }
+    }
+
+    private fun hand(view: String, reason: String) {
+        val id = id ?: return
+        inFrontend()?.invoke(id, view, reason)
+    }
+
+    /** `navigate` and `closeDialog`. */
+    private fun go(path: String) {
+        leave()
+        ctx.navigate(path)
+    }
+
+    private fun favorites(domain: String) = when (domain) {
+        "light" -> HaText.ui("ui.dialogs.more_info_control.light.edit_mode")
+        "valve" -> HaText.ui("ui.dialogs.more_info_control.valve.edit_mode")
+        "timer" -> HaText.ui("ui.dialogs.more_info_control.timer.edit_mode")
+        else -> HaText.ui("ui.dialogs.more_info_control.cover.edit_mode")
+    }
+
+    private fun edit(domain: String) = when (domain) {
+        "automation" -> HaText.ui("ui.dialogs.more_info_control.edit_domain.automation")
+        "scene" -> HaText.ui("ui.dialogs.more_info_control.edit_domain.scene")
+        "script" -> HaText.ui("ui.dialogs.more_info_control.edit_domain.script")
+        else -> HaText.ui("ui.dialogs.more_info_control.edit_domain.person")
+    }
+
+    /** "Device info" or "Service info": a sentence of its own since 2026.11, put together from two before. */
+    private fun deviceInfo(service: Boolean): String {
+        val words = if (service) HaText.ui("ui.dialogs.more_info_control.service_info") else HaText.ui("ui.dialogs.more_info_control.device_info")
+        return words.ifEmpty { HaText.ui(old("device_or_service_info"), "type" to HaText.ui(old(if (service) "device_type.service" else "device_type.device"))) }
+    }
+
+    /** A key of 2026.10's, which the pinned frontend and so the test strings no longer have. */
+    private fun old(key: String) = listOf("ui", "dialogs", "more_info_control", key).joinToString(".")
+}

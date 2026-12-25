@@ -51,7 +51,7 @@ class MoreInfoRowsTest {
         for (v in versions) for (domain in listOf("light", "camera", "automation", "sensor")) {
             val r = rows(everything(domain), hidden = true, version = v)
             assertFalse(r.settings)
-            assertEquals("$domain $v", listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" && v != "2026.10.3" }, Row.DETAILS), r.groups.flatten())
+            assertEquals("$domain $v", listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" && v != "2026.10.3" }), r.groups.flatten())
         }
     }
 
