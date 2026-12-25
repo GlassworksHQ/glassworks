@@ -35,7 +35,7 @@ class BigPicturesTest {
 
     @Test fun theLimitFollowsThePanelsMemory() {
         assertEquals("1 GB", 8 * mb, BigPictures.limitOf(1_000 * mb, null))
-        assertEquals("an S1's 2 GB, 2.07 GB as it reads", 16 * mb, BigPictures.limitOf(1_975 * mb, null))
+        assertEquals("an S1's 2 GB, 2.07 GB as it reads", 12 * mb, BigPictures.limitOf(1_975 * mb, null))
         assertEquals("a tablet", 32 * mb, BigPictures.limitOf(7_800 * mb, null))
         assertEquals("Android 6, whose heap holds the bitmaps too", 12 * mb, BigPictures.limitOf(2_000 * mb, 96))
     }

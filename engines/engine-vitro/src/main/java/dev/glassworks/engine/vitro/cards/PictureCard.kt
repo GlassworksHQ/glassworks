@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
@@ -68,7 +69,7 @@ import org.json.JSONArray
 class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutInDefiniteHeight {
     private val fitMode: String? =
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
-    private val img = ImageView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
+    private val img: ImageView = PhotoView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
     private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
     private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE

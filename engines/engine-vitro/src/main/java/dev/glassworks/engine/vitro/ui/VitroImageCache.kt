@@ -141,6 +141,9 @@ internal object VitroImageCache {
         } else bitmaps.put(key, bitmap)
     }
 
+    /** [bitmap], read for a box, is about to be freed: no card gets it any more. */
+    fun forgetSharp(bitmap: Bitmap): Unit = synchronized(bitmaps) { large.values.removeAll { it.get().let { b -> b == null || b === bitmap } } }
+
     fun getSvg(url: String): MdSvg? = synchronized(svgs) { svgs[url] }
 
     fun putSvg(url: String, svg: MdSvg, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {

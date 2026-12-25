@@ -107,7 +107,7 @@ internal class BigPictures(private val limit: Long) {
         private const val MB = 1024L * 1024
 
         /**
-         * [limit] for this device: 8 MB with 1 GB of memory, 16 with 2 GB, 32 above, and never more than an eighth of what Android
+         * [limit] for this device: 8 MB with 1 GB of memory, 12 with 2 GB, 32 above, and never more than an eighth of what Android
          * gives the app, where a bitmap counts against that (before Android 8).
          */
         fun limitFor(context: Context): Long {
@@ -120,7 +120,7 @@ internal class BigPictures(private val limit: Long) {
         fun limitOf(total: Long, heapMb: Int?): Long {
             val byMemory = when {
                 total <= 1_300 * MB -> 8 * MB
-                total <= 2_300 * MB -> 16 * MB
+                total <= 2_300 * MB -> 12 * MB
                 else -> 32 * MB
             }
             return if (heapMb == null) byMemory else min(byMemory, heapMb * MB / 8)
@@ -179,6 +179,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         show = null
         first = null
         held = null
+        SharpPictures.forget(this)
         unlisten()
         pictures.drop(this)
     }
@@ -196,6 +197,8 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
 
     private fun got(ask: Int, bitmap: Bitmap?) {
         if (ask != asked) return
+        // Freed while it was on its way here, as the last card that had it let it go: read again.
+        if (bitmap?.isRecycled == true) return begin(ask)
         if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val long = max(bitmap.width, bitmap.height)
@@ -211,6 +214,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         shown = max(bitmap.width, bitmap.height)
         config = bitmap.config
         show?.invoke(bitmap)
+        SharpPictures.shows(this, bitmap.takeIf { shown > VitroCardContext.MAX_IMAGE_DIM })
     }
 
     /** Is sharp once there's reason and room for it: at once, or as the page comes near. */
@@ -236,6 +240,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         config = bitmap.config
         val ask = asked
         val turn = ++step
+        SharpPictures.copying(bitmap)
         // Ahead of what's being loaded: until it's there the large one is still held.
         ImagePool.runFirst {
             val copy = try {
@@ -244,10 +249,12 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                 null
             }
             ctx.main.post {
-                // Another picture, or this one sharp again, came first.
-                if (ask != asked || turn != step) return@post
-                natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
-                put(copy ?: bitmap)
+                // Unless another picture, or this one sharp again, came first.
+                if (ask == asked && turn == step) {
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
+                    put(copy ?: bitmap)
+                }
+                SharpPictures.copiedFrom(bitmap, view)
             }
         }
         pictures.await(this)
