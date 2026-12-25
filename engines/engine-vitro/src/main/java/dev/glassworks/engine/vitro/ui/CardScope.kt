@@ -83,7 +83,7 @@ data class CardScope(
      * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
      * can use them. [taps]: they're over the screensaver, where a tap may still send a command.
      */
-    class Beside(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?, val taps: SaverTaps? = null)
+    class Beside internal constructor(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?, internal val taps: SaverTaps? = null)
 
     /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
     enum class Opens { ADDRESS, MORE_INFO, ASSIST }
@@ -92,7 +92,7 @@ data class CardScope(
     val lookOnly: Boolean get() = beside != null && beside.opens == null
 
     /** What decides about a tap while the card is [lookOnly]; null when it takes none. */
-    val taps: SaverTaps? get() = beside?.taps
+    internal val taps: SaverTaps? get() = beside?.taps
 
     /** [act], once [Beside.opens] heard. */
     fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
