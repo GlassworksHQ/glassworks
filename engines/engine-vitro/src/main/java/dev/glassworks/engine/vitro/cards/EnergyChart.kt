@@ -200,7 +200,10 @@ internal class EnergyChart(
             if (pan == null) series(ctx, drawn, grid, s::fill, s::stroke)
             else pan.drawn?.let { at(it, values) }?.let { wide ->
                 val room = RectF(x(wide.first), grid.top, x(wide.first + wide.span), grid.bottom)
-                series(ctx, wide.drawn, room, { s.series += it }, { s.series += it })
+                // A bar the axis has no room for yet comes with the axis that has, as its place does in the chart itself.
+                val later = HashSet<Long>()
+                for (d in wide.drawn) if (d.series.line == null) for ((i, p) in d.points.withIndex()) if (d.to[i] !in scale.min..scale.max && p.x !in window.first..window.second) later += p.x
+                series(ctx, wide.drawn, room, { s.series += it }, { s.series += it }, later)
                 for (d in wide.drawn) for ((i, p) in d.points.withIndex()) if (d.to[i] !in scale.min..scale.max) {
                     val line = d.series.line != null
                     val from = d.points[if (line) max(0, i - 1) else i].x.toDouble()
@@ -214,12 +217,12 @@ internal class EnergyChart(
             return s
         }
 
-        /** ECharts' order: by `z`, and in one the bars, the areas under lines, then the lines; all cut to [room]. */
-        private fun series(ctx: VitroCardContext, drawn: List<Stacked>, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit) {
+        /** ECharts' order: by `z`, and in one the bars, the areas under lines, then the lines; all cut to [room]; no bars at the times [without]. */
+        private fun series(ctx: VitroCardContext, drawn: List<Stacked>, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit, without: Set<Long> = emptySet()) {
             val t = ctx.theme
             for (z in drawn.map { it.series.z }.distinct().sorted()) {
                 val here = drawn.filter { it.series.z == z }
-                here.filter { it.series.line == null }.forEach { bars(t, it, room, fill, stroke) }
+                here.filter { it.series.line == null }.forEach { bars(t, it, room, fill, stroke, without) }
                 val paths = here.filter { it.series.line != null }.map { it to line(it, ctx.dp) }
                 for ((d, _) in paths) if (d.series.line == EnergySeries.Line.POWER) area(t, d, ctx.dp, room, fill)
                 for ((d, line) in paths) stroke(line(t, d, line, room))
@@ -253,13 +256,13 @@ internal class EnergyChart(
         }
 
         /** A series' bars, each cut to the [room], half see-through in a 1 px border. */
-        private fun bars(t: ResolvedTheme, d: Stacked, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit) {
+        private fun bars(t: ResolvedTheme, d: Stacked, room: RectF, fill: (ChartScene.Fill) -> Unit, stroke: (ChartScene.Stroke) -> Unit, without: Set<Long>) {
             val (width, offsets) = bars
             val offset = offsets.getValue(d.series.stack)
             val path = Path()
             val corners = FloatArray(8)
             for ((i, p) in d.points.withIndex()) {
-                if (p.y == 0.0) continue
+                if (p.y == 0.0 || p.x in without) continue
                 val left = max(x(p.x) + offset, room.left)
                 val right = min(x(p.x) + offset + width, room.right)
                 if (right < left) continue

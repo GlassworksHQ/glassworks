@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -69,6 +70,45 @@ internal class ChartPinches(private val card: View, private val host: ZoomableCh
         idle()
     }
 
+    /** The layer, cut and all, draws only in the plot (and [EDGE] px around it), and is as high as the plot is now. */
+    private fun staysInThePlot(l: ChartStretch, step: String) {
+        val with = picture()
+        l.alpha = 0f
+        val without = picture()
+        l.alpha = 1f
+        val dp = host.resources.displayMetrics.density
+        fun px(r: RectF) = RectF(r.left * dp, r.top * dp, r.right * dp, r.bottom * dp)
+        val plot = px(chart.builtScene!!.plot!!)
+        val edge = EDGE * dp
+        val out = ArrayList<String>()
+        for (y in 0 until with.height) for (x in 0 until with.width) {
+            if (with.getPixel(x, y) != without.getPixel(x, y) && !(x >= plot.left - edge && x <= plot.right + edge && y >= plot.top - edge && y <= plot.bottom + edge)) out += "$x,$y"
+        }
+        assertTrue("$name, $step: ${out.size} px outside $plot: ${out.take(3)}", out.isEmpty())
+        val lines = l.getChildAt(0)
+        val drawn = px(l.drawnPlot!!)
+        assertEquals("$name, $step: the plot's top", plot.top, drawn.top * lines.scaleY + lines.translationY, 0.5f)
+        assertEquals("$name, $step: the plot's bottom", plot.bottom, drawn.bottom * lines.scaleY + lines.translationY, 0.5f)
+    }
+
+    /** From its middle out to all of it, where the slider goes and the plot gets higher: the layer goes along and never past the plot. */
+    fun checkOut() {
+        host.show(40.0, 60.0)
+        repeat(3) { idle() }
+        var step = 0
+        var heights = emptySet<Float>()
+        move(60f to 420f, 236f to 244f, steps = 24) {
+            step++
+            val l = layer?.takeIf { it.shows } ?: return@move
+            staysInThePlot(l, "step $step, ${host.zoom}")
+            heights = heights + chart.builtScene!!.plot!!.height()
+        }
+        assertEquals("$name: all of it", ChartZoom.WHOLE, host.zoom)
+        assertEquals("$name: the slider went with fingers on it: $heights", 2, heights.size)
+        lift()
+        assertFalse("$name: the layer is gone", layer!!.shows)
+    }
+
     /**
      * In and out: the legend, the slider and the reset button stay and work, TalkBack hears of the chart and never of the
      * layer, and once the fingers are gone the chart is just what it would be without them.
@@ -107,9 +147,13 @@ internal class ChartPinches(private val card: View, private val host: ZoomableCh
         reset.performClick()
         repeat(3) { idle() }
         assertEquals("$name: the button shows all of it", ChartZoom.WHOLE, host.zoom)
+        checkOut()
     }
 
     companion object {
+        /** A line's own width, and what antialiasing adds. */
+        private const val EDGE = 2.5f
+
         /** How many px of [a] and [b] differ by more than [by] in a channel. */
         fun differ(a: Bitmap, b: Bitmap, by: Int = 8): Int {
             assertEquals(a.width to a.height, b.width to b.height)

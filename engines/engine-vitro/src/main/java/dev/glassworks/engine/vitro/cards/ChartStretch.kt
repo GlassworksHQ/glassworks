@@ -102,6 +102,9 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
     internal var drawings = 0
         private set
 
+    /** The plot they were drawn on (tests). */
+    internal val drawnPlot get() = scene?.plot
+
     val shows: Boolean get() = visibility == VISIBLE
 
     /** Whether the lines drawn last do for [zoom] too. */
@@ -140,15 +143,20 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
         place(scene)
     }
 
-    /** Moves and stretches them to where their times are on the plot of [now]. */
+    /** Moves and stretches them to where their times and values are on the plot of [now], which has their axis. */
     fun place(now: ChartScene) {
         val then = scene ?: return
         val was = then.plot ?: return
         val plot = now.plot ?: return
         val px = ctx.dp * sx
+        val py = ctx.dp * sy
         lines.scaleX = (plot.width() / now.span / (was.width() / then.span)).toFloat()
         lines.translationX = now.xOf(t0) * px
-        clipBounds = Rect(floor(plot.left * px).toInt(), 0, ceil(plot.right * px).toInt(), height)
+        // The plot gets higher as the slider goes, and lower as it comes.
+        if (was.height() > 0f) lines.scaleY = plot.height() / was.height()
+        lines.translationY = (plot.top - was.top * lines.scaleY) * py
+        // Half a line's width past the plot, as the chart itself cuts them.
+        clipBounds = Rect(floor(plot.left * px).toInt(), floor((plot.top - EDGE) * py).toInt(), ceil(plot.right * px).toInt(), ceil((plot.bottom + EDGE) * py).toInt())
     }
 
     fun drop() {
@@ -171,5 +179,8 @@ internal class ChartStretch(private val ctx: VitroCardContext) : ViewGroup(ctx.c
         const val MOST = 1.6
         private const val PAD = 0.5f
         private const val SLACK = 0.01
+
+        /** CSS px. */
+        private const val EDGE = 1f
     }
 }

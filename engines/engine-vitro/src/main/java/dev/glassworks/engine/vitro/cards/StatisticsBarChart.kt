@@ -199,7 +199,9 @@ class StatisticsBarChart(
         val wide = pan?.drawn?.let(::Part)
         val room = wide?.let { RectF(x(it.first).toFloat(), grid.top, x(it.first + it.span).toFloat(), grid.bottom) } ?: grid
         (if (pan == null) series else wide?.series.orEmpty()).forEachIndexed { i, bars ->
-            draw(s, bars, room, width, zero, { (x(it) + offsets[i]).toFloat() }, { y(it).toFloat() }, apart = pan != null)
+            // A bar the axis has no room for yet comes with the axis that has.
+            fun later(n: Int) = pan != null && bars.ys[n] !in scale.min..scale.max && !(bars.xs[n] >= axisMin && bars.xs[n] <= axisMax)
+            draw(s, bars, room, width, zero, { (x(it) + offsets[i]).toFloat() }, { y(it).toFloat() }, apart = pan != null, ::later)
             if (pan != null) for (n in bars.xs.indices) {
                 val v = bars.ys[n]
                 if (!v.isNaN() && v !in scale.min..scale.max) pan.leaves(bars.xs[n], bars.xs[n], axisMin.toDouble(), axisMax.toDouble()) { (it - from) / (to - from).toDouble() * 100 }
@@ -220,13 +222,13 @@ class StatisticsBarChart(
      * one fill and one border for them all, but for those no wider or higher than their border: a line is all there is
      * of such a bar, and there can be thousands ([ChartScene.Lines]).
      */
-    private fun draw(s: ChartScene, bars: Bars, grid: RectF, width: Float, zero: Float, leftOf: (Double) -> Float, yOf: (Double) -> Float, apart: Boolean) {
+    private fun draw(s: ChartScene, bars: Bars, grid: RectF, width: Float, zero: Float, leftOf: (Double) -> Float, yOf: (Double) -> Float, apart: Boolean, without: (Int) -> Boolean) {
         val path = Path()
         val lines = FloatArray(bars.xs.size * 4)
         var n = 0
         for (i in bars.xs.indices) {
             val v = bars.ys[i]
-            if (v.isNaN()) continue
+            if (v.isNaN() || without(i)) continue
             val end = yOf(v)
             val inset = min(BORDER, min(width, abs(end - zero))) / 2
             val at = leftOf(bars.xs[i])
