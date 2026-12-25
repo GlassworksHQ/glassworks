@@ -283,6 +283,23 @@ class TodoReorderTest {
         assertTrue(toasts.single().message, toasts.single().message.endsWith("No such item"))
     }
 
+    /** The connection goes while a move is on its way: every request that waits is answered so (HaWsTransport). */
+    @Test fun aLostConnectionDoesntFreezeTheList() {
+        show(plain("a", "b", "c"))
+        menu()
+        move("a", 1f)
+        move("b", 9f)
+        comes(plain("a", "b", "c"))
+        answer(ok = false, message = "Connection to Home Assistant lost")
+        assertEquals("as before both moves", listOf("a", "b", "c"), names)
+        // Back again: the subscription starts anew with the whole list. Home Assistant may have made the first move.
+        comes(plain("b", "a", "c"))
+        assertEquals(listOf("b", "a", "c"), names)
+        move("c", -9f)
+        assertEquals("and the next move goes out", told("c", null), sent.last().told())
+        assertEquals(2, sent.size)
+    }
+
     @Test fun aMovedItemComesRightAfterTheOneAboveItInTheWholeList() {
         // The done one between them isn't shown: as Home Assistant's card, b's new place counts from a.
         show(list(item("a"), item("done", "completed"), item("b"), item("c")), """{"hide_completed": true}""")
