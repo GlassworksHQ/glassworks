@@ -118,6 +118,24 @@ class CardGlassTest {
         assertEquals("on white", listOf(255, 128), seen.getPixel(500, y).let { listOf(Color.red(it), Color.green(it)) }.map { if (it in 126..129) 128 else it })
     }
 
+    /** Below Android 10 a card is painted another way (#4413): one with glass still leaves its fill to the glass. */
+    @Config(sdk = [28])
+    @Test fun theFillIsThereOnceBelowAndroid10Too() {
+        show(tile(1), theme(blur, "ha-card-border-width" to "2px", "ha-card-border-color" to "#00ff00"))
+        frame()
+        val card = cards.single()
+        assertTrue(card.surface.fillElsewhere)
+        fun alone() = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.surface.draw(Canvas(it)) }
+        picture() // the surface gets its size as the page is drawn
+        val there = alone()
+        assertEquals("no fill of its own", 0, there.getPixel(card.width / 2, card.height / 2))
+        assertEquals("but its border", 0xFF00FF00.toInt(), there.getPixel(card.width / 2, 0))
+        card.surface.setColor(0xFF0000FF.toInt())
+        frame()
+        assertEquals("nothing shows through it now: it's painted here again", 0xFF0000FF.toInt(), alone().getPixel(card.width / 2, card.height / 2))
+        assertEquals(0, glass.shownPieces.size)
+    }
+
     @Test fun thePiecesFollowTheirCards() {
         show(tiles)
         frame()
