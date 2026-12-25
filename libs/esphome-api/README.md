@@ -188,7 +188,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 34 supported, 7 partial, 0 planned, 15 not yet, 15 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 36 supported, 8 partial, 0 planned, 12 not yet, 15 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -258,9 +258,9 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 | User-defined actions | `ListEntitiesServicesResponse`, `ExecuteServiceRequest` (41, 42) | Supported | 0.1.0 | All eight argument types. The action's and each argument's `description` (and each argument's `example`) are sent. ESPHome's api.proto has no action-level `example`, so none is sent |
 | Action responses | `ExecuteServiceResponse` (131) | Supported | 0.1.0 | Status, error message and JSON data |
 | Events on HA's bus | `HomeassistantActionRequest` (35) with `is_event` | Supported | 0.1.0 | `sendHomeAssistantEvent` |
-| Calling HA actions from the device | `HomeassistantActionRequest` (35), `homeassistant.action` | Not yet | | Events only. HA needs "Allow the device to perform Home Assistant actions" for these |
-| HA action responses | `HomeassistantActionResponse` (130) | Not yet | | |
-| HA state subscription | `SubscribeHomeAssistantStatesRequest` and its responses (38–40) | Not yet | | ESPHome's `homeassistant` sensors |
+| Calling HA actions from the device | `HomeassistantActionRequest` (35), `homeassistant.action` | Supported | Unreleased | `callHomeAssistant`. HA needs "Allow the device to perform Home Assistant actions" for these. No templates |
+| HA action responses | `HomeassistantActionResponse` (130) | Partial | Unreleased | Success and the error message. No response data |
+| HA state subscription | `SubscribeHomeAssistantStatesRequest` and its responses (38–40) | Supported | Unreleased | `followHomeAssistantStates`, `requestHomeAssistantStates`. ESPHome's `homeassistant` sensors |
 | Logs to HA | `SubscribeLogsRequest`, `SubscribeLogsResponse` (28, 29) | Not yet | | Logs go to `EspHomeLog.sink` |
 
 ### Voice assistant

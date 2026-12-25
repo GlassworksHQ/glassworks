@@ -1,0 +1,83 @@
+{
+ "title": "A theme's own switches and sliders in rows: their size, the thumb's shadow, the track and its color, and card_mods of their own (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-entity-toggle-switch-size": "28px",
+  "ha-entity-toggle-switch-width": "52px",
+  "ha-entity-toggle-switch-thumb-size": "20px",
+  "ha-switch-thumb-box-shadow": "0 2px 4px rgba(6, 48, 63, .35)",
+  "ha-slider-track-size": "8px",
+  "ha-slider-indicator-color": "#ff9800"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Theme",
+    "entities": [
+     "light.desk",
+     "switch.fan",
+     "input_number.volume"
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk",
+     "switch.fan",
+     "input_number.volume"
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-entity-toggle-switch-size: 20px; --ha-entity-toggle-switch-width: 38px; --ha-entity-toggle-switch-thumb-size: 24px; --ha-switch-thumb-box-shadow: none; --ha-slider-track-size: 24px; }"
+    }
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk",
+     "switch.fan",
+     "input_number.volume"
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-switch-thumb-box-shadow: 0 0 10px 3px #ff5722; --ha-slider-track-size: 2px; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "input_number.volume": {
+    "state": "40",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Volume",
+     "min": 0,
+     "max": 100,
+     "step": 1,
+     "mode": "slider"
+    }
+   }
+  }
+ }
+}

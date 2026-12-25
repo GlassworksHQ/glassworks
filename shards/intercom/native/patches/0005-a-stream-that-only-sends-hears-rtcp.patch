@@ -1,0 +1,31 @@
+A stream that only sends still hears RTCP
+
+Upstream: baresip 4.14.0 (https://github.com/baresip/baresip, tag v4.14.0), BSD-3-Clause.
+Functions: src/rtprecv.c rtprecv_handle_rtcp().
+
+rtprecv_handle_rtcp() dropped everything while the stream wasn't receiving media. The other side's picture loss
+indications come that way, so once it stopped its own camera, a lost picture was never sent again. Media is still
+dropped then. Generic, so it could go upstream.
+
+Carried by Glassworks: shards/intercom/native/patches, applied by native/build.sh after 0004, its sha256 pinned
+there, no fuzz.
+
+--- a/src/rtprecv.c
++++ b/src/rtprecv.c
+@@ -524,13 +524,10 @@
+ 	(void)src;
+ 
+ 	MAGIC_CHECK(rx);
++	/* A stream that only sends is told about its losses here too */
+ 	mtx_lock(rx->mtx);
+-	if (!rx->enabled) {
+-		mtx_unlock(rx->mtx);
+-		return;
+-	}
+-
+-	rx->ts_last = tmr_jiffies();
++	if (rx->enabled)
++		rx->ts_last = tmr_jiffies();
+ 	mtx_unlock(rx->mtx);
+ 
+ 	pass_rtcp_work(rx, msg);

@@ -68,16 +68,17 @@ internal object CardOverflow {
     }
 
     // A separate component just outside BAND. Its rows are those within PEER_BAND, relative to
-    // the start of the cell. Its ink coverage distinguishes an outline from a single bar of the same width.
+    // the start of the cell. Its [ink], in full px, distinguishes an outline from a single bar of the same width: compared in
+    // rows over one length for both, since an antialiased column more in one engine isn't less ink per column.
     class Tip(
         val first: Int, val last: Int, val start: Int, val length: Int,
-        val color: Int, val rows: List<Int>, val coverage: Double,
+        val color: Int, val rows: List<Int>, val ink: Double,
     ) {
         fun matches(other: Tip): Boolean =
             // A single fading cap can move one end an extra row. The other end must still align.
             abs((last - first) - (other.last - other.first)) <= 1 &&
                 min(abs(first - other.first), abs(last - other.last)) <= 1 &&
-                abs(coverage - other.coverage) <= ROW_SLACK &&
+                abs(ink - other.ink) / max(length, other.length) <= ROW_SLACK &&
                 abs(start - other.start) <= 1 && abs(length - other.length) <= 1 &&
                 NeighbourSpill.channelDiff(color, other.color) <= NeighbourSpill.EDGE_INK
     }
@@ -323,7 +324,7 @@ internal object CardOverflow {
             val near = (low..high).filter { it in first until last && minK[it] < PEER_BAND }
             val start = near.minOf { minK[it] }
             val end = (low..high).maxOf { maxK[it] }
-            // Count equivalent full rows above the same ink floor that formed this component.
+            // Count equivalent full px above the same ink floor that formed this component.
             // A rounded cap covers only part of a row even when its middle is quite bright.
             var mass = 0.0
             var peak = 0
@@ -339,7 +340,7 @@ internal object CardOverflow {
                 i = shape.nextSetBit(i + 1)
             }
             val length = end - start + 1
-            hints.tips[side] += Tip(low - first, high - first, start, length, color, near.map { it - first }, mass / peak / length)
+            hints.tips[side] += Tip(low - first, high - first, start, length, color, near.map { it - first }, mass / peak)
         }
         var queue = IntArray(256)
         var peak = (first until last).maxOf { diff(it, -1) }

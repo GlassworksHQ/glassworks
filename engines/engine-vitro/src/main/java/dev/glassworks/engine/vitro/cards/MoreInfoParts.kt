@@ -138,7 +138,7 @@ internal class MoreInfoStateHeader(
 
     /** Puts [v] in the `after-time` slot: at the row's end, centred on it. */
     fun setAfterTime(v: View) {
-        timeRow.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        timeRow.addView(v, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, (if (pageRtl(this)) Gravity.LEFT else Gravity.RIGHT) or Gravity.CENTER_VERTICAL))
     }
 
     /**

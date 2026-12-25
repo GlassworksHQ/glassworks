@@ -777,7 +777,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             while ((w / sample).toLong() * (h / sample) > MAX_EMBEDDED_PIXELS) sample *= 2
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
                 ?: return null
-            return Embedded(bmp, w, h)
+            val turn = if (bounds.outMimeType == "image/jpeg") PhotoTurn.of(bytes) else PhotoTurn.NONE
+            val shown = turn.apply(bmp)
+            return if (turn.swappedSides(bmp, shown)) Embedded(shown, h, w) else Embedded(shown, w, h)
         }
 
         internal fun decodeDownsampled(bytes: ByteArray, fullColor: Boolean = false): Bitmap? = ImageBody.decodeBytes(bytes, fullColor)

@@ -1,0 +1,64 @@
+{
+ "title": "A border on one side of a tile, on both, under it, and around a vertical one (#4013)",
+ "frames": [
+  "s1"
+ ],
+ "text_rows": true,
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { border-left: 4px solid orange; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { border-right: 7px solid #e91e63; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { border: none; border-left: 4px solid orange; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { border-bottom: 5px solid orange; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "vertical": true,
+    "card_mod": {
+     "style": "ha-card { border-left: 7px solid #e91e63; border-bottom: 4px solid orange; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   }
+  }
+ }
+}

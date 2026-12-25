@@ -79,7 +79,7 @@ def _fetch(url, dest, sha):
     if not os.path.exists(dest) or sha256_file(dest) != sha:
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         # curl uses the system trust store (python.org builds often lack one)
-        subprocess.run(["curl", "-sSfL", "--max-time", "120", "-o", dest + ".part", url], check=True)
+        subprocess.run(["curl", "-sSfL", "--retry", "5", "--max-time", "120", "-o", dest + ".part", url], check=True)
         got = sha256_file(dest + ".part")
         if got != sha:
             raise SystemExit(f"{url}: SHA-256 {got}, expected {sha}")
