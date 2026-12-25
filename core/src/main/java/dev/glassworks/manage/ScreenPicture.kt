@@ -105,17 +105,16 @@ class ScreenPicture(
                 continue
             }
             val saved = c.save()
-            try {
+            runCatching {
                 c.translate(v.left.toFloat(), v.top.toFloat())
                 c.concat(v.matrix)
                 if (v.alpha < 1f) c.saveLayerAlpha(RectF(0f, 0f, v.width.toFloat(), v.height.toFloat()), (v.alpha * 255).roundToInt())
                 v.draw(c)
-            } catch (e: RuntimeException) {
+            }.onFailure {
                 // A layer only the graphics chip can draw (a hardware picture): the rest still shows.
-                Log.w(AppManage.TAG, "a layer is missing from the screen's picture", e)
-            } finally {
-                c.restoreToCount(saved)
+                Log.w(AppManage.TAG, "a layer is missing from the screen's picture", it)
             }
+            c.restoreToCount(saved)
         }
     }
 
