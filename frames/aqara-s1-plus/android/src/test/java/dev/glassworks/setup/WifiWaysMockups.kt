@@ -2,9 +2,7 @@ package dev.glassworks.setup
 
 import android.app.Activity
 import android.app.Application
-import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import dev.glassworks.frame.Frame
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.platform.HotspotFailure
@@ -20,7 +18,7 @@ import dev.glassworks.ui.Mockup
 
 /**
  * The Wi-Fi step leading with one way (#468): Bluetooth setup, the setup hotspot, or typing it here, with the other ways
- * behind "Other ways to set up ›" (shot closed, then opened). At every size the setup mockups cover: the S1, the Pixel
+ * under it. At every size the setup mockups cover: the S1, the Pixel
  * Tablet, a portrait screen and a small phone, plus the Mirror without touch. Made-up values only.
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*WifiWaysMockups*' -Ps1MockupDir=<dir>
  */
@@ -59,11 +57,6 @@ class WifiWaysMockups {
         signedIn = false, improv = WifiStep.improv(improv), hotspot = spot,
     )
 
-    private fun views(v: View): Sequence<View> = sequence {
-        yield(v)
-        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
-    }
-
     private fun shot(name: String, m: SetupOverlay.Model, w: Int, h: Int, frame: (Activity) -> Frame) {
         val a = Mockup.activity()
         val s = SetupOverlay(a, frame(a))
@@ -71,11 +64,6 @@ class WifiWaysMockups {
         s.render(m)
         Mockup.idle()
         Mockup.save(name, s, w, h)
-        // Main has no link: its "before" has no opened shot.
-        val link = views(s).filterIsInstance<TextView>().firstOrNull { it.isShown && it.text.toString() == "Other ways to connect ›" } ?: return
-        link.performClick()
-        Mockup.idle()
-        Mockup.save("$name-opened", s, w, h)
     }
 
     private fun all(size: String, w: Int, h: Int, frame: (Activity) -> Frame) {

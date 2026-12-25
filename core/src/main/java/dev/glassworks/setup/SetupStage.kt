@@ -94,7 +94,8 @@ internal class SetupStage(context: Context) : ViewGroup(context) {
         ripples.layout(cx - ripples.measuredWidth / 2, cy - ripples.measuredHeight / 2, cx + ripples.measuredWidth / 2, cy + ripples.measuredHeight / 2)
         at = PlateStack.Place(boxLeft - x, boxTop - y, unit)
         marks.at(at)
-        for (i in 0..2) if (!landings[i].isRunning) rest(i)
+        // Open, the way to the dashboard has them where it wants them ([Unfolding]).
+        if (!open) for (i in 0..2) if (!landings[i].isRunning) rest(i)
     }
 
     /** The box as the stack's own views have it. */
@@ -210,38 +211,58 @@ internal class SetupStage(context: Context) : ViewGroup(context) {
         show(3, land = false)
         marks.land()
         if (!moving()) { done(); return }
-        open = true
-        requestLayout()
-        page.picture(picture)
-        page.visibility = if (picture == null) GONE else VISIBLE
-        val at = PlateStack.Place(boxLeft, boxTop, unit)
-        val lying = lower.stacked(0, at)
-        val lift = PlateStack.Pose()
-        val high = PlateStack.Pose().set(lying).grow(1.35f).lift(HIGH)
-        val full = PlateStack.Pose().fill(0f, 0f, width.toFloat(), height.toFloat(), 0f, unit)
+        openUp(picture)
+        val lying = lower.stacked(0, PlateStack.Place(boxLeft, boxTop, unit))
+        val path = Unfolding(lying)
         unfolding = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = OPEN_MS
             interpolator = LinearInterpolator()
             addUpdateListener {
-                val o = it.animatedFraction * OPEN_MS
-                lift.set(lying).lift(-4f * sine((o / 150f).coerceIn(0f, 1f)))
-                val p = upper.plates[0]
-                val e = ((o - 150f) / 900f).coerceIn(0f, 1f)
-                if (e > 0f) p.pose.bend(lift, high, full, PlateStack.IN_OUT.getInterpolation(e)) else p.pose.set(lift)
-                val tint = 1f - sine(((o - 520f) / 420f).coerceIn(0f, 1f))
-                p.look.glassAt(tint)
-                p.look.rim = 1f - ((o - 250f) / 330f).coerceIn(0f, 1f)
-                page.pose.set(p.pose)
-                page.invalidate()
-                upper.invalidate()
+                val tint = path.at(it.animatedFraction * OPEN_MS)
                 // The night only goes where there's no picture: with one, the plate covers it.
                 each(if (picture == null) tint else 1f)
-                away((o - 150f) / 500f, at)
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) { unfolding = null; done() }
             })
             start()
+        }
+    }
+
+    private fun openUp(picture: Bitmap?) {
+        open = true
+        requestLayout()
+        page.picture(picture)
+        page.visibility = if (picture == null) GONE else VISIBLE
+    }
+
+    /** For the mock-ups: [unfold] stopped at [ms]. */
+    fun previewUnfold(picture: Bitmap?, ms: Float) {
+        openUp(picture)
+        Unfolding(lower.stacked(0, PlateStack.Place(boxLeft, boxTop, unit))).at(ms)
+    }
+
+    /** The last plate's way from [lying] on the stack to the whole screen. */
+    private inner class Unfolding(private val lying: PlateStack.Pose) {
+        private val place = PlateStack.Place(boxLeft, boxTop, unit)
+        private val lift = PlateStack.Pose()
+        private val high = PlateStack.Pose().set(lying).grow(1.35f).lift(HIGH)
+        private val full = PlateStack.Pose().fill(0f, 0f, width.toFloat(), height.toFloat(), 0f, unit)
+
+        /** Puts it where it is [o] ms in, and says how much of its light is left. */
+        fun at(o: Float): Float {
+            lift.set(lying).lift(-4f * sine((o / 150f).coerceIn(0f, 1f)))
+            val p = upper.plates[0]
+            val e = ((o - 150f) / 900f).coerceIn(0f, 1f)
+            if (e > 0f) p.pose.bend(lift, high, full, PlateStack.IN_OUT.getInterpolation(e)) else p.pose.set(lift)
+            val tint = 1f - sine(((o - 520f) / 420f).coerceIn(0f, 1f))
+            p.look.glassAt(tint)
+            p.look.rim = 1f - ((o - 250f) / 330f).coerceIn(0f, 1f)
+            page.pose.set(p.pose)
+            page.invalidate()
+            upper.invalidate()
+            away((o - 150f) / 500f, place)
+            return tint
         }
     }
 
@@ -445,9 +466,7 @@ internal class SetupStage(context: Context) : ViewGroup(context) {
     private class PageOnPlate(context: Context) : View(context) {
         val pose = PlateStack.Pose()
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private val edge = Path()
         private val matrix = Matrix()
-        private val fit = Matrix()
         private val scratch = FloatArray(9)
         private var bitmap: Bitmap? = null
 
@@ -458,12 +477,13 @@ internal class SetupStage(context: Context) : ViewGroup(context) {
 
         override fun onDraw(canvas: Canvas) {
             val b = bitmap ?: return
-            pose.toMatrix(matrix, b.width.toFloat(), b.height.toFloat(), scratch)
-            fit.set(matrix)
-            paint.shader?.setLocalMatrix(fit)
-            edge.rewind()
-            pose.addTo(edge)
-            canvas.drawPath(edge, paint)
+            val w = b.width.toFloat()
+            val h = b.height.toFloat()
+            pose.toMatrix(matrix, w, h, scratch)
+            canvas.save()
+            canvas.concat(matrix)
+            canvas.drawRoundRect(0f, 0f, w, h, pose.v[6] * w, pose.v[7] * h, paint)
+            canvas.restore()
         }
 
         override fun hasOverlappingRendering() = false

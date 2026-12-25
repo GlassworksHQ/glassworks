@@ -543,25 +543,32 @@ on the way:
 ### Setup screen ✅
 
 `setup/SetupOverlay.kt` (UI), `setup/SetupState.kt` (rules, pure, `SetupStateTest`), wired in
-`MainActivity`. A native full-screen overlay over the GeckoView, drawn in #63 on the Glassworks brand
-(`ui/Glass.kt`: night `#0a0b0f` with sky/violet glows, glass cards, one white button per screen, sky
-to violet for "on", green/amber/rose for status only). Left: the Glassworks mark, the four steps (a
-green dot when done, sky to violet for the current one, a dashed ring for the rest) and the stack,
-whose plates set one per step (`ui/StackView.kt`). Right: a card for the current step.
-Laid out for 960×480 dp. On a screen taller than wide (`onMeasure`, #415) it stacks into one column: the
-rail above the card, without the stack art, and the QR code under the card's text at full size.
+`MainActivity`. A native full-screen overlay over the page, drawn in #1878. On one side the stack of plates
+(`setup/SetupStage.kt`, on `ui/PlateStack.kt`), which shows what the panel has so far: a plate lands when Home Assistant
+is found, a second one when the panel is signed in, and everything turned on lands on that one as a small glass tile. On
+the other side the step's words and choices (`setup/SetupColumn.kt`): a heading, a line, the step's own view, and one
+white button. The last plate is the dashboard: at the end it lifts off, turns to face you and becomes it.
 
-The rail (`ui/GroupedRail.kt`, #63 round 2) groups the steps: Wi-Fi, **Home Assistant** (Sign in, Add
-it), **Panes** (Choose, then each pane's own steps while that pane is on), the device's own steps (Silent
-updates, each a row of its own), Done. A group shows its rows while one of them is current and folds to one row
-otherwise. The order is Wi-Fi → Home Assistant → Panes → Silent updates → Done (`SetupFlow.ids`): nothing a pane asks needs to come before signing in, and the radio's
-Thread router can then join Home Assistant's Thread network from its own step. Tapping a row opens
-it: in a live setup only a step that is done or current, in a preview any step. A step that is done
-says so and leads with **Continue** ("Connected to <SSID>.", "Signed in.", "Added to Home
-Assistant."), with the way to change it second ("Use another network", "Add it by hand").
+The glow behind (`setup/SetupSky.kt`) is the brand's sky and violet until the panel is signed in, and then the two colors
+of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
+`HaGatewayClient.greeting`).
 
-1. **Wi-Fi**: "Connected to <SSID>" (Ethernet too), or "Not connected: set up Wi-Fi over Bluetooth
-   from Home Assistant, or [Choose network]". The button opens `Settings.Panel.ACTION_WIFI` (falls
+Shapes: the stack is beside the words on a screen wider than 1.2 times its height, and over them on a square one or one
+that stands upright. What doesn't fit over the buttons scrolls, and the buttons stay; with letters so large that the
+buttons would leave no room, they scroll too. Nothing draws the whole screen as one layer, nothing blurs, and the two
+things that loop (the rings on the Wi-Fi step, the ring that waits) hold still with animations off and while the dashboard
+loads behind.
+
+The order is Wi-Fi → Home Assistant (sign in, add it) → Panes (choose, then each pane's own steps while that pane is
+on) → the device's own steps → Done (`SetupFlow.ids`): nothing a pane asks needs to come before signing in, and the
+radio's Thread router can then join Home Assistant's Thread network from its own step. The arrow at the top left goes back
+to the step before, if it's done; in a preview, to any. A step that is done says so and leads with **Continue**
+("Connected to <SSID>", "Signed in", "Added to Home Assistant"), with the way to change it second ("Use another network",
+"Show manual address"). Two moments are the screen's own and hold no step back: **There it is**, once, before the panel's
+first sign-in, and **Hi, <first name>** for two seconds right after it.
+
+1. **Wi-Fi**: "Connected to <SSID>" (Ethernet too), or "Let's get you online" with a row for every way there is
+   (`setup/WifiWays.kt`): Bluetooth setup, the setup hotspot, and "Choose a network", which opens `Settings.Panel.ACTION_WIFI` (falls
    back to `Settings.ACTION_WIFI_SETTINGS`). The status comes from the `WifiSetupStatus` interface
    (`setup/WifiSetupStatus.kt`: state `CONNECTED | NOT_CONNECTED | CONNECTING`, SSID, optional
    message), here `improv/ImprovWifiStatus.kt` (connectivity + "connecting to <SSID>" while Improv
@@ -593,16 +600,17 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
 3. **Add it** (under Home Assistant): done once an ESPHome client whose Hello says "Home Assistant"
    **subscribes to states**. HA's config flow only probes DeviceInfo during discovery, so a plain
    Hello doesn't count. `ApiServer.onStatesSubscribed` → `PanelDevice` persists `ha_seen` and
-   notifies `SetupSignals`. Until then the step shows "Add it in Home Assistant. Settings → Devices &
-   services → <the panel's name> → Add", "Waiting for Home Assistant…", and the panel's IP + port
+   notifies `SetupSignals`. Until then the step shows "Say yes on your phone", where Home Assistant lists the panel
+   (Settings → Devices & services → Discovered → Add), "Waiting for Home Assistant…", and the panel's IP + port
    6053 for a manual ESPHome add. In the first 2 min after the app starts, Home Assistant may still connect on its own
    (an entry it already has), and the waiting line says "Checking whether Home Assistant knows this panel…" (#665). Without touch, once signed in, it waits for Home Assistant to add the
    panel (#484). **Skip** persists `setup_ha_skipped` (for kiosk-only use without the ESPHome device).
-4. **Panes**: "Choose", one card per pane that offers one (`PaneDefinition.setupChoice`): Voice
-   (Assist and timers), Music (a Sendspin speaker), the Zigbee / Thread radio, the Bluetooth proxy
+4. **Panes**: "What should it do?", one tile per pane that offers one (`PaneDefinition.setupChoice`): Voice
+   (Assist and timers), Music (a Sendspin speaker), the Bluetooth proxy
    (for BLE sensors, off by default; no card on a panel without Bluetooth LE) and the Wall base (the
-   S1's wired base), each with a switch, two to a row in a list that scrolls above Continue. It
-   only chooses. **Continue** applies every card off the main
+   S1's wired base), two to a row, scrolling above Continue when they don't fit. It
+   only chooses. The radio has no tile here: its own step asks whether to use it (`PaneChoice.asksItself`). Kiln still
+   offers it as a card. **Continue** applies every card off the main
    thread, each within 30 s: voice, music and the wall base set their on/off (`PaneSwitch`), which the
    panel applies at once, with no restart (#67); the radio's switch off sets the mode Off through
    `RadioController`. A refusal, or a card
@@ -610,8 +618,8 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    the step; the cards are locked while it applies. Then each pane that is on has its own steps under
    Panes (`PaneDefinition.setupSteps`, each with a `title` for its row and a `screen` for the card).
    A pane with steps but no card is left out, with an error in the `Glassworks` log.
-   **Radio**: "What should the radio do?", technology first (`radio/ui/RadioTechPicker.kt`): Zigbee
-   (Coordinator, Repeater) or Thread (Border router, Repeater), no Off (that is the Panes card).
+   **Radio**: "Use the built-in radio?" (`radio/ui/RadioChoiceTiles.kt`): Zigbee
+   (Coordinator, Repeater), Thread (Border router, Repeater), or "Leave it off", which needs no more.
    Continue applies it through the same request as the installer's `radio.set_mode`, within 30 s
    ("The radio didn't answer. Try again, or turn it off on Panes."). Then the mode's follow-up card,
    the one Settings → Radio shows: the ZHA serial path, the QR codes, or Join for a Thread router. The
@@ -619,14 +627,23 @@ Assistant."), with the way to change it second ("Use another network", "Add it b
    web installer over the setup channel). A panel set up before the radio step existed has it marked
    done once at the first start of the new build (`RadioDefinition`'s one-time check: a known HA,
    `ha_seen`, an API key, a skipped HA step or a stored radio mode), so it never sees it.
-5. **Silent updates** (`SilentUpdatesStep`, #422), only when updates ask for a tap and there's a way to change
-   that, and only on a screen that takes a tap: Android 12+ with "Install unknown apps" off opens Android's page for
-   it; Android 6 to 11, or a release that targets too low an API, says a device owner skips the tap (QR code to
-   Kiln); an S1 whose boot image has no update service says Kiln adds one. Continue or Not now answers it
-   (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
+5. **This device** (`ThisDeviceStep`, #403), "Make it feel built in", only on a touch screen with no frame of its own that
+   lacks the home screen or the device admin Kiln grants: a row each, and one for silent updates where "Install unknown
+   apps" is all they need (Android 12+). A tap on a row asks Android for it. Continue answers the step whatever is allowed.
+6. **Silent updates** (`SilentUpdatesStep`, #422), only when updates ask for a tap, there's a way to change
+   that, This device didn't have the row, and only on a screen that takes a tap: Android 12+ with "Install unknown apps"
+   off opens Android's page for it; Android 6 to 11, or a release that targets too low an API, says a device owner skips
+   the tap (QR code to Kiln); an S1 whose boot image has no update service says Kiln adds one. Continue or Not now answers
+   it (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
-6. **Done**: the lit stack on its own, "You're all set." and "Opening your dashboard…". The dashboard
-   loads (unless it's already showing), then the screen fades out. On a touchscreen, the dashboard then shows a
+7. **Dashboard** (`DashboardStep`): Browser or Vitro, then "Which one opens first?", the home's dashboards as small
+   screens in the panel's own shape (`setup/DashboardCarousel.kt`; a sketch, only the names are real). What draws the
+   dashboard is the process's from its start, so a change restarts the app once, at setup's very end
+   (`Glassworks.restartAfterSetup`): the last plate has landed by then, and the new process goes on from that same picture
+   (`SetupPrefs.markOpening`), never with a step.
+8. **Done**: "You're all set", and the last plate lands. Once the dashboard behind is drawn, the plate unfolds into a
+   picture of it. After 30 s, or when there is no network or no Home Assistant, the screen just fades to what's behind,
+   which says how that goes. On a touchscreen, the dashboard then shows a
    one-time hint beside the top-left corner (`settings/CornerHint`): a ring over the corner and "Settings are in
    this corner. Tap it five times, quickly, to open them." with **Got it**. Only Got it takes a tap, so the corner
    still counts taps under it. Got it or the gesture itself ends it for good (`corner_hint_done`). A panel that

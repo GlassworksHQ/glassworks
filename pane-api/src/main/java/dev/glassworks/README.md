@@ -403,9 +403,10 @@ starts and the channel still answers. `FramePanesTest` checks a frame's step and
 fake frame.
 
 **On the panel, panes are a group.** The setup screen's Panes step only chooses: one card per
-`setupChoice` in definition order, a title, a line under it and a switch. Continue calls every card's
+`setupChoice` in definition order, an icon, a title and a line under it, lit while it's on. Continue calls every card's
 `apply(on)` off the main thread, each within 30 s; it returns null or why not, in words. Then each
-pane that is on has its steps under Panes, in order. A step draws its own card: `title` names its row in the rail,
+pane that is on has its own steps, in order. A pane whose first step asks whether to use it at all (`asksItself`, the
+radio's) has no card on the panel, and its step always follows. A step draws its own card: `title` names it,
 and `screen(context, host)` returns a `SetupScreen` that fills a `SetupCard` (title, body, content,
 status, primary and secondary buttons) and calls `host.next()` when it is answered. The shell names
 no pane. `GlassworksRuntime.setupPanes` pairs each choice with its steps and leaves out a pane with
@@ -462,7 +463,7 @@ diagnostics.
 **Order.** `settingsOrder` puts the core's Dashboard, Screen and Network first, then the panes'
 sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security, Labs
 and About: the Manage page's nav (#33). A section without items is left out. The panel's menu draws them
-in the same rail as setup (`ui/GroupedRail`): the panes' sections under a Panes group that opens while
+in its nav: the panes' sections under a Panes group that opens while
 one of them is picked. Panes whose `master` is off fold under "Off · N" at the end of the group
 (#212); the fold opens while one of them is picked. Every pane's row has a status chip after its name
 (#243): Running, On, Off, Can't run or Problem, from `paneState`, which the Manage page uses too. A
