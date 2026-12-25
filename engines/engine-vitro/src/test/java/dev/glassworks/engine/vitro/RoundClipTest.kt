@@ -257,8 +257,27 @@ class RoundClipTest {
         assertTrue("with its outline", v.clipToOutline)
     }
 
-    private fun card() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
+    /** A theme's `--mush-control-border-radius`: one length is an outline of it, several are a path. */
+    @Test fun aMushroomSliderHasTheThemesCorners() {
+        fun drawn(corners: String?): Pair<PanelCanvas, View> {
+            val v = HaHorizontalSliderView(card(corners), Color.RED) {}.apply { mushroom = true; setValue(1f, true); layout(0, 0, 100, 40) }
+            return PanelCanvas(bitmap()).also(v::draw) to v
+        }
+        for ((css, px) in listOf(null to 12f, "6px" to 6f)) {
+            val (canvas, v) = drawn(css)
+            assertEquals("$css", 0, canvas.paths)
+            assertEquals("$css", Rect(0, 0, 100, 40) to px, v.outline())
+        }
+        val (canvas, v) = drawn("20px 0")
+        assertEquals(1, canvas.paths)
+        assertFalse(v.clipToOutline)
+        val b = bitmap().also { v.draw(Canvas(it)) }
+        assertEquals("the top left is cut, the top right isn't", listOf(0, 255), listOf(b.getPixel(1, 1), b.getPixel(98, 1)).map(Color::alpha))
+    }
+
+    private fun card(mushroomCorners: String? = null) = VitroCardContext(
+        context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).let { t -> if (mushroomCorners == null) t else t.copy(vars = t.vars + ("mush-control-border-radius" to mushroomCorners)) },
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConfig = { JSONObject() },
     )

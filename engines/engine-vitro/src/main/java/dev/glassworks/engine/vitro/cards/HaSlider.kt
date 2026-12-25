@@ -349,7 +349,7 @@ internal class HaHorizontalSliderView(
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
         canvas.save()
-        round.clip(canvas, if (mushroom) MUSHROOM_CORNERS else if (haGeometry) corners else PLAIN_CORNERS, ctx.dp)
+        round.clip(canvas, if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS, ctx.dp)
         // Right to left: everything below drawn mirrored ([mirrored]).
         if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
@@ -459,8 +459,7 @@ internal class HaHorizontalSliderView(
     }
 
     private companion object {
-        /** `mushroom-slider`'s, and those of a slider that isn't one of HA's. */
-        val MUSHROOM_CORNERS = CssCorners.of(12f)
+        /** Those of a slider that isn't one of HA's. */
         val PLAIN_CORNERS = CssCorners.of(10f)
 
         const val VALUE_MS = 160L
