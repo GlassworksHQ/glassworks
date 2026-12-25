@@ -7,11 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.content.res.Configuration
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
 import android.widget.EditText
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -90,6 +92,7 @@ class TypedFieldsTest {
         assertTrue(requestFocus())
         setText(text)
         setSelection(from, to)
+        (this as TypingField).typedAt = SystemClock.uptimeMillis()
     }
 
     private fun assertHolds(field: EditText, text: String, from: Int, to: Int = from) {
@@ -377,6 +380,7 @@ class TypedFieldsTest {
             assertNotSame(old, vv.fields[1])
             assertEquals("Bread", vv.fields[0].text.toString())
             assertHolds(vv.fields[1], "Milk", 2)
+            assertEquals("and when it was typed", (old as TypingField).typedAt, (vv.fields[1] as TypingField).typedAt)
             assertEquals("in slices", slices, vv.scheduler.building != null)
             // Sent, while the rest of the view is still to come: it isn't there again once all of it is.
             if (slices) vv.fields[1].setText("")

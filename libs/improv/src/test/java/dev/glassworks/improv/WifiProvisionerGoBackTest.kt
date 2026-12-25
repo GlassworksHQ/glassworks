@@ -99,10 +99,15 @@ class WifiProvisionerGoBackTest {
     @Test fun itMaySwitchOnlyWithTheLegacyCallsAndLocation() {
         assertNull(p.switchBlock())
         ShadowSettings.setCanDrawOverlays(false)
-        assertEquals("a suggestion can't move it off a network that works", WifiProvisioner.SwitchBlock.SUGGESTIONS_ONLY, p.switchBlock())
+        assertEquals("drawing over other apps is what's missing", WifiProvisioner.SwitchBlock.NO_OVERLAY, p.switchBlock())
         ShadowSettings.setCanDrawOverlays(true)
         shadowOf(ctx.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
         assertEquals(WifiProvisioner.SwitchBlock.NO_LOCATION, p.switchBlock())
+    }
+
+    @Config(sdk = [30])
+    @Test fun fromAndroid11DrawingOverOtherAppsIsNotEnough() {
+        assertEquals("a suggestion can't move it off a network that works", WifiProvisioner.SwitchBlock.SUGGESTIONS_ONLY, p.switchBlock())
     }
 
     private fun location(on: Boolean) {

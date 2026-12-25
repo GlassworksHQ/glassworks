@@ -107,7 +107,19 @@ class WifiChangeMockups {
         radio.joined!!(WifiChange.Joined.Failed(WifiChange.Why.PASSWORD))
         both("wifi-04-back-on-old-network")
 
+        change.start("Garden Shed", "illustrative")
+        timers.filter { it.first < 60_000 }.forEach { timers.remove(it); it.second() }
+        radio.joined!!(WifiChange.Joined.Failed(WifiChange.Why.MAYBE_PASSWORD))
+        both("wifi-08-maybe-the-password")
+        panel("wifi-09-aqara-settings") { it.previewSection(dev.glassworks.frame.GenericAndroid.DEVICE) }
+
         radio.block = WifiChange.Block.SUGGESTIONS_ONLY
         both("wifi-05-cant-change-here")
+
+        radio.block = WifiChange.Block.NO_OVERLAY
+        both("wifi-06-needs-draw-over-other-apps")
+
+        radio.block = WifiChange.Block.NO_LOCATION
+        both("wifi-07-needs-location")
     }
 }

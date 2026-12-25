@@ -96,9 +96,12 @@ class VitroFallbackReturnTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
     /** To where the veil has only just begun to come up. Not a set time: each frame of anything else that moves (a toast) takes 15 ms of it. */
-    private fun veilComesUp(page: Page) = repeat(40) {
-        if ((page.view as ViewGroup).run { (0 until childCount).any { getChildAt(it) is HandoffVeil } }) return
-        after(HandoffCurtain.FRAME_MS)
+    private fun veilComesUp(page: Page) {
+        repeat(40) {
+            if ((page.view as ViewGroup).run { (0 until childCount).any { getChildAt(it) is HandoffVeil } }) return
+            after(HandoffCurtain.FRAME_MS)
+        }
+        throw AssertionError("no veil came up")
     }
     /** To where the veil hides the native view whole. */
     private fun solidVeil() = after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
@@ -566,6 +569,8 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
+        fb.fallbackOpen().host.onTyped()
+        assertEquals("somebody types in it (#4190)", 1, host.typed)
         assertEquals("painted: its picture", fp.picture, capture(page))
 
         // Back on the native view, it keeps the page itself again.
