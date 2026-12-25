@@ -34,6 +34,8 @@ data class HomeAddress(
     val source: String,
     /** The id its Home Assistant announces on the network ([KioskPrefs.haUrlId]), or null while that isn't known. */
     val id: String? = null,
+    /** Somebody chose it over a wall panel's earlier one ([KioskPrefs.haUrlChosen]). */
+    val chosen: Boolean = false,
 )
 
 /** One Home Assistant that Glassworks Pocket knows ([Homes]). Its sign-in is apart, sealed: [Homes.signIn]. */
@@ -299,7 +301,7 @@ class Homes internal constructor(
         private fun encode(s: State): String = JSONObject()
             .put("homes", JSONArray(s.homes.map { h ->
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
-                    .put("addresses", JSONArray(h.addresses.map { JSONObject().put("url", it.url).put("source", it.source).putOpt("id", it.id) }))
+                    .put("addresses", JSONArray(h.addresses.map { JSONObject().put("url", it.url).put("source", it.source).putOpt("id", it.id).put("chosen", it.chosen) }))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("dashboards", h.dashboards.ifEmpty { null })
             }))
@@ -311,7 +313,7 @@ class Homes internal constructor(
                     val id = h.getString("id")
                     Home(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
-                        addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map { HomeAddress(it.optString("url"), it.optString("source"), it.optString("id").ifEmpty { null }) },
+                        addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map { HomeAddress(it.optString("url"), it.optString("source"), it.optString("id").ifEmpty { null }, it.optBoolean("chosen")) },
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"),
                     )

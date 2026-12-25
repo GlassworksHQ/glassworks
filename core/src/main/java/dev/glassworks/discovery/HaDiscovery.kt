@@ -155,9 +155,9 @@ class HaDiscovery(
     }
 
     /** False when nothing changed but, at most, the id. */
-    private fun store(url: String, source: String, id: String? = null, also: (SharedPreferences.Editor) -> Unit = {}): Boolean {
+    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean {
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
-        if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, also)
+        if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
         if (other?.service?.id == id || other?.url == url) other = null
         if (changed) Log.i(TAG, "Home Assistant at $url (via $source)")
         return changed
@@ -185,7 +185,7 @@ class HaDiscovery(
                     return@execute done(gone())
                 }
                 allowed(url)?.let { return@execute done(it) }
-                val changed = store(url, SOURCE_MDNS, chosen.service.id, also(url))
+                val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true, also = also(url))
                 done(null)
                 if (changed) exec.schedule({ onChanged(url, SOURCE_MDNS) }, ANSWER_MS, TimeUnit.MILLISECONDS)
             }
