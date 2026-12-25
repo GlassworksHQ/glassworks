@@ -196,12 +196,15 @@ class LoadingOverlayTest {
             val o = overlay()
             o.show(LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 60_000, other = true))
             o.previewBoot(LoadingOverlay.BOOT_END_MS)
-            o.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY))
-            o.layout(0, 0, w, h)
             val line = (0 until o.childCount).map(o::getChildAt).filterIsInstance<android.widget.TextView>().first { "another Home Assistant" in it.text }
+            Mockup.layout(o, w, h)
+            line.requestLayout() // a new size set the text's size: a screen makes a second pass then
+            Mockup.layout(o, w, h)
+            val word = Mockup.label(o, "Glassworks")
             assertEquals("no words cut", line.text.length, line.layout.getLineEnd(line.lineCount - 1))
             assertTrue("all lines show: ${line.layout.height} in ${line.height}", line.layout.height + line.textSize / 2 <= line.height)
             assertTrue("on the screen: ${line.top}..${line.bottom} of $h", line.bottom < h)
+            assertTrue("below the name: ${word.bottom}, ${line.top}", word.bottom <= line.top)
         }
     }
 

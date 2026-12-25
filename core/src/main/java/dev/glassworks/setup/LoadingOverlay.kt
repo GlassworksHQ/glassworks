@@ -150,7 +150,8 @@ class LoadingOverlay(
         word.layout(0, wordTop, w, wordTop + word.measuredHeight)
         // The status line takes the device line's place, near the bottom: the same centre line.
         val deviceMid = (viewH - DEVICE_BOTTOM - DEVICE_CSS / 2) * scale
-        val lineTop = (deviceMid - line.measuredHeight / 2f).toInt()
+        // More lines on a narrow screen grow upwards from the edge's own margin.
+        val lineTop = (deviceMid - line.measuredHeight / 2f).coerceAtMost(h - LINE_CSS * 0.6f * scale - line.measuredHeight).toInt()
         val lineLeft = (w - line.measuredWidth) / 2
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
         // Offline's one way out: between the wordmark and the line.
