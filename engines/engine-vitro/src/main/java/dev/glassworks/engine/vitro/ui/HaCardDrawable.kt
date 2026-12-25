@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import dev.glassworks.platform.Platform
 
 /**
@@ -204,7 +205,7 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
-    /** When true, draw [boxShadows] even over an opaque fill (e.g. a sections view footer's `--ha-box-shadow-l`), where they show at all. */
+    /** When true, draw [boxShadows] even over an opaque fill (e.g. a sections view footer's `--ha-box-shadow-l`). */
     internal var drawOpaqueBoxShadows: Boolean = false
 
     /** Draws the fill without its border, kept for later: HA's error card (`border-width: 0`) stands in for the card. */
@@ -215,10 +216,18 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
+    private val again = Runnable { invalidateSelf() }
+
+    /** The shadow was drawn for a size the card may be passing through: drawn once more when it hasn't changed for a while. */
+    private fun shadowAgain() {
+        unscheduleSelf(again)
+        scheduleSelf(again, SystemClock.uptimeMillis() + SETTLED_MS)
+    }
+
     /** Whether this draws [boxShadows], round its box. */
     internal val drawsShadow: Boolean
         get() = boxShadows != null && solidFill && rectangle &&
-            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
+            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
 
     /** The radius of all four corners as drawn, px, or null when they differ. */
     internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
@@ -232,7 +241,7 @@ class HaCardDrawable : GradientDrawable {
     override fun draw(canvas: Canvas) {
         if (drawsShadow && !bounds.isEmpty) {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-            boxShadows?.draw(canvas, ringOuter, ringOuterRadii)
+            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, ::shadowAgain)
         }
         if (sided && !borderHidden) {
             drawSided(canvas)
@@ -270,6 +279,11 @@ class HaCardDrawable : GradientDrawable {
         } else {
             canvas.drawPath(ring, ringPaint)
         }
+    }
+
+    private companion object {
+        /** How long after its last change a card's size counts as final. */
+        const val SETTLED_MS = 100L
     }
 
     private object Api29 {
