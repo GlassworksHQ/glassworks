@@ -130,7 +130,7 @@ class SetupFlowTest {
     private val realRevoke = SetupHome.revoke
     private val realHttp = PocketSetupActivity.http
     private val realConnect = PocketSetupActivity.connect
-    private val realAuthHttp = HaAuth.http
+    private lateinit var haAuth: HaAuthForATest
     private val realExit = PocketSetupActivity.exit
     private val adder = PocketSetupActivity::class.java.getDeclaredField("adder").apply { isAccessible = true }
     private val declined = PocketSetupActivity::class.java.getDeclaredField("declined").apply { isAccessible = true }
@@ -172,8 +172,7 @@ class SetupFlowTest {
             setSystemFeature(PackageManager.FEATURE_TOUCHSCREEN, true)
             for (name in listOf(app.pocket.panelEntry, app.pocket.pocketEntry)) addActivityIfNotPresent(ComponentName(app.packageName, name))
         }
-        HaAuth.init(app)
-        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app)) // kept for the process
+        haAuth = HaAuthForATest(app)
         engine.loads.clear()
         engine.pages.clear()
         adder.set(null, null)
@@ -189,15 +188,14 @@ class SetupFlowTest {
         exchange.countDown()
         animated = false
         runCatching { controller.pause().stop().destroy() }
-        runCatching { dashboard?.pause()?.stop()?.destroy() }
+        closeDashboard()
         ShadowChoreographer.setPaused(false)
-        HaAuth.http = realAuthHttp
         PocketSetupActivity.exit = realExit
         PocketSetupActivity.takeCurtain(app)
         PocketSetupActivity.http = realHttp
         PocketSetupActivity.connect = realConnect
         SetupHome.revoke = realRevoke
-        KioskPrefs(app).auth = null
+        haAuth.end()
     }
 
     // ---- hands
@@ -419,7 +417,18 @@ class SetupFlowTest {
         assertEquals(1, engine.pages.size)
     }
 
+    /** Android has one of it at a time (the manifest's singleTask): one left behind would hear of every sign-in, and open pages. */
+    private fun closeDashboard() {
+        dashboard?.takeUnless { it.get().isDestroyed }?.let { c ->
+            runCatching { c.pause() } // it may be there already
+            runCatching { c.stop() }
+            c.destroy()
+        }
+        dashboard = null
+    }
+
     private fun show(type: Class<PocketActivity>): PocketActivity {
+        closeDashboard()
         val c = Robolectric.buildActivity(type, Intent(app, type))
         c.get().setTheme(android.R.style.Theme_Material_NoActionBar)
         c.setup()
@@ -441,8 +450,7 @@ class SetupFlowTest {
     private fun killed(): android.os.Bundle {
         val kept = android.os.Bundle()
         controller.pause().stop().saveInstanceState(kept).destroy()
-        dashboard?.destroy()
-        dashboard = null
+        closeDashboard()
         adder.set(null, null)
         declined.set(null, null)
         engine.loads.clear()
