@@ -149,6 +149,8 @@ internal object OutlineClip {
 
     /** The radius of the outline [v] clips to; 0 for none, or one Android can't clip to. Android 6 tells a card's alone: else the largest there can be. */
     fun clipRadius(v: View): Float {
+        // The bounds the view draws it at, as below: after a layout they're still the ones of the last draw.
+        v.background?.let { b -> if (b.bounds.width() != v.width || b.bounds.height() != v.height) b.setBounds(0, 0, v.width, v.height) }
         outline.setEmpty()
         v.outlineProvider?.getOutline(v, outline)
         if (outline.isEmpty || !outline.canClip()) return 0f
