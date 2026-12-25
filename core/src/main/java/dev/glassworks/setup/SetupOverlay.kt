@@ -714,8 +714,7 @@ class SetupOverlay(
         val now = "${shown()}/$moment"
         val changed = now != scene
         if (changed && scene != null) letGo()
-        // Each refresh draws the card again, and the reset in draw hides its buttons for a moment. Android drops a
-        // key's focus from a view that goes GONE, so a button that is still shown after the draw gets it back (#468).
+        // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         val focused = findFocus()
         draw(m, stepChanged)
         if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
@@ -723,7 +722,7 @@ class SetupOverlay(
         if (changed || title != sceneTitle) { if (scene != null) comeIn(); column.toTop() }
         scene = now
         sceneTitle = title
-        previewChip.text = T("onboarding.preview.close")
+        previewChip.put(T("onboarding.preview.close"))
         previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
         back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && m.step != SetupFlow.DONE && previous() != null) View.VISIBLE else View.GONE
@@ -782,12 +781,23 @@ class SetupOverlay(
     /** The step the card was last drawn for: another one clears what that step left (its status line). */
     private var cardStep: String? = null
 
+    /** What the step being drawn uses of the pieces every step shares. */
+    private val used = HashSet<View>()
+    private val shared by lazy { listOf(cardLabel, cardBody, code, foot) + buttons }
+
+    /** Draws the step. A redraw touches only what changed: the focus stays, and nothing is read out again. */
     private fun draw(m: Model, stepChanged: Boolean) {
-        cardLabel.visibility = View.GONE
-        cardBody.visibility = View.VISIBLE
-        code.visibility = View.GONE
-        foot.visibility = View.GONE
-        buttons.forEach { it.visibility = View.GONE; it.setOnClickListener(null) }
+        used.clear()
+        used += cardBody
+        drawStep(m, stepChanged)
+        for (v in shared) {
+            val on = v in used
+            if ((v.visibility == View.VISIBLE) != on) v.visibility = if (on) View.VISIBLE else View.GONE
+            if (!on && v in buttons) v.setOnClickListener(null)
+        }
+    }
+
+    private fun drawStep(m: Model, stepChanged: Boolean) {
         primary.isEnabled = true; primary.alpha = 1f
         val shown = shown()
         // Also when the caller saw no change: a pane step's Continue clears `viewing` before the screen draws
@@ -797,8 +807,8 @@ class SetupOverlay(
         cardStep = shown
         if (shown == null) return
         if (shown == SetupFlow.DONE) {
-            cardTitle.text = T("onboarding.done.title")
-            cardBody.text = T("onboarding.done.opening")
+            cardTitle.put(T("onboarding.done.title"))
+            cardBody.put(T("onboarding.done.opening"))
             status.visibility = View.GONE
             setContent(null)
             // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
@@ -816,8 +826,8 @@ class SetupOverlay(
         // Moments after the app started (it restarts once it finds Home Assistant): no sign-in asked before the page
         // shows whether one is needed, so a session it has goes on to the dashboard with nothing in between.
         if (shown == SetupFlow.SIGNIN && !done && m.signinChecking) {
-            cardTitle.text = SIGNIN_CHECKING
-            cardBody.text = T("onboarding.signin.checking_session")
+            cardTitle.put(SIGNIN_CHECKING)
+            cardBody.put(T("onboarding.signin.checking_session"))
             setContent(null)
             hideKeyboard()
             return
@@ -828,8 +838,8 @@ class SetupOverlay(
             if (shown == SetupFlow.SIGNIN && (done || SetupFlow.HA in m.done || m.signinMoved)) {
                 bindSignin(m, done)
                 // Neither "on this panel instead" nor a done step's Continue: the next step comes by itself.
-                plainLeft.visibility = View.GONE
-                primary.visibility = View.GONE
+                used -= plainLeft
+                used -= primary
                 setContent(null)
             } else setContent(bindFromComputer(m))
             hideKeyboard()
@@ -873,13 +883,16 @@ class SetupOverlay(
     }
 
     private fun label(text: String?) {
-        cardLabel.text = text.orEmpty()
-        cardLabel.visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        cardLabel.put(text.orEmpty())
+        if (text.isNullOrEmpty()) used -= cardLabel else used += cardLabel
     }
 
+    /** Sets it only when it's another: the step is drawn again every couple of seconds, and TalkBack reads what changes. */
+    private fun TextView.put(text: CharSequence?) { if (this.text.toString() != text?.toString().orEmpty()) this.text = text }
+
     private fun TextView.shows(text: String, tap: () -> Unit) {
-        this.text = text
-        visibility = View.VISIBLE
+        put(text)
+        used += this
         setOnClickListener { tap() }
     }
 
@@ -887,8 +900,8 @@ class SetupOverlay(
 
     /** Home Assistant is on this network: whose home it is, before anyone signs in to it. */
     private fun bindFound(m: Model) {
-        cardTitle.text = T("onboarding.found.title")
-        cardBody.text = T("onboarding.found.body")
+        cardTitle.put(T("onboarding.found.title"))
+        cardBody.put(T("onboarding.found.body"))
         status.visibility = View.GONE
         list.rows(listOf(SetupList.Row(LineIcon.HOME, "Home Assistant", line = host(m.haUrl), tone = GREEN)))
         setContent(list)
@@ -897,8 +910,8 @@ class SetupOverlay(
 
     private fun bindHello() {
         val name = person
-        cardTitle.text = if (name != null) T("onboarding.hello.title", "name" to name) else T("onboarding.signin.done.title")
-        cardBody.text = T("onboarding.hello.body")
+        cardTitle.put(if (name != null) T("onboarding.hello.title", "name" to name) else T("onboarding.signin.done.title"))
+        cardBody.put(T("onboarding.hello.body"))
         status.visibility = View.GONE
         if (name != null) {
             face.text = name.take(1).uppercase()
@@ -917,8 +930,8 @@ class SetupOverlay(
         val spot = m.hotspot?.takeIf { !w.online && !done }
         if (spot?.title != null) return bindHotspotCard(spot)
         if (w.online || done) {
-            cardTitle.text = if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid))
-            cardBody.text = T("onboarding.wifi.online")
+            cardTitle.put(if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid)))
+            cardBody.put(T("onboarding.wifi.online"))
             // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
             status.visibility = View.GONE
             // Already there: on to the next step, or change the network.
@@ -940,15 +953,15 @@ class SetupOverlay(
         }
         if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
             // The computer is setting it up (Kiln, over USB): nothing to choose here.
-            cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
-            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
+            cardTitle.put(T("onboarding.wifi.connecting", "network" to inst.ssid))
+            cardBody.put(inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer"))
             list.rows(listOf(SetupList.Row(LineIcon.WIFI, inst.ssid, busy = true)))
             return list
         }
         val joining = w.state == WifiSetupStatus.State.CONNECTING
         val firstTime = m.done.isEmpty() && !m.signedIn && m.haUrl == null
-        cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.title")
-        cardBody.text = if (firstTime) T("onboarding.wifi.body") else T("onboarding.wifi.improv.body")
+        cardTitle.put(if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.title"))
+        cardBody.put(if (firstTime) T("onboarding.wifi.body") else T("onboarding.wifi.improv.body"))
         if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) label(m.improv.label)
         // Every way there is, the one it leads with first (#468).
         list.rows(listOfNotNull(SetupList.Row(LineIcon.WIFI, network(w.ssid), busy = true).takeIf { joining }) +
@@ -993,8 +1006,8 @@ class SetupOverlay(
      */
     private fun bindHotspotCard(spot: HotspotStep.Card): View? {
         label(spot.label)
-        cardTitle.text = spot.title
-        if (spot.body == null) cardBody.visibility = View.GONE else cardBody.text = spot.body
+        cardTitle.put(spot.title)
+        if (spot.body == null) used -= cardBody else cardBody.put(spot.body)
         spot.qr?.let(::showQr)
         // Also clears a line from a moment ago, on the same step (CodeRabbit on #418).
         spot.status?.let { showStatus(it, tone(spot.tone)) } ?: run { status.visibility = View.GONE }
@@ -1006,7 +1019,7 @@ class SetupOverlay(
     }
 
     private fun waits(text: String): View {
-        waitingText.text = text
+        waitingText.put(text)
         return waiting
     }
 
@@ -1016,7 +1029,7 @@ class SetupOverlay(
             qrFor = text
         }
         code.image.contentDescription = T("onboarding.qr")
-        code.visibility = View.VISIBLE
+        used += code
     }
 
     private fun tone(t: HotspotStep.Tone) = when (t) {
@@ -1029,37 +1042,37 @@ class SetupOverlay(
 
     private fun bindHa(m: Model, done: Boolean): View? {
         if (done) {
-            cardTitle.text = T("onboarding.ha.added.title")
-            cardBody.text = withName(T("onboarding.ha.added.body", "name" to haName))
+            cardTitle.put(T("onboarding.ha.added.title"))
+            cardBody.put(withName(T("onboarding.ha.added.body", "name" to haName)))
             continueButton()
             // Re-adding by hand: the address and port, on request.
             plainLeft.shows(if (manualShown) T("onboarding.ha.address", "ip" to panelIp(m)) else T("onboarding.ha.show_address")) { manualShown = true; bind(m, false) }
             return null
         }
-        cardTitle.text = T("onboarding.ha.title")
-        cardBody.text = withName(T("onboarding.ha.how", "name" to haName))
+        cardTitle.put(T("onboarding.ha.title"))
+        cardBody.put(withName(T("onboarding.ha.how", "name" to haName)))
         // Manual add: Add integration → ESPHome → host + port.
-        foot.text = T("onboarding.ha.manual", "ip" to panelIp(m))
-        foot.visibility = View.VISIBLE
+        foot.put(T("onboarding.ha.manual", "ip" to panelIp(m)))
+        used += foot
         plain.shows(T("onboarding.skip")) { onSkipHa?.invoke() }
         return waits(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
     }
 
     /** Home Assistant not found yet: the panel looks for it, or takes its address. */
     private fun bindFind(): View {
-        cardTitle.text = T("onboarding.find.title")
-        cardBody.text = T("onboarding.find.body")
+        cardTitle.put(T("onboarding.find.title"))
+        cardBody.put(T("onboarding.find.body"))
         primary.shows(T("onboarding.find.connect")) { submit() }
         return urlField
     }
 
     private fun bindPanes(m: Model, stepChanged: Boolean): View {
-        cardTitle.text = T("onboarding.panes.title")
-        cardBody.visibility = View.GONE
+        cardTitle.put(T("onboarding.panes.title"))
+        used -= cardBody
         if (stepChanged) panes.load()
         panes.bindTitles()
-        foot.text = T("onboarding.panes.foot")
-        foot.visibility = View.VISIBLE
+        foot.put(T("onboarding.panes.foot"))
+        used += foot
         primary.shows(T("onboarding.continue")) { panes.apply(m.preview) }
         primary.isEnabled = !panes.applying
         primary.alpha = if (panes.applying) 0.5f else 1f
@@ -1080,14 +1093,14 @@ class SetupOverlay(
 
     private fun bindSignin(m: Model, done: Boolean) {
         if (done) {
-            cardTitle.text = T("onboarding.signin.done.title")
-            cardBody.text = T("onboarding.signin.done.body")
+            cardTitle.put(T("onboarding.signin.done.title"))
+            cardBody.put(T("onboarding.signin.done.body"))
             continueButton()
             return
         }
         showQr("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin")
-        cardTitle.text = T("onboarding.signin.title")
-        cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
+        cardTitle.put(T("onboarding.signin.title"))
+        cardBody.put(if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body"))
         plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 
@@ -1101,15 +1114,15 @@ class SetupOverlay(
         // Bluetooth setup open by itself for its first minutes (#611): a phone or Home Assistant sends the Wi-Fi.
         if (!m.wifi.online && m.improv.phase in NO_TOUCH_IMPROV) {
             label(m.improv.label)
-            cardTitle.text = m.improv.title
-            cardBody.text = m.improv.detail
+            cardTitle.put(m.improv.title)
+            cardBody.put(m.improv.detail)
             status.visibility = View.GONE // nor the hotspot's line from before: the join turns Wi-Fi on itself
             return null
         }
         val ip = m.panelIp
         if (ip == null) {
-            cardTitle.text = T("onboarding.computer.no_wifi.title")
-            cardBody.text = T("onboarding.computer.no_wifi.body")
+            cardTitle.put(T("onboarding.computer.no_wifi.title"))
+            cardBody.put(T("onboarding.computer.no_wifi.body"))
             // Why the panel's own Wi-Fi isn't up (Wi-Fi off, Android closed it): nothing to press here, but said (A-N3).
             m.hotspot?.status?.let { showStatus(it, tone(m.hotspot.tone)) }
             return null
@@ -1118,17 +1131,17 @@ class SetupOverlay(
         // Signed in, and only Home Assistant's add is left: nothing to scan any more (#484).
         if (shown() == SetupFlow.HA && SetupFlow.SIGNIN in m.done && SetupFlow.HA !in m.done) return bindAddWait(url, m.haChecking)
         showQr(url)
-        cardTitle.text = T("onboarding.computer.title")
-        cardBody.text = T("onboarding.computer.body", "url" to url)
+        cardTitle.put(T("onboarding.computer.title"))
+        cardBody.put(T("onboarding.computer.body", "url" to url))
         return null
     }
 
     /** Without touch, signed in: waiting for Home Assistant to add the panel, and where to do that. */
     private fun bindAddWait(url: String, checking: Boolean): View {
-        cardTitle.text = T("onboarding.ha.title")
-        cardBody.text = withName(T("onboarding.ha.how_reinstall", "name" to haName))
-        foot.text = T("onboarding.computer.browser", "url" to url)
-        foot.visibility = View.VISIBLE
+        cardTitle.put(T("onboarding.ha.title"))
+        cardBody.put(withName(T("onboarding.ha.how_reinstall", "name" to haName)))
+        foot.put(T("onboarding.computer.browser", "url" to url))
+        used += foot
         return waits(if (checking) HA_CHECKING else T("onboarding.ha.waiting"))
     }
 
@@ -1261,11 +1274,11 @@ class SetupOverlay(
     private val screens: Map<String, SetupScreen> by lazy { stepsById.mapValues { (_, v) -> v.second.screen(context, Host(v.first)) } }
 
     private val paneCard = object : SetupCard {
-        override fun title(text: String) { cardTitle.text = text }
+        override fun title(text: String) { cardTitle.put(text) }
 
         override fun body(text: String?) {
-            if (text == null) cardBody.visibility = View.GONE
-            else { cardBody.text = text; cardBody.visibility = View.VISIBLE }
+            if (text == null) used -= cardBody
+            else { cardBody.put(text); used += cardBody }
         }
 
         override fun status(text: String?, tone: SetupCard.Tone) {
@@ -1273,7 +1286,7 @@ class SetupOverlay(
             showStatus(text, when (tone) { SetupCard.Tone.MUTED -> MU; SetupCard.Tone.AMBER -> AMBER; SetupCard.Tone.GREEN -> GREEN; SetupCard.Tone.ROSE -> ROSE })
         }
 
-        override fun qr(url: String?) { if (url == null) code.visibility = View.GONE else showQr(url) }
+        override fun qr(url: String?) { if (url == null) used -= code else showQr(url) }
 
         override fun content(view: View?) {
             stepContentSet = true
@@ -1287,7 +1300,7 @@ class SetupOverlay(
         }
 
         override fun secondary(text: String?, onClick: () -> Unit) {
-            if (text == null) { plainLeft.visibility = View.GONE; return }
+            if (text == null) { used -= plainLeft; return }
             plainLeft.shows(text, onClick)
         }
 
