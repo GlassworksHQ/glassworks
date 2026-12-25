@@ -27,7 +27,7 @@ class SettingsWifiRadio(
     private val armHotspot: () -> Unit,
     /** This boot, told from any other ([dev.glassworks.VitroSentinel.bootId]). */
     private val bootId: () -> String? = { null },
-    /** The setup hotspot is on: it has the radio on most devices, and someone may be setting the panel up. */
+    /** The setup hotspot is on or starting: it has the radio on most devices, and someone may be setting the panel up. */
     private val hotspotOn: () -> Boolean = { false },
     /** Connects over one network, and looks names up there. */
     private val connector: (Network) -> HappyEyeballs = { net ->
