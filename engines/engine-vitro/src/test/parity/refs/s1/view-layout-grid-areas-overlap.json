@@ -2,7 +2,7 @@
  "case": "view-layout-grid-areas-overlap",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "3a5694966dbb8ebd92c95f21e0b73bda30a839804fbeee0f930cbc0f51008b52",
+ "pngSha256": "87c64fd169ce41ca67c8f2b2cb05ae6647adeedd117488c7c62c9591ac779fab",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -29,161 +29,31 @@
    "x": 8,
    "y": 8,
    "w": 464,
-   "h": 170.8,
-   "type": "hui-entities-card"
+   "h": 159.09,
+   "type": "hui-button-card"
   },
   {
    "x": 8,
    "y": 8,
    "w": 464,
-   "h": 170.8,
-   "type": "hui-tile-card"
+   "h": 159.09,
+   "type": "hui-button-card"
   },
   {
    "x": 488,
    "y": 8,
    "w": 464,
-   "h": 170.8,
+   "h": 159.09,
    "type": "hui-tile-card"
   }
  ],
  "texts": [
   {
-   "slot": 0,
-   "clipped": false,
-   "text": "Behind",
-   "x": 17,
-   "y": 21,
-   "w": 71.75,
-   "h": 28,
-   "size": 24,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Hall Lamp",
-   "x": 73,
-   "y": 77.59,
-   "w": 63.14,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Porch Lamp",
-   "x": 73,
-   "y": 125.59,
-   "w": 75.13,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Desk Lamp",
-   "x": 56,
-   "y": 70,
-   "w": 70.8,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "82%",
-   "x": 56,
-   "y": 89.39,
-   "w": 23.47,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 1,
-   "clipped": false,
-   "text": "Behind",
-   "x": 17,
-   "y": 21,
-   "w": 71.75,
-   "h": 28,
-   "size": 24,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 1,
-   "clipped": false,
-   "text": "Hall Lamp",
-   "x": 73,
-   "y": 77.59,
-   "w": 63.14,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 1,
-   "clipped": false,
-   "text": "Porch Lamp",
-   "x": 73,
-   "y": 125.59,
-   "w": 75.13,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 1,
-   "clipped": false,
-   "text": "Desk Lamp",
-   "x": 56,
-   "y": 70,
-   "w": 70.8,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 1,
-   "clipped": false,
-   "text": "82%",
-   "x": 56,
-   "y": 89.39,
-   "w": 23.47,
-   "h": 14,
-   "size": 12,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
    "slot": 2,
    "clipped": false,
    "text": "Reading Lamp",
    "x": 56,
-   "y": 70,
+   "y": 64.16,
    "w": 90.92,
    "h": 16,
    "size": 14,
@@ -194,10 +64,10 @@
   {
    "slot": 2,
    "clipped": false,
-   "text": "Off",
+   "text": "82%",
    "x": 56,
-   "y": 89.39,
-   "w": 17.8,
+   "y": 83.55,
+   "w": 23.47,
    "h": 14,
    "size": 12,
    "weight": 400,
@@ -207,13 +77,13 @@
  ],
  "states": {
   "light.desk_lamp": {
-   "s": "on",
+   "s": "off",
    "a": {
     "supported_color_modes": [
      "brightness"
     ],
-    "color_mode": "brightness",
-    "brightness": 210,
+    "color_mode": null,
+    "brightness": null,
     "friendly_name": "Desk Lamp",
     "supported_features": 40
    },
@@ -234,28 +104,14 @@
    "lc": 1794497280,
    "lu": 1794497280
   },
-  "light.porch_lamp": {
-   "s": "off",
-   "a": {
-    "supported_color_modes": [
-     "brightness"
-    ],
-    "color_mode": null,
-    "brightness": null,
-    "friendly_name": "Porch Lamp",
-    "supported_features": 40
-   },
-   "lc": 1794497280,
-   "lu": 1794497280
-  },
   "light.reading_lamp": {
-   "s": "off",
+   "s": "on",
    "a": {
     "supported_color_modes": [
      "brightness"
     ],
-    "color_mode": null,
-    "brightness": null,
+    "color_mode": "brightness",
+    "brightness": 210,
     "friendly_name": "Reading Lamp",
     "supported_features": 40
    },

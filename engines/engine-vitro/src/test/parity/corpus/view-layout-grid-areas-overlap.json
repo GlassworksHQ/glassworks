@@ -13,19 +13,23 @@
   },
   "cards": [
    {
-    "type": "entities",
-    "title": "Behind",
-    "entities": [
-     "light.hall_lamp",
-     "light.porch_lamp"
-    ],
+    "type": "button",
+    "entity": "light.hall_lamp",
+    "show_name": false,
+    "show_state": false,
+    "icon": "mdi:lightbulb",
+    "icon_height": "120px",
     "view_layout": {
      "grid-area": "a"
     }
    },
    {
-    "type": "tile",
+    "type": "button",
     "entity": "light.desk_lamp",
+    "show_name": false,
+    "show_state": false,
+    "icon": "mdi:desk-lamp",
+    "icon_height": "48px",
     "view_layout": {
      "grid-area": "a"
     }
@@ -54,7 +58,7 @@
      "supported_features": 40
     }
    },
-   "light.porch_lamp": {
+   "light.desk_lamp": {
     "state": "off",
     "last_changed": "-40m",
     "attributes": {
@@ -63,11 +67,11 @@
      ],
      "color_mode": null,
      "brightness": null,
-     "friendly_name": "Porch Lamp",
+     "friendly_name": "Desk Lamp",
      "supported_features": 40
     }
    },
-   "light.desk_lamp": {
+   "light.reading_lamp": {
     "state": "on",
     "last_changed": "-40m",
     "attributes": {
@@ -76,19 +80,6 @@
      ],
      "color_mode": "brightness",
      "brightness": 210,
-     "friendly_name": "Desk Lamp",
-     "supported_features": 40
-    }
-   },
-   "light.reading_lamp": {
-    "state": "off",
-    "last_changed": "-40m",
-    "attributes": {
-     "supported_color_modes": [
-      "brightness"
-     ],
-     "color_mode": null,
-     "brightness": null,
      "friendly_name": "Reading Lamp",
      "supported_features": 40
     }
