@@ -801,11 +801,14 @@ class SetupOverlay(
                 else -> panes.wanted(i)
             }
         }
+        // Their plate comes with the sign-in, and until that is known there's nothing for them to lie on.
+        val waits = settling(m)
+        if (waits) on.fill(false)
         stage.turnOn(on, land = true)
         val plates = when {
             m.step == SetupFlow.DONE -> 3
             !m.wifi.online || m.haUrl == null -> 0
-            SetupFlow.SIGNIN !in m.done || settling(m) -> 1
+            SetupFlow.SIGNIN !in m.done || waits -> 1
             else -> 2
         }
         stage.show(plates, land = true)

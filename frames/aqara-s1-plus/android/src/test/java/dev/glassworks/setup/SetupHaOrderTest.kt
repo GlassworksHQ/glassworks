@@ -149,6 +149,8 @@ class SetupHaOrderTest {
         s.page = { SetupOverlay.PageState.LOADING }
         s.render(m.copy(step = SetupFlow.PANES, done = m.done + SetupFlow.SIGNIN))
         assertEquals(texts(s).toString(), true, "There it is" in texts(s))
+        val stage = SetupEyes.views(s).filterIsInstance<SetupStage>().single()
+        assertEquals("no tile lands before its plate does", 0, stage.lit)
         s.render(m)
         SetupEyes.tap(s, "That's my home")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
@@ -157,6 +159,7 @@ class SetupHaOrderTest {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
         s.greet("Alex Rivera", null)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        assertEquals("signed in: what's on lies on its plate", true, stage.lit > 0)
         val face = SetupEyes.shown(s).single { it.text.toString() == "A" }
         assertEquals("the face is on screen, though there was nothing under the heading before it", true, face.width > 0 && SetupEyes.whole(s, face))
         val seen = ArrayList<String>()
