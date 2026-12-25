@@ -88,15 +88,18 @@ class SetupHomeTest {
 
     /** Someone sends the log with a question. A panel's says where its Home Assistant is, as ever. */
     @Test fun aPhonesLogNamesNoAddressAlsoWhileItsBeingSetUp() {
-        fun said() = org.robolectric.shadows.ShadowLog.getLogs().filter { "setup-in" in it.msg.orEmpty() }.map { it.msg }
+        /** What the sign-in's log says meanwhile: outside Android it goes to the output. */
+        fun said(work: () -> Unit): List<String> {
+            val real = System.out
+            val text = java.io.ByteArrayOutputStream()
+            System.setOut(java.io.PrintStream(text, true))
+            try { work() } finally { System.setOut(real) }
+            return text.toString().lines().filter { "setup-in" in it }.map { it.substringAfter(": ") }
+        }
         FirstRun.pickPocket(app, true)
-        org.robolectric.shadows.ShadowLog.clear()
-        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base)))
-        assertEquals(listOf("setup-in"), said())
+        assertEquals(listOf("setup-in"), said { SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base))) })
         FirstRun.done(app)
-        org.robolectric.shadows.ShadowLog.clear()
-        SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS, auth = auth(other)))
-        assertEquals(listOf("setup-in for $other"), said())
+        assertEquals(listOf("setup-in for $other"), said { SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS, auth = auth(other))) })
     }
 
     // ---- one more home, once the app is Pocket
