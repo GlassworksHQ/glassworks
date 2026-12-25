@@ -1,0 +1,94 @@
+{
+ "title": "Calendar: the list in a theme with graph colors: each calendar takes --color-N, not --graph-color-N (#4259)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "graph-color-1": "#ff00ff",
+  "graph-color-2": "#ff00ff",
+  "color-1": "#00c853",
+  "color-2": "red"
+ },
+ "card": {
+  "type": "calendar",
+  "entities": [
+   "calendar.family",
+   "calendar.work"
+  ],
+  "initial_view": "listWeek"
+ },
+ "fixture": {
+  "states": {
+   "calendar.family": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Recycling pickup",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Family"
+    }
+   },
+   "calendar.work": {
+    "state": "on",
+    "last_changed": "-190m",
+    "attributes": {
+     "message": "Stand-up",
+     "all_day": true,
+     "start_time": "2026-11-12 00:00:00",
+     "end_time": "2026-11-13 00:00:00",
+     "location": "",
+     "description": "Blue bin out the night before",
+     "friendly_name": "Work"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   },
+   {
+    "ei": "calendar.work",
+    "pl": "local_calendar",
+    "en": "Work"
+   }
+  ],
+  "calendar": {
+   "calendar.family": [
+    {
+     "summary": "Recycling pickup",
+     "start": "@D+0",
+     "end": "@D+1",
+     "description": "Blue bin out the night before"
+    },
+    {
+     "summary": "Dentist",
+     "start": "@D+1 09:30",
+     "end": "@D+1 10:15"
+    },
+    {
+     "summary": "Piano lesson",
+     "start": "@D-2 16:00",
+     "end": "@D-2 17:00"
+    }
+   ],
+   "calendar.work": [
+    {
+     "summary": "Stand-up",
+     "start": "@D+1 09:00",
+     "end": "@D+1 09:15"
+    },
+    {
+     "summary": "Conference",
+     "start": "@D+2",
+     "end": "@D+4"
+    }
+   ]
+  }
+ }
+}
