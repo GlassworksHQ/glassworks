@@ -32,10 +32,9 @@ import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
+import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
-import dev.glassworks.engine.vitro.ui.optionalLigaturesMatter
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.displayHeightDp
 import dev.glassworks.engine.vitro.ui.displayWidthDp
@@ -57,7 +56,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         if (!OpenWindows.canOpen(ctx.context)) return
         runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val v = Details(ctx, event, color, onClose = ::close)
+            val v = Details(ctx.forDialog(), event, color, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
                 w.keepPanelFullscreen(ctx.context)
@@ -108,7 +107,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     private class Details(private val ctx: VitroCardContext, event: CalendarEvent, color: Int, private val onClose: () -> Unit) : FrameLayout(ctx.context) {
         private val theme = ctx.theme
         private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
-        private val radius = if (whole) 0f else 24f * ctx.dp
+        private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
         private var fade: android.animation.ValueAnimator? = null
@@ -204,7 +203,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         }
 
         /** 14 px on the font's own line height (`line-height: normal`). */
-        private fun line(s: String, color: Int = theme.primaryTextColor): TextView = TextView(ctx.context).apply {
+        private fun line(s: String, color: Int = theme.primaryTextColor): TextView = CssWrapText(ctx.context).apply {
             setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f * theme.fontScale)
             setTextColor(color)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)
@@ -212,8 +211,6 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             cssWrap()
             transformationMethod = PageParagraph
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-            // Its lines break where GeckoView's do, which keeps the letters of "fl" and "fi" apart (#2809).
-            if (optionalLigaturesMatter(s, typeface)) cssNoOptionalLigatures()
             text = s
             val fm = paint.fontMetrics
             lineBox(ctx, this, 14f, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0] / textSize, gecko = true)

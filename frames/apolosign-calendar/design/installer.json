@@ -1,0 +1,72 @@
+{
+  "$comment": "Kiln's install for the Apolosign Digital Calendar family (15.6\", 21.5\", and 27\"), on the shared USB-debugging engine (kiln-core UsbFrame). No root or boot patch: installs Glassworks for generic Android (arm64-v8a) over USB debugging or from the calendar's own browser.",
+  "route": "/apolosign-calendar",
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "find", "route": "", "transport": "usb", "inputs": ["apk"] },
+        { "id": "connect", "route": "connect", "title": "Connect", "transport": "adb", "enter": { "how": "usb-debugging" }, "taps": ["allow-usb-debugging"] },
+        { "id": "install", "route": "install", "title": "Install", "transport": "adb", "writes": true, "checks": ["android-version", "abi", "own-frame"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": { "how": "remove-app" },
+  "onDevice": {
+    "route": "tablet",
+    "title": "From the calendar",
+    "lines": { "generic": "generic-android", "legacy": "generic-android" },
+    "needs": {
+      "generic": "Android 8 or newer",
+      "either": "Apolosign Digital Calendars run Android 15–16 (64-bit). Download Glassworks for generic Android below."
+    },
+    "why": "Install directly from the calendar's own browser when no computer is handy or if USB-C debugging will not authorize."
+  },
+  "device": {
+    "name": "Apolosign Digital Calendar",
+    "short": "calendar",
+    "the": "the calendar",
+    "app": "Glassworks for Android",
+    "needs": {
+      "release": "Android 8",
+      "local": "Android 8",
+      "why": "Apolosign Digital Calendars ship with Android 15–16 (arm64-v8a) and run the standard generic-android build."
+    },
+    "off": {
+      "title": "Kiln does not install on Apolosign Digital Calendars yet",
+      "follow": "https://github.com/GlassworksHQ/glassworks"
+    },
+    "picks": [],
+    "connect": {
+      "title": "Connect to your calendar",
+      "body": "Plug a USB-A to USB-C data cable into the calendar's Type-C port, with USB debugging turned on. If USB debugging does not prompt to allow this computer, install directly from the calendar's browser instead.",
+      "pick": "your calendar"
+    },
+    "grants": {
+      "microphone": { "name": "Microphone", "without": "Assist won't be able to hear you" },
+      "notifications": { "name": "Notifications", "without": "notification access stays off" },
+      "secure-settings": { "name": "Automatic location", "without": "the Bluetooth proxy can't turn Location on automatically" },
+      "overlay": { "name": "Show over other apps", "without": "pairing codes can't appear over other apps" },
+      "device-admin": { "name": "Turn the screen off", "without": "Glassworks can't turn the screen off automatically" },
+      "why": "Same runtime grants as generic Android, omitting Camera because the Apolosign Digital Calendar models have no built-in camera."
+    },
+    "screenLock": {
+      "line": "This calendar has a PIN, pattern, or password, so someone would need to unlock it whenever the screen turns off. Glassworks keeps the screen awake until you choose an idle timeout in Screen settings. Before turning on an idle timeout, set Settings → Security → Screen lock to None or Swipe.",
+      "help": "https://support.google.com/android/answer/9079129"
+    },
+    "apk": {
+      "line": "generic-android",
+      "abi": "arm64-v8a",
+      "why": "Apolosign Digital Calendars run a 64-bit Rockchip RK3576 userspace (arm64-v8a)."
+    }
+  },
+  "picker": {
+    "needs": [
+      "A USB-A to USB-C data cable (or install directly from the calendar's browser)",
+      "USB debugging turned on in Settings"
+    ],
+    "wayBack": "Nothing on the calendar is replaced. Undo removes the app.",
+    "why": "The picker's What you'll need bar."
+  }
+}

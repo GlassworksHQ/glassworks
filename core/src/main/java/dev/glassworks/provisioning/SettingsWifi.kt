@@ -62,6 +62,17 @@ class SettingsWifiRadio(
         return list
     }
 
+    override fun saved(): List<String> = p?.savedElsewhere().orEmpty()
+
+    override fun forget(name: String): WifiChange.Forgot = when (p?.forget(name)) {
+        WifiProvisioner.Forgot.DONE -> WifiChange.Forgot.DONE
+        WifiProvisioner.Forgot.UNTIL_RESTART -> WifiChange.Forgot.UNTIL_RESTART
+        WifiProvisioner.Forgot.REFUSED -> WifiChange.Forgot.REFUSED
+        WifiProvisioner.Forgot.IN_USE -> WifiChange.Forgot.IN_USE
+        WifiProvisioner.Forgot.BUSY -> WifiChange.Forgot.BUSY
+        WifiProvisioner.Forgot.UNKNOWN, null -> WifiChange.Forgot.UNKNOWN
+    }
+
     override fun inRange(name: String): Boolean {
         val p = p ?: return false
         val seen = runCatching { p.scan() }.getOrDefault(emptyList()).any { it.ssid == name }
@@ -146,6 +157,7 @@ class SettingsWifiRadio(
             reason == "cancelled" -> WifiChange.Joined.Failed(WifiChange.Why.TIMED_OUT)
             // An authentication failure, a password Android refuses, or one that doesn't fit the network's security.
             reason in PASSWORDS -> WifiChange.Joined.Failed(WifiChange.Why.PASSWORD)
+            reason == WifiProvisioner.KEPT_PASSWORD -> WifiChange.Joined.Failed(WifiChange.Why.KEPT_PASSWORD)
             reason == WifiProvisioner.TIMED_OUT && secured -> WifiChange.Joined.Failed(WifiChange.Why.MAYBE_PASSWORD)
             else -> WifiChange.Joined.Failed(WifiChange.Why.NO_CONNECTION)
         }

@@ -24,6 +24,8 @@ data class ViewBuildTag(
     val walkGen: Int = 0,
     /** The Home Assistant the view's islands are of ([VitroView.serverGeneration]): a late size from another is dropped. */
     val serverGen: Int = 0,
+    /** The theme of the page the view is on, now: the one the user picked, whatever the view and its cards set. A dialog's ([CardScope.forDialog]). */
+    val pageTheme: (() -> ResolvedTheme)? = null,
 )
 
 /**
@@ -139,6 +141,17 @@ data class CardScope(
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike()
+
+    /**
+     * This scope for a dialog the card opens. Home Assistant hangs its dialogs on the page itself (`make-dialog-manager.ts`:
+     * `home-assistant`'s shadow root), so neither a view's or a card's `theme:` nor a card_mod style reaches them: they have
+     * the page's theme and its font, as More Info does. Its dropdowns and tooltips are inside the card and keep the card's.
+     * Home Assistant has no view beside the page ([Beside]): dialogs opened from one keep that view's theme.
+     */
+    fun forDialog(): CardScope {
+        val page = build.pageTheme?.takeIf { beside == null }?.invoke() ?: return this
+        return copy(theme = page, cardVars = emptyMap()).withFontFamily(VitroFonts.familyFor(page))
+    }
 
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */
     fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout).alike()

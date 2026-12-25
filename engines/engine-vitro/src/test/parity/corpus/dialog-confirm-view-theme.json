@@ -1,0 +1,37 @@
+{
+ "title": "Confirmation over a view with a dark glass theme of its own on a light page: the dialog has the page's theme",
+ "frames": [],
+ "dark": false,
+ "theme": "Vitro Mirror",
+ "dialog": "confirm",
+ "device_viewports": [
+  "narrow"
+ ],
+ "card": {
+  "type": "tile",
+  "entity": "light.hall_lamp",
+  "tap_action": {
+   "action": "toggle",
+   "confirmation": {
+    "text": "Turn the hall lamp off?"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

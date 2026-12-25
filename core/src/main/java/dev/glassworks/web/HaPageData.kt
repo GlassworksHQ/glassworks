@@ -16,6 +16,7 @@ import java.io.File
  * - HA's frontend strings, cached per frontend version and language ([FRONTEND_CACHE], in the app's cache folder);
  * - the fonts the dashboard's stylesheets declared, fetched from that Home Assistant ([FONTS_CACHE], in the cache folder);
  * - the sizes its custom cards gave in islands, by a digest of each card's config ([CARD_SIZES_CACHE], in the cache folder);
+ * - the icons it read out of that Home Assistant's icon sets ([ICONS_CACHE], in the cache folder);
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
  *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
  * - what was chosen on Vitro's energy cards ([ENERGY_PREFS]);
@@ -40,6 +41,9 @@ object HaPageData {
     /** Vitro's island card sizes, under the app's cache folder (IslandCardSizes). */
     const val CARD_SIZES_CACHE = "vitro-card-sizes"
 
+    /** Vitro's copies of icons from the dashboard's icon sets, under the app's cache folder (IconSetStore). */
+    const val ICONS_CACHE = "vitro-icons"
+
     /** Vitro's warm start, under the app's cache folder (WarmDashboardCache). */
     const val WARM_CACHE = "vitro-warm"
 
@@ -58,12 +62,12 @@ object HaPageData {
         private set
 
     /**
-     * Removes Vitro's warm start alone, from the app's cache folder [cacheDir]: a sign-out does, and a sign-in that
+     * Removes Vitro's warm start and the icons it read, from the app's cache folder [cacheDir]: a sign-out does, and a sign-in that
      * replaces another, so no other account's dashboards stay on the panel. False when a file stayed.
      */
     fun forgetWarmStart(cacheDir: File): Boolean = synchronized(warmStartLock) {
         warmStartEpoch++
-        File(cacheDir, WARM_CACHE).let { !it.exists() || it.deleteRecursively() }
+        listOf(WARM_CACHE, ICONS_CACHE).map { File(cacheDir, it) }.map { !it.exists() || it.deleteRecursively() }.all { it }
     }
 
     /**

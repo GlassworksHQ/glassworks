@@ -447,16 +447,20 @@ fun TextView.setCssLetterSpacing(em: Float) {
     setCssText()
     letterSpacing = em
     val own = cssOwnFeatures(fontFeatureSettings)
+    if (em == 0f && (this as? PicksLigatures)?.ligatureRule?.apart == true) return cssNoOptionalLigatures()
     cssLigatures(own, cssFontFeatures(own, em))
 }
 
 /**
  * Optional ligatures off ([NO_OPTIONAL_LIGATURES]) where they could join a pair in this text, as a text that isn't
- * spaced but is set like one that is (a glance card's lines): [cssFontFeatures] with no spacing to go by.
+ * spaced but is set like one that is (a glance card's lines): [cssFontFeatures] with no spacing to go by. GeckoView sets
+ * every text so (#3509). Vitro does it where a line breaks by it: every text that wraps as CSS does (`cssWrap`,
+ * [GeckoWrapText]). A one-line label is a px or two narrower than there, and only its "…" can stand elsewhere.
  */
 fun TextView.cssNoOptionalLigatures() {
     val own = cssOwnFeatures(fontFeatureSettings)
     cssLigatures(own, if (own == null) NO_OPTIONAL_LIGATURES else "$NO_OPTIONAL_LIGATURES, $own")
+    (this as? PicksLigatures)?.ligatureRule?.apart = true
 }
 
 /**
@@ -486,10 +490,24 @@ interface PicksLigatures {
     var ligatureRule: CssLigatureRule?
 }
 
+/** A plain text that can wrap as CSS does (`cssWrap`), its ligatures picked by its text. */
+internal open class CssWrapText(context: Context) : TextView(context), PicksLigatures {
+    override var ligatureRule: CssLigatureRule? = null
+
+    override fun onTextChanged(text: CharSequence?, start: Int, lengthBefore: Int, lengthAfter: Int) {
+        super.onTextChanged(text, start, lengthBefore, lengthAfter)
+        // (TextView's constructor sets its text before [ligatureRule] exists.)
+        ligatureRule?.pick(text)
+    }
+}
+
 /** A text's [own] font features and the ones with its optional ligatures off, for [PicksLigatures]. */
 class CssLigatureRule(private val view: TextView) {
     private var own: String? = null
     private var off: String? = null
+
+    /** Its letters stay apart with no spacing too ([cssNoOptionalLigatures]). */
+    internal var apart = false
 
     fun set(own: String?, off: String?) {
         this.own = own
@@ -498,7 +516,7 @@ class CssLigatureRule(private val view: TextView) {
     }
 
     /** The features for [text] ([optionalLigaturesMatter]); a change lays the text out again, as TextView does. */
-    fun pick(text: CharSequence? = view.text) {
+    fun pick(text: CharSequence? = (view as? GeckoWrapText)?.wholeText ?: view.text) {
         val want = if (off != own && optionalLigaturesMatter(text, view.typeface)) off else own
         // TextView compares the settings by reference, and lays the text out again on any new string.
         if (want != view.fontFeatureSettings) view.fontFeatureSettings = want
@@ -545,8 +563,8 @@ const val NO_OPTIONAL_LIGATURES = "'liga' 0, 'clig' 0"
  * `disableOptionalLigatures`), as CSS Text asks. Minikin turns them off only past 0.03 em (Android 10's
  * LayoutCore.cpp), so HA's `letter-spacing: 0.1px` on a 16 px heading title (0.006 em), on a tile's or Mushroom's
  * 14 px name and the card header's -0.012em all kept Roboto's "ffi": "Office" drew 1.3 CSS px narrower in Vitro than
- * HA's 43.5 px, its "fi" 0.6 px narrower. Roboto's ligatures are `liga` only, so HA's text without spacing ligates on
- * both engines alike.
+ * HA's 43.5 px, its "fi" 0.6 px narrower. HA's text without spacing isn't ligated in GeckoView either, though Firefox and
+ * Chromium on a desktop do it (#3509): [cssNoOptionalLigatures].
  */
 fun cssFontFeatures(settings: String?, em: Float): String? {
     val own = cssOwnFeatures(settings)

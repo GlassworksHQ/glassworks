@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
+import dev.glassworks.engine.vitro.compat.PinnedPlacement
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
@@ -96,7 +97,9 @@ internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolea
         mod.fixedTop == null && mod.fixedBottom != null -> Gravity.BOTTOM
         else -> Gravity.TOP
     }
-    val w = length(mod.fixedWidth, viewportW)?.takeIf { it > 0 } ?: WRAP_CONTENT
+    // `left` and `right` alone stretch it between them (CSS 2.2 §10.3.7), and it follows the page's width.
+    val stretched = mod.fixedLeft != null && mod.fixedRight != null && mod.fixedWidth.let { it == null || it.trim().lowercase() in PinnedPlacement.UNSET }
+    val w = length(mod.fixedWidth, viewportW)?.takeIf { it > 0 } ?: if (stretched) MATCH_PARENT else WRAP_CONTENT
     val h = length(mod.fixedHeight, viewportH)?.takeIf { it > 0 }
         ?: if (fillsHeight && mod.fixedToViewport && mod.fixedHeight?.trim()?.lowercase() != "auto") viewportH else WRAP_CONTENT
     return FrameLayout.LayoutParams(w, h, horizontal or vertical).apply {
@@ -281,6 +284,7 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
     }
 
     override fun applyBottomInset(px: Int) = scroll.applyBottomInset(px)
+    override fun applyBottomCover(area: android.graphics.Rect?) = scroll.applyBottomCover(area)
 }
 
 /**

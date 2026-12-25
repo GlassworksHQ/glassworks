@@ -93,6 +93,23 @@ export function findSet({ key, baseKey = null, changed = [], set, notes, now }) 
   return base ? { state: 'prove', ...base } : { state: 'none', why: 'the base has no usable set either' };
 }
 
+const WINDOW = 'it merges only from about 08:00 UTC until the nightly starts, which stores new ones';
+
+/**
+ * When a pull request that changes the inputs [changed] of the key may merge (README.md, "A change to the key of the stored
+ * pictures"), given the [state] [findSet] found for it; '' when it changes none.
+ */
+export function mergeRule(changed, state) {
+  if (!changed?.length) return '';
+  const names = (files) => files.map((f) => f.split('/').pop()).join(', ');
+  const ends = endsSet(changed);
+  if (ends.length) return `This pull request changes what the stored pictures are drawn from (${names(ends)}), so ${WINDOW}.`;
+  const own = `This pull request changes the stored pictures' key, but only by the parity run's own code (${names(changed)}).`;
+  if (state === 'prove') return `${own} It can merge at any time once its draw has proved that the pictures still fit: the job vitro-parity-kept says so.`;
+  if (state === 'kept' || state === 'own') return `${own} The pictures are proved to fit already, so it can merge at any time.`;
+  return `${own} There are no stored pictures its draw could prove, so ${WINDOW}.`;
+}
+
 /** The [day]'s sample of [screens]: the next [size] in an order that never changes, so every screen gets its turn. */
 export function sampleOf(screens, day, size = SAMPLE) {
   const at = (b) => createHash('sha256').update(`${b.cases.join('\n')}\n${b.viewport ?? ''}\n${b.onlyWidth?.css ?? ''}`).digest('hex');
@@ -217,15 +234,18 @@ if (command === 'find') {
   // The nightly and a full manual run draw everything afresh; the set they find is the one theirs replaces.
   const full = ['schedule', 'workflow_dispatch'].includes(process.env.EVENT) && !process.env.DISPATCH_BASE;
   let found;
+  let changed = [];
   try {
     const { artifacts, set } = github(process.env.REPO);
     const base = process.env.EVENT === 'pull_request' ? baseOf() : {};
+    changed = base.changed ?? [];
     found = findSet({ key, ...base, set, notes: notesOf(process.env.REPO, artifacts), now: Date.now() });
   } catch (e) {
     found = { state: 'none', why: `the stored sets couldn't be read (${line(e)})` };
   }
   console.log([`own=${key}`, `key=${full ? key : found.from ?? ''}`, `set=${found.id ?? ''}`, `digest=${found.digest ?? ''}`, `run=${found.run ?? ''}`,
-    `prove=${found.state === 'prove'}`, `replaced=${full ? found.from ?? '' : ''}`].join('\n'));
+    `prove=${found.state === 'prove'}`, `replaced=${full ? found.from ?? '' : ''}`,
+    `rule=${mergeRule(changed, found.state)}`].join('\n'));
   const from = `the set drawn by run ${found.run} (${found.drawn})`;
   say(full ? "A full run: every screen of Home Assistant's page is drawn afresh and stored." : {
     own: `Home Assistant's pictures come from ${from}, with this run's own key \`${key}\`.`,
@@ -249,6 +269,9 @@ if (command === 'find') {
   if (d.ok) writeFileSync(argv[1], JSON.stringify({ key: KEY, from: FROM, set: Number(set), judged: d.judged, screens: d.screens }));
   const text = d.ok ? `**The stored pictures of key \`${FROM}\` still fit key \`${KEY}\`:** ${d.why}.` : `**The stored pictures are dropped for key \`${KEY}\`:** ${d.why}. Runs with this key draw every screen of Home Assistant's page afresh until the next full run on main.`;
   say(text);
+  const rule = d.ok ? 'They still fit, so this pull request can merge at any time. If another change to their key merges first, take main in and let it draw again.' : `The proof that they still fit failed (${d.why.replace(/[\r\n]+/g, ' ')}), so ${WINDOW}.`;
+  say(rule);
+  console.log(`::${d.ok ? 'notice' : 'warning'} title=Stored pictures::${rule}`);
 } else if (command === 'compare-part') {
   console.log(JSON.stringify(compareSets(argv[0], argv[1], { part: Number(argv[2]), of: Number(argv[3]) })));
 } else if (command === 'compare') {

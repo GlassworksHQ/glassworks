@@ -1,0 +1,77 @@
+{
+ "title": "A compact Mushroom theme shrinking spacing, icon, typography, controls, and badges below defaults (#3802)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "mush-spacing": "6px",
+  "mush-icon-size": "28px",
+  "mush-icon-symbol-size": "16px",
+  "mush-card-primary-font-size": "13px",
+  "mush-card-primary-line-height": "16px",
+  "mush-card-secondary-font-size": "11px",
+  "mush-card-secondary-line-height": "14px",
+  "mush-control-height": "32px",
+  "mush-control-border-radius": "16px",
+  "mush-control-button-ratio": "0.8",
+  "mush-control-icon-size": "14px",
+  "mush-control-spacing": "6px",
+  "mush-badge-size": "14px",
+  "mush-badge-icon-size": "8px",
+  "mush-badge-border-radius": "2px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.desk"
+   },
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "show_brightness_control": true
+   },
+   {
+    "type": "custom:mushroom-lock-card",
+    "entity": "lock.front",
+    "layout": "horizontal"
+   },
+   {
+    "type": "custom:mushroom-person-card",
+    "entity": "person.ada"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "brightness": 180,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "lock.front": {
+    "state": "unlocked",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Front Door",
+     "supported_features": 1
+    }
+   },
+   "person.ada": {
+    "state": "unavailable",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Ada"
+    }
+   }
+  }
+ }
+}

@@ -16,6 +16,7 @@ import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -349,7 +350,7 @@ internal class HaHorizontalSliderView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
-        (if (mushroom) MUSHROOM_CORNERS else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
+        (if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
         canvas.save()
         canvas.clipPath(clipPath)
         // Right to left: everything below drawn mirrored ([mirrored]).
@@ -371,9 +372,12 @@ internal class HaHorizontalSliderView(
                     // Snap both edges, so a 31.5 px handle can span 32 full rows without moving the fill.
                     val origin = if (mirrored) -rightRemainder else leftRemainder
                     val x = end - m - hs + origin + v * (rightRemainder - leftRemainder)
+                    // In a row of 54.6 px it's half of that, from where the row really starts ([CssColumn]).
+                    val row = (layoutParams as? CssColumn.RowParams)?.takeIf { it.isCut }
+                    val y = if (row != null) row.startsPx + row.heightPx / 4f else h / 4f + rightRemainder
                     handleRect.set(
-                        Math.round(x).toFloat(), Math.round(h / 4f + rightRemainder).toFloat(),
-                        Math.round(x + hs).toFloat(), Math.round(h * 3f / 4f + rightRemainder).toFloat(),
+                        Math.round(x).toFloat(), Math.round(y).toFloat(),
+                        Math.round(x + hs).toFloat(), Math.round(y + (row?.heightPx ?: h) / 2f).toFloat(),
                     )
                 } else {
                     handleRect.set(end - m - hs, h / 4f, end - m, h * 3f / 4f)

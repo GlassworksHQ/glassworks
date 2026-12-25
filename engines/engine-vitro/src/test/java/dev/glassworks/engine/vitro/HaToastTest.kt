@@ -95,6 +95,24 @@ class HaToastTest {
         assertEquals(listOf("2 updates refreshed"), host.messages)
     }
 
+    /** The page gets narrower with a toast on it: the toast is as wide as the page now, at once. */
+    @Test
+    @Config(qualifiers = "w1000dp-h800dp-mdpi")
+    fun aToastFitsAPageThatGetsNarrower() {
+        val host = host()
+        fun page(width: Int) {
+            host.viewport.resized(width, 800)
+            host.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            host.layout(0, 0, width, 800)
+        }
+        host.show(HaToast("Saved"))
+        page(600)
+        assertEquals("min(350px, 100vw - 16px)", 350, host.activeToastView!!.width)
+        host.requestLayout()
+        page(400)
+        assertEquals("the window's width on a narrow one", 400, host.activeToastView!!.width)
+    }
+
     @Test
     fun theActionRunsAndClosesTheToastAndCloseCallsDismiss() {
         val host = host()
