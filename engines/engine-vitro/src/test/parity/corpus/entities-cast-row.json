@@ -1,0 +1,70 @@
+{
+ "title": "Entities: cast rows, which say why a panel can't cast; a hidden one keeps its gap",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "card": {
+  "type": "entities",
+  "title": "Living room",
+  "entities": [
+   {
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "cast",
+    "view": "tv"
+   },
+   {
+    "type": "cast",
+    "view": "tv",
+    "name": "Kitchen display",
+    "icon": "mdi:cast"
+   },
+   {
+    "type": "cast",
+    "view": "tv",
+    "hide_if_unavailable": true
+   },
+   {
+    "type": "cast",
+    "view": "tv",
+    "name": "No icon",
+    "icon": null
+   },
+   {
+    "entity": "light.porch_lamp"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.porch_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Porch Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

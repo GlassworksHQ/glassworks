@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -20,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -46,7 +48,7 @@ import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /**
  * HA's special `entities` rows that carry no state of their own (`special-rows/hui-*-row.ts`, frontend 20261028.8):
- * `button` (and `call-service` / `perform-action`, the same row), `text`, `weblink` and `buttons`. The entities card
+ * `button` (and `call-service` / `perform-action`, the same row), `text`, `weblink`, `cast` and `buttons`. The entities card
  * places them like its entity rows ([EntitiesCardView]): a 40 px row, 16 px in from the card's sides, 8 px apart; a
  * `conditional` row is one of these (or an entity row) shown while its conditions hold.
  *
@@ -63,6 +65,7 @@ internal object SpecialRows {
         "button" -> buttonRow(ctx, row, observe)
         "text" -> textRow(ctx, row)
         "weblink" -> weblinkRow(ctx, row)
+        "cast" -> castRow(ctx, row)
         "buttons" -> buttonsRow(ctx, row, observe)
         EntityRowConfig.ERROR_ROW -> errorRow(ctx, row)
         else -> null
@@ -128,7 +131,30 @@ internal object SpecialRows {
          */
         var halves: List<GeckoCutText> = emptyList()
 
+        /** The cast row's last text, after the [strut]: on a narrow row the two give up room in proportion ([shareRoom]). */
+        var end: TextView? = null
+
+        /**
+         * `.flex { justify-content: space-between }` round two items that shrink: each loses its part of what's missing by
+         * its own width. The name can go to nothing (`overflow: hidden`), the text only to its longest word, and it wraps.
+         */
+        private fun shareRoom(room: Int, name: TextView, text: TextView) {
+            fun width(v: TextView, s: CharSequence = v.text) = Layout.getDesiredWidth(s, v.paint)
+            val wide = width(text)
+            val missing = width(name) + wide - room
+            val longest = text.text.split(' ').maxOf { width(text, it) }
+            val share = if (missing <= 0f) wide else (wide - missing * wide / (width(name) + wide)).coerceAtLeast(longest)
+            text.layoutParams.width = kotlin.math.ceil(share).toInt()
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val name = strut
+            val last = end
+            if (name != null && last != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                val lp = icon?.layoutParams as? LayoutParams
+                val before = if (lp == null) 0 else lp.leftMargin + lp.rightMargin + lp.width
+                shareRoom(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - before, name, last)
+            }
             if (halves.isNotEmpty() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 var rest = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()
                 for (i in 0 until childCount) {
@@ -440,6 +466,45 @@ internal object SpecialRows {
         // An empty name (`name: ""`) draws no text; the link is still named, by its address.
         VitroAccess.role(layout, A11yRole.BUTTON, label = row.name?.ifEmpty { null } ?: url)
         return layout
+    }
+
+    /**
+     * `hui-cast-row`: sends a dashboard to a Google Cast device from a browser that can. The panel's own (GeckoView) can't,
+     * and Google's script tells HA's page so ("No cast extension found"), so all the row ever shows there is its icon, its
+     * name and why, in English in every language (HA doesn't translate this row). A page over plain http says so first.
+     * `hide_if_unavailable` hides the row, whose box stays in the card's column: no height, and its 8 px gap.
+     */
+    private fun castRow(ctx: VitroCardContext, row: EntityRowConfig): View {
+        if (truthy(row.raw?.opt("hide_if_unavailable"))) return FrameLayout(ctx.context)
+        val layout = rowLayout(ctx)
+        val icon = addIcon(ctx, layout)
+        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        val name = GeckoCutText(ctx.context).apply { pageParagraph = true }
+        text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        layout.strut = name
+        val why = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            gravity = if (rtlByHand(layout)) Gravity.RIGHT else Gravity.LEFT
+            // Two lines where the row is narrow, 1.6 em apart as the card's text is.
+            val line = 14f * 1.6f * ctx.dp * ctx.theme.fontScale
+            val above = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, textSize, line) }
+            text = android.text.SpannableString(castMessage(ctx.haBase)).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
+        }
+        layout.addView(why, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        layout.end = why
+        return layout
+    }
+
+    /** `location.protocol === "http:" && location.hostname !== "localhost"`, of the page HA's own frontend would be at. */
+    internal fun castMessage(haBase: String): String {
+        val page = android.net.Uri.parse(haBase)
+        val plain = page.scheme.equals("http", ignoreCase = true) && !page.host.equals("localhost", ignoreCase = true)
+        return if (plain) "Cast requires HTTPS" else "Cast API unavailable"
     }
 
     /**
