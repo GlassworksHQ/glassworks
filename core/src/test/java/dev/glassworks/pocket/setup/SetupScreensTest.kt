@@ -161,6 +161,9 @@ class SetupScreensTest {
         go("PICK")
         look("9-pick", "Which one opens first?")
         val row = views(window).filterIsInstance<CardRow>().last()
+        row.fling(20_000) // however hard
+        assertEquals("$kind: one flick, one card", 1, row.chosen)
+        row.fling(-20_000)
         row.card(1).performClick()
         look("9-pick-second", "Which one opens first?")
         assertTrue(views(scene).filterIsInstance<TextView>().any { it.text.toString() == "Open Upstairs" })

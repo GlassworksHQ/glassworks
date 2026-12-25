@@ -157,7 +157,7 @@ object FirstRun {
     internal fun wallHardware(manufacturer: String, brand: String, device: String, model: String): Boolean =
         listOf(manufacturer, brand, model).any { v -> WALL_MAKERS.any { v.contains(it, ignoreCase = true) } } || device.startsWith("px30", ignoreCase = true)
 
-    private val WALL_MAKERS = listOf("shelly", "sonoff", "nspanel", "aqara", "lululemon")
+    private val WALL_MAKERS = listOf("shelly", "sonoff", "nspanel", "aqara")
 
     /** True too when Android can't say. */
     @Suppress("DEPRECATION") // the flags overload that replaces it needs Android 13

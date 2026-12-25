@@ -287,11 +287,18 @@ internal class CardRow(context: Context, private val cards: List<DashboardCard>,
 
     private var dragging = false
 
-    /** One card on for a flick, however fast, and the nearest for a slow drag. */
+    /** The card in the middle as the finger went down. */
+    private var before = 0
+
+    /** One card on for a flick, however far or fast, and the nearest for a slow drag. */
     override fun fling(velocityX: Int) {
         flung = true
-        val at = scrollX / step.toFloat()
-        settleOn(if (abs(velocityX) < 400 * resources.displayMetrics.density) at.roundToInt() else if (velocityX > 0) at.toInt() + 1 else at.toInt())
+        settleOn(if (abs(velocityX) < 400 * resources.displayMetrics.density) (scrollX / step.toFloat()).roundToInt() else if (velocityX > 0) before + 1 else before - 1)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) before = chosen
+        return super.onInterceptTouchEvent(ev)
     }
 
     @SuppressLint("ClickableViewAccessibility")

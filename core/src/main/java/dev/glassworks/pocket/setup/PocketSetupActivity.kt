@@ -126,8 +126,8 @@ class PocketSetupActivity : Activity() {
             !FirstRun.pocketPicked(this) -> go(Step.CHOOSE)
             kept == null -> go(Step.FIND)
             else -> {
-                homes[kept.url] = HaDiscovery.Found("", kept.url)
-                if (kept.auth != null) go(Step.HELLO) else { go(Step.FOUND); go(Step.SIGN) }
+                if (kept.source == HaDiscovery.SOURCE_MANUAL) typed = kept.url else homes[kept.url] = HaDiscovery.Found("", kept.url)
+                if (kept.auth != null) go(Step.HELLO) else { go(whereFrom); go(Step.SIGN) }
             }
         }
     }
@@ -162,9 +162,12 @@ class PocketSetupActivity : Activity() {
         Step.FIND, Step.FOUND -> toBeginning()
         Step.LOST -> if (homes.isEmpty()) toBeginning() else go(Step.FOUND)
         Step.SIGN -> closeSignIn()
-        Step.HELLO, Step.PICK -> go(if (homes.isEmpty()) Step.LOST else Step.FOUND)
+        Step.HELLO, Step.PICK -> go(whereFrom)
         Step.LAUNCH -> Unit
     }
+
+    /** Where the home was picked: among those on this Wi-Fi, or by its address. */
+    private val whereFrom get() = if (homes.isEmpty() || home?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND
 
     private fun toBeginning() {
         if (adding) {
@@ -314,7 +317,6 @@ class PocketSetupActivity : Activity() {
 
     private fun useHome(found: HaDiscovery.Found, source: String) {
         val before = home
-        homes[found.url] = found
         if (before?.auth != null && before.auth.isFor(found.url)) return go(Step.HELLO) // back from the dashboards, and still signed in
         account = null
         if (adding) before?.auth?.let(::giveUp)
@@ -360,7 +362,7 @@ class PocketSetupActivity : Activity() {
 
     private fun closeSignIn() {
         if (step != Step.SIGN) return
-        go(if (homes.isEmpty()) Step.LOST else Step.FOUND)
+        go(whereFrom)
     }
 
     private fun closePage() {
@@ -548,6 +550,12 @@ class PocketSetupActivity : Activity() {
 
     // ---- Home Assistant's login page
 
+    /** Once it's the page itself: Vitro has a word of its own over one the browser still opens, with a way back that isn't this screen's. */
+    private fun revealLogin() {
+        if (step != Step.SIGN || loginFailed) return
+        if (page?.showsLoading == true) later(LOOK_AGAIN_MS) { revealLogin() } else sheet.reveal()
+    }
+
     private val loginHost = object : PageHost {
         override fun redirect(url: String): String? {
             if (!signIn.isCallback(url, home?.url)) return null
@@ -556,9 +564,9 @@ class PocketSetupActivity : Activity() {
         }
 
         override fun onPageStart(url: String) = Unit
-        override fun onFirstPaint() { if (!loginFailed) sheet.reveal() }
+        override fun onFirstPaint() = revealLogin()
         override fun onPageStop(success: Boolean) {
-            if (success) later(PAINTED_MS) { if (step == Step.SIGN && !loginFailed) sheet.reveal() }
+            if (success) later(PAINTED_MS) { revealLogin() }
             else loginProblem(T("pocket.setup.signIn.noAnswer"))
         }
         override fun onLocationChange(url: String?) = Unit
@@ -597,6 +605,7 @@ class PocketSetupActivity : Activity() {
         private const val AWAY_MS = 1_800L
         private const val SHEET_MS = 680L
         private const val PAINTED_MS = 1_200L
+        private const val LOOK_AGAIN_MS = 60L
         private const val HELLO_MS = 2_300L
         private const val POP_MS = 420L
 
