@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.AutoEntitiesConfig
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONArray
@@ -225,6 +226,18 @@ internal sealed class CompiledRule {
             m.matches(AutoEntitiesFilter.attributeRawPath(s, path), now)
     }
 
+    /**
+     * The entity's platform in HA's entity registry; one that isn't in it matches nothing. auto-entities matches its config
+     * entry's id too, which `list_for_display` doesn't have: `native-options.json` only claims a value that can't be one.
+     */
+    class Integration(private val m: CompiledValueMatcher) : CompiledRule() {
+        override val dependsOnClock = m.dependsOnClock
+        override val dependsOnGroup = false
+        override val dependsOnDisplay = true
+        override fun matches(s: EntityState, lookup: (String) -> EntityState?, now: () -> Long, formatState: (EntityState) -> String) =
+            m.matches(HaDisplay.platform(s.entityId) ?: AutoEntitiesFilter.UNDEFINED, now)
+    }
+
     class Group(private val groupId: String) : CompiledRule() {
         override val dependsOnClock = false
         override val dependsOnGroup = true
@@ -278,6 +291,7 @@ internal sealed class CompiledRule {
                     "entity_id" -> EntityId(CompiledValueMatcher.compile(v))
                     "state" -> State(CompiledValueMatcher.compile(v))
                     "name" -> Name(CompiledValueMatcher.compile(v))
+                    "integration" -> Integration(CompiledValueMatcher.compile(v))
                     "attributes" -> {
                         val attrs = v as? JSONObject ?: return Never
                         val attrPreds = ArrayList<CompiledRule>(attrs.length())

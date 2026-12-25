@@ -5,18 +5,22 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.graphics.Bitmap
-import dev.glassworks.engine.vitro.cards.isBidiControl
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.IframeCardView
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -517,7 +521,7 @@ object ParityCompare {
             val y = anchor.y + m.y - clip.y
             Rect(x.toInt(), y.toInt(), (x + m.w).roundToInt(), (y + m.h).roundToInt())
         }
-        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks)
+        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks + embeddedPages(render, clip))
         val side = ParityDiff.sideBySide(refBmp, vitroCrop, pixel.image, "${pct(pixel.tolerant)} differ", d)
         // Their pixels are native memory, which Robolectric frees only when the Java object is collected: rarely, with
         // the harness's small Java heap, so a corpus run's bitmaps added up (#1943's follow-up). Freed now.
@@ -525,6 +529,17 @@ object ParityCompare {
         if (vitroCrop !== render.bitmap) vitroCrop.recycle()
         return pixel to side
     }
+
+    /** Where a web page card has its page, CSS px of the crop: only a browser draws that, which the PC's render has none of. */
+    private fun embeddedPages(render: VitroRender, clip: CssRect): List<Rect> =
+        ParityViews.all(render.root).filterIsInstance<IframeCardView>().filter { it.isShown }.flatMap { ParityViews.all(it) }
+            // The stand-in for the page ([ParityIslands.page]).
+            .filter { it.javaClass == FrameLayout::class.java && (it as FrameLayout).childCount == 0 && it.width > 0 && it.height > 0 }
+            .map { v ->
+                val (x, y) = ParityViews.offsetIn(render.root, v)
+                val d = render.density.toDouble()
+                Rect(floor(x / d - clip.x).toInt(), floor(y / d - clip.y).toInt(), ceil((x + v.width) / d - clip.x).toInt(), ceil((y + v.height) / d - clip.y).toInt())
+            }.toList()
 
     fun measure(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<ParityMeasure, Bitmap> {
         val structural = measureStructure(case, ref, render)
@@ -684,7 +699,7 @@ object ParityReportWriter {
     private fun json(r: ParityResult) = JSONObject().apply {
         put("corpus", r.corpus); put("frame", r.frame.id); put("case", r.case.id); put("title", r.case.title); put("status", r.status.name.lowercase())
         r.measure?.let { m ->
-            put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("meanLuma", m.pixel.meanLuma)
+            put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("stray", m.pixel.stray); m.pixel.strayAt?.let { put("strayAt", it.flattenToString()) }; put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
             put("placementDelta", m.placementDelta)
@@ -742,7 +757,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         for (r in results) {
             val m = r.measure
             append("<div class=\"r\"><div class=\"h\"><span class=\"s ${r.status.label.replace(' ', '-')}\">${esc(r.status.label)}</span><b>${esc(r.frame.id)} / ${esc(r.case.id)}</b><span class=\"m\">${esc(r.case.title)}</span>")
-            if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
+            if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>stray color Δ${num2(m.pixel.stray)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
             append("</div>")
             val lines = r.reasons + r.reportNotes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
                 (m?.extraTexts?.take(8)?.map { "extra in Vitro: “$it”" } ?: emptyList()) +

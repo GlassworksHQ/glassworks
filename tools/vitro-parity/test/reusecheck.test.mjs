@@ -149,6 +149,11 @@ test('a web result in Vitro\'s shape has whole screen pixels', () => {
   const v = asVitroSide(web({}, { viewX: 2, viewY: 3 }));
   assert.deepEqual([v.engine, v.dump.slots[0]], ['vitro', { x: 17, y: 33, w: 450, h: 84, type: 'tile' }]);
   assert.equal('dpr' in v.dump, false);
+  // A chart's labels have a middle and no height. Vitro's are fractions of a px on the screen.
+  const label = { text: '26', x: 40.3, w: 11, cy: 52.5, align: 'right', font: '12px Roboto' };
+  const c = asVitroSide(web({}, { viewX: 2, viewY: 3, charts: [{ section: 0, x: 30, y: 40, w: 100, h: 60, texts: [label] }] })).dump.charts[0];
+  assert.deepEqual([c.x, c.y], [47, 63]);
+  assert.deepEqual(c.texts, [{ ...label, x: 40.3 * 1.5 + 2, w: 16.5, cy: 81.75 }]);
 });
 
 const driver = { from: '123', reused: 30, checked: { b001: ['a'] }, unjudged: {}, bad: {} };

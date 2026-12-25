@@ -83,6 +83,8 @@ class DeviceParityReportTest {
         /** How much further one side's ink runs past the card than the other's, past the crop's margin, device px ([CardOverflow]). */
         val overflow: Double? = null,
         val overflowSide: String? = null,
+        /** How far the worst fill's color is from any the other side has near it ([StrayColor]): in the report, not judged. */
+        val stray: Double = 0.0,
     ) {
         fun failures(): List<String> = buildList {
             if (ink > ParityGates.MAX_INK_SHARE) add("ink ${pct(ink)}")
@@ -142,7 +144,7 @@ class DeviceParityReportTest {
             else -> textProblems.none { textCheck(it) == check }
         }
 
-        fun json() = JSONObject().put("pixel", pixel).put("ink", ink).put("region", region).put("ssim", ssim)
+        fun json() = JSONObject().put("pixel", pixel).put("ink", ink).put("region", region).put("ssim", ssim).put("stray", stray)
             .put("weight", weight ?: JSONObject.NULL).put("weightText", weightText ?: JSONObject.NULL).put("weightTol", weightTol)
             .put("width", width ?: JSONObject.NULL).put("widthText", widthText ?: JSONObject.NULL)
             .put("textProblems", JSONArray(textProblems)).put("size", size ?: JSONObject.NULL).put("fails", JSONArray(failures()))
@@ -560,7 +562,7 @@ class DeviceParityReportTest {
                     val rows = if (caseTextRows(id)) {
                         ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
                     } else {
-                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns, lefts = wr[0] to vr[0])
                     }
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
@@ -578,7 +580,7 @@ class DeviceParityReportTest {
                         unmeasured = weightUnmeasured(leftOut.size + counts.rowEnds.size, prof.size, unjudged.size),
                         chromePos = chrome?.takeIf { it.posName != null }?.maxPos, chromePosName = chrome?.posName,
                         chromeColor = chrome?.takeIf { it.colorName != null }?.maxColor, chromeColorName = chrome?.colorName,
-                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second)
+                        chromeMissing = chrome?.missing.orEmpty(), overflow = overflow?.first, overflowSide = overflow?.second, stray = pixel.stray)
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
                         PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
@@ -1323,7 +1325,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
                 listOfNotNull(a.width, b.width).maxByOrNull(::abs), if ((a.width?.let(::abs) ?: -1.0) >= (b.width?.let(::abs) ?: -1.0)) a.widthText else b.widthText,
                 a.textProblems + b.textProblems, listOfNotNull(a.size, b.size).maxOrNull(), w.weightTol, a.unmeasured || b.unmeasured,
                 cp.chromePos, cp.chromePosName, cc.chromeColor, cc.chromeColorName, a.chromeMissing + b.chromeMissing,
-                ov.overflow, ov.overflowSide,
+                ov.overflow, ov.overflowSide, max(a.stray, b.stray),
             )
         }
 

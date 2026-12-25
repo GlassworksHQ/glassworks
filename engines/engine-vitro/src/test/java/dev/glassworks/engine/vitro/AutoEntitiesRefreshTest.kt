@@ -74,6 +74,24 @@ class AutoEntitiesRefreshTest {
         assertEquals(AtomicBoolean::class.java, field.type)
     }
 
+    @Test fun aRegistryThatLandsAfterTheFirstBuildFindsItsIntegrations() {
+        store.putLocal(EntityState("light.a", "on", emptyMap()))
+        store.putLocal(EntityState("light.b", "on", emptyMap()))
+        val auto = auto("""{"type": "custom:auto-entities", "card": {"type": "entities"}, "filter": {"include": [{"integration": "hue"}]}}""")
+        activity.setContentView(auto)
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<String>(), auto.matchedEntities)
+        HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "light.a", "pl": "hue"}, {"ei": "light.b", "pl": "zha"}]}"""))
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.a"), auto.matchedEntities)
+        // Read again after a change in Home Assistant: no state changed, and the card still follows.
+        HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "light.b", "pl": "hue"}]}"""))
+        store.renotifyAll()
+        ShadowLooper.idleMainLooper()
+        assertEquals(listOf("light.b"), auto.matchedEntities)
+    }
+
     @Test fun statesFromManyThreadsAllReachTheMatch() {
         val auto = auto()
         activity.setContentView(auto)

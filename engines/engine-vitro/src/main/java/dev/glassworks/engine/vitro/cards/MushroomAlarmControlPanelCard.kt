@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 
@@ -53,6 +54,7 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
         val needsCode = if (disarm) s.attributes["code_format"] != null else s.attributes["code_arm_required"] == true
         if (!needsCode) return send(null)
         val home = HaConfirmDialog.home
+        val over = OpenWindows.spot(ctx.context)
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
             val defaultCode = (result as? JSONObject)?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
                 ?.opt("default_code")?.takeIf { ok && it != JSONObject.NULL && it.toString().isNotEmpty() }
@@ -64,6 +66,7 @@ class MushroomAlarmControlPanelCardView(ctx: VitroCardContext, config: CardConfi
                     ctx,
                     codeFormat = s.attributes["code_format"]?.toString(),
                     title = if (disarm) HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm"),
+                    over = over,
                 ) { code -> send(code) }
             }
         }

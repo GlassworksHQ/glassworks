@@ -265,6 +265,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         VitroThreads.assertMain("IslandCoordinator.closeAll")
         view.cancelPendingBuilds()
         view.dropBuiltViews(keepIslands = false)
+        view.typedFields.forget()
         closePooled()
     }
 

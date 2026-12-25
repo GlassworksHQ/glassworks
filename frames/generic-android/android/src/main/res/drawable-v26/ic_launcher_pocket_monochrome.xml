@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by branding/boot/pocket_icon.py; don't edit. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="29.412"
+        android:translateY="29.412"
+        android:scaleX="0.4098"
+        android:scaleY="0.4098">
+        <group>
+            <clip-path android:pathData="M0,0H120V54Q60,78 0,54Z" />
+            <path
+                android:pathData="M46,12L74,12C80.075,12 85,16.925 85,23L85,75C85,81.075 80.075,86 74,86L46,86C39.925,86 35,81.075 35,75L35,23C35,16.925 39.925,12 46,12Z"
+                android:fillColor="#FFFFFFFF" />
+        </group>
+        <path
+            android:pathData="M29,58Q60,70 91,58Q97,56 97,64L97,82Q97,108 71,108L49,108Q23,108 23,82L23,64Q23,56 29,58Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="6"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

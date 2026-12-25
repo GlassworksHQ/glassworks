@@ -6,6 +6,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { aliasTransitions, GRID, planBatches, rowsOf, shardPlan, skipReason } from './batches.mjs';
+import { checkCaseKeys } from './casekeys.mjs';
 import { within } from './localestrings.mjs';
 
 /** Every case of the corpus in [corpus] (its `corpus/*.json`), sorted by id, each with its `id`. */
@@ -48,9 +49,10 @@ export function heightOf(c, ref) {
   return Math.ceil(rowsOf(c) * (h * 1.2 + GRID.gap));
 }
 
-/** The selector and device runner must pack exactly the same screens, including transition aliases,
+/** Throws for a case that asks for something the run doesn't know (lib/casekeys.mjs). The selector and device runner must pack exactly the same screens, including transition aliases,
  * incompatible fixtures, island limits, reference heights, and every viewport of a dedicated case. */
 export function devicePlan(corpus, selected, options = {}) {
+  for (const c of selected) if (!skipReason(c)) checkCaseKeys(c);
   const cases = aliasTransitions(selected);
   const skipped = {};
   for (const c of cases) {

@@ -102,13 +102,27 @@ data class CardScope(
         private set
 
     /**
+     * Whether the card is in a section's slot with a fixed number of rows ([EntitiesScroll.fixedRows]) or in a panel view
+     * whose card has a card_mod height ([setsPanelHeight]), itself or inside that card (a stack, a condition, a filter): it
+     * can be lower than what's in it.
+     */
+    internal var fixedSlot = false
+        private set
+
+    /** What a copy for the same card, or for one in it, takes along. */
+    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot }
+
+    /** This scope for a card with a height given to it. */
+    fun inFixedSlot(): CardScope = copy().also { it.corners = corners; it.fixedSlot = true }
+
+    /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
      * when the nearest [VitroFontContext] around it (a card's, or the view root's theme font) has that very font
      * already, so nested wrappers of one font share one. The global [VitroFonts.family] is never compared: a font set
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).also { it.corners = corners }
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -121,13 +135,13 @@ data class CardScope(
     }
 
     /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
-    fun withGate(gate: CardGate): CardScope = copy(gate = gate).also { it.corners = corners }
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners }
 
     /** This scope under a card's own [theme] (its `theme:`). */
-    fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme)
+    fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike()
 
     /** This scope for a card inside this one: the custom properties in force for it ([vars]) and its [layout]. */
-    fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout)
+    fun forChild(vars: Map<String, String>, layout: String?): CardScope = copy(cardVars = vars, cardLayout = layout).alike()
 }
 
 /**
