@@ -111,7 +111,7 @@ object NativeOptions {
         if (reasons.isEmpty() && type == "custom:layout-card" && raw.optString("layout_type", "") in GRID_LAYOUT_TYPES) {
             val l = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } as? JSONObject
                 ?: raw.optJSONObject("layout_options")
-            autoGridColumnReason("`$type`", l, raw.optJSONArray("cards"))?.let { reasons += it }
+            autoGridColumnGap(l, raw.optJSONArray("cards"))?.let { (path, def) -> reasons += gapReason(type, path, def) }
         }
         return reasons.toList()
     }
@@ -146,14 +146,14 @@ object NativeOptions {
             check(raw, schema.get("view"), "", null)
             check(raw, schema.get("viewLayout"), "", null)
             if (reasons.isEmpty() && raw.optString("type", "") == "custom:grid-layout") {
-                autoGridColumnReason("the view", raw.optJSONObject("layout"), raw.optJSONArray("cards"))?.let { reasons += it }
+                autoGridColumnGap(raw.optJSONObject("layout"), raw.optJSONArray("cards"))?.let { (path, def) -> check("", "@$def", path, null) }
             }
         }.reasons.toList()
 
     private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
     private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
 
-    private fun autoGridColumnReason(subject: String, layout: JSONObject?, cards: JSONArray?): String? {
+    private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
         if (layout == null || cards == null || cards.length() == 0) return null
         val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
         if (cardObjs.isEmpty()) return null
@@ -175,14 +175,14 @@ object NativeOptions {
             val totalCols = maxOf(colTokens.size, areaCols)
             val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
             if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
-                return "$subject `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+                return "layout.grid-template-columns" to "layoutCardAutoCard"
             }
             val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
             for (c in cardObjs) {
                 val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
                 val t = ga.trim()
                 if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
-                    return "$subject `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+                    return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
                 }
             }
         }

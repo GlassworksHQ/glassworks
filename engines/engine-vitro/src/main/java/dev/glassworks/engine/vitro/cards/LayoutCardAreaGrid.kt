@@ -253,7 +253,7 @@ internal class LayoutCardAreaGrid(
         private val WS = Regex("[ \\t\\r\\n\\f]+")
         private val REPEAT = Regex("""^repeat\(\s*([1-9][0-9]*)\s*,\s*(.+)\)$""")
         private val LINE_INT = Regex("""^(-?[1-9][0-9]*)$""")
-        private val LINE_SPAN = Regex("""^span[ \t\r\n\f]+([1-9][0-9]*)$""", RegexOption.IGNORE_CASE)
+        private val LINE_SPAN = Regex("""^span\s+([1-9][0-9]*)$""", RegexOption.IGNORE_CASE)
         private val PX_VAL = Regex("""^([0-9]+(?:\.[0-9]+)?)px$""", RegexOption.IGNORE_CASE)
         private val EM_VAL = Regex("""^([0-9]+(?:\.[0-9]+)?)em$""", RegexOption.IGNORE_CASE)
         private val MODELLED_ROW_ATOM = Regex("""^(?:auto|0|0fr|[0-9]+(?:\.[0-9]+)?(?:px|em)|fit-content\(\s*100%\s*\))$""", RegexOption.IGNORE_CASE)

@@ -2178,6 +2178,8 @@
       "why": "a width or a height in whole px and the orientation, written as the browser writes a media query",
       "note": "layout-card looks a query's layout up by the text the browser gives back (`mediaquery[q.media]`, 2.4.7 src/layouts/grid.ts), so `(max-width:600px)` without the space finds none there and its script throws. Vitro reads the same queries as a `screen` condition does (evaluateMediaQuery)"
     },
+    "layoutCardAutoCard": {"gap": "an `auto` column with a card whose width Vitro doesn't measure"},
+    "layoutCardUnknownAreaCard": {"gap": "an unknown `grid-area` with a card whose width Vitro doesn't measure"},
     "layoutCardGrid": {
       "keys": {
         "grid_columns": "any", "grid_rows": "any", "grid_min_columns": "any", "grid_max_columns": "any", "grid_min_rows": "any", "grid_max_rows": "any",

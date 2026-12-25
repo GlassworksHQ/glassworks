@@ -537,6 +537,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat() |
 | `defs.layoutCardGap.why` | one px or em value, or two (the rows' gap, then the columns') |
 | `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
+| `defs.layoutCardAutoCard.gap` | an `auto` column with a card whose width Vitro doesn't measure |
+| `defs.layoutCardUnknownAreaCard.gap` | an unknown `grid-area` with a card whose width Vitro doesn't measure |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |
