@@ -34,11 +34,29 @@ class PagePictureGuardTest {
         assertTrue("PageCapture asks for every engine", RepoFiles.root.resolve("core/src/main/java/dev/glassworks/engine/PageCapture.kt").readText().split("ShowsPrivate.on(").size == 3)
     }
 
-    /** Nobody goes past [PageCapture] to an engine's own picture. */
-    @Test fun anEnginesPictureIsAskedForInOnePlace() {
-        val asks = RepoFiles.modules.flatMap { m -> m.resolve("src/main").walkTopDown().filter { it.extension == "kt" } }
-            .filter { f -> Regex("(?i)\\bpage\\??\\.capture\\b|\\bfrontend\\.capture\\(").containsMatchIn(f.readLines().filterNot { it.trimStart().startsWith("*") || it.trimStart().startsWith("//") }.joinToString("\n")) }.map { it.name }.toSet()
-        // The hand-over's frontend is a page behind the one that was asked.
-        assertEquals(setOf("PageCapture.kt", "HandoffPicture.kt"), asks)
+    /** Nobody goes past [PageCapture] to an engine's own picture. The hand-over's frontend is a page behind the one that was asked. */
+    @Test fun anEnginesPictureIsAskedForInOnePlace() = assertEquals(callers, callersIn(sources()))
+
+    /** The guard itself: a new file with a real call trips it, one that only speaks of it doesn't. */
+    @Test fun aNewCallerTripsTheGuard() {
+        fun with(text: String) = callersIn(sources() + ("NewScreen.kt" to text))
+        for (call in listOf(
+            "fun shot() = page.capture { show(it) }", "fun shot() { page?.capture(done) }", "val shot = Page::capture", "fun shot() { frontend.capture(done) }",
+            "val type = \"image/*\"\nfun shot() { page.capture(done) }\n/** Later. */", "val at = \"https://a/b\"; val shot = page.capture(done)",
+            "val quote = '\"' // one\nfun shot() { page.capture(done) } // \"two\"",
+        )) assertEquals(call, callers + "NewScreen.kt", with(call))
+        for (words in listOf("/** As [Page.capture] does. */\nval a = 1", "/*\n * page.capture(done)\n */", "val a = 1 // page.capture(done)")) assertEquals(words, callers, with(words))
     }
+
+    private val callers = setOf("PageCapture.kt", "HandoffPicture.kt")
+
+    private fun sources() = RepoFiles.modules.flatMap { m -> m.resolve("src/main").walkTopDown().filter { it.extension == "kt" } }.map { it.name to it.readText() }
+
+    private fun callersIn(files: List<Pair<String, String>>): Set<String> =
+        files.filter { (_, text) -> asks.containsMatchIn(comment.replace(text) { if (it.value.startsWith("/")) " " else it.value }) }.map { it.first }.toSet()
+
+    private val asks = Regex("(?i)\\bpage(\\?|!!)?(\\.|::)capture\\b|\\bfrontend(\\?|!!)?\\.capture\\(")
+
+    /** Texts first, so that what looks like a comment inside one isn't taken for it. */
+    private val comment = Regex("\"\"\".*?\"\"\"|\"[^\"\\\\\n]*(?:\\\\.[^\"\\\\\n]*)*\"|'(?:\\\\.|[^'\\\\\n])'|/\\*.*?\\*/|//[^\n]*", RegexOption.DOT_MATCHES_ALL)
 }
