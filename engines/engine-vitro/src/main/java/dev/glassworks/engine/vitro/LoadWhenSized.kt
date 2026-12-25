@@ -25,7 +25,7 @@ import android.view.ViewGroup
  * - A view already showing loads at once.
  *
  * A newer load for the same view replaces a waiting one, and [cancel] drops one (the native view back). A page torn
- * down while it waits (its view off the window by the next turn: VitroEngine's dispose) lets go of it and never loads;
+ * down while it waits (its view off the window by the next turn: VitroEngine's close) lets go of it and never loads;
  * one moved between parents in a pass keeps waiting. The waiting load lives on its view (a tag), so nothing outlives it.
  * There's no timeout: a page that's never laid out never loads, just as HA's page waits in a hidden tab. Main thread only.
  */

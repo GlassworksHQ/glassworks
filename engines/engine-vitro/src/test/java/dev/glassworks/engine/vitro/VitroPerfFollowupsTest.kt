@@ -168,7 +168,7 @@ class VitroPerfFollowupsTest {
             tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
             socketFactory = fakeHa::connect,
         )
-        var page: Any? = null
+        var page: dev.glassworks.engine.Page? = null
         var disposed = false
         try {
             page = engine.open(activity, RecordingHost(), Color.BLACK)
@@ -247,14 +247,14 @@ class VitroPerfFollowupsTest {
             // Disposing the page unregisters its ComponentCallbacks2 so later trims don't touch the cache through it.
             assertNotNull(loadPng())
             val reqsBeforeDispose = requests.size
-            page.javaClass.getMethod("dispose").invoke(page)
+            page.close()
             disposed = true
             activity.application.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             assertNotNull(loadPng())
             assertEquals("disposed page no longer trims cache", reqsBeforeDispose, requests.size)
         } finally {
             gate.get().countDown()
-            if (!disposed) runCatching { page?.javaClass?.getMethod("dispose")?.invoke(page) }
+            if (!disposed) runCatching { page?.close() }
             runCatching { engine.islandServer.stop() }
             fakeHa.shutdown()
             server.stop(0)

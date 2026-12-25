@@ -1,4 +1,4 @@
-"""Prints the golden bytes in ActionsCameraWireTest, made by aioesphomeapi's own api_pb2 (the client
+"""Prints the golden bytes in ActionsCameraWireTest and TimesWireTest, made by aioesphomeapi's own api_pb2 (the client
 Home Assistant uses). Run it with the aioesphomeapi version in test-requirements.txt:
   python -I esphome_golden.py
 It only prints; it touches nothing."""
@@ -30,3 +30,15 @@ print("req_cam", p.CameraImageRequest(stream=True).SerializeToString().hex())
 e = p.HomeassistantActionRequest(service="esphome.notification_action", is_event=True)
 e.data.add(key="action", value="open_gate"); e.data.add(key="tag", value="doorbell")
 print("ha_event", e.SerializeToString().hex())
+w = fnv("wake_up")
+print("list_time", p.ListEntitiesTimeResponse(object_id="wake_up", key=w, name="Wake-up time", icon="mdi:alarm", disabled_by_default=True, entity_category=1).SerializeToString().hex())
+print("time_state", p.TimeStateResponse(key=w, hour=7, minute=30, second=5).SerializeToString().hex())
+print("time_midnight", p.TimeStateResponse(key=w).SerializeToString().hex())
+print("time_missing", p.TimeStateResponse(key=w, missing_state=True).SerializeToString().hex())
+print("time_command", p.TimeCommandRequest(key=w, hour=23, minute=59, second=58).SerializeToString().hex())
+b = fnv("next_backup")
+print("list_datetime", p.ListEntitiesDateTimeResponse(object_id="next_backup", key=b, name="Next backup", icon="mdi:backup-restore", disabled_by_default=True, entity_category=1).SerializeToString().hex())
+print("datetime_state", p.DateTimeStateResponse(key=b, epoch_seconds=4102444800).SerializeToString().hex())
+print("datetime_missing", p.DateTimeStateResponse(key=b, missing_state=True).SerializeToString().hex())
+print("datetime_command", p.DateTimeCommandRequest(key=b, epoch_seconds=4102444800).SerializeToString().hex())
+print("device_info_project", p.DeviceInfoResponse(name="t", mac_address="02:00:00:00:00:01", esphome_version="2026.10.2", compilation_time="now", model="Tablet", project_name="acme.wall_tablet", project_version="1.4.0", manufacturer="Me", friendly_name="T").SerializeToString().hex())
