@@ -113,7 +113,13 @@ class WindowsBesideThePageTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private val dashboard get() = (page.view as ViewGroup).getChildAt(0) as VitroView
     private fun items(on: View) { all(on).filterIsInstance<TodoListCardView>().single().setItemsForTest(listOf(TodoItem("a", "Milk", false))); later(300) }
-    private fun sent() = server.commands("call_service").map { it.getString("domain") + "." + it.getString("service") }
+    /** The services called up to now. The fake server hears of them on a thread of its own, so a marker goes after them first, on the same socket. */
+    private fun sent(): List<String> {
+        val markers = server.commands(MARKER).size
+        dashboard.session!!.callWs(JSONObject().put("type", MARKER)) { _, _, _ -> }
+        wait("what was sent") { server.commands(MARKER).size > markers }
+        return server.commands("call_service").map { it.getString("domain") + "." + it.getString("service") }
+    }
 
     /** The view as Core keeps it over the photos, on top of the page; with [use] as a notification does. */
     private inner class Over(use: ViewBlock.Use? = null) {
@@ -417,4 +423,6 @@ class WindowsBesideThePageTest {
         controller.destroy()
         assertEquals("the page's", 0, held())
     }
+
+    private companion object { const val MARKER = "test/marker" }
 }

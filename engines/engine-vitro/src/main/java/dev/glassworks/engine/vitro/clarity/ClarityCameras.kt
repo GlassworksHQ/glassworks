@@ -312,6 +312,7 @@ internal class MeasuredCameraStream(
 ) : CameraStream, CameraStreamVideoSize {
     override val view: View get() = inner.view
     override val microphone get() = inner.microphone
+    override val sound get() = inner.sound
 
     override val videoWidth: Int get() = (inner as? CameraStreamVideoSize)?.videoWidth ?: 0
 

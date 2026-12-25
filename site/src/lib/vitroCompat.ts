@@ -2101,7 +2101,10 @@ function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet:
     const honored = verdicts.filter((v): v is { kind: "honored"; host: boolean } => v.kind === "honored");
     if (honored.length === 0) continue;
     const host = honored.some((v) => v.host);
-    checkDeclarations(type, key, decls, sheet, host, host ? hostPlacement : {}, propertyReasons, notes);
+    const ignoresFontWeight =
+      type === "custom:mushroom-template-card" &&
+      (!("features" in card) || card.features == null || (Array.isArray(card.features) && card.features.length === 0));
+    checkDeclarations(type, key, decls, sheet, host, host ? hostPlacement : {}, ignoresFontWeight, propertyReasons, notes);
   }
 }
 
@@ -2142,6 +2145,7 @@ function checkDeclarations(
   sheet: Sheet,
   host: boolean,
   hostPlacement: Record<string, string>,
+  ignoresFontWeight: boolean,
   reasons: Set<string>,
   notes: Set<string>,
 ) {
@@ -2186,6 +2190,7 @@ function checkDeclarations(
       if (has(KNOWN_GAPS, name)) notes.add(gap(name, shown()));
       // Offsets without a position do nothing in the browser either.
       else if (OFFSETS.includes(name) && (position === undefined || position === "static")) continue;
+      else if (name === "font-weight" && surface && ignoresFontWeight) continue;
       else reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);
       continue;
     }

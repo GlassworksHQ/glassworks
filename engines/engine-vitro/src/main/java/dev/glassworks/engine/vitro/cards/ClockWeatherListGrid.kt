@@ -83,11 +83,6 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
 
     private val spill = dev.glassworks.engine.vitro.ui.CardSpill(this)
 
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     private fun percent(v: Double): Float = if (range == 0.0) 50f else (((v - extentLow) / range) * 100).coerceIn(0.0, 100.0).toFloat()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

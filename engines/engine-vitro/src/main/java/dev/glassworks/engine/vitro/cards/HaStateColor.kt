@@ -121,12 +121,13 @@ internal object HaStateColor {
         return root["$color-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, root, 0)) } ?: NAMED[color]
     }
 
-    /** HA's `computeCssColor`: a theme color name as its `--<name>-color`, any other value as a CSS color. */
+    /**
+     * HA's `computeCssColor`, letter for letter: a name in HA's own list is the theme's `--<name>-color`, and any other word
+     * is plain CSS, whatever the theme has under its name. So `Red` is the browser's red and `red` HA's.
+     */
     fun cssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val key = v.lowercase(Locale.ROOT)
-        if (key == "disabled-text") return ctx.theme.disabledTextColor
-        return palette(ctx.theme, key) ?: rawCssColor(ctx, v)
+        return if (v in BADGE_THEME_NAMES || v in NAMED) palette(ctx.theme, v) else rawCssColor(ctx, v)
     }
 
     /** The color of a name of HA's own palette (`compute-color.ts`: `THEME_COLORS`), null for any other word. */

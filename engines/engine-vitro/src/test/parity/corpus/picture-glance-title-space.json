@@ -1,0 +1,15 @@
+{
+ "title": "A picture-glance with a title of one space and no entities (#4293)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-glance",
+  "image": "/static/icons/favicon-192x192.png",
+  "entities": [],
+  "title": " "
+ },
+ "fixture": {
+  "states": {}
+ }
+}

@@ -86,8 +86,8 @@ test('the island draws ha-card and ha-state-icon as HA does, and reports the car
 // and HA's root font size (typography.globals.ts):
 // - ha-state-icon > #shadow > ha-icon > #shadow > ha-svg-icon > #shadow > svg > g > path, which modern-circular-gauge
 //   walks and takes the g out of; the path still lands in that g once it loads;
-// - mdi, hass, hassio and hademo all name an MDI icon (mini-graph-card's `hass:thermometer`); another prefix draws
-//   nothing, as iron-icon, which HA's page doesn't define;
+// - mdi, hass, hassio and hademo all name an MDI icon (mini-graph-card's `hass:thermometer`); a prefix no icon
+//   set has draws nothing, as iron-icon, which HA's page doesn't define;
 // - ha-svg-icon sits on the line as HA's does (vertical-align: middle), and its look is on :host, so a card's own rule
 //   for ha-icon wins;
 // - the page's root font size is HA's 14 px, so a card's rem is HA's, and a card inherits what hui-root's haStyle
@@ -138,6 +138,50 @@ test('the island draws HA\'s icon elements as HA does, and its rem is HA\'s', { 
     cardRuleWins: 'top',
     rem: '14px',
     body: '14px 400 22.4px',
+  });
+});
+
+// Icons of other sets (#3350), as HA's ha-icon asks window.customIcons, then window.customIconsets (frontend 20261125.6,
+// ha-icon.ts, custom_icons.ts): the path, the second path and the viewBox the set answers. The set's script comes after
+// the card's here, and imports its paths from a file beside it.
+test('the island draws the icons of a set that a resource registers', { skip: !lib && !required ? why : false }, async () => {
+  assert.ok(lib, why);
+  const r = await lib.probeIsland(ROOT, join(CASES, 'test-icon-set.json'), {
+    evaluate: `async (card) => {
+      const settle = () => new Promise((res) => setTimeout(res, 200));
+      const drawn = (el) => {
+        const svg = el.shadowRoot.querySelector('ha-svg-icon')?.shadowRoot.querySelector('svg');
+        return svg ? svg.getAttribute('viewBox') + ' ' + [...svg.querySelectorAll('path')].map((p) => p.getAttribute('d')).join(' + ') : null;
+      };
+      const add = (icon) => { const el = document.createElement('ha-icon'); el.icon = icon; document.body.append(el); return el; };
+      window.fetch = async () => new Response('<svg viewBox="0 0 24 24"><path d="M1 2h3"/></svg>');
+      const els = { old: add('vts-old:any'), unknown: add('vts:none'), broken: add('vts:broken'), noSet: add('nobody:any'), swapped: add('vts:wide'), late: add('late:any') };
+      await settle();
+      els.swapped.icon = 'mdi:lamp';
+      window.customIcons.late = { getIcon: async () => ({ path: 'M5 5h1' }) };
+      const wasLegacy = els.late._legacy;
+      // Switched while the old icon's answer is still on its way: that one comes last, and is dropped.
+      let answer;
+      window.customIcons.slow = { getIcon: () => new Promise((res) => { answer = () => res({ path: 'M9 9h9', viewBox: '0 0 9 9' }); }) };
+      els.overtaken = add('slow:any');
+      els.overtaken.icon = 'vts-old:any';
+      await settle();
+      answer();
+      await els.late._loadIcon();
+      await settle();
+      return { card: drawn(card.shadowRoot.querySelector('ha-icon')), wasLegacy, ...Object.fromEntries(Object.entries(els).map(([k, el]) => [k, drawn(el)])) };
+    }`,
+  });
+  assert.deepEqual(r.evaluated, {
+    card: '0 0 40 10 M0 0h20v10H0z + M20 0h20v10H20z',
+    wasLegacy: true,
+    old: '0 0 24 24 M0 0h24v24z',
+    unknown: '0 0 24 24 ',
+    broken: '0 0 24 24 ',
+    noSet: null,
+    swapped: '0 0 24 24 M1 2h3',
+    late: '0 0 24 24 M5 5h1',
+    overtaken: '0 0 24 24 M0 0h24v24z',
   });
 });
 

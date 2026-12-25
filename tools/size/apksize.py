@@ -31,6 +31,8 @@ MARKER = "<!-- glassworks-apk-size -->"
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
 ABI_RE = re.compile(r"^(armeabi-v7a|arm64-v8a|x86|x86_64)$")
 KINDS = ("dex", "native", "assets", "other")
+OVER = "over its budget"   # how a finding about a size reads, after the amount
+ONLY_THE_MAINTAINER = "The app has to get smaller by that much. Only the maintainer raises the budget."
 # Why a base APK is missing (the size job's --base-missing): fixed words, so the comment only says these.
 BASE_MISSING = {"no-base-commit": "there is no base commit", "base-build-failed": "the base didn't build",
                 "not-built": "this check builds no base"}
@@ -255,7 +257,7 @@ def check(report, budgets, base_budgets=None):
         if cap is None:
             notes.append(f"{abi}: no APK budget")
         elif a["bytes"] > cap:
-            fails.append(f"{abi}: the APK is {mb(a['bytes'])}, over its budget of {mb(cap)}")
+            fails.append(f"{abi}: the APK is {mb(a['bytes'])}, {amount(a['bytes'] - cap)} {OVER} of {mb(cap)}")
         change(f"{abi} APK", (base_size.get("apk_max_bytes") or {}).get(abi), cap)
         panes = (budgets or {}).get("panes") or {}
         # The base's panes too, so a pane budget this PR drops (or a pane it drops) is a change.
@@ -263,7 +265,7 @@ def check(report, budgets, base_budgets=None):
             pcap = (panes.get(pid) or {}).get("size_max_bytes")
             row = a["rows"].get(f"pane:{pid}")
             if pcap is not None and row and row["total"] > pcap:
-                fails.append(f"{abi}: {pid} is {mb(row['total'])}, over its budget of {mb(pcap)}")
+                fails.append(f"{abi}: {pid} is {mb(row['total'])}, {amount(row['total'] - pcap)} {OVER} of {mb(pcap)}")
             if abi == sorted(report["abis"])[0]:
                 change(f"pane {pid}", (((base_budgets or {}).get("panes") or {}).get(pid) or {}).get("size_max_bytes"), pcap)
         for f in a["lint"]:
@@ -288,16 +290,9 @@ def ships(pane, frame):
     return frame in pane.get("frames", [frame])
 
 
-def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None,
-                 base_report=None):
-    """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't.
-    base_report: a validated report dict from the base commit (when parts.json is unchanged), used for any ABI
-    without a --base-apk so CI can skip rebuilding base APKs on a cache hit."""
+def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=None, classes_of=None, base_missing=None):
+    """base_missing: {abi: a BASE_MISSING code} for the ABIs whose base APK there isn't."""
     classes_of = classes_of or (lambda p: dex_classes(p, analyzer))
-    if base_report is not None:
-        validate(base_report)
-        if base_report.get("frame") != frame:
-            die(f"--base-json is for frame {base_report.get('frame')!r}, not {frame!r}")
     out = {"schema": SCHEMA, "frame": frame, "abis": {}}
     for abi, path in sorted(apks.items()):
         b = checked_breakdown(path, abi, classes_of(path), parts)
@@ -307,10 +302,6 @@ def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=
             bb = checked_breakdown(base_apks[abi], abi, classes_of(base_apks[abi]), parts)
             entry["base_bytes"] = bb["bytes"]
             entry["base_rows"] = rows(bb, parts)
-        elif base_report is not None and abi in base_report.get("abis", {}):
-            ba = base_report["abis"][abi]
-            entry["base_bytes"] = ba["bytes"]
-            entry["base_rows"] = ba["rows"]
         elif (base_missing or {}).get(abi):
             entry["base_missing"] = base_missing[abi]
         out["abis"][abi] = entry
@@ -322,6 +313,17 @@ def build_report(frame, apks, base_apks, parts, budgets, base_budgets, analyzer=
 
 def mb(n):
     return f"{n / 1e6:.2f} MB"
+
+
+def amount(n):
+    """How much too big, so that it never reads as nothing."""
+    return mb(n) if n >= 1e6 else f"{n / 1e3:,.1f} kB" if n >= 1000 else f"{n} byte{'s' if n > 1 else ''}"
+
+
+def why(rep):
+    """Why this app can't merge as it is, on one line: for the check's own message."""
+    fails = [clean(x) for x in rep["budget"]["fails"]]
+    return ". ".join(fails + ([ONLY_THE_MAINTAINER] if any(OVER in x for x in fails) else ["Fix this first."]))
 
 
 def signed(n):
@@ -420,6 +422,8 @@ def section(rep, compact=False):
         out.append("")
     out.append("**Over budget or failing the assets lint:**" if not ok else "Within budget.")
     out += findings(b.get("fails"))
+    if any(OVER in str(x) for x in b.get("fails") or []):
+        out += ["", ONLY_THE_MAINTAINER, ""]
     out += findings(b.get("notes"))
     for abi, a in sorted(rep["abis"].items()):
         if a.get("base_missing"):
@@ -475,7 +479,6 @@ def main():
     r.add_argument("--frame", required=True)
     r.add_argument("--apk", action="append", required=True, help="ABI=path, one per ABI")
     r.add_argument("--base-apk", action="append", default=[], help="ABI=path of the base branch's APK")
-    r.add_argument("--base-json", default=None, help="cached size.json report of the base commit")
     r.add_argument("--parts", default=os.path.join(HERE, "parts.json"))
     r.add_argument("--budgets", default=None, help="default: frames/<frame>/budgets.json")
     r.add_argument("--base-budgets", default=None)
@@ -487,7 +490,12 @@ def main():
     v = sub.add_parser("render")
     v.add_argument("--compact", action="store_true", help="hide unchanged and < 1 kB rows (PR comments)")
     v.add_argument("json", nargs="+", help="one report per frame; a section each, in this order")
+    w = sub.add_parser("why")
+    w.add_argument("json", help="a report that is over budget or fails the assets lint")
     a = ap.parse_args()
+    if a.cmd == "why":
+        print(why(read_json(a.json)))
+        return
     if a.cmd == "render":
         try:
             sys.stdout.write(markdown(*(read_json(p) for p in a.json), compact=a.compact))
@@ -500,11 +508,9 @@ def main():
     if not os.path.exists(budgets_path):
         die(f"{budgets_path}: no such file")
     base_budgets = read_json(a.base_budgets) if a.base_budgets and os.path.exists(a.base_budgets) else None
-    base_report = read_json(a.base_json) if a.base_json and os.path.exists(a.base_json) else None
     rep = build_report(a.frame, parse_pairs(a.apk, "--apk"), parse_pairs(a.base_apk, "--base-apk"), read_json(a.parts),
                        read_json(budgets_path), base_budgets, analyzer=a.apkanalyzer,
-                       base_missing=parse_pairs(a.base_missing, "--base-missing", BASE_MISSING),
-                       base_report=base_report)
+                       base_missing=parse_pairs(a.base_missing, "--base-missing", BASE_MISSING))
     with open(a.json, "w") as f:
         json.dump(rep, f, indent=1)
     with open(a.md, "w") as f:
