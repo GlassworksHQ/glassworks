@@ -431,9 +431,22 @@ class HomesSignInTest {
         assertTrue("while its token request still hangs", done.await(5, TimeUnit.SECONDS))
         assertNull(homes.signIn(a))
         x.go.countDown()
-        late.get()
+        assertEquals("a token of the sign-in that's over reaches nobody", HaAuth.Access.Failed("the sign-in changed", signedOut = false), late.get())
         assertTrue("what came back late signs nobody in", ask().get() is HaAuth.Access.Failed)
         assertNull(homes.signIn(a))
+    }
+
+    @Test fun onAWallPanelARefreshUnderWayIsAnsweredAsBefore() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        prefs.setHaUrl(x.base, "mdns")
+        prefs.auth = x.signIn("one")
+        x.slow = "x-one"
+        val late = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        HaAuth.signInStored("Signed in")
+        x.go.countDown()
+        assertEquals("x for x-one", (late.get() as HaAuth.Access.Ok).accessToken)
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
     }
 
     @Test fun aSignInHomeAssistantEndedIsNotSomeoneLeaving() {

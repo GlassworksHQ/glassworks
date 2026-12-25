@@ -45,6 +45,9 @@ interface OverlayHost {
      */
     fun placePage(area: android.graphics.Rect?) {}
 
+    /** A layer's control lies over the page's bottom edge at [area], or none does any more ([dev.glassworks.engine.Page.setBottomCover]). Main thread. */
+    fun coverBottom(area: android.graphics.Rect?) {}
+
     /** A still picture of the page as it is now, or null ([dev.glassworks.engine.Page.capture]). Main thread. */
     fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = done(null)
 

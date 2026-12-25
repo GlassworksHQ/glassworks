@@ -155,6 +155,38 @@ class HomesTest {
         assertEquals(listOf("homeassistant.local"), prefs().secureHosts())
     }
 
+    /** Before Android 12 a `.local` page loads through the address its Home Assistant was found at (#449). */
+    @Test @Config(sdk = [30])
+    fun theAddressEachHomeIsReachedAtIsKnownToTheEngineToo() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val cabin = prefs().homes!!.add("http://192.0.2.20:8123", "mdns", dashboard = "http://cabin.local:8123/lovelace/0")!!
+        val atStart = prefs().engineHosts()
+        assertEquals(listOf("192.0.2.10", "homeassistant.local", "cabin.local", "192.0.2.20"), atStart)
+        assertEquals("only the open one is trusted", listOf("192.0.2.10"), prefs().secureHosts())
+        assertTrue(prefs().homes!!.open(cabin.id))
+        assertTrue("${prefs().secureHosts()}: no restart to open it", atStart.containsAll(prefs().secureHosts()))
+    }
+
+    /** A crash loop has to end in the browser, whatever there is to open. */
+    @Test fun withNoHomeTheRendererIsKeptToo() {
+        rawPocket()
+        assertEquals(emptyList<Home>(), prefs().homes!!.all)
+        assertTrue("Vitro, as Pocket starts out", prefs().vitroEnabled)
+        prefs().vitroEnabled = false
+        assertFalse(prefs().vitroEnabled)
+        prefs().vitroEnabled = true
+        assertTrue(prefs().vitroEnabled)
+        assertTrue(prefs().turnVitroOffAfterCrashes("made up", 1L))
+        assertFalse("off for the next start", prefs().vitroEnabled)
+        assertEquals("made up", prefs().vitroTurnedOff?.reason)
+        assertTrue("and it says so", prefs().takeVitroOffNotice())
+        prefs().urlSetting = "$local/"
+        assertTrue("a home has its own", prefs().vitroEnabled)
+        prefs().vitroEnabled = false
+        assertEquals(false, prefs().homes!!.current!!.vitro)
+    }
+
     @Test fun aRemovedHomeLeavesNothingAndTheLastOneUsedOpens() {
         setUp()
         HomesMove.toPocket(prefs())
@@ -325,6 +357,18 @@ class HomesTest {
             assertEquals(expected, all(prefs()))
             assertEquals("still one home", 1, prefs().homes!!.all.size)
         }
+    }
+
+    /** Nothing but the address says that it's the same home. Another one there is another home all the same. */
+    @Test fun aMoveCutOffWithNobodySignedInMakesNoSecondHome() {
+        fun signedOut() = setUp().apply { auth = null }
+        val expected = all(signedOut())
+        val writes = cutEverywhere({ signedOut() }, { check(HomesMove.toPocket(it)) }) { cut, _ ->
+            if (!prefs().pocket) assertTrue(HomesMove.toPocket(prefs()))
+            assertEquals("cut at $cut", expected, all(prefs()))
+            assertEquals("one home, cut at $cut", 1, prefs().homes!!.all.size)
+        }
+        assertTrue("$writes writes", writes >= 2)
     }
 
     @Test fun aHomeNeverHasAnothersSignInWhenAChangeIsCutOff() {

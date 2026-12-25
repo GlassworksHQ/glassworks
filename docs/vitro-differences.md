@@ -19,6 +19,13 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
+## The dashboard's size
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Conditions and `vh` sizes while Android's bars show for a moment | The page's height jumps: at 800 px it went to 728 and then 848, with 800 on the screen (seen on GeckoView, Android 10) | The height stays at what's on the screen | A swipe from the edge shouldn't hide a card | #4159, `HostViewportTest` |
+| Conditions and `vh` sizes while the keyboard is open | Not compared: no keyboard came up on the emulator | The height stays as it was before the keyboard opened | A card shouldn't come or go while someone types | #4159, `HostViewportTest` |
+
 ## Typing in a card
 
 | What | Home Assistant | Vitro | Why | Issue and test |
@@ -60,11 +67,28 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | An entities card in a vertical stack or a grid card with a set number of rows that's too low for it | It runs on past its place, over the cards under it (tried on its page, 2026.12) | It ends where its place does, and its rows scroll in it | Cards over each other can't be read or tapped | #4194, `EntitiesScrollTest` |
 | A gauge given one row in a section, on Home Assistant 2026.10 | It squeezes the gauge into one row; from 2026.11 on it gives it two (read in the source, not tried) | Two rows on every release | A gauge can't be read in one row | #4236, `CoreCardGridSizesTest` |
 | The dot at the end of a small light card's arc, at full brightness | Missing in Firefox and on a panel (seen on its page at 150 px). The dot is a dash of no length, half a unit before the arc's end, and the browser leaves it out. Chromium draws it | The dot is there | It's what Home Assistant asks the browser for, and it shows where to take the slider | The parity case `m-light-light-on-full` |
+| An administrator's gear and ⋮ menu in More Info, on a panel that hides Home Assistant's sidebar (the default) | They're always there (seen on its page) | They're left out, but for a camera's snapshot. With the sidebar in view they're all there | Each of them ends in Home Assistant's settings, or a tap or two from them. Whoever hid the sidebar may not want those within reach of everybody at the panel | #2473, `MoreInfoRowsTest` |
+| "Reset favorites" and "Copy favorites" in that menu | They change the favorites right there (read in the source, not tried) | They're not there; "Edit favorites" opens Home Assistant's dialog | Home Assistant has no address that leads to them | #2473, `MoreInfoRowsTest` |
+| "Edit person" in that menu, for a person written in YAML | It's there, though the page can't change such a person: the check compares `false` with the word "false" (read in the source, not tried) | It's not there | A row that leads nowhere helps nobody | #2473, `MoreInfoRowsTest` |
+
+## Under the audio tab
+
+While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) sits on the middle of the screen's bottom edge and takes the touches there. Home Assistant has nothing like it.
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| The end of a page while the tab shows | No tab | The page scrolls up to 56 px further, so its last row can stand clear of the tab. A picture that scrolls with the page doesn't reach into that strip | A tap on the last row would open the music's controls | #3996, `BottomCoverTest` |
+| A pinned card, a view's footer, a sidebar's tabs or the History page's zoom bar under the tab | No tab | It moves up over the tab, and back once the tab is gone. One beside the tab stays. Pinned cards right above it move up by as much, and if one of those has no room, none of them moves | The same | #3996, `BottomCoverTest`, `HistoryZoomTest` |
+| A panel view whose card fills the screen, a pinned card as tall as the screen, a web card that fills the view, and Home Assistant's own pages | No tab | They stay as they are, and the tab covers their bottom middle | They'd have to shrink each time a song starts | #3996, `BottomCoverTest` |
 
 ## Styles (card_mod) and layout-card
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A horizontal or vertical stack pinned with `position: fixed` and no `height` | The stack is as tall as the window and lies over the whole page, because its own `:host` has `height: 100%` (seen on its page) | A bar as tall as its cards | Whoever pins a stack wants a bar, and nobody can use the page under the other one | #4016, `HostViewportTest` |
+| A pinned card over other cards | A card that comes later in the YAML can lie over it (seen on its page) | The pinned card is always on top | That's what pinning is for | #3883, no test |
+| `@supports`, an `@media` other than `min-` and `max-` `width` and `height` in px and `orientation`, and any `@media` in a theme's own `card-mod-card` | It applies the styles when the query holds: `(hover: none)`, `(min-width: 40em)` and `(width >= 600px)` too (seen on its page; a theme's read in card_mod's source, not tried) | The styles are left out | Vitro only applies styles when it knows that the query holds | #4016, `CompatCheckerTest` |
+| A layout-card inside another layout-card, or a layout-card with a vertical `layout.margin` in a masonry or sidebar view | Its margins merge with the ones around it, and inside a layout-card it has no top margin unless it's the first card, and no bottom margin unless it's the last (seen on its page) | The margins are added up, so it sits a few pixels lower | We know of no dashboard with it | #3761, no test |
 | A horizontal or vertical stack, a grid card, a thermostat or a weather card in a layout-card's columns, in any of its column layouts (vertical, horizontal and masonry). By its source, a humidifier and an empty state too | Each is as tall as its whole column, with empty room in or under it: 320 px between two entities cards in our test view (seen on its page) | As tall as its content, with the next card right under it | Nobody wants the gap. It comes from `height: 100%` on those cards, meant for other places | #4173, `LayoutCardPutBackTest` |
 | A card whose own padding is wider than its place (`padding-left: 400px` on a card 324 px wide) | The card grows past its place (seen on its page) | It stays inside its place | No card we know of has it: the widest side padding in our sample dashboards is 22 px | #4093, no test |
 

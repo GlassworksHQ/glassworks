@@ -18,12 +18,13 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
 import dev.glassworks.manage.LOG_PAGE
@@ -75,7 +76,7 @@ import kotlin.math.roundToInt
  * the list. Which one it is follows the screen as it turns (a phone turns without a new activity).
  *
  * While a PIN is set ([lock]), every opening starts at its keypad ([PinPad]) and the menu is drawn only after it.
- * Closing the menu locks it again, and so does leaving it alone ([IDLE_MS]).
+ * Closing the menu locks it again, and so do leaving it alone ([IDLE_MS]) and the screen going off ([screenOff]).
  *
  * A full-screen overlay in MainActivity's window, above the setup screen. Main thread only.
  */
@@ -348,6 +349,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         animate().alpha(0f).setDuration(200).withEndAction { if (!isShowing) visibility = View.GONE }.start()
     }
 
+    /** The screen went off: with a PIN the menu closes at once, without a fade that would show it as the panel wakes. */
+    fun screenOff() {
+        if (!isShowing || lock?.isSet != true) return
+        hide()
+        animate().cancel()
+        alpha = 0f
+        visibility = View.GONE
+    }
+
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */
     fun refresh() {
         if (!isShowing) return
@@ -436,6 +446,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     fun previewPad(): View? = pad.takeIf { it.isOpen }
     /** The open sheet's card, or null: where it sits on the screen (#2825). */
     fun previewSheet(): View? = sheet.openCard
+
+    /** Tests: the keyboard covers [px] of the screen. */
+    fun previewKeyboard(px: Int) = sheet.keyboard(px)
     /** The QR sheet of the open page's first blueprint that leads to a phone. */
     fun previewBlueprintQr() {
         val s = model?.let { section(it, current) } ?: return
@@ -1283,14 +1296,15 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /**
      * The sheet a row opens (not in the design: the rows' chevrons open it): a typed value, a duration's
-     * choices, a time window, or a question before a change. A sheet with a text field sits near the top, so the
-     * keyboard never covers it; one without (a question, choices) sits in the middle of the screen (#2825).
+     * choices, a time window, or a question before a change. A sheet with a text field sits near the top, and makes do
+     * with less while the keyboard is up ([arrange]), so its fields and its button stay in view; one without (a question,
+     * choices) sits in the middle of the screen (#2825).
      */
     private inner class Sheet {
         private val name = g.heading(26f)
         private val hint = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
         private val fieldSp = if (resources.configuration.screenWidthDp < NARROW_DP) 16f else 18f
-        private fun edit() = EditText(context).apply {
+        private fun edit() = TypingField(context).apply {
             textSize = fieldSp
             typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)
@@ -1357,11 +1371,48 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             visibility = View.GONE
         }
 
+        /** How much of the screen's height the keyboard takes, and whether the open sheet has a text field. */
+        private var covered = 0
+        private var typing = false
+
+        /** Two fields filled in together (a name and its password): [field] or what holds it, then [passwordRow]. */
+        private var pair: LinearLayout? = null
+
+        init { view.onKeyboardCovers(::keyboard) }
+
+        /** The keyboard covers [px] of the screen now, from its bottom up. */
+        fun keyboard(px: Int) { covered = px; arrange() }
+
+        /**
+         * Above the keyboard a wide, short screen (the S1 Plus: 480 dp, 213 of them left) has no room for the title and the
+         * words too: they step aside, the card goes to the top, and two fields share a line. All of it is back with the
+         * keyboard gone. Nothing leaves the window meanwhile, so the field being typed in keeps its focus.
+         */
+        private fun arrange() {
+            val up = typing && covered > 0
+            val short = up && view.height - covered < px(TIGHT_DP)
+            name.visibility = if (short) View.GONE else View.VISIBLE
+            hint.visibility = if (short || hint.text.isEmpty()) View.GONE else View.VISIBLE
+            card.setPadding(px(30f), px(if (short) 14f else 26f), px(30f), px(if (short) 12f else 22f))
+            (body.layoutParams as LinearLayout.LayoutParams).topMargin = if (short) 0 else px(18f)
+            (card.layoutParams as LayoutParams).topMargin = px(if (!typing) EDGE_DP else if (short) 8f else TOP_DP)
+            pair?.let { p ->
+                val beside = short && card.width >= px(BESIDE_DP)
+                p.orientation = if (beside) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+                for (i in 0 until p.childCount) p.getChildAt(i).layoutParams =
+                    if (beside) LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = if (i > 0) px(12f) else 0 }
+                    else LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i > 0) px(12f) else 0 }
+            }
+            card.requestLayout()
+        }
+
         /** The open sheet's card, or null when none is open ([previewSheet]). */
         val openCard: View? get() = if (isOpen) card else null
 
         /** [typing]: the sheet has a text field, so it sits near the top, clear of the keyboard; else in the middle. */
         private fun open(title: String, hintText: String, content: View?, action: String?, typing: Boolean = false) {
+            this.typing = typing
+            pair = null
             cancel.text = settingsText("settings.edit.cancel")
             clearButton.text = settingsText("settings.edit.clear")
             val lp = card.layoutParams as LayoutParams
@@ -1387,6 +1438,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             saveButton.visibility = if (action != null) View.VISIBLE else View.GONE
             saveButton.text = action.orEmpty()
             busy(false)
+            arrange()
             view.visibility = View.VISIBLE
             view.bringToFront()
         }
@@ -1460,6 +1512,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             passwordRow.addView(password, LinearLayout.LayoutParams(0, -2, 1f))
             password.hint = if (set) settingsText("settings.edit.newPassword") else settingsText("settings.edit.password")
             fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (i.askUser) px(12f) else 0 })
+            pair = fields
             field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             field.hint = settingsText("settings.edit.user")
             field.setText(i.user().orEmpty())
@@ -1493,10 +1546,16 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             field.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             field.hint = SettingsChange.WIFI_NAME
             field.setText("")
-            fields.addView(field, LinearLayout.LayoutParams(-1, -2))
             passwordRow.addView(password, LinearLayout.LayoutParams(0, -2, 1f))
             password.hint = SettingsChange.WIFI_PASSWORD
-            fields.addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+            val both = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(field, LinearLayout.LayoutParams(-1, -2))
+                addView(passwordRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
+            }
+            fields.addView(both, LinearLayout.LayoutParams(-1, -2))
+            pair = both
+            arrange()
             onSave = { commit(false, after) { done -> SettingsChange.wifi(i, field.text?.toString().orEmpty(), password.text?.toString().orEmpty(), done) } }
             if (near.isEmpty()) field.requestFocus()
         }
@@ -1625,6 +1684,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     companion object {
         /** A sheet with a text field: this far from the top, above where the keyboard comes up (#2825). */
         private const val TOP_DP = 40f
+        /** Less than this above the keyboard, and a sheet with a text field makes do without its title and words. */
+        private const val TIGHT_DP = 340f
+        /** A card at least this wide has room for two fields on a line. */
+        private const val BESIDE_DP = 440f
         /** A sheet in the middle: at least this far from the top and bottom. */
         private const val EDGE_DP = 24f
         /** Below 600 dp the sidebar leaves too little room for a page, so the list and page take turns. */

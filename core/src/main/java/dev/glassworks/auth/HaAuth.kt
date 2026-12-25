@@ -576,9 +576,16 @@ object HaAuth {
             when (val r = tokens.refresh(signIn)) {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.
-                    val here = synchronized(homeLock) { stillHome(home).also { if (it) cache.putIf(epoch, r.accessToken, r.expiresIn) } }
-                    if (here && home != null) refusedNow(home, false)
-                    done(if (here) Access.Ok(r.accessToken, r.expiresIn, epoch) else ANOTHER_HOME)
+                    var here = false
+                    val kept = synchronized(homeLock) { here = stillHome(home); here && cache.putIf(epoch, r.accessToken, r.expiresIn) }
+                    if (kept && home != null) refusedNow(home, false)
+                    done(when {
+                        !here -> ANOTHER_HOME
+                        // Pocket doesn't wait for this thread to sign out: this sign-in may be over by now, and its token
+                        // reaches nobody. A wall panel's ends on this thread, before or after.
+                        !kept && home != null -> Access.Failed("the sign-in changed", signedOut = false)
+                        else -> Access.Ok(r.accessToken, r.expiresIn, epoch)
+                    })
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")

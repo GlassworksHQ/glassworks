@@ -299,6 +299,17 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         return doubleArrayOf((over + pad) - (near + padPx), -2 * over + near + far - 2 * pad + 2 * padPx, 10.0 * ctx.dp)
     }
 
+    /**
+     * Mushroom 5.3.0 `utils/card-styles.ts`: `ha-card { height: auto; }`, `ha-card.fill-container { height: 100%; }`,
+     * and `:host([layout="grid"]) ha-card { height: 100%; }`. Outside a sections grid (`layout="grid"`), a card
+     * without `fill_container: true` (and without a non-`auto` `card_mod` `height`) keeps its own height even in a
+     * taller stack or grid row, leaving the empty space below without background, ripple, or tap target (#4234).
+     */
+    internal val fillsContainer: Boolean
+        get() = appearance.fillContainer ||
+            ctx.cardLayout == "grid" ||
+            activeCardMod.fixedHeight.let { it != null && it != "auto" }
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // mushroom-card's `:host { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable, while
         // GeckoView draws the card's border floored to whole device px (1.5 -> 1 at density 1.5). The host then runs
@@ -310,7 +321,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         hostOver = over
         placeInBorder(container, over)
-        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        val heightSpec = if (fillsContainer) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        super.measureCard(widthMeasureSpec, heightSpec)
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {

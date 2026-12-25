@@ -48,7 +48,7 @@ import java.util.concurrent.TimeUnit
  * no card to show it, the throw is logged and dropped). Also: button-card's endless animations wait while its card does.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp") // the size [drawAll] measures at
 class GuardedCardCallbacksTest {
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
 

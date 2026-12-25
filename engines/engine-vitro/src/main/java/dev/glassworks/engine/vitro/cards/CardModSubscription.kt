@@ -67,6 +67,7 @@ internal fun VitroCardContext.subscribeCardModTemplate(template: String, config:
     val watches = listOfNotNull(
         if ("user" in names) watchToken(again) else null,
         if ("hash" in names || "panel" in names) session.watchPage(again) else null,
+        if ("panel" in names) session.viewport?.watch(again) else null, // `panel.viewNarrow`
     )
     subscribe()
     return {

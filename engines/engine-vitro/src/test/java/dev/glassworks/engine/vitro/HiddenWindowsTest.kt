@@ -14,7 +14,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.CameraSnapshotMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoMenu
+import dev.glassworks.engine.vitro.cards.MoreInfoRows
 import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
@@ -260,7 +261,10 @@ class HiddenWindowsTest {
 
     @Test fun tooltipsAndTheCameraMenuCloseEveryWay() {
         check("energy tip", closes) { EnergyTip.toggle(ctx, one<TileCardView>(), "Words"); idle(); popup() }
-        check("camera menu", closes) { CameraSnapshotMenu(ctx, "camera.a").show(one<TileCardView>()); idle(); popup() }
+        check("More Info's menu", closes) {
+            MoreInfoMenu(ctx).show(one<TileCardView>(), listOf(listOf(MoreInfoMenu.Item(MoreInfoRows.Row.SNAPSHOT, "download", "Download snapshot") {})))
+            idle(); popup()
+        }
         check("times tip", closes) {
             val time = TextView(activity).apply { text = "Now" }
             (one<TileCardView>().parent as ViewGroup).addView(time)

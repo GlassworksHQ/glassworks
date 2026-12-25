@@ -10,6 +10,7 @@ import android.graphics.Matrix
 import android.graphics.Path
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.icons.IconSets
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
@@ -371,6 +372,7 @@ object MdiIcons {
 
     fun pathFor(name: String): Path {
         val key = keyOf(name)
+        if (':' in key && !registered.containsKey(key)) return IconSets.path(key)
         synchronized(cache) { cache[key] }?.let { return it }
         // HA's own logos stand in for MDI's glyphs, as `ha-icon` draws them ([HaBrandIcons]), like a registered one.
         val reg = registered[key] ?: HaBrandIcons.PATHS[key]
@@ -417,6 +419,9 @@ object MdiIcons {
         synchronized(placedCache) { return placedCache.getOrPut(key) { out } }
     }
 
+    /** [glyph]'s shape is another now ([IconSets]): nothing is drawn from what it was. */
+    internal fun changed(glyph: Path) { synchronized(placedCache) { placedCache.keys.removeAll { it.glyph === glyph } } }
+
     /** A glyph (by identity: a reloaded catalog's glyph is a new path) at one size and offset. */
     private class PlacedKey(val glyph: Path, val scale: Float, val dx: Float, val dy: Float) {
         override fun equals(other: Any?): Boolean = other is PlacedKey && other.glyph === glyph &&
@@ -439,7 +444,7 @@ object MdiIcons {
     /** HA's MDI_PREFIXES (`src/data/iconsets.ts`): each names an MDI icon. Any other prefix is another icon set's. */
     private val MDI_PREFIXES = arrayOf("mdi:", "hass:", "hassio:", "hademo:")
 
-    private fun keyOf(name: String): String {
+    internal fun keyOf(name: String): String {
         val key = name.trim().lowercase()
         for (prefix in MDI_PREFIXES) if (key.startsWith(prefix)) return key.substring(prefix.length)
         return key

@@ -229,6 +229,7 @@ public final class dev/glassworks/improv/WifiProvisioner {
 	public static final field APPROVE_SUGGESTION Ljava/lang/String;
 	public static final field Companion Ldev/glassworks/improv/WifiProvisioner$Companion;
 	public static final field EAP_UNSUPPORTED Ljava/lang/String;
+	public static final field KEPT_PASSWORD Ljava/lang/String;
 	public static final field NOT_RECORDED Ljava/lang/String;
 	public static final field NO_LOCATION Ljava/lang/String;
 	public static final field NO_SUGGESTIONS Ljava/lang/String;
@@ -338,6 +339,7 @@ public final class dev/glassworks/improv/WifiProvisioner$Outcome$Failed : dev/gl
 
 public final class dev/glassworks/improv/WifiProvisioner$SwitchBlock : java/lang/Enum {
 	public static final field NO_LOCATION Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
+	public static final field NO_OVERLAY Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
 	public static final field SUGGESTIONS_ONLY Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;

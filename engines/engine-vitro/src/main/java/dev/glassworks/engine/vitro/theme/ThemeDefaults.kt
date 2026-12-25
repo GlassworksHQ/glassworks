@@ -32,6 +32,9 @@ internal object ThemeDefaults {
         "history-unknown-color" to ("#606060" to "#606060"),
         "disabled-color" to ("#bdbdbd" to "#464646"),
         "divider-color" to ("#0000001f" to "#e1e1e11f"),
+        // A light's ring: `var(--scrollbar-thumb-color)`.
+        "slider-track-color" to ("#c2c2c2" to "#6e6e6e"),
+        "scrollbar-thumb-color" to ("#c2c2c2" to "#6e6e6e"),
         "table-header-background-color" to ("#f5f5f5" to "#ffffff0d"),
         "light-primary-color" to ("#b3e5fc" to "#b3e5fc"),
         "error-color" to ("#db4437" to "#db4437"),

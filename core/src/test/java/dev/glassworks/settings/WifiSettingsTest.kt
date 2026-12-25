@@ -44,13 +44,16 @@ class WifiSettingsTest {
     }
 
     @Test fun theProvisionersReasonsReadAsAChanges() {
-        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined("wrong password (authentication failed)"))
-        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined("WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)"))
-        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.WEP_KEY))
-        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.UNUSABLE_PASSWORD))
-        assertEquals("no location isn't a password problem", WifiChange.Joined.Failed(Why.NO_CONNECTION), SettingsWifiRadio.joined(WifiProvisioner.NO_LOCATION))
-        assertEquals(WifiChange.Joined.Failed(Why.NO_CONNECTION), SettingsWifiRadio.joined("timed out"))
-        assertEquals(WifiChange.Joined.Superseded, SettingsWifiRadio.joined("superseded"))
-        assertEquals(WifiChange.Joined.Failed(Why.TIMED_OUT), SettingsWifiRadio.joined("cancelled"))
+        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined("wrong password (authentication failed)", secured = true))
+        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined("WPA/WPA2 passwords are 8-63 printable ASCII characters (or 64 hex digits)", secured = true))
+        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.WEP_KEY, secured = true))
+        assertEquals(WifiChange.Joined.Failed(Why.PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.UNUSABLE_PASSWORD, secured = true))
+        assertEquals("no location isn't a password problem", WifiChange.Joined.Failed(Why.NO_CONNECTION), SettingsWifiRadio.joined(WifiProvisioner.NO_LOCATION, secured = true))
+        assertEquals("the S1 only says it timed out after a wrong password", WifiChange.Joined.Failed(Why.MAYBE_PASSWORD), SettingsWifiRadio.joined("timed out", secured = true))
+        assertEquals(WifiChange.Joined.Failed(Why.KEPT_PASSWORD), SettingsWifiRadio.joined(WifiProvisioner.KEPT_PASSWORD, secured = true))
+        assertEquals("an open network has none to get wrong", WifiChange.Joined.Failed(Why.NO_CONNECTION), SettingsWifiRadio.joined("timed out", secured = false))
+        assertTrue(WifiSettings.detail(State.GoingBack("Garden Shed", home, Why.MAYBE_PASSWORD), null, false), "maybe because of a wrong password" in WifiSettings.detail(State.GoingBack("Garden Shed", home, Why.MAYBE_PASSWORD), null, false))
+        assertEquals(WifiChange.Joined.Superseded, SettingsWifiRadio.joined("superseded", secured = true))
+        assertEquals(WifiChange.Joined.Failed(Why.TIMED_OUT), SettingsWifiRadio.joined("cancelled", secured = true))
     }
 }

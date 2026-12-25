@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.model.ActionConfirmation
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -384,12 +385,15 @@ internal object HaConfirmDialog {
             /** The Home Assistant version each server's names were read under ([noteVersion]). */
             private val versions = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-            fun of(haBase: String): ServiceNames = byServer.getOrPut(haBase) { ServiceNames() }
+            /** Two homes in Pocket may be at one address. On a wall panel the space is always "". */
+            private fun key(haBase: String) = dev.glassworks.web.HaPageData.space + haBase
+
+            fun of(haBase: String): ServiceNames = byServer.getOrPut(key(haBase)) { ServiceNames() }
 
             /** Forgets what [haBase]'s confirmations read: signed out, or the panel moved to another Home Assistant. */
             fun forget(haBase: String) {
-                byServer.remove(haBase)
-                versions.remove(haBase)
+                byServer.remove(key(haBase))
+                versions.remove(key(haBase))
             }
 
             /**
@@ -397,8 +401,8 @@ internal object HaConfirmDialog {
              * (an upgrade, or another Home Assistant at the same address) are forgotten, and read again when asked.
              */
             fun noteVersion(haBase: String, version: String) {
-                val before = versions.put(haBase, version)
-                if (before != null && before != version) byServer.remove(haBase)
+                val before = versions.put(key(haBase), version)
+                if (before != null && before != version) byServer.remove(key(haBase))
             }
 
             /** Forgets every server's (tests). */
@@ -554,7 +558,7 @@ internal class ConfirmView(
         footer.addView(confirmButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(12f) })
         panel.addView(footer, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        val screenW = ctx.context.resources.displayMetrics.widthPixels
+        val screenW = ctx.context.resources.displayWidthPx
         addView(panel, LayoutParams(min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         // The dialog is named by its title, as HA's `accessibleLabel`.
         panel.contentDescription = words.title

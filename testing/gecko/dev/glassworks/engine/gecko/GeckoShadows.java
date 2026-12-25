@@ -245,6 +245,12 @@ public final class GeckoShadows {
         @Implementation
         protected GeckoSession getSession() { return session; }
 
+        /** Gecko's connection to the keyboard. What it's given goes nowhere. */
+        @Implementation
+        protected android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo attrs) {
+            return new android.view.inputmethod.BaseInputConnection(realView, false);
+        }
+
         @Implementation
         protected GeckoResult<android.graphics.Bitmap> capturePixels() {
             captures++;

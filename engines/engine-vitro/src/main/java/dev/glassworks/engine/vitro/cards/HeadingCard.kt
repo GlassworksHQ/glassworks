@@ -58,6 +58,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
@@ -308,7 +309,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 }
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
-class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
+class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight, FollowsViewport {
     private val unsubs = ArrayList<() -> Unit>()
 
     private var rowCss = 0f
@@ -662,9 +663,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     /** A resize the activity isn't recreated for (a split screen): a badge's `screen` condition reads the new width. */
+    override fun viewportChanged() = refreshers.forEach { it() }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        refreshers.forEach { it() }
+        viewportChanged()
     }
 
     companion object {

@@ -96,6 +96,7 @@ class WifiChangeMockups {
         KioskPrefs(app).urlSetting = "http://homeassistant.local:8123/lovelace/panel"
         both("wifi-01-network")
         panel("wifi-02-sheet") { it.previewEdit(WifiSettings.TITLE) }
+        panel("wifi-10-sheet-above-the-keyboard") { it.previewEdit(WifiSettings.TITLE, "Garden Shed"); Mockup.layout(it); it.previewKeyboard(400) }
         val csrf = browser.csrf()
         html("wifi-02-sheet", browser.post("/settings", mapOf("csrf" to csrf, "section" to CoreSettings.NETWORK, "key" to "Wi-Fi")))
 
@@ -107,7 +108,19 @@ class WifiChangeMockups {
         radio.joined!!(WifiChange.Joined.Failed(WifiChange.Why.PASSWORD))
         both("wifi-04-back-on-old-network")
 
+        change.start("Garden Shed", "illustrative")
+        timers.filter { it.first < 60_000 }.forEach { timers.remove(it); it.second() }
+        radio.joined!!(WifiChange.Joined.Failed(WifiChange.Why.MAYBE_PASSWORD))
+        both("wifi-08-maybe-the-password")
+        panel("wifi-09-aqara-settings") { it.previewSection(dev.glassworks.frame.GenericAndroid.DEVICE) }
+
         radio.block = WifiChange.Block.SUGGESTIONS_ONLY
         both("wifi-05-cant-change-here")
+
+        radio.block = WifiChange.Block.NO_OVERLAY
+        both("wifi-06-needs-draw-over-other-apps")
+
+        radio.block = WifiChange.Block.NO_LOCATION
+        both("wifi-07-needs-location")
     }
 }
