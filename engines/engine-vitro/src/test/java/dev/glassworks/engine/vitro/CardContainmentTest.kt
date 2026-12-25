@@ -60,7 +60,7 @@ import org.robolectric.shadows.ShadowLooper
  * or touch throws shows HA's error card in its slot, the other cards carry on, and the failure is logged once.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp") // the size [drawAll] measures at
 class CardContainmentTest {
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()

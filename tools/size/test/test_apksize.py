@@ -603,7 +603,7 @@ class Cli(unittest.TestCase):
         """The changes job's own comparison (HEAD^1), not the base branch as the event had it; no base outside a pull request."""
         with open(os.path.join(ROOT, ".github", "workflows", "pr.yml")) as f:
             pr = f.read()
-        self.assertIn("pull_request) set -- --base HEAD^1 --pull-request ;;", pr)
+        self.assertIn("pull_request) set -- --base HEAD^1 --pull-request;", pr)
         self.assertEqual(pr.count("""          BASE=""; if [ "$EVENT" = pull_request ]; then BASE=$(git rev-parse HEAD^1); fi\n"""), 2)
         self.assertNotIn("github.event.pull_request.base.sha", pr.split("\n  size:\n", 1)[1].split("\n  branding:\n", 1)[0])
 

@@ -118,6 +118,25 @@ class BadgeOverScreensaverTest {
         assertEquals("the next one", listOf(false, false), listOf(key(KeyEvent.ACTION_DOWN), key(KeyEvent.ACTION_UP)))
     }
 
+    /** A second key while the waking one is still held: the first one's repeats and its release are swallowed all the same. */
+    @Test
+    fun eachKeyThatWokeThePanelStaysSwallowedUntilItsOwnRelease() = underTheScreensaver { h, saver, keys ->
+        val down = KeyEvent.ACTION_DOWN; val up = KeyEvent.ACTION_UP
+        fun key(action: Int, code: Int, repeat: Int = 0) = h.activity.takesDialogKey(keys.keyboard(action, code, repeat))
+        assertTrue("the waking press", key(down, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertFalse(saver.screensaverShowing)
+        assertFalse("another key, in sight", key(down, KeyEvent.KEYCODE_A))
+        assertTrue("the first one's repeat", key(down, KeyEvent.KEYCODE_DPAD_RIGHT, repeat = 1))
+        assertFalse("the other's release", key(up, KeyEvent.KEYCODE_A))
+        assertTrue("the first one's release", key(up, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertFalse("pressed again it's a key", key(down, KeyEvent.KEYCODE_DPAD_RIGHT))
+        // The same key on another device is another key.
+        saver.screensaverShowing = true
+        assertTrue(key(down, KeyEvent.KEYCODE_ENTER))
+        assertFalse("a remote's OK, in sight", h.activity.takesDialogKey(keys.parts(down, KeyEvent.KEYCODE_ENTER)))
+        assertTrue("the keyboard's release", key(up, KeyEvent.KEYCODE_ENTER))
+    }
+
     /** #4190: a wall button works on the first press, and nobody pressed the radar's F5 or F6: the photos stay for both. */
     @Test
     fun theShellyXlsRadarF5AndF6AndButtonsPassTheScreensaverAsTheyDid() = underTheScreensaver { h, saver, keys ->

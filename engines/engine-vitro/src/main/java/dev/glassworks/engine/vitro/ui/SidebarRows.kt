@@ -90,7 +90,7 @@ internal class SidebarRows(
         val list = column()
         for (panel in panels) list.row(panel.path, panel.label(), panel.icon)
         // On a low screen (a phone on its side) the app's rows would leave the pages no room: with the pages then, to scroll.
-        val low = context.resources.configuration.screenHeightDp < LOW_SCREEN_DP
+        val low = context.resources.displayHeightDp < LOW_SCREEN_DP
         if (low && app.isNotEmpty()) list.appRows(app)
         val fixed = column()
         if (problems != null) fixed.row("config", HaText.ui("panel.config"), "mdi:cog", problems)

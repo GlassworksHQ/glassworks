@@ -62,7 +62,7 @@ object S1Settings {
         val core = CoreSettings(
             prefs, version,
             status = { runtime.screen.status(hardware) },
-            deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.DEVICE_SETTINGS_DETAIL) { c ->
+            deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.deviceSettingsDetail(frame)) { c ->
                 if (!frame.openSystemSettings(c)) Toast.makeText(c, settingsText("settings.device.unavailable"), Toast.LENGTH_LONG).show()
             },
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") { c -> (c as? Activity)?.let(Licences::show) },

@@ -20,6 +20,8 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
+import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * HA 2026's `empty-state` card (`hui-empty-state-card.ts`), what HA's Home dashboard shows a home with nothing set up
@@ -146,7 +148,9 @@ internal object EmptyStateCardSpec : CardSpec(
  * screen's height less the header's (`calc(100vh - var(--header-height))`). HA generates its view again once Home
  * Assistant has started (the card's `config-refresh`): that's the generating dashboard's to do, not the card's.
  */
-class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val config: CardConfig) : CardSurface(ctx) {
+class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val config: CardConfig) : CardSurface(ctx), FollowsViewport {
+    override fun viewportChanged() = requestLayout()
+
     init {
         dropSurface()
         elevation = 0f
@@ -166,7 +170,7 @@ class StartingCardView(ctx: VitroCardContext, @Suppress("unused") private val co
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `height: calc(100vh - var(--header-height))`.
         val header = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(ctx.theme.vars["header-height"], 56f)
-        val h = (resources.displayMetrics.heightPixels - ctx.px(header)).coerceAtLeast(0)
+        val h = (ctx.viewport.heightPx - ctx.px(header)).coerceAtLeast(0)
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 }

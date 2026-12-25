@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
-import android.content.res.Configuration
 import android.os.Looper
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -29,6 +28,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import dev.glassworks.engine.vitro.ui.HostViewport
 
 /** Web cards in a layout-card whose cards change with the window or the sidebar (#3727): their pages. */
 @RunWith(RobolectricTestRunner::class)
@@ -79,10 +79,9 @@ class LayoutCardIslandTest {
                 root.layout(0, 0, width, root.measuredHeight)
                 idle()
             }
+            val page = HostViewport(view.resources).also { ctx.session.viewport = it; it.roots += view }
             fun turn(width: Int) {
-                val c = Configuration(activity.resources.configuration).apply { screenWidthDp = width }
-                activity.resources.updateConfiguration(c, activity.resources.displayMetrics)
-                view.dispatchConfigurationChanged(c)
+                page.resized(ctx.px(width.toFloat()), ctx.px(700f))
                 idle()
                 lay(width)
             }

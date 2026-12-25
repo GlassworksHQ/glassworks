@@ -190,7 +190,7 @@ class SettingsMenuTest {
     @Test
     fun aqaraEntryText() {
         assertEquals("Aqara settings", AqaraS1Plus.SETTINGS_TITLE)
-        assertEquals("", SettingsMenu.DEVICE_SETTINGS_DETAIL)
+        assertTrue("it warns before someone opens the page that forgets networks", "WLAN" in AqaraS1Plus.SETTINGS_NOTE && "forgets" in AqaraS1Plus.SETTINGS_NOTE)
     }
 
     @Test
