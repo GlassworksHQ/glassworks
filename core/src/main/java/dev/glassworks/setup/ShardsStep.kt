@@ -187,6 +187,6 @@ class ShardsInSetup(
             else { wanted -= id; failed[offers.firstOrNull { it.id == id }?.name ?: id] = why }
             next()
         }
-        try { install(id, ::ended) } catch (e: RuntimeException) { ended(e.message ?: e::class.java.simpleName) }
+        runCatching { install(id, ::ended) }.onFailure { ended(it.message ?: it::class.java.simpleName) }
     }
 }
