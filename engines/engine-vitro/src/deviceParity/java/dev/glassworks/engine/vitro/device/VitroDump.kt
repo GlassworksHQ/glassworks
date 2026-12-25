@@ -837,13 +837,28 @@ object VitroDump {
         }
         val under = covered(runs)
         runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
-        // Text a view draws on its canvas (a thermostat's dial, a gauge) is described for screen readers: present,
-        // with nothing to measure, as the host harness reads it (ParityViews.describedViews).
-        all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
-            .forEach { d -> described.put(JSONObject().put("slot", slotIndex).put("text", d.contentDescription.toString().replace(Regex("[\\s\\u00A0]+"), " ").trim())) }
-        // A tapped chart's box is in a window of its own.
-        ChartTips.owner?.takeIf { isDescendantOf(it, root) }?.let {
-            described.put(JSONObject().put("slot", slotIndex).put("text", ChartTips.showing?.words.orEmpty().replace(Regex("[\\s\\u00A0]+"), " ").trim()))
+        // Text a view draws on its canvas (a thermostat's dial, a gauge, a tapped chart's box, in a window of its own): read
+        // as it's drawn (CanvasTexts, #4409). One that draws none is described for screen readers: present, with nothing to
+        // measure, as the host harness reads it (ParityViews.describedViews). A chart's own texts are in `charts`, and a [DrawnTextSource]'s are read above.
+        val drawing = all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
+        val box = ChartTips.owner?.takeIf { isDescendantOf(it, root) }?.let { ChartTips.placed?.first }?.let { all(it).firstOrNull { v -> v is ChartTips.Box } }
+        for (v in drawing + listOfNotNull(box)) {
+            val read = if (v is ChartView || v is DrawnTextSource) emptyList() else canvasRuns(v, if (v === box) null else root, slotIndex, density)
+            read.forEach(texts::put)
+            if (read.isEmpty()) described.put(JSONObject().put("slot", slotIndex).put("text", readable(v.contentDescription)))
+        }
+    }
+
+    /** Each text [view] draws on its canvas, as [run] gives a laid-out one. [slot]: the card it's in, which may cut it. */
+    private fun canvasRuns(view: View, slot: View?, slotIndex: Int, density: Float): List<JSONObject> {
+        val at = screen(view)
+        val clip = if (slot == null) Rect(at[0], at[1], at[0] + view.width, at[1] + view.height) else SlotClip.visibleRect(view, slot) ?: return emptyList()
+        return CanvasTexts.read(view).mapNotNull { t ->
+            val box = RunBox.glyphs(at[0] + t.left, at[0] + t.right, at[1] + t.baseline, t.paint.fontMetrics, t.paint, t.text, 0, t.text.length)
+            if (!clip.contains(box.centerX(), box.centerY())) return@mapNotNull null
+            JSONObject().put("slot", slotIndex).put("text", readable(t.text)).put("visible", readable(t.text)).put("lines", 1).put("ellipsized", t.text.endsWith('…'))
+                .put("box", rect(box)).put("size", (t.paint.textSize / density).toDouble()).put("weight", weightOf(t.paint))
+                .put("color", String.format("#%08x", t.paint.color)).put("view", view.javaClass.simpleName).put("canvas", true)
         }
     }
 
