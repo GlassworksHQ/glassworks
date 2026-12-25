@@ -573,6 +573,7 @@ class FakeHaServer {
         private val inbox = LinkedBlockingQueue<String>()
         @Volatile var closed = false
             private set
+        override val isClosed get() = closed
 
         /** What the client sent on this connection only ([FakeHaServer.received] has every connection's). */
         val received = CopyOnWriteArrayList<JSONObject>()
