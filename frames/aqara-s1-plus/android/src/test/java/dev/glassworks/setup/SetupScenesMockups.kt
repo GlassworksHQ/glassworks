@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.ViewGroup
+import dev.glassworks.PanelExtensions
 import dev.glassworks.camera.CameraDefinition
 import dev.glassworks.frame.Frame
 import dev.glassworks.improv.ImprovState
@@ -64,8 +65,9 @@ class SetupScenesMockups {
         private val dashboards = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
         private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
         private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
-        private val own = listOf(device, dashboards)
-        val s = SetupOverlay(a, f, panes, own).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
+        private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", emptyList()), PanelExtensions.Offer("intercom", "Intercom", "", emptyList())) }, { _, _ -> })
+        private val own = listOf(ShardsStep(shards, { false }, {}), device, dashboards)
+        val s = SetupOverlay(a, f, panes, own, shards = shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
         private val flow = SetupFlow.ids(true, listOf("camera", "radio"), own.map { it.id })
         private val bluetooth = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZATION_REQUIRED))
         private val spot = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Ready, null)
@@ -95,6 +97,9 @@ class SetupScenesMockups {
             show("08-panes", at(SetupFlow.PANES))
             show("09-camera", at("camera"))
             show("10-radio", at("radio"))
+            show("10b-shards", at(ShardsStep.ID))
+            SetupEyes.tap(s, "Photos")
+            save("10c-shards-picked")
             show("11-device", at(ThisDeviceStep.ID))
             show("12-engine", at("dashboard"))
             SetupEyes.tap(s, "Continue")
