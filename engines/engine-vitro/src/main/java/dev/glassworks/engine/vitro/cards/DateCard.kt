@@ -295,7 +295,8 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
 internal object DateCardSpec : CardSpec(
     type = "date",
-    build = { SmallCardConfigs.dateError(card)?.let { HaErrorCardView(ctx, it) } ?: DateCardView(ctx, card) },
+    configError = { SmallCardConfigs.dateError(raw) },
+    build = { DateCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1 },
     // hui-date-card: one row small, two medium or large.
     gridDefaults = { HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1) },

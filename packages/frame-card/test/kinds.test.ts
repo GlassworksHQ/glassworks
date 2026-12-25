@@ -32,6 +32,7 @@ describe('kindProblems', () => {
       'samsung-galaxy-tab-a-10-1-2016': 'tested',
       'samsung-galaxy-tab-a-10-1-2019': 'tested',
       'shelly-wall-display-x1i': 'full',
+      'shelly-wall-display-x2i': 'full',
       'shelly-wall-display-xl': 'full',
       'sonoff-nspanel-pro-120': 'full',
       'sonoff-nspanel-pro-gen2': 'full',

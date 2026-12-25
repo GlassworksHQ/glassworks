@@ -99,8 +99,7 @@ internal fun TileCardView.buildActionButtons(
 
 /**
  * HA's `hui-update-actions-card-feature`: Skip and Install, for an update that can install itself. Install makes a
- * backup first with `backup: yes`, when the update can. A card with `backup: ask` is Home Assistant's own to draw: its
- * question has a dialog of its own.
+ * backup first with `backup: yes`, when the update can, and with `backup: ask` asks whether to ([UpdateBackupDialog]).
  */
 internal fun TileCardView.buildUpdateActionsFeature(cfg: JSONObject, entityId: String): View {
     val ctx = cardContext
@@ -113,11 +112,20 @@ internal fun TileCardView.buildUpdateActionsFeature(cfg: JSONObject, entityId: S
                 if (ctx.store[entityId]?.let(::canSkip) == true) ctx.callService("update", "skip", JSONObject().put("entity_id", entityId), null)
             },
             GroupButton("install", "mdi:cellphone-arrow-down", HaText.ui("ui.dialogs.more_info_control.update.install"), !canInstall(s)) {
-                val now = ctx.store[entityId]
-                if (supported(now) && now != null && canInstall(now)) {
-                    val backup = cfg.opt("backup") == "yes" && now.supports(UpdateFeatures.BACKUP)
-                    ctx.callService("update", "install", JSONObject().put("entity_id", entityId).put("backup", backup), null)
+                fun ready() = ctx.store[entityId]?.takeIf { supported(it) && canInstall(it) }
+                // Also after the question: the update may have gone, or be under way, by the time it's answered.
+                fun install(backup: Boolean) {
+                    val now = ready() ?: return
+                    ctx.callService("update", "install", JSONObject().put("entity_id", entityId).put("backup", backup && now.supports(UpdateFeatures.BACKUP)), null)
                 }
+                val now = ready()
+                if (now != null && cfg.opt("backup") == "ask" && now.supports(UpdateFeatures.BACKUP)) UpdateBackupDialog.ask(ctx) {
+                    when (it) {
+                        UpdateBackupDialog.Answer.BACKUP -> install(backup = true)
+                        UpdateBackupDialog.Answer.NO_BACKUP -> install(backup = false)
+                        UpdateBackupDialog.Answer.NONE -> Unit
+                    }
+                } else install(backup = cfg.opt("backup") == "yes")
             },
         ))
     }

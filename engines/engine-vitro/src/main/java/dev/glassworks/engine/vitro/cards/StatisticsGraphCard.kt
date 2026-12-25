@@ -397,7 +397,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         val height = defaultChartHeight(preparedWidth)
         val bars = out.bars
         taps.begin()
-        host.draw(height) { z, w, h -> bars?.scene(w, h, ctx, z) ?: HaLineChart.scene(out.spec(height, z), w, ctx, h) }
+        host.draw(height) { z, w, h, pan -> bars?.scene(w, h, ctx, z, pan) ?: HaLineChart.scene(out.spec(height, z).moved(pan), w, ctx, h) }
         host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
         chart.requestLayout()
         taps.done()

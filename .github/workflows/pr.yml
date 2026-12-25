@@ -4,8 +4,8 @@
 # is in docs/ci.md), and the nightly run runs them all.
 #
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
-#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro-0 and
-#            engine-vitro-1, Vitro's other tests split by class hash; others, every other module)
+#            Vitro parity harness and Vitro's updates against fresh binds; engine-vitro-0 and engine-vitro-1, Vitro's other tests split by class hash; others,
+#            every other module)
 #   app-apk  when the libraries change: the ESPHome tests against the real aioesphomeapi client, and AirPlay, FCast
 #            and DLNA against real senders
 #   app      the required check: passes only when every app-tests shard, app-apk and size passed (each may
@@ -95,10 +95,6 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
-  # How many shards vitro-parity-generated splits the generated parity cases into: its command and
-  # vitro-parity-coverage's count of their reports read it. Its matrix can't (a matrix reads no env), so it lists
-  # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
-  VITRO_GENERATED_SHARDS: 3
 
 # A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
 # results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
@@ -360,11 +356,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # And every transition case drawn through its change and drawn fresh, both ways, in the third test process.
           - shard: engine-vitro-parity
-            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
-          # Every transition case drawn through its change and drawn fresh, both ways: native cards only (no Chromium).
-          - shard: engine-vitro-transitions
-            tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest --tests *.TransitionConsistencyTest -PvitroParitySkip=s-*,x-*,t-*'
           - shard: engine-vitro-0
             tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest -PvitroTestsShard=0/2'
           - shard: engine-vitro-1
@@ -391,7 +385,6 @@ jobs:
         run: sdkmanager --install "platforms;android-37.2"
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: matrix.shard != 'engine-vitro-transitions'
         with:
           node-version: '24'
           cache: npm
@@ -411,7 +404,7 @@ jobs:
 
       # The island end to end (IslandEndToEndTest, pinned to engine-vitro-0) and the parity harness's islands
       # (ParityIslands, in engine-vitro-parity): community cards drawn in island pages by headless Chromium.
-      # TransitionConsistencyTest and engine-vitro-1 need neither Chromium nor cards.
+      # engine-vitro-1 needs neither Chromium nor cards.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: vitro-islands
         if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
@@ -467,6 +460,7 @@ jobs:
           name: vitro-parity-report-${{ matrix.shard }}
           path: |
             engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/reports/vitro-transition-consistency/
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
@@ -708,21 +702,16 @@ jobs:
           over=$(jq -r '.size.outputs.over // ""' <<< "$NEEDS")
           [ -z "$over" ] || { echo "::error::Gate: $over"; exit 1; }
           jq -e 'del(.changes) | to_entries | all((.value.result | IN("success", "skipped")) or (.key == "size" and .value.outputs.own == "ok"))' <<< "$NEEDS" > /dev/null \
-            || { echo "::error::Gate: a unit test shard, a generated parity shard, an interop test or the release build didn't pass."; exit 1; }
+            || { echo "::error::Gate: a unit test shard, the generated parity cases, an interop test or the release build didn't pass."; exit 1; }
 
   # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
-  # transitions t-*), beside app-tests-vitro, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188).
+  # transitions t-*), beside app-tests-vitro: in shards that Gradle's test processes draw side by side on this one runner
+  # (ParityShards.kt), as on a runner each most of the time went to compiling Vitro again.
   vitro-parity-generated:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # 0 .. VITRO_GENERATED_SHARDS - 1 (tools/ci/test/test_changes.py)
-        shard: [0, 1, 2]
-    name: vitro-parity-generated (${{ matrix.shard }} of ${{ strategy.job-total }})
     permissions:
       contents: read
       issues: read
@@ -787,38 +776,37 @@ jobs:
           fi
           python3 tools/vitro-parity/cards.py fetch
 
-      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
+      - name: Vitro parity, generated cases
         env:
           GW_VITRO_ISLAND_E2E: '1'
-          SHARD: ${{ matrix.shard }}
         run: >-
-          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
-          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"
+          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*.VitroParityHarnessShard*' --tests '*.VitroA11yCorpusShard*'
+          '-PvitroParityCases=s-*,x-*,t-*' -PvitroParityShards=true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        if: always()
         with:
-          name: vitro-generated-results-${{ matrix.shard }}
-          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          name: vitro-generated-results
+          path: engines/engine-vitro/build/reports/vitro-parity/shard-*/report.json
           retention-days: 3
           if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: parity-report
         if: failure() || (!cancelled() && github.event_name != 'pull_request')
         with:
-          name: vitro-parity-generated-report-${{ matrix.shard }}
+          name: vitro-parity-generated-report
           path: |
             engines/engine-vitro/build/reports/vitro-parity/
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
       - name: Vitro parity summary
-        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/shard-*/report.json') != ''
         env:
           ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
         run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Vitro parity issues (dry run)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/shard-*/report.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
@@ -826,8 +814,8 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
-  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over every vitro-parity-generated shard's
-  # results, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA.
+  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over the results of vitro-parity-generated's
+  # shards, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA.
   vitro-parity-coverage:
     needs: [changes, vitro-parity-generated]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
@@ -840,16 +828,17 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
-          pattern: vitro-generated-results-*
+          name: vitro-generated-results
           path: ${{ runner.temp }}/generated-results
       - name: Vitro branch coverage
         env:
           RESULTS: ${{ runner.temp }}/generated-results
           GENERATED: ${{ needs.vitro-parity-generated.result }}
+          SHARDS: 3 # ParityFiles.SHARDS
         run: |
           n=$(find "$RESULTS" -name report.json 2>/dev/null | wc -l)
-          if [ "$n" -ne "$VITRO_GENERATED_SHARDS" ]; then
-            echo "Coverage from $n of $VITRO_GENERATED_SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$n" -ne "$SHARDS" ]; then
+            echo "Coverage from $n of $SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
           fi
           [ "$n" -gt 0 ] || exit 0
           python3 tools/vitro-parity/sweep.py coverage --report "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
@@ -976,7 +965,7 @@ jobs:
   # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
   # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
   # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
-  # pass (app-tests' engine-vitro shards, vitro-parity-generated's shards, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # pass (app-tests' engine-vitro shards, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
   # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
   vitro-parity-issues:
     needs: [changes, app, vitro-parity-generated, vitro-parity]
@@ -2315,6 +2304,11 @@ jobs:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x1i
         run: frames/shelly-wall-display-x1i/tools/root/test/run.sh
 
+      - name: Shelly Wall Display X2i root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x2i
+        run: frames/shelly-wall-display-x2i/tools/root/test/run.sh
+
       - name: lululemon Studio Mirror 1.1 root-side tests
         env:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
@@ -2732,6 +2726,8 @@ jobs:
             out: branding/shelly-wall-display-xl
           - frame: shelly-wall-display-x1i
             out: branding/shelly-wall-display-x1i
+          - frame: shelly-wall-display-x2i
+            out: branding/shelly-wall-display-x2i
           - frame: sonoff-nspanel-pro-120
             out: branding/sonoff-nspanel-pro-120
           - frame: sonoff-nspanel-pro-gen2
