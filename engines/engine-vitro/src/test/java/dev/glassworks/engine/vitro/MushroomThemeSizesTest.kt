@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.MushroomLightCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomShellCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -35,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /**
@@ -45,6 +47,7 @@ import org.robolectric.shadows.ShadowLooper
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MushroomThemeSizesTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
@@ -319,5 +322,28 @@ class MushroomThemeSizesTest {
         // matching mushroom-state-item's `justify-content: center` instead of pinning at paddingLeft (16 px).
         val iconFrame = light.iconView.parent as View
         assertTrue("overflowing horizontal icon centers left of padding (got ${iconFrame.left})", iconFrame.left in 0..6)
+    }
+
+    @Test
+    fun themePrimaryLineHeightWinsForLatinAndHebrewNames() {
+        val custom = ctx(mapOf("mush-card-primary-line-height" to "28px"))
+        fun card(name: String): TileCardView = TileCardView(
+            custom,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-entity-card","entity":"light.desk","name":"$name"}""")),
+        ).also { place(it) }
+        fun baselineInCard(card: TileCardView): Int {
+            var y = card.titleView.drawnBaseline
+            var v: View = card.titleView
+            while (v !== card) {
+                y += v.top
+                v = v.parent as View
+            }
+            return y
+        }
+        val latin = card("Kitchen")
+        val hebrew = card("מטבח")
+        assertEquals("Latin title obeys --mush-card-primary-line-height", 28, latin.titleView.height)
+        assertEquals("Hebrew title obeys --mush-card-primary-line-height", 28, hebrew.titleView.height)
+        assertEquals("Hebrew and Latin titles share the same baseline", baselineInCard(latin), baselineInCard(hebrew))
     }
 }
