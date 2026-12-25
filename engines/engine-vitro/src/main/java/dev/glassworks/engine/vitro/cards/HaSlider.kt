@@ -82,11 +82,24 @@ internal class HaHorizontalSliderView(
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
-     * A Mushroom gradient track (the color-temperature and color controls): drawn across the whole slider, with a
-     * white indicator at the value instead of a fill. Null: the plain fill.
+     * A Mushroom gradient track (the color-temperature and color controls): drawn across the whole slider, with
+     * Mushroom's indicator pill ([drawMushroomIndicator]) at the value instead of a fill. Null: the plain fill.
      */
     var trackGradient: IntArray? = null
         set(v) { field = v; gradientShader = null; invalidate() }
+
+    /** Optional normalized stop positions for [trackGradient]; null spaces stops evenly. */
+    var trackGradientPositions: FloatArray? = null
+        set(v) { field = v; gradientShader = null; invalidate() }
+
+    /** Whether [drawMushroomIndicator] is drawn on a gradient track (false when a color-temp light has no value). */
+    var showIndicator: Boolean = true
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** `--main-color` of Mushroom's indicator bar while active (`--secondary-text-color` in `shared/slider.ts`). */
+    var indicatorColor: Int = ctx.theme.secondaryTextColor
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     private var gradientShader: android.graphics.Shader? = null
     private var gradientWidth = 0f
 
@@ -349,6 +362,28 @@ internal class HaHorizontalSliderView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
+        val gradient = trackGradient
+        if (mushroom && gradient != null) {
+            val shownActive = active && isEnabled
+            canvas.save()
+            if (shownActive) {
+                if (gradientShader == null || gradientWidth != w) {
+                    gradientShader = LinearGradient(0f, 0f, w, 0f, gradient, trackGradientPositions, Shader.TileMode.CLAMP)
+                    gradientWidth = w
+                }
+                fillPaint.shader = gradientShader
+                round.fill(canvas, ctx.mushroomControlCorners(), ctx.dp, fillPaint)
+                fillPaint.shader = null
+            } else {
+                trackPaint.color = CardSurface.withAlpha(inactiveColor, 0.20f)
+                round.fill(canvas, ctx.mushroomControlCorners(), ctx.dp, trackPaint)
+            }
+            if (showIndicator) {
+                drawMushroomIndicator(canvas, w, h, if (shownActive) indicatorColor else inactiveColor)
+            }
+            canvas.restore()
+            return
+        }
         canvas.save()
         round.clip(canvas, if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS, ctx.dp)
         // Right to left: everything below drawn mirrored ([mirrored]).
@@ -386,27 +421,10 @@ internal class HaHorizontalSliderView(
             return
         }
         val fillW = (w * fraction).coerceIn(0f, w)
-        val gradient = trackGradient
         if (mushroom && tiltStripes) {
             val color = if (active) accentColor else inactiveColor
             if (isEnabled) drawTiltStripes(canvas, w, h, color)
             drawMushroomIndicator(canvas, w, h, color)
-        } else if (mushroom && gradient != null) {
-            if (gradientShader == null || gradientWidth != w) {
-                gradientShader = android.graphics.LinearGradient(0f, 0f, w, 0f, gradient, null, android.graphics.Shader.TileMode.CLAMP)
-                gradientWidth = w
-            }
-            fillPaint.shader = gradientShader
-            canvas.drawRect(bounds, fillPaint)
-            fillPaint.shader = null
-            if (active) {
-                // .slider-track-indicator: a 4 px white bar at the value, half the height.
-                val iw = 4f * ctx.dp
-                // Kept an indicator's width inside each end; a track too narrow for that (under 8 dp) centers it.
-                val x = if (w >= 2f * iw) (w * fraction).coerceIn(iw, w - iw) else w / 2f
-                handleRect.set(x - iw / 2f, h / 4f, x + iw / 2f, h * 3f / 4f)
-                canvas.drawRoundRect(handleRect, iw / 2f, iw / 2f, handlePaint)
-            }
         } else if (mushroom) {
             // .slider-track-active: the color itself (the inactive one while off) over the 20% track.
             fillPaint.color = if (active) accentColor else inactiveColor
