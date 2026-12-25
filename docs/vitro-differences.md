@@ -71,6 +71,16 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Reset favorites" and "Copy favorites" in that menu | They change the favorites right there (read in the source, not tried) | They're not there; "Edit favorites" opens Home Assistant's dialog | Home Assistant has no address that leads to them | #2473, `MoreInfoRowsTest` |
 | "Edit person" in that menu, for a person written in YAML | It's there, though the page can't change such a person: the check compares `false` with the word "false" (read in the source, not tried) | It's not there | A row that leads nowhere helps nobody | #2473, `MoreInfoRowsTest` |
 
+## Under the audio tab
+
+While music plays, the panel's own [audio tab](sendspin.md#show-whats-playing) sits on the middle of the screen's bottom edge and takes the touches there. Home Assistant has nothing like it.
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| The end of a page while the tab shows | No tab | The page scrolls up to 56 px further, so its last row can stand clear of the tab. A picture that scrolls with the page doesn't reach into that strip | A tap on the last row would open the music's controls | #3996, `BottomCoverTest` |
+| A pinned card, a view's footer, a sidebar's tabs or the History page's zoom bar under the tab | No tab | It moves up over the tab, and back once the tab is gone. One beside the tab stays. Pinned cards right above it move up by as much, and if one of those has no room, none of them moves | The same | #3996, `BottomCoverTest`, `HistoryZoomTest` |
+| A panel view whose card fills the screen, a pinned card as tall as the screen, a web card that fills the view, and Home Assistant's own pages | No tab | They stay as they are, and the tab covers their bottom middle | They'd have to shrink each time a song starts | #3996, `BottomCoverTest` |
+
 ## Styles (card_mod) and layout-card
 
 | What | Home Assistant | Vitro | Why | Issue and test |

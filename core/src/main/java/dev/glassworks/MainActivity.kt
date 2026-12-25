@@ -441,6 +441,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
+        bottomCover?.let(p::setBottomCover)
         behind.hide()
         loadDashboard()
     }
@@ -513,6 +514,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- notifications (#118): the overlay, a view full screen and the way back
 
+    /** The part of the bottom edge a pane's control covers now: a page opened later hears it too. */
+    private var bottomCover: android.graphics.Rect? = null
+
     /** What the panes' layers get from the activity. */
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
@@ -523,6 +527,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) }
             // The held picture is the page's own size and sits where the page does (a notification's half-screen view).
             dev.glassworks.engine.PageCapture.place(pageHold, area)
+        }
+        override fun coverBottom(area: android.graphics.Rect?) {
+            bottomCover = area
+            page?.setBottomCover(area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
