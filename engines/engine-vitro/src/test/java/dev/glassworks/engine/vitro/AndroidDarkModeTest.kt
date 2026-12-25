@@ -120,14 +120,18 @@ class AndroidDarkModeTest {
     /** The switch waits while [use] holds, and comes once it's over. */
     private fun waits(owner: VitroView, android: (Boolean) -> Unit, what: String, use: () -> () -> Unit) {
         android(false)
+        assertFalse("light before $what", owner.darkMode)
         val over = use()
-        android(true)
-        seconds(60)
-        assertFalse(what, owner.darkMode)
-        // Themes come again with every reconnect, and a changed one is drawn.
-        owner.setThemes(ThemeCatalog(defaultTheme = what))
-        assertFalse("$what, and Wi-Fi came back", owner.darkMode)
-        over()
+        try {
+            android(true)
+            seconds(60)
+            assertFalse(what, owner.darkMode)
+            // Themes come again with every reconnect, and a changed one is drawn.
+            owner.setThemes(ThemeCatalog(defaultTheme = what))
+            assertFalse("$what, and Wi-Fi came back", owner.darkMode)
+        } finally {
+            over() // open menus and dialogs are the process's: the next test would wait for them
+        }
         seconds(2)
         assertTrue("after $what", owner.darkMode)
     }

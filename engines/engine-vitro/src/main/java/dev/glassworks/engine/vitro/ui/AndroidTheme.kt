@@ -85,5 +85,6 @@ internal object OpenDialogs {
 
     fun add(window: Window) { windows += window }
 
-    fun any(): Boolean = windows.any { it.peekDecorView()?.isAttachedToWindow == true }
+    /** By its parent, which a dialog has from show() on: it's attached only a frame later. */
+    fun any(): Boolean = windows.any { it.peekDecorView()?.parent != null }
 }
