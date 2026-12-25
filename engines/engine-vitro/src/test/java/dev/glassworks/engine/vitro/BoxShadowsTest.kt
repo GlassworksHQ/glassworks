@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.RectF
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -160,5 +161,25 @@ class BoxShadowsTest {
         assertEquals(0f, card.elevation, 0f)
         assertEquals("a glow", 0f, tile("ha-card { background: #202020; box-shadow: 0 0 10px #03a9f4; }").elevation, 0f)
         assertTrue("a plain dark one stays an elevation", tile("ha-card { background: #202020; box-shadow: 0 2px 8px #000; }").elevation > 0f)
+    }
+
+    /** A blurred shadow is worked out once and copied after that, by every card that has it, and looks as it does worked out in place. */
+    @Test fun aBlurIsWorkedOutOnceForAllTheCardsThatHaveIt() {
+        val layers = BoxShadows.parse("0 3px 10px 2px rgba(3,169,244,0.8), 0 0 4px red", Color.BLACK)!!
+        val radii = floatArrayOf(12f, 12f, 20f, 20f, 0f, 0f, 5f, 5f)
+        fun draw(w: Int, h: Int, how: (Canvas, RectF) -> Unit) = Bitmap.createBitmap(w + 100, h + 100, Bitmap.Config.ARGB_8888)
+            .also { how(Canvas(it), RectF(50f, 50f, 50f + w, 50f + h)) }
+        // A big card, one narrower than its corners need, and a tiny one.
+        for ((w, h) in listOf(400 to 300, 60 to 300, 25 to 25)) {
+            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f).paint(c, box, radii) }
+            val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f).draw(c, box, radii) }
+            for (y in 0 until h + 100) for (x in 0 until w + 100) {
+                val (a, b) = inPlace.getPixel(x, y) to copied.getPixel(x, y)
+                assertTrue("$w x $h at $x, $y: ${Integer.toHexString(a)}, ${Integer.toHexString(b)}", listOf(24, 16, 8, 0).all { sh -> abs((a shr sh and 255) * Color.alpha(a) - (b shr sh and 255) * Color.alpha(b)) <= 6 * 255 })
+            }
+        }
+        val before = BoxShadows.tiles.putCount()
+        repeat(3) { i -> BoxShadows(layers, 1f).let { s -> repeat(5) { draw(400 + 40 * i, 300) { c, box -> s.draw(c, box, radii) } } } }
+        assertEquals("three more cards, five frames each", before, BoxShadows.tiles.putCount())
     }
 }

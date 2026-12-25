@@ -7,36 +7,46 @@
   "type": "vertical-stack",
   "cards": [
    {
-    "type": "custom:mushroom-template-card",
-    "primary": "No background",
-    "icon": "mdi:water-pump",
-    "card_mod": {
-     "style": "ha-card { background: var(--not-there); }"
-    }
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "No background",
+      "icon": "mdi:water-pump",
+      "card_mod": {
+       "style": "ha-card { background: var(--not-there); }"
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk",
+      "card_mod": {
+       "style": "ha-card { background: var(--ha-card-background); }"
+      }
+     }
+    ]
    },
    {
-    "type": "tile",
-    "entity": "light.desk",
-    "card_mod": {
-     "style": "ha-card { background: var(--ha-card-background); }"
-    }
-   },
-   {
-    "type": "custom:mushroom-template-card",
-    "primary": "A fallback",
-    "icon": "mdi:water-pump",
-    "card_mod": {
-     "style": "ha-card { background: var(--not-there, #224466); }"
-    }
-   },
-   {
-    "type": "entities",
-    "entities": [
-     "light.desk"
-    ],
-    "card_mod": {
-     "style": "ha-card { background-color: var(--not-there) !important; border-radius: var(--ha-card-border-radius); }"
-    }
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "custom:mushroom-template-card",
+      "primary": "A fallback",
+      "icon": "mdi:water-pump",
+      "card_mod": {
+       "style": "ha-card { background: var(--not-there, #224466); }"
+      }
+     },
+     {
+      "type": "entities",
+      "entities": [
+       "light.desk"
+      ],
+      "card_mod": {
+       "style": "ha-card { background-color: var(--not-there) !important; border-radius: var(--ha-card-border-radius); }"
+      }
+     }
+    ]
    },
    {
     "type": "markdown",
