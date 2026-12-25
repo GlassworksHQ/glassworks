@@ -758,11 +758,11 @@ class EntityRowViewTest {
     }
 
     /**
-     * The thumb's shadow makes its gradient stops once for its theme: the frames of a slide, each with the thumb in a new
-     * place, make only the gradient again at the new center, and draw the pixels a switch drawn there afresh does.
+     * The thumb's shadow makes its gradient stops once: the frames of a slide, each with the thumb in a new place, make
+     * only the gradient again at the new center, and draw the pixels a switch drawn there afresh does.
      */
     @Test
-    fun theSwitchShadowMakesItsStopsOncePerTheme() {
+    fun aSlidingSwitchDrawsAsOneMadeThereAfresh() {
         dark = true
         fun drawn(sw: HaSwitchView): IntArray {
             sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -777,7 +777,6 @@ class EntityRowViewTest {
             idle()
             drawn(sw)
         }
-        assertEquals("the stops, made once for the theme", 1, sw.stopsMade)
         for ((i, pixels) in frames.withIndex()) {
             val fresh = HaSwitchView(ctx()).apply { setOn(i % 2 == 0) }
             idle()

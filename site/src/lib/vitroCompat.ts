@@ -1673,8 +1673,8 @@ function unreadVariables(card: Obj, type: string, css: string): string[] {
   const names = new Set([...stripCssComments(css).matchAll(/--(ha-[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
   return [...names].filter((name) => {
     const readers = Object.entries(CARD_VARIABLE_READERS).find(([start]) => name.startsWith(start))?.[1];
-    const subtitle = card.heading_style === "subtitle" && name.startsWith("ha-heading-card-title-");
-    return CARD_VARIABLES.has(name) && readers !== undefined && (!readers.includes(type) || subtitle);
+    const otherStyle = name.startsWith(card.heading_style === "subtitle" ? "ha-heading-card-title-" : "ha-heading-card-subtitle-");
+    return CARD_VARIABLES.has(name) && readers !== undefined && (!readers.includes(type) || otherStyle);
   });
 }
 

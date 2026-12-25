@@ -7,6 +7,7 @@ package dev.glassworks.shards
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.MotionEvent
 import dev.glassworks.PanelExtensions
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.pane.PanelSignals
@@ -15,6 +16,7 @@ import dev.glassworks.shard.PanelControls
 import dev.glassworks.shard.PanelEventKind
 import dev.glassworks.shard.PlaybackState
 import dev.glassworks.shard.ShardEvent
+import dev.glassworks.shard.TouchGesture
 import dev.glassworks.shard.VoiceState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -25,12 +27,13 @@ import java.util.concurrent.atomic.AtomicBoolean
  * of it. One for the panel's process.
  *
  * Nothing runs for a kind no shard listens to: the screen's listener is added only while one listens for the screen or
- * presence, the keys and players say nothing unless one listens for them ([PanelSignals]), and the voice and the page
- * check a flag first. Every event is delivered on the main thread, in order.
+ * presence, the keys and players say nothing unless one listens for them ([PanelSignals]), and the voice, the page and
+ * the touches ([touched]) check a flag first. Every event is delivered on the main thread, in order.
  *
  * A control moves only the panel's own screen, never Home Assistant's state. Each one is refused while something the
  * person or Home Assistant put in front matters more ([covered], another shard's urgent card). What the panel did
- * counts against the shard's limit a minute, and the log names the shard behind each one.
+ * counts against the shard's limit a minute, unless it answers a person's gesture ([ANSWER_MS]), and the log names the
+ * shard behind each one.
  */
 class ShardPanel(
     private val screen: Screen,
@@ -44,6 +47,12 @@ class ShardPanel(
     private val microphoneHeld: () -> Boolean = { false },
     /** Whether a shard other than this id shows an urgent card ([ShardOverlays.urgentShowing]). Main thread. */
     private val urgentFromAnother: (String) -> Boolean = { false },
+    /** Whether any shard shows an urgent card: no touch is a gesture then. Main thread. */
+    private val urgentShowing: () -> Boolean = { false },
+    /** Whether a shard's full screen hides the dashboard ([FullScreens.showing]): a touch is that screen's then. Main thread. */
+    private val fullScreenShowing: () -> Boolean = { false },
+    /** Whether any shard's card is at this place in the window ([ShardOverlays.cardAt]): a touch there is the card's. Main thread. */
+    private val cardAt: (Float, Float) -> Boolean = { _, _ -> false },
     private val main: Handler = Handler(Looper.getMainLooper()),
     private val clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
@@ -65,8 +74,12 @@ class ShardPanel(
         fun endWake(reason: String)
     }
 
-    /** The dashboard while the activity shows it. Main thread. */
+    /** The dashboard while the activity shows it. A gesture under way ends with it: it was made on that one. Main thread. */
     var page: PanelExtensions.Page? = null
+        set(value) {
+            if (value !== field) gestures?.reset()
+            field = value
+        }
 
     /** Whether something of the panel's is over the dashboard (setup, the settings menu, a pane's card). Main thread. */
     var covered: () -> Boolean = { true }
@@ -91,6 +104,10 @@ class ShardPanel(
     private val playersDue = AtomicBoolean(false)
     private val admissions = HashMap<String, ArrayDeque<Long>>()
     private val lastRefusal = HashMap<String, Refusal>()
+    /** When each shard last heard of a gesture, until a control answers it ([ANSWER_MS]). */
+    private val gestureHeard = HashMap<String, Long>()
+    /** Made only while a shard listens for gestures. */
+    private var gestures: TouchGestures? = null
 
     private val screenListener: () -> Unit = { screenChanged() }
 
@@ -123,6 +140,36 @@ class ShardPanel(
         if (path == lastView) return
         lastView = path
         send(PanelEventKind.VIEW, ShardEvent.ViewChanged(path))
+    }
+
+    /**
+     * The activity's next touch, which the page gets too. [dashboard]: it's the dashboard's, not one that ends the
+     * screensaver or is on something over it. A touch on a dark screen is no gesture either: it wakes the panel. So
+     * call this before the screen hears of the touch. Main thread.
+     */
+    internal fun touched(ev: MotionEvent, area: () -> TouchGestures.Area, dashboard: Boolean) {
+        val g = gestures ?: return
+        val first = ev.actionMasked == MotionEvent.ACTION_DOWN
+        // Another finger that lands on a card, or something that came in front: the touch isn't only the dashboard's any more.
+        if (!first && inFront() || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN && onCard(ev)) return g.notOurs()
+        g.touch(ev, if (first) area() else NO_AREA, watch = first && dashboard && screen.on && !inFront() && !onCard(ev))
+    }
+
+    /** An urgent card or a shard's full screen came up: a gesture under way isn't one any more, not even once that's gone. Main thread. */
+    fun cameInFront() { gestures?.reset() }
+
+    /** Whether the finger that just landed is on a shard's card. */
+    private fun onCard(ev: MotionEvent) = cardAt(ev.getX(ev.actionIndex), ev.getY(ev.actionIndex))
+
+    /** Something is over the dashboard that a touch is for: what's [covered], a shard's urgent card or its full screen. */
+    private fun inFront() = covered() || urgentShowing() || fullScreenShowing()
+
+    private fun gestureMade(gesture: TouchGesture) {
+        // The settings menu or a call may have come up since the touch began.
+        if (!screen.on || inFront()) return
+        val now = clock()
+        listening.filterValues { PanelEventKind.GESTURES in it.kinds }.keys.forEach { gestureHeard[it] = now }
+        send(PanelEventKind.GESTURES, ShardEvent.GestureMade(gesture))
     }
 
     /** The controls for the shard [id], whose events go to [deliver] (main thread). [close] them when it stops. */
@@ -174,7 +221,10 @@ class ShardPanel(
             val now = p.url
             if (!ViewPaths.allowed(path, dashboards()) || !ownHomeAssistant(now)) return@control false
             val origin = now?.let { dev.glassworks.auth.FrontendUrls.originOf(it) } ?: return@control false
-            p.show(origin.trimEnd('/') + path)
+            val url = origin.trimEnd('/') + path
+            // Also when the page says it's there: it may be on its way elsewhere. Only the page knows, and it adds no
+            // step for Back when it's there already (content.js).
+            p.show(url)
         }
 
         override fun startVoiceTurn(): Boolean = control(Control.VOICE_TURN) {
@@ -189,6 +239,7 @@ class ShardPanel(
             closed = true
             onMain {
                 setListening(id, emptySet(), deliver)
+                gestureHeard.remove(id)
                 screen.endWake(reason)
             }
         }
@@ -198,15 +249,18 @@ class ShardPanel(
             var done = false
             onMain {
                 val key = id + "/" + control
+                // The person asked for this one with a gesture, once for each: it needs no limit.
+                val answers = gestureHeard[id]?.let { clock() - it <= ANSWER_MS } == true
                 val refusal = when {
                     closed -> Refusal.STOPPED
                     covered() || urgentFromAnother(id) -> Refusal.IN_FRONT
-                    !underLimit(key, control.limit) -> Refusal.OVER_LIMIT
+                    !answers && !underLimit(key, control.limit) -> Refusal.OVER_LIMIT
                     else -> null
                 }
                 done = refusal == null && act()
                 // Only what the panel did counts against the limit: a refusal moved nothing.
-                if (done) admissions.getOrPut(key) { ArrayDeque() }.addLast(clock())
+                if (done && answers) gestureHeard.remove(id)
+                else if (done) admissions.getOrPut(key) { ArrayDeque() }.addLast(clock())
                 val outcome = refusal ?: if (done) null else Refusal.CANNOT_NOW
                 // The log names the shard behind each control, and each refusal once until it changes or one succeeds.
                 if (outcome == null) {
@@ -257,6 +311,12 @@ class ShardPanel(
             if (PanelEventKind.NOW_PLAYING in all) add(PanelSignals.Kind.NOW_PLAYING)
         }
         PanelSignals.listen(if (signalKinds.isEmpty()) null else signals, signalKinds)
+        if (PanelEventKind.GESTURES !in all) {
+            gestures?.reset()
+            gestures = null
+        } else if (gestures == null) {
+            gestures = TouchGestures(main, ::gestureMade)
+        }
         if (PanelEventKind.VOICE in gone) lastVoice = null
         if (PanelEventKind.VIEW in gone) lastView = null
         if (PanelEventKind.NOW_PLAYING in gone) lastPlaying = null
@@ -337,6 +397,12 @@ class ShardPanel(
         const val MAX_WAKES = 6
         const val MAX_VIEWS = 6
         const val MAX_VOICE_TURNS = 2
+
+        /** How soon after a gesture a shard's control answers it, and so doesn't count toward its limit. */
+        const val ANSWER_MS = 2_000L
+
+        /** For the touches after the first: the recognizer keeps the first one's. */
+        private val NO_AREA = TouchGestures.Area(0, 0, 1f)
 
         /** The screen policy's reason for a shard's wake, before its id: its log names the shard. */
         const val SHARD_REASON = "shard:"

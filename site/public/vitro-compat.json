@@ -314,14 +314,6 @@
     "border-left-color"
   ],
   "noSideBorderTypes": [
-    "tile",
-    "toggle-group",
-    "shortcut",
-    "alert",
-    "home-summary",
-    "updates",
-    "repairs",
-    "discovered-devices",
     "iframe"
   ],
   "stackProperties": [
@@ -378,7 +370,23 @@
     "ha-tile-info-secondary-color",
     "ha-tile-icon-border-radius",
     "ha-card-features-border-radius",
-    "ha-picture-border-radius"
+    "ha-picture-border-radius",
+    "ha-switch-thumb-box-shadow",
+    "ha-entity-toggle-switch-size",
+    "ha-entity-toggle-switch-width",
+    "ha-entity-toggle-switch-thumb-size",
+    "ha-slider-indicator-color",
+    "ha-slider-track-size",
+    "ha-heading-card-title-font-weight",
+    "ha-heading-card-title-line-height",
+    "ha-heading-card-subtitle-color",
+    "ha-heading-card-subtitle-font-size",
+    "ha-heading-card-subtitle-font-weight",
+    "ha-heading-card-subtitle-line-height",
+    "ha-picture-card-background-color",
+    "ha-picture-card-text-color",
+    "ha-picture-icon-button-color",
+    "ha-picture-icon-button-on-color"
   ],
   "cardVariableReaders": {
     "ha-card-header-font-family": [
@@ -413,11 +421,21 @@
     "ha-switch-": [
       "entities"
     ],
-    "ha-slider-thumb-color": [
+    "ha-entity-toggle-switch-": [
       "entities"
     ],
-    "ha-heading-card-title-": [
+    "ha-slider-": [
+      "entities"
+    ],
+    "ha-heading-card-": [
       "heading"
+    ],
+    "ha-picture-card-": [
+      "picture-entity",
+      "picture-glance"
+    ],
+    "ha-picture-icon-button-": [
+      "picture-glance"
     ],
     "ha-tile-icon-border-radius": [
       "tile",
