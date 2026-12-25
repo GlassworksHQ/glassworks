@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -46,6 +47,8 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
+
+private val T = Catalog("vitro")
 
 /**
  * HA's special `entities` rows that carry no state of their own (`special-rows/hui-*-row.ts`, frontend 20261028.8):
@@ -479,7 +482,7 @@ internal object SpecialRows {
     /**
      * `hui-cast-row`: sends a dashboard to a Google Cast device from a browser that can. The panel's own (GeckoView) can't,
      * and Google's script tells HA's page so ("No cast extension found"), so all the row ever shows there is its icon, its
-     * name and why, in English in every language (HA doesn't translate this row). A page over plain http says so first.
+     * name and why, in HA's own English (HA doesn't translate this row, so neither does the catalog). A page over plain http says so first.
      * `hide_if_unavailable` hides the row, whose box stays in the card's column: no height, and its 8 px gap.
      */
     private fun castRow(ctx: VitroCardContext, row: EntityRowConfig): View {
@@ -512,7 +515,7 @@ internal object SpecialRows {
     internal fun castMessage(haBase: String): String {
         val page = android.net.Uri.parse(haBase)
         val plain = page.scheme.equals("http", ignoreCase = true) && !page.host.equals("localhost", ignoreCase = true)
-        return if (plain) "Cast requires HTTPS" else "Cast API unavailable"
+        return if (plain) T("vitro.cast.requires_https") else T("vitro.cast.unavailable")
     }
 
     /**
