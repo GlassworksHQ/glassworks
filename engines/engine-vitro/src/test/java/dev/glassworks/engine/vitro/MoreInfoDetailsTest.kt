@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.TextPieces
 import dev.glassworks.engine.vitro.cards.YamlLines
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFeatures
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -65,6 +66,7 @@ class MoreInfoDetailsTest {
     private var activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
     private val zone = HaLocale.deviceTimeZone
+    private val locale = HaLocale.current
     private val worker = MoreInfoDetails.worker
     private val toasts = ArrayList<HaToast>()
     private val went = ArrayList<String>()
@@ -78,10 +80,12 @@ class MoreInfoDetailsTest {
         HaLocale.deviceTimeZone = { TimeZone.getTimeZone("America/Chicago") }
         MoreInfoDetails.worker = java.util.concurrent.Executor { waiting += it }
         HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()))
+        VitroFailures.resetForTest() // it logs each kind once
     }
 
     @After fun forget() {
         HaLocale.deviceTimeZone = zone
+        HaLocale.set(locale, notify = false)
         MoreInfoDetails.worker = worker
         VitroFailures.listener = null
         HaDisplay.reset()
@@ -215,6 +219,27 @@ class MoreInfoDetailsTest {
         assertFalse("the dialog itself is no secret", ShowsPrivate.on(activity.window.decorView))
     }
 
+    /** What fails before it's long enough for the worker fails on the main thread. */
+    @Test fun aShortValueThatFailsSaysNoMoreThanItsKind() {
+        for ((what, attributes) in listOf("alone" to mapOf("bad" to Bad, "good" to "seen"), "in an object" to mapOf("bad" to listOf(mapOf("a" to Bad)), "good" to "seen"))) for (yaml in listOf(false, true)) {
+            val where = "$what, ${if (yaml) "YAML" else "lists"}"
+            val errors = ArrayList<Throwable>()
+            VitroFailures.listener = { _, _, e -> errors += e }
+            ShadowLog.clear()
+            val sheet = open(if (yaml) desk else attributes)
+            if (yaml) {
+                braces(sheet)
+                store.putLocal(EntityState("light.desk", "on", attributes, TIME, TIME + 1))
+                idle()
+            }
+            assertTrue("$where: nothing went over the worker", waiting.isEmpty())
+            assertTrue(where, errors.isNotEmpty() && errors.all { SECRET in it.message.orEmpty() })
+            for (l in ShadowLog.getLogs()) assertFalse("$where: ${l.tag}", SECRET in l.msg.orEmpty() || SECRET in l.throwable?.message.orEmpty())
+            assertTrue("$where: the dialog stays", went.isEmpty() && sheet.isAttachedToWindow)
+            if (!yaml) assertTrue("$where: and the rest is there", "seen" in texts(details(sheet)))
+        }
+    }
+
     private object Bad { override fun toString(): String = error("can't write $SECRET") }
 
     @Test @Config(shadows = [Seen::class]) fun theRecentAppsShowNothingOfItOnAndroid13() {
@@ -281,6 +306,28 @@ class MoreInfoDetailsTest {
         assertEquals(at, scroll.scrollY)
     }
 
+    /** An entity that changes faster than the worker writes: only what's still wanted when its turn comes is written. */
+    @Test fun tenStatesInARowAreWrittenOnce() {
+        var written = 0
+        val counts = object { override fun toString() = "x".also { written++ } }
+        fun state(i: Int) = mapOf("number" to i, "long" to listOf(mapOf("a" to counts, "b" to "y".repeat(3_000), "i" to i)))
+        for (yaml in listOf(false, true)) {
+            val sheet = open(state(0))
+            if (yaml) braces(sheet)
+            work()
+            written = 0
+            for (i in 1..10) { store.putLocal(EntityState("light.desk", "on", state(i), TIME, TIME + i)); idle() }
+            assertEquals("yaml $yaml", 10, waiting.size)
+            work()
+            assertEquals("yaml $yaml", 1, written)
+            assertTrue("the last one", texts(details(sheet)).any { "i: 10" in it })
+            for (i in 11..13) { store.putLocal(EntityState("light.desk", "on", state(i), TIME, TIME + i)); idle() }
+            sheet.dismiss()
+            work()
+            assertEquals("none for a dialog that closed", 1, written)
+        }
+    }
+
     @Test fun aLineOfAMegabyteIsFolded() {
         val line = "x".repeat(1_000_000)
         val pieces = TextPieces.cut(line)
@@ -326,13 +373,29 @@ class MoreInfoDetailsTest {
         assertNotNull(texts(details(sheet)).first())
     }
 
+    /** The page's sides change, the editor's don't. */
+    @Test fun inHebrewTheRowsMirrorAndTheYamlDoesNot() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        val sheet = open(desk)
+        fun x(v: View) = IntArray(2).also(v::getLocationInWindow)[0]
+        val all = all(details(sheet)).filterIsInstance<TextView>()
+        val label = all.single { it.text.toString() == HaText.ui("ui.dialogs.more_info_control.entity_id") }
+        val value = all.single { it.text.toString() == "light.desk" }
+        assertTrue("the label is at the right", x(label) > x(value))
+        braces(sheet)
+        val (numbers, lines) = all(details(sheet)).filterIsInstance<TextView>().filter { '\n' in it.text }
+        assertTrue("the numbers are at the left", x(numbers) < x(lines))
+        assertEquals("and so does a line start", 0f, lines.layout.getLineLeft(0), 1f)
+    }
+
     // ---- Pictures ----
 
     /** For the PR and beside Home Assistant's own, only with `-PvitroMockupDir=<dir>`. */
     @Test @Config(shadows = [Seen::class]) fun pictures() {
         val dir = System.getProperty("vitro.mockupDir")
         assumeTrue(dir != null)
-        for ((name, qualifiers) in listOf("s1" to "w960dp-h480dp-land-hdpi", "tall" to "w411dp-h800dp-port-xhdpi", "big" to "w1200dp-h900dp-land-mdpi")) for (dark in listOf(true, false)) {
+        for ((name, qualifiers) in listOf("s1" to "w960dp-h480dp-land-hdpi", "tall" to "w411dp-h800dp-port-xhdpi", "big" to "w1200dp-h900dp-land-mdpi", "hebrew" to "w411dp-h800dp-port-xhdpi")) for (dark in listOf(true, false)) {
+            HaLocale.set(FrontendLocale(language = if (name == "hebrew") "he" else "en"), notify = false)
             RuntimeEnvironment.setQualifiers(qualifiers)
             activity = Robolectric.buildActivity(Activity::class.java).setup().get()
             for ((id, attributes) in listOf("light.desk" to desk, "sun.sun" to emptyMap())) {

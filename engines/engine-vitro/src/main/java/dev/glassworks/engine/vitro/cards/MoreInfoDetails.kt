@@ -105,7 +105,9 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
     private var state: EntityState? = null
     private var yaml: YamlView? = null
     private var yamlText = ""
-    private var asked = 0
+
+    /** Counts what was asked for. Written on the main thread, read by [made]'s worker. */
+    @Volatile private var asked = 0
 
     /** What the lists were built of, and their values, by their place. */
     private var built: List<Any?>? = null
@@ -169,13 +171,23 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         icon = null
     }
 
-    /** [make] here, or where long texts are written, then [show] what it made unless something else was asked since ([still]). */
-    private fun <T> made(long: Boolean, still: () -> Boolean, make: () -> T, show: (T) -> Unit) {
-        if (!long) return show(make())
+    /**
+     * [make] here, or where long texts are written, then [show] what it made unless something else was asked since ([still],
+     * read there too): what's out of date by the time its turn comes isn't made at all, so an entity that changes faster than
+     * a small panel can write it doesn't pile up. What fails shows nothing, and is reported by its kind.
+     */
+    private fun <T : Any> made(long: Boolean, still: () -> Boolean, make: () -> T, show: (T) -> Unit) {
+        if (!long) return contained(make)?.let(show) ?: Unit
         MoreInfoDetails.worker.execute {
-            val made = runCatching(make).getOrElse { e -> VitroFailures.containOrThrow(e); VitroFailures.report("build", MoreInfoGuardFrame.TYPE, e); null } ?: return@execute
-            ctx.main.post { if (still()) show(made) }
+            val made = if (still()) contained(make) else null
+            if (made != null) ctx.main.post { if (still()) show(made) }
         }
+    }
+
+    private fun <T : Any> contained(make: () -> T): T? = runCatching(make).getOrElse { e ->
+        VitroFailures.containOrThrow(e)
+        VitroFailures.report("build", MoreInfoGuardFrame.TYPE, e)
+        null
     }
 
     private fun write(s: EntityState) {
@@ -231,8 +243,9 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         if (name == "supported_features") HaFeatures.of(s.domain, v)?.let { return view.set(listOf(it.joinToString(", ").ifEmpty { HaText.ui("ui.common.none") })) }
         val link = AttributeValues.isLink(v)
         val mine = ++view.asked
+        val page = asked
         val config = ctx.haConfig()
-        made(MoreInfoDetails.isLong(v), { mine == view.asked }, {
+        made(MoreInfoDetails.isLong(v), { mine == view.asked && page == asked }, {
             TextPieces.cut(when {
                 v == null -> HaText.ui("state.default.unknown")
                 AttributeValues.isObject(v) -> TextPieces.collapse(HaYaml.dump(v), keepLines = true)

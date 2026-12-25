@@ -202,6 +202,27 @@ class AbsoluteQueryLinkTest {
         assertEquals("$living?more-info-entity-id=person.alex", fb.fallbackPage().loads.last())
     }
 
+    /** A tapped address can carry a signature (an attribute's, #2473): the log has none of it, nor when it can't be opened. */
+    @Test fun aTappedAddressIsInNoLogLine() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        val ctx = vitroView(page).let { it.cardContext(ThemeResolver.resolve(it.themeCatalog, true), it.currentViewIndex)!! }
+        val secret = "not-to-be-seen"
+        val home = start.substringBefore("/wall-test")
+        org.robolectric.shadows.ShadowLog.clear()
+        for (address in listOf(
+            "https://pictures.example/a.jpg?sig=$secret", "https://user:$secret@pictures.example/$secret#$secret", "$home/api/image/$secret?authSig=$secret",
+            "$home/wall-test/living?authSig=$secret", "https://no such place/$secret", "http://[$secret", "https://%$secret",
+        )) {
+            ctx.performAction(ActionConfig("url", urlPath = address), null)
+            idle()
+            fb.opens.lastOrNull { it.background == Color.BLACK }?.host?.let { h -> h.onPageStart(address); h.onLocationChange(address); h.onPageStop(false) }
+            idle()
+        }
+        assertTrue("one of them opened", fb.pages.any { p -> p.loads.any { secret in it } })
+        for (l in org.robolectric.shadows.ShadowLog.getLogs()) assertFalse("${l.tag}: ${l.msg}", secret in l.msg.orEmpty() || secret in l.throwable?.toString().orEmpty())
+    }
+
     @Test fun moreInfoQueryLinkFallsBackViaDashboardHandBackForHaOnlyEntityAndNonInfoView() {
         val fb = RecordingEngine()
         val page = readyPage(fb, start)

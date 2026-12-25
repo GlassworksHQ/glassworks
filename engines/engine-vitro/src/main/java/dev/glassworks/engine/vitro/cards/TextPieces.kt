@@ -75,8 +75,8 @@ internal class PiecedValue(override val ctx: VitroCardContext) : FractionalColum
     override val end get() = this
     override val more: Boolean get() = childCount < pieces.size
 
-    /** Counts what was asked for: an answer for the value before is dropped. */
-    var asked = 0
+    /** Counts what was asked for: an answer for the value before is dropped. Written on the main thread, read on any. */
+    @Volatile var asked = 0
 
     /** The same text again leaves what's there, and a new one keeps as many pieces as were shown. */
     fun set(new: List<String>, link: Boolean = false) {
