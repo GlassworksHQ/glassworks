@@ -7,31 +7,31 @@
   "type": "history-graph",
   "hours_to_show": 168,
   "entities": [
-   "sensor.attic_temperature"
+   "sensor.heater_power"
   ]
  },
  "fixture": {
   "states": {
-   "sensor.attic_temperature": {
-    "state": "20.6",
+   "sensor.heater_power": {
+    "state": "45.3",
     "last_changed": -480,
     "attributes": {
-     "unit_of_measurement": "°C",
-     "device_class": "temperature",
+     "unit_of_measurement": "W",
+     "device_class": "power",
      "state_class": "measurement",
-     "friendly_name": "Attic"
+     "friendly_name": "Heater"
     }
    }
   },
   "entities": [
    {
-    "ei": "sensor.attic_temperature",
+    "ei": "sensor.heater_power",
     "pl": "demo",
-    "en": "Attic"
+    "en": "Heater"
    }
   ],
   "history": {
-   "sensor.attic_temperature": {
+   "sensor.heater_power": {
     "wave": {
      "min": 0,
      "max": 100,
