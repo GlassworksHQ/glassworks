@@ -40,9 +40,10 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
     private val volumeControls = stringList(config.raw, "volume_controls")
     /** `.fill=${layout !== "horizontal"}` (media-player-card.ts:267, 277). */
     private val fill = !horizontal
-    /** `.actions`' `gap: var(--control-spacing)`: 12 px, or `--spacing` (10 px) beside the info or with no content. */
+    /** `.actions`' `gap: var(--control-spacing)`: `--mush-control-spacing` (12 px), or `--spacing` beside the info or with no content. */
     private val actionsGap = ctx.px(controlGap)
     private val buttonPx = ctx.px(controlHeight)
+    private val buttonWidthPx = ctx.px(controlButtonWidth)
 
     /** media-player-card.ts:111-114 `_onControlTap`'s choice, kept while the state still has it (`updateActiveControl`). */
     internal var activeControl: String? = null
@@ -86,7 +87,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                 row.gapBefore[group] = actionsGap
             }
             for (b in switchButtons.values) {
-                row.addView(b, LinearLayout.LayoutParams(buttonPx, buttonPx))
+                row.addView(b, LinearLayout.LayoutParams(buttonWidthPx, buttonPx))
                 row.gapBefore[b] = actionsGap
             }
         }
@@ -110,7 +111,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         val box = actionsTrackBox() ?: return
         val end = row.width + box[0] + box[1]
         button.offsetLeftAndRight(end.roundToInt() - button.right)
-        button.snapMushroomButtonGlyph(end - controlHeight * ctx.dp / 2, button.left)
+        button.snapMushroomButtonGlyph(end - controlButtonWidth * ctx.dp / 2, button.left)
     }
 
     /**
@@ -121,7 +122,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
     private fun groupExactBox(): DoubleArray? {
         val box = actionsTrackBox() ?: return null
         val shown = switchButtons.values.count { it.visibility != GONE }
-        box[1] += shown * ((buttonPx - controlHeight * ctx.dp) + (actionsGap - 12.0 * ctx.dp))
+        box[1] += shown * ((buttonWidthPx - controlButtonWidth * ctx.dp) + (actionsGap - controlGap.toDouble() * ctx.dp))
         return box
     }
 
@@ -227,7 +228,7 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
                     slider = sl
                     // `mushroom-slider { flex: 1 }`.
                     volumeGroup.addView(sl, LinearLayout.LayoutParams(0, buttonPx, 1f))
-                    volumeGroup.gapBefore[sl] = ctx.px(SPACING)
+                    volumeGroup.gapBefore[sl] = ctx.px(sizes.spacingDp)
                 }
                 "volume_mute" -> volumeButtons[item] = mushroomButton("mdi:volume-high", "Mute") { mediaClick("volume_mute") }
                     .also { addGroupCell(volumeGroup, it, grow) }
@@ -262,10 +263,10 @@ class MushroomMediaPlayerCardView(ctx: VitroCardContext, config: CardConfig) : M
         if (grow) {
             group.addView(button, LinearLayout.LayoutParams(0, buttonPx, 1f))
         } else {
-            group.addView(button, LinearLayout.LayoutParams(buttonPx, buttonPx))
-            group.flexBasis[button] = buttonPx
+            group.addView(button, LinearLayout.LayoutParams(buttonWidthPx, buttonPx))
+            group.flexBasis[button] = buttonWidthPx
         }
-        group.gapBefore[button] = ctx.px(SPACING)
+        group.gapBefore[button] = ctx.px(sizes.spacingDp)
     }
 
     /** utils.ts:302-332 handleMediaControlClick: the action's service, with the toggled shuffle, repeat or mute. */

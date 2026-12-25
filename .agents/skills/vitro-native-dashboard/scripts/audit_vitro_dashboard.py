@@ -861,6 +861,127 @@ def confirmation_notes(card: dict) -> list[str]:
     return notes
 
 
+_GRID_LAYOUT_TYPES = {"grid-layout", "custom:grid-layout", "grid", "custom:grid"}
+_QUOTED_AREA_ROW = re.compile(r'"([^"]*)"|\'([^\']*)\'')
+_AREA_WS = re.compile(r"[ \t\r\n\f]+")
+_AREA_REPEAT = re.compile(r"^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$")
+
+
+def _parse_area_info(raw) -> tuple[int, set[str]] | None:
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s or s == "none":
+        return None
+    rows = [[t for t in _AREA_WS.split((m.group(1) if m.group(1) is not None else m.group(2)).strip()) if t]
+            for m in _QUOTED_AREA_ROW.finditer(s)]
+    if not rows or any(not r for r in rows) or _QUOTED_AREA_ROW.sub("", s).strip():
+        return None
+    cols = len(rows[0])
+    if any(len(r) != cols for r in rows):
+        return None
+    names: set[str] = set()
+    for name in {n for row in rows for n in row}:
+        if all(ch == "." for ch in name):
+            continue
+        cells = [(r, c) for r, row in enumerate(rows) for c, n in enumerate(row) if n == name]
+        r0 = min(r for r, _ in cells); r1 = max(r for r, _ in cells)
+        c0 = min(c for _, c in cells); c1 = max(c for _, c in cells)
+        if len(cells) != (r1 - r0 + 1) * (c1 - c0 + 1):
+            return None
+        names.add(name)
+    return cols, names
+
+
+def _expand_column_tokens(raw) -> list[str]:
+    if not isinstance(raw, str):
+        return []
+
+    def split(s: str) -> list[str]:
+        parts: list[str] = []
+        cur: list[str] = []
+        depth = 0
+        for c in s:
+            if c == "(":
+                depth += 1; cur.append(c)
+            elif c == ")":
+                depth -= 1; cur.append(c)
+            elif c in " \t\r\n\f" and depth == 0:
+                if cur:
+                    parts.append("".join(cur)); cur.clear()
+            else:
+                cur.append(c)
+        if cur:
+            parts.append("".join(cur))
+        return parts
+
+    out: list[str] = []
+    for tok in split(raw.strip()):
+        m = _AREA_REPEAT.match(tok)
+        if m:
+            n = max(1, min(24, int(m.group(1))))
+            inner = split(m.group(2).strip())
+            out.extend(inner * n)
+        else:
+            out.append(tok)
+    return out
+
+
+def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
+    ctype = card.get("type") if isinstance(card.get("type"), str) and card.get("type") else "entities"
+    if ctype not in allowed:
+        return False
+    if ctype == "entities":
+        return card.get("header") is None and card.get("footer") is None
+    if ctype == "custom:auto-entities":
+        inner = card.get("card")
+        if not isinstance(inner, dict):
+            return True
+        itype = inner.get("type") if isinstance(inner.get("type"), str) and inner.get("type") else "entities"
+        return itype == "entities" and inner.get("header") is None and inner.get("footer") is None
+    if ctype == "horizontal-stack":
+        if isinstance(card.get("title"), str) and card.get("title"):
+            return False
+        kids = card.get("cards")
+        return not isinstance(kids, list) or all(not isinstance(c, dict) or _is_auto_grid_measurable(c, allowed) for c in kids)
+    return True
+
+
+def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
+    if not isinstance(layout, dict) or not isinstance(cards, list) or not cards:
+        return None
+    card_objs = [c for c in cards if isinstance(c, dict)]
+    if not card_objs:
+        return None
+    allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
+    layouts = [layout]
+    mq = layout.get("mediaquery")
+    if isinstance(mq, dict):
+        for over in mq.values():
+            if not isinstance(over, dict):
+                continue
+            merged = dict(layout)
+            for k, v in over.items():
+                if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content")):
+                    merged[k] = v
+            layouts.append(merged)
+    for eff in layouts:
+        areas = _parse_area_info(eff.get("grid-template-areas"))
+        col_tokens = _expand_column_tokens(eff.get("grid-template-columns"))
+        area_cols = areas[0] if areas else 0
+        total_cols = max(len(col_tokens), area_cols)
+        multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
+        if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
+            return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+        names = areas[1] if areas else set()
+        for c in card_objs:
+            vl = c.get("view_layout")
+            ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
+            if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+                return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    return None
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -871,6 +992,12 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     reads = HA_READS["cards"].get(ctype)
     w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
+    if not w.reasons and ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
+        raw_l = card.get("layout")
+        l = raw_l if isinstance(raw_l, dict) else (card.get("layout_options") if not raw_l and isinstance(card.get("layout_options"), dict) else None)
+        r = _auto_grid_column_reason(f"`{ctype}`", l, card.get("cards"))
+        if r:
+            w.reasons.append(r)
     return w.reasons
 
 
@@ -886,6 +1013,10 @@ def view_option_reasons(view: dict) -> list[str]:
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
     w.check(view, NATIVE_OPTIONS["view"], "", None)
     w.check(view, NATIVE_OPTIONS["viewLayout"], "", None)
+    if not w.reasons and view.get("type") == "custom:grid-layout":
+        r = _auto_grid_column_reason("the view", view.get("layout"), view.get("cards"))
+        if r:
+            w.reasons.append(r)
     return w.reasons
 
 

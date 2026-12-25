@@ -62,6 +62,17 @@ class SettingsWifiRadio(
         return list
     }
 
+    override fun saved(): List<String> = p?.savedElsewhere().orEmpty()
+
+    override fun forget(name: String): WifiChange.Forgot = when (p?.forget(name)) {
+        WifiProvisioner.Forgot.DONE -> WifiChange.Forgot.DONE
+        WifiProvisioner.Forgot.UNTIL_RESTART -> WifiChange.Forgot.UNTIL_RESTART
+        WifiProvisioner.Forgot.REFUSED -> WifiChange.Forgot.REFUSED
+        WifiProvisioner.Forgot.IN_USE -> WifiChange.Forgot.IN_USE
+        WifiProvisioner.Forgot.BUSY -> WifiChange.Forgot.BUSY
+        WifiProvisioner.Forgot.UNKNOWN, null -> WifiChange.Forgot.UNKNOWN
+    }
+
     override fun inRange(name: String): Boolean {
         val p = p ?: return false
         val seen = runCatching { p.scan() }.getOrDefault(emptyList()).any { it.ssid == name }

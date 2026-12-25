@@ -130,6 +130,26 @@ class WifiChange(
         data object SavedUnknown : Refusal
     }
 
+    /** How [forget] ended. */
+    enum class Forgot {
+        DONE,
+
+        /** Forgotten, but Android couldn't save that: it may be back after a restart. */
+        UNTIL_RESTART,
+
+        /** Android refused: something other than this app saved it. */
+        REFUSED,
+
+        /** The panel is on that network. */
+        IN_USE,
+
+        /** A change, or another join, is under way or isn't settled yet. */
+        BUSY,
+
+        /** Which network the panel is on, or what is saved, can't be told now. */
+        UNKNOWN,
+    }
+
     /** The device's Wi-Fi, as a change needs it. Main thread; every `done` is called once, on it. */
     interface Radio {
         /** Why the device can't change networks from the app now, or null when it can. */
@@ -146,6 +166,12 @@ class WifiChange(
 
         /** Networks nearby, strongest first, for the person to pick from. */
         fun nearby(): List<String> = emptyList()
+
+        /** The saved networks but the one the panel is on; empty when it can't tell. */
+        fun saved(): List<String> = emptyList()
+
+        /** Forgets the saved network called [name], never the one the panel is on. */
+        fun forget(name: String): Forgot = Forgot.UNKNOWN
 
         /** Joins [name]. A failed join is back on the network it left ([Joined.Failed]). */
         fun join(name: String, password: String, done: (Joined) -> Unit)
@@ -274,6 +300,7 @@ class WifiChange(
     /** What the last read found, for a page while the thread is busy. */
     @Volatile private var seen: Seen? = null
     @Volatile private var near: List<String> = emptyList()
+    @Volatile private var others: List<String> = emptyList()
 
     private fun read(): Seen? {
         reading { seen = Seen(runCatching { radio.block() }.getOrNull(), runCatching { radio.current() }.getOrNull()) }
@@ -290,6 +317,38 @@ class WifiChange(
     fun nearby(): List<String> {
         reading { near = runCatching { radio.nearby() }.getOrDefault(emptyList()) }
         return near
+    }
+
+    /**
+     * The saved networks the panel isn't on, which [forget] takes; as last read while the thread is busy. None while a
+     * change isn't settled: it may still need one of them.
+     */
+    fun saved(): List<String> {
+        reading { others = if (unsettled() || radio.block() != null) emptyList() else runCatching { radio.saved() }.getOrDefault(emptyList()) }
+        return others
+    }
+
+    /** A change is under way, or over but still looking for a network it can stay on. */
+    private fun unsettled() = state !is State.Idle || pending.let { it != null && it.step != Step.OVER }
+
+    /**
+     * Forgets the saved network called [name], never the one the panel is on. The network the last change chose or left
+     * isn't gone back to after a restart then ([prefer]). On this class's thread.
+     */
+    fun forget(name: String): Forgot {
+        if (unsettled()) return Forgot.BUSY
+        val done = radio.forget(name)
+        log("Wi-Fi: forgetting a saved network: ${done.name.lowercase()}")
+        if (done != Forgot.DONE && done != Forgot.UNTIL_RESTART) return done
+        if (store.choice()?.let { it.target.name == name || it.previous.name == name } == true) {
+            store.choose(null)
+            // [prefer] may be waiting for its next look, with that choice in hand. Nothing else waits without a change.
+            if (pending == null && !uncleared) { run++; cancelTimers() }
+        }
+        // How the last change ended names a network that is gone now.
+        val last = (state as? State.Idle)?.last
+        if (last is Last.Back && last.target == name) { state = State.Idle(); onChange() }
+        return done
     }
 
     /**
