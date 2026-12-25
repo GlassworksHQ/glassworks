@@ -57,7 +57,7 @@ data class CardModStyle(
     val paddingInsets: EdgeInsetsDp? = null,
     /** CSS `gap` / `grid-gap` / `row-gap` in dp (for stack/grid containers). */
     val gapDp: Float? = null,
-    /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
+    /** `font-size:` in sp (`px` as-is, `rem`/`em`/`%` of HA's 14 px root, simple `calc()`). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
     /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
     val fontSizeCss: String? = null,
@@ -82,6 +82,8 @@ data class CardModStyle(
     val fixedWidth: String? = null,
     /** `height:` on a pinned card, raw CSS (`120px`, `50%`), or null for the card's own. */
     val fixedHeight: String? = null,
+    /** `height` is `!important`: without it a card's own `height: 100%` wins where that has a height to take. */
+    val heightImportant: Boolean = false,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
     /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
@@ -132,6 +134,8 @@ data class CardModBorderSide(
     val style: String? = null,
     /** The color, `currentcolor` already the card's text color; null too for a color Vitro can't read. */
     val color: Int? = null,
+    /** [widthDp] is the initial 3 px a missing variable leaves, which GeckoView lays out and paints another way than a written one ([sideBorders]). */
+    val initialWidth: Boolean = false,
 )
 
 /** The four sides of a card's border as its card_mod sets them, in CSS order: top, right, bottom, left. */
@@ -1248,7 +1252,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
@@ -1313,6 +1317,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
+            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",
@@ -1354,6 +1359,9 @@ object ThemeResolver {
         }
     }
 
+    /** The width a side has whose variable doesn't exist. */
+    private val INITIAL_WIDTH = Any()
+
     /** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px). */
     private fun borderWidthTokenDp(token: String): Float? = when (token) {
         "thin" -> 1f
@@ -1375,7 +1383,7 @@ object ThemeResolver {
 
     /**
      * The card's border side by side ([CardModStyle.borderSides]) from its declarations in source order ([decls], values
-     * with any `!important`), or null when none sets a side apart. Every border declaration takes part, as in the
+     * with any `!important`), or null when none sets a side apart or names a variable that doesn't exist. Every border declaration takes part, as in the
      * browser: `border`, `border-width`, `border-style` and `border-color` set all four sides, `border-left` and the
      * others one, and for each side and part (width, style, color) the cascade's winner counts: an `!important`
      * declaration beats a normal one, then the later one wins. A shorthand sets every part it doesn't name to its
@@ -1387,7 +1395,8 @@ object ThemeResolver {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
-            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1
+            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1 ||
+                (name == "border" || name == "border-width" || name == "border-color") && "var(" in raw && !exists(raw)
         }
         if (!engaged) return null
         // Per part (0 width, 1 style, 2 color) and side (CSS order): the winning value and its cascade key.
@@ -1413,7 +1422,7 @@ object ThemeResolver {
                 if ("var(" !in raw) continue
                 val only = listOf("-width", "-style", "-color").indexOfFirst(name::endsWith)
                 for (s in if (side >= 0) listOf(side) else (0..3).toList()) for (part in if (only >= 0) listOf(only) else listOf(0, 1, 2)) {
-                    put(part, s, when (part) { 0 -> 3f; 1 -> "none"; else -> currentColor }, k)
+                    put(part, s, when (part) { 0 -> INITIAL_WIDTH; 1 -> "none"; else -> currentColor }, k)
                 }
                 continue
             }
@@ -1422,9 +1431,10 @@ object ThemeResolver {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
                     // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
-                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: 3f
+                    // A `calc()` a variable held, which the checker couldn't see, is no width Vitro reads: Home Assistant's own then.
+                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: if (t.any { it.startsWith("calc(") }) null else 3f
                     val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
-                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES }
+                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES && !it.startsWith("calc(") }
                     val col = if (c == null) currentColor else color(c)
                     for (s in if (side >= 0) listOf(side) else (0..3).toList()) {
                         put(0, s, width, k)
@@ -1459,9 +1469,10 @@ object ThemeResolver {
             }
         }
         fun side(s: Int) = CardModBorderSide(
-            widthDp = win[0][s] as Float?,
+            widthDp = if (win[0][s] === INITIAL_WIDTH) 3f else win[0][s] as Float?,
             style = win[1][s] as String?,
             color = win[2][s] as Int?,
+            initialWidth = win[0][s] === INITIAL_WIDTH,
         )
         return CardModBorderSides(side(0), side(1), side(2), side(3))
     }

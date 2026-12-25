@@ -109,6 +109,47 @@ class MoreInfoLightTest {
         assertEquals(listOf("""light.turn_on {"entity_id":"$ID","hs_color":[120,100]}"""), services)
     }
 
+    /** Drags [wheel]'s marker to its top edge, and reads the marker over it off [root]'s pixels. */
+    private fun assertMarkerOverTheTopEdge(what: String, root: View, wheel: RgbColorWheelView) {
+        assertTrue("$what: a wheel of ${wheel.width} by ${wheel.height}", minOf(wheel.width, wheel.height) >= 200)
+        fun touch(action: Int, y: Float) = MotionEvent.obtain(0, 0, action, wheel.width / 2f, y, 0).let { wheel.dispatchTouchEvent(it); it.recycle() }
+        touch(MotionEvent.ACTION_DOWN, wheel.height / 2f)
+        touch(MotionEvent.ACTION_MOVE, 1f)
+        touch(MotionEvent.ACTION_MOVE, 0f)
+        val picture = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
+        val at = IntArray(2).also(wheel::getLocationInWindow)
+        val from = IntArray(2).also(root::getLocationInWindow)
+        val side = minOf(wheel.width, wheel.height)
+        val top = at[1] - from[1] + (wheel.height - side) / 2f
+        // 400-unit px over the edge: its middle is 25 up, and its ring 40 further.
+        fun over(units: Float) = picture.getPixel(at[0] - from[0] + wheel.width / 2, Math.round(top - units * side / 400f))
+        val fill = over(25f)
+        assertTrue("$what: violet, ${Integer.toHexString(fill)}", Color.red(fill) in 118..138 && Color.green(fill) < 10 && Color.blue(fill) > 245)
+        val ring = over(65f)
+        // At the small wheel it's 2.5 px wide, and blended at its sides: far lighter than the violet inside it.
+        assertTrue("$what: its ring, ${Integer.toHexString(ring)}", Color.green(ring) > 150)
+        // And its shadow is there right over the ring, and fades out: cut off, it'd be as light as the dialog at once.
+        val shades = (70..94 step 2).map { Color.green(over(it.toFloat())) }
+        assertTrue("$what: its shadow, $shades", if (shades.last() < 128) shades.first() < shades.last() else shades.last() - shades.first() >= 10)
+        assertTrue("$what: without a step, $shades", shades.zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) <= 18 })
+        touch(MotionEvent.ACTION_CANCEL, 0f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w720dp-h1280dp-mdpi")
+    fun aDraggedMarkerIsWholeOverTheWheelsTopEdgeInTheDialogAndInItsColorInput() {
+        val eyedropper = colorButton("hs")
+        // The wheel comes with the tap: it has its place first.
+        ShadowLooper.idleMainLooper()
+        val sheet = generateSequence(eyedropper) { it.parent as? View }.last()
+        assertMarkerOverTheTopEdge("the dialog", sheet, all(sheet).filterIsInstance<RgbColorWheelView>().single { it.isShown })
+        eyedropper.performClick()
+        ShadowLooper.idleMainLooper()
+        val input = ShadowAlertDialog.getLatestAlertDialog().window!!.decorView
+        assertMarkerOverTheTopEdge("the color input", input, all(input).filterIsInstance<RgbColorWheelView>().single())
+    }
+
     @Test
     fun theNativeColorInputCancelsCleanlyAndAnRgbLightReceivesRgb() {
         val button = colorButton("rgb")

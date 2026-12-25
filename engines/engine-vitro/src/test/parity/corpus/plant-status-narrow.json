@@ -1,0 +1,60 @@
+{
+ "title": "Two plant cards side by side: the name keeps its words whole and the readings run past the card at 150 px (#4123)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "grid",
+  "columns": 2,
+  "square": false,
+  "cards": [
+   {
+    "type": "plant-status",
+    "entity": "plant.window_fern"
+   },
+   {
+    "type": "plant-status",
+    "entity": "plant.window_fern"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "plant.window_fern": {
+    "state": "problem",
+    "last_changed": "-2h",
+    "attributes": {
+     "problem": "moisture low",
+     "sensors": {
+      "moisture": "sensor.fern_moisture",
+      "temperature": "sensor.fern_temperature"
+     },
+     "unit_of_measurement_dict": {
+      "moisture": "%",
+      "temperature": "°C"
+     },
+     "moisture": 12,
+     "temperature": 21.5,
+     "friendly_name": "Window Fern"
+    }
+   },
+   "sensor.fern_moisture": {
+    "state": "12",
+    "last_changed": "-20m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Fern Moisture"
+    }
+   },
+   "sensor.fern_temperature": {
+    "state": "21.5",
+    "last_changed": "-20m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Fern Temperature"
+    }
+   }
+  }
+ }
+}

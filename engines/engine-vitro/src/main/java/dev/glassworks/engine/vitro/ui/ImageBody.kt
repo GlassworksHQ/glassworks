@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import dev.glassworks.engine.vitro.island.VitroIslandServer
+import java.io.DataInputStream
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.Semaphore
@@ -216,9 +217,27 @@ internal object ImageBody {
         }
     }
 
+    private val largeLock = Any()
+
+    /**
+     * [decode] with [options]. Android shrinks a JPEG by averaging, but a PNG or a WebP by skipping pixels, which leaves edges
+     * ragged. One asked for at a small size ([maxDim]) takes its last half by averaging instead: decoded twice as large first,
+     * under 1440 px long, and one at a time, so a page of them never holds more than one that large.
+     */
+    private fun smoothly(bounds: BitmapFactory.Options, options: BitmapFactory.Options, maxDim: Int, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
+        val sample = options.inSampleSize
+        if (sample < 2 || maxDim >= VitroCardContext.MAX_IMAGE_DIM || bounds.outMimeType == "image/jpeg") return decode(options)
+        options.inSampleSize = sample / 2
+        return synchronized(largeLock) {
+            val large = decode(options) ?: return null
+            Bitmap.createScaledBitmap(large, max(1, large.width / 2), max(1, large.height / 2), true).also { if (it !== large) large.recycle() }
+        }
+    }
+
     /**
      * An encoded image (the first [length] bytes of [bytes]), downsampled to [maxDim] on its long
-     * edge; null when it isn't one. When [naturalSizeOut] has size >= 2, writes intrinsic `(outWidth, outHeight)`.
+     * edge and turned as its EXIF says ([PhotoTurn]); null when it isn't one. When [naturalSizeOut] has size >= 2, writes its
+     * intrinsic `(width, height)`, as it's seen.
      */
     fun decodeBytes(
         bytes: ByteArray,
@@ -229,14 +248,23 @@ internal object ImageBody {
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
-        if (naturalSizeOut != null && naturalSizeOut.size >= 2 && bounds.outWidth > 0 && bounds.outHeight > 0) {
-            naturalSizeOut[0] = bounds.outWidth
-            naturalSizeOut[1] = bounds.outHeight
-        }
+        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, fullColor, maxDim, naturalSizeOut) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+    }
+
+    /** What [decode] gives of the image [bounds] measured, downsampled, [turn]ed if it's a JPEG, and its size kept. */
+    private fun decodeTurned(
+        bounds: BitmapFactory.Options, turn: () -> PhotoTurn, fullColor: Boolean, maxDim: Int, naturalSizeOut: IntArray?, decode: (BitmapFactory.Options) -> Bitmap?,
+    ): Bitmap? {
         val opts = options(bounds, fullColor, maxDim) ?: return null
-        return BitmapFactory.decodeByteArray(bytes, 0, length, opts)?.also {
-            VitroImageCache.recordNaturalSize(it, bounds.outWidth, bounds.outHeight)
+        val turned = if (bounds.outMimeType == "image/jpeg") turn() else PhotoTurn.NONE
+        val stored = smoothly(bounds, opts, maxDim, decode)
+        val shown = stored?.let(turned::apply)
+        val (width, height) = if (turned.swappedSides(stored, shown)) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+        if (naturalSizeOut != null && naturalSizeOut.size >= 2) {
+            naturalSizeOut[0] = width
+            naturalSizeOut[1] = height
         }
+        return shown?.also { VitroImageCache.recordNaturalSize(it, width, height) }
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
@@ -248,14 +276,12 @@ internal object ImageBody {
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
-        if (naturalSizeOut != null && naturalSizeOut.size >= 2 && bounds.outWidth > 0 && bounds.outHeight > 0) {
-            naturalSizeOut[0] = bounds.outWidth
-            naturalSizeOut[1] = bounds.outHeight
+        fun turn(): PhotoTurn {
+            val head = ByteArray(minOf(file.length(), PhotoTurn.HEAD_BYTES.toLong()).toInt())
+            file.inputStream().use { DataInputStream(it).readFully(head) }
+            return PhotoTurn.of(head)
         }
-        val opts = options(bounds, fullColor, maxDim) ?: return null
-        return BitmapFactory.decodeFile(file.path, opts)?.also {
-            VitroImageCache.recordNaturalSize(it, bounds.outWidth, bounds.outHeight)
-        }
+        return decodeTurned(bounds, ::turn, fullColor, maxDim, naturalSizeOut) { BitmapFactory.decodeFile(file.path, it) }
     }
 
     /**

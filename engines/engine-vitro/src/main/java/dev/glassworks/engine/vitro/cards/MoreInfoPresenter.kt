@@ -125,6 +125,9 @@ internal interface MoreInfoHost {
     /** The camera dialog's width before the browser snaps its edges ([centeredWidthPx]), in device pixels; 0 when the sheet sets none. */
     val dialogWidthPx: Float get() = 0f
 
+    /** How far the exact right (or on a right-to-left page left) side of a dialog in the middle is from the px it's drawn at. */
+    val dialogEndFraction: Float get() = 0f
+
     /** `ha-adaptive-dialog`'s bottom sheet (a window at most 870 px wide or 500 px tall), not its dialog. */
     val bottomSheet: Boolean get() = false
 

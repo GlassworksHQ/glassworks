@@ -146,6 +146,8 @@ class EntitiesCardView(
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
             setPadding(0, 0, 0, ctx.px(16f))
+            // In a card lower than its rows they run on over the padding, to the card's edge, as `#states`' overflow does.
+            clipToPadding = false
         }.also { column = it }
         // A graph's redraw waits with the card ([onPausedChanged]).
         val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
@@ -170,7 +172,7 @@ class EntitiesCardView(
         val titleKey = config.raw.has("title")
         val toggleConfigured = explicitToggle ?: titleKey
         val masterSwitch: HaSwitchView? =
-            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx, this@EntitiesCardView) else null
+            if (toggleConfigured && rows.any { it.countsForHeaderToggle() }) HaSwitchView(ctx, this@EntitiesCardView, header = true) else null
         fun shownToggleIds(): List<String> = toggleRows.filter { it.second() }.map { it.first }
         fun headerToggleIds(): List<String> = shownToggleIds().filter { ctx.store[it] != null }.distinct()
         fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)

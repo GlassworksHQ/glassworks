@@ -425,8 +425,8 @@ internal object HaLogbook {
 
     /**
      * The cause badge's icon (`renderLogbookCauseIcon`), or null for a user's avatar (initials or the person's
-     * picture), which [MoreInfoLogbookView] draws. [UNSUPPORTED] for an integration whose domain has no icon here:
-     * HA would draw the brand's image, which Vitro doesn't load.
+     * picture), which [logbookCauseBadge] draws. [PICTURE] for an integration whose domain has no icon: its brand's
+     * picture ([HaBrandPictures]).
      */
     fun causeIcon(c: Cause, haConfig: JSONObject? = null): String? = when (c.type) {
         "user" -> if (c.systemUser) systemUserIcon(c.name, haConfig) else null
@@ -435,11 +435,11 @@ internal object HaLogbook {
         "state" -> "mdi:state-machine"
         "scheduled" -> "mdi:clock-outline"
         "homeassistant" -> "mdi:home-assistant"
-        else -> c.brandDomain?.let { d -> domainIcon(d) ?: FALLBACK_DOMAIN_ICONS[d] ?: UNSUPPORTED } ?: "mdi:puzzle"
+        else -> c.brandDomain?.let { d -> domainIcon(d) ?: FALLBACK_DOMAIN_ICONS[d] ?: PICTURE } ?: "mdi:puzzle"
     }
 
-    /** What [causeIcon] gives for a badge Vitro can't draw as HA does. */
-    const val UNSUPPORTED = "unsupported"
+    /** What [causeIcon] gives for an integration's own picture. */
+    const val PICTURE = "picture"
 
     /** `domainIcon(…)` for an integration: its `entity_component` default, when HA has sent its icons. */
     private fun domainIcon(domain: String): String? = HaDisplay.domainIcon(EntityState("$domain.logbook_cause", "", emptyMap()))

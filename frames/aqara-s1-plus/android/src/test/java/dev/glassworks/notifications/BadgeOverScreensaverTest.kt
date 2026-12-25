@@ -1,5 +1,6 @@
 package dev.glassworks.notifications
 
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -14,6 +15,7 @@ import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.timers.EdgePillView
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -81,6 +83,56 @@ class BadgeOverScreensaverTest {
         assertTrue("and expanded", views(overlay).any { (it as? android.widget.TextView)?.text?.toString() == "Rinsing" })
         touch(h, 700f, 500f)
         assertFalse("anywhere else wakes the dashboard", saver.screensaverShowing)
+    }
+
+    /** #4119: a dialog is a window of its own, so its touches don't pass through the activity by themselves. */
+    @Test
+    fun aTouchInADialogDoesWhatOneOnThePageDoes() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val saver = Saver()
+        MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
+        val counted = ArrayList<Long>()
+        ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
+            .set(h.activity.glassworks.screen, { ms: Long -> counted += ms; Unit })
+        val gesture = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)
+        fun inDialog() = gesture.map { action ->
+            MotionEvent.obtain(0, 0, action, 700f, 500f, 0).let { e -> h.activity.takesDialogTouch(e).also { e.recycle() } }
+        }
+        saver.screensaverShowing = true
+        assertEquals("the screensaver takes all of it", listOf(true, true, true), inDialog())
+        assertFalse(saver.screensaverShowing)
+        val asleep = counted.size
+        assertTrue("and it's activity", asleep > 0)
+        assertEquals("the dialog gets the next", listOf(false, false, false), inDialog())
+        val dialog = counted.size - asleep
+        touch(h, 700f, 500f)
+        assertEquals("as much activity as on the page", counted.size - asleep - dialog, dialog)
+    }
+
+    /** #4119: with the backlight off the panel is dark, and nobody sees what they press. */
+    @Test
+    fun aTouchThatWakesADarkPanelDoesNothingInADialogEither() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val screen = h.activity.glassworks.screen
+        fun sleep() {
+            ScreenPolicy::class.java.getDeclaredMethod("startBlackout").apply { isAccessible = true }.invoke(screen)
+            h.idle()
+            assertTrue(screen.blackout)
+        }
+        fun inDialog(vararg actions: Int) = actions.map { action ->
+            MotionEvent.obtain(0, 0, action, 700f, 500f, 0).let { e -> h.activity.takesDialogTouch(e).also { e.recycle() } }
+        }
+        sleep()
+        assertEquals(listOf(true, true, true), inDialog(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP))
+        assertFalse("awake", screen.blackout)
+        assertEquals(listOf(false, false), inDialog(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP))
+        sleep()
+        fun key(action: Int) = h.activity.takesDialogKey(KeyEvent(action, KeyEvent.KEYCODE_ENTER))
+        assertEquals("a key wakes it and presses nothing", listOf(true, true), listOf(key(KeyEvent.ACTION_DOWN), key(KeyEvent.ACTION_UP)))
+        assertFalse(screen.blackout)
+        assertFalse(key(KeyEvent.ACTION_DOWN))
+        // As on the page.
+        sleep()
+        touch(h, 700f, 500f)
+        assertFalse(screen.blackout)
     }
 
     @Test

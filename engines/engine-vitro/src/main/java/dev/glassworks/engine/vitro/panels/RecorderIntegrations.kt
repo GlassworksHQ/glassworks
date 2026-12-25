@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.panels
 
+import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import java.util.Locale
 import org.json.JSONArray
@@ -15,7 +16,7 @@ internal class RecorderIntegrations(manifests: JSONArray, titles: JSONObject?, l
         for (i in 0 until manifests.length()) {
             val item = manifests.optJSONObject(i) ?: continue
             val domain = item.opt("domain") as? String ?: continue
-            if (!TargetPickerItems.INTEGRATION_DOMAIN.matches(domain)) continue
+            if (!HaBrandPictures.INTEGRATION_DOMAIN.matches(domain)) continue
             when (item.optString("integration_type")) {
                 "entity", "system", "hardware" -> continue
             }

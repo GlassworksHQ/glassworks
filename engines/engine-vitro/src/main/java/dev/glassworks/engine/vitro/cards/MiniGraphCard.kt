@@ -159,8 +159,11 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
         }
         isClickable = true
         setGuardedClickListener { tap(mg.tapAction.text("entity") ?: mg.entities.firstOrNull()?.entity) }
-        primary.value.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
-        primary.uom.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
+        for (tv in listOf(primary.value, primary.uom)) {
+            // The card says the main state itself: TalkBack would read it three times, in pieces (#4059).
+            tv.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            tv.setGuardedClickListener { tap(mg.entities.firstOrNull()?.entity) }
+        }
         // As it's built, each time it's back on the page, and each time its conditions let it show again. Out of sight on
         // the page it reads as it comes into it ([onVisibilityChanged], [onPausedChanged]): a kept view that comes back
         // doesn't make all its graphs read at once.

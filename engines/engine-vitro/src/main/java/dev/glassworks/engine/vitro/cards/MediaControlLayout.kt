@@ -12,6 +12,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 
 /**
  * `.icon-name`'s height in GeckoView: an off player is 57.5 CSS px, its 16 px padding twice and its 1 px borders each
@@ -28,7 +29,7 @@ private fun mediaTitleHeightCss(artist: Boolean): Float {
 }
 
 /** A single name line is 36.25 device px at 1.5x. Longer names can still wrap past this minimum. */
-internal class MediaNameRow(context: Context, dp: Float) : LinearLayout(context), MeasuresFromOriginY {
+internal class MediaNameRow(context: Context, dp: Float) : MirrorLinearLayout(context), MeasuresFromOriginY {
     private val inset = PLAYER_PADDING_CSS.toDouble() * dp
     private val nameEnd = inset + NAME_ROW_GECKO_CSS * dp
     private val titleStart = nameEnd + inset

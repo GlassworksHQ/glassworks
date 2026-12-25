@@ -58,6 +58,8 @@ class IdleBlockTest {
         {"title": "Pinned", "path": "pinned", "cards": [{"type": "entities", "entities": ["sensor.garden"]},
             {"type": "entities", "entities": ["sensor.garden"], "card_mod": {"style": "ha-card { position: fixed; right: 24px; bottom: 24px; width: 160px; }"}}]},
         {"title": "Pinned panel", "path": "pinned-panel", "type": "panel", "cards": [{"type": "entities", "entities": ["sensor.garden"], "card_mod": {"style": "ha-card { position: fixed; right: 24px; bottom: 24px; width: 160px; }"}}]},
+        {"title": "Panel", "path": "panel", "type": "panel", "cards": [{"type": "entities", "entities": ["sensor.garden"]}]},
+        {"title": "Panel row", "path": "panel-row", "type": "panel", "cards": [{"type": "horizontal-stack", "cards": [{"type": "entities", "entities": ["sensor.garden"]}]}]},
         {"title": "Themed", "path": "themed", "cards": [{"type": "entities", "theme": "night", "entities": ["sensor.garden"]}]},
         {"title": "Made up", "path": "made-up", "strategy": {"type": "original-states"}}]}"""
 
@@ -144,6 +146,17 @@ class IdleBlockTest {
         a.handle.close()
         a.handle.close()
         awaitCondition("its entity is let go", tick = { later(50) }) { main.store["sensor.garden"] == null }
+    }
+
+    /** On a dashboard a panel view's card fills the view (#3904). Over the photos it's as tall as what's in it, however much room there is. */
+    @Test
+    fun aPanelViewsCardKeepsItsOwnHeight() {
+        ready()
+        for (view in listOf("panel", "panel-row")) {
+            val block = open(view, dashboard = "others").view!!
+            block.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST))
+            assertTrue("$view: ${block.measuredHeight}", block.measuredHeight in 1..200)
+        }
     }
 
     @Test

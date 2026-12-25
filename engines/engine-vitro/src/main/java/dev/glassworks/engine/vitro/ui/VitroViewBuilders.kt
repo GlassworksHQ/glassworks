@@ -63,11 +63,14 @@ internal fun VitroView.pinIfFixed(
 /**
  * Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
  * and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
- * keeps its content height inside a scroller so tall panels scroll instead of clipping, as HA's hui-panel-view does.
+ * is in a scroller, so tall panels scroll instead of clipping, and is as tall as the view where HA's is ([fillsPanel]).
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
-    val built = buildCard(card, ctx.forPanel(card.type), fillViewport = true)
+    val panel = ctx.forPanel(card.type)
+    // A flow card draws itself into the view's height, told that it's in one.
+    val flow = card.isFlowCard
+    val built = buildCard(card, panel, fillViewport = true, layout = if (flow) "panel" else null)
     val island = built.unwrapMarginFrame() is IslandCard
     val wrapped = wrapVisibility(card, built, ctx).let { if (view.cards.size > 1) PanelWarning(ctx, it, scrolls = !island) else it }
     // In a full-viewport frame or panel scroller: the cached-view switch shows and hides the container, the
@@ -76,10 +79,13 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            // hui-empty-state-card sets both :host and ha-card to height: 100%. Keep tall content scrollable.
-            isFillViewport = card.hasPanelEmptyState()
+            // The warning over a card scrolls with it: the card's own height isn't known apart there.
+            val alone = view.cards.size == 1
+            fill(card.fillsPanel(), exactly = flow && alone, height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone },
+                margins = (built as? MarginCardFrame)?.let { it.paddingTop + it.paddingBottom } ?: 0)
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            layerPanelCards(card, built, wrapped, this, panel)
         }
     }
     // A panel subview keeps HA's toolbar, its back arrow, header hidden or not (#1001); the card fills the rest.

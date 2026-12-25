@@ -15,6 +15,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
+import android.text.TextDirectionHeuristics
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -29,7 +30,11 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.UnderlinedCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 
 /**
@@ -86,8 +91,7 @@ internal class MoreInfoUpdateView(
     private val installedValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
     private val latestKey = cssText(ctx, 14f, ctx.theme.primaryTextColor)
     private val latestValue = cssText(ctx, 14f, ctx.theme.primaryTextColor)
-    private val link = cssText(ctx, 14f, ctx.theme.primaryColor).apply {
-        paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+    private val link = cssText(ctx, 14f, ctx.theme.primaryColor, view = UnderlinedCutText(ctx.context)).apply {
         isClickable = true
         isFocusable = true
     }
@@ -130,13 +134,14 @@ internal class MoreInfoUpdateView(
         // .summary: the progress bar, the h3 (16.38 px bold, 1em above and below), the alert, the version rows.
         content.addView(progress, LayoutParams(MATCH_PARENT, ctx.px(12f)))
         content.addView(title, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+            // The two together are rounded once, or all that follows stands a pixel low.
             topMargin = Math.round(16.38f * ctx.dp)
-            bottomMargin = Math.round(16.38f * ctx.dp)
+            bottomMargin = Math.round(2 * 16.38f * ctx.dp) - topMargin
         })
         content.addView(error, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         content.addView(keyValue(installedKey, installedValue), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         content.addView(keyValue(latestKey, latestValue), LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        content.addView(link, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        content.addView(link, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { gravity = if (pageRtl(link)) Gravity.RIGHT else Gravity.LEFT })
         link.text = HaText.ui("ui.dialogs.more_info_control.update.release_announcement")
         // The summary's 16 px, then the hr (1 px, 16 px below it), then the notes with their 16 px bottom padding.
         content.addView(rule, LayoutParams(MATCH_PARENT, ctx.px(1f).coerceAtLeast(1)).apply {
@@ -150,7 +155,7 @@ internal class MoreInfoUpdateView(
         // The h3, the version rows and the link are on `line-height: normal` lines (the dialog sets none): GeckoView's
         // for the font, 28 px for 14 px Roboto at 1.5x, where the text's own line is 24 (device parity run
         // `more-info-update-notes`: each row 4 px short, the dialog 13 px).
-        listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLine)
+        normalLines()
         // Without notes, the summary's own 16 px margin ends the content.
         content.addView(View(ctx.context), LayoutParams(MATCH_PARENT, 0))
         addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -163,7 +168,7 @@ internal class MoreInfoUpdateView(
             setPadding(ctx.px(16f), ctx.px(8f), ctx.px(16f), 0)
             addView(installError, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        val actions = LinearLayout(ctx.context).apply {
+        val actions = MirrorLinearLayout(ctx.context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))
@@ -183,18 +188,13 @@ internal class MoreInfoUpdateView(
         super.onDetachedFromWindow()
     }
 
-    /**
-     * [tv] at least one `line-height: normal` line tall, as GeckoView lays that line out for its font
-     * ([CssLineBoxSpan.normalLine]), its text centered in it: half the leading above, half below.
-     */
-    private fun normalLine(tv: TextView) {
-        val fm = tv.paint.fontMetrics
-        tv.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)[0].toInt()
-        tv.gravity = (tv.gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) or Gravity.CENTER_VERTICAL
-    }
+    /** Again with each text: one with Hebrew in it stands on a taller line. */
+    private fun normalLines() = listOf(title, installedKey, installedValue, latestKey, latestValue, link).forEach(::normalLineBox)
 
-    private fun keyValue(key: TextView, value: TextView) = LinearLayout(ctx.context).apply {
-        orientation = HORIZONTAL
+    private fun keyValue(key: TextView, value: TextView) = MirrorLinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        // `.row` is a flex box: each at the row's top, however much taller the other's line is.
+        isBaselineAligned = false
         addView(key, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(value, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         value.gravity = Gravity.END
@@ -226,6 +226,7 @@ internal class MoreInfoUpdateView(
         latestKey.text = HaDisplay.attributeName(s, "latest_version")
         latestValue.text = attrs["latest_version"]?.toString() ?: HaText.ui("state.default.unavailable")
         link.visibility = if (releaseUrl(s) != null) VISIBLE else GONE
+        normalLines()
         bindNotes(s)
         bindFooter(s)
     }
@@ -255,6 +256,8 @@ internal class MoreInfoUpdateView(
                 lineHeight = -1f
                 lineHeightFactor = -1f
             }
+            // `ha-markdown { direction: ltr }`: release notes are, on any page.
+            renderer.ownRtl = false
             renderer.render(markdown, notes, root, MdSheet.EMPTY, breaks = false)
         }
         // The content's last margin: the summary's 16 px when nothing follows it.
@@ -327,6 +330,8 @@ internal class MoreInfoUpdateView(
         messages.removeAllViews()
         for (m in list) {
             val alert = HaAlert(ctx, m.severity)
+            // A message's own first letter decides (`estimateDirection`).
+            renderer.ownRtl = TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(m.message, 0, m.message.length)
             alert.bindMarkdown(m.message, renderer)
             // `.release-notes-message`: 16 px under each.
             messages.addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(16f) })
@@ -425,7 +430,7 @@ internal class MoreInfoUpdateView(
  * the entity's picture, else its icon in its state color), the name over when it last changed, and the state
  * at the end. Its sides are the dialog's 24 px.
  */
-internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val entityId: String) : LinearLayout(ctx.context) {
+internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val entityId: String) : MirrorLinearLayout(ctx.context) {
     private val badge = MoreInfoBadge(ctx, entityId)
     private val name = cssText(ctx, 14f, ctx.theme.primaryTextColor).apply {
         maxLines = 1
@@ -448,6 +453,7 @@ internal class MoreInfoStateRow(private val ctx: VitroCardContext, private val e
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(24f), 0, ctx.px(24f), 0)
+        for (line in listOf(name, time, value)) (line as? GeckoCutText)?.pageParagraph = true
         addView(badge, LayoutParams(ctx.px(40f), ctx.px(40f)))
         val labels = LinearLayout(ctx.context).apply { orientation = VERTICAL }
         labels.addView(name, LayoutParams(MATCH_PARENT, Math.round(16.8f * ctx.dp)))

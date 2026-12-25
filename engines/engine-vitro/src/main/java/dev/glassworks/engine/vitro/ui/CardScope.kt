@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.vitro.cards.CardCorners
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
@@ -73,14 +75,31 @@ data class CardScope(
     val normalLines: Boolean = false,
     /** Whether the card shows, when its conditions or those of a card around it can hide it ([VitroCardContext.whileShown]); null when none can. */
     val gate: CardGate? = null,
-    /** The card is in a view over the screensaver ([IdleBlock]); null anywhere else. */
-    val idle: IdleLook? = null,
+    /** Set for a card in a view beside the page ([IdleBlock]). */
+    val beside: Beside? = null,
 ) {
-    /** Nobody can use the card: it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
-    val lookOnly: Boolean get() = idle != null
+    /**
+     * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
+     * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
+     * can use them.
+     */
+    class Beside(val clear: ViewBlock.Ink?, val opens: ((what: Opens) -> Unit)?)
+
+    /** What a card opens on the page: something at an address (a pop-up's `#hash` too), More Info, or Assist. */
+    enum class Opens { ADDRESS, MORE_INFO, ASSIST }
+
+    /** Nobody can use the card: it's in a view over the screensaver ([IdleBlock]), where it acts on nothing ([VitroCardContext]). Controls that only move it around go, and cameras show stills: a stream would run all night. */
+    val lookOnly: Boolean get() = beside != null && beside.opens == null
+
+    /** [act], once [Beside.opens] heard. */
+    fun <T> telling(what: Opens, act: (T) -> Unit): (T) -> Unit = beside?.opens?.let { hear -> { to: T -> hear(what); act(to) } } ?: act
 
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
+
+    /** The corners set for the card's icon and features. A copy for another card or theme reads its own; one for a font or a gate is the same. */
+    internal var corners = CardCorners()
+        private set
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -89,7 +108,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily))
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).also { it.corners = corners }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -100,6 +119,9 @@ data class CardScope(
         }
         return null
     }
+
+    /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).also { it.corners = corners }
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme)
@@ -114,6 +136,3 @@ data class CardScope(
  * cards by it.
  */
 class SidebarNow(val open: () -> Boolean = { false }, val dock: () -> String = { "docked" })
-
-/** How a view over the screensaver draws its cards. [clearCards]: with nothing behind them, whatever theme a card picks for itself ([withoutCardSurface]). */
-data class IdleLook(val clearCards: Boolean)

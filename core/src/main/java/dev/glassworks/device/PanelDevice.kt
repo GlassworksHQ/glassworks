@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.device
 
 import android.annotation.SuppressLint
@@ -382,6 +386,9 @@ class PanelDevice(
         for (key in (applySwitches() + off).distinct()) emit(PanelEvent.SettingChanged(key))
     }
 
+    /** What the shards read from Home Assistant over ESPHome. */
+    private val homeAssistant = DeviceHomeAssistant()
+
     /**
      * The entity list Home Assistant gets at start, built without starting anything (the entity pin
      * test calls it too). esphome-main. Public for tests.
@@ -403,7 +410,7 @@ class PanelDevice(
         panes = devicePanes
         runtime.panes = devicePanes
         shards = runtime.extensions?.panes(
-            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone },
+            paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant,
         ).orEmpty()
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
@@ -537,6 +544,7 @@ class PanelDevice(
         // The store as it is now, not as it was when this object was made: a switch's hand-over may have come since.
         val s = ApiServer(apiPort, { identity }, entities, serverKeys.forStart(), apiBindAddress)
         panes.forEachPane("bind") { it.bind(s) }
+        homeAssistant.bind(s)
         s.onCommand = { exec.execute { s.publishStates() } }
         s.onClientHello = { info, addr ->
             if (ApiServer.isHomeAssistant(info)) SetupSignals.onHaHello()

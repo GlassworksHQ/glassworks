@@ -745,7 +745,8 @@ sets the flag again at the end of its own shutdown.
 Glassworks Core is licensed under the [Mozilla Public License 2.0](../../../../../../LICENSES/MPL-2.0.txt):
 the files in `core/`, `pane-api/`, `engines/` and `panes/`. A few files there keep their own MIT header because
 they were ported from an MIT project: the camera pane's ONVIF, RTSP and motion detection code, which came from
-android-ip-camera ([THIRD-PARTY-NOTICES.md](../../../../../../THIRD-PARTY-NOTICES.md)).
+android-ip-camera, and Vitro's versions of a few custom cards, such as button-card and clock-weather-card
+([THIRD-PARTY-NOTICES.md](../../../../../../THIRD-PARTY-NOTICES.md)).
 
 The rest of the repository is MIT, including the libraries in [`libs/`](../../../../../../libs)
 (`dev.glassworks.esphome`, `dev.glassworks.improv` and the others) and the apps built on the core, such as the S1

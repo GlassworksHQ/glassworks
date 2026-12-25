@@ -1,0 +1,77 @@
+{
+ "title": "A theme that gives tile icons rounded corners instead of a circle, and card_mods of their own (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-tile-icon-border-radius": "10px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "icon_tap_action": {
+     "action": "toggle"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "person.ada",
+    "show_entity_picture": true
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "icon_tap_action": {
+     "action": "toggle"
+    },
+    "card_mod": {
+     "style": "ha-card { --ha-tile-icon-border-radius: 4px 16px; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "media_player.den",
+    "show_entity_picture": true,
+    "card_mod": {
+     "style": "ha-card { --ha-tile-icon-border-radius: 30%; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "person.ada": {
+    "state": "home",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Ada",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   },
+   "media_player.den": {
+    "state": "playing",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Den",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png",
+     "supported_features": 1
+    }
+   }
+  }
+ }
+}

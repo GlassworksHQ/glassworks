@@ -161,10 +161,12 @@ RULES = {
     'api23': Rule('api23 and api23-generic-lint', when=ANDROID_CODE + ('tools/legacy',)),
     # shards/hello: the shard template, which libs-publish builds against the shard libraries from mavenLocal (#940).
     'libs_publish': Rule('libs-publish', when=LIBS_CODE + APK_INPUTS + (
-        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards')),
+        'tools/release/check-lib-artifact.sh', 'tools/release/lib-consumer-check.sh', 'shards',
+        # The shard templates, which the job builds a shard from each of (tools/shards/build-all.sh).
+        'packages/shard-cli', 'skills/glassworks-shard', 'tools/shards/build-all.sh')),
     # The intercom shard (#940): its native build (cached on its own inputs) and the shard on the shard libraries.
     'intercom': Rule("intercom: the intercom shard's native build and tests", when=(
-        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
+        'shards/intercom', 'libs/shard-sdk', 'libs/shard-sdk-testing', 'libs/shard-format', 'libs/shard-check', 'libs/zip-listing', 'libs/shard-gradle-plugin', 'libs/esphome-api',
         '!**/*.md', '!libs/*/src/{test,androidTest}/**')),
     'wake_word': Rule('wake-word', when=(
         'libs/voice', 'libs/esphome-api', 'build-logic', 'tools/voice',
@@ -178,6 +180,11 @@ RULES = {
         f'{MODULES}/**/src/*/res/**', 'engines/engine-vitro/src/main/resources/**',
         '!testing/kotlin/dev/glassworks/testing/RepoFiles.kt', '!core/src/main/res/font/**')),
     'refract': Rule('refract', when=('kiln/workers',)),
+    # Gather's Worker and room, the bench it embeds (which runs Kiln's transports), the rules Kiln shares progress by,
+    # and the frames its catalog reads.
+    'gather': Rule('gather', when=(
+        'gather', 'tools/remote-bench', 'kiln/packages', 'kiln/apps/kiln/src/report',
+        'frames/*/design/{frame.json,render.webp}', '!**/*.md')),
     # test_notes; the camera e2e's off-device tests; Vitro's copy of Clarity's dashboard, which test_vitro_fixture.py guards.
     'perf': Rule('scripts: Clarity tests (ffmpeg, fast and slow sets)', when=PERF + (
         'docs/perf.md', 'tools/vitro-camera-e2e', 'engines/engine-vitro/src/test/resources/clarity')),
@@ -222,7 +229,7 @@ RULES = {
         'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
         'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py',
         # The official shards the Play bundle carries compiled in (#2483), and its native and size check.
-        'shards/photos/src/main', 'shards/intercom/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
+        'shards/photos/src/main', 'shards/nowplaying/src/main', 'shards/intercom/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
         'tools/release/check_jni_names.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
@@ -235,7 +242,7 @@ RULES = {
     # shard catalog, each shard's icon and the app's own line for it.
     'site': Rule('site', when=(
         'site', 'packages', 'frames', 'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
-        'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json',
+        'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json', 'marketplace/shards',
         'shards/*/src/main/shard/icon.svg', 'core/src/main/resources/dev/glassworks/i18n/shards') + SITE_VITRO_COMPAT, on_delete=True),
 }
 

@@ -17,11 +17,14 @@ import android.text.TextUtils
 import android.text.method.TransformationMethod
 import android.text.style.LeadingMarginSpan
 import android.text.style.MetricAffectingSpan
+import android.text.style.ReplacementSpan
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrap
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /**
  * A to-do item's summary or a part of its description: lines that break between words only, as `white-space: normal` breaks
@@ -57,22 +60,24 @@ internal class TodoText(context: Context) : TextView(context) {
         if (setting) return
         whole = text ?: ""
         madeBox = -1
+        MdCheckboxSpan.describe(whole)?.let { contentDescription = it }
     }
 
     /** The lines it shows in place of [whole], or null for that itself. */
     private var shown: CharSequence? = null
 
     private class Lines(private val whole: String, private val lines: CharSequence) : TransformationMethod {
-        override fun getTransformation(text: CharSequence?, view: View?): CharSequence? = if (TextUtils.equals(text, whole)) lines else text
+        override fun getTransformation(text: CharSequence?, view: View?): CharSequence? = PageParagraph.getTransformation(if (TextUtils.equals(text, whole)) lines else text, view)
 
         override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
     }
 
     private fun show(lines: CharSequence?) {
-        if (lines == null && shown == null) return
+        val page = if (rtlByHand(this)) PageParagraph else null
+        if (lines == null && shown == null && transformationMethod === page) return
         shown = lines
         setting = true
-        try { transformationMethod = lines?.let { Lines(whole.toString(), it) } } finally { setting = false }
+        try { transformationMethod = lines?.let { Lines(whole.toString(), it) } ?: page } finally { setting = false }
     }
 
     /** Changes the spans of the text, shown and whole, without breaking its lines again. */
@@ -106,8 +111,8 @@ internal class TodoText(context: Context) : TextView(context) {
         isCut = laid.lineCount > clampLines || moreFollows
         show(if (isCut) cut(lines ?: whole, laid, room, au) else lines)
         setHorizontallyScrolling(lines != null)
-        // TalkBack reads what's shown, from its own transformation.
-        val said = if (shown != null) whole.toString() else null
+        // TalkBack reads what's shown, from its own transformation (and announces checkbox state when present).
+        val said = MdCheckboxSpan.describe(whole) ?: if (shown != null) whole.toString() else null
         if (contentDescription?.toString() != said) contentDescription = said
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -142,9 +147,14 @@ internal class TodoText(context: Context) : TextView(context) {
         var i = from
         while (i < to) {
             val end = text.nextSpanTransition(i, to, MetricAffectingSpan::class.java)
-            val font = TextPaint(paint)
-            text.getSpans(i, end, MetricAffectingSpan::class.java).forEach { it.updateMeasureState(font) }
-            GeckoTextCut.advances(text.subSequence(i, end).toString(), font, au).copyInto(out, i - from)
+            val repl = text.getSpans(i, end, ReplacementSpan::class.java).firstOrNull()
+            if (repl != null) {
+                out[i - from] = GeckoTextCut.toAppUnits(repl.getSize(paint, text, i, end, null).toFloat(), au).toInt()
+            } else {
+                val font = TextPaint(paint)
+                text.getSpans(i, end, MetricAffectingSpan::class.java).forEach { it.updateMeasureState(font) }
+                GeckoTextCut.advances(text.subSequence(i, end).toString(), font, au).copyInto(out, i - from)
+            }
             i = end
         }
         return out

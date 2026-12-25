@@ -24,6 +24,8 @@ import dev.glassworks.AppComponents
 import dev.glassworks.AdminReceiver
 import dev.glassworks.KioskService
 import dev.glassworks.MainActivity
+import dev.glassworks.pocket.PocketActivity
+import dev.glassworks.pocket.PocketParts
 import dev.glassworks.update.UpdateInstallReceiver
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
@@ -76,9 +78,12 @@ import dev.glassworks.assist.wakeChime
  * need a microphone and a speaker, notifications, which need nothing, the Bluetooth proxy, which needs Bluetooth LE,
  * the camera (#117), which needs a camera, and diagnostics, which needs nothing. A device without a pane's hardware
  * hides the pane (CantRun). The wiring of each pane is the S1 app's (S1Panes), with the S1's own panes left out
- * (the radio, the wall base, the time zone) and no root helper for the Bluetooth adapter's MAC.
+ * (the radio, the wall base, the time zone) and no root helper for the Bluetooth adapter's MAC. [pocketOffered]: the
+ * app can also run as Glassworks Pocket (#1878), as every build but the legacy one can.
  */
-class GenericParts : AppParts {
+class GenericParts(pocketOffered: Boolean = true) : AppParts {
+
+    override val pocket = if (pocketOffered) PocketParts(PocketActivity::class.java, panelEntry = LAUNCHER, pocketEntry = POCKET) else null
 
     /** The notifications pane's state, for the overlay and the settings page (#118). */
     val notifications = NotificationsHub()
@@ -145,6 +150,7 @@ class GenericParts : AppParts {
             onPage = host::openInPage
             onPageArea = host::placePage
             capturePage = host::capturePage
+            openBlock = host::openBlock
             onMoreInfo = host::openMoreInfo
             onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
@@ -331,6 +337,9 @@ class GenericParts : AppParts {
     companion object {
         /** The launcher's and home screen's way in (AndroidManifest.xml): an alias of MainActivity with no permission. */
         const val LAUNCHER = "dev.glassworks.generic.Launcher"
+
+        /** Glassworks Pocket's way in from the launcher (AndroidManifest.xml), off until someone picks it. */
+        const val POCKET = "dev.glassworks.generic.Pocket"
 
         /** The panes this app has settings for. */
         val PANES = setOf("assist", "sendspin", "timers", "notifications", "video", "bluetooth-proxy", "camera", "diagnostics")

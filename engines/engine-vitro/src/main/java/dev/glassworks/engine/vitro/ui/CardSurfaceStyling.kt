@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -22,6 +23,8 @@ internal class SurfaceAppearance(
     val background: Drawable?,
     val outlineClip: Boolean,
     val borderWidths: IntArray,
+    /** The sides the card_mod sets apart. */
+    val ownSides: CardModBorderSides? = null,
 )
 
 /**
@@ -38,7 +41,7 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
     for ((css, view) in intArrayOf(1, 2, 3, 0).withIndex()) {
         val s = sides.sides[css]
         val style = s.style ?: "solid"
-        widths[view] = if (style == "none" || style == "hidden") 0 else s.widthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
+        widths[view] = if (style == "none" || style == "hidden") 0 else if (s.initialWidth) (3f * dp).roundToInt() else s.widthDp?.let { CardSurface.borderPx(it, dp) } ?: theme.drawnBorderPx(dp)
         colors[view] = s.color ?: theme.cardBorderColor
     }
     return widths to colors
@@ -163,6 +166,21 @@ internal fun applyStackBox(v: android.view.View, mod: CardModStyle, ctx: VitroCa
     if (p != null || border > 0) v.setPadding(border + ctx.px(p?.left ?: 0f), border + ctx.px(p?.top ?: 0f), border + ctx.px(p?.right ?: 0f), border + ctx.px(p?.bottom ?: 0f))
 }
 
+/** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
+internal fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {
+    val norm = ((angleDeg % 360f) + 360f) % 360f
+    return when (Math.round(norm / 45f) % 8) {
+        0 -> GradientDrawable.Orientation.BOTTOM_TOP
+        1 -> GradientDrawable.Orientation.BL_TR
+        2 -> GradientDrawable.Orientation.LEFT_RIGHT
+        3 -> GradientDrawable.Orientation.TL_BR
+        4 -> GradientDrawable.Orientation.TOP_BOTTOM
+        5 -> GradientDrawable.Orientation.TR_BL
+        6 -> GradientDrawable.Orientation.RIGHT_LEFT
+        else -> GradientDrawable.Orientation.BR_TL
+    }
+}
+
 /**
  * Builds a restyled card surface from `card_mod` ([mod]) over [theme]. When [stripRadius] is true (`stack-in-card`
  * with `keep.background == true, keep.border_radius == false`), corners stay squared at `0px`.
@@ -217,14 +235,14 @@ internal fun buildCardModSurface(
             },
         ))
     } else {
-        (if (gradient != null) HaCardDrawable(CardSurface.orientationFor(gradient.angleDeg), gradient.colors) else HaCardDrawable()).apply {
+        (if (gradient != null) HaCardDrawable(orientationFor(gradient.angleDeg), gradient.colors) else HaCardDrawable()).apply {
             if (gradient == null) setColor(fillColor)
             cornerRadius = radiusPx
             border(this)
         }
     }
     val widths = sidesApart?.first ?: intArrayOf(strokePx, strokePx, strokePx, strokePx)
-    return SurfaceAppearance(background = background, outlineClip = !stripRadius, borderWidths = widths)
+    return SurfaceAppearance(background = background, outlineClip = !stripRadius, borderWidths = widths, ownSides = mod.borderSides)
 }
 
 /**

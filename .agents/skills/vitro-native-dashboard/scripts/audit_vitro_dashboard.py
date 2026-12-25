@@ -875,6 +875,7 @@ def view_option_reasons(view: dict) -> list[str]:
     """What a view's own config holds that Vitro doesn't draw as HA does (NativeOptions.viewReasons)."""
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
     w.check(view, NATIVE_OPTIONS["view"], "", None)
+    w.check(view, NATIVE_OPTIONS["viewLayout"], "", None)
     return w.reasons
 
 
@@ -1626,6 +1627,29 @@ BORDER_DECLARATIONS = {"border", "border-style"} | {f"border-{side}{suffix}" for
 BORDER_STYLES = {"dashed", "dotted", "double", "groove", "ridge", "inset", "outset"}
 
 
+SIDE_WIDTH = re.compile(r"thin|medium|thick|0*\.?0+|\d*\.?\d+(?:px|r?em)")
+
+
+def readable_side_border(prop: str, value: str) -> bool:
+    """SideBorderValues.readable: whether Vitro reads the width and the color of one side's border."""
+    def color(word: str) -> bool:
+        return word == "currentcolor" or css_paint(word, "color")
+    words = [w for w, _ in css_parts(re.sub(r"\s+", " ", value), " ") if w]
+    if prop.endswith("-style"):
+        return True
+    if prop.endswith("-width"):
+        return all(SIDE_WIDTH.fullmatch(w) for w in words)
+    if prop.endswith("-color"):
+        return all(map(color, words))
+    return (value in ("initial", "unset", "inherit", "revert", "revert-layer")
+            or all(w in ("solid", "none", "hidden") or SIDE_WIDTH.fullmatch(w) or color(w) for w in words))
+
+
+def unread_side_border(prop: str, value: str) -> bool:
+    return (prop in COMPAT["cardSideBorderProperties"] and "__tpl__" not in value and "var(" not in value
+            and not readable_side_border(prop, value))
+
+
 def unsupported_mod_value(prop: str, value: str) -> bool:
     """CardCompat.checkDeclarations and checkCardValue for a mod-card's own surface."""
     if prop.startswith("--"):
@@ -1639,7 +1663,9 @@ def unsupported_mod_value(prop: str, value: str) -> bool:
         return (any(word in value for word in ("url(", "image-set(", "radial-gradient", "conic-gradient", "repeating-"))
                 or any(delimiter == "," for _, delimiter in css_parts(value, ",")))
     if prop in BORDER_DECLARATIONS:
-        return bool(BORDER_STYLES.intersection(value.split()))
+        return bool(BORDER_STYLES.intersection(value.split())) or unread_side_border(prop, value)
+    if prop in COMPAT["cardSideBorderProperties"]:
+        return unread_side_border(prop, value)
     if prop == "box-shadow":
         return "inset" in value
     if prop == "height":
@@ -1878,7 +1904,7 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bo
             if mod:
                 if unsupported_mod_value(prop, value):
                     return True
-            elif (prop == "animation" and value != "none" or prop == "border-image"
+            elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))):
                 return True
     return mod and unsupported_mod_placement(placement)

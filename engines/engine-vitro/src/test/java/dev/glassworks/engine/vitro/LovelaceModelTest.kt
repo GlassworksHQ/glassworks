@@ -788,6 +788,8 @@ class LovelaceModelTest {
         assertEquals(GaugeCardView.SEVERITY_RED, GaugeCardView.severityColor(rev, 5.0))
         assertEquals(GaugeCardView.SEVERITY_GREEN, GaugeCardView.severityColor(rev, 70.0))
         assertTrue(GaugeCardView.parseSeverity(null).isEmpty())
+        // A color HA doesn't have: `_computeSeverity` gives the normal color at any value.
+        assertTrue(GaugeCardView.parseSeverity(JSONObject("""{"red": 120, "amber": 0, "green": 60}""")).isEmpty())
     }
 
     @Test

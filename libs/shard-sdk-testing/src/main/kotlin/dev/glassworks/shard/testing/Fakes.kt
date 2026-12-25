@@ -67,7 +67,7 @@ public class FakeWords : Words {
 
 /** A [Claim] that's free unless a test says it isn't. */
 public class FakeClaim : Claim {
-    /** While false, [take] refuses, as a busy speaker or microphone does. Safe to set from any thread. */
+    /** While false, [take] refuses, as a busy microphone does. Safe to set from any thread. */
     @Volatile public var available: Boolean = true
 
     /** How many times the shard took it. */

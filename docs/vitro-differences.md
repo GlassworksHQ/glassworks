@@ -25,11 +25,25 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 |---|---|---|---|---|
 | A picture in an entities row that can't be loaded | An empty space (seen on its page) | The entity's icon | A row stays easy to recognize | #3930, `EntityRowViewTest` |
 
+## Themes
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A size, shadow or color no browser can read, such as `--ha-entity-toggle-switch-size: banana`, on switches, sliders, headings or a tile's text | A switch shrinks to a line, a slider loses its track or its color, and a shadow is gone (measured on its page) | What Home Assistant draws without the variable. The log names an unreadable size or shadow once | A typo in a theme shouldn't make a switch hard to use | #3878, `ThemeSwitchesTest` |
+
 ## Text
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | Where a line of Thai breaks in a narrow entities row | GeckoView finds Thai words with a language model, which can split one: "พฤศจิกายน" (November) loses its last letter to the next line at 150 px (seen on its page) | The word stays whole, as Android's dictionary has it | Matching it would mean shipping GeckoView's model, to break inside a word. Most text breaks the same in both | #4092, no test |
+
+## Cards
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
+| A single-line GitHub alert (`> [!NOTE] Hello`) in a to-do item's description | Drops the whole paragraph and shows an empty alert box (read in `ha-markdown-element.ts`'s `_gitHubMarkdownAlerts`) | Keeps `"Hello"` as the alert's text | Dropping the user's words into an empty alert loses content | #3774, `TodoDescriptionTest` |
+| A calendar card whose `entities` are maps (`- entity: calendar.meals`) | It asks for a calendar with no such name and shows an error (read in `hui-calendar-card.ts` and `data/calendar.ts`) | The calendar named in `entity` | The dashboard's author meant that one, and other cards take the same form | #861, `LovelaceModelTest` |
 
 ## Tile features
 
@@ -40,6 +54,14 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | A script's `button` feature that needs a field its `data` doesn't fill | More Info opens with `data` filled in (read in the source, not tried) | More Info opens without it | Vitro hands that dialog over to Home Assistant's page, which it can't give the data | #3641, `TileActionFeaturesTest` |
 | A lawn mower's start button for a screen reader | It has no name: the text it asks for doesn't exist (read in the source) | "Start mowing" | A button needs a name | #3641, `TileMachineFeaturesTest` |
 | A light's own default colors, for a light that's missing when the page opens | The row stays empty until its registry entry changes (read in the source, not tried) | The colors come with the light | An empty row looks broken | #3641, `TileLightFeaturesTest` |
+| The eyedropper on a light's color wheel | The browser's own color chooser (`<input type="color">`), another one in each browser | A color wheel and a field for the color's hex code; nothing is sent until OK | The chooser belongs to the browser, and the dialog stays Vitro's own | #2238, `MoreInfoLightTest` |
+
+## Energy
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| One of the energy cards' reads is refused, such as the comparison, the power or the CO₂ share | Every energy card stays as it was, or empty, until the next hour (read in the source, not tried) | The cards that don't need it have their energy. One that does keeps what it has for that period, or says "Failed to load data". That read is asked again after 30 seconds, 2 minutes, then every 10 | Nobody reloads the page on a wall panel | #3635, `EnergyCollectionTest`, `EnergyChartsTest` |
+| The energy summary of the Home dashboard, beside a card with its `collection_key` (`energy_home_dashboard`) | It shares that collection, so a period picked there is shown as today's energy (read in the source, not tried) | It has a collection of its own, always today's | The summary means today | #4057, `HomeSummaryCardTest` |
 
 ## Custom cards
 
@@ -50,3 +72,4 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | swipe-card with `loop`, swiped back from the first card | The number says "3 / 3", but the card is empty until the next touch (filmed on its page, swipe-card 5.0.0) | The last card shows | The empty card is a fault of the original: it shows a copy that was never filled in | #3898, `SwipeCardTest` |
 | A `card_mod` style written for Mushroom 4 (`mushroom-shape-icon` or `.primary` on a template card) | Works with Mushroom 4. With Mushroom 5 it does nothing: those parts are gone (tried on its page, Mushroom 5.3.0) | Does nothing, whichever version Home Assistant has | Vitro draws Mushroom's cards as version 5 does. The checker says "has no effect in Mushroom 5" | #4011, `NativeOptionsTest` |
 | The number over the slider in slider-entity-row | It shows at the first touch (read in the source, not tried) | It shows once the finger slides 4 px along it | Until then the finger may be about to scroll the page | #3881, `ThumbLabelTest` |
+| A Mushroom climate card squeezed to ~71 CSS px wide (a 2-column row at 150 px) with both temperature controls and `hvac_modes` | The 42 px mode-switch button leaves a 12 px sliver of the temperature pill showing a cut fragment such as `"2."` (seen on its page, Mushroom 5.3.0) | Drops the 0-px temperature pill and shows the mode-switch button alone | A cut fragment of a number helps nobody | #3682, `MushroomClimateAndChipsNativeTest` |

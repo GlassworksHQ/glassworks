@@ -56,13 +56,16 @@ class LogbookPanelViewTest {
     private var manifests: JSONArray? = null
     private var typeStates: JSONArray? = null
 
+    /** What the panel asked Home Assistant for the state of. */
+    private val watched = ArrayList<String>()
+
     private fun panel(
         path: String = url, wide: Boolean = false, budget: Long = Long.MAX_VALUE, causes: List<String> = emptyList(),
         store: EntityStore = EntityStore(), theme: ResolvedTheme = testTheme(),
         reroute: (String) -> String? = { null }, worker: java.util.concurrent.Executor = java.util.concurrent.Executor { it.run() },
     ): LogbookPanelView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val session = testSession(store = store, now = { now }, callWs = { msg, done ->
+        val session = testSession(store = store, now = { now }, watchEntity = { watched += it }, callWs = { msg, done ->
             when (msg.optString("type")) {
                 "get_states" -> done(typeStates != null, typeStates, null)
                 "frontend/get_translations" -> done(true, JSONObject().put("resources", JSONObject()), null)
@@ -143,8 +146,60 @@ class LogbookPanelViewTest {
         assertTrue(HaText.ui("ui.panel.logbook.change_sources") !in texts(v))
     }
 
+    /**
+     * The panel opened for an entity the dashboard doesn't have: its state is asked for, also with nothing to list, and the
+     * source gets its name and icon as it comes. It stood there by its id, with a circle.
+     */
+    @Test
+    fun aSourceTheDashboardDoesntHaveGetsItsNameOnceItsStateComes() {
+        val store = EntityStore()
+        val v = panel("/logbook?entity_id=binary_sensor.front_door&start_date=2026-11-11T16%3A00%3A00.000Z&end_date=2026-11-12T16%3A00%3A00.000Z", wide = true, store = store)
+        subs.last().event(events(0), true)
+        settle(v)
+        assertTrue("${texts(v)}", "binary_sensor.front_door" in texts(v))
+        assertTrue("$watched", "binary_sensor.front_door" in watched)
+        store.putLocal(EntityState("binary_sensor.front_door", "off", mapOf("device_class" to "door", "friendly_name" to "Front Door")))
+        settle(v)
+        assertTrue("${texts(v)}", "Front Door" in texts(v) && "binary_sensor.front_door" !in texts(v))
+    }
+
     private fun changeSources(panel: View) = all(panel).filterIsInstance<TextView>()
         .single { it.text.toString() == HaText.ui("ui.panel.logbook.change_sources") }
+
+    /** `_openSources` (#1960): the pane that is already there is outlined, for a second and a half. */
+    @Test
+    fun changeSourcesPointsAtThePaneThatIsOpen() {
+        val v = panel(wide = true)
+        subs.last().event(events(0), true)
+        settle(v)
+        if (v.sourcesPaneView == null) {
+            changeSources(v).performClick()
+            settle(v)
+            assertFalse("opening it is enough", v.highlight.shown)
+        }
+        val pane = v.sourcesPaneView!!
+        changeSources(v).performClick()
+        assertTrue(v.highlight.shown)
+        assertTrue("it stays open", v.sourcesPaneView === pane)
+        // The row alone: in a bitmap its parents would leave out its overlay, which a screen's canvas draws.
+        val row = pane.parent as View
+        val bmp = android.graphics.Bitmap.createBitmap(row.width, row.height, android.graphics.Bitmap.Config.ARGB_8888)
+        row.draw(android.graphics.Canvas(bmp))
+        val at = android.graphics.Rect(pane.left, pane.top, pane.right, pane.bottom)
+        val primary = testTheme().primaryColor
+        assertEquals("its start edge", primary, bmp.getPixel(at.left, at.centerY()))
+        assertEquals("its end border", primary, bmp.getPixel(at.right, at.centerY()))
+        assertTrue("2 px of it", bmp.getPixel(at.left + 2, at.centerY()) != primary)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        assertFalse(v.highlight.shown)
+        // Closed before the time is up, it would stand over the results.
+        changeSources(v).performClick()
+        assertTrue(v.highlight.shown)
+        // The chip in its header.
+        all(v.sourcesPaneView!!).first { it.hasOnClickListeners() }.performClick()
+        assertTrue(v.sourcesPaneView == null)
+        assertFalse(v.highlight.shown)
+    }
 
     @Test
     fun changeSourcesUsesTheLightLabelColorAndRespectsTheThemeOverride() {
