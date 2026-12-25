@@ -234,8 +234,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             (ctx.cardLayout == "grid" || ctx.viewType == null || ctx.viewType == "panel")
         val h = if (fills) 0 else if (autoHeight) WRAP_CONTENT else (400f * ctx.dp).roundToInt()
         val w = if (fills) 1f else 0f
-        // `height: calc(100% - var(--header-height))`: under a title of spaces it still leaves the room of the title's line.
-        val under = if (fills && config.title?.collapses() == true) ctx.px(24f * 1.2f) else 0
+        val under = if (fills && config.title?.collapses() == true) ctx.px(28.8f) else 0 // `100% - var(--header-height)`, the line's room too
         if (lp.height != h || lp.weight != w || lp.bottomMargin != under) { lp.height = h; lp.weight = w; lp.bottomMargin = under }
         val wide = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
             MeasureSpec.getSize(widthMeasureSpec) / ctx.dp >= DESKTOP_WIDTH
