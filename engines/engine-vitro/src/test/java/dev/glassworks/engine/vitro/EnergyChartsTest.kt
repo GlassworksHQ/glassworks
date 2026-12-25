@@ -1013,6 +1013,89 @@ class EnergyChartsTest {
         assertEquals("a fifth of the day", 0.2, chart(c).builtScene!!.span / day, 0.01)
     }
 
+    /** The graph thread at a stop: [reached] once it has done all it was given before, going on with [free]. */
+    private inner class Stop {
+        private val here = java.util.concurrent.CountDownLatch(1)
+        private val on = java.util.concurrent.CountDownLatch(1).also { held += it }
+        init { GraphWork.run(ctx.main, { here.countDown(); on.await() }) {} }
+        fun reached() = assertTrue("the graph thread came", here.await(20, java.util.concurrent.TimeUnit.SECONDS))
+        fun free() = on.countDown()
+    }
+
+    /** What has come from the graph thread is taken in, and a step of a zoom gets its frame. */
+    private fun frame() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(40))
+
+    private fun powerCard(): CardSurface {
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
+        growth = growth + mapOf("sensor.grid_power" to List(48) { 0.4 + it / 100.0 })
+        put("sensor.grid_power", "Grid power", "400", "W")
+        return show(card("power-sources-graph"))
+    }
+
+    /** A step of the old day's zoom that's drawn as the new day comes is too late: the old day isn't seen again. */
+    @Test
+    fun aLateStepOfThePeriodBeforeIsntShown() {
+        val c = powerCard()
+        val today = chart(c).builtScene!!.from
+        var stop = Stop()
+        /** The graph thread does what it has, and the main thread what comes of it. */
+        fun step() { val next = Stop(); stop.free(); next.reached(); stop = next; frame() }
+        val collection = ctx.session.energyCollection("energy_lovelace")
+        val day = 86_400_000L
+        collection.setPeriod(six - 6 * 3_600_000L - day, six - 6 * 3_600_000L - 1)
+        collection.refresh()
+        frame()
+        // Its sums, then its series. Its lines are next, and a finger zooms the day that still shows.
+        step()
+        step()
+        assertEquals("still today", today, chart(c).builtScene!!.from, 0.0)
+        host(c).show(20.0, 60.0)
+        frame()
+        step()
+        assertTrue("the day before from now on", chart(c).builtScene!!.from < today - day / 2)
+        stop.free()
+        idle()
+        assertTrue(chart(c).builtScene!!.from < today - day / 2)
+    }
+
+    /** While a step waits for its lines, the box is by what shows. */
+    @Test
+    fun theBoxIsByTheStepThatShows() {
+        val c = powerCard()
+        fun said(x: Float): String { tapOnly(c, x); return tip().orEmpty().lines().first() }
+        val whole = said(200f)
+        host(c).show(20.0, 60.0)
+        idle()
+        val part = said(200f)
+        assertTrue("$whole, $part", whole != part && part.isNotEmpty())
+        host(c).show(0.0, 100.0)
+        idle()
+        assertEquals(whole, said(200f))
+        val first = Stop()
+        first.reached()
+        host(c).show(20.0, 60.0)
+        frame()
+        val second = Stop()
+        host(c).show(20.0, 40.0)
+        frame()
+        first.free()
+        second.reached()
+        frame()
+        val shows = chart(c).builtScene!!
+        assertEquals("two fifths of the day show, the last step is still to come", 0.4, shows.span / 86_400_000.0, 0.02)
+        assertEquals(part, said(200f))
+        second.free()
+        idle()
+    }
+
+    /** [tap] that doesn't wait for the graph thread. */
+    private fun tapOnly(card: View, x: Float) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        val at = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(at, at, action, x * ctx.dp, 60f * ctx.dp, 0).let { chart(card).dispatchTouchEvent(it); it.recycle() }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
     @Test
     fun aPowerChartsAreaHasItsLinesNamedColor() {
         // docs/vitro-differences.md: Home Assistant can't make the area's color from a name (`hex2rgb`), and draws it with none.
