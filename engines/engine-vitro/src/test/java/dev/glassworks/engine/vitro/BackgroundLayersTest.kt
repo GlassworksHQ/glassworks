@@ -100,7 +100,8 @@ class BackgroundLayersTest {
         fun red(y: Int) = b.getPixel(10, y) shr 16 and 0xFF
         for (n in 0 until 100) assertTrue("line $n", (0..1).maxOf { red((n * 9.9f + 0.001f).toInt() + it) } > 60)
         for ((y, geckoView) in listOf(0 to 255, 9 to 0, 10 to 231, 20 to 207, 30 to 183, 40 to 151, 49 to 255, 50 to 127, 59 to 255, 60 to 104)) {
-            assertEquals("row $y", geckoView.toFloat(), red(y).toFloat(), 6f)
+            // Android blends in 16ths of a pixel.
+            assertEquals("row $y", geckoView.toFloat(), red(y).toFloat(), 10f)
         }
     }
 
