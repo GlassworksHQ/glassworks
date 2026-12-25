@@ -24,7 +24,7 @@ export function cardTap(c) {
 }
 
 /** The cards whose charts zoom by themselves, and their element. */
-const ZOOMED = { 'history-graph': 'hui-history-graph-card' };
+const ZOOMED = { 'history-graph': 'hui-history-graph-card', 'statistics-graph': 'hui-statistics-graph-card' };
 
 /**
  * `card_zoom: true` of case [c], checked (#3784): every chart of its card, or of its More Info's history, shows 40 to 60 % of

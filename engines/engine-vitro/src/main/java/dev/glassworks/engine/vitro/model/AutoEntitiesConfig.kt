@@ -4,8 +4,11 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 internal object AutoEntitiesConfig {
     private const val MAX_RULE_DEPTH = 32
@@ -17,6 +20,30 @@ internal object AutoEntitiesConfig {
     // v1.16.1 (360722dc5), main.ts:167–171 spreads card last. Even an empty list overrides the matches.
     internal fun generatedParam(raw: JSONObject): String? =
         cardParam(raw).takeUnless { raw.optJSONObject("card")?.has(it) == true }
+
+    /** Every rule of auto-entities 1.16.1 (`src/filter.ts`, `RULES`), drawn natively or not. */
+    private val RULES = setOf(
+        "type", "options", "sort", "domain", "entity_id", "state", "name", "group", "attributes", "not", "and", "or", "device",
+        "device_manufacturer", "device_model", "area", "floor", "level", "entity_category", "last_changed", "last_updated",
+        "last_triggered", "integration", "hidden_by", "label",
+    )
+
+    /**
+     * What `setConfig` throws for the first rule it doesn't know among the entries' own keys (`state 2` is `state`), or null.
+     * It looks no deeper: inside `not`, `or` and `and` such a rule matches nothing. An entry with a `type` is a row.
+     */
+    internal fun unknownRule(raw: JSONObject): String? {
+        val filter = raw.optJSONObject("filter") ?: return null
+        for (list in listOf("include", "exclude")) {
+            val entries = filter.optJSONArray(list) ?: continue
+            for (i in 0 until entries.length()) {
+                val entry = entries.optJSONObject(i)?.takeUnless { it.has("type") } ?: continue
+                entry.keys().asSequence().firstOrNull { it.trim().substringBefore(' ') !in RULES }
+                    ?.let { return T("vitro.error.unknown_rule", "rule" to it, "list" to list, "index" to "$i") }
+            }
+        }
+        return null
+    }
 
     /** Regex source auto-entities' `match.ts` builds from a pattern string (`$$`, `/regex/`, or `*` glob), else null. */
     internal fun regexBody(v: Any?): String? {

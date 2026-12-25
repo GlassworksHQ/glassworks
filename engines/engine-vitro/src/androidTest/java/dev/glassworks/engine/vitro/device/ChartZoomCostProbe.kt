@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.HaTimelineChart
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.LineChartSpec
+import dev.glassworks.engine.vitro.cards.StatisticsChartData
 import dev.glassworks.engine.vitro.cards.TimeAxis
 import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineRow
@@ -75,6 +76,21 @@ class ChartZoomCostProbe {
         }
     }
 
+    private fun statistics(bars: Boolean, widthCss: Float, density: Float): StatisticsChartData.Prepared {
+        val r = Random(1)
+        val step = 300_000L
+        val rows = JSONArray(List(8_640) { i ->
+            val v = 20 + 4 * sin(i / 230.0) + r.nextDouble()
+            JSONObject().put("start", end - (8_640 - i) * step).put("end", end - (8_639 - i) * step).put("mean", v).put("min", v - 1).put("max", v + 1)
+        })
+        val id = "sensor.t"
+        return StatisticsChartData.prepare(StatisticsChartData.Input(
+            ids = listOf(id), result = JSONObject().put(id, rows), statTypes = listOf("mean", "min", "max"), hideLegend = true, names = mapOf(id to "T"),
+            current = mapOf(id to null), statUnits = mapOf(id to "°C"), unit = "°C", colors = listOf(0xFF4269D0.toInt()), nowMs = end,
+            minYAxis = null, maxYAxis = null, fitYData = false, period = "5minute", bars = bars,
+        ), widthCss, density)
+    }
+
     private fun chartIn(v: View): ZoomableChart? =
         v as? ZoomableChart ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { chartIn(g.getChildAt(it)) } }
 
@@ -89,13 +105,15 @@ class ChartZoomCostProbe {
      * takes its room from the plot, and `last` the one that shows all of it again. A finger is on the chart from the first step
      * to the last, as in a pinch: without one each step would count as a zoom that's over, and a card draws itself anew then.
      * `lift` is that, once, as the finger goes. Five rounds, each on a chart of its own,
-     * then five of a history graph card in a slot of 8 rows (`slot`), which measures its chart twice whenever it's laid out.
+     * then five of a history graph card in a slot of 8 rows (`slot`), which measures its chart twice whenever it's laid out,
+     * and of a statistics graph of 30 days in five-minute steps, its bands (`bands`) and as bars (`bars`): both are sampled
+     * again from all their points for each window.
      */
     @Test fun oneStepOfACard() {
         assumeTrue("-e chart_zoom true", InstrumentationRegistry.getArguments().getString("chart_zoom") == "true")
         val activity = ins.startActivitySync(Intent(ins.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as ParityActivity
         try {
-            for (slot in listOf(false, true)) for (round in 0..4) {
+            for (kind in listOf("card", "slot", "bands", "bars")) for (round in 0..4) {
                 lateinit var root: ViewGroup
                 ins.runOnMainSync {
                     var stream: ((JSONObject, Boolean) -> Unit)? = null
@@ -106,7 +124,7 @@ class ChartZoomCostProbe {
                     )
                     val width = minOf(activity.resources.displayMetrics.widthPixels, ctx.px(500f))
                     activity.root.removeAllViews()
-                    if (slot) {
+                    if (kind == "slot") {
                         val ids = (1..4).map { "sensor.t$it" }
                         for (id in ids) ctx.store.putLocal(EntityState(id, "20", mapOf("unit_of_measurement" to "°C")))
                         root = HistoryGraphCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "history-graph").put("hours_to_show", 168)
@@ -115,6 +133,10 @@ class ChartZoomCostProbe {
                         val states = JSONObject()
                         ids.forEachIndexed { i, id -> states.put(id, JSONArray(values(i + 1).map { JSONObject().put("s", it[1].toString()).put("lu", it[0] / 1000) })) }
                         checkNotNull(stream) { "the card asked for no history" }(JSONObject().put("states", states), true)
+                    } else if (kind != "card") {
+                        val out = statistics(bars = kind == "bars", width / ctx.dp, ctx.dp)
+                        root = ZoomableChart(ctx).apply { draw(250f) { z, w, h -> out.bars?.scene(w, h, ctx, z) ?: HaLineChart.scene(out.spec(250f, z), w, ctx, h) } }
+                        activity.root.addView(root, FrameLayout.LayoutParams(width, WRAP_CONTENT))
                     } else {
                         val spec = LineChartSpec((1..4).map { line(it, width.toDouble()) }, start, end, "°C", 250f, false)
                         root = ZoomableChart(ctx).apply { draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) } }
@@ -155,7 +177,7 @@ class ChartZoomCostProbe {
                 check(done.await(60, TimeUnit.SECONDS)) { "the steps never ended" }
                 val lift = times.takeLast(3).max()
                 val steps = times.drop(2).dropLast(5).sorted()
-                Log.i("ChartZoomCost", "${if (slot) "slot" else "card"} round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f, lift %.1f ms".format(java.util.Locale.ROOT,
+                Log.i("ChartZoomCost", "$kind round $round: first %.1f, median %.1f, p95 %.1f, max %.1f, last %.1f, lift %.1f ms".format(java.util.Locale.ROOT,
                     times.take(2).max(), steps[steps.size / 2], steps[steps.size * 95 / 100], steps.last(), times.dropLast(3).takeLast(2).max(), lift))
             }
         } finally {
