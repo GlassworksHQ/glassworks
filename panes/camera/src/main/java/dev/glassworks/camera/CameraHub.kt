@@ -310,7 +310,7 @@ class CameraHub(
             val inUse = e.reason == CameraAccessException.CAMERA_IN_USE || e.reason == CameraAccessException.MAX_CAMERAS_IN_USE ||
                 e.reason == CameraAccessException.CAMERA_DISCONNECTED
             val reason = e.reason
-            fail("camera unavailable ($reason)", waitFor = id.takeIf { inUse }, counts = !elsewhere && blamesCamera(e)) {
+            fail("camera unavailable ($reason)", waitFor = id.takeIf { inUse }, counts = !inUse && !elsewhere && reason != CameraAccessException.CAMERA_DISABLED) {
                 cameraText("camera.problem.unavailable", "reason" to reason)
             }
         }
@@ -509,7 +509,7 @@ class CameraHub(
                         watchSilence(gen, deadline.nextCheck(SystemClock.elapsedRealtime()))
                     } catch (e: Exception) {
                         val reason = e.javaClass.simpleName
-                        fail("camera session failed: $reason", counts = encoder == null && blamesCamera(e)) { cameraText("camera.problem.session", "reason" to reason) }
+                        fail("camera session failed: $reason", counts = encoder == null && sessionBlamesCamera(e)) { cameraText("camera.problem.session", "reason" to reason) }
                     }
                 }
                 override fun onConfigureFailed(s: CameraCaptureSession) {
@@ -524,7 +524,7 @@ class CameraHub(
         } catch (e: Exception) {
             configuring = false
             val reason = e.javaClass.simpleName
-            fail("camera session failed: $reason", counts = encoder == null && blamesCamera(e)) { cameraText("camera.problem.session", "reason" to reason) }
+            fail("camera session failed: $reason", counts = encoder == null && sessionBlamesCamera(e)) { cameraText("camera.problem.session", "reason" to reason) }
         }
     }
 
@@ -702,13 +702,13 @@ class CameraHub(
         handler.postDelayed(::settle, wait)
     }
 
-    /** Whether [e] says something about the camera: not a service that died, another app, a setting, or a camera closed meanwhile. */
-    private fun blamesCamera(e: Exception): Boolean = when (e) {
-        is CameraAccessException -> e.reason != CameraAccessException.CAMERA_IN_USE && e.reason != CameraAccessException.MAX_CAMERAS_IN_USE &&
-            e.reason != CameraAccessException.CAMERA_DISCONNECTED && e.reason != CameraAccessException.CAMERA_DISABLED
-        is SecurityException, is IllegalStateException -> false
-        else -> true
-    }
+    /**
+     * Whether [e], from an open camera's session, says something about the camera. Android's own errors don't, whatever
+     * their reason: once its camera service dies, a session throws CAMERA_ERROR before onError tells the two apart
+     * (AOSP CameraDeviceImpl.checkIfCameraClosedOrInError). Nor does a camera closed meanwhile.
+     */
+    private fun sessionBlamesCamera(e: Exception): Boolean =
+        e !is CameraAccessException && e !is SecurityException && e !is IllegalStateException
 
     private fun forget(camera: CameraDevice) {
         if (device === camera) { device = null; session = null }

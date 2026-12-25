@@ -237,16 +237,21 @@ class CameraHubTest {
 
     @Config(shadows = [RefusingSessions::class])
     @Test fun aCameraThatRefusesPicturesNeverWorked() =
-        assertTrue(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_ERROR), encoder = false))
+        assertTrue(sessionsFail(IllegalArgumentException("no such picture size"), encoder = false))
 
     /** It may refuse the stream and still give pictures. */
     @Config(shadows = [RefusingSessions::class])
     @Test fun aCameraThatRefusesTheStreamIsStillThere() =
-        assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_ERROR), encoder = true))
+        assertFalse(sessionsFail(IllegalArgumentException("no such picture size"), encoder = true))
 
     @Config(shadows = [RefusingSessions::class])
     @Test fun aCameraServiceThatDiesDuringTheSessionDoesntCount() =
         assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_DISCONNECTED), encoder = false))
+
+    /** The session hears of the dead service as a plain error, before the callback that says it was the service. */
+    @Config(shadows = [RefusingSessions::class])
+    @Test fun aPlainErrorDuringTheSessionDoesntCount() =
+        assertFalse(sessionsFail(CameraAccessException(CameraAccessException.CAMERA_ERROR), encoder = false))
 
     @Config(shadows = [RefusingSessions::class])
     @Test fun aCameraClosedDuringTheSessionDoesntCount() =
