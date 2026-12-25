@@ -44,10 +44,16 @@ class SetupLightTest {
             val path = LineIcon.Tinted::class.java.getDeclaredField("fitted").apply { isAccessible = true }.get(d) as Path
             val lines = PathMeasure(path, false)
             var length = 0f
-            do length += lines.length while (lines.nextContour())
+            val at = FloatArray(2)
+            do {
+                // The line itself, every pixel of it: a curve's handles may lie outside the grid.
+                for (px in 0..lines.length.toInt()) {
+                    lines.getPosTan(px.toFloat(), at, null)
+                    assertTrue("$i at ${at.toList()}", at.all { it in 25f..215f })
+                }
+                length += lines.length
+            } while (lines.nextContour())
             assertTrue("$i has lines, $length long", length > 100f)
-            val r = android.graphics.RectF().also { path.computeBounds(it, true) }
-            assertTrue("$i: $r", r.left >= 15f && r.top >= 15f && r.right <= 225f && r.bottom <= 225f)
         }
     }
 }
