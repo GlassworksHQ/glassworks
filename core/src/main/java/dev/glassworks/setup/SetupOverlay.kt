@@ -233,7 +233,11 @@ class SetupOverlay(
 
     private fun under(top: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(top) }
 
-    private val column = SetupColumn(context, listOf(cardLabel, cardTitle, cardBody), code, listOf(slot, status, foot), buttons)
+    /** Whoever signed in, by the first letter of their name, over "Hi". */
+    private val face = g.text(27f, 0xFF20140A.toInt(), 600).apply { gravity = Gravity.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private val faceRow = FrameLayout(context).apply { addView(face, LayoutParams(px(66f), px(66f))); layoutParams = under(0f).apply { bottomMargin = px(16f) } }
+
+    private val column = SetupColumn(context, listOf(cardLabel, faceRow, cardTitle, cardBody), code, listOf(slot, status, foot), buttons)
 
     /** The words' place: it fades with the screen, the [column] in it with its own step. */
     private val words = FrameLayout(context).apply { clipChildren = false; addView(column, LayoutParams(-1, -1)) }
@@ -261,8 +265,6 @@ class SetupOverlay(
         addView(spinner, LinearLayout.LayoutParams(px(20f), px(20f)).apply { marginEnd = px(13f); topMargin = px(4f); bottomMargin = px(4f) })
         addView(waitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    private val face = g.text(27f, 0xFF20140A.toInt(), 600).apply { gravity = Gravity.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-    private val faceRow = FrameLayout(context).apply { addView(face, LayoutParams(px(66f), px(66f))) }
     private val urlField = EditText(context).apply {
         textSize = 17f
         typeface = Inter.typeface(context, Inter.REGULAR, 17f)
@@ -792,7 +794,7 @@ class SetupOverlay(
 
     /** What the step being drawn uses of the pieces every step shares. */
     private val used = HashSet<View>()
-    private val shared by lazy { listOf(cardLabel, cardBody, code, foot) + buttons }
+    private val shared by lazy { listOf(cardLabel, faceRow, cardBody, code, foot) + buttons }
 
     /** Draws the step. A redraw touches only what changed: the focus stays, and nothing is read out again. */
     private fun draw(m: Model, stepChanged: Boolean) {
@@ -925,8 +927,9 @@ class SetupOverlay(
         if (name != null) {
             face.text = name.take(1).uppercase()
             face.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFFFCD9B6.toInt(), 0xFFF59E5B.toInt())).apply { shape = GradientDrawable.OVAL }
-            setContent(faceRow)
-        } else setContent(null)
+            used += faceRow
+        }
+        setContent(null)
     }
 
     private fun host(url: String?) = url?.substringAfter("://")?.substringBefore('/').orEmpty()
