@@ -14,7 +14,14 @@ import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.platform.Platform
 
 /** One outer layer of a CSS `box-shadow`, its lengths in CSS px. */
-internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val spread: Float, val color: Int)
+internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val spread: Float, val color: Int) {
+    /** An elevation has neither a ring round the card nor a color: its shade is a dark one. */
+    val pastElevation: Boolean get() = spread > 0f || maxOf(Color.red(color), Color.green(color), Color.blue(color)) > DARK
+
+    private companion object {
+        const val DARK = 0x40
+    }
+}
 
 /**
  * The `box-shadow` of a card nothing fills (#3533), as CSS draws it: only outside the border box, so nothing of it shows
@@ -96,13 +103,17 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
 
 /**
  * The card's `box-shadow`, [css]: [elevationDp] while something fills the card, else drawn round its corners of [radiusDp]
- * ([BoxShadows]), at the card's own place among its neighbours, as CSS paints it.
+ * ([BoxShadows]), at the card's own place among its neighbours, as CSS paints it. One the card sets itself ([own]) is
+ * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow.
  */
-internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float) {
+internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false) {
     val was = drawsShadow
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
-    (background as? HaCardDrawable)?.boxShadows = layers?.let { BoxShadows(it, dp) }
+    (background as? HaCardDrawable)?.let { surface ->
+        surface.boxShadows = layers?.let { BoxShadows(it, dp) }
+        if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
+    }
     elevation = if (drawsShadow) 0f else elevationDp * dp
     if (was == drawsShadow) return
     // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]).

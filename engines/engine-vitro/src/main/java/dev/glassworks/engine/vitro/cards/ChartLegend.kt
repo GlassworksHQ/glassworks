@@ -94,6 +94,7 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
+        ownFontLineHeight() // `line-height: 1.25rem`
     }
     private val chipIcon = MdiIconView(ctx.context)
 

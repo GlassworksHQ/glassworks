@@ -1091,9 +1091,18 @@ object ThemeResolver {
     fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
         val key = CardModKey(css, vars, theme)
         synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, vars, it) } ?: vars)
+        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, declaredVars(css, vars, it), it) } ?: vars, theme != null)
         synchronized(cardModCache) { cardModCache[key] = parsed }
         return parsed
+    }
+
+    /**
+     * [vars] without the defaults Vitro gives names Home Assistant's page declares nowhere ([ThemeDefaults.ownNames], such as
+     * `--ha-card-background`), where neither the theme nor a card around sets them: a [css] that names one finds nothing.
+     */
+    private fun declaredVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
+        val filled = ThemeDefaults.ownNames.filter { it in css && it !in theme.themeDeclared && it in vars && vars[it] == theme.vars[it] }
+        return if (filled.isEmpty()) vars else vars - filled.toSet()
     }
 
     /** [vars] and, only for a [css] that names one they lack, Home Assistant's own of those names under [theme]. */
@@ -1123,7 +1132,27 @@ object ThemeResolver {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CardModKey, CardModStyle>?) = size > CARD_MOD_CACHE
     }
 
-    private fun parseCardModUncached(css: String, vars: Map<String, String>): CardModStyle {
+    /** The card_mod properties a card takes from what's around it: `unset` is that, no value of the card's own. */
+    private val INHERITED = setOf("color", "font-size", "font-weight", "font-family", "letter-spacing", "text-align")
+
+    /** What `unset` and `initial` make of the others, where it isn't the keyword itself. */
+    private val INITIAL: Map<String, String> = buildMap {
+        for (n in listOf("padding", "margin")) for (side in listOf("", "-top", "-right", "-bottom", "-left")) put(n + side, "0px")
+        for (n in listOf("border-radius", "gap", "grid-gap", "row-gap")) put(n, "0px")
+        for (n in listOf("background", "background-color", "background-image", "box-shadow", "backdrop-filter", "transition", "transform")) put(n, "none")
+        put("opacity", "1")
+        put("position", "static")
+    }
+    private val RESET = setOf("unset", "initial", "revert")
+
+    /** A template inside a variable's name: which one it is, only Home Assistant's answer tells. */
+    private val TEMPLATED_NAME = Regex("""var\(\s*--[\w-]*\{[{%]""")
+
+    /**
+     * [css] with [vars], which are all there are when [complete]: then a declaration whose `var()` has neither a value nor a
+     * fallback is invalid at computed-value time, which in CSS is `unset` ([INHERITED], [INITIAL]), and not one that isn't there.
+     */
+    private fun parseCardModUncached(css: String, vars: Map<String, String>, complete: Boolean): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1151,11 +1180,20 @@ object ThemeResolver {
         val rawScope = if (rawCustom.isEmpty()) vars else (vars + rawCustom).let { if (cyclic.isEmpty()) it else it - cyclic }
         val custom = rawCustom.mapValues { resolveValue(it.value, rawScope, 0) }
         val scope = if (custom.isEmpty()) vars else (vars + custom).let { if (cyclic.isEmpty()) it else it - cyclic }
+        val knowsAll = complete && !TEMPLATED_NAME.containsMatchIn(css)
+
+        /** [value], a declaration of [name] that won: with its variables, and as what it is unset; null then for an inherited one. */
+        fun computed(name: String, value: String): String? {
+            if (knowsAll && needsMissing(value) { it in scope }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
+            val resolved = resolveValue(value, scope, 0)
+            return if (resolved.lowercase(Locale.ROOT) in RESET) INITIAL[name] ?: resolved else resolved
+        }
+
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
             val values = declList.filter { it.first == name }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
-            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { resolveValue(it, scope, 0) }
+            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
 
         /**
@@ -1176,7 +1214,9 @@ object ThemeResolver {
                 }
             }
             val (name, raw) = best ?: return null
-            return raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() }?.let { name to resolveValue(it, scope, 0) }
+            val value = raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() } ?: return null
+            // A border's sides see to a missing variable themselves ([parseBorderSides]).
+            return name to if (name.startsWith("border")) resolveValue(value, scope, 0) else computed(name, value) ?: return null
         }
 
         // `background` resets the image and the color; `background-image` and `background-color` set one each. Which
