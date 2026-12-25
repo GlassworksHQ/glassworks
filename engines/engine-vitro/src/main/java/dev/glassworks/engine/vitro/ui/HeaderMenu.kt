@@ -280,7 +280,12 @@ internal class HaDropdown(
     /** A `wa-divider` between groups: 1 px of the menu's border color, a quarter of its text size over and under it. */
     fun addDivider() {
         val space = Math.round(size * .25f * dp)
-        rows.addView(View(context).apply { setBackgroundColor(theme.color("ha-color-border-neutral-quiet")) },
+        val line = object : View(context) {
+            // As wide as the rows make the menu: a plain view would ask for all the room there is.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+                setMeasuredDimension(if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0, MeasureSpec.getSize(heightMeasureSpec))
+        }
+        rows.addView(line.apply { setBackgroundColor(theme.color("ha-color-border-neutral-quiet")) },
             LinearLayout.LayoutParams(MATCH_PARENT, px(1f).coerceAtLeast(1)).apply { topMargin = space; bottomMargin = space })
     }
 

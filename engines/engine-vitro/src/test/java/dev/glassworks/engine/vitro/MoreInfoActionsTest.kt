@@ -26,11 +26,13 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
 /** The gear and the menu of More Info's header (#2473): who sees them, and where each row leads. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1200dp-h800dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoreInfoActionsTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore()
@@ -161,6 +163,25 @@ class MoreInfoActionsTest {
         userWatches.toList().forEach { it() }
         idleMainLooper()
         assertTrue(button(sheet, word("settings")) != null)
+    }
+
+    /** The lines between the groups are as wide as the rows, and don't make the menu wider. */
+    @Test fun theMenuIsAsWideAsItsRows() {
+        fun width(id: String): Pair<Int, List<View>> {
+            val popup = menu(open(id))
+            val views = all(popup.contentView)
+            val row = views.first { it.contentDescription == word("related") }
+            val list = row.parent as ViewGroup
+            return (list.width to (0 until list.childCount).map { list.getChildAt(it) }).also { popup.dismiss(); idleMainLooper() }
+        }
+        val (wide, views) = width("light.desk")
+        val rows = views.filter { it.contentDescription != null }
+        assertEquals("a line after Add to, and one after the favorites", listOf(1, 3), views.indices.filter { views[it].contentDescription == null })
+        assertTrue("$wide px", wide in 200..450)
+        assertEquals("all as wide", setOf(rows.first().width), views.map { it.width }.toSet())
+        val text = rows.maxOf { row -> all(row).filterIsInstance<android.widget.TextView>().maxOf { it.paint.measureText(it.text.toString()) } }
+        assertTrue("its longest text and the icon's room, no more: ${rows.first().width} for $text", rows.first().width - text in 60f..120f)
+        assertEquals(1, views[1].height)
     }
 
     @Test fun theyStandInHomeAssistantsOrder() {
