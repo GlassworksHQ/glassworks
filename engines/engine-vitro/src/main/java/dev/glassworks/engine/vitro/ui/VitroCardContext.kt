@@ -204,6 +204,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
+    val connection: () -> Any? get() = session.connection
     val navigate: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigate)
     val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.openMoreInfo)
     val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.replaceMoreInfo)

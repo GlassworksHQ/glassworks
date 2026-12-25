@@ -296,6 +296,31 @@ describe('replaceBootRsceLogos', () => {
     await expect(replaceBootRsceEntries(boot(2, pattern(4096, 1)), {})).rejects.toThrow(/not a Rockchip resource image/);
   });
 
+  it('replaces custom splash names and rejects forbidden entries (guards against cross-flashing)', async () => {
+    const x2iStyle = boot(2, rsce([
+      FILES[0]!,
+      { name: 'logo.bmp', data: STOCK_LOGO },
+      { name: 'logo90.bmp', data: bmp24(16, 16) },
+      { name: 'logo180.bmp', data: bmp24(16, 16) },
+      { name: 'logo270.bmp', data: bmp24(16, 16) },
+    ]));
+    const ours = rle8Bmp(80, 128, 7);
+    const x2iNames = ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp'];
+    const out = await replaceBootRsceLogos(x2iStyle, ours, x2iNames, { forbid: ['logo_kernel.bmp'] });
+    const r = readBootRsce(out);
+    for (const n of x2iNames) {
+      expect(r.entries.find((e) => e.path === n)!.data).toEqual(ours);
+    }
+    expect(await rsceHashMismatches(r)).toEqual([]);
+    // An X1i/XL image (which has logo_kernel.bmp) must be refused by X2i's forbid list.
+    await expect(replaceBootRsceLogos(boot(2, STOCK), ours, x2iNames, { forbid: ['logo_kernel.bmp'] }))
+      .rejects.toThrow(/logo_kernel\.bmp/);
+    // Missing any required X2i logo must fail instead of silently leaving stock splashes behind.
+    const partial = boot(2, rsce([FILES[0]!, { name: 'logo.bmp', data: STOCK_LOGO }]));
+    await expect(replaceBootRsceLogos(partial, ours, x2iNames, { forbid: ['logo_kernel.bmp'] }))
+      .rejects.toThrow(/no logo90\.bmp/);
+  });
+
   it('takes only BMPs the bootloader draws', async () => {
     expect(checkSplashBmp(rle8Bmp(80, 128))).toEqual({ width: 80, height: 128, bpp: 8, compression: 1, topDown: false });
     expect(checkSplashBmp(bmp24(80, 128)).bpp).toBe(24);

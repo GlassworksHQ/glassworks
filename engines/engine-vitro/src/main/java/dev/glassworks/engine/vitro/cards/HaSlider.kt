@@ -9,7 +9,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -65,7 +64,7 @@ internal class HaHorizontalSliderView(
         style = Paint.Style.FILL
         color = Color.WHITE
     }
-    private val clipPath = Path()
+    private val round = RoundClip(this)
     private val bounds = RectF()
     private val handleRect = RectF()
     private val corners get() = ctx.featureCorners()
@@ -350,9 +349,8 @@ internal class HaHorizontalSliderView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
-        (if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
         canvas.save()
-        canvas.clipPath(clipPath)
+        round.clip(canvas, if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS, ctx.dp)
         // Right to left: everything below drawn mirrored ([mirrored]).
         if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
@@ -465,8 +463,7 @@ internal class HaHorizontalSliderView(
     }
 
     private companion object {
-        /** `mushroom-slider`'s, and those of a slider that isn't one of HA's. */
-        val MUSHROOM_CORNERS = CssCorners.of(12f)
+        /** Those of a slider that isn't one of HA's. */
         val PLAIN_CORNERS = CssCorners.of(10f)
 
         const val VALUE_MS = 160L
@@ -491,9 +488,9 @@ internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
 ) : View(ctx.context) {
-    private val box = RectF()
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
+    private val round = RoundClip(this)
     /** What [gradientPaint]'s shader was built for: the width, the Kelvin range and `.inactive`. */
     private var shaderWidth = -1f
     private var shaderMin = 0
@@ -652,16 +649,11 @@ internal class HaColorTempBarView(
         gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
         // Right to left ([mirrored]): the whole bar drawn mirrored, its gradient `to left` and its cursor at `(1 - v)`.
         val flip = mirrored
-        if (flip) {
-            canvas.save()
-            canvas.scale(-1f, 1f, w / 2f, 0f)
-        }
-        // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
-        box.set(0f, 0f, w, h)
-        val corners = ctx.featureCorners()
-        (if (flip) corners.flipped() else corners).draw(canvas, box, ctx.dp, gradientPaint)
+        canvas.save()
+        if (flip) canvas.scale(-1f, 1f, w / 2f, 0f)
+        round.fill(canvas, ctx.featureCorners().let { if (flip) it.flipped() else it }, ctx.dp, gradientPaint)
         cursor.draw(canvas, w, h, if (hasValue) fraction else null, mirrored = flip)
-        if (flip) canvas.restore()
+        canvas.restore()
     }
 
     companion object {

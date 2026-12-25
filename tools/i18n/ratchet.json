@@ -13,6 +13,7 @@
  "frames/aqara-s1-plus/panes/wall-base": 58,
  "frames/generic-android/android": 2,
  "frames/shelly-wall-display-x1i/android": 14,
+ "frames/shelly-wall-display-x2i/android": 14,
  "frames/shelly-wall-display-xl/android": 16,
  "frames/shelly-wall-display-xl/panes/relay": 20,
  "frames/sonoff-nspanel-pro-120/android": 17,

@@ -1,0 +1,119 @@
+{
+  "$comment": "Kiln's install for this frame, as data. Format: docs/design/kiln/frames-as-data.md. Over the RockUSB Loader (transport rockusb) on the shared wizard, with this frame's recipe (installer/src/recipe.ts).",
+  "route": "/shelly-wall-display-x2i",
+  "releases": [
+    { "line": "shelly-wall-display-x2i", "tag": "^shelly-wall-display-x2i-v(\\d+\\.\\d+\\.\\d+)$", "assets": ["glassworks-shelly-wall-display-x2i-{abi}-{version}.apk"], "why": "Glassworks for the Shelly Wall Display X2i: shelly-wall-display-x2i-vX.Y.Z, arm64-v8a APK" }
+  ],
+  "apk": { "line": "shelly-wall-display-x2i", "asset": "x2i-apk", "why": "The app is the newest Shelly Wall Display X2i release's APK, read when someone installs, so a release reaches Kiln with no deploy. A staged x2i-apk (local build) still wins for testing." },
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (verified on shipping 2.7.4). Cold recovery via a ~240 kΩ resistor between DOWN and GND on the rear 12-pin power-base connector is disassembly-verified in U-Boot but untested on hardware (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
+        { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
+        { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["x2i-bootanimation", "x2i-splash"] },
+        { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, masks Stargate's owner templates, closes TCP ADB, and enforces ro.adb.secure=1 before adbd starts." } },
+        { "id": "app", "route": "set-up", "transport": "adb", "writes": true, "inputs": ["locale", "timezone", "clock"], "downloads": ["x2i-apk"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": ["keep"],
+    "why": "No recovery --wipe_data via misc: wiping /data on Shelly WallDisplayV2 panels deletes shellyCloudDeviceKey, leaving Shelly's launcher stuck on its factory ShellyProvisioning dialog. Undo removes Glassworks, restores Shelly's launcher over ADB, and reboots straight into RockUSB Loader before flashing stock boot and U-Boot."
+  },
+  "words": {
+    "name": "Shelly Wall Display X2i",
+    "short": "Wall Display X2i",
+    "the": "the panel",
+    "app": "Glassworks",
+    "photoAlt": "Back of the Shelly Wall Display X2i showing the recessed 12-pin power-base connector and the USB-C port on the right edge.",
+    "asks": {
+      "fastboot": {
+        "title": "One click to continue",
+        "body": "The panel restarted into Kiln's temporary installer.",
+        "pick": "Rockchip Loader (2207:330d)"
+      },
+      "adb": {
+        "title": "One last click",
+        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "pick": "Jenna (2207:0006)"
+      },
+      "connect": {
+        "title": "Connect to your panel",
+        "body": "Plug it into this computer with Glassworks running.",
+        "pick": "Jenna (2207:0006)"
+      }
+    },
+    "time": {
+      "total": "about 10 minutes",
+      "why": "total: 40 MiB boot (read twice) and 96 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
+    },
+    "recoveryNote": {
+      "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
+      "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. On shipping Shelly 2.7.4, run `adb reboot loader` over USB. During Undo, Kiln restarts into Loader over ADB automatically. Note: cold-boot recovery via a 220–270 kΩ resistor across DOWN and GND on the rear 12-pin connector is disassembly-verified in U-Boot but not yet bench-tested on hardware."
+    },
+    "recoverySteps": [
+      "**Detach the display from its power base** so only USB powers the panel.",
+      "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port.",
+      "**Enter RockUSB Loader:** on shipping Shelly 2.7.4 with USB debugging on, run `adb reboot loader` (cold recovery via a **220–270 kΩ resistor** across **DOWN** and **GND** on the rear 12-pin connector is U-Boot disassembly-verified only and untested on hardware).",
+      "**Wait ~2 seconds.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
+    ],
+    "felPick": "Rockchip Loader (2207:330d)",
+    "drivers": {
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+    },
+    "help": {
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md"
+    },
+    "undo": {
+      "factory": {
+        "title": "Restore original software (recovery only)",
+        "detail": "Restores Shelly's original software directly in recovery mode—use this if Android won't start. Leaves your data intact so Shelly's cloud provisioning key is preserved; use Factory reset in Shelly's settings afterward to start fresh.",
+        "restored": "Your panel is restarting with Shelly's original software. To factory reset while keeping Shelly Cloud provisioning intact, use Factory reset in Shelly's settings."
+      },
+      "keep": {
+        "title": "Keep your settings",
+        "detail": "Restores Shelly's original software and launcher while keeping your Wi-Fi and panel settings.",
+        "restored": "Your panel is restarting with Shelly's original software and launcher, and your Wi-Fi and settings were kept. To start fresh later, use Factory reset in Shelly's settings."
+      },
+      "giveBack": {
+        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks, turns Shelly's launcher back on, and restarts straight into recovery mode.",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and Shelly's launcher is back on",
+        "stillOn": "Shelly's launcher is back on, but Glassworks is still active"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "On",
+        "tone": "y",
+        "line": "Updates from Home Assistant install automatically in the background."
+      },
+      "missing": {
+        "word": "A tap each",
+        "tone": "n",
+        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+      },
+      "unknown": {
+        "word": "Not confirmed",
+        "tone": "n",
+        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
+      "Shipping Shelly 2.7.4 with USB debugging enabled (cold ~240 kΩ DOWN-pin recovery is untested)"
+    ],
+    "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots into Loader over ADB to restore its original software (alpha: full stock boot restore pending final bench check).",
+    "why": "The picker's What you'll need bar: adb reboot loader and live DOWN/SARADC CH1 2 kΩ calibration verified on a real X2i on 2026-12-25; 240 kΩ cold-boot resistor path is disassembly-verified only (untested)."
+  }
+}
