@@ -5,6 +5,7 @@
 package dev.glassworks.radio.ui
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -28,18 +29,19 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
         set(v) { field = v; rebind() }
 
     /** The roles side by side, or one under the other where they don't fit: a phone with large letters. */
-    private class Roles(context: Context) : LinearLayout(context) {
+    private class Roles(context: Context, private val gap: Int) : LinearLayout(context) {
+        init {
+            showDividers = SHOW_DIVIDER_MIDDLE
+            dividerDrawable = GradientDrawable().apply { setSize(gap, 0) } // only side by side: above each other they're apart as it is
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             var need = 0
             for (i in 0 until childCount) getChildAt(i).let { it.measure(any, any); need += it.measuredWidth }
-            val beside = need + GAP * resources.displayMetrics.density * (childCount - 1) <= MeasureSpec.getSize(widthMeasureSpec)
-            orientation = if (beside) HORIZONTAL else VERTICAL
-            for (i in 1 until childCount) (getChildAt(i).layoutParams as LayoutParams).marginStart = if (beside) (GAP * resources.displayMetrics.density).toInt() else 0
+            orientation = if (need + gap * (childCount - 1) <= MeasureSpec.getSize(widthMeasureSpec)) HORIZONTAL else VERTICAL
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
-
-        private companion object { const val GAP = 8f }
     }
 
     private inner class Tech(icon: LineIcon, val name: String, val line: () -> String, val roles: List<Pair<RadioMode, () -> String>>) {
@@ -55,7 +57,7 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
             }
         }
         private val row = chips.takeIf { it.isNotEmpty() }?.let { cs ->
-            Roles(context).apply { cs.forEach { (_, v) -> addView(v, LayoutParams(-2, -2)) } }
+            Roles(context, g.px(8f)).apply { cs.forEach { (_, v) -> addView(v, LayoutParams(-2, -2)) } }
         }
         val tile = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
             onTap = { if (roles.none { it.first == chosen }) pick(roles.first().first) }
