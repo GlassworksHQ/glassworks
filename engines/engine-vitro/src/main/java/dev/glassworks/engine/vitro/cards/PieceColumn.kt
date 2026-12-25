@@ -65,6 +65,7 @@ internal class PieceColumn(context: Context, private val rowPx: Float, private v
     private fun fill() {
         val last = starts.size - 1
         val wanted = (0 until last).filter { top(it + 1) > from && top(it) < to }
+        if (wanted.size == childCount && wanted.indices.all { place(getChildAt(it)).index == wanted[it] }) return
         for (i in childCount - 1 downTo 0) if (place(getChildAt(i)).index !in wanted) removeViewInLayout(getChildAt(i))
         for ((at, piece) in wanted.withIndex()) {
             if (at < childCount && place(getChildAt(at)).index == piece) continue

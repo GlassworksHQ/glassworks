@@ -328,7 +328,7 @@ class MoreInfoDetailsTest {
         assertTrue("${laidOut()}", laidOut() > first + 300)
         // The next state leaves the page where it was.
         val at = all(sheet).filterIsInstance<ScrollView>().single().scrollY
-        store.putLocal(store["light.desk"]!!.let { it.copy(attributes = it.attributes + ("more" to 1)) })
+        store.putLocal(store["light.desk"]!!.copy(state = "off"))
         idle(); work()
         assertEquals(at, all(sheet).filterIsInstance<ScrollView>().single().scrollY)
     }
@@ -371,10 +371,19 @@ class MoreInfoDetailsTest {
                 assertEquals("${first + 1}", numbers.text.toString().substringBefore('\n'))
                 assertEquals(piece.top to piece.height, numbers.top to numbers.height)
             }
-            val at = android.graphics.Rect().also { shown.offsetDescendantRectToMyCoords(yaml.lines, it) }
-            assertTrue("no gap over the screen at $y", at.top + lines.first().top <= maxOf(shown.scrollY, at.top + lines.first().top.takeIf { it < 100 }.let { it ?: 0 }))
-            assertTrue("nor under it", at.top + lines.last().bottom >= minOf(shown.scrollY + shown.height, at.top + yaml.lines.height - Math.round(17 * activity.resources.displayMetrics.density)))
+            val at = android.graphics.Rect().also { shown.offsetDescendantRectToMyCoords(yaml.lines, it) }.top
+            val edge = Math.round(16 * activity.resources.displayMetrics.density)
+            assertTrue("no gap over the screen at $y", at + lines.first().top <= maxOf(shown.scrollY, at + edge))
+            assertTrue("nor under it at $y", at + lines.last().bottom >= minOf(shown.scrollY + shown.height, at + yaml.lines.height - edge) - 1)
         }
+        // The next state leaves the page where it was, and the button copies all of it.
+        val shown = scroll(sheet, 30_000)
+        store.putLocal(store["light.desk"]!!.let { it.copy(attributes = it.attributes + ("more" to 1)) })
+        idle(); work()
+        assertEquals(30_000, shown.scrollY)
+        button(sheet, HaText.ui("ui.components.yaml-editor.copy_to_clipboard")).performClick()
+        val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+        assertEquals(MoreInfoDetails.yaml(store["light.desk"]!!), clip.getItemAt(0).text.toString())
     }
 
     /** An entity that changes faster than the worker writes: only what's still wanted when its turn comes is written. */
