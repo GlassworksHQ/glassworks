@@ -87,6 +87,7 @@ class CanvasTextsTest {
         val slot = FrameLayout(app)
         slot.addView(view("Load 41%") { it.drawText("41%", 40f, 90f, paint) })
         slot.addView(view("Only a picture") { it.drawColor(Color.BLUE) })
+        slot.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
         slot.layout(0, 0, 300, 200)
         val texts = JSONArray()
         val described = JSONArray()
