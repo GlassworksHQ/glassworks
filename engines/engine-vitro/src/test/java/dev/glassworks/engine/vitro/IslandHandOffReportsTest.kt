@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ErrorCardView
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -329,6 +330,28 @@ class IslandHandOffReportsTest {
         assertNull("no grid answer recorded for the config", IslandCardSizes.gridOptions(config.raw))
         assertNull("no size recorded for the config", IslandCardSizes.size(config.raw))
         assertFalse(pages.single().closed)
+    }
+
+    @Test
+    fun aWaitingErrorCardFillsItsSlot() {
+        // A custom card that isn't installed in a tall slot (#4237): red from top to bottom, not only behind the title.
+        val c = shownCard(grid = IslandGrid(376f, rowSize = 6.0, columns = 12))
+        c.handleIslandMessage(waitingError(), noReply)
+        idle()
+        c.measure(View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(376, View.MeasureSpec.EXACTLY))
+        c.layout(0, 0, 480, 376)
+        val error = c.getChildAt(c.childCount - 1) as ViewGroup
+        assertEquals(376, error.height)
+        assertNotNull("the wash", error.foreground)
+        val header = error.getChildAt(0)
+        assertEquals("the title's row at the top", 0, header.top)
+        assertTrue("as tall as its title: ${header.height}", header.height < 100)
+        // `border-width: 0`, until the script arrives and the card's own surface is back.
+        val surface = c.background as HaCardDrawable
+        assertTrue("no border round the error card", surface.borderHidden)
+        c.handleIslandMessage(cardDefined(), noReply)
+        idle()
+        assertFalse("the card's border is back", surface.borderHidden)
     }
 
     @Test

@@ -6154,6 +6154,10 @@
               "*"
             ]
           },
+          "integration": {
+            "pattern": "^(?![0-9a-f]{32}$)[a-z0-9_]+$"
+          },
+          "entity": "any",
           "not": "@autoEntitiesRule",
           "or": {
             "list": "@autoEntitiesRule"
@@ -6163,9 +6167,20 @@
           },
           "options": "any",
           "sort": "@autoEntitiesSort"
-        }
+        },
+        "notNull": [
+          "integration"
+        ],
+        "note": "`entity` is no rule of auto-entities 1.16.1 (src/filter.ts, RULES): in an entry's own keys its setConfig throws, and the native card draws that error (AutoEntitiesConfig.unknownRule); inside `not`, `or` and `and` it matches nothing. `integration` matches the entity's platform or its config entry's id: only a plain name that can't be an id (26 capitals and digits, 32 lowercase hex digits in older homes) is claimed."
       },
       "autoEntitiesSort": {
+        "anyOf": [
+          "@autoEntitiesSortBy",
+          "text"
+        ],
+        "note": "`sort: name`: src/main.ts of auto-entities 1.16.1 reads `sort.method`, which a text doesn't have, and sorts nothing"
+      },
+      "autoEntitiesSortBy": {
         "by": "method",
         "default": "(unset)",
         "cases": {
@@ -11548,26 +11563,32 @@
             }
           },
           "idle_view": {
-            "keys": {
-              "when_idle": {
-                "values": [
-                  true,
-                  false
-                ]
+            "anyOf": [
+              {
+                "keys": {
+                  "when_idle": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "when_paused": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  },
+                  "when_standby": {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  }
+                }
               },
-              "when_paused": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "when_standby": {
-                "values": [
-                  true,
-                  false
-                ]
-              }
-            }
+              "text"
+            ],
+            "note": "mini-media-player 1.16.12 (src/model.ts:30,197-214; src/main.ts:418): primitives (true/false/null/string/number) leave idle?.when_* and idle?.after undefined so idleView and trackIdle are false; arrays and objects with `after` still fall back"
           },
           "tap_action": {
             "by": "action",

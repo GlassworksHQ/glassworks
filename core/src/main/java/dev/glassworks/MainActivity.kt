@@ -98,22 +98,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var extensionLayer: PanelExtensions.Layer? = null
     private lateinit var root: android.widget.FrameLayout
 
-    /**
-     * Black over everything while the screen sleeps with its backlight off (ScreenPolicy.blackout, a frame's
-     * SleepMode.BACKLIGHT_OFF). It takes the tap that wakes the screen, so that tap never reaches the page.
-     */
-    private val blackoutView by lazy {
-        View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            elevation = BLACKOUT_ELEVATION_DP * resources.displayMetrics.density
-            visibility = View.GONE
-            isClickable = true
-            setOnTouchListener { _, ev ->
-                if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.wake("touch")
-                true
-            }
-        }
-    }
+    /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
+    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { page?.setDark(it) } }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -429,7 +415,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
-        glassworks.screen.onBlackout = ::showBlackout
+        glassworks.screen.onBlackout = { blackout.show(it, root) }
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
@@ -1346,15 +1332,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- hidden settings gesture (doesn't consume the touch)
 
-    /**
-     * Shows or hides [blackoutView]. It joins the window, on top, only at the first blackout, so a frame that never
-     * has one (every SleepMode.LOCK frame) keeps its layers exactly as they were.
-     */
-    private fun showBlackout(on: Boolean) {
-        if (on && blackoutView.parent == null) root.addView(blackoutView, android.widget.FrameLayout.LayoutParams(-1, -1))
-        blackoutView.visibility = if (on) View.VISIBLE else View.GONE
-    }
-
     private var wakeKeyCode: Int? = null
 
     /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
@@ -1366,6 +1343,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
             return true
         }
+        // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) wakeKeyCode = null
         if (wakeKeyCode == event.keyCode) {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
@@ -1381,7 +1360,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         consume = { extensionLayer?.consume(it) == true },
     )
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { dispatchTouch(ev) } finally { blackout.after(ev) }
+
+    private fun dispatchTouch(ev: MotionEvent): Boolean {
         val route = idleTouch.route(ev)
         extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {
@@ -1978,8 +1960,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val SETTINGS_TICK_MS = 2_000L
         /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */
         private const val NOT_READY = "not ready"
-        /** Above every layer, the camera's dot (30 dp) included. */
-        private const val BLACKOUT_ELEVATION_DP = 40f
         private const val SETUP_NO_TOUCH = "setup without touch"
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"
