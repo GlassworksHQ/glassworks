@@ -633,9 +633,12 @@ first sign-in, and **Hi, <first name>** for two seconds right after it.
    `ha_seen`, an API key, a skipped HA step or a stored radio mode), so it never sees it.
 5. **Shards** (`ShardsStep`, #1878), "Add a little extra?", only on a touch screen, in an app that has shards, while the
    panel can run an official one it doesn't have (`PanelExtensions.offers`). All off to start with. Continue downloads the
-   picked ones one after the other and goes on when they're in, or after 12 seconds while they still come. One that fails
-   is said in one line, on the step or at the end, and setup goes on. A new shard starts with the app, so setup restarts it
-   once at its very end, as for Vitro below. Kiln's own shards screen answers this one (`shards.install`, or `panes.set`,
+   picked ones one after the other and goes on when they're in, or after 12 seconds while they still come. Each
+   tile says what its shard uses. One that fails is said in one line and can be picked again; the next Continue goes on.
+   What became of each is kept on disk (`extras_outcome`) until it was told: once setup has moved on, on the dashboard
+   (`setup/ShardsNote.kt`). A download that the app's restart cuts off starts again once. A new shard starts with the app,
+   so setup restarts it once at its very end, as for Vitro below, unless another one still comes: then the note on the
+   dashboard has the restart. With none to offer (they need Android 8) there's no such step. Kiln's own shards screen answers this one (`shards.install`, or `panes.set`,
    which comes after it).
 6. **This device** (`ThisDeviceStep`, #403), "Make it feel built in", only on a touch screen with no frame of its own that
    lacks the home screen or the device admin Kiln grants: a row each, and one for silent updates where "Install unknown
