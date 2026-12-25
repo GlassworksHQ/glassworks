@@ -1,0 +1,27 @@
+{
+ "_comment": "A made-up card (cards/test-cards.js) that draws an icon of a made-up set, whose script (cards/test-icon-set.js) comes after the card's (island-detect.e2e.test.mjs, #3350).",
+ "card": {
+  "type": "custom:vitro-test-icon-card",
+  "entity": "sensor.study_temperature"
+ },
+ "resources": [
+  "/__island-test/cards/test-cards.js",
+  "/__island-test/cards/test-icon-set.js"
+ ],
+ "fixture": {
+  "states": {
+   "sensor.study_temperature": {
+    "state": "21.5",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Study temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   }
+  }
+ },
+ "expect": {
+  "needsFrontend": false
+ }
+}
