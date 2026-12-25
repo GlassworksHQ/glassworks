@@ -459,7 +459,16 @@ class PocketModeTest {
         again()
         assertNull(session.settings.contextId)
         assertTrue(GeckoShadows.events.toString(), "storage.clear ${second.id}" in GeckoShadows.events)
-        assertEquals("cleared once", emptyList<String>(), KioskPrefs(app).homes!!.spacesGone)
+        fun left() = KioskPrefs(app).homes!!.spacesGone
+        assertEquals("only asked so far", listOf(second.id), left())
+        GeckoShadows.events.clear()
+        again() // the app ended before Gecko got to it
+        assertTrue("asked again", "storage.clear ${second.id}" in GeckoShadows.events)
+        session.progressDelegate!!.onPageStop(session, true)
+        assertEquals("a page has loaded: that was before it", emptyList<String>(), left())
+        GeckoShadows.events.clear()
+        again()
+        assertFalse("done once", GeckoShadows.events.any { "storage.clear" in it })
     }
 
     // ---- who may change its settings

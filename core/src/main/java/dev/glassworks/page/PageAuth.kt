@@ -58,7 +58,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     val current: Boolean get() = home == null || home == prefs.homeId
 
     /** The page of [asked] is still the one that's up. Another home is open a moment before its page is ([pageOpened]). */
-    private fun stillUp(asked: String?) = asked == home && current
+    fun stillUp(asked: String?) = asked == home && current
 
     /** Breaks `/auth/authorize` → `external_auth=1` bounce loops when HA rejects auth without revoking the token. */
     val redirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)

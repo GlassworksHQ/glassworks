@@ -348,7 +348,7 @@ object HaAuth {
         // Another account's dashboards don't stay on the panel; an installer's handover of the same sign-in keeps them.
         signInNow(runCatching { prefs.auth }.getOrNull())
         cache.clear()
-        refused = null
+        notRefused()
         dashboardsFetchedFor.set(null)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         notifyChanged()
@@ -434,9 +434,10 @@ object HaAuth {
     fun addRefusedListener(l: (Boolean) -> Unit) { refusedListeners += l }
     fun removeRefusedListener(l: (Boolean) -> Unit) { refusedListeners -= l }
 
-    private fun refusedNow(home: String, now: Boolean) {
+    /** Home Assistant refused [home]'s sign-in, or took it. [epoch]: the one it was asked about, which another may have replaced. */
+    private fun refusedNow(home: String, now: Boolean, epoch: Long) {
         val changed = synchronized(homeLock) {
-            if (!stillHome(home)) return
+            if (!stillHome(home) || cache.generation() != epoch) return
             val before = refused != null
             refused = if (now) clock() else null
             // Else it would answer for up to half an hour: nobody would hear that the sign-in works again, and a stranger
@@ -444,8 +445,17 @@ object HaAuth {
             if (now) cache.drop()
             before != now
         }
-        if (changed) main.post { refusedListeners.forEach { runCatching { it(homeRefused) } } }
+        if (changed) sayRefused()
     }
+
+    /** The sign-in that was refused is over, or another one is open. */
+    private fun notRefused() {
+        val was = refused != null
+        refused = null
+        if (was) sayRefused()
+    }
+
+    private fun sayRefused() { main.post { refusedListeners.forEach { runCatching { it(homeRefused) } } } }
 
     /** Someone is looking at the app again, maybe in the right house: the next token request asks at once. */
     fun lookAgain() = synchronized(homeLock) { if (refused != null) refused = clock() - REFUSED_WAIT_MS }
@@ -458,7 +468,7 @@ object HaAuth {
 
     /** Under [homeLock]: another home is open, and nothing here is about the last one any more. */
     private fun homeChanged() {
-        refused = null
+        notRefused()
         cache.clear()
         HaPageData.space = prefs.homes?.current?.space.orEmpty()
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
@@ -574,7 +584,7 @@ object HaAuth {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.
                     var here = false
                     val kept = synchronized(homeLock) { here = stillHome(home); here && cache.putIf(epoch, r.accessToken, r.expiresIn) }
-                    if (kept && home != null) refusedNow(home, false)
+                    if (kept && home != null) refusedNow(home, false, epoch)
                     done(when {
                         !here -> ANOTHER_HOME
                         // Pocket doesn't wait for this thread to sign out: this sign-in may be over by now, and its token
@@ -590,7 +600,7 @@ object HaAuth {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
                         // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
                         // there says where they are ([homeRefused]).
-                        refusedNow(home, true)
+                        refusedNow(home, true, epoch)
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused) {
                         // invalid_request = client_id mismatch; the token can't be used either way.
@@ -661,7 +671,7 @@ object HaAuth {
     /** Deletes the stored sign-in; false when it couldn't be (the key store is down, so the sealed token stays). */
     private fun clearLocal(): Boolean {
         val had = prefs.hasAuth
-        refused = null
+        notRefused()
         val cleared = try { prefs.auth = null; true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
         cache.clear()
         dashboardsFetchedFor.set(null)

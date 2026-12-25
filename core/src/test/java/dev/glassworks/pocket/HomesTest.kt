@@ -307,6 +307,27 @@ class HomesTest {
             } as T
     }
 
+    /** While [full], what's written to [file] (with [only]: when that setting is in it) stays in memory and never reaches the disk, and Android says so. */
+    private class Full(base: Context, private val file: String, private val only: String? = null) : ContextWrapper(base) {
+        var full = false
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return if (name != file) real else object : SharedPreferences by real { override fun edit() = editor(real.edit()) }
+        }
+
+        private fun editor(e: SharedPreferences.Editor) = object : SharedPreferences.Editor by e {
+            private var counts = only == null
+            private fun on(key: String, put: () -> Unit) = apply { if (key == only) counts = true; put() }
+            override fun putBoolean(key: String, value: Boolean) = on(key) { e.putBoolean(key, value) }
+            override fun putString(key: String, value: String?) = on(key) { e.putString(key, value) }
+            override fun putLong(key: String, value: Long) = on(key) { e.putLong(key, value) }
+            override fun putInt(key: String, value: Int) = on(key) { e.putInt(key, value) }
+            override fun remove(key: String) = on(key) { e.remove(key) }
+            override fun commit() = e.commit() && !(full && counts)
+        }
+    }
+
     /** Runs [step] cut off before its 1st write, its 2nd, … until it gets through, each time from [start]. Returns how often it was cut. */
     private fun cutEverywhere(start: () -> Unit, step: (KioskPrefs) -> Unit, check: (cut: Int, whole: Boolean) -> Unit): Int {
         for (writes in 0..40) {
@@ -390,42 +411,65 @@ class HomesTest {
 
     /** Storage is full, say: Android then still has the new mode in memory, and the old one on disk. */
     @Test fun aModeThatCouldntBeSavedIsNotTheAppsMode() {
-        var full = false
-        val app = object : ContextWrapper(app) {
-            override fun getApplicationContext(): Context = this
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
-                val real = super.getSharedPreferences(name, mode)
-                return if (name != "kiosk") real else object : SharedPreferences by real {
-                    override fun edit(): SharedPreferences.Editor {
-                        val e = real.edit()
-                        var switches = false
-                        return object : SharedPreferences.Editor by e {
-                            override fun putBoolean(key: String, value: Boolean) = apply { if (key == "pocket") switches = true; e.putBoolean(key, value) }
-                            override fun putString(key: String, value: String?) = apply { e.putString(key, value) }
-                            override fun putLong(key: String, value: Long) = apply { e.putLong(key, value) }
-                            override fun putInt(key: String, value: Int) = apply { e.putInt(key, value) }
-                            override fun remove(key: String) = apply { e.remove(key) }
-                            override fun commit() = e.commit() && !(full && switches)
-                        }
-                    }
-                }
-            }
-        }
+        val app = Full(app, "kiosk", only = "pocket")
         val expected = all(setUp(prefs(app)))
-        full = true
+        app.full = true
         assertFalse(HomesMove.toPocket(prefs(app)))
         assertFalse(prefs(app).pocket)
         assertEquals("a panel, signed in", expected, all(prefs(app)))
-        full = false
+        app.full = false
         assertTrue(HomesMove.toPocket(prefs(app)))
-        full = true
+        app.full = true
         assertFalse(HomesMove.toPanel(prefs(app)))
         assertTrue(prefs(app).pocket)
         assertEquals(expected, all(prefs(app)))
-        full = false
+        app.full = false
         assertTrue(HomesMove.toPanel(prefs(app)))
         assertEquals(expected, all(prefs(app)))
         assertEquals("one home all along", 1, prefs(app).homesFile.all.size)
+    }
+
+    /** All or nothing also here: what isn't on disk isn't so in memory either. */
+    @Test fun aChangeOfHomesThatCouldntBeSavedChangesNothing() {
+        val app = Full(app, "homes")
+        setUp(prefs(app))
+        assertTrue(HomesMove.toPocket(prefs(app)))
+        val homes = prefs(app).homes!!
+        val one = homes.current!!.id
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!.id
+        fun state() = listOf(homes.all, homes.current, homes.signIn(one), homes.signIn(two), homes.spacesGone, all(prefs(app)))
+        val before = state()
+        app.full = true
+        assertFalse(homes.open(two))
+        assertEquals("open", before, state())
+        assertFalse(homes.change(one) { it.copy(name = "Harbour House") })
+        assertEquals("change", before, state())
+        assertNull(homes.add("http://192.0.2.20:8123", "manual"))
+        assertEquals("add", before, state())
+        assertTrue(runCatching { homes.keepSignIn(one, null) }.isFailure)
+        assertEquals("sign out", before, state())
+        assertFalse(homes.remove(two))
+        assertEquals("remove", before, state())
+        assertFalse(homes.clear())
+        assertEquals("reset", before, state())
+        app.full = false
+        assertTrue(homes.open(two))
+        assertEquals(two, prefs(app).homeId)
+    }
+
+    @Test fun theOldPlaceKeepsTheSignInUntilTheNewOneIsWritten() {
+        val app = Full(app, "homes")
+        val expected = all(setUp(prefs(app)))
+        rawPocket()
+        app.full = true
+        repeat(3) {
+            assertNull("not moved", prefs(app).homes)
+            assertEquals("signed in all the same", expected, all(prefs(app)))
+        }
+        assertTrue("the only copy on disk", app.getSharedPreferences("auth", 0).contains("refresh_token"))
+        app.full = false
+        assertNotNull(prefs(app).homes)
+        assertEquals(expected, all(prefs(app)))
     }
 
     // ---- the key store out

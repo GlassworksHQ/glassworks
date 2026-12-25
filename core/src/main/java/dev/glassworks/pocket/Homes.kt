@@ -196,7 +196,7 @@ class Homes internal constructor(
      */
     val spacesGone: List<String> get() = sp.getString(KEY_GONE, null)?.let(::JSONArray).list(JSONArray::getString)
 
-    fun spacesCleared(spaces: List<String>) { synchronized(lock) { sp.edit().putGone(spacesGone - spaces.toSet()).commit() } }
+    fun spacesCleared(spaces: List<String>) { synchronized(lock) { stored(sp.edit().putGone(spacesGone - spaces.toSet())) } }
 
     private fun SharedPreferences.Editor.putGone(gone: List<String>) = if (gone.isEmpty()) remove(KEY_GONE) else putString(KEY_GONE, JSONArray(gone).toString())
 
@@ -221,7 +221,7 @@ class Homes internal constructor(
     internal fun clear(): Boolean = synchronized(lock) {
         val spaces = all.map { it.space }.filter { it.isNotEmpty() }
         spaces.forEach { HaPageData.forgetSpace(app, it) }
-        sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(spacesGone + spaces).commit()
+        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(spacesGone + spaces))
     }
 
     // ---- on disk
@@ -243,6 +243,19 @@ class Homes internal constructor(
         return decode(text).also { read = text to it }
     }
 
+    /**
+     * Commits [e]. When that couldn't be written, nothing has changed: Android keeps it in memory all the same, where the next
+     * look would find a home open, or a sign-in moved or gone, that is still as it was on disk.
+     */
+    private fun stored(e: SharedPreferences.Editor): Boolean {
+        val before = sp.raw.all
+        if (e.commit()) return true
+        val back = sp.raw.edit()
+        for (key in listOf(KEY_HOMES, KEY_SIGN_INS, KEY_GONE)) (before[key] as String?).let { if (it == null) back.remove(key) else back.putString(key, it) }
+        back.commit()
+        return false
+    }
+
     /** [signIns] null leaves them as they are, and [gone] joins [spacesGone]. One commit for all of it. */
     private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList()): Boolean {
         val e = sp.edit().putString(KEY_HOMES, encode(s))
@@ -254,7 +267,7 @@ class Homes internal constructor(
                 for ((id, a) in signIns) put(id, JSONObject().put("ha_base", a.haBase).put("client_id", a.clientId).put("refresh_token", a.refreshToken))
             }.toString())
         }
-        if (!e.commit()) return false
+        if (!stored(e)) return false
         // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
         if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }
         return true
