@@ -453,6 +453,36 @@ class ZoomableChartTest {
         assertNotNull("on the chart that came", box())
     }
 
+    /** The finger can move once more before the box has followed: it has the box then, and the next new data finds it. */
+    @Test fun aMoveBeforeTheBoxFollowsNewDataDoesntLoseIt() {
+        store.putLocal(EntityState("sensor.in", "44", mapOf("friendly_name" to "Inside", "unit_of_measurement" to "°C")))
+        val drawn = hosts(graph("sensor.in")).single().chart.builtScene!!
+        val taps = ChartTaps(ctx)
+        val host = show(ZoomableChart(ctx))
+        fun draw(says: String) {
+            taps.begin()
+            host.draw(200f) { _, _, _ -> drawn }
+            host.says(taps, "line") {
+                object : ChartTapWords {
+                    override fun at(scene: ChartScene, x: Float, y: Float) = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(says, emptyList()))), ChartScene(), false)
+                }
+            }
+            taps.done()
+        }
+        draw("20 °C")
+        idle()
+        go(host.chart, 90.0, steps = 2)
+        assertEquals("20 °C", box())
+        draw("21 °C")
+        touch(host.chart, MotionEvent.ACTION_MOVE, 290f to 100f)
+        idle()
+        touch(host.chart, MotionEvent.ACTION_UP, 290f to 100f)
+        assertEquals("21 °C", box())
+        draw("22 °C")
+        idle()
+        assertEquals("the lifted finger's box", "22 °C", box())
+    }
+
     @Test fun newDataLeavesTheBoxAndTheFinger() {
         val card = both()
         val line = hosts(card)[1]
