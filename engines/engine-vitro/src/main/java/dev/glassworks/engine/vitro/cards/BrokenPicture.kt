@@ -35,8 +35,12 @@ internal class BrokenPicture(
     /** The picture it stands for. */
     private var url: String? = null
 
-    /** The card asks for [url] now, or for none: another picture's box is over, whatever becomes of this one. */
-    fun asked(url: String?) { if (url != this.url) hide() }
+    /**
+     * The card asks for [url] now, or for none: another picture's box is over, whatever becomes of this one. An entity's address has a
+     * new token or state again and again (`/api/image_proxy/image.a?token=…`): it's the same picture, whose box stays until it loads,
+     * so one that's still missing doesn't blink.
+     */
+    fun asked(url: String?) { if (url?.substringBefore('?') != this.url?.substringBefore('?')) hide() }
 
     /** [url] isn't there. */
     fun show(url: String) {
