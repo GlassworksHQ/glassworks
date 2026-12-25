@@ -18,7 +18,7 @@ const root = (children, is = {}) => {
 };
 
 const PARTS = { '#find-replace': 1, '#undo, #redo': 2, '#fullscreen': 1 };
-const LINES = { '.cm-line': 9, '.cm-foldGutter .cm-gutterElement': 4, '.cm-activeLine': 1 };
+const LINES = { '.cm-line': 9, '.yaml-string': 5, '.cm-foldGutter .cm-gutterElement': 4, '.cm-activeLine': 1 };
 
 /** A page whose dialog shows the details; [parts] and [lines] are what its editor has. */
 function page({ parts = PARTS, lines = LINES } = {}) {
@@ -68,6 +68,18 @@ test('as YAML the button is pressed once, and what Vitro leaves out is hidden be
   assert.equal(p.pressed.length, 1);
   const styles = [...p.toolbar.shadowRoot.querySelectorAll('style'), ...p.editor.shadowRoot.querySelectorAll('style')];
   assert.deepEqual(styles.map((s) => s.textContent).sort(), EDITOR_ONLY.map((e) => `${e.select} { ${e.css} !important; }`).sort(), 'each once');
+});
+
+test('an editor that left its plain values black is made to color them', () => {
+  const lines = { ...LINES, '.yaml-string': 0 };
+  const p = page({ lines });
+  const sent = [];
+  p.editor.codemirror = { state: { doc: { sliceString: (a, b) => 'entity_id'.slice(a, b) } }, dispatch: (t) => { sent.push(t); lines['.yaml-string'] = 5; } };
+  for (let i = 0; i < 3; i++) p.ask('details-yaml');
+  assert.deepEqual(sent, [{ changes: { from: 0, to: 1, insert: 'e' } }], 'one change that changes nothing');
+  p.ask('details-yaml');
+  p.pass(400);
+  assert.equal(p.ask('details-yaml').tab, 'details-yaml');
 });
 
 test('a part that is gone keeps the screen from counting, and says which', () => {

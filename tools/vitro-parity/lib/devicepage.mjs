@@ -1950,6 +1950,16 @@ export function moreInfoDialog(opts) {
       return wait(button ? 'the YAML button opened no editor' : 'no YAML button in the header');
     }
     if (!editor.shadowRoot || !editor.shadowRoot.querySelector('.cm-line')) return wait('no lines in the editor');
+    // The editor colors plain values as it's made, from what it has parsed by then, and again only when its text or its
+    // window changes (codemirror.ts, `yamlScalarHighlighter`): on a slow device they stay black. A letter set to itself is a change.
+    if (![...editor.shadowRoot.querySelectorAll('.yaml-string')].length) {
+      const cm = editor.codemirror;
+      if (cm && !(nowMs() - at.colored < 1000)) {
+        at.colored = nowMs();
+        cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } });
+      }
+      return wait('the editor never colored its plain values');
+    }
     for (const part of opts.editorOnly || []) {
       const root = part.host ? editor.shadowRoot.querySelector(part.host)?.shadowRoot : editor.shadowRoot;
       const found = root ? root.querySelectorAll(part.select).length : 0;

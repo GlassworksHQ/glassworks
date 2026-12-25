@@ -375,6 +375,15 @@ class MoreInfoDetailsTest {
         assertTrue("no half of a character", TextPieces.cut("\uD83D\uDE00".repeat(9_000) ).all { !it[0].isLowSurrogate() })
     }
 
+    /** Each line takes every word that fits, as a browser's: Android's own way moves one down to even them out. */
+    @Test fun aLongTextFillsEachLine() {
+        val words = "A sentence that goes on for quite some time, so that it needs more than one line in the dialog, and more than eighty characters in YAML."
+        val text = all(details(open(mapOf("about" to words)))).filterIsInstance<TextView>().single { it.text.startsWith("A sentence") }
+        val lines = (0 until text.layout.lineCount).map { words.substring(text.layout.getLineStart(it), text.layout.getLineEnd(it)) }
+        assertTrue("$lines", lines.size > 1)
+        for ((line, next) in lines.zipWithNext()) assertTrue("$lines", text.paint.measureText(line + next.substringBefore(' ')) > text.layout.width)
+    }
+
     @Test fun aLinkOpens() {
         val sheet = open(desk)
         val link = all(details(sheet)).filterIsInstance<TextView>().single { "homeassistant.local" in it.text }
