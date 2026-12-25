@@ -213,6 +213,9 @@ class GeckoEngine(
             private set
         private val ports = mutableSetOf<Port>()
 
+        /** Runs once, when Gecko says that a page has loaded or failed: it has done by then what it was asked before. */
+        private var onceLoaded: (() -> Unit)? = null
+
         fun start() {
             val space = space(activity.applicationContext)
             val s = GeckoSession(
@@ -232,7 +235,8 @@ class GeckoEngine(
             s.open(runtime(activity))
             if (space != null && space.gone.isNotEmpty()) runCatching {
                 space.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
-                space.cleared(space.gone)
+                // It says nothing when that's done, and while it starts it only takes note. Once a page has loaded it got to it.
+                onceLoaded = { space.cleared(space.gone) }
             }
             forgetUntrustedGrants(runtime(activity), host)
             val answer = helper(activity)
@@ -496,6 +500,7 @@ class GeckoEngine(
                 host.onPageStart(url)
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                onceLoaded?.let { onceLoaded = null; it() }
                 if (success || !replacing) host.onPageStop(success)
             }
         }

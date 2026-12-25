@@ -380,6 +380,44 @@ class HomesSignInTest {
         assertEquals(x.signIn("one"), homes.signIn(a))
     }
 
+    @Test fun aLateRefusalSaysNothingOfTheSignInThatReplacedIt() {
+        val (a, _) = two()
+        x.slow = "x-one"
+        x.ended += "x-one"
+        val late = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        homes.keepSignIn(a, x.signIn("one-again"))
+        HaAuth.signInStored("Signed in again")
+        x.go.countDown()
+        assertTrue(late.get() is HaAuth.Access.Failed)
+        assertFalse(HaAuth.homeRefused)
+        assertEquals("x for x-one-again", token())
+    }
+
+    /** Whoever heard that it's refused hears that it isn't any more, however that came. */
+    @Test fun theEndOfARefusalIsHeardWhicheverWayItEnds() {
+        val (a, b) = two()
+        val heard = LinkedBlockingQueue<Boolean>()
+        val listener: (Boolean) -> Unit = { heard += it }
+        HaAuth.addRefusedListener(listener)
+        try {
+            for ((way, ends) in listOf("another home" to { assertTrue(HaAuth.openHome(b)) }, "a new sign-in" to { HaAuth.signInStored("Signed in again") }, "none" to { HaAuth.signInAgain() })) {
+                HaAuth.openHome(a)
+                x.ended += "x-one"
+                ask(force = true).get()
+                shadowOf(Looper.getMainLooper()).idle()
+                heard.clear()
+                assertTrue(way, HaAuth.homeRefused)
+                x.ended.clear()
+                ends()
+                until(way) { shadowOf(Looper.getMainLooper()).idle(); heard.peek() == false }
+                assertFalse(way, HaAuth.homeRefused)
+            }
+        } finally {
+            HaAuth.removeRefusedListener(listener)
+        }
+    }
+
     @Test fun aLateListOfDashboardsIsDropped() {
         val (a, b) = two()
         val go = CountDownLatch(1)
@@ -658,6 +696,7 @@ class HomesSignInTest {
         around.wait = true
         messages.onMessage(JSONObject().put("type", "haTheme").put("dark", true), port)
         HaAuth.openHome(b)
+        auth.pageOpened() // the next home's page is up already
         around.later.forEach { it() }
         assertNull("said by a page that's closed", prefs.haDark)
         until("written") { HaAuth.openHome(a); HaPageStorage.of(app).items(x.base) != null }
