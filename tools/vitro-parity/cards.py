@@ -17,7 +17,7 @@ import hashlib
 import http.client
 import json
 import os
-import random
+import secrets
 import shutil
 import subprocess
 import sys
@@ -262,7 +262,7 @@ def path(name, file, pins=None, *, attempts=ATTEMPTS, retry_delay=RETRY_DELAY_S)
                     pass
                 busy = isinstance(e, urllib.error.HTTPError) and (e.code == 429 or e.code >= 500)
                 if busy and attempts > 1 and waits < len(BUSY_DELAYS_S):
-                    delay = BUSY_DELAYS_S[waits] * random.uniform(1, 1.2)
+                    delay = BUSY_DELAYS_S[waits] * (1 + secrets.randbelow(21) / 100)
                     waits += 1
                 elif not busy and attempt - waits < attempts:
                     delay = retry_delay * (attempt - waits)

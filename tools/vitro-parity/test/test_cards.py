@@ -91,7 +91,7 @@ class CardsCacheTests(unittest.TestCase):
             with open(tmp, "wb") as f:
                 f.write(self.body)
         with mock.patch.object(cards, "CACHE", self.cache), mock.patch.object(cards, "_download_to", side_effect=download), mock.patch("time.sleep") as sleep, \
-             mock.patch.object(cards.random, "uniform", return_value=1.2):
+             mock.patch.object(cards.secrets, "randbelow", return_value=20):
             try:
                 got = cards.path("demo-card", "demo.js", self.pins)
             except RuntimeError as e:
