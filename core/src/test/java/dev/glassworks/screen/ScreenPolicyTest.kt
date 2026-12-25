@@ -300,6 +300,57 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /** Android tells of a sleep only once the wake before it is through, so that one's word can come with the display off again. */
+    @Test fun lateWordOfAWakeDoesNotUncoverTheDashboardAsTheDisplayGoesOff() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        var dark = false
+        screen.onDarkPage = { dark = it }
+        screen.start(context)
+        fun late(action: String) {
+            context.sendBroadcast(Intent(action))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        try {
+            advance(130_000)
+            assertTrue(saver.showing)
+            shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            screen.darkenPage()
+            screen.onIdle = null
+            saver.showing = false
+            late(Intent.ACTION_SCREEN_ON)
+            assertTrue("the display is off", dark)
+            late(Intent.ACTION_SCREEN_OFF)
+            advance(5_000)
+            assertTrue(dark)
+            power(true)
+            assertFalse("lit again, by the power key", dark)
+        } finally { screen.stop() }
+    }
+
+    /** The display is off, and a tick comes before the activity pauses: it takes the screensaver down, so the black comes first. */
+    @Test fun aTickAsTheDisplayGoesOffCoversTheDashboardFirst() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        val seen = mutableListOf<String>()
+        var dark = false
+        fun frame() { seen += if (dark) "black" else if (saver.showing) "screensaver" else "dashboard" }
+        screen.onDarkPage = { dark = it; frame() }
+        screen.start(context)
+        try {
+            advance(130_000)
+            assertTrue(saver.showing)
+            seen.clear()
+            screen.onIdle = { saver.idle(it); frame() }
+            shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            advance(3_000)
+            assertTrue(seen.isNotEmpty() && dark)
+            assertFalse("$seen", "dashboard" in seen)
+        } finally { screen.stop() }
+    }
+
     /** The same for a screensaver that wasn't up, or that something took down while Android's timeout ran. */
     @Test fun theScreensaverComesUpAsTheDisplayIsAboutToGoOff() {
         val presence = FakeSource()

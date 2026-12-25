@@ -805,7 +805,11 @@ class ScreenPolicy(
                     keepOn && pm.isInteractive -> onIdle?.invoke(now - lastActivity)
                     // Waiting for Android's timeout, unless something came up that wants the panel.
                     pm.isInteractive && nextFindsSaver && holds.isEmpty() && stays.isEmpty() && !testHeld -> raiseSaver()
-                    else -> onIdle?.invoke(0)
+                    else -> {
+                        // Off by Android's timeout a moment ago, and the activity hasn't paused yet: the black first.
+                        if (!keepOn) darkenPage()
+                        onIdle?.invoke(0)
+                    }
                 }
                 endArrival(now)
             }
@@ -844,7 +848,9 @@ class ScreenPolicy(
             screenOn = !blackout
             if (!arriving) {
                 lastActivity = SystemClock.elapsedRealtime()
-                darkPage = false
+                // Android holds a sleep's broadcast back until the wake's before it is through: that one can come with
+                // the display off again, and without the black the dashboard would be its last frame.
+                pageInFront()
             }
             setKeepOn(true)
             // Android drops the window's brightness while the screen is off, and takes it back only with the window's
