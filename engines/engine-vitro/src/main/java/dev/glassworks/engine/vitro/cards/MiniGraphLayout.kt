@@ -413,6 +413,7 @@ internal class MiniGraphLayout(private val ctx: VitroCardContext, private val mg
                 // The first item's lines start at its left and the last one's end at its right (`text-align`), on either page;
                 // a text that doesn't fill its item hugs the item's inline start or end (`align-items`).
                 val hugs = rtl && t.lineCount <= 1
+                (t as? GeckoCutText)?.centreExactly = !first && !last
                 t.gravity = if (!first && !last) Gravity.CENTER_HORIZONTAL else if (first != hugs) Gravity.LEFT else Gravity.RIGHT
                 // Each line is one 1.6em line box, stacked unrounded as the page stacks them (not each view's rounded
                 // height, which drifts a device px down three rows); an empty span has no line (the average's time).

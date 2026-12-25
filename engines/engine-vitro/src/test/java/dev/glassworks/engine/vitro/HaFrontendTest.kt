@@ -112,6 +112,7 @@ class HaFrontendTest {
         assertTrue(HaFrontend.awaitIdle())
         assertEquals("Quellen", HaText.installed()["ui.panel.logbook.sources"])
         assertTrue(File(cache, "strings-v4-de-d1.json").isFile)
+        assertFalse("the new table took its place (#1960)", File(cache, "strings-v3-de-d1.json").exists())
     }
 
     @Test

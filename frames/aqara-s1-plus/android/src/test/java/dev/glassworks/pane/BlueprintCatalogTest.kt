@@ -92,7 +92,7 @@ class BlueprintCatalogTest {
 
     /**
      * Panel night mode (#473) takes any number of panels by their entities: the idle timeouts and brightness
-     * limits are multiple ESPHome number pickers, night is any condition, and the body names no entity.
+     * limits are multiple ESPHome number pickers, the screensavers' night mode a switch picker, night is any condition, and the body names no entity.
      */
     @Test
     @Suppress("UNCHECKED_CAST")
@@ -105,22 +105,25 @@ class BlueprintCatalogTest {
         val filters = mapOf(
             "idle_timeouts" to mapOf("integration" to "esphome", "domain" to "number", "device_class" to "duration"),
             "max_brightness" to mapOf("integration" to "esphome", "domain" to "number"),
+            "screensaver_night" to mapOf("integration" to "esphome", "domain" to "switch"),
         )
         for ((k, filter) in filters) {
             val entity = (inputs.getValue(k)["selector"] as Map<String, Any?>)["entity"] as? Map<String, Any?>
                 ?: throw AssertionError("$k: an entity selector")
             assertEquals("$k: any number of panels", true, entity["multiple"])
-            assertEquals("$k: the panels' ESPHome numbers of that kind", listOf(filter), entity["filter"])
+            assertEquals("$k: the panels' ESPHome entities of that kind", listOf(filter), entity["filter"])
         }
         assertTrue("max_brightness says to pick only Max auto brightness", "Max auto brightness" in inputs.getValue("max_brightness")["description"] as String)
-        assertTrue("idle_timeouts is required", "default" !in inputs.getValue("idle_timeouts"))
-        assertEquals(emptyList<Any>(), inputs.getValue("max_brightness")["default"])
+        assertTrue("screensaver_night says to pick only that switch", "and nothing else" in inputs.getValue("screensaver_night")["description"] as String)
+        // A bedside clock stays on all night, so even the idle timeout can be left out.
+        for (k in filters.keys) assertEquals("$k is optional", emptyList<Any>(), inputs.getValue(k)["default"])
         assertTrue("night: a condition selector", (inputs.getValue("night")["selector"] as Map<String, Any?>).containsKey("condition"))
         // The panel's own defaults by day, and the old night bracket's values at night.
         assertEquals(listOf(20, 120, 20, 100), listOf("night_idle", "day_idle", "night_brightness", "day_brightness").map { inputs.getValue(it)["default"] })
         val body = l.yaml.readText().substringAfter("\nmode:")
         assertTrue("no entity id in the body", Regex("""entity_id:\s*\[?\s*[a-z_]+\.""").find(body) == null)
-        assertTrue("it sets the entities it was given", "entity_id: \"{{ idle_move }}\"" in body && "entity_id: \"{{ brightness_move }}\"" in body)
+        assertTrue("it sets the entities it was given", "entity_id: \"{{ idle_move }}\"" in body && "entity_id: \"{{ brightness_move }}\"" in body &&
+            "entity_id: \"{{ look_move }}\"" in body)
         assertTrue("it checks each entity's kind", "state_attr(e, 'device_class') == 'duration'" in body && "state_attr(e, 'unit_of_measurement') == '%'" in body)
     }
 

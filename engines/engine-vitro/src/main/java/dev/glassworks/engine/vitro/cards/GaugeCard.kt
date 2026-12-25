@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -31,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -130,6 +132,20 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     /**
+     * `ha-card.fixed-height`: in a section, with `rows` a number. The name is at the card's end then, and the gauge in the middle
+     * of what's left over it, where any other gauge is centered together with its name.
+     */
+    private val fixedHeight = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") is Number
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!fixedHeight) return
+        val nameTop = col.height - col.paddingBottom - nameView.height
+        nameView.offsetTopAndBottom(nameTop - nameView.top)
+        dial.offsetTopAndBottom(col.paddingTop + Math.round((nameTop - col.paddingTop - dial.height) / 2f) - dial.top)
+    }
+
+    /**
      * HA's `hui-warning` in place of the gauge, titled [title] for an administrator (the icon alone for anyone
      * else), or the gauge again for null. The card shrinks to it, and it takes no action.
      */
@@ -208,7 +224,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /** HA's `_computeSeverity`: the segment (or old severity threshold) the value is in, else `--info-color`. */
     internal fun severityOf(v: Double): Int {
         if (segments != null) return segments.lastOrNull { v >= it.from }?.color ?: info
-        if (severity.isEmpty()) return raw.truthyText("color")?.let(::cssColor) ?: info
+        if (raw.opt("severity") !is JSONObject) return raw.truthyText("color")?.let(::cssColor) ?: info
         return severityColor(severity, v) ?: info
     }
 
@@ -220,7 +236,7 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
                 val sev = raw.optJSONObject("severity")!!
                 sev.keys().asSequence().mapNotNull { k ->
                     val level = sev.optDouble(k).takeIf { !it.isNaN() } ?: return@mapNotNull null
-                    GaugeLevel(level, severityColorOf(k) ?: return@mapNotNull null, null)
+                    GaugeLevel(level, severityColorOf(k) ?: Color.TRANSPARENT, null) // a level with no `stroke`: the one before it goes on
                 }.toList()
             }
             // HA 2026.12 starts the one level at `min`; before, at 0. Its new `color` isn't claimed (native-options.json
@@ -268,10 +284,11 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         /**
          * Reads `severity: { green, yellow, red }` into `(threshold, color)` pairs, highest threshold first. HA sorts them
-         * as the card writes them and takes the last one reached, so of two equal thresholds the later one counts.
+         * as the card writes them and takes the last one reached, so of two equal thresholds the later one counts. A name
+         * HA has no color for (`amber`) leaves none of them: `_computeSeverity` then gives the normal color.
          */
         fun parseSeverity(raw: JSONObject?, color: (String) -> Int? = ::defaultSeverityColor): List<Pair<Double, Int>> {
-            if (raw == null) return emptyList()
+            if (raw == null || raw.keys().asSequence().any { color(it) == null }) return emptyList()
             return raw.keys().asSequence().toList().asReversed()
                 .mapNotNull { key ->
                     if (raw.isNull(key)) return@mapNotNull null
@@ -501,6 +518,9 @@ internal object GaugeCardSpec : CardSpec(
     type = "gauge",
     build = { GaugeCardView(ctx, card) },
     masonry = MasonrySize.Static { 4 },
+    // hui-gauge-card's getGridOptions, from HA 2026.11 on. A 2026.10 has none and squeezes the gauge into one row; Vitro
+    // doesn't (docs/vitro-differences.md).
+    gridMinimums = { HaGridSize(null, 2) },
     fullHeight = true,
     configError = { entityCard() },
 )

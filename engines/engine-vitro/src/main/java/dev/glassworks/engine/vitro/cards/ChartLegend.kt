@@ -23,8 +23,27 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** One legend entry: its color, name and (history graph) current value, and whether a tap on its name opens it. */
-class LegendItem(val id: String, val name: String, val color: Int, val value: String?, val opens: Boolean = true)
+/**
+ * One legend entry: its color, name and (history graph) current value, and whether a tap on its name opens it, or the
+ * [entity] it's one series of (a climate has several).
+ */
+class LegendItem(val id: String, val name: String, val color: Int, val value: String?, val opens: Boolean = true, val entity: String = id)
+
+/** `ha-chart-base`'s `_hiddenDatasets`: which of a chart's legend entries are hidden. A chart that gets new data keeps them. */
+internal class HiddenSeries {
+    var ids: Set<String> = emptySet()
+        private set
+
+    /** `_handleDatasetToggle`; [solo] `_soloLegend`: hides every other of [all], or shows them all again if they are already. */
+    fun toggle(id: String, solo: Boolean, all: List<LegendItem>) {
+        val others = all.map { it.id }.filter { it != id }
+        ids = when {
+            !solo -> if (id in ids) ids - id else ids + id
+            id !in ids && others.all { it in ids } -> emptySet()
+            else -> others.toSet()
+        }
+    }
+}
 
 /**
  * `ha-chart-base`'s HTML legend: centered rows (8 px apart) of 24 px items, each a check-circle in the series color
@@ -123,6 +142,34 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         addView(pill, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
+    /**
+     * An entry's `li`. HA's toggle is a button as high as the row, up to the name, and the name one as high as its letters,
+     * 2 mm on an S1: a finger just above or below it, or on the value, means the name too, not the toggle ([pastToggle]).
+     */
+    private class Entry(ctx: VitroCardContext) : dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context) {
+        private var downX = Float.NaN
+
+        init {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+            val action = e.actionMasked
+            if (action == android.view.MotionEvent.ACTION_DOWN) downX = e.x
+            // A click is posted as the finger goes: it still knows where that was, and whatever comes later doesn't.
+            return super.dispatchTouchEvent(e).also { if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) post { downX = Float.NaN } }
+        }
+
+        /** Whether the click now came from a finger past the toggle; TalkBack's and a key's have none. */
+        fun pastToggle(): Boolean {
+            val x = downX
+            val icon = getChildAt(0)
+            val name = getChildAt(1)
+            return if (name.left >= icon.right) x >= name.left else x <= name.right
+        }
+    }
+
     /** The items drawn now ([setItems]). */
     private var items: List<LegendItem> = emptyList()
 
@@ -185,15 +232,14 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         shrinks.clear()
         for (it in items) {
             // `li` is a flex row: its toggle on the right of the name in a right-to-left page (#3027).
-            val li = dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val li = Entry(ctx).apply {
                 // Touch: `li { padding: 0 }` and the toggle's own 11 px before the icon.
                 if (!touch) setPadding(ctx.px(2f), 0, ctx.px(2f), 0)
             }
             val off = it.id in hidden
+            val opens = it.opens && onLabel != null
             onToggle?.let { toggle ->
-                li.setGuardedClickListener { _ -> toggle(it.id, false) }
+                li.setGuardedClickListener { _ -> if (li.pastToggle() && opens) onLabel?.invoke(it.entity) else toggle(it.id, false) }
                 li.setOnLongClickListener { _ -> toggle(it.id, true); true }
                 VitroAccess.role(li, A11yRole.TOGGLE_BUTTON, said(it), checked = { !off })
             }
@@ -208,9 +254,9 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 val toggle = onToggle
-                if (toggle == null || it.opens && onLabel != null) {
+                if (toggle == null || opens) {
                     isClickable = true
-                    setGuardedClickListener { _ -> onLabel?.invoke(it.id) }
+                    setGuardedClickListener { _ -> onLabel?.invoke(it.entity) }
                     if (toggle != null) setOnLongClickListener { _ -> toggle(it.id, true); true }
                 }
             }
@@ -316,6 +362,22 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
         setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else natural)
     }
 
+    /** How far the finger that's down is moved, so the space between two entries is half the one's and half the other's. */
+    private var toEntry = 0f
+
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (e.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+            toEntry = 0f
+            for (c in entries) if (c.visibility == VISIBLE && e.y >= c.top && e.y < c.bottom) {
+                if (e.x >= c.right && e.x < c.right + gap / 2) toEntry = c.right - 0.5f - e.x
+                if (e.x < c.left && e.x >= c.left - gap / 2) toEntry = c.left + 0.5f - e.x
+            }
+        }
+        val by = toEntry
+        e.offsetLocation(by, 0f)
+        return super.dispatchTouchEvent(e).also { e.offsetLocation(-by, 0f) }
+    }
+
     override fun layOutFromOriginY() = onLayout(false, left, top, right, bottom)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -357,21 +419,23 @@ class ChartLegendView(private val ctx: VitroCardContext) : ViewGroup(ctx.context
     private fun textWidth(v: View): Float = if (v is TextView) min(CssFlex.width(v), v.measuredWidth.toFloat()) else v.measuredWidth.toFloat()
 
     /**
-     * What an [entry] with a value takes in its row, px: the browser adds up its name's and its value's own widths, and with
-     * each rounded up the entries after it stood a px further on. One without a value keeps its view's.
+     * What an [entry] takes in its row, px: the browser adds up its name's and its value's own widths, and with
+     * each rounded up the entries after it stood a px further on, and a centered row started too far out.
      */
     private fun exactWidth(entry: View): Float {
-        if (shrinks.none { it.value != null && it.label.parent === entry }) return entry.measuredWidth.toFloat()
-        return entry.measuredWidth - (0 until (entry as ViewGroup).childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
+        if (entry !is ViewGroup) return entry.measuredWidth.toFloat()
+        return entry.measuredWidth - (0 until entry.childCount).sumOf { entry.getChildAt(it).let { v -> (v.measuredWidth - textWidth(v)).toDouble() } }.toFloat()
     }
 
-    /** The texts of an [entry] with a value where their own widths put them, in an entry that starts at [x]. */
+    /** The texts of an [entry] where their own widths put them, in an entry that starts at [x]. */
     private fun placeTexts(entry: ViewGroup, x: Float) {
-        if (shrinks.none { it.value != null && it.label.parent === entry }) return
+        if (entry.childCount == 0) return
+        val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
         val views = (0 until entry.childCount).map(entry::getChildAt).sortedBy { it.left }
         var at = x + views[0].left
         for ((i, v) in views.withIndex()) {
-            if (v is TextView) v.translationX = at - (entry.left + v.left)
+            // A text hugs the start of its view, which is up to a px wider: the right in a right-to-left page.
+            if (v is TextView) v.translationX = at - (entry.left + v.left) - if (rtl) v.measuredWidth - textWidth(v) else 0f
             at += textWidth(v) + ((views.getOrNull(i + 1)?.left ?: 0) - v.right)
         }
     }

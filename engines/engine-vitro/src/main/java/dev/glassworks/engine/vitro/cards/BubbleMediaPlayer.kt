@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.windowWidthDp
 import kotlin.math.floor
@@ -144,7 +145,7 @@ internal class BubbleMediaPlayer(
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             fun place(v: View, x: Int, y: Int) { val at = if (rtl) width - x - v.measuredWidth else x; v.layout(at, y, at + v.measuredWidth, y + v.measuredHeight) }
             place(inner, 0, 0)
             // The name gives way first; the rest stays, and the buttons run out of the card.
@@ -259,7 +260,7 @@ internal class BubbleMediaPlayer(
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+            val rtl = pageRtl(this)
             val top = if (pinned) 7f else (height / dp - side) / 2
             fun place(v: View, x: Int, y: Float) { val at = if (rtl) width - x - v.measuredWidth else x; v.layout(at, dpx(y), at + v.measuredWidth, dpx(y) + v.measuredHeight) }
             place(mute, dpx(8f), top + (side - end) / 2)

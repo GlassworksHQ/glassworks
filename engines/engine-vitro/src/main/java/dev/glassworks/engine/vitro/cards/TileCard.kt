@@ -46,14 +46,11 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.ActionGestures
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
-import dev.glassworks.ui.Inter
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.StateDraws
@@ -106,11 +103,15 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
     internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile")
-    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }
-    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }
+    // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
+    internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
+    internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
+
+    /** The icon's corners where a theme sets them, on HA's own tile: Mushroom's cards have one of theirs, and its template card draws its own icon ([buildMushroomTemplate]). */
+    private val iconCorners: CssCorners? get() = if (config.type == "tile") ctx.tileIconCorners() else null
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
-    private val badgeOval = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val badgeOval = CornerShape(ctx.dp) { iconCorners }
     private var badgeColor: Int? = null
     private var badgeAnimator: ValueAnimator? = null
 
@@ -131,6 +132,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** `show_entity_picture`: the entity's picture in the icon's place (a 36 px rounded square), once it has loaded. */
     private var pictureView: ImageView? = null
     private var pictureUrl: String? = null
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
 
     /** The box the icon, the picture and the badge share; null for a Mushroom template card, which has neither. */
     private var iconFrame: FrameLayout? = null
@@ -271,7 +274,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val row = labels.parent as View
         val dp = ctx.dp
         val below = container.height - row.height
-        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below).toFloat(), dp)
+        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below - borderPastTopPx(BORDER_BOTTOM)).toFloat(), dp)
         val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
         val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
         val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
@@ -369,11 +372,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // before snapping, so the 50% line still passes through the card's true midpoint.
                 val cardW = MeasureSpec.getSize(widthMeasureSpec)
                 val outer = tileContainer?.layoutParams as? MarginLayoutParams
-                val far = cardW - (outer?.rightMargin ?: borderEndsPastTopPx.second)
+                // A Mushroom template card's row lies inside a thick border, and inside what a side has more ([placeInBorder]).
+                val inside = containerMarginPx
+                val far = cardW - (outer?.rightMargin ?: (maxOf(-kotlin.math.floor(-inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.second))
                 val start = Math.round((cardW + borderEndsPastTopPx.first - borderEndsPastTopPx.second) / 2f + (colGap / 2f + 12f) * ctx.dp)
                 val w = (far - start).coerceAtLeast(0)
                 if (slot.layoutParams.width != w) slot.layoutParams.width = w
-                keepAtRowEnd(slot, start - (outer?.leftMargin ?: borderEndsPastTopPx.first))
+                keepAtRowEnd(slot, start - (outer?.leftMargin ?: (maxOf(kotlin.math.floor(inside + 0.5f).toInt(), 0) + borderEndsPastTopPx.first)))
             }
         }
         super.measureCard(widthMeasureSpec, tileHeightSpec(heightMeasureSpec))
@@ -456,22 +461,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     private var modFont: String? = null // card-mod's last `font-size` ([onCardModApplied]); null: none
     private var modSizing = TileModSizing()
     override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        // ha-tile-info and Mushroom 5 set their own font sizes; a tile's icon strut and card_mod height/position (#3481)
-        // still need a new layout when changed. Other cards drawn here take font-size on their line boxes.
-        val resized = isTile && mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } }
-        if (mushroom != null || mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
+        // ha-tile-info and Mushroom's mushroom-state-info set their own primary/secondary font sizes (#3310).
+        // Only HA's tile card needs a relayout here, for its icon strut (`ExactOrigin.tileSvgInsetAu`) and card_mod
+        // height/position (#3481).
+        if (!isTile) return
+        val resized = mod.tileSizing().let { s -> (s != modSizing).also { modSizing = s } }
+        if (mod.fontSizeCss == modFont) return if (resized) requestLayout() else Unit
         modFont = mod.fontSizeCss
-        if (isTile) return requestLayout()
-        val sp = mod.fontSizeSp
-        val scaled = ctx.scaledSp(sp ?: 14f)
-        val sub = ctx.scaledSp(sp?.let { (it * 0.75f).coerceAtLeast(12f) } ?: 12f)
-        titleView.textSize = scaled
-        titleView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, scaled)
-        stateView.textSize = sub
-        stateView.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sub)
-        val (primary, secondary) = tileLinePx(ctx, infoStyle, sp)
-        titleView.layoutParams?.let { it.height = tilePrimaryBoxPx(ctx, primary, fixedInfoTitle); titleView.layoutParams = it }
-        stateView.layoutParams?.let { it.height = secondary.roundToInt(); stateView.layoutParams = it }
+        requestLayout()
     }
 
     private fun buildTile() {
@@ -534,6 +531,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // ha-tile-info: 14 px / 500 on a 22.4 px line over 12 px on a 14.4 px line, both centered in their box.
             titleView.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             stateView.gravity = titleView.gravity
+            if (vertical) for (line in listOf(titleView, stateView)) (line as? GeckoCutText)?.centreExactly = true
             titleView.setCssLetterSpacing(infoStyle.primary.spacingEm)
             stateView.setCssLetterSpacing(infoStyle.secondary.spacingEm)
             // ha-tile-info's fixed-height cell: the primary centred in its 32 px box, 2 px over the secondary, the
@@ -543,7 +541,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 minimumHeight = ctx.px(48f)
             }
             addView(titleView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                tilePrimaryBoxPx(ctx, tileLinePx(ctx, infoStyle, null).first, fixedInfo)))
+                tilePrimaryBoxPx(ctx, tileLinePx(ctx, infoStyle).first, fixedInfo)))
             // With hide_state, hui-tile-card still renders an empty `<span slot="secondary">` (lit's `nothing` is
             // truthy): in a fixed info height it keeps its 2 px gap at 0 px, so the 32 px primary sits 7 px down the
             // 48 px block, not 8.
@@ -651,13 +649,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         isClickable = cardInteractive
         if (cardInteractive) {
             setGuardedClickListener { ctx.performAction(tapAction, entityId) }
-            applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+            applyCardRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(tileColor(entityId?.let { ctx.store[it] })) }
         }
         bindHoldAction(holdAction, entityId)
         bindDoubleTapAction(if (cardInteractive) actions.doubleTap else null, entityId)
         if (iconInteractive) {
             iconWrap.isClickable = true
-            applyHaRipple(iconWrap, 999f, ctx.theme.dark)
+            applyHaRipple(iconWrap, 999f, ctx.theme.dark) { iconCorners }
             // ha-tile-icon[interactive]:active { transform: scale(1.2) }, over its 180 ms ease-in-out transition: the
             // icon and its badge grow while pressed.
             if (isTile) {
@@ -983,7 +981,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     /**
      * `show_entity_picture`: HA's `getTileImageUrl` (`entity_picture_local`, else `entity_picture`; a camera's at 80 px)
-     * in a 36 px box with HA's picture corners (`--ha-border-radius-lg`; square for an update, 4 px for a media
+     * in a 36 px box with the icon's corners, else HA's for pictures ([tilePictureCorners]; square for an update, 4 px for a media
      * player), with no tinted shape. The icon stays until the picture has loaded, or when there is none.
      */
     private fun renderPicture(s: EntityState?) {
@@ -991,6 +989,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             ((s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture)
         } else null
         val url = raw?.let { if (s?.domain == "camera") cameraUrl(it, 80) else it }
+        pictureWanted = url
         if (url == pictureUrl) return
         pictureUrl = url
         pictureView?.setImageDrawable(null)
@@ -1002,15 +1001,16 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val gen = PictureFallback.started()
         ctx.loadImage(url, this) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureUrl != url) return@loadImage
+            if (pictureWanted != url) return@loadImage
             // A failed load (HA's image server down) is tried again by a later render, after the backoff.
             if (bmp == null) { pictureUrl = null; return@loadImage }
-            val radius = when (s?.domain) {
-                "update" -> 0f
-                "media_player" -> 4f
-                else -> 12f
-            } * ctx.dp
-            picture().setImageDrawable(RoundedCoverDrawable(bmp, radius))
+            pictureUrl = url
+            val corners: () -> CssCorners = when (s?.domain) {
+                "update" -> ({ CssCorners.SQUARE })
+                "media_player" -> ({ iconCorners?.atMost(4f) ?: MEDIA_PICTURE })
+                else -> ({ iconCorners ?: ctx.tilePictureCorners() })
+            }
+            picture().setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
             showPicture(true)
         }
     }
@@ -1236,52 +1236,26 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         /** HA's default `--warning-color`. */
         const val WARNING_ORANGE = 0xFFFFA600.toInt()
         private const val BADGE_FADE_MS = 180L
+        private val MEDIA_PICTURE = CssCorners.of(4f)
 
-        /** The 10 dp rounded fill under HA 2026's tile features (dropdowns, cover buttons). */
-        /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, 12 px corners. */
-        fun featureFill(ctx: VitroCardContext) = GradientDrawable().apply {
-            cornerRadius = 12f * ctx.dp
+        /** HA's feature controls' fill: `--disabled-color` (#464646 dark, #bdbdbd light) at 20%, in [shape]. */
+        internal fun featureFill(ctx: VitroCardContext, shape: GradientDrawable = ctx.featureShape()) = shape.apply {
             val base = ctx.theme.color("disabled-color")
             setColor(withAlpha(base, 0.2f))
         }
     }
 }
 
-/** A bitmap center-cropped into the circle that fills its bounds, as CSS `object-fit: cover` in a round box. */
-internal class CircleCropDrawable(private val bitmap: android.graphics.Bitmap) : android.graphics.drawable.Drawable() {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-        shader = android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
-    }
-    private val matrix = android.graphics.Matrix()
-
-    override fun onBoundsChange(bounds: android.graphics.Rect) {
-        val w = bounds.width().toFloat()
-        val h = bounds.height().toFloat()
-        val scale = maxOf(w / bitmap.width, h / bitmap.height)
-        matrix.setScale(scale, scale)
-        matrix.postTranslate(bounds.left + (w - bitmap.width * scale) / 2f, bounds.top + (h - bitmap.height * scale) / 2f)
-        paint.shader.setLocalMatrix(matrix)
-    }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        canvas.drawCircle(b.exactCenterX(), b.exactCenterY(), minOf(b.width(), b.height()) / 2f, paint)
-    }
-
-    override fun getIntrinsicWidth() = bitmap.width
-    override fun getIntrinsicHeight() = bitmap.height
-    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
-    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
-    @Deprecated("Drawable API") override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
-}
-
-/** A picture covering its bounds (`object-fit: cover`, centered), cut to a rounded rectangle of [radius] px. */
-internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap, private val radius: Float) : android.graphics.drawable.Drawable() {
+/** A picture covering its bounds (`object-fit: cover`, centered), cut to the corners [of] gives as it draws. */
+internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap, private val dp: Float, private val of: () -> CssCorners) : android.graphics.drawable.Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         shader = android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
     }
     private val matrix = android.graphics.Matrix()
     private val rect = RectF()
+
+    /** [of]'s corners when they aren't one length. */
+    private val cut = android.graphics.Path()
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         val w = bounds.width().toFloat()
@@ -1294,7 +1268,13 @@ internal class RoundedCoverDrawable(private val bitmap: android.graphics.Bitmap,
     }
 
     override fun draw(canvas: Canvas) {
-        if (radius <= 0f) canvas.drawRect(rect, paint) else canvas.drawRoundRect(rect, radius, radius, paint)
+        val corners = of()
+        val radius = corners.even?.times(dp)
+        when {
+            radius == null -> canvas.drawPath(corners.path(rect, dp, cut), paint)
+            radius <= 0f -> canvas.drawRect(rect, paint)
+            else -> canvas.drawRoundRect(rect, radius, radius, paint)
+        }
     }
 
     override fun getIntrinsicWidth() = bitmap.width

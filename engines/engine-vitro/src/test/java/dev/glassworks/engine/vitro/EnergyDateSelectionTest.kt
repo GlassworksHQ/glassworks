@@ -135,6 +135,9 @@ class EnergyDateSelectionTest {
     }
 
     private fun prefs() = RuntimeEnvironment.getApplication().getSharedPreferences("vitro_energy", Context.MODE_PRIVATE)
+
+    /** What's kept, without the times beside it. */
+    private fun keptChoices() = prefs().all.filterKeys { !it.startsWith("at:") }
     private fun idle() = repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
@@ -195,10 +198,10 @@ class EnergyDateSelectionTest {
             assertEquals(said + "Now", texts(other))
         }
         val base = dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)
-        assertEquals(mapOf("$base/period/energy_lovelace" to "yesterday"), prefs().all)
+        assertEquals(mapOf("$base/period/energy_lovelace" to "yesterday"), keptChoices())
         // Yesterday never has today in it: Now forgets it.
         tap(card, "Now")
-        assertEquals(mapOf("$base/period/energy_lovelace" to "today"), prefs().all)
+        assertEquals(mapOf("$base/period/energy_lovelace" to "today"), keptChoices())
     }
 
     @Test
@@ -478,7 +481,7 @@ class EnergyDateSelectionTest {
             assertEquals("not a period", null, choices.period("energy_b"))
         }
         assertTrue("moved: ${old.all}", old.all.isEmpty())
-        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape").flatMapTo(HashSet()) { listOf(it, "then:$it") }, prefs().all.keys)
+        assertEquals(setOf("$base/period/energy_a", "$base/combine/energy_a", "$base/shape"), keptChoices().keys)
         // The app went after the new one was written and before the old one was removed: what's been chosen since stays.
         EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.TODAY)
         old.edit().putString("kept:$base/energy-default-period-_energy_a", "this_week").commit()
@@ -514,7 +517,7 @@ class EnergyDateSelectionTest {
         choices.hiddenInPie = setOf("sensor.car", "x".repeat(300))
         assertEquals(setOf("sensor.car"), choices.hiddenInPie)
         assertEquals("the two legends hide their own", emptySet<String>(), choices.hiddenByHour)
-        prefs().edit().putString(prefs().all.keys.single(), "{}").commit()
+        prefs().edit().putString(keptChoices().keys.single(), "{}").commit()
         assertEquals("and it's checked as it's read", emptySet<String>(), choices.hiddenInPie)
         dev.glassworks.web.HaPageStorage.closed = true
         try { choices.setCombine("energy_a", true) } finally { dev.glassworks.web.HaPageStorage.closed = false }
@@ -541,6 +544,8 @@ class EnergyDateSelectionTest {
         val storage = dev.glassworks.web.HaPageStorage.of(RuntimeEnvironment.getApplication())
         fun web(period: String, combine: String = "false") {
             webStorage = JSONObject().put("energy-default-period-_energy_lovelace", period).put("energy-combine-sources-_energy_lovelace", combine)
+            Thread.sleep(2) // the clock's next millisecond: two picks aren't made in one
+            storage.put(FakeHaServer.BASE, webStorage.toString())
         }
         web("today")
         val card = picker()
@@ -564,53 +569,79 @@ class EnergyDateSelectionTest {
         // The page's last report comes a moment after the card is back.
         away { }
         web("yesterday")
-        assertTrue(storage.put(FakeHaServer.BASE, webStorage.toString()))
         idle()
         assertEquals("Wed, Nov 11", texts(card).first())
     }
 
-    /** What the web UI had is kept beside each choice, under a name no collection's key can make. */
+    /** A choice's time is kept beside it, under a name no collection's key can make. */
     @Test
     fun aCollectionWhoseKeyEndsLikeAnothersNoteKeepsItsOwnChoice() {
         val choices = EnergyChoices(ctx)
-        for (key in listOf("energy_a/then", "energy_a", "energy_then:a")) choices.setPeriod(key, EnergyRanges.Preset.THIS_YEAR)
-        webStorage = JSONObject().put("energy-default-period-_energy_a", "today")
+        for (key in listOf("energy_a/at", "energy_a", "energy_at:a")) choices.setPeriod(key, EnergyRanges.Preset.THIS_YEAR)
         choices.setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
-        webStorage = null
-        choices.setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
-        assertEquals(listOf("this_year", "this_week", "this_year"), listOf("energy_a/then", "energy_a", "energy_then:a").map(choices::period))
+        assertEquals(listOf("this_year", "this_week", "this_year"), listOf("energy_a/at", "energy_a", "energy_at:a").map(choices::period))
     }
 
     /** Home Assistant has one storage, so its last pick is the only one: here the last of the two places wins (#3595). */
     @Test
     fun thePickMadeLastWinsWhereverItWasMade() {
-        fun web(vararg items: Pair<String, String>) { webStorage = JSONObject(items.toMap()) }
+        var time = 1_000L
+        val storage = dev.glassworks.web.HaPageStorage.of(RuntimeEnvironment.getApplication())
+        fun web(vararg items: Pair<String, String>, at: Long = ++time) {
+            webStorage = JSONObject(items.toMap())
+            storage.put(FakeHaServer.BASE, webStorage.toString(), at)
+        }
+        val choices = EnergyChoices(ctx) { ++time }
         fun period() = EnergyChoices(ctx).period("energy_a")
         val key = "energy-default-period-_energy_a"
         web(key to "today")
-        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
+        choices.setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
         repeat(2) { assertEquals("picked here after", "this_week", period()) }
         web(key to "this_year")
         repeat(2) { assertEquals("then there", "this_year", period()) }
         web(key to "today")
         assertEquals("and there again, back to what it was", "today", period())
-        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.YESTERDAY)
+        choices.setPeriod("energy_a", EnergyRanges.Preset.YESTERDAY)
         assertEquals("then here", "yesterday", period())
         // Storage that's gone, or that can't be read, or holds no period, isn't a pick.
         web(); assertEquals("yesterday", period())
         web(key to "today"); assertEquals("cleared and picked again", "today", period())
-        EnergyChoices(ctx).setPeriod("energy_a", EnergyRanges.Preset.THIS_MONTH)
+        choices.setPeriod("energy_a", EnergyRanges.Preset.THIS_MONTH)
         webStorage = null; assertEquals("this_month", period())
         web(key to "never"); assertEquals("this_month", period())
-        // Kept before the web UI's was noted beside it: it stays, and the next pick there wins.
-        prefs().edit().clear().putString("${dev.glassworks.auth.OAuth.origin(FakeHaServer.BASE)}/period/energy_a", "this_week").commit()
-        web(key to "today"); assertEquals("this_week", period())
-        web(key to "this_year"); assertEquals("this_year", period())
         // The others follow the same rule.
-        val choices = EnergyChoices(ctx)
         choices.setCombine("energy_a", true); choices.shape = "pie"; choices.hiddenInPie = setOf("sensor.car")
         web("energy-combine-sources-_energy_a" to "false", "energy-devices-graph-chart-type" to "\"bar\"", "energy-devices-pie-hidden-stats" to "[\"sensor.tv\"]")
         assertEquals(listOf<Any?>(false, "bar", setOf("sensor.tv")), listOf(choices.combine("energy_a"), choices.shape, choices.hiddenInPie))
+    }
+
+    /** #4057, #3833: the ways a pick used to get lost. */
+    @Test
+    fun aPickIsJudgedByItsTimeNotByWhenTheCopyWasWritten() {
+        val key = "energy-default-period-_energy_a"
+        val storage = dev.glassworks.web.HaPageStorage.of(RuntimeEnvironment.getApplication())
+        RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE).edit().clear().commit()
+        fun web(period: String?, at: Long) {
+            webStorage = JSONObject().apply { if (period != null) put(key, period) }
+            storage.put(FakeHaServer.BASE, webStorage.toString(), at)
+        }
+        fun period() = EnergyChoices(ctx).period("energy_a")
+        // Picked here before the panel had any copy; then the page is opened, and a period is picked there.
+        webStorage = null
+        EnergyChoices(ctx) { 100 }.setPeriod("energy_a", EnergyRanges.Preset.THIS_WEEK)
+        web(null, at = 200)
+        assertEquals("this_week", period())
+        web("this_year", at = 300)
+        assertEquals("this_year", period())
+        // One the first copy already had may be from before.
+        webStorage = null
+        RuntimeEnvironment.getApplication().getSharedPreferences("ha_page_storage", Context.MODE_PRIVATE).edit().clear().commit()
+        web("today", at = 400)
+        assertEquals("this_week", period())
+        // Left the page at 500, picked here at 510, and the page's last report is written after that.
+        EnergyChoices(ctx) { 510 }.setPeriod("energy_a", EnergyRanges.Preset.THIS_MONTH)
+        web("yesterday", at = 500)
+        assertEquals("this_month", period())
     }
 
     @Test
@@ -653,7 +684,7 @@ class EnergyDateSelectionTest {
         assertEquals(false, got.last())
         tap(menu(card), word)
         assertEquals(true, got.last())
-        assertEquals("true", prefs().all.entries.single { it.key.endsWith("/combine/energy_c") }.value)
+        assertEquals("true", keptChoices().entries.single { it.key.endsWith("/combine/energy_c") }.value)
         assertEquals(true, EnergyChoices(ctx).combine("energy_c"))
         assertEquals("nobody has chosen", null, EnergyChoices(ctx).combine("energy_d"))
         // Names the filter on the page's storage takes for a credential's (#3678).
@@ -743,14 +774,15 @@ class EnergyDateSelectionTest {
         fun settle() = repeat(20) { idle(); Thread.sleep(10) }
         show(card)
         settle()
-        val chart = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().single()
-        assertTrue("today's", chart.isShown)
+        // A new one after the words: with the old one goes its zoom.
+        fun chart() = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ChartView>().single()
+        assertTrue("today's", chart().isShown)
         graphAnswer = null
         val c = ctx.session.energyCollection("energy_lovelace")
         c.setPeriod(Instant.parse("2026-10-01T05:00:00Z").toEpochMilli(), Instant.parse("2026-11-01T04:59:59.999Z").toEpochMilli())
         c.refresh()
         settle()
-        assertFalse(chart.isShown)
+        assertFalse(chart().isShown)
         assertEquals(listOf("Loading statistics…"), texts(card))
         // Asked again by itself, and drawn once it's there.
         graphAnswer = JSONObject().put("sensor.in", JSONArray().put(row("2026-10-05T05:00:00Z")).put(row("2026-10-06T05:00:00Z")))
@@ -758,7 +790,7 @@ class EnergyDateSelectionTest {
         shadowOf(Looper.getMainLooper()).idleFor(61, TimeUnit.SECONDS)
         settle()
         assertEquals(before + 1, graphs.size)
-        assertTrue(chart.isShown)
+        assertTrue(chart().isShown)
     }
 
     @Test

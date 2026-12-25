@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -1196,6 +1197,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ctx.callService("alarm_control_panel", service, data, null)
         }
         if (!AlarmModes.needsCode(s, mode)) return send(null)
+        val over = OpenWindows.spot(ctx.context)
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
             val defaultCode = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
                 ?.opt("default_code")?.takeIf { it != JSONObject.NULL && it.toString().isNotEmpty() }
@@ -1203,7 +1205,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (dismissed) return@post revert()
                 if (defaultCode != null) return@post send(null)
                 val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
-                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert) { send(it) }
+                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert, over = over) { send(it) }
             }
         }
     }
@@ -1287,7 +1289,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             body.addView(history, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (stateRow) bottomMargin = ctx.px(16f) })
         }
         if (!logbook) return update
-        val view = if (stateRow) "info" else "history"
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
         val details = LogbookDetails(ctx, leaving = ::dismiss)
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
@@ -1297,7 +1298,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 dismiss()
                 ctx.navigate(href)
             },
-            onUnsupported = { reason -> inFrontend?.invoke(id, view, "More Info: $reason") },
         )
         logbookView = activity
         releasers += {
@@ -1322,7 +1322,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     /**
      * Opens HA's own More Info dialog for an entity on one of its views (`more-info-view`: `info`, `history`), in
-     * HA's frontend, for what only it has: an integration's picture in the Activity section. Null (no page, a test): nothing opens.
+     * HA's frontend, for what only it has: editing a light's favorite colors, say. Null (no page, a test): nothing opens.
      */
     var inFrontend: ((entityId: String, view: String, reason: String) -> Unit)? = null
 

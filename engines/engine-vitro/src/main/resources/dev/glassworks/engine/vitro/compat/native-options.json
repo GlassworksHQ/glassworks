@@ -420,7 +420,8 @@
             "color": "@badgeColor",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
-            "double_tap_action": "@haAction"
+            "double_tap_action": "@haAction",
+            "card_mod": "@glanceEntityMod"
           }
         },
         {
@@ -436,12 +437,18 @@
             "color": "@badgeColor",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
-            "double_tap_action": "@haAction"
+            "double_tap_action": "@haAction",
+            "card_mod": "@glanceEntityMod"
           },
           "required": ["entity"],
           "note": "HA makes no row of a glance entity's `type`: it only skips the check of `entity` (process-config-entities.ts). A custom one also loses the card's default color (entity-color-config.ts)."
         }
       ]
+    },
+    "glanceEntityMod": {
+      "keys": {"style": {"pattern": "^(\\s*ha-card\\s*\\{[^{}@]*\\})*\\s*$"}},
+      "why": "only a style for `ha-card`, which an entry of a glance doesn't have, so it does nothing",
+      "note": "card-mod 4.2.1 (src/patch/hui-glance-card.ts) gives each entry a shadow root of its own with its name, its state-badge and its state: `ha-card` finds nothing there."
     },
     "buttonColor": {
       "anyOf": ["@cssColor", {"values": ["", "none"]}],
@@ -520,7 +527,7 @@
           "keys": {
             "type": "any",
             "style": {"values": ["icons", "dropdown"]},
-            "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}, "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
+            "hvac_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
           }
         },
         "climate-fan-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "fan_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
@@ -580,7 +587,7 @@
           "keys": {
             "type": "any",
             "style": {"values": ["icons", "dropdown"]},
-            "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}, "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
+            "hvac_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}
           }
         },
         "climate-fan-modes": {"keys": {"type": "any", "style": {"values": ["dropdown", "icons"]}, "fan_modes": {"list": "text", "array": true, "why": "HA's filterModes throws on modes that aren't a list"}}},
@@ -1320,7 +1327,7 @@
         "entity": "@stateEntity",
         "name": "@name",
         "icon": "any",
-        "color": "@cssColor",
+        "color": {"anyOf": ["@cssColor", {"values": [""]}]},
         "show_name": "@displayFlag",
         "show_state": "@displayFlag",
         "show_icon": "@displayFlag",
@@ -1670,6 +1677,7 @@
             "name": "text",
             "content_info": {"values": ["state", "name", "last-changed", "none", ""]},
             "icon": "text",
+            "icon_color": {"anyOf": ["@mushroomRgbColor", {"values": [""]}]},
             "use_entity_picture": {"values": [false]},
             "card_mod": "@mushroomChipCardMod",
             "tap_action": "@action",
@@ -1894,14 +1902,22 @@
         "state": "@autoEntitiesValue",
         "attributes": "any",
         "group": {"entity": ["*"]},
+        "integration": {"pattern": "^(?![0-9a-f]{32}$)[a-z0-9_]+$"},
+        "entity": "any",
         "not": "@autoEntitiesRule",
         "or": {"list": "@autoEntitiesRule"},
         "and": {"list": "@autoEntitiesRule"},
         "options": "any",
         "sort": "@autoEntitiesSort"
-      }
+      },
+      "notNull": ["integration"],
+      "note": "`entity` is no rule of auto-entities 1.16.1 (src/filter.ts, RULES): in an entry's own keys its setConfig throws, and the native card draws that error (AutoEntitiesConfig.unknownRule); inside `not`, `or` and `and` it matches nothing. `integration` matches the entity's platform or its config entry's id: only a plain name that can't be an id (26 capitals and digits, 32 lowercase hex digits in older homes) is claimed."
     },
     "autoEntitiesSort": {
+      "anyOf": ["@autoEntitiesSortBy", "text"],
+      "note": "`sort: name`: src/main.ts of auto-entities 1.16.1 reads `sort.method`, which a text doesn't have, and sorts nothing"
+    },
+    "autoEntitiesSortBy": {
       "by": "method",
       "default": "(unset)",
       "cases": {
@@ -2291,6 +2307,10 @@
       },
       "custom:stack-in-card": {
         "horizontal": "src/stack-in-card.ts of stack-in-card 0.2.0 reads `mode`"
+      },
+      "custom:mushroom-chips-card": {
+        "chips[].badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)",
+        "chips[].chip.badge": "no chip in src/cards/chips-card/chips/ of lovelace-mushroom v5.3.0 reads `badge` (template-chip.ts reads `content`, `icon`, `icon_color` and `picture`)"
       }
     }
   },
@@ -2299,7 +2319,7 @@
       "keys": {
         "entity": {
           "entity": [
-            "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "climate", "counter",
+            "alarm_control_panel", "alert", "automation", "binary_sensor", "button", "calendar", "camera", "climate", "counter",
             "cover", "date", "datetime", "device_tracker", "event", "fan", "group", "humidifier", "image", "input_boolean", "input_button",
             "input_datetime", "input_number", "input_select", "input_text", "lawn_mower", "light", "lock", "media_player", "notify", "number",
             "person", "plant", "remote", "scene", "schedule", "script", "select", "sensor", "siren", "sun", "switch", "text",
@@ -2454,7 +2474,9 @@
         "max": {"range": [null, null]},
         "needle": {"values": [true, false]},
         "severity": {
-          "keys": {"green": {"range": [null, null]}, "yellow": {"range": [null, null]}, "red": {"range": [null, null]}}
+          "keys": {"green": {"range": [null, null]}, "yellow": {"range": [null, null]}, "red": {"range": [null, null]}},
+          "others": "any",
+          "note": "With a color HA doesn't have (`amber`), hui-gauge-card's _computeSeverity gives the normal color at any value; its needle's level has no stroke."
         },
         "segments": {"list": {"keys": {"from": {"range": [null, null]}, "color": "@cssHexColor", "label": "text"}}},
         "unit": "@configString",
@@ -2608,7 +2630,7 @@
     "shopping-list": "@todoOptions",
     "calendar": {
       "keys": {
-        "entities": {"list": {"entity": ["calendar"]}},
+        "entities": {"list": {"anyOf": [{"entity": ["calendar"]}, {"keys": {"entity": {"entity": ["calendar"]}}, "others": "any", "required": ["entity"]}], "why": "a calendar, by its id or as `entity`"}},
         "title": "text",
         "initial_view": {"values": ["dayGridMonth", "dayGridDay", "listWeek"]},
         "show_add_event": {"values": [false]},
@@ -3035,7 +3057,7 @@
         "primary_info": {"values": ["name"]},
         "secondary_info": {"values": ["state"]},
         "icon_type": {"values": ["icon"]},
-        "fill_container": {"values": [false]},
+        "fill_container": {"values": [true, false]},
         "show_temperature_control": {"values": [true, false]},
         "hvac_modes": {"list": {"values": ["auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off"]}},
         "collapsible_controls": {"values": [true, false]},
@@ -3586,7 +3608,13 @@
             "sound_mode": {"values": [true]}
           }
         },
-        "idle_view": {"keys": {"when_idle": {"values": [true, false]}, "when_paused": {"values": [true, false]}, "when_standby": {"values": [true, false]}}},
+        "idle_view": {
+          "anyOf": [
+            {"keys": {"when_idle": {"values": [true, false]}, "when_paused": {"values": [true, false]}, "when_standby": {"values": [true, false]}}},
+            "text"
+          ],
+          "note": "mini-media-player 1.16.12 (src/model.ts:30,197-214; src/main.ts:418): primitives (true/false/null/string/number) leave idle?.when_* and idle?.after undefined so idleView and trackIdle are false; arrays and objects with `after` still fall back"
+        },
         "tap_action": {
           "by": "action",
           "default": "more-info",
@@ -3687,6 +3715,21 @@
         "hourly_forecast": "text",
         "hide_precipitation": "text"
       }
+    }
+  },
+  "viewLayout": {
+    "note": "a view whose own type is one of layout-card's draws only what the layout-card card with that layout_type does (LayoutCardView draws both), checked beside view",
+    "by": "type",
+    "default": "masonry",
+    "cases": {
+      "masonry": "any",
+      "panel": "any",
+      "sidebar": "any",
+      "sections": "any",
+      "custom:grid-layout": {"keys": {"layout": "@layoutCardGrid", "cards": "@layoutCardCells"}, "others": "any"},
+      "custom:masonry-layout": {"keys": {"layout": "@layoutCardColumns", "cards": "@layoutCardShown"}, "others": "any"},
+      "custom:horizontal-layout": {"keys": {"layout": "@layoutCardColumns", "cards": "@layoutCardShown"}, "others": "any"},
+      "custom:vertical-layout": {"keys": {"layout": "@layoutCardColumns", "cards": "@layoutCardShown"}, "others": "any"}
     }
   },
   "view": {

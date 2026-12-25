@@ -362,10 +362,16 @@ object CardCompat {
             ThemeResolver.cardStyle(card.raw, emptyMap(), rawCss)
         } else null
         val own = MushroomParts.ownClasses(card.raw.optJSONObject("card_mod"))
-        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own)
+        // Mushroom 5.3.0 template-card renders primary/secondary inside `<ha-tile-info>` (which sets font-weight on
+        // `.primary`/`.secondary`) and badge text with explicit `font-weight: bold`, so `ha-card { font-weight }` is a
+        // CSS no-op unless `features:` is present (a feature may inherit font-weight).
+        val ignoresFontWeight = type == "custom:mushroom-template-card" && card.raw.opt("features").let {
+            it == null || it === JSONObject.NULL || (it is org.json.JSONArray && it.length() == 0)
+        }
+        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own, ignoresFontWeight)
         val adds = synchronized(sheetCache) { sheetCache[cacheKey] } ?: run {
             val log = ArrayList<Pair<Int, String>>()
-            checkSheetUncached(type, own, key, rawCss, selected, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
+            checkSheetUncached(type, own, key, rawCss, selected, sheet, ignoresFontWeight, AddLog(0, log), AddLog(1, log), AddLog(2, log))
             synchronized(sheetCache) { sheetCache[cacheKey] = log }
             log
         }
@@ -400,6 +406,7 @@ object CardCompat {
         rawCss: String,
         selected: String?,
         sheet: Sheet,
+        ignoresFontWeight: Boolean,
         reasons: MutableSet<String>,
         propertyReasons: MutableSet<String>,
         notes: MutableSet<String>,
@@ -455,7 +462,7 @@ object CardCompat {
             val honored = verdicts.filterIsInstance<Sel.Honored>()
             if (honored.isEmpty()) continue
             val host = honored.any { it.host }
-            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), propertyReasons, notes)
+            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
         }
     }
 
@@ -617,6 +624,8 @@ object CardCompat {
     /** What places a pinned card: settled across the card's own rules ([hostPlacement]). */
     private val PLACEMENT: Set<String> by lazy { setOf("position", "width", "transform") + OFFSETS }
 
+    /** The reason for a value, plain, or with why after it. */
+    internal const val NOT_DRAWN = "isn't drawn natively"
     private val PINNED_WIDTH = Regex("""^-?[\d.]+(px|dp|%|r?em)?$""")
     private val BORDER_STYLE_WORDS = setOf("dashed", "dotted", "double", "groove", "ridge", "inset", "outset")
     private val GLOW = Regex("""^0(px)?\s+0(px)?\s""")
@@ -634,6 +643,7 @@ object CardCompat {
         sheet: Sheet,
         host: Boolean,
         hostPlacement: Map<String, String>,
+        ignoresFontWeight: Boolean,
         reasons: MutableSet<String>,
         notes: MutableSet<String>,
     ) {
@@ -675,6 +685,7 @@ object CardCompat {
                     name in VitroSupport.KNOWN_GAP_PROPERTIES -> notes += gap(name, shown())
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
+                    name == "font-weight" && surface && ignoresFontWeight -> Unit
                     else -> reasons += unsupportedHere(key, shown())
                 }
                 continue
@@ -699,8 +710,15 @@ object CardCompat {
         "background", "background-image" -> backgroundProblem(value, allowGradient = true)
         "border", "border-top", "border-right", "border-bottom", "border-left",
         "border-style", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style" ->
-            if (SPACE.split(value).any { it in BORDER_STYLE_WORDS }) "isn't drawn natively (only solid borders)" else null
-        "position" -> if (value in setOf("fixed", "absolute", "static", "relative", "initial", "unset", "inherit")) null else "isn't drawn natively"
+            when {
+                SPACE.split(value).any { it in BORDER_STYLE_WORDS } -> "isn't drawn natively (only solid borders)"
+                name != "border" && !SideBorderValues.readable(name, value) -> SideBorderValues.PROBLEM
+                else -> null
+            }
+        "border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+        "border-top-color", "border-right-color", "border-bottom-color", "border-left-color" ->
+            if (SideBorderValues.readable(name, value)) null else SideBorderValues.PROBLEM
+        "position" -> if (value in setOf("fixed", "absolute", "static", "relative", "initial", "unset", "inherit")) null else NOT_DRAWN
         "top", "right", "bottom", "left" -> when {
             // The overlay reads a pinned offset as px, dp, rem/em or %; `calc()` would put the card at the edge.
             pinned -> if (value in PinnedPlacement.UNSET || PINNED_WIDTH.matches(value)) null else "isn't drawn natively (a pinned offset is px, rem or %)"
@@ -751,7 +769,7 @@ object CardCompat {
             if (sheet.isClock) notes += gap("text-overflow", shown())
             null
         }
-        "-webkit-line-clamp", "-webkit-box-orient" -> if (sheet.isClock) "isn't drawn natively" else null
+        "-webkit-line-clamp", "-webkit-box-orient" -> if (sheet.isClock) NOT_DRAWN else null
         "position" -> when (value) {
             "static", "initial", "unset" -> null
             "relative" -> {

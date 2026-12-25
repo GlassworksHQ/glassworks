@@ -13,6 +13,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
 
@@ -47,8 +48,9 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         .setTitle(title)
         .setView(ScrollView(ctx.context).apply { addView(body) })
         .setNegativeButton(android.R.string.cancel, null)
-        .setPositiveButton(android.R.string.ok) { _, _ -> selected()?.let(apply) }
+        .setPositiveButton(android.R.string.ok) { d, _ -> if ((d as AlertDialog).isShowing) selected()?.let(apply) }
         .show()
+    dialog.window?.asksForInput(ctx.context)
     field.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
         override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -59,5 +61,6 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         }
     })
     display(initial)
+    OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = dialog, close = {}))
     return dialog
 }

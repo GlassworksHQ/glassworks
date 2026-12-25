@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -98,7 +99,8 @@ internal object HaCodeDialog {
 
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
-     * it; [submitText] names Submit (HA's `ui.common.submit` when null).
+     * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
+     * ([OpenWindows.spot]), when something was looked up first.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -106,14 +108,18 @@ internal object HaCodeDialog {
         title: String,
         submitText: String? = title,
         onCancel: () -> Unit = {},
+        over: Any? = OpenWindows.spot(ctx.context),
         onCode: (String) -> Unit,
     ) {
+        if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
         var settled = false
         lateinit var dialog: Dialog
         var view: EnterCodeView? = null
+        var unwatch: () -> Unit = {}
         fun settle(code: String?) {
             if (settled) return
             settled = true
+            unwatch()
             // The code lives only until it is answered: the field forgets it, whoever still holds the view.
             view?.forgetCode()
             if (code != null) onCode(code) else onCancel()
@@ -125,8 +131,10 @@ internal object HaCodeDialog {
                 onSubmit = { settle(it) }, onCancel = { settle(null) })
             view = content
             dialog.setContentView(content)
+            // What TalkBack says it's for, as it opens and with its title gone (`makeRoom`), on every Android version.
+            dialog.setTitle(title)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
-            dialog.setOnDismissListener { content.forgetCode() }
+            dialog.setOnDismissListener { content.forgetCode(); unwatch() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
                 val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
@@ -143,6 +151,8 @@ internal object HaCodeDialog {
             dialog.show()
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })
+            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)
     }
@@ -203,6 +213,9 @@ internal class EnterCodeView(
 
     /** The dialog (or sheet) itself, without the scrim. */
     val panel = CappedColumn(ctx)
+
+    /** How much of the window's height the dialog may take, and what it leaves free, px, with no keyboard open. */
+    private var keepsFree = 1f to 0
 
     /** The bottom-sheet drag handle bounds in [panel]'s coordinates, or null in centered dialog mode (#2212). */
     internal fun handleBounds(): Rect? = panel.handleBounds()
@@ -285,16 +298,38 @@ internal class EnterCodeView(
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
             val w = min(ctx.px(320f), (ctx.context.resources.displayMetrics.widthPixels * 0.95f).toInt())
-            panel.capBelow = ctx.px(80f)
+            keepsFree = 1f to ctx.px(80f)
             addView(panel, LayoutParams(w, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         } else {
             // ha-bottom-sheet: `min(90vh, 100vh - 48px)`.
-            panel.capFraction = 0.9f
-            panel.capBelow = ctx.px(48f)
+            keepsFree = 0.9f to ctx.px(48f)
             addView(panel, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         }
         if (autofocus) codeInput.requestFocus() else closeButton.requestFocus()
         updateClear()
+    }
+
+    private val keyboardRoom = KeyboardRoom()
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
+        makeRoom(room, keyboard = keyboardRoom.taken(MeasureSpec.getSize(widthMeasureSpec), room) && !numeric)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /**
+     * With the [keyboard] open the field stays whole, over its buttons: on a low screen the sheet's usual limits left a part of it,
+     * with nothing of what's typed (30 of its 56 px on 960 x 480 with 266 px of keyboard, #4189). So the dialog takes all of the [room] over the
+     * keyboard, and where that isn't enough for its title too, the title goes; Cancel is there to close it.
+     */
+    private fun makeRoom(room: Int, keyboard: Boolean) {
+        panel.capFraction = if (keyboard) 1f else keepsFree.first
+        panel.capBelow = if (keyboard) 0 else keepsFree.second
+        val title = !keyboard || room >= ctx.px(HEADER + FIELD + FOOTER)
+        if (title == (headerChromeView.visibility == VISIBLE)) return
+        headerChromeView.visibility = if (title) VISIBLE else GONE
+        // Under the handle, where the title was.
+        panel.setPadding(0, if (title) 0 else ctx.px(16f), 0, 0)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -563,6 +598,11 @@ internal class EnterCodeView(
     private companion object {
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
+
+        /** The title bar's, the field's and the button bar's heights, CSS px. */
+        const val HEADER = 68f
+        const val FIELD = 56f
+        const val FOOTER = 68f
     }
 }
 

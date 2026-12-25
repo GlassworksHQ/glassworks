@@ -245,7 +245,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_mushroom_card_mod_cases_match_engine_shared_cases(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
-        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if "(#4011)" in c["what"] or "(#4012)" in c["what"]]
+        cases = [c for c in json.loads(cases_path.read_text(encoding="utf-8"))["cards"] if any(f"(#{n})" in c["what"] for n in (4011, 4012, 4013))]
         self.assertGreater(len(cases), 15)
         for case in cases:
             with self.subTest(what=case["what"]):
@@ -598,6 +598,47 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(err, "")
                 self.assertEqual(rc, 1, out)
                 self.assertIn("TIER 3 [HA FRONTEND]", out)
+
+    def test_mini_media_player_primitive_idle_view_and_template_card_font_weight(self):
+        for val in (True, False, None, "on", 5):
+            with self.subTest(idle_view=val):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+                    {"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": val}
+                ]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+        for val in ([], {"after": 5}):
+            with self.subTest(idle_view_fallback=val):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+                    {"type": "custom:mini-media-player", "entity": "media_player.kitchen", "idle_view": val}
+                ]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 1, out)
+                self.assertIn("TIER 3 [GECKOVIEW]", out)
+
+        fw = {"style": "ha-card { font-weight: 600; }"}
+        for label, card in [
+            ("plain", {"type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "Check", "card_mod": fw}),
+            ("vertical-multiline-badge", {
+                "type": "custom:mushroom-template-card", "primary": "Alert", "secondary": "A\nB",
+                "vertical": True, "multiline_secondary": True, "icon": "mdi:alert", "badge_text": "!",
+                "card_mod": {"style": "ha-card { font-weight: bold; }"},
+            }),
+            ("empty-features", {"type": "custom:mushroom-template-card", "primary": "Empty", "features": [], "card_mod": fw}),
+        ]:
+            with self.subTest(template_fw_native=label):
+                rc, out, err = run_audit({"views": [{"path": "home", "cards": [card]}]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0, out)
+                self.assertIn("-> NATIVE", out)
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+            {"type": "custom:mushroom-template-card", "entity": "light.a", "primary": "Lamp",
+             "features": [{"type": "toggle"}], "card_mod": fw}
+        ]}]})
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TIER 3 [GECKOVIEW]", out)
 
 
 if __name__ == "__main__":

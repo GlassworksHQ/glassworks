@@ -7,8 +7,11 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.SpannableStringBuilder
+import android.text.method.TransformationMethod
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +29,8 @@ import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.rtlByHand
 
 /**
  * The users `ha-logbook` names a row's cause from (`_updateUsers`, ha-logbook.ts 530-560, frontend 20261125.1): every
@@ -102,12 +107,14 @@ internal class LogbookUsersFeed(private val ctx: VitroCardContext, private val o
 /**
  * `renderLogbookCauseIcon` at 20 px (`--cause-icon-size`, logbook-entry-templates.ts 33-48): the cause's icon in the
  * secondary text color, or a user's `ha-user-badge`: the person's picture, else their initials on
- * `--light-primary-color`. [fallbackIcon] stands in for an icon [HaLogbook.causeIcon] can't name (an integration's
- * brand image), for a view that draws the row anyway.
+ * `--light-primary-color`. An integration without an icon has its picture ([brand]), its place empty until that's read.
  */
-internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, fallbackIcon: String? = null): View {
+internal fun logbookCauseBadge(ctx: VitroCardContext, c: HaLogbook.Cause, users: HaLogbook.Users, brand: (String) -> View?): View {
     val theme = ctx.theme
-    val icon = HaLogbook.causeIcon(c, ctx.haConfig()).let { if (it == HaLogbook.UNSUPPORTED && fallbackIcon != null) fallbackIcon else it }
+    val icon = HaLogbook.causeIcon(c, ctx.haConfig())
+    if (icon == HaLogbook.PICTURE) {
+        return BrandBadge(ctx, c.brandDomain?.let(brand), 20f, 12f)
+    }
     if (icon != null) {
         return MdiIconView(ctx.context).apply {
             setIcon(icon, theme.secondaryTextColor)
@@ -208,7 +215,7 @@ internal class LogbookInlineLine(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY))
+        badge?.measure(MeasureSpec.makeMeasureSpec(px(20f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec((badge as? BrandBadge)?.heightPx ?: px(20f), MeasureSpec.EXACTLY))
         time.measure(unspecified, unspecified)
         chevron.measure(MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(px(24f), MeasureSpec.EXACTLY))
         val trailing = (if (badge != null) px(20f) + px(8f) else 0) + time.measuredWidth
@@ -288,13 +295,60 @@ internal class LogbookInlineLine(
  * line overflow its box; a TextView clips its text to its own, so the box takes the line in.
  */
 internal class LogbookValueText(context: Context) : TextView(context) {
+    /** The box and text broken letter by letter: kept as they are until either changes. */
+    private var letters: Pair<Int, CharSequence>? = null
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val box = MeasureSpec.getSize(widthMeasureSpec) to text
+        if (box != letters) {
+            letters = null
+            pageLines(true)
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val l = layout ?: return
-        val widest = (0 until l.lineCount).maxOfOrNull { kotlin.math.ceil(l.getLineWidth(it).toDouble()).toInt() } ?: 0
-        val w = widest + totalPaddingLeft + totalPaddingRight
-        if (w > measuredWidth) setMeasuredDimension(w, measuredHeight)
+        if (letters == null && brokenInWords()) {
+            letters = box
+            pageLines(false)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+        val w = widest()
+        if (w <= measuredWidth) return
+        val over = w - measuredWidth
+        setMeasuredDimension(w, measuredHeight)
+        // Its letters stand at the box's right there, and so past the left of the narrower one they were laid out in.
+        if (letters != null && rtlByHand(this)) scrollTo(-over, 0)
     }
+
+    /** A letter alone is wider than the box. A line's space at its end doesn't count: it hangs past the box, as in the browser. */
+    private fun brokenInWords(): Boolean {
+        val l = layout ?: return false
+        return (0 until l.lineCount).any { l.getLineMax(it) + totalPaddingLeft + totalPaddingRight > measuredWidth }
+    }
+
+    private fun widest(): Int {
+        val l = layout ?: return 0
+        val widest = (0 until l.lineCount).maxOfOrNull { kotlin.math.ceil(l.getLineWidth(it).toDouble()).toInt() } ?: 0
+        return widest + totalPaddingLeft + totalPaddingRight
+    }
+
+    private fun pageLines(page: Boolean) {
+        val method = if (page) PageParagraph else LetterLines
+        if (transformationMethod !== method) transformationMethod = method
+        val side = if (page || !rtlByHand(this)) Gravity.START else Gravity.RIGHT
+        if (gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK != side) gravity = side or (gravity and Gravity.VERTICAL_GRAVITY_MASK)
+    }
+}
+
+/**
+ * Text a letter a line. The browser's lines there have no room for a space, which hangs at the end of the one before; Android
+ * gives it a line of its own, and the page's direction mark ([PageParagraph]) too. So both are left out.
+ */
+private object LetterLines : TransformationMethod {
+    override fun getTransformation(source: CharSequence?, view: View?): CharSequence? {
+        if (source == null || ' ' !in source) return source
+        return SpannableStringBuilder(source).also { for (i in it.length - 1 downTo 0) if (it[i] == ' ') it.delete(i, i + 1) }
+    }
+
+    override fun onFocusChanged(view: View?, sourceText: CharSequence?, focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) = Unit
 }
 
 /**

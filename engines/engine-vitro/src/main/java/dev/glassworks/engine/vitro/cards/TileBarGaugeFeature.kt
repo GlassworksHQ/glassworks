@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.view.View
 import android.view.View.INVISIBLE
 import android.view.View.VISIBLE
@@ -84,6 +85,7 @@ internal class BarGauge(private val ctx: VitroCardContext) : View(ctx.context) {
         private set
     private val paint = Paint()
     private val clip = Path()
+    private val box = RectF()
 
     fun show(part: Double, color: Int) {
         if (part == this.part && color == this.color) return
@@ -92,17 +94,13 @@ internal class BarGauge(private val ctx: VitroCardContext) : View(ctx.context) {
         invalidate()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        clip.rewind()
-        clip.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), 12f * ctx.dp, 12f * ctx.dp, Path.Direction.CW)
-    }
-
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
         val rtl = pageRtl(this)
         val end = ExactOrigin.roundHalfUp(if (rtl) width * (1 - part) else width * part).toFloat()
-        canvas.clipPath(clip)
+        box.set(0f, 0f, w, h)
+        canvas.clipPath(ctx.featureCorners().path(box, ctx.dp, clip))
         paint.color = color
         if (rtl) canvas.drawRect(end, 0f, w, h, paint) else canvas.drawRect(0f, 0f, end, h, paint)
         // `opacity: 0.2` over the color: a see-through one's track is as much fainter.

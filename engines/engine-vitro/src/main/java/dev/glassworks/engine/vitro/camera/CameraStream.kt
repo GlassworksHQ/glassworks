@@ -40,6 +40,9 @@ import org.json.JSONObject
 interface CameraStream {
     /** Return audio is available only on a stream opened through [CameraStreamFactory.createForTalk]. */
     val microphone: CameraMicrophone? get() = null
+
+    /** Its sound, on a stream that can play it. */
+    val sound: CameraSound? get() = null
     val view: android.view.View
 
     fun start()
@@ -91,6 +94,20 @@ interface CameraStream {
 
         fun onEnded()
     }
+}
+
+/**
+ * A [CameraStream]'s sound. It's silent until [muted] is false, and then heard on the connection there is; silent, it keeps
+ * no audio output open. Main thread.
+ */
+interface CameraSound {
+    /** The camera sends sound (`hasAudio` of HA's `streams` event), as far as the stream knows yet. */
+    val hasSound: Boolean
+
+    var muted: Boolean
+
+    /** [hasSound] has changed. */
+    var onSound: (() -> Unit)?
 }
 
 /**

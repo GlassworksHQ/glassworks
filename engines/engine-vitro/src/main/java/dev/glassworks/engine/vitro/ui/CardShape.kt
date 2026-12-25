@@ -31,11 +31,11 @@ internal object CardShape {
     /**
      * Those of a card's own variables [own] that hold as it's built. A template's answer comes later, and the card's surface
      * takes it then ([CardSurface.applyStyleCss]): a line with a `{{ }}` waits for it, and so does every line of a style with
-     * a `{% %}`, which may leave any of them out. [css] is the style as written, asked for only when [own] has one of them.
+     * a `{% %}`, which may leave any of them out. [css] is the style as written, asked for only when [own] has one of [names].
      */
-    fun settled(own: Map<String, String>, css: () -> String?): Map<String, String> {
+    fun settled(own: Map<String, String>, names: Collection<String> = NAMES, css: () -> String?): Map<String, String> {
         if (own.isEmpty()) return own
-        val shape = own.filterKeys { it in NAMES }
+        val shape = own.filterKeys { it in names }
         val style = if (shape.isEmpty()) return shape else css().orEmpty()
         return when {
             "{%" in style -> emptyMap()

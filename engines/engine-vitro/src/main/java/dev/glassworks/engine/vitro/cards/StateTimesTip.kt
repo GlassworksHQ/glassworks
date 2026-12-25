@@ -16,6 +16,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
@@ -66,7 +67,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
     }
 
     private fun open() {
-        if (state == null || time.text.isEmpty()) return
+        if (state == null || time.text.isEmpty() || !OpenWindows.canOpen(ctx.context, time)) return
         val box = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             val pad = ctx.px(8f)
@@ -82,10 +83,12 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
         // Kept on the screen by [place]; a window that's going takes no popup.
         runCatching {
             popup = PopupWindow(box, box.measuredWidth, box.measuredHeight, true).apply {
+                asksForInput(time.context)
                 isOutsideTouchable = true
                 elevation = 4f * ctx.dp
                 setOnDismissListener { popup = null }
                 showAtLocation(time, Gravity.TOP or Gravity.LEFT, x, y)
+                OpenWindows.add(OpenWindows.Window(ctx.context, time, showing = ::isShowing, close = ::dismiss))
             }
         }
     }

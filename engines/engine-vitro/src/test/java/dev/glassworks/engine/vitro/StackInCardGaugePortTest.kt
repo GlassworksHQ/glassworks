@@ -900,7 +900,7 @@ class StackInCardGaugePortTest {
 
     @Test
     fun verticalStackInCardSpilledSecondTileTakesTaps() {
-        // #3377 finding 4: when children spill past a fixed 1-row slot (default VerticalStackSlot, card_mod
+        // #3377 finding 4: when children spill past a fixed 1-row slot (default OwnHeightSlot, card_mod
         // height: 100%, or horizontal with a 2-tile vertical-stack), tapping the spilled second tile still delivers
         // the tap via SpillTouch, while a later covering sibling still wins taps on the covered spot.
         val st = EntityStore().apply {
@@ -968,7 +968,7 @@ class StackInCardGaugePortTest {
             }
         }
 
-        // 1. Vertical default (VerticalStackSlot): second tile light.b sits past the 1-row slot.
+        // 1. Vertical default (OwnHeightSlot): second tile light.b sits past the 1-row slot.
         val slot1 = vertDefault.parent as View
         val tileB = vertDefault.children[1]
         val boxB = boxIn(tileB, vv)

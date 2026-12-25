@@ -5,4 +5,10 @@
         <item name="android:windowSplashScreenBackground">#0A0B0F</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/glassworks_mark</item>
     </style>
+
+    <!-- Glassworks Pocket's: its own icon, which its loading screen starts from (dev.glassworks.pocket.PocketLoading). -->
+    <style name="Theme.Pocket" parent="Base.Theme.Pocket">
+        <item name="android:windowSplashScreenBackground">#0A0B0F</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/pocket_splash</item>
+    </style>
 </resources>

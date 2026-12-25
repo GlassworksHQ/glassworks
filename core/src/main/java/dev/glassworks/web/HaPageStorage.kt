@@ -23,17 +23,43 @@ import org.json.JSONObject
 class HaPageStorage(private val prefs: SharedPreferences) {
 
     /**
-     * Keeps [json] (the page's `localStorage` as one object of strings) as [url]'s origin's copy, replacing the one
-     * before, also one for another origin. False when [url] has no origin or [json] isn't an object.
+     * Keeps [json] (the page's `localStorage` as one object of strings, read at [at]) as [url]'s origin's copy, replacing
+     * the one before, also one for another origin. False when [url] has no origin or [json] isn't an object.
+     *
+     * An item that isn't what the last report had was changed since, at [at] as far as anyone can tell ([changedAt]). The
+     * first report says nothing of when its items came to be, and a value written again unchanged can't be seen.
      */
-    fun put(url: String, json: String): Boolean {
+    fun put(url: String, json: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(LOCK) {
         val origin = OAuth.origin(url) ?: return false
         val items = clean(json) ?: return false
+        val before = record(origin)
+        val had = before?.optJSONObject("items")
+        val then = before?.optJSONObject("times")
+        val reported = before?.optBoolean("reported") == true
+        val times = JSONObject()
+        for (key in items.keys()) {
+            if (had?.opt(key) == items.opt(key)) then?.opt(key)?.let { times.put(key, it) }
+            else if (reported) times.put(key, at)
+        }
+        keep(origin, items, times, reported = true)
+        true
+    }
+
+    /** One item of [url]'s origin's copy is [value] now, changed on the panel. The rest is as the last report had it. */
+    internal fun change(url: String, key: String, value: String, at: Long = System.currentTimeMillis()): Boolean = synchronized(LOCK) {
+        val origin = OAuth.origin(url) ?: return false
+        val before = record(origin)
+        // Copies: the ones read are given out ([items]).
+        val items = JSONObject(before?.optJSONObject("items")?.toString() ?: "{}").put(key, value)
+        val times = JSONObject(before?.optJSONObject("times")?.toString() ?: "{}").put(key, at)
+        keep(origin, clean(items.toString()) ?: return false, times, before?.optBoolean("reported") == true)
+        true
+    }
+
+    private fun keep(origin: String, items: JSONObject, times: JSONObject, reported: Boolean) {
         // The origin and its items in one record: a read never pairs one origin with another's items.
-        val text = JSONObject().put("origin", origin).put("items", items).toString()
-        if (prefs.getString(KEY_COPY, null) == text) return true
-        prefs.edit().putString(KEY_COPY, text).apply()
-        return true
+        val text = JSONObject().put("origin", origin).put("items", items).put("times", times).put("reported", reported).toString()
+        if (prefs.getString(KEY_COPY, null) != text) prefs.edit().putString(KEY_COPY, text).apply()
     }
 
     /**
@@ -52,13 +78,17 @@ class HaPageStorage(private val prefs: SharedPreferences) {
      * The copy for [url]'s origin, or null when the panel has none for it (it never ran HA's web UI there). To read only: the
      * same object is given out until the page's storage changes.
      */
-    fun items(url: String?): JSONObject? {
-        val origin = url?.let(OAuth::origin) ?: return null
+    fun items(url: String?): JSONObject? = record(url?.let(OAuth::origin) ?: return null)?.optJSONObject("items")
+
+    /** When [url]'s origin's item [key] became what it is (ms since the epoch), or null when nobody saw that ([put]). */
+    fun changedAt(url: String, key: String): Long? =
+        record(OAuth.origin(url) ?: return null)?.optJSONObject("times")?.optLong(key)?.takeIf { it > 0 }
+
+    private fun record(origin: String): JSONObject? {
         val text = prefs.getString(KEY_COPY, null) ?: return null
         val copy = read?.takeIf { it.first == text }?.second
             ?: runCatching { JSONObject(text) }.getOrNull()?.also { read = text to it } ?: return null
-        if (copy.optString("origin") != origin) return null
-        return copy.optJSONObject("items")
+        return copy.takeIf { it.optString("origin") == origin }
     }
 
     /** Runs [changed] on the main thread whenever another copy is kept, until the returned handle is called. */
@@ -83,6 +113,9 @@ class HaPageStorage(private val prefs: SharedPreferences) {
         private const val PREFS = "ha_page_storage"
         private const val KEY_COPY = "copy"
         private const val KEY_KEPT = "kept:"
+
+        /** Each copy is made from the one before. */
+        private val LOCK = Any()
 
         /** The copy last read, by its text: a card asks for it on every energy update, and it can be [MAX_TOTAL] long. */
         @Volatile
@@ -112,11 +145,20 @@ class HaPageStorage(private val prefs: SharedPreferences) {
          * [put] off the caller's thread (a copy is parsed and cleaned, up to a few hundred KiB), on one writer for the
          * whole app: a later report is never overtaken by an earlier one.
          */
-        fun putLater(context: Context, url: String, json: String) {
+        fun putLater(context: Context, url: String, json: String, at: Long = System.currentTimeMillis()) =
+            later(context) { it.put(url, json, minOf(at, System.currentTimeMillis())) }
+
+        /** [change] on the same writer, after every report sent before it. */
+        fun changeLater(context: Context, url: String, key: String, value: String) {
+            val at = System.currentTimeMillis()
+            later(context) { it.change(url, key, value, at) }
+        }
+
+        private fun later(context: Context, write: (HaPageStorage) -> Unit) {
             if (closed) return
             val app = context.applicationContext
             // A report queued before a reset's [clear] runs before it; one that comes after it is dropped here.
-            writes.execute { if (!closed) runCatching { of(app).put(url, json) } }
+            writes.execute { if (!closed) runCatching { write(of(app)) } }
         }
 
         /**

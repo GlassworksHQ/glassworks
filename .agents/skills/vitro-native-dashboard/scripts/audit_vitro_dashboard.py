@@ -875,6 +875,7 @@ def view_option_reasons(view: dict) -> list[str]:
     """What a view's own config holds that Vitro doesn't draw as HA does (NativeOptions.viewReasons)."""
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
     w.check(view, NATIVE_OPTIONS["view"], "", None)
+    w.check(view, NATIVE_OPTIONS["viewLayout"], "", None)
     return w.reasons
 
 
@@ -1626,6 +1627,29 @@ BORDER_DECLARATIONS = {"border", "border-style"} | {f"border-{side}{suffix}" for
 BORDER_STYLES = {"dashed", "dotted", "double", "groove", "ridge", "inset", "outset"}
 
 
+SIDE_WIDTH = re.compile(r"thin|medium|thick|0*\.?0+|\d*\.?\d+(?:px|r?em)")
+
+
+def readable_side_border(prop: str, value: str) -> bool:
+    """SideBorderValues.readable: whether Vitro reads the width and the color of one side's border."""
+    def color(word: str) -> bool:
+        return word == "currentcolor" or css_paint(word, "color")
+    words = [w for w, _ in css_parts(re.sub(r"\s+", " ", value), " ") if w]
+    if prop.endswith("-style"):
+        return True
+    if prop.endswith("-width"):
+        return all(SIDE_WIDTH.fullmatch(w) for w in words)
+    if prop.endswith("-color"):
+        return all(map(color, words))
+    return (value in ("initial", "unset", "inherit", "revert", "revert-layer")
+            or all(w in ("solid", "none", "hidden") or SIDE_WIDTH.fullmatch(w) or color(w) for w in words))
+
+
+def unread_side_border(prop: str, value: str) -> bool:
+    return (prop in COMPAT["cardSideBorderProperties"] and "__tpl__" not in value and "var(" not in value
+            and not readable_side_border(prop, value))
+
+
 def unsupported_mod_value(prop: str, value: str) -> bool:
     """CardCompat.checkDeclarations and checkCardValue for a mod-card's own surface."""
     if prop.startswith("--"):
@@ -1639,7 +1663,9 @@ def unsupported_mod_value(prop: str, value: str) -> bool:
         return (any(word in value for word in ("url(", "image-set(", "radial-gradient", "conic-gradient", "repeating-"))
                 or any(delimiter == "," for _, delimiter in css_parts(value, ",")))
     if prop in BORDER_DECLARATIONS:
-        return bool(BORDER_STYLES.intersection(value.split()))
+        return bool(BORDER_STYLES.intersection(value.split())) or unread_side_border(prop, value)
+    if prop in COMPAT["cardSideBorderProperties"]:
+        return unread_side_border(prop, value)
     if prop == "box-shadow":
         return "inset" in value
     if prop == "height":
@@ -1805,7 +1831,7 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
     return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
 
 
-def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bool:
+def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
     if not isinstance(css, str):
         return True
     title = own and card_type == "custom:mushroom-title-card"
@@ -1878,8 +1904,9 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bo
             if mod:
                 if unsupported_mod_value(prop, value):
                     return True
-            elif (prop == "animation" and value != "none" or prop == "border-image"
-                  or prop.startswith(("border-image-", "animation-"))):
+            elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
+                  or prop.startswith(("border-image-", "animation-"))
+                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)):
                 return True
     return mod and unsupported_mod_placement(placement)
 
@@ -1892,14 +1919,15 @@ def card_mod_reason(card: dict, card_type: str):
     style = cm.get("style")
     names = cm.get("class")
     classes = set(names.split(" ") if isinstance(names, str) else map(str, names) if isinstance(names, list) else ())
+    has_features = bool(card.get("features"))
     if isinstance(style, dict):
         # A path whose first step isn't in the card (`mushroom-shape-icon$`) reaches nothing (MushroomParts.pathFindsNothing).
         first = {k: next(filter(None, re.split(r"[$ ]", str(k))), ".") for k in style}
         reached = {k: v for k, v in style.items() if first[k] == "." or not finds_nothing(card_type, first[k], set())}
-        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes)
+        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes, has_features)
                           for k, v in reached.items())
     else:
-        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes)
+        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).

@@ -41,6 +41,18 @@ public final class dev/glassworks/shard/Claim$Kind : java/lang/Enum {
 	public static fun values ()[Ldev/glassworks/shard/Claim$Kind;
 }
 
+public abstract interface class dev/glassworks/shard/FullScreen {
+	public abstract fun create (Landroid/content/Context;)Landroid/view/View;
+	public fun onDismissed ()V
+	public fun onHidden ()V
+}
+
+public abstract interface class dev/glassworks/shard/FullScreenHost {
+	public abstract fun close ()V
+	public abstract fun isShowing ()Z
+	public abstract fun show (Ldev/glassworks/shard/FullScreen;)Z
+}
+
 public final class dev/glassworks/shard/HomeAssistantImage {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun getId ()Ljava/lang/String;
@@ -61,6 +73,71 @@ public final class dev/glassworks/shard/KeyPress : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/KeyPress;
 	public static fun values ()[Ldev/glassworks/shard/KeyPress;
+}
+
+public final class dev/glassworks/shard/MediaCommand : java/lang/Enum {
+	public static final field NEXT Ldev/glassworks/shard/MediaCommand;
+	public static final field PAUSE Ldev/glassworks/shard/MediaCommand;
+	public static final field PLAY Ldev/glassworks/shard/MediaCommand;
+	public static final field PREVIOUS Ldev/glassworks/shard/MediaCommand;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/MediaCommand;
+	public static fun values ()[Ldev/glassworks/shard/MediaCommand;
+}
+
+public final class dev/glassworks/shard/MediaCommandResult : java/lang/Enum {
+	public static final field DONE Ldev/glassworks/shard/MediaCommandResult;
+	public static final field FAILED Ldev/glassworks/shard/MediaCommandResult;
+	public static final field NOT_CONNECTED Ldev/glassworks/shard/MediaCommandResult;
+	public static final field NO_ANSWER Ldev/glassworks/shard/MediaCommandResult;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/MediaCommandResult;
+	public static fun values ()[Ldev/glassworks/shard/MediaCommandResult;
+}
+
+public final class dev/glassworks/shard/MediaPlayback : java/lang/Enum {
+	public static final field BUFFERING Ldev/glassworks/shard/MediaPlayback;
+	public static final field IDLE Ldev/glassworks/shard/MediaPlayback;
+	public static final field OFF Ldev/glassworks/shard/MediaPlayback;
+	public static final field PAUSED Ldev/glassworks/shard/MediaPlayback;
+	public static final field PLAYING Ldev/glassworks/shard/MediaPlayback;
+	public static final field UNAVAILABLE Ldev/glassworks/shard/MediaPlayback;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/MediaPlayback;
+	public static fun values ()[Ldev/glassworks/shard/MediaPlayback;
+}
+
+public abstract interface class dev/glassworks/shard/MediaPlayer : java/lang/AutoCloseable {
+	public abstract fun close ()V
+	public abstract fun copyArtwork (Ljava/lang/String;Ljava/io/OutputStream;)Z
+	public abstract fun getEntityId ()Ljava/lang/String;
+	public abstract fun getState ()Ldev/glassworks/shard/MediaPlayerState;
+	public abstract fun seek (JLkotlin/jvm/functions/Function1;)V
+	public abstract fun send (Ldev/glassworks/shard/MediaCommand;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class dev/glassworks/shard/MediaPlayerState {
+	public fun <init> (Ldev/glassworks/shard/MediaPlayback;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLjava/util/Set;Z)V
+	public synthetic fun <init> (Ldev/glassworks/shard/MediaPlayback;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLjava/util/Set;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAlbum ()Ljava/lang/String;
+	public final fun getArtist ()Ljava/lang/String;
+	public final fun getArtwork ()Ljava/lang/String;
+	public final fun getCanSeek ()Z
+	public final fun getCommands ()Ljava/util/Set;
+	public final fun getContentType ()Ljava/lang/String;
+	public final fun getDurationMs ()Ljava/lang/Long;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPlayback ()Ldev/glassworks/shard/MediaPlayback;
+	public final fun getPositionAtMs ()Ljava/lang/Long;
+	public final fun getPositionTimeMs ()J
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun positionMs (J)Ljava/lang/Long;
+	public static synthetic fun positionMs$default (Ldev/glassworks/shard/MediaPlayerState;JILjava/lang/Object;)Ljava/lang/Long;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class dev/glassworks/shard/MediaPlayers {
+	public abstract fun follow (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/glassworks/shard/MediaPlayer;
 }
 
 public abstract interface class dev/glassworks/shard/Overlay {
@@ -94,6 +171,7 @@ public abstract interface class dev/glassworks/shard/PanelControls {
 }
 
 public final class dev/glassworks/shard/PanelEventKind : java/lang/Enum {
+	public static final field GESTURES Ldev/glassworks/shard/PanelEventKind;
 	public static final field KEYS Ldev/glassworks/shard/PanelEventKind;
 	public static final field NOW_PLAYING Ldev/glassworks/shard/PanelEventKind;
 	public static final field PRESENCE Ldev/glassworks/shard/PanelEventKind;
@@ -130,6 +208,16 @@ public final class dev/glassworks/shard/PlaybackState : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/PlaybackState;
 	public static fun values ()[Ldev/glassworks/shard/PlaybackState;
+}
+
+public final class dev/glassworks/shard/ScreenCorner : java/lang/Enum {
+	public static final field BOTTOM_LEFT Ldev/glassworks/shard/ScreenCorner;
+	public static final field BOTTOM_RIGHT Ldev/glassworks/shard/ScreenCorner;
+	public static final field TOP_LEFT Ldev/glassworks/shard/ScreenCorner;
+	public static final field TOP_RIGHT Ldev/glassworks/shard/ScreenCorner;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/ScreenCorner;
+	public static fun values ()[Ldev/glassworks/shard/ScreenCorner;
 }
 
 public abstract interface class dev/glassworks/shard/Screensaver {
@@ -309,7 +397,9 @@ public abstract interface class dev/glassworks/shard/ShardContext {
 	public abstract fun getCamera ()Ldev/glassworks/shard/ShardCamera;
 	public abstract fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public abstract fun getFiles ()Ljava/io/File;
+	public abstract fun getFullScreen ()Ldev/glassworks/shard/FullScreenHost;
 	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getMediaPlayers ()Ldev/glassworks/shard/MediaPlayers;
 	public abstract fun getMicrophone ()Ldev/glassworks/shard/Claim;
 	public abstract fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
 	public abstract fun getPanel ()Ldev/glassworks/shard/PanelControls;
@@ -341,6 +431,12 @@ public final class dev/glassworks/shard/ShardEvent$ClaimHeld : dev/glassworks/sh
 	public fun <init> (Ldev/glassworks/shard/Claim$Kind;Z)V
 	public final fun getClaim ()Ldev/glassworks/shard/Claim$Kind;
 	public final fun getHeld ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/ShardEvent$GestureMade : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ldev/glassworks/shard/TouchGesture;)V
+	public final fun getGesture ()Ldev/glassworks/shard/TouchGesture;
 	public fun toString ()Ljava/lang/String;
 }
 
@@ -449,6 +545,50 @@ public abstract interface class dev/glassworks/shard/ShardTheme {
 	public abstract fun getTextPrimary ()I
 	public abstract fun getTextSecondary ()I
 	public abstract fun title (Landroid/content/Context;Ljava/lang/String;)Landroid/widget/TextView;
+}
+
+public final class dev/glassworks/shard/SwipeDirection : java/lang/Enum {
+	public static final field DOWN Ldev/glassworks/shard/SwipeDirection;
+	public static final field LEFT Ldev/glassworks/shard/SwipeDirection;
+	public static final field RIGHT Ldev/glassworks/shard/SwipeDirection;
+	public static final field UP Ldev/glassworks/shard/SwipeDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/SwipeDirection;
+	public static fun values ()[Ldev/glassworks/shard/SwipeDirection;
+}
+
+public abstract class dev/glassworks/shard/TouchGesture {
+}
+
+public final class dev/glassworks/shard/TouchGesture$CornerHold : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ldev/glassworks/shard/ScreenCorner;)V
+	public final fun getCorner ()Ldev/glassworks/shard/ScreenCorner;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$CornerSequence : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getCorners ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$CornerTaps : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ldev/glassworks/shard/ScreenCorner;I)V
+	public final fun getCorner ()Ldev/glassworks/shard/ScreenCorner;
+	public final fun getCount ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$FingerHold : dev/glassworks/shard/TouchGesture {
+	public fun <init> (I)V
+	public final fun getFingers ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$TwoFingerSwipe : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ldev/glassworks/shard/SwipeDirection;)V
+	public final fun getDirection ()Ldev/glassworks/shard/SwipeDirection;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/VoiceState : java/lang/Enum {

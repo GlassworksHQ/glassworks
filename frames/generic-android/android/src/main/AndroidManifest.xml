@@ -71,6 +71,12 @@
     <uses-feature android:name="android.hardware.sensor.proximity" android:required="false" />
     <uses-feature android:name="android.hardware.sensor.light" android:required="false" />
 
+    <!-- Glassworks Pocket opens the Home Assistant app when it's on the phone (dev.glassworks.pocket.HomeAssistantApp). -->
+    <queries>
+        <package android:name="io.homeassistant.companion.android" />
+        <package android:name="io.homeassistant.companion.android.minimal" />
+    </queries>
+
     <application
         android:name="dev.glassworks.generic.GenericApp"
         android:allowBackup="false"
@@ -112,6 +118,31 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- Glassworks Pocket (#1878): the dashboard as an ordinary app, on a phone. Android's own rotation, bars and
+             Back. Picking a mode turns its launcher entry on and the other off (PocketMode), so a wall panel never shows
+             this one, and nobody else can start the activity itself. -->
+        <activity
+            android:name="dev.glassworks.pocket.PocketActivity"
+            android:icon="@mipmap/ic_launcher_pocket"
+            android:roundIcon="@mipmap/ic_launcher_pocket"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.Pocket"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation"
+            android:windowSoftInputMode="adjustResize" />
+        <activity-alias
+            android:name="dev.glassworks.generic.Pocket"
+            android:targetActivity="dev.glassworks.pocket.PocketActivity"
+            android:icon="@mipmap/ic_launcher_pocket"
+            android:roundIcon="@mipmap/ic_launcher_pocket"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
 

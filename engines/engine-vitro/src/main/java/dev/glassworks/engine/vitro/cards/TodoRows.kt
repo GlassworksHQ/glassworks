@@ -200,6 +200,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             gravity = Gravity.CENTER_VERTICAL
             if (!modern && item.completed) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             if (clipped) (this as GeckoCutText).clip = true
+            if (this is GeckoCutText) pageParagraph = true
         }
         if (row is TodoItemRow) row.summary = text
         if (!isMultiline(item)) {
@@ -276,8 +277,16 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         val linePx = line / 12f * size.textSize
         val above = CssLineBoxSpan.geckoAbove(-size.fontMetrics.ascent, size.fontMetrics.descent, size.textSize, linePx)
         val bullet = (MdListSymbol.markerRun(size.textSize, linePx).above - above).coerceAtLeast(0f) / ctx.dp
-        return TodoDescription(blocks, last, line, bullet) { wrapLabel(12f, ctx.theme.secondaryTextColor) }.apply {
-            for (v in views) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
+        return TodoDescription(
+            blocks, last, line, bullet, ctx.dp,
+            make = { wrapLabel(12f, ctx.theme.secondaryTextColor) },
+            makeAlert = { type, body ->
+                HaAlert(ctx, type).apply {
+                    bindDescription(body, 12f, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f)
+                }
+            },
+        ).apply {
+            for (v in views) if (v is TodoText) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
         }
     }
 

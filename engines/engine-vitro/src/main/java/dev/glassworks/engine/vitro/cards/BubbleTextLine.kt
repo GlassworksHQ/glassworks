@@ -20,9 +20,11 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
+import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -86,9 +88,11 @@ internal class BubbleTextLine(
             maxLines = 1
             setHorizontallyScrolling(true)
             gecko = false
+            transformationMethod = PageParagraph
         } else {
             maxLines = 2
             clampLines = 2
+            pageParagraph = true
         }
     }
 
@@ -364,6 +368,11 @@ internal class BubbleRow(context: android.content.Context) : LinearLayout(contex
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        placeIcon()
+        mirrorChildren(this)
+    }
+
+    private fun placeIcon() {
         val box = iconBox?.takeIf { it.parent === this && it.visibility != GONE } ?: return
         val lp = box.layoutParams as LayoutParams
         val inner = height - paddingTop - paddingBottom

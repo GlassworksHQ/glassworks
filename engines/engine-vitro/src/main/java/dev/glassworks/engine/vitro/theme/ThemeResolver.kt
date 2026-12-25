@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.theme
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
@@ -57,7 +58,7 @@ data class CardModStyle(
     val paddingInsets: EdgeInsetsDp? = null,
     /** CSS `gap` / `grid-gap` / `row-gap` in dp (for stack/grid containers). */
     val gapDp: Float? = null,
-    /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
+    /** `font-size:` in sp (`px` as-is, `rem`/`em`/`%` of HA's 14 px root, simple `calc()`). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
     /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
     val fontSizeCss: String? = null,
@@ -82,6 +83,8 @@ data class CardModStyle(
     val fixedWidth: String? = null,
     /** `height:` on a pinned card, raw CSS (`120px`, `50%`), or null for the card's own. */
     val fixedHeight: String? = null,
+    /** `height` is `!important`: without it a card's own `height: 100%` wins where that has a height to take. */
+    val heightImportant: Boolean = false,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
     /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
@@ -132,6 +135,8 @@ data class CardModBorderSide(
     val style: String? = null,
     /** The color, `currentcolor` already the card's text color; null too for a color Vitro can't read. */
     val color: Int? = null,
+    /** [widthDp] is the initial 3 px a missing variable leaves, which GeckoView lays out and paints another way than a written one ([sideBorders]). */
+    val initialWidth: Boolean = false,
 )
 
 /** The four sides of a card's border as its card_mod sets them, in CSS order: top, right, bottom, left. */
@@ -914,39 +919,8 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
-    fun parseColor(raw: String?): Int? {
-        val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        NAMED_COLORS[s]?.let { return it }
-        if (s.startsWith("#")) {
-            val hex = s.substring(1)
-            return when (hex.length) {
-                3 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    argb(255, r * 17, g * 17, b * 17)
-                }
-                4 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    val a = hex[3].digitToIntOrNull(16) ?: return null
-                    argb(a * 17, r * 17, g * 17, b * 17)
-                }
-                6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
-                8 -> {
-                    // CSS #RRGGBBAA -> Android 0xAARRGGBB
-                    val v = hex.toLongOrNull(16) ?: return null
-                    val rrggbb = (v ushr 8) and 0xFFFFFFL
-                    val aa = v and 0xFFL
-                    ((aa shl 24) or rrggbb).toInt()
-                }
-                else -> null
-            }
-        }
-        return CssColor4.parseFunction(s)
-    }
+    /** [CssColors.parse]: a name is the browser's. A card's color option (`color: red`) goes through [dev.glassworks.engine.vitro.cards.HaStateColor.cssColor]. */
+    fun parseColor(raw: String?): Int? = raw?.let(CssColors::parse)
 
     fun parseDimensionDp(raw: String?, defaultDp: Float): Float {
         val text = raw.orEmpty()
@@ -1248,7 +1222,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
@@ -1313,6 +1287,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
+            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",
@@ -1354,6 +1329,9 @@ object ThemeResolver {
         }
     }
 
+    /** The width a side has whose variable doesn't exist. */
+    private val INITIAL_WIDTH = Any()
+
     /** The widths CSS gives `thin`, `medium` and `thick` (CSS Backgrounds 3, §4.3; Gecko's 1, 3 and 5 px). */
     private fun borderWidthTokenDp(token: String): Float? = when (token) {
         "thin" -> 1f
@@ -1375,7 +1353,7 @@ object ThemeResolver {
 
     /**
      * The card's border side by side ([CardModStyle.borderSides]) from its declarations in source order ([decls], values
-     * with any `!important`), or null when none sets a side apart. Every border declaration takes part, as in the
+     * with any `!important`), or null when none sets a side apart or names a variable that doesn't exist. Every border declaration takes part, as in the
      * browser: `border`, `border-width`, `border-style` and `border-color` set all four sides, `border-left` and the
      * others one, and for each side and part (width, style, color) the cascade's winner counts: an `!important`
      * declaration beats a normal one, then the later one wins. A shorthand sets every part it doesn't name to its
@@ -1387,7 +1365,8 @@ object ThemeResolver {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
-            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1
+            name in SIDE_BORDER_NAMES || (name == "border-width" || name == "border-color") && tokens(valueOf(raw)).size > 1 ||
+                (name == "border" || name == "border-width" || name == "border-color") && "var(" in raw && !exists(raw)
         }
         if (!engaged) return null
         // Per part (0 width, 1 style, 2 color) and side (CSS order): the winning value and its cascade key.
@@ -1413,7 +1392,7 @@ object ThemeResolver {
                 if ("var(" !in raw) continue
                 val only = listOf("-width", "-style", "-color").indexOfFirst(name::endsWith)
                 for (s in if (side >= 0) listOf(side) else (0..3).toList()) for (part in if (only >= 0) listOf(only) else listOf(0, 1, 2)) {
-                    put(part, s, when (part) { 0 -> 3f; 1 -> "none"; else -> currentColor }, k)
+                    put(part, s, when (part) { 0 -> INITIAL_WIDTH; 1 -> "none"; else -> currentColor }, k)
                 }
                 continue
             }
@@ -1422,9 +1401,10 @@ object ThemeResolver {
                 name == "border" || side >= 0 && name == "border-${BORDER_SIDES[side]}" -> {
                     if (!borderDeclValid("border", value)) continue
                     // `border: none` and `border: 0` are a style or a width, the other parts at their initial values.
-                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: 3f
+                    // A `calc()` a variable held, which the checker couldn't see, is no width Vitro reads: Home Assistant's own then.
+                    val width = t.firstNotNullOfOrNull(::borderWidthTokenDp) ?: if (t.any { it.startsWith("calc(") }) null else 3f
                     val style = t.firstOrNull { it in BORDER_STYLES } ?: "none"
-                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES }
+                    val c = t.firstOrNull { borderWidthTokenDp(it) == null && it !in BORDER_STYLES && !it.startsWith("calc(") }
                     val col = if (c == null) currentColor else color(c)
                     for (s in if (side >= 0) listOf(side) else (0..3).toList()) {
                         put(0, s, width, k)
@@ -1459,9 +1439,10 @@ object ThemeResolver {
             }
         }
         fun side(s: Int) = CardModBorderSide(
-            widthDp = win[0][s] as Float?,
+            widthDp = if (win[0][s] === INITIAL_WIDTH) 3f else win[0][s] as Float?,
             style = win[1][s] as String?,
             color = win[2][s] as Int?,
+            initialWidth = win[0][s] === INITIAL_WIDTH,
         )
         return CardModBorderSides(side(0), side(1), side(2), side(3))
     }
@@ -1556,7 +1537,22 @@ object ThemeResolver {
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
-        cardStyle(raw, vars)?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        cardStyle(raw, vars)?.let { if (raw.text("type") in NO_HA_CARD) withoutHaCard(it) else it }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+
+    /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
+    private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")
+    private val HA_CARD = Regex("""(?i)(?<![\w.#-])ha-card(?![\w-])""")
+
+    /** [css] without what it says of an `ha-card`: on such a card only `:host` is the card (#4281). */
+    private fun withoutHaCard(css: String): String {
+        if (!HA_CARD.containsMatchIn(css)) return css
+        val kept = StringBuilder()
+        forEachRule(stripCssComments(css)) { selector, sheet, start, end ->
+            val left = selectorList(selector).filterNot(HA_CARD::containsMatchIn)
+            if (left.isNotEmpty()) kept.append(left.joinToString(",")).append('{').append(sheet, start, end).append('}')
+        }
+        return kept.toString()
+    }
 
     internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
 
@@ -1689,9 +1685,6 @@ object ThemeResolver {
         return out
     }
 
-    private fun argb(a: Int, r: Int, g: Int, b: Int): Int =
-        ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
-
     private fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
@@ -1709,24 +1702,4 @@ object ThemeResolver {
         if (start < s.length) out += s.substring(start)
         return out
     }
-
-    private val NAMED_COLORS = mapOf(
-        "transparent" to 0x00000000,
-        "black" to 0xFF000000.toInt(),
-        "white" to 0xFFFFFFFF.toInt(),
-        "red" to 0xFFF44336.toInt(),
-        "pink" to 0xFFE91E63.toInt(),
-        "purple" to 0xFF926BC7.toInt(),
-        "indigo" to 0xFF3F51B5.toInt(),
-        "blue" to 0xFF2196F3.toInt(),
-        "cyan" to 0xFF00BCD4.toInt(),
-        "teal" to 0xFF009688.toInt(),
-        "green" to 0xFF4CAF50.toInt(),
-        "lime" to 0xFFCDDC39.toInt(),
-        "yellow" to 0xFFFFEB3B.toInt(),
-        "amber" to 0xFFFFC107.toInt(),
-        "orange" to 0xFFFF9800.toInt(),
-        "grey" to 0xFF9E9E9E.toInt(),
-        "gray" to 0xFF9E9E9E.toInt(),
-    )
 }

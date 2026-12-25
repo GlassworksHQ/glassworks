@@ -52,6 +52,7 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
     EnergyCardView(ctx, config, setOf(EnergyPart.COMPARE, EnergyPart.GAS, EnergyPart.WATER, EnergyPart.NAMES)) {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    override val noticeSpot get() = column
     private val rows = Rows()
     private val line = borderPx(1f, ctx.dp)
 

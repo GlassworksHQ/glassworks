@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaTarget
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GridCardLayout
@@ -199,7 +200,7 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private var timeline: LogbookTimeline = newTimeline()
 
     private fun newTimeline(): LogbookTimeline = LogbookTimeline(
-        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details),
+        ctx, LogbookRows(ctx, { usersFeed.users }, if (inline) LogbookRows.Layout.INLINE else LogbookRows.Layout.LIST, details = details, asks = { rows.running }),
         ::detail, origin = { listOffset() }, onTop = { top ->
             // Posted: the list is in the middle of its layout or its scrolling.
             // The rows may have started over since, at the top.
@@ -506,6 +507,7 @@ internal object LogbookCardSpec : CardSpec(
     masonry = MasonrySize.Static { 9 + (if (titled()) 1 else 0) },
     // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
     gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(6, if (raw.truthyText("title") != null) 4 else 3) },
     fullHeight = true,
     heavy = { true },
     configError = { logbookError(raw) },
