@@ -168,7 +168,7 @@ class SetupDoneTest {
             assertTrue("$ms ms: up", s.isShowing)
             val words = SetupEyes.shown(s).filter { it.text.isNotBlank() }.toList()
             assertTrue("$ms ms: words", words.isNotEmpty())
-            for (t in words) assertEquals("$ms ms, touch $touch: '${t.text}'", 1f, SetupEyes.up(t).fold(1f) { k, v -> k * v.alpha }, 0f)
+            for (t in words) assertEquals("$ms ms, touch $touch: '${t.text}' in ${SetupEyes.up(t).map { "${it.javaClass.simpleName} ${it.alpha}" }.toList()}", 1f, SetupEyes.up(t).fold(1f) { k, v -> k * v.alpha }, 0f)
             after(5)
             assertTrue("$ms ms: the end that was called off doesn't come", s.isShowing)
         }
