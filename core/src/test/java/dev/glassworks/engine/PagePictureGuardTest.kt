@@ -18,6 +18,8 @@ class PagePictureGuardTest {
         "AnalogClockParts.kt" to "a clock's face", "ClockWeatherCardParts.kt" to "a weather icon",
         "MushroomTitleCard.kt" to "one text of a title", "DataImageLoader.kt" to "an SVG picture",
         "StudioScreen.kt" to "a shard's screen in the author's preview, not on a panel",
+        "GlassPicture.kt" to "a dashboard's background alone, without cards or text; in memory only",
+        "CardGlass.kt" to "a card's color on that blurred background; in memory only",
     )
 
     @Test fun whoeverTakesAPictureAsksFirst() {

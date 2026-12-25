@@ -307,13 +307,12 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
+        gapBetweenShown(px(8f), vertical = false)
         setPadding(side, 0, side, 0)
     }
-    badges.forEachIndexed { idx, badge ->
-        val pill = buildBadge(badge, ctx) ?: return@forEachIndexed
-        row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-            if (idx > 0) marginStart = px(8f)
-        })
+    for (badge in badges) {
+        val pill = buildBadge(badge, ctx) ?: continue
+        row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
     val scroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false

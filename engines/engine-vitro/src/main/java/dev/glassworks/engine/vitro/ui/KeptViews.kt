@@ -74,6 +74,7 @@ internal class KeptViews(private val owner: VitroView) {
         val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true
+        owner.backdropController.glass.lowMemory()
         look()
     }
 
