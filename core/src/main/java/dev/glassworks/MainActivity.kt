@@ -366,15 +366,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             // Over the page, under every other layer: the top edge, the full width.
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
-            extensionLayer = runtime.extensions?.attach(this, covered = {
-                // Focus lost only because the display went dark isn't something in front ([PanelCover]).
-                PanelCover.covered(
-                    screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
-                    windowFocus = PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving),
-                    panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
-                        threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
-                        overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
-                )
+            // Focus lost only because the display went dark isn't something in front ([PanelCover]).
+            fun covered(windowFocus: Boolean) = PanelCover.covered(
+                screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
+                windowFocus = windowFocus,
+                panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
+                    threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
+                    overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
+            )
+            extensionLayer = runtime.extensions?.attach(this, covered = { covered(this@MainActivity.hasWindowFocus()) }, idleCovered = {
+                covered(PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving))
             }, hideMenu = {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 if (settingsOverlay.isShowing) settingsOverlay.hide()

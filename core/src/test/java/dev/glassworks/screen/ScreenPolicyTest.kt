@@ -289,18 +289,28 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
-    @Test fun aScreensaverThatWasntDueYetDoesntComeOverTheDashboardTheyWereGiven() {
+    @Test fun aPanelThatWentDarkSoonAfterItsLastTouchLightsTheScreensaverToo() {
         val presence = FakeSource()
         val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true }, sleepMode = SleepMode.BACKLIGHT_OFF)
         val saver = Kept(screen)
         screen.start(context)
         try {
+            var ends = 0
+            screen.onIdleTimeout = { ends++ }
+            screen.userActivity()
             screen.sleep("home assistant")
-            advance(59_500)
+            advance(5_000)
             presence.presence!!(true, 1f)
-            assertEquals(listOf("dashboard"), saver.lit)
+            assertEquals(listOf("screensaver"), saver.lit)
             advance(30_000)
-            assertFalse(saver.showing)
+            assertTrue(saver.showing)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            assertFalse(screen.screenOn)
+            presence.presence!!(true, 1f)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            assertEquals("each time it goes off, the dashboard goes back to its start", 2, ends)
         } finally { screen.stop() }
     }
 

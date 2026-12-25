@@ -166,6 +166,9 @@ class ShardPaneTest {
         display.dismiss()
         display.idle(65_000)
         assertFalse("a touch starts the delay again", display.showing)
+        display.idle(0)
+        display.idle(24 * 60 * 60 * 1000L)
+        assertTrue("dark right after it, and somebody walks up", display.showing)
         p.stop()
     }
 

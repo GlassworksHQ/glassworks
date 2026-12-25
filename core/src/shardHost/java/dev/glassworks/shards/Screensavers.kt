@@ -138,6 +138,7 @@ internal class IdleDisplay(
         }
         if (elapsed < delayMs) {
             // The count itself says when it's due again: a screen that went dark can come back to the screensaver.
+            if (elapsed == 0L) earliest = 0
             leave()
             return
         }
