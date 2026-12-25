@@ -413,6 +413,8 @@
  "ui.components.subpage-data-table.clear_filter": "Очистить фильтр",
  "ui.components.target-picker.add_target": "Добавить цель",
  "ui.components.target-picker.entity_not_found": "Объект не найден",
+ "ui.components.target-picker.no_target_found": "Не найдена цель {term}",
+ "ui.components.target-picker.no_targets": "Цели отсутствуют",
  "ui.components.target-picker.type.areas": "Пространства",
  "ui.components.target-picker.type.devices": "Устройства",
  "ui.components.target-picker.type.entities": "Объекты",

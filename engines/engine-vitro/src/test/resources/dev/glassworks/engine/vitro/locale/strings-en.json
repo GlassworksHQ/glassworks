@@ -413,6 +413,8 @@
  "ui.components.subpage-data-table.clear_filter": "Clear filter",
  "ui.components.target-picker.add_target": "Add target",
  "ui.components.target-picker.entity_not_found": "Entity not found",
+ "ui.components.target-picker.no_target_found": "No target found for {term}",
+ "ui.components.target-picker.no_targets": "No targets",
  "ui.components.target-picker.type.areas": "Areas",
  "ui.components.target-picker.type.devices": "Devices",
  "ui.components.target-picker.type.entities": "Entities",

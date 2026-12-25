@@ -413,6 +413,8 @@
  "ui.components.subpage-data-table.clear_filter": "ניקוי מסנן",
  "ui.components.target-picker.add_target": "הוספת יעד",
  "ui.components.target-picker.entity_not_found": "הישות לא נמצאה",
+ "ui.components.target-picker.no_target_found": "לא נמצא יעד עבור {term}",
+ "ui.components.target-picker.no_targets": "אין יעדים",
  "ui.components.target-picker.type.areas": "מרחבים",
  "ui.components.target-picker.type.devices": "מכשירים",
  "ui.components.target-picker.type.entities": "ישויות",
