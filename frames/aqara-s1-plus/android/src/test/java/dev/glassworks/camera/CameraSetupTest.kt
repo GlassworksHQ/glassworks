@@ -41,22 +41,16 @@ class CameraSetupTest {
         override fun body(text: String?) {}
         override fun status(text: String?, tone: SetupCard.Tone) { status = text to tone }
         override fun qr(url: String?) {}
-        override fun content(view: View?) {}
+        var content: View? = null
+        override fun content(view: View?) { content = view }
+        fun pick(i: Int) = (content as android.view.ViewGroup).getChildAt(i).performClick()
         override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) { primaryText = text; primary = onClick }
         override fun secondary(text: String?, onClick: () -> Unit) { secondary = if (text == null) null else onClick }
         override fun tightButtons() {}
     }
 
-    private class Picker(context: Context) : CameraUsePicker {
-        override val view = View(context)
-        override var onPick: ((CameraUse) -> Unit)? = null
-        var shown: CameraUse? = null
-        override fun bind(chosen: CameraUse, enabled: Boolean) { shown = chosen }
-    }
-
     private inner class Rig(var allowed: Boolean = false) {
-        var picker: Picker? = null
-        val def = CameraDefinition(file, granted = { allowed }, pickers = { c -> Picker(c).also { picker = it } })
+        val def = CameraDefinition(file, granted = { allowed })
         var next = 0
         fun host(preview: Boolean = false) = object : SetupHost {
             override val preview = preview
@@ -107,7 +101,7 @@ class CameraSetupTest {
         screen.bind(card, entered = true)
         assertEquals(CameraSetupStep.ALLOW, card.primaryText)
         assertNull(card.secondary)
-        r.picker!!.onPick!!(CameraUse.PRESENCE_AND_SNAPSHOTS)
+        card.pick(1)
         card.primary!!()
         assertEquals("the picked use is kept", CameraUse.PRESENCE_AND_SNAPSHOTS, r.def.prefs.use)
         val asked = shadowOf(activity).lastRequestedPermission
@@ -138,7 +132,7 @@ class CameraSetupTest {
         val screen = r.def.setupSteps.single().screen(activity, r.host(preview = true))
         val card = Card()
         screen.bind(card, entered = true)
-        r.picker!!.onPick!!(CameraUse.PRESENCE_AND_SNAPSHOTS)
+        card.pick(1)
         card.primary!!()
         assertFalse(r.def.prefs.useChosen)
         assertNull("Android isn't asked", shadowOf(activity).lastRequestedPermission)

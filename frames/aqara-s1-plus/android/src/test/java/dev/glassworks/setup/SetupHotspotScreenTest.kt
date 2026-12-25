@@ -53,7 +53,7 @@ class SetupHotspotScreenTest {
 
     private fun qrShown(s: View) = views(s).any { it is ImageView && it.isShown && it.drawable is BitmapDrawable }
     private fun texts(s: View) = views(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-    private fun button(s: View, label: String) = views(s).filterIsInstance<TextView>().single { it.isShown && it.isClickable && it.text.toString() == label }
+    private fun button(s: View, label: String) = SetupEyes.button(s, label)
 
     @Test fun whileOnTheCardShowsTheJoinQrCodeAndCloseIt() {
         val s = screen(on)

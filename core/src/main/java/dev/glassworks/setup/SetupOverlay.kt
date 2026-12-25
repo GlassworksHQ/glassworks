@@ -301,11 +301,16 @@ class SetupOverlay(
     /** The stack stands over the words, not beside them: a square screen, or one that stands upright. */
     private var over = false
 
+    /** The width and height [over] was decided for. */
+    private val laidOutFor = intArrayOf(0, 0)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         val dp = g.dp
-        over = w < h * 1.2f
+        // A keyboard that takes half of the screen moves nothing beside anything.
+        val keyboard = over && w == laidOutFor[0] && h < laidOutFor[1]
+        if (!keyboard) { over = w < h * 1.2f; laidOutFor[0] = w; laidOutFor[1] = h }
         val short = minOf(w, h) / dp
         size(cardTitle, when { !over && h / dp >= 700f -> 40f; minOf(short, w / dp) >= 440f -> 32f; else -> 28f })
         size(cardBody, if (!over && h / dp >= 700f) 18f else 16f)

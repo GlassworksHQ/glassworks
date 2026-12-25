@@ -233,7 +233,7 @@ internal class SetupList(context: Context) : LinearLayout(context) {
 /** Views one under the other or two to a row, each row as tall as its tallest: setup's panes. */
 internal class SetupGrid(context: Context) : ViewGroup(context) {
     private val gap = (10 * resources.displayMetrics.density).toInt()
-    private val least = (150 * resources.displayMetrics.density).toInt()
+    private val least = (164 * resources.displayMetrics.density).toInt()
     private var columns = 2
     private val heights = ArrayList<Int>()
     private fun exactly(v: Int) = MeasureSpec.makeMeasureSpec(v, MeasureSpec.EXACTLY)

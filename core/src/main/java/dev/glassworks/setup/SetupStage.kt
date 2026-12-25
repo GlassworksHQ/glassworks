@@ -17,6 +17,7 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Shader
 import android.view.View
 import android.view.ViewGroup
@@ -78,15 +79,19 @@ class SetupStage(context: Context) : ViewGroup(context) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
         fun exact(v: Float) = MeasureSpec.makeMeasureSpec(v.toInt().coerceAtLeast(1), MeasureSpec.EXACTLY)
-        for (v in arrayOf(lower, upper, marks)) if (open) v.measure(exact(w.toFloat()), exact(h.toFloat())) else v.measure(exact(BOX_W * unit), exact(BOX_H * unit))
+        // The stack's own corner of the screen: the box, and the room a plate in the air above it needs, as far as there is any.
+        corner.set((boxLeft - ROOM_X * unit).toInt(), (boxTop - ROOM_TOP * unit).toInt(), (boxLeft + (BOX + ROOM_X) * unit).toInt(), (boxTop + (BOX + ROOM_TOP) * unit).toInt())
+        if (open || !corner.intersect(0, 0, w, h)) corner.set(0, 0, w, h)
+        for (v in arrayOf(lower, upper, marks)) v.measure(exact(corner.width().toFloat()), exact(corner.height().toFloat()))
         page.measure(exact(w.toFloat()), exact(h.toFloat()))
-        ripples.measure(exact(RINGS_W * unit), exact(RINGS_H * unit))
+        val ring = min(unit, 2f * min(boxLeft + SIDE * unit, w - boxLeft - SIDE * unit) / RINGS_W)
+        ripples.measure(exact(RINGS_W * ring), exact(RINGS_H * ring))
         setMeasuredDimension(w, h)
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val x = if (open) 0 else (boxLeft - ROOM_X * unit).toInt()
-        val y = if (open) 0 else (boxTop - ROOM_TOP * unit).toInt()
+        val x = corner.left
+        val y = corner.top
         for (v in arrayOf(lower, upper, marks)) v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
         page.layout(0, 0, page.measuredWidth, page.measuredHeight)
         val cx = (boxLeft + SIDE * unit).toInt()
@@ -97,6 +102,8 @@ class SetupStage(context: Context) : ViewGroup(context) {
         // Open, the way to the dashboard has them where it wants them ([Unfolding]).
         if (!open) for (i in 0..2) if (!landings[i].isRunning) rest(i)
     }
+
+    private val corner = Rect()
 
     /** The box as the stack's own views have it. */
     private var at = PlateStack.Place(0f, 0f, 1f)
@@ -498,8 +505,6 @@ class SetupStage(context: Context) : ViewGroup(context) {
         /** What the stack's views have around the box: for a plate in the air above it. */
         private const val ROOM_X = 6f
         private const val ROOM_TOP = 26f
-        private const val BOX_W = 120f + 2 * ROOM_X
-        private const val BOX_H = 120f + 2 * ROOM_TOP
 
         private const val RINGS_W = 78f * 2.6f
         private const val RINGS_H = 40f * 2.6f

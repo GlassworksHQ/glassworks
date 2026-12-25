@@ -78,6 +78,8 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
         val under = if (footScrolls || !foot.shown()) 0 else foot.measuredHeight + gap
         val top = ((b - t - scroll.measuredHeight - under) / 2).coerceAtLeast(0)
         scroll.layout(0, top, r - l, top + scroll.measuredHeight)
+        // What scrolls ends at the buttons. What doesn't may glow past its edges: a code's light does.
+        clipChildren = words.measuredHeight > scroll.measuredHeight
         if (!footScrolls) (top + scroll.measuredHeight + gap).let { y -> foot.layout(0, y, r - l, y + foot.measuredHeight) }
     }
 
