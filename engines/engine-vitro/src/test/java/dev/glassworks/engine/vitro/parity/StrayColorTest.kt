@@ -9,7 +9,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Rect
-import dev.glassworks.engine.vitro.RepoFiles
+import dev.glassworks.testing.RepoFiles
 import java.io.File
 import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
