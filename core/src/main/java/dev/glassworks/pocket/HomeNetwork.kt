@@ -11,7 +11,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import dev.glassworks.platform.Platform
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -32,12 +31,16 @@ data class HomeNetwork(
     val vpn: Boolean = false,
     /** This Wi-Fi wants someone to sign in on a page of its own first. Until then that page answers for everyone. */
     val portal: Boolean = false,
-    /** This connection, and with a VPN on another one. The same Wi-Fi is another one the next time, also after the phone was started again. */
+    /** This connection, and with another VPN on another one. The same Wi-Fi is another one the next time, also after the phone was started again. */
     val which: Long = 0,
 ) {
-    /** Hears when the phone is on another network, or this one changed, on the main thread and once it's settled. */
-    class Watch(private val context: Context, private val changed: () -> Unit) {
+    /**
+     * Hears when the phone is on another network, or this one changed, on the main thread: [now] as soon as Android says so,
+     * and [changed] once it's settled.
+     */
+    class Watch(private val context: Context, private val now: () -> Unit, private val changed: () -> Unit) {
         private val main = Handler(Looper.getMainLooper())
+        private val atOnce = Runnable { now() }
         private val tell = Runnable { changed() }
         private var callback: ConnectivityManager.NetworkCallback? = null
 
@@ -54,9 +57,13 @@ data class HomeNetwork(
         }
 
         /** Leaving the Wi-Fi, a phone is on none for a moment, and then on mobile data. */
-        private fun soon() { main.removeCallbacks(tell); main.postDelayed(tell, SETTLED_MS) }
+        private fun soon() {
+            main.removeCallbacks(atOnce); main.post(atOnce)
+            main.removeCallbacks(tell); main.postDelayed(tell, SETTLED_MS)
+        }
 
         fun stop() {
+            main.removeCallbacks(atOnce)
             main.removeCallbacks(tell)
             callback?.let { c -> runCatching { context.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(c) } }
             callback = null
@@ -86,10 +93,13 @@ data class HomeNetwork(
                 val caps = here?.let(cm::getNetworkCapabilities)
                 HomeNetwork(
                     any = true, local = here != null, look = here?.let(cm::getLinkProperties)?.let(::lookOf)?.let { if (vpn) "$it$VPN" else it }, vpn = vpn,
-                    portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true, which = (here ?: active).networkHandle xor (Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong() shl 48) xor (if (vpn) 1 else 0),
+                    portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true, which = whichOf(here?.networkHandle, active.networkHandle.takeIf { vpn || here == null }, Platform.bootCount(context) ?: 0),
                 )
             }.getOrDefault(HomeNetwork(any = false))
         }
+
+        /** [HomeNetwork.which] from the handles of the house's network and of the VPN, or whatever else is in use, and how often the phone was started: Android counts its networks anew each time. */
+        internal fun whichOf(house: Long?, other: Long?, boots: Int): Long = ((house ?: 0) * 31 + (other ?: 0)) * 31 + boots
 
         private fun lookOf(p: LinkProperties): String? = lookOf(
             gateways = p.routes.filter { it.isDefaultRoute }.mapNotNull { it.gateway },
@@ -98,15 +108,18 @@ data class HomeNetwork(
 
         /**
          * A network by its router, its range of addresses, its name servers and its domain, which any app may read. Only a
-         * digest of them: the app never needs to know them again. Without the phone's own address, which changes. In two
+         * digest of them: the app never needs to know them again. Without the phone's own address, which changes. With IPv4,
+         * IPv6's routers and name servers are left out: they change with the provider's range, and come in later. In two
          * parts, the router and the range first: a router that names another name server is still the same house's.
          */
         internal fun lookOf(gateways: List<InetAddress>, addresses: List<Pair<InetAddress, Int>>, dns: List<InetAddress>, domains: String): String? {
             fun text(a: InetAddress) = a.hostAddress.orEmpty().substringBefore('%')
-            val routers = gateways.filter { !it.isAnyLocalAddress }.map(::text).sorted()
+            val v4 = addresses.any { it.first is Inet4Address }
+            fun List<InetAddress>.known() = filter { !v4 || it is Inet4Address }
+            val routers = gateways.filter { !it.isAnyLocalAddress }.known().map(::text).sorted()
             val ranges = addresses.filter { it.first is Inet4Address }.map { (a, bits) -> "${range(a.address, bits)}/$bits" }.sorted()
             if (routers.isEmpty() && ranges.isEmpty()) return null
-            return digest("$routers $ranges") + "." + digest("${dns.map(::text).sorted()} ${domains.lowercase()}")
+            return digest("$routers $ranges") + "." + digest("${dns.known().map(::text).sorted()} ${domains.lowercase()}")
         }
 
         private fun range(address: ByteArray, bits: Int): String =

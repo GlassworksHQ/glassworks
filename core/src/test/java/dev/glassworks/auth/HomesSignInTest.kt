@@ -33,6 +33,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -68,6 +69,8 @@ class HomesSignInTest {
         /** What it says of itself, and whether it takes anyone's link for its own. */
         var words = """{"latitude":${name[0].code},"longitude":4.5,"location_name":"$name","time_zone":"Europe/Berlin","version":"2026.12.0"}"""
         @Volatile var takesAll = false
+        /** The one it asks for every link, and whose words it hands back: someone in between. */
+        @Volatile var relays: Ha? = null
         /** What it answers to a sign-in instead of taking it. */
         @Volatile var refusal: Pair<Int, String>? = null
         /** Answers every link with a way to this address instead. */
@@ -81,6 +84,7 @@ class HomesSignInTest {
             if (req.path == slow || token == slow) { waiting.countDown(); go.await(20, TimeUnit.SECONDS) }
             when {
                 req.path == "/auth/revoke" -> HttpResponse.text(200, "")
+                req.path == "/api/config" && relays != null -> relays!!.let { real -> val (status, words) = UrlConnectionPoster().get("${real.base}/api/config?authSig=${req.query["authSig"]}", 32 * 1024); HttpResponse.text(status, words) }
                 req.path == "/api/config" -> sendsTo?.let { HttpResponse(302, mapOf("Location" to "$it/api/config?authSig=y-link"), ByteArray(0)) }
                     ?: if (takesAll || req.query["authSig"] == "$name-link") HttpResponse.text(200, words) else HttpResponse.text(401, "")
                 req.path == "/manifest.json" -> HttpResponse.text(200, """{"name":"Home Assistant"}""")
@@ -719,6 +723,84 @@ class HomesSignInTest {
         assertFalse(HaAuth.homeRefused)
     }
 
+    /**
+     * A hostile Wi-Fi with something at the address at home that asks the real one: it passes for it. So that counts only
+     * where the network looks like the home's, and anywhere else only a person's word does.
+     */
+    @Test fun someoneInBetweenDoesNotMakeAWifiTheHomes() {
+        y.relays = x
+        val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
+        homes.change(a) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
+        val asked = LinkedBlockingQueue<String>()
+        HaAuth.mayBeHere = { home -> asked += home; true }
+        try {
+            net = away
+            look()
+            HaAuth.homeFactsClient = { _, _ -> HomeFacts(null, null, null, null) }
+            HaAuth.ensureHomeName()
+            finished("ha-home"); finished("ha-home-name")
+            HaAuth.lookAround()
+            until("someone is asked") { shadowOf(Looper.getMainLooper()).idle(); asked.isNotEmpty() }
+            assertEquals("its manifest, and no link", setOf("/manifest.json {}"), y.asked.toSet())
+            assertEquals(listOf("home"), homes.get(a)!!.networks)
+            assertNull(homes.get(a)!!.sure)
+            token(force = true)
+            look()
+            assertEquals(secure, prefs.haBase)
+            y.gotNoSignIn()
+            asked.clear()
+            net = away.copy(which = 12)
+            HaAuth.lookAround()
+            finished("ha-home-here")
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("once for each network", asked.isEmpty())
+            assertEquals(listOf("away"), homes.get(a)!!.askedOn)
+            assertTrue("their word", HaAuth.imHome())
+            assertEquals(12L, homes.get(a)!!.sure)
+        } finally {
+            HaAuth.mayBeHere = null
+        }
+    }
+
+    /** The phone leaves while Home Assistant still answers, and the app goes on at the address outside: what was asked for the old one goes nowhere. */
+    @Test fun aTokenGivenOutForOneAddressGoesToNoOther() {
+        val a = twoWays()
+        val sent = CopyOnWriteArrayList<String>()
+        HaAuth.dashboardClient = { base, _ -> sent += "dashboards $base"; null }
+        HaAuth.homeFactsClient = { base, _ -> sent += "facts $base"; null }
+        val proof = HaAuth.homeProofClient
+        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; proof(base, token) }
+        fun gone() { net = away; look(); assertEquals(secure, prefs.haBase) }
+        look()
+        x.slow = "x-one"
+        HaAuth.ensureDashboards()
+        HaAuth.ensureHomeName()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        gone()
+        x.go.countDown()
+        ask().get()
+        finished("ha-home-name"); finished("ha-dashboards")
+        assertEquals("nothing for the old one", emptyList<String>(), sent.filter { x.base in it })
+
+        x.slow = null
+        net = home
+        look()
+        assertEquals(x.base, prefs.haBase)
+        token()
+        y.slow = "/manifest.json"
+        HaAuth.checkAddress(a, Where.AWAY, listOf(y.base)) {}
+        assertTrue(y.waiting.await(10, TimeUnit.SECONDS))
+        gone()
+        y.go.countDown()
+        finished("ha-home")
+        assertEquals("nor while an address was being checked", emptyList<String>(), sent.filter { x.base in it })
+        val ok = ask().get() as HaAuth.Access.Ok
+        assertEquals(secure, ok.base)
+        assertTrue(HaAuth.stillFor(ok, "$secure/lovelace"))
+        assertFalse("a page at the old one gets none either", HaAuth.stillFor(ok, "${x.base}/lovelace"))
+        assertFalse(HaAuth.stillFor(ok.copy(base = x.base), x.base))
+    }
+
     /** Over the address outside, Home Assistant says itself that it's the one at the address at home. */
     @Test fun onAWifiThatLooksLikeHomeItsOwnHomeAssistantMakesItSure() {
         val a = twoWays()
@@ -739,7 +821,8 @@ class HomesSignInTest {
         x.asked.clear()
         HaAuth.lookAround()
         finished("ha-home-here")
-        assertEquals("elsewhere nobody is asked", emptyList<String>(), x.asked.toList())
+        assertTrue("elsewhere nobody gets a link: ${x.asked}", x.asked.all { it.startsWith("/manifest.json") })
+        assertNotEquals(9L, homes.get(a)!!.sure)
     }
 
     @Test fun onANetworkThatIsntTheHomesNoTokenGoesOutOverHttp() {

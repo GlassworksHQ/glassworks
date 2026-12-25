@@ -98,7 +98,9 @@ data class HomeFacts(
 /**
  * How one Home Assistant is told from another without a sign-in going anywhere: what it says of itself over a connection
  * that works ([mark]), and a link to the same words that anyone may open for half a minute ([path], `auth/sign_path`). Only
- * the Home Assistant that made the link takes it. One that takes everything still doesn't know the words.
+ * the Home Assistant that made the link takes it, and one that takes everything still doesn't know the words. But whoever
+ * gets the link and knows the real one's address can open it there and pass the words on. So it tells one's own address
+ * from a stranger's by mistake, and not from someone in between.
  */
 data class HomeProof(val mark: Mark, val path: String, val localOnly: Boolean) {
     data class Mark(val latitude: Double, val longitude: Double, val name: String, val zone: String, val version: String)

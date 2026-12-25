@@ -109,9 +109,12 @@ class PocketActivity : Activity() {
         unreached = false
         retryAt = 0
         currentUrl = null
+        left = null
+        asksHere = false
         loading.startOver()
         closeFinder()
         tip?.goAway()
+        word?.goAway()
         closePage()
         val before = prefs.homes?.current?.id
         change()
@@ -169,6 +172,8 @@ class PocketActivity : Activity() {
         HaAuth.addRefusedListener(refusedListener)
         Homes.addListener(homesChanged)
         HaAuth.addAskedListener(homesChanged)
+        HaAuth.mayBeHere = ::mayBeHere
+        network.start() // as long as there's a page, also behind other apps
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
     }
@@ -268,7 +273,7 @@ class PocketActivity : Activity() {
 
     // ---- at which of its addresses the home is reached ([HomeReach])
 
-    private val network by lazy { HomeNetwork.Watch(this, ::networkChanged) }
+    private val network by lazy { HomeNetwork.Watch(this, now = ::leaveNetwork, changed = ::networkChanged) }
 
     /** [page] was told to load something. */
     private var loaded = false
@@ -281,6 +286,8 @@ class PocketActivity : Activity() {
         if (way is HomeReach.Way.At) return@withHome false
         Log.i(TAG, "Pocket: ${if (way == HomeReach.Way.Portal) "this Wi-Fi wants a sign-in" else "not a network of this home's, and it has no address for outside"}")
         handler.removeCallbacks(showAnyway)
+        liftCurtain() // the setup's picture would hide this for good
+        asksHere = false
         if (loaded) newPage() // the old one would go on asking for a token
         pageShown = false
         unreached = true // which leaves the way to the other homes
@@ -299,12 +306,34 @@ class PocketActivity : Activity() {
         true
     } == true
 
-    private fun imHome() { if (HaAuth.imHome()) openThere() else toast(T("pocket.notDone")) }
+    private fun imHome() = when {
+        !HaAuth.imHome() -> toast(T("pocket.notDone"))
+        failed || pageGone || !pageShown || withHome { homes, home -> HomeReach.stale(this, homes, home) } == true -> openThere()
+        else -> HaAuth.lookAround() // the address at home still has to prove itself
+    }
+
+    /** Whether this may be the home, on a Wi-Fi the app doesn't know: once for each, and small, for someone who has a page that works. */
+    private fun mayBeHere(home: String): Boolean {
+        if (home != prefs.homeId || !visible || !pageShown || loading.isShowing || finderFrame != null) return false
+        say(T("pocket.reach.ask", "home" to prefs.homes?.get(home)?.title.orEmpty()), T("pocket.reach.yes") to ::imHome)
+        return true
+    }
+
+    private var word: HomeWord? = null
+
+    private fun say(words: String, act: Pair<String, () -> Unit>? = null) {
+        word?.let(root::removeView)
+        lateinit var view: HomeWord
+        view = HomeWord(this, words, act) { root.removeView(view); if (word === view) word = null }
+        word = view
+        root.addView(view, root.indexOfChild(menu), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (WORD_BOTTOM_DP * resources.displayMetrics.density).toInt() })
+    }
 
     /** The home at the address it's reached at now: a page of its own, where the last one was. */
     private fun openThere() {
-        val was = prefs.haBase
-        val shown = currentUrl?.takeIf { pageShown && HaAuth.signedIn && FrontendUrls.sameOrigin(it, was) && !FrontendUrls.isAuthorizePage(it, was) }
+        val shown = shownPage() ?: left
+        left = null
+        asksHere = false
         failed = false
         unreached = false
         retryAt = 0
@@ -312,9 +341,38 @@ class PocketActivity : Activity() {
         loading.startOver()
         withHome { homes, home -> HomeReach.settle(this, homes, home) }
         swipe.stop() // the page goes
-        newPage()
         showConnecting(prefs.url)
+        if (needsRestart(runtime, prefs)) { handler.post(::restart); return } // an address the browser doesn't have as a safe one: no microphone there
+        newPage()
         open(at = shown?.let { p -> prefs.haBase?.let { Homes.moved(p, it) } })
+    }
+
+    /** The page of the open home that someone has in front of them. */
+    private fun shownPage(): String? = prefs.haBase.let { base -> currentUrl?.takeIf { pageShown && HaAuth.signedIn && FrontendUrls.sameOrigin(it, base) && !FrontendUrls.isAuthorizePage(it, base) } }
+
+    /** What someone had in front of them as [leaveNetwork] closed it. */
+    private var left: String? = null
+
+    /**
+     * The phone left the network that the page's address is for, also in the background: the page closes at once. It has a
+     * token of its own, for its connection, its pictures and its cameras, and would go on sending it to that address, which
+     * is somebody else's here. Where to go on is [networkChanged]'s, or [onStart]'s, once the new network has settled.
+     */
+    private fun leaveNetwork() {
+        if (page == null || auth.loginBase != prefs.haBase || withHome { _, home -> HomeReach.noLonger(this, home) } != true) return
+        Log.i(TAG, "Pocket: not on the network of the page's address any more")
+        left = shownPage() ?: left
+        swipe.stop()
+        handler.removeCallbacks(retry)
+        handler.removeCallbacks(showAnyway)
+        notDrawnAfterAll()
+        failed = false
+        showConnecting(prefs.url)
+        closePage()
+        pageGone = true
+        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came.
+        touched = false
+        frontSince = SystemClock.elapsedRealtime()
     }
 
     /**
@@ -322,7 +380,8 @@ class PocketActivity : Activity() {
      * on at the home's other address once the app comes to the front ([onStart]), or where it can't stay.
      */
     private fun networkChanged() {
-        if (withHome { homes, home -> HomeReach.stale(this, homes, home) && (failed || loading.isShowing || untouched || !HomeReach.stillGood(this, homes, home)) } == true) openThere()
+        if (!visible) return
+        if (withHome { homes, home -> HomeReach.stale(this, homes, home) && (failed || loading.isShowing || untouched || !HomeReach.stillGood(this, homes, home)) } == true || pageGone) openThere()
         else if (pageShown) HaAuth.lookAround()
     }
 
@@ -331,15 +390,19 @@ class PocketActivity : Activity() {
     private var touched = false
     private var frontSince = 0L
 
-    /** Nobody answers at the address for outside: the internet may be down at home. Nothing goes out at home before someone says that they're there. */
+    /**
+     * Nobody answers at the address for outside: the internet may be down at home. Nothing goes out at home before someone
+     * says that they're there. The tries go on behind the question.
+     */
     private val askWhere = Runnable {
-        withHome { homes, home ->
-            if (!visible || !failed || !HomeReach.mayBeHome(this, homes, home)) return@withHome
-            handler.removeCallbacks(retry)
-            loading.stuck(T("pocket.reach.new", "home" to home.title), T("pocket.reach.unsure.why"), T("pocket.reach.here"), ::imHome)
-            showWayOut()
-        }
+        if (!visible || !failed || withHome { homes, home -> HomeReach.mayBeHome(this, homes, home) } != true) return@Runnable
+        asksHere = true
+        sayUnreachable()
+        showWayOut()
     }
+    private var asksHere = false
+
+    private fun sayUnreachable() = loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt, if (asksHere) prefs.homes?.current?.let { T("pocket.reach.unsure", "home" to it.title) } else null)
 
     /** At once, on a page of its own: the old one's connection may be waiting up to 10 s before its next try. */
     private fun tryNow() {
@@ -353,7 +416,6 @@ class PocketActivity : Activity() {
         visible = true
         frontSince = SystemClock.elapsedRealtime()
         touched = false
-        if (!handedOver) network.start()
         if (!handedOver && homeAssistantApp != (HomeAssistantApp.installed(this) != null)) {
             homeAssistantApp = !homeAssistantApp
             page?.post(JSONObject().put("type", "config").put("config", around.config())) // a sidebar beside the page draws its rows again
@@ -369,6 +431,7 @@ class PocketActivity : Activity() {
         }
         // Home by now, or out: the page goes on where the home is reached best.
         if (!handedOver && withHome { homes, home -> HomeReach.stale(this, homes, home) } == true) return openThere()
+        if (!handedOver && pageGone && left != null) return openThere()
         // Back in front with the last load failed, or the page gone: now, not at the end of a wait nobody saw.
         if (!handedOver && (failed || pageGone)) open() else if (!handedOver && pageShown) HaAuth.lookAround()
     }
@@ -387,7 +450,7 @@ class PocketActivity : Activity() {
     override fun onStop() {
         super.onStop()
         visible = false
-        if (!handedOver) network.stop()
+        word?.goAway()
         tip?.goAway()
         if (!handedOver) swipe.stop()
         handler.removeCallbacks(retry) // nobody is looking: no more tries until someone is
@@ -405,6 +468,8 @@ class PocketActivity : Activity() {
         HaAuth.removeRefusedListener(refusedListener)
         Homes.removeListener(homesChanged)
         HaAuth.removeAskedListener(homesChanged)
+        HaAuth.mayBeHere = null
+        network.stop()
         handler.removeCallbacksAndMessages(null)
         hush?.end()
         hush = null
@@ -523,12 +588,13 @@ class PocketActivity : Activity() {
         menu.finish()
         val homes = prefs.homes
         val look = OverlayLook(NIGHT)
-        val view = HomeFinder(this, look, why, homes?.current, homes?.all.orEmpty(), object : HomeFinder.Actions {
+        val view = HomeFinder(this, look, why, homes?.current, homes?.all.orEmpty(), addresses = loading.isStuck || asksHere, object : HomeFinder.Actions {
             override fun open(id: String) = changeHome { HaAuth.openHome(id) }
             override fun signInAgain() = HaAuth.signInAgain { toast(T("pocket.notDone")) } // its login page comes as it's signed out
             override fun close() = closeFinder()
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
             override fun add() = addHome()
+            override fun addresses() = showAddresses()
         })
         finder = view
         showOver(view, look)
@@ -577,11 +643,13 @@ class PocketActivity : Activity() {
                 val home = prefs.homes?.get(id) ?: return
                 if (where != home.where) {
                     save { it.copy(other = HomeAddress(url, HaDiscovery.SOURCE_MANUAL, checked = true, plain = plain)) }
-                    HaAuth.signedInAt(id, url) // its Home Assistant answered there just now
+                    HaAuth.addressKept(id, url)
                 }
                 else changeHome { if (!HaAuth.moveHome(id, url, plain = plain)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
             }
             override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
+            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).let { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, net) } == true }
+            override fun here() { closeFinder(); imHome() }
             override fun vpn(home: Boolean) = save { it.copy(vpnHome = home) }
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
             private fun save(edit: (Home) -> Home) { if (prefs.homes?.change(id, edit) != true) toast(T("pocket.homes.notSaved")) }
@@ -607,7 +675,7 @@ class PocketActivity : Activity() {
             val here = all.indexOfFirst { it.id == prefs.homeId }
             if (all.size < 2 || here < 0 || finderFrame != null || menu.isOpen) null
             else all[(here + step).mod(all.size)].let { it to all.names().getValue(it.id) }
-        }, open = { changeHome { HaAuth.openHome(it.id) } }, all = ::leaveHome)
+        }, open = { changeHome { HaAuth.openHome(it.id) } }, all = { findHome(if (HaAuth.homeRefused) HomeFinder.Why.REFUSED else HomeFinder.Why.OTHERS) })
     }
 
     private fun toast(words: String) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()
@@ -635,6 +703,7 @@ class PocketActivity : Activity() {
     /** The other way than waiting, on the loading screen ([PocketLoading.elsewhere]): the side menu isn't there then. */
     private fun leaveHome() = when {
         HaAuth.homeRefused -> findHome(HomeFinder.Why.REFUSED)
+        asksHere -> imHome()
         prefs.homes?.all.orEmpty().size > 1 -> findHome(HomeFinder.Why.OTHERS)
         loading.isStuck -> showAddresses()
         else -> addHome()
@@ -658,6 +727,7 @@ class PocketActivity : Activity() {
         val words = when {
             refused && several -> T("pocket.homes.which")
             refused -> T("pocket.homes.notHere")
+            asksHere -> T("pocket.reach.here")
             several -> T("pocket.homes.others")
             loading.isStuck -> T("pocket.addresses.title")
             else -> T("pocket.homes.otherAddress")
@@ -760,6 +830,7 @@ class PocketActivity : Activity() {
     private fun reveal(why: String, shown: Boolean) {
         frontendLoading = false
         unreached = false
+        asksHere = false
         failed = false // Vitro connects again by itself: the page is here, and a try still waiting would load it over
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
@@ -878,7 +949,7 @@ class PocketActivity : Activity() {
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
             liftCurtain()
             retryAt = SystemClock.elapsedRealtime() + RETRY_MS
-            cover { loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), retryAt) }
+            cover(::sayUnreachable)
             handler.removeCallbacks(askWhere)
             handler.postDelayed(askWhere, ASKS_AFTER_MS)
             handler.removeCallbacks(retry)
@@ -955,6 +1026,9 @@ class PocketActivity : Activity() {
         private const val CURTAIN_BAR_MS = 1_500L
         private const val SETTLE_MAX_MS = 1_000L
         private const val UNTOUCHED_MS = 5_000L
+
+        /** [say], over what Home Assistant has at the bottom. */
+        private const val WORD_BOTTOM_DP = 28
         private const val ASKS_AFTER_MS = 3_000L
 
         /** Home Assistant's narrow layout, with a menu button and no sidebar beside the page, up to this width. */

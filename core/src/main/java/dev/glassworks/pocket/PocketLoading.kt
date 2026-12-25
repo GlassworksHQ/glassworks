@@ -159,8 +159,8 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         changed()
     }
 
-    /** [home] doesn't answer. The next try is at [retryAt], in SystemClock.elapsedRealtime. */
-    fun unreachable(home: String, retryAt: Long) {
+    /** [home] doesn't answer, in these [words] if there's more to say. The next try is at [retryAt], in SystemClock.elapsedRealtime. */
+    fun unreachable(home: String, retryAt: Long, words: String? = null) {
         this.home = home
         this.retryAt = retryAt
         opened = null
@@ -172,7 +172,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         unreachable = true
         clock.troubled = true
         clock.says = true
-        says(if (home.isEmpty()) LoadingOverlay.UNREACHABLE else T("pocket.loading.unreachable", "home" to home))
+        says(words ?: if (home.isEmpty()) LoadingOverlay.UNREACHABLE else T("pocket.loading.unreachable", "home" to home))
         removeCallbacks(count)
         count.run()
         changed()

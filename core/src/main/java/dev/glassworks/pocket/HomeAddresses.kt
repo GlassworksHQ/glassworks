@@ -54,6 +54,12 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         /** Nothing typed any more: what Home Assistant says of itself, if it says one. */
         fun forget()
 
+        /** The phone is on a Wi-Fi that isn't known as the home's for sure. */
+        fun mayBeHere(): Boolean
+
+        /** Someone says that it's the home's. */
+        fun here()
+
         /** Whether the phone's VPN leads to the address at home. */
         fun vpn(home: Boolean)
 
@@ -173,6 +179,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         }
         if (h.atHome != null) vpn(h.vpnHome)
+        if (actions.mayBeHere()) body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { actions.here() } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) })
     }
 
     /** Only someone who has a VPN into the house knows that it leads there. */
@@ -264,7 +271,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                 val used = where == h.where
                 when (found) {
                     is Checked.Same -> {
-                        if (found.url != now) actions.set(where, found.url, plainly())
+                        if (found.url != now || plainly() && (if (where == h.where) h.address else h.other)?.plain != true) actions.set(where, found.url, plainly())
                         show(null)
                     }
                     Checked.Another -> say(T("pocket.addresses.another"))

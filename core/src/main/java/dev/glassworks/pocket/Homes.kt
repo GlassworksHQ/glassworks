@@ -68,6 +68,8 @@ data class Home(
      * for itself, or someone said so. Over with the connection.
      */
     val sure: Long? = null,
+    /** What the networks look like where someone was asked whether this is the home, and hasn't said so. */
+    val askedOn: List<String> = emptyList(),
     /** Someone said that the phone's VPN leads home. */
     val vpnHome: Boolean = false,
     /** Whether Vitro draws it, or null while nobody has said: then it does. */
@@ -403,7 +405,7 @@ class Homes internal constructor(
                     .put("addresses", JSONArray(h.addresses.map(::encode)))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
-                    .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure)
+                    .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray))
             }))
             .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
 
@@ -415,7 +417,7 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
                         baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
-                        networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null,
+                        networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString),
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
                     )

@@ -46,6 +46,20 @@ class HomeReachTest {
         assertEquals("not even with nobody outside", outside, both.on(ours, silent = false))
     }
 
+    /** Another name server: reason to ask the home's own Home Assistant, and no more than that. */
+    @Test fun halfALookIsOnlyAReasonToAsk() {
+        val h = both.copy(networks = listOf("router.names"))
+        val changed = ours.copy(look = "router.others")
+        assertTrue(HomeReach.nearly(h, changed))
+        assertFalse(HomeReach.looks(h, changed))
+        assertEquals(outside, h.on(changed))
+        assertFalse(HomeReach.mayCarry(h, local, changed))
+        assertFalse("a home with one address needs all of it", HomeReach.mayCarry(h.copy(other = null), local, changed))
+        assertFalse("another router", HomeReach.nearly(h, ours.copy(look = "another.names")))
+        assertFalse("with a VPN on it's another network", HomeReach.nearly(h, changed.vpn()))
+        assertTrue(HomeReach.nearly(h.copy(networks = listOf("router.names+vpn")), changed.vpn()))
+    }
+
     @Test fun anHttpsAddressAtHomeProvesItself() {
         val https = "https://ha.example.com"
         val h = Home("e", addresses = listOf(HomeAddress(https, "manual")), other = HomeAddress(remote, "manual", checked = true), baseAt = Where.AT_HOME, used = true, networks = listOf("ours"))
@@ -155,7 +169,10 @@ class HomeReachTest {
         assertEquals(inside, v.on(cafe.vpn()))
         assertEquals(inside, v.on(mobile.vpn()))
         assertEquals("off, it leads nowhere", outside, v.on(cafe))
-        assertTrue("on mobile data there's no network to know again", HomeReach.learnt(both, mobile.vpn()).vpnHome)
+        val worked = HomeReach.learnt(both, mobile.vpn())
+        assertFalse("that it worked once says nothing of the next time", worked.vpnHome)
+        assertEquals(inside, worked.on(mobile.vpn()))
+        assertEquals("another VPN, or this one anew", outside, worked.on(mobile.vpn().copy(which = 200)))
         val here = HomeReach.learnt(both, cafe.vpn())
         assertFalse(here.vpnHome)
         assertEquals("with the VPN on, on this Wi-Fi", inside, here.on(cafe.vpn()))

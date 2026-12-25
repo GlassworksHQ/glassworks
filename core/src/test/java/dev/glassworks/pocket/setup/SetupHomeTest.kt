@@ -161,6 +161,23 @@ class SetupHomeTest {
         }
     }
 
+    /** Signed in at home, and finished in a café. */
+    @Test fun theNetworkOfASignInIsTheOneItWasMadeOn() {
+        val real = HomeNetwork.read
+        try {
+            val home = HomeNetwork(any = true, local = true, look = "home", which = 1)
+            val cafe = HomeNetwork(any = true, local = true, look = "cafe", which = 2)
+            val at = "http://homeassistant.local:8123"
+            pocket()
+            fun added(now: HomeNetwork): Home { HomeNetwork.read = { now }; return prefs.homes!!.get(SetupHome.add(app, SetupHome(at, HaDiscovery.SOURCE_MANUAL, auth = auth(at), on = home), null)!!.id!!)!! }
+            assertEquals(listOf("home"), added(home).networks)
+            assertEquals("the café isn't the home", emptyList<String>(), added(cafe).networks)
+            assertNull(added(cafe).sure)
+        } finally {
+            HomeNetwork.read = real
+        }
+    }
+
     @Test fun aHomeThatIsGoneIsntOpened() {
         pocket()
         val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!

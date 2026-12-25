@@ -41,6 +41,20 @@ class HomeNetworkTest {
         assertNotEquals(look()!!.substringBefore('.'), look(router = "192.0.2.254")!!.substringBefore('.'))
     }
 
+    /** A provider hands out another range now and then, and a phone hears of IPv6 later than of IPv4. */
+    @Test fun withIpv4WhatIpv6SaysDoesntCount() {
+        fun look(vararg v6: String) = HomeNetwork.lookOf(listOf(ip("192.0.2.1")) + v6.map(::ip), listOf(ip("192.0.2.57") to 24), listOf(ip("192.0.2.1")) + v6.map(::ip), "lan")
+        assertEquals(look(), look("fe80::1"))
+        assertEquals(look("2001:db8:1::1"), look("2001:db8:2::1"))
+        fun only(router: String) = HomeNetwork.lookOf(listOf(ip(router)), listOf(ip("2001:db8::57") to 64), listOf(ip(router)), "")
+        assertNotEquals("with IPv6 alone it's all there is", only("fe80::1"), only("fe80::2"))
+    }
+
+    @Test fun aConnectionIsAnotherOneWithAnotherVpnOrAfterAStart() {
+        val all = listOf(HomeNetwork.whichOf(100, null, 7), HomeNetwork.whichOf(100, 101, 7), HomeNetwork.whichOf(100, 102, 7), HomeNetwork.whichOf(null, 101, 7), HomeNetwork.whichOf(103, null, 7), HomeNetwork.whichOf(100, null, 8))
+        assertEquals(all.size, all.toSet().size)
+    }
+
     @Test fun itSaysNothingOfTheNetworkItself() {
         val said = look()!!
         assertTrue(said, Regex("[0-9a-f]{16}[.][0-9a-f]{16}").matches(said))

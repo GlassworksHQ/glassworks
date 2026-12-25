@@ -48,6 +48,7 @@ import dev.glassworks.i18n.Language
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
+import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
@@ -526,7 +527,7 @@ class PocketSetupActivity : Activity() {
                 }
                 is PanelSignIn.Outcome.SignedIn -> {
                     val at = home ?: return@ask giveUp(outcome.auth)
-                    val signed = at.with(auth = outcome.auth)
+                    val signed = at.with(auth = outcome.auth, on = HomeNetwork.now(this))
                     val kept = if (adding) SetupHome.add(this, signed, space) else signed.takeIf(::keep)
                     home = kept ?: at
                     if (kept == null) {

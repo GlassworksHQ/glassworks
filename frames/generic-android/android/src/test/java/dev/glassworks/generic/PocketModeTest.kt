@@ -1356,10 +1356,13 @@ class PocketModeTest {
         val a = atHome(sure = false)
         failsToLoad()
         pass(4_000)
-        assertTrue(texts(a).toString(), "Are you at Harbour House?" in texts(a) && "I'm home here" in texts(a))
+        assertTrue(texts(a).toString(), "Can't reach Harbour House over the internet. Are you there?" in texts(a) && "I'm home here" in texts(a) && "Try now" in texts(a))
+        val tries = loads().size
+        pass(8_000)
+        assertEquals("the tries go on behind it", tries + 1, loads().size)
+        failsToLoad()
+        pass(1_000)
         assertTrue("nothing went to that address: ${ha.sent}", ha.sent.none { it.startsWith(local) } && loads().none { it.startsWith(local) })
-        session.progressDelegate!!.onPageStop(session, false) // Vitro goes on trying
-        pass(12_000)
         assertTrue("the question stays", "I'm home here" in texts(a))
         tap(a, "I'm home here")
         assertEquals("$local/lovelace/0?external_auth=1", loads().last())
@@ -1368,6 +1371,38 @@ class PocketModeTest {
         assertFalse("asked once on this Wi-Fi", covered(a))
         leaveAndComeBack { on("home", which = 77) }
         assertTrue("and again only where it's needed", loads().last().startsWith("$remote/"))
+    }
+
+    @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withHomeAssistant {
+        val a = atHome(sure = false)
+        failsToLoad()
+        pass(4_000)
+        assertTrue("I'm home here" in texts(a))
+        pass(8_000)
+        drawn()
+        assertFalse(covered(a))
+        assertFalse(texts(a).toString(), texts(a).any { "Are you there" in it } || "I'm home here" in texts(a))
+    }
+
+    /** The setup's picture covers the first start until there's something to see: that there's no way is something. */
+    @Test fun theSetupsPictureDoesntHideThatThereIsNoWay() {
+        val a = atHome(outside = null)
+        PocketActivity::class.java.getDeclaredMethod("drawCurtain", android.view.View::class.java, Int::class.java).apply { isAccessible = true }.invoke(a, android.view.View(a), 4)
+        val curtain = PocketActivity::class.java.getDeclaredField("curtain").apply { isAccessible = true }
+        assertNotNull(curtain.get(a))
+        leaveAndComeBack { on(null) }
+        assertNull(curtain.get(a))
+        assertTrue(texts(a).toString(), "You're away from Harbour House" in texts(a))
+    }
+
+    @Test fun withSeveralHomesAStuckOneStillLeadsToItsAddresses() {
+        on(null)
+        val a = atHome(outside = null)
+        secondInBrowser()
+        tap(a, "Open another home")
+        assertTrue(texts(a).toString(), "Addresses" in texts(a) && "The other house" in texts(a))
+        tap(a, "Addresses")
+        assertTrue(texts(a).toString(), "Away from home" in texts(a))
     }
 
     @Test fun aHomeWithOneAddressOpensThereAsBefore() {
@@ -1389,7 +1424,7 @@ class PocketModeTest {
         assertTrue("no sign-in: ${ha.sent}", ha.sent.none { it.startsWith(local) })
         assertTrue("no page: ${loads()}", loads().none { it.startsWith(local) })
         assertNull(KioskPrefs(app).homes!!.current!!.sure)
-        assertTrue(texts(a).toString(), "Are you at Harbour House?" in texts(a))
+        assertTrue(texts(a).toString(), "I'm home here" in texts(a))
     }
 
     @Test fun aWifiWithItsOwnSignInPageGetsNothing() {
@@ -1422,6 +1457,7 @@ class PocketModeTest {
         on(null)
         atHome()
         drawn()
+        pass(5_000) // someone who only just came would be moved in
         val there = loads().size
         assertTrue(loads().last().startsWith("$remote/"))
         on("home")
@@ -1434,8 +1470,85 @@ class PocketModeTest {
         changed()
         assertTrue("that one can't stay", loads().last().startsWith("$remote/"))
         opened!!.pause().stop()
-        assertEquals("nobody listens in the background", 0, shadowOf(cm).networkCallbacks.size)
+        assertEquals("it listens as long as there's a page", 1, shadowOf(cm).networkCallbacks.size)
+        opened!!.destroy()
+        assertEquals("and no longer", 0, shadowOf(cm).networkCallbacks.size)
+        opened = null
+    }
+
+    private fun networkSays() { val cm = app.getSystemService(android.net.ConnectivityManager::class.java); shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(cm.activeNetwork!!) } }
+    private fun closes() = GeckoShadows.events.count { it.endsWith(".close") }
+
+    /** The page has a token of its own, and would go on sending it to the address at home, wherever the phone is by then. */
+    @Test fun aPageAtHomeClosesAsSoonAsThePhoneLeavesAlsoInTheBackground() {
+        val a = atHome()
+        drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$local/lovelace/garden?external_auth=1", emptyList(), false)
+        opened!!.pause().stop()
+        val before = closes()
+        on("home")
+        networkSays()
+        pass(48)
+        assertEquals("still there", before, closes())
+        on(null)
+        networkSays()
+        pass(48)
+        assertEquals("before the new network has settled", before + 1, closes())
+        val loaded = loads().size
+        pass(5_000)
+        assertEquals("nothing opens in the background", loaded, loads().size)
         opened!!.restart().resume()
+        idle()
+        assertEquals("on the same page", "$remote/lovelace/garden?external_auth=1", loads().last())
+        assertTrue(covered(a))
+    }
+
+    @Test fun aPageOutsideStaysWhateverTheNetwork() {
+        on(null)
+        atHome()
+        drawn()
+        val before = closes()
+        on("cafe")
+        networkSays()
+        pass(48)
+        assertEquals(before, closes())
+    }
+
+    /** Vitro's connection, its pictures and its cameras go with its view. */
+    @Test fun vitrosPageClosesTooWhenThePhoneLeaves() {
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        KioskPrefs(app).urlSetting = "$local/lovelace/0"
+        KioskPrefs(app).auth = StoredAuth(local, "$local/glassworks/", "made-up-refresh")
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(networks = listOf("home"), sure = HOME, other = HomeAddress(remote, "manual", checked = true)) }
+        assertTrue(app.glassworks.engine is VitroEngine)
+        val c = Robolectric.buildActivity(PocketActivity::class.java, Intent(app, PocketActivity::class.java)).setup()
+        opened = c
+        idle()
+        fun shown() = app.glassworks.engine.drawing()?.shown
+        fun vitro() = views(c.get().window.decorView).count { it.javaClass.simpleName == "VitroView" }
+        assertEquals(1, vitro())
+        c.pause().stop()
+        on("cafe")
+        networkSays()
+        pass(48)
+        assertEquals("gone with its connection: ${shown()}", 0, vitro())
+        c.restart().resume()
+        idle()
+        assertEquals(1, vitro())
+    }
+
+    /** The browser learns once which plain http addresses are safe ones, for the microphone. */
+    @Test fun movingInToAnAddressTheBrowserDoesntKnowStartsTheAppAgain() = countingEnds { ended ->
+        on(null)
+        atHome(outside = remote)
+        drawn()
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(dashboard = "http://nas.local:8123/lovelace/0", other = HomeAddress(remote, "manual", checked = true), baseAt = dev.glassworks.pocket.Where.AT_HOME, sure = HOME) }
+        KioskPrefs(app).homes!!.keepSignIn(KioskPrefs(app).homeId!!, StoredAuth("http://nas.local:8123", "http://nas.local:8123/glassworks/", "made-up-refresh"))
+        KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = HomeAddress(remote, "manual", checked = true)) }
+        assertEquals(0, ended())
+        leaveAndComeBack { on("home") }
+        pass(6_000)
+        assertEquals(1, ended())
     }
 
     @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {

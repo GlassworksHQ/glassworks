@@ -17,8 +17,10 @@ import dev.glassworks.pocket.setup.TypedAddress
  * same address, and so may be a Home Assistant. Everywhere else it's the address for outside: over https, or one whose
  * "http://" someone typed. With none, nothing goes out.
  *
- * A home with just the one address has nowhere else to go, so there the look alone counts, as long as no other Home
- * Assistant says that it's at that address.
+ * A home with just the one address has nowhere else to go, so there the look alone counts. That goes for every home that has
+ * no address for outside it could use right now: also one whose second address is still to be checked ([HomeAddress.checked]),
+ * or is in Tailscale's range with no VPN on ([needsVpn]). To ask at each return home would be too much. Another house with
+ * the same look and a Home Assistant at the same address gets that home's token.
  */
 object HomeReach {
     sealed interface Way {
@@ -43,7 +45,7 @@ object HomeReach {
             !net.any -> outside ?: inside ?: Way.Nowhere // nobody answers either way, and nothing goes out
             net.portal -> Way.Portal
             silent == true && outside != null -> outside
-            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net) || looks(home, net)) -> inside
+            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net) || nearly(home, net)) -> inside
             outside != null -> outside
             else -> Way.Nowhere
         }
@@ -64,6 +66,11 @@ object HomeReach {
     /** [net] looks like one the home was reached on before. */
     fun looks(home: Home, net: HomeNetwork) = net.look != null && net.look in home.networks
 
+    /** [looks], but for the name servers and the domain: reason enough to ask the home's own Home Assistant whether it's there, and never enough for a token. */
+    fun nearly(home: Home, net: HomeNetwork) = net.look?.let(::half).let { it != null && home.networks.any { n -> half(n) == it } }
+
+    private fun half(look: String) = look.substringBefore('.').substringBefore('+') to ('+' in look) // with a VPN on it's another one
+
     /**
      * Nobody has seen this home on any network yet, and it was signed in to at home: the first Wi-Fi where that works is
      * its own ([learnt]). Before homes had networks, the sign-in went out on every one. Not with a VPN on, which may take
@@ -74,10 +81,10 @@ object HomeReach {
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to
-     * know again is home's from here on.
+     * know again only counts until it goes: whether it always leads home is for someone to say ([Home.vpnHome]).
      */
     fun learnt(home: Home, net: HomeNetwork): Home = when {
-        !net.local -> if (net.vpn) home.copy(vpnHome = true) else home
+        !net.local -> if (net.vpn) home.copy(sure = net.which) else home
         net.look == null || home.networks.firstOrNull() == net.look -> home.copy(sure = net.which)
         else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look)).take(MOST), sure = net.which)
     }
@@ -136,6 +143,12 @@ object HomeReach {
         val now = using?.takeIf { it.home == home.id }?.way ?: return false
         return HomeNetwork.now(context).any && look(context, homes, home) != now
     }
+
+    /** The app uses an address that its sign-in may not go to any more: whatever still talks to it has to stop. With no network at all nothing goes anywhere. */
+    internal fun noLonger(context: Context, home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { at ->
+        val net = HomeNetwork.now(context)
+        net.any && !mayCarry(home, at.url, net)
+    } == true
 
     /** Whether what's in use still may be: [mayCarry] now. */
     internal fun stillGood(context: Context, homes: Homes, home: Home): Boolean =

@@ -171,17 +171,19 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         }
         val asked = home
         HaAuth.accessToken(force, asked) { a ->
-            val r = when (a) {
+            // The page asked at [url]: a token that was given out for the home's other address isn't for whoever is there now.
+            val given = if (a is HaAuth.Access.Ok && !HaAuth.stillFor(a, url, asked)) HaAuth.Access.Failed("not_at_home", signedOut = false) else a
+            val r = when (given) {
                 is HaAuth.Access.Ok -> JSONObject().put("success", true)
-                    .put("access_token", a.accessToken)
+                    .put("access_token", given.accessToken)
                     // GeckoView native-message replies go through GeckoBundle, which has no Long:
                     // a Long here fails with "Invalid event data for callback" and the page never hears back.
-                    .put("expires_in", a.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+                    .put("expires_in", given.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
                 is HaAuth.Access.Failed -> {
-                    Log.w(TAG, "getExternalAuth failed: ${a.reason}")
+                    Log.w(TAG, "getExternalAuth failed: ${given.reason}")
                     // Not over the next home's page, which is on its way: this one is closed.
                     if (stillUp(asked)) redirectGuard.onExternalAuthFailed()
-                    host.post { if (stillUp(asked)) host.stopWaiting("external auth failed: ${a.reason}") }
+                    host.post { if (stillUp(asked)) host.stopWaiting("external auth failed: ${given.reason}") }
                     JSONObject().put("success", false)
                 }
             }
