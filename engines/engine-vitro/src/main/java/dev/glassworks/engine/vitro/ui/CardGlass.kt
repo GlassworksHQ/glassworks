@@ -209,6 +209,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         for ((card, p) in had) if (card !in now) p.off()
     }
 
+    /** Where a card is: on screen, scrolled away or faded out, in something that isn't shown, or not straight over the background. */
+    private enum class Place { SEEN, UNSEEN, HIDDEN, ELSEWHERE }
+
     /** One card's piece of the glass, in [space]'s px. */
     private class Piece(val card: CardSurface) {
         val box = RectF()
@@ -229,7 +232,11 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             return on.also { on = false }
         }
 
-        /** Where the card is now, and how it looks. True when that changed. */
+        /**
+         * Where the card is now, and how it looks. True when that changed. A card that's scrolled out of sight or hidden leaves its fill
+         * here all the same: taking it back would draw the card anew each time it crosses the screen's edge (a stop of 0.3 s on a
+         * Shelly XL, in a theme with shadows).
+         */
         fun follow(space: View): Boolean {
             before.set(box)
             clipBefore.set(clip)
@@ -238,27 +245,28 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             val wasAlpha = alpha
             val s = card.background as? HaCardDrawable
             val color = s?.glassFill
-            if (s == null || color == null || !place(s, space)) return off()
+            val place = if (s == null || color == null) Place.ELSEWHERE else place(s, space)
+            if (s == null || color == null || place == Place.ELSEWHERE) return off()
             fill = color
-            if (surface !== s) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
+            if (surface !== s && place != Place.HIDDEN) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
             val was = on
-            on = true
-            return !was || before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha
+            on = place == Place.SEEN
+            return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha)
         }
 
-        /** Works out [box], [clip], [radius] and [alpha]. False for a card that isn't shown, or isn't straight over the background. */
-        private fun place(s: HaCardDrawable, space: View): Boolean {
+        /** Works out [box], [clip], [radius] and [alpha]. */
+        private fun place(s: HaCardDrawable, space: View): Place {
             // The surface's own bounds are set as it's drawn, a frame too late.
             val h = card.height - s.bottomInset
-            if (card.width == 0 || h <= 0) return false
+            if (card.width == 0 || h <= 0) return Place.HIDDEN
             box.set(0f, 0f, card.width.toFloat(), h.toFloat())
             clip.set(-HUGE, -HUGE, HUGE, HUGE)
             alpha = s.alpha / 255f
             var v: View = card
             while (v !== space) {
-                if (v.visibility != View.VISIBLE) return false
+                if (v.visibility != View.VISIBLE) return Place.HIDDEN
                 alpha *= v.alpha
-                val parent = v.parent as? ViewGroup ?: return false
+                val parent = v.parent as? ViewGroup ?: return Place.ELSEWHERE
                 if (parent.clipChildren) clip.meet(0f, 0f, v.width.toFloat(), v.height.toFloat())
                 if (!v.matrix.isIdentity) { v.matrix.mapRect(box); v.matrix.mapRect(clip) }
                 val x = (v.left - parent.scrollX).toFloat()
@@ -266,11 +274,11 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 box.offset(x, y)
                 clip.offset(x, y)
                 // Another card, a section with a color: Home Assistant blurs that too, this picture doesn't have it.
-                if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return false
+                if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
                 v = parent
             }
             radius = s.glassRadius * (box.width() / card.width)
-            return alpha > 0f && RectF.intersects(box, clip)
+            return if (alpha > 0f && RectF.intersects(box, clip)) Place.SEEN else Place.UNSEEN
         }
 
         private fun RectF.meet(l: Float, t: Float, r: Float, b: Float) = set(maxOf(left, l), maxOf(top, t), minOf(right, r), minOf(bottom, b))

@@ -268,7 +268,35 @@ class CardGlassTest {
         assertNotNull("back on screen", glass.picture)
     }
 
-    /** A card that comes or goes in a scroll has the cards looked for again: with a long card_mod sheet each, a Shelly XL stopped for half a second. */
+    /** Each card that crossed the screen's edge was drawn anew, and a Shelly XL stopped for 0.3 s (2026-12-25). */
+    @Test fun aScrollThroughTheWholeViewDrawsNoCardAnewAndMakesOnePicture() {
+        for (attachment in listOf("fixed", "scroll")) {
+            show(tiles, attachment = attachment)
+            frame()
+            val scroll = vv.viewCache[0] as android.widget.ScrollView
+            val canvas = Canvas(Bitmap.createBitmap(vv.width, vv.height, Bitmap.Config.ARGB_8888))
+            vv.draw(canvas)
+            var anew = 0
+            for (c in cards) {
+                val old = c.surface.callback!!
+                c.surface.callback = object : android.graphics.drawable.Drawable.Callback by old {
+                    override fun invalidateDrawable(who: android.graphics.drawable.Drawable) { anew++; old.invalidateDrawable(who) }
+                }
+            }
+            val bitmap = glass.picture!!.bitmap
+            val drawn = bitmap.generationId
+            val sheets = glass.sheetsRead
+            var last = -1
+            while (scroll.scrollY != last) { last = scroll.scrollY; scroll.scrollBy(0, 37); frame(); vv.draw(canvas) }
+            assertTrue("$attachment: to the end", last > 400)
+            assertTrue("$attachment: its pieces are there", glass.shownPieces.size > 5)
+            assertEquals("$attachment: no card drawn anew", 0, anew)
+            assertEquals("$attachment: one picture, the same all the way", listOf(1, drawn, sheets), listOf(glass.picturesMade, glass.picture!!.bitmap.generationId, glass.sheetsRead))
+            assertTrue(bitmap === glass.picture!!.bitmap)
+        }
+    }
+
+    /** With a long card_mod sheet, reading it for each card takes a while. */
     @Test fun aThemesSheetIsReadOnce() {
         show(tiles)
         frame()
