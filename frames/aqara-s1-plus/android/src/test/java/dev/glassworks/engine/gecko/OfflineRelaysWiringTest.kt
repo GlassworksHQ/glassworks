@@ -80,8 +80,9 @@ class OfflineRelaysWiringTest {
         assertFalse(h.covered())
         h.fail()
         h.until("relays", stepMs = 20) { h.covered() }
-        // The loading screen holds "Connecting" for a moment before it says why.
-        h.until("countdown", stepMs = 20) { h.texts().any { it.startsWith("Can't reach Home Assistant · Trying again in ") } }
+        // The loading screen holds "Connecting" for a moment before it says it can try again.
+        h.until("Try now", stepMs = 20) { "Try now" in h.texts() }
+        assertTrue(h.texts().toString(), h.texts().any { it.startsWith("Offline since ") })
         views(h.screen()!!).first { it.contentDescription?.startsWith("Relay 1,") == true }.performClick()
         h.until("switched relay", stepMs = 20) { states[0] }
         assertEquals(listOf("s1.load $dash"), h.eventsDuring { h.press("Try now") })
