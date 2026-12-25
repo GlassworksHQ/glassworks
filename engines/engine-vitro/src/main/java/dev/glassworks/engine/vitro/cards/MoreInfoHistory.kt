@@ -357,7 +357,7 @@ internal class MoreInfoHistoryView(
         val w = chartWidthCss().toFloat()
         val gen = ++prepareGeneration
         val dp = ctx.dp
-        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, VitroFonts.system(400)) }) { out ->
+        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp) }) { out ->
             if (gen != prepareGeneration) return@run
             taps.begin()
             if (out.lines.isEmpty()) {
@@ -370,12 +370,12 @@ internal class MoreInfoHistoryView(
             }
             settledEmpty = false
             info.visibility = GONE
-            val spec = out.spec(defaultHistoryChartHeight(w.toDouble()))
+            val height = defaultHistoryChartHeight(w.toDouble())
             place(listOf("statistics")) { host, _ ->
                 charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             val host = shown.single()
-            host.draw(spec.heightCss) { z, cw, ch -> HaLineChart.scene(spec.at(z), cw, ctx, ch) }
+            host.draw(height) { z, cw, ch -> HaLineChart.scene(out.spec(height, z), cw, ctx, ch) }
             host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
             taps.done()
             onGraph(host.chart)
@@ -475,7 +475,7 @@ internal class MoreInfoHistoryView(
             val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
             host.draw(padded.heightCss) { z, w, h -> HaLineChart.scene(padded.at(z), w, ctx, h) }
-            host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z), showNames = false) }
+            host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }
         }
         taps.done()
         shown.firstOrNull()?.let { onGraph(it.chart) }

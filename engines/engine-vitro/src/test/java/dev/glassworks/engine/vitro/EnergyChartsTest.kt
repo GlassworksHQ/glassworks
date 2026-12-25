@@ -9,6 +9,7 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -738,6 +739,22 @@ class EnergyChartsTest {
         tap(c, 200f, 60f)
         // The time alone, without the day a chart with two of them says.
         assertTrue("${tip()}", tip().orEmpty().lines().first().matches(Regex("\\d+:\\d\\d [AP]M")))
+    }
+
+    @Test
+    fun aPowerChartsAreaHasItsLinesNamedColor() {
+        // docs/vitro-differences.md: Home Assistant can't make the area's color from a name (`hex2rgb`), and draws it with none.
+        sources = JSONArray().put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("stat_rate", "sensor.sun_power"))
+        growth = growth + mapOf("sensor.sun_power" to listOf(1.0, 1.2))
+        put("sensor.sun_power", "Sun power", "1.2", "kW")
+        val named = ThemeCatalog(themes = mapOf("T" to ThemeCatalog.ThemeDefinition(base = mapOf("energy-solar-color" to "red"))))
+        val c = show(EnergyGraphCardView(ctx.withTheme(ThemeResolver.resolve(named, true, "T")), LovelaceParser.parseCard(JSONObject("{type:'power-sources-graph'}")), EnergyGraphCardView.Kind.POWER))
+        val v = chart(c)
+        val drawn = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
+        val seen = IntArray(v.width * v.height).also { drawn.getPixels(it, 0, v.width, 0, 0, v.width, v.height) }
+        // See-through, from 0x86 to 0x2D, where the line is opaque.
+        val area = seen.count { Color.alpha(it) in 0x28..0x8C && Color.red(it) > 0xF0 && Color.green(it) < 8 && Color.blue(it) < 8 }
+        assertTrue("$area px of red area", area > 200)
     }
 
     // ------------------------------------------------------------------ what they ask and say

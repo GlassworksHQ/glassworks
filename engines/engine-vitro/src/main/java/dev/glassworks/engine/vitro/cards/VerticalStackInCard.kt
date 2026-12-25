@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.ui.ExactRow
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.SpillTouch
-import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
 
@@ -260,51 +259,12 @@ class VerticalStackInCardView(
     }
 }
 
-/**
- * `<vertical-stack-in-card>`'s host box when vertical (`horizontal: false`) in a fixed-row sections cell:
- * vertical-stack-in-card 1.1.4 (vertical-stack-in-card.js:158-166) omits `height: 100%` on `<ha-card>` for vertical
- * stacks so the card stays content-driven (`auto`) while the grid cell keeps the fixed row height, spilling past a
- * shorter slot (`SpillsPastEdges`) unless `card_mod` explicitly sets `height: 100%`.
- */
-internal class VerticalStackSlot(ctx: VitroCardContext, val card: VerticalStackInCardView) :
-    FrameLayout(ctx.context), SpillsPastEdges {
-    init {
-        clipChildren = false
-        clipToPadding = false
-        addView(card, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.TOP))
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val exactSlot = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
-        val fillSlot = exactSlot && card.activeCardMod.fixedHeight?.trim()?.equals("100%", ignoreCase = true) == true
-        val innerW = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0)
-        val cardHeightSpec = if (fillSlot) {
-            MeasureSpec.makeMeasureSpec((MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom).coerceAtLeast(0), MeasureSpec.EXACTLY)
-        } else {
-            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        }
-        card.measure(MeasureSpec.makeMeasureSpec(innerW, MeasureSpec.getMode(widthMeasureSpec)), cardHeightSpec)
-        val h = if (exactSlot) MeasureSpec.getSize(heightMeasureSpec) else card.measuredHeight + paddingTop + paddingBottom
-        setMeasuredDimension(resolveSize(card.measuredWidth + paddingLeft + paddingRight, widthMeasureSpec), h)
-        card.setSlotSpills(card.measuredHeight > h - paddingTop - paddingBottom)
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        card.layout(paddingLeft, paddingTop, paddingLeft + card.measuredWidth, paddingTop + card.measuredHeight)
-    }
-}
-
 internal object VerticalStackInCardSpec : CardSpec(
     type = "custom:vertical-stack-in-card",
     build = {
         val view = VerticalStackInCardView(ctx, card, childBuilder)
-        if (card.raw.optBoolean("horizontal", false) || HaGridSize.of(card).rows == null) {
-            view
-        } else {
-            view.cardType = card.type
-            view.applyCardMod(card)
-            if (view.failure != null) view else VerticalStackSlot(ctx, view)
-        }
+        // vertical-stack-in-card 1.1.4 (vertical-stack-in-card.js:158-166) leaves `height: 100%` off a vertical stack's `ha-card`.
+        if (card.raw.optBoolean("horizontal", false)) view else OwnHeightSlot.of(ctx, card, view, view::setSlotSpills)
     },
     // vertical-stack-in-card 1.1.4's getCardSize (l. 293-299): the sum of its cards' sizes, horizontal or not.
     masonry = MasonrySize.Live { card.childCards.sumOf { of(it) } },
