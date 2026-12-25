@@ -8,14 +8,18 @@ import android.os.Handler
 import android.os.Looper
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.vitro.camera.CameraMicrophone.State
+import dev.glassworks.engine.vitro.ui.DashboardCover
 
-internal class CameraTalkPage(private val host: PageHost, private val post: (() -> Unit) -> Unit = { it() }) {
+/** The page's two-way camera, which hears from [cover] when the page is hidden. */
+internal class CameraTalkPage(private val host: PageHost, cover: DashboardCover? = null, private val post: (() -> Unit) -> Unit = { it() }) {
     private var active = true
     private var resumed = true
     private var screenOn = true
     private var covered = false
     private var current: CameraTalk? = null
     private var afterResume: (() -> Unit)? = null
+
+    init { cover?.onHidden = ::setCovered }
 
     /** Nobody sees the page: another one is shown, the screen is dark or its saver runs. A camera's sound waits then. */
     val quiet: Boolean get() = !active || !screenOn || covered

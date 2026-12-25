@@ -234,10 +234,10 @@ class VitroEngine(
         }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
-        private val cameraTalk = CameraTalkPage(host) { main.post(it) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
         private val vitroView = VitroView(activity, store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
+        private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
         @Volatile private var client: HaDashboardClient? = null
         private val signIn = VitroSignIn(main)
@@ -852,7 +852,6 @@ class VitroEngine(
                 inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }
 
         init {
-            vitroView.cover.onHidden = cameraTalk::setCovered
             // HA's own theme variables, read off the main thread before the first view resolves its theme.
             CompatWarmup.warmTheme()
             stopPageCallbacks = VitroPageCallbacks.register(
