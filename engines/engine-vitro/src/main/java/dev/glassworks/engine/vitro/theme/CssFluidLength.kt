@@ -17,19 +17,32 @@ internal object CssFluidLength {
     private val FUNCTION = Regex("""(clamp|min|max)\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
 
     /** [raw] in dp, with an em of [em] dp and a window of [windowWidth] by [windowHeight] dp; null when it isn't a length. */
-    fun dp(raw: String, em: Float, windowWidth: Float, windowHeight: Float): Float? {
-        val s = raw.trim().lowercase(Locale.ROOT)
-        FUNCTION.matchEntire(s)?.let { m ->
-            val args = ThemeResolver.selectorList(m.groupValues[2]).map { dp(it, em, windowWidth, windowHeight) ?: return null }
-            return when {
-                m.groupValues[1] == "min" -> args.minOrNull()
-                m.groupValues[1] == "max" -> args.maxOrNull()
-                args.size != 3 -> null
-                else -> max(args[0], min(args[1], args[2])) // The least wins over the most, as in CSS.
+    fun dp(
+        raw: String,
+        em: Float,
+        windowWidth: Float,
+        windowHeight: Float,
+        onViewport: (() -> Unit)? = null,
+    ): Float? {
+        var usedViewport = false
+        fun eval(text: String): Float? {
+            val s = text.trim().lowercase(Locale.ROOT)
+            FUNCTION.matchEntire(s)?.let { m ->
+                val args = ThemeResolver.selectorList(m.groupValues[2]).map { eval(it) ?: return null }
+                return when {
+                    m.groupValues[1] == "min" -> args.minOrNull()
+                    m.groupValues[1] == "max" -> args.maxOrNull()
+                    args.size != 3 -> null
+                    else -> max(args[0], min(args[1], args[2])) // The least wins over the most, as in CSS.
+                }
             }
+            WINDOW.matchEntire(s)?.let { m ->
+                usedViewport = true
+                return m.groupValues[1].toFloat() / 100f * if (m.groupValues[2] == "vw") windowWidth else windowHeight
+            }
+            return CssLength.parse(s, allowNegative = true)?.toDp(percentBasisDp = em, emFontDp = em)
         }
-        WINDOW.matchEntire(s)?.let { m -> return m.groupValues[1].toFloat() / 100f * if (m.groupValues[2] == "vw") windowWidth else windowHeight }
-        return CssLength.parse(s, allowNegative = true)?.toDp(percentBasisDp = em, emFontDp = em)
+        return eval(raw)?.also { if (usedViewport) onViewport?.invoke() }
     }
 
     /** Whether [raw] is a length [dp] reads. */

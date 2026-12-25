@@ -60,6 +60,29 @@ export const VIEWPORTS = {
   wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
 };
 
+/**
+ * The app's Zoom a case is drawn at (`zoom`, #4239), checked; 0 for automatic, as the run draws every other case. The
+ * screen keeps its device pixels and its density, and both sides get the setting: the page is [canvasFor] CSS px wide.
+ */
+export function zoomOf(c) {
+  const zoom = c.zoom ?? null;
+  if (zoom === null) return 0;
+  if (typeof zoom !== 'number' || !(zoom >= 0.5 && zoom <= 4) || c.frames?.length !== 0) {
+    throw new Error(`${c.id}: \`zoom\` is a number from 0.5 to 4, with \`"frames": []\`: the host harness has no such setting`);
+  }
+  // The card screens' six columns need the canvas's width: past its own density they no longer fit.
+  if (zoom > CANVAS.density && !c.view_config && !c.panel) throw new Error(`${c.id}: \`zoom\` above ${CANVAS.density} needs a \`view_config\` or a \`panel\``);
+  return zoom;
+}
+
+/** The screen of [viewport] (null for [CANVAS]) at [zoom]: as many device pixels, of `zoom` to a CSS px. */
+export function canvasFor(viewport, zoom = 0) {
+  const base = viewport ? VIEWPORTS[viewport] : CANVAS;
+  if (!zoom) return base;
+  const scale = base.density / zoom;
+  return { ...base, width: base.width * scale, height: base.height * scale, density: zoom };
+}
+
 const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone'];
 
 /**
@@ -135,14 +158,15 @@ export function caseViewports(c) {
 
 /**
  * Groups a shard's batches by viewport ([VIEWPORT_ORDER]), preserving order within each group, so the emulator
- * performs at most four `wm size` switches per shard.
+ * performs at most four `wm size` switches per shard. The zoomed ones come last, by their zoom: GeckoView takes it as its
+ * process starts, so each needs an app start of its own.
  */
 export function sortByViewport(batches) {
   const rank = (b) => {
     const i = VIEWPORT_ORDER.indexOf(b.viewport ?? null);
     return i >= 0 ? i : VIEWPORT_ORDER.length;
   };
-  return batches.map((b, idx) => ({ b, idx })).sort((a, b) => rank(a.b) - rank(b.b) || a.idx - b.idx).map((x) => x.b);
+  return batches.map((b, idx) => ({ b, idx })).sort((a, b) => (a.b.zoom || 0) - (b.b.zoom || 0) || rank(a.b) - rank(b.b) || a.idx - b.idx).map((x) => x.b);
 }
 
 /** The Sections grid every card screen uses: six 150 px columns 24 px apart, so a section of span n is 174n − 24 px wide. */
@@ -357,6 +381,7 @@ export function batchKey(c) {
   if (cardZoom(c)) return `zoom:${c.id}`;
   const fx = c.fixture || {};
   return JSON.stringify({
+    ...(zoomOf(c) ? { zoom: c.zoom } : {}),
     dark: c.dark !== false, theme: viewThemeOf(c),
     // A single page visits one warm-up view before entering this batch.
     ...(c.warmup_card ? { warmup_card: c.warmup_card } : {}),
@@ -687,6 +712,7 @@ export function planBatches(cases, {
     if (first.fixture && 'admin' in first.fixture) fx.admin = first.fixture.admin;
     const id = `${prefix}${String(i).padStart(3, '0')}`;
     const vp = b.viewport || null;
+    const zoom = zoomOf(first);
     const chromeDashboard = first.chrome ? {
       title: first.chrome.title || 'Home Assistant',
       ...(first.button_card_templates ? { button_card_templates: first.button_card_templates } : {}),
@@ -696,7 +722,8 @@ export function planBatches(cases, {
     return { id, key: b.key, cases: b.cases.map((c) => c.id), fixture: fx,
       view: batchView(id, b.cases, b.onlyWidth), ...(b.onlyWidth ? { onlyWidth: b.onlyWidth } : {}),
       height: b.height, ...(b.transition ? { transition: b.transition } : {}),
-      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp, canvas: VIEWPORTS[vp] } : {}),
+      ...(!holdsClock(first) ? { live_clock: true } : {}), ...(vp ? { viewport: vp } : {}),
+      ...(vp || zoom ? { canvas: canvasFor(vp, zoom) } : {}), ...(zoom ? { zoom } : {}),
       ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
 }
@@ -771,6 +798,7 @@ export function batchManifest(batch, cases, { adb = null } = {}) {
     view: batch.view,
     canvas: batch.canvas || CANVAS,
     ...(batch.viewport ? { viewport: batch.viewport } : {}),
+    ...(batch.zoom ? { zoom: batch.zoom } : {}),
     ...(batch.more_info ? { more_info: batch.more_info } : {}),
     ...(batch.more_info_tab ? { more_info_tab: batch.more_info_tab } : {}),
     ...(batch.dialog ? { dialog: batch.dialog } : {}),

@@ -1,0 +1,47 @@
+{
+ "title": "Zoom 2: a toast with its button (#4239)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide"
+ ],
+ "toast": {
+  "message": "Dashboard changes saved",
+  "action": "Undo",
+  "dismissable": true
+ },
+ "view_config": {
+  "title": "Toast",
+  "type": "sections",
+  "max_columns": 1,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ },
+ "zoom": 2
+}

@@ -102,13 +102,16 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // same in a vertical tile; Mushroom's state-info the same, src/shared/state-info.ts:43-61): cut where GeckoView cuts
     // them, and at their box, not ellipsized, where not even the first letter fits before the ellipsis ([CutNameText]).
     internal val verticalInfo = config.raw.optBoolean("vertical", false) || config.raw.optString("layout") == "vertical"
-    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile")
+    /** Mushroom 5.3.0 `--mush-*` theme sizes for non-template Mushroom cards drawn here (#3802). */
+    internal val mushroomSizes: MushroomSizes? =
+        if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomSizes(ctx) else null
+    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile", mushroom = mushroomSizes)
     // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
     internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
     internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
 
-    /** The icon's corners where a theme sets them, on HA's own tile: Mushroom's cards have one of theirs, and its template card draws its own icon ([buildMushroomTemplate]). */
-    private val iconCorners: CssCorners? get() = if (config.type == "tile") ctx.tileIconCorners() else null
+    /** The icon's corners where a theme sets them: `--ha-tile-icon-border-radius` on HA's tile, `--mush-icon-border-radius` on Mushroom cards drawn here. */
+    private val iconCorners: CssCorners? get() = if (config.type == "tile") ctx.tileIconCorners() else mushroomSizes?.iconCorners
 
     /** The 20% oval behind the badge icon, kept so its tint can cross-fade instead of being replaced. */
     private val badgeOval = CornerShape(ctx.dp) { iconCorners }
@@ -123,9 +126,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // Set by buildMushroomTemplate (MushroomTileLayout.kt).
     internal var mushroom: MushroomTemplateViews? = null
 
-    /** HA's `ha-tile-badge`: a 16 px disc with a 12 px white icon, over the icon's top-right ([renderTileBadge]). */
+    /** HA's `ha-tile-badge` / Mushroom's `mushroom-badge-icon` over the icon's top-right ([renderTileBadge]). */
     // Made the first time a state shows them ([badge]), as most tiles never do.
-    private val tileBadgeFill = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0xFFFF9800.toInt()) }
+    private val tileBadgeFill: GradientDrawable by lazy {
+        (if (mushroomSizes != null) CornerShape(ctx.dp) { mushroomSizes.badgeCorners } else GradientDrawable().apply { shape = GradientDrawable.OVAL })
+            .apply { setColor(0xFFFF9800.toInt()) }
+    }
     private var tileBadgeIcon: MdiIconView? = null
     private var unavailableBadge: FrameLayout? = null
 
@@ -144,9 +150,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         background = tileBadgeFill
         val icon = MdiIconView(ctx.context).apply { setIcon("mdi:exclamation-thick", Color.WHITE) }
         tileBadgeIcon = icon
-        addView(icon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
+        val badgeIconPx = ctx.px(mushroomSizes?.badgeIconSizeDp ?: 12f)
+        val badgePx = ctx.px(mushroomSizes?.badgeSizeDp ?: 16f)
+        addView(icon, LayoutParams(badgeIconPx, badgeIconPx, Gravity.CENTER))
         // Last in the box, over the icon and the picture.
-        iconFrame?.addView(this, LayoutParams(ctx.px(16f), ctx.px(16f), Gravity.TOP or Gravity.END).apply {
+        iconFrame?.addView(this, LayoutParams(badgePx, badgePx, Gravity.TOP or Gravity.END).apply {
             topMargin = -ctx.px(3f); rightMargin = -ctx.px(3f)
         })
         unavailableBadge = this
@@ -485,7 +493,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     }
 
     private fun buildTile() {
-        val pad = ctx.px(10f)
+        val mush = mushroomSizes
+        val pad = ctx.px(mush?.spacingDp ?: 10f)
         val vertical = verticalInfo
         // HA's own vertical tile (ha-tile-container `.vertical`), not a Mushroom card drawn with the tile's parts.
         val tileVertical = vertical && isTile
@@ -499,21 +508,39 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             gravity = if (vertical) Gravity.CENTER else Gravity.CENTER_VERTICAL
             // hui-tile-card's `.content`: `min-height: 56px; padding: 0 10px`, children centred, so the 36.8 px info
             // column fits in 56 px (a 10 px top and bottom padding would make the tile 56.8). `.vertical`:
-            // `padding: 10px var(--ha-space-2)`.
+            // `padding: 10px var(--ha-space-2)`. Horizontal Mushroom cards keep zero vertical padding and express
+            // `padding: var(--spacing)` through `minimumHeight`, so compact themes shrink below 56 px while thick
+            // card borders still center the content when the slot is shorter than the natural row height (#3802, #4125).
             when {
                 tileVertical -> setPadding(ctx.px(8f), pad, ctx.px(8f), pad)
                 vertical -> setPadding(pad, pad, pad, pad)
                 else -> setPadding(pad, 0, pad, 0)
             }
-            minimumHeight = ctx.px(56f)
+            minimumHeight = if (mush != null && !vertical) {
+                val app = MushroomAppearance.of(config.raw)
+                val iconH = if (app.iconType == "none") 0f else mush.iconSizeDp
+                val infoH = (if (app.primaryInfo == "none") 0f else ctx.scaledSp(mush.primary.line)) +
+                    (if (app.secondaryInfo == "none") 0f else ctx.scaledSp(mush.secondary.line))
+                ctx.px(maxOf(iconH, infoH) + 2f * mush.spacingDp)
+            } else if (mush == null) {
+                ctx.px(56f)
+            } else {
+                0
+            }
         }
 
-        val badgeSize = ctx.px(36f)
-        val iconPad = ctx.px(8f)
+        val badgeSize = ctx.px(mush?.iconSizeDp ?: 36f)
         iconWrap.apply {
             gravity = Gravity.CENTER
-            setPadding(iconPad, iconPad, iconPad, iconPad)
-            addView(iconBadge, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            if (mush != null) {
+                setPadding(0, 0, 0, 0)
+                val sym = ctx.px(mush.iconSymbolSizeDp)
+                addView(iconBadge, LinearLayout.LayoutParams(sym, sym))
+            } else {
+                val iconPad = ctx.px(8f)
+                setPadding(iconPad, iconPad, iconPad, iconPad)
+                addView(iconBadge, LinearLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }
         }
         // ha-tile-badge: a 16 px orange disc with a 12 px exclamation over the shape's top-right while unavailable.
         // The picture and the badge join it when first shown ([picture], [badge]).
@@ -526,11 +553,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         row.clipChildren = false
         row.clipToPadding = false
         row.addView(iconFrame, LinearLayout.LayoutParams(badgeSize, badgeSize).apply {
-            // The content's `gap`: 10 px, or 2 px with a fixed info height.
+            // The content's `gap`: 10 px (or `--spacing` for Mushroom), or 2 px with a fixed info height.
             when {
                 tileVertical -> bottomMargin = ctx.px(if (fixedInfo) 2f else 10f)
                 vertical -> bottomMargin = pad // mushroom-state-item's `gap: var(--spacing)`
-                else -> marginEnd = ctx.px(10f)
+                else -> marginEnd = pad
             }
         })
 
@@ -884,8 +911,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         titleView.visibility = VISIBLE
         stateView.visibility = VISIBLE
         stateView.setTextIfChanged("Entity not found")
-        val inset = ctx.px(6f)
-        iconWrap.setPadding(inset, inset, inset, inset)
+        if (mushroomSizes == null) {
+            val inset = ctx.px(6f)
+            iconWrap.setPadding(inset, inset, inset, inset)
+        }
         iconBadge.setIcon("mdi:help", iconBadge.tintColor)
         tintBadge(mushroomDisabled)
         val badge = badge()
@@ -1085,8 +1114,6 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) {
             // Mushroom's shape always shows, in its own colors (not HA's tile colors).
-            val inset = ctx.px(6f)
-            iconWrap.setPadding(inset, inset, inset, inset)
             iconBadge.setIcon(iconName, iconBadge.tintColor)
             tintBadge(mushroomIconColor(config.type, config.raw, s, ctx) ?: mushroomDisabled)
             return

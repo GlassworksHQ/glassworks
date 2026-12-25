@@ -51,6 +51,7 @@ method HaDashboardClient.fetchStateHistory(java.lang.String, int, java.lang.Long
 method HaDashboardClient.followEntities(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>, boolean): void
 method HaDashboardClient.followEntitiesIfUnscoped(java.util.Set<java.lang.String>, java.util.Set<java.lang.String>): boolean
 method HaDashboardClient.followWhile(java.util.Set<java.lang.String>): kotlin.jvm.functions.Function0<kotlin.Unit>
+method HaDashboardClient.getConnection(): int
 method HaDashboardClient.getCurrentUser(): org.json.JSONObject
 method HaDashboardClient.getDashboards(): java.util.List<dev.glassworks.engine.vitro.model.DashboardSummary>
 method HaDashboardClient.getEveryEntityTooLarge(): boolean
