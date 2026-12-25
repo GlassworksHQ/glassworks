@@ -1,0 +1,79 @@
+{
+ "title": "Zoom 1.25: the header and the docked sidebar (#4239)",
+ "frames": [],
+ "zoom": 1.25,
+ "device_viewports": [
+  "wide"
+ ],
+ "chrome": {
+  "sidebar": "docked"
+ },
+ "view_config": {
+  "title": "Living room",
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.hall_temperature"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   },
+   "sensor.hall_temperature": {
+    "state": "21.5",
+    "last_changed": "-10m",
+    "attributes": {
+     "friendly_name": "Hall temperature",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement"
+    }
+   },
+   "binary_sensor.front_door": {
+    "state": "off",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Front door",
+     "device_class": "door"
+    }
+   },
+   "switch.hall_fan": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Hall fan"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "conversation.home_assistant",
+    "pl": "conversation"
+   }
+  ]
+ }
+}
