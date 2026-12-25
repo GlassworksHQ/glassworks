@@ -289,9 +289,13 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     /** The setting for animations, as it was when someone last came to the app. */
     private var off = !Motion.animatorsOn(context)
 
+    /** Something lies over it, the setup's picture of the dashboard: nobody sees it move, and it's gone the moment the page is there. */
+    var covered = false
+        set(v) { if (field != v) { field = v; changed() } }
+
     /** Draws where the clock is, and lets it run on while something moves. */
     private fun changed() {
-        val still = off || !AppWindow.animates
+        val still = off || covered || !AppWindow.animates
         if (still != clock.still) clock.still = still
         frame()
         if (!clock.moving || !isAttachedToWindow || windowVisibility != VISIBLE) return stop()

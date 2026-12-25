@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.util.Log
 import dev.glassworks.glassworks
 import dev.glassworks.improv.*
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
 
 /**
@@ -31,6 +32,7 @@ open class ImprovActivity : Activity() {
             finish()
             return
         }
+        FirstRun.wallPanel(this) // whoever sets Wi-Fi up over adb is setting up a panel
         try {
             // An activity in the foreground may start the (already foreground) service directly.
             startService(Intent(this, glassworks.components.service).apply { extras?.let { putExtras(it) } })

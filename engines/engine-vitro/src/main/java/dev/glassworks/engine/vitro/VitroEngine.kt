@@ -326,8 +326,7 @@ class VitroEngine(
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
                 val from = fallbackLocation
                 if (url != null) {
-                    fallbackLocation = url; trip.moved(url)
-                    recorder.frontend(url)
+                    fallbackLocation = url; trip.moved(url); recorder.frontend(url)
                     // HA's dialog opens over the same dashboard. Its initial load isn't a return.
                     if (toolbarVisit?.let { samePage(it.url, url) } == true) return
                     finishToolbarVisit()
@@ -357,6 +356,7 @@ class VitroEngine(
             }
             override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
             override fun redirect(url: String): String? = host.redirect(url)
+            override fun opensWindow(url: String): Boolean = host.opensWindow(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()
                 // In front, it's the page the user sees: the activity starts it over, as for any engine's page.
