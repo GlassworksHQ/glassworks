@@ -370,7 +370,7 @@ class HomesSignInTest {
         assertTrue(HaAuth.movedAway)
         assertEquals(HaAuth.Access.Failed("Home Assistant moved", signedOut = false), ask().get())
         assertTrue(HaAuth.removeHome(a))
-        finished("ha-revoke")
+        finished("ha-home")
         assertEquals("no refresh, no revoke", emptyList<String>(), x.asked + y.asked)
     }
 
@@ -387,6 +387,21 @@ class HomesSignInTest {
         assertEquals(x.signIn("two"), homes.signIn(b))
         assertEquals(b, homes.signedInBeside(a)?.id)
         assertTrue(x.asked.none { "/auth/revoke" in it && "x-two" in it })
+    }
+
+    @Test fun signingOutDoesNotWaitForAHomeThatIsOutOfReach() {
+        val (a, _) = two()
+        x.slow = "x-one"
+        val late = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue("while its token request still hangs", done.await(5, TimeUnit.SECONDS))
+        assertNull(homes.signIn(a))
+        x.go.countDown()
+        late.get()
+        assertTrue("what came back late signs nobody in", ask().get() is HaAuth.Access.Failed)
+        assertNull(homes.signIn(a))
     }
 
     @Test fun aSignInHomeAssistantEndedIsNotSomeoneLeaving() {

@@ -447,7 +447,7 @@ object HaAuth {
     /** Someone says that it's the right house: the refused sign-in goes, and Home Assistant's login page comes up. */
     fun signInAgain() {
         val home = home() ?: return
-        onAuthThread { if (homeRefused) prefs.homes?.signIn(home)?.let { clearHome(home, it) } }
+        apart { if (homeRefused) prefs.homes?.signIn(home)?.let { clearHome(home, it) } }
     }
 
     /** Under [homeLock]: another home is open, and nothing here is about the last one any more. */
@@ -467,8 +467,11 @@ object HaAuth {
     /** Revokes a home's sign-in, which the app has let go of already, on a thread of its own. */
     private fun revokeApart(auth: StoredAuth, base: String?, reason: String) {
         // Revoking sends the token: never to an address that isn't the sign-in's own.
-        if (auth.isFor(base)) Thread({ revoke(auth, reason) }, "ha-revoke").apply { isDaemon = true }.start() else notRevoked(reason)
+        if (auth.isFor(base)) apart { revoke(auth, reason) } else notRevoked(reason)
     }
+
+    /** Off the auth thread, where a request to a home that's out of reach may hold everything up: someone tapped, and waits. */
+    private fun apart(block: () -> Unit) = Thread(block, "ha-home").apply { isDaemon = true }.start()
 
     private fun revoke(auth: StoredAuth, reason: String) =
         AuthLog.i("Signed out ($reason); revoke ${if (tokens.revoke(auth)) "confirmed" else "not confirmed"}")
@@ -608,7 +611,7 @@ object HaAuth {
      * Pocket: signs out of the home [home], whichever is open by then. The app lets go of the sign-in first and revokes it
      * after: that home may be out of reach, and nobody waits for it to answer.
      */
-    private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) = onAuthThread {
+    private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) = apart {
         val homes = prefs.homes
         val auth = homes?.signIn(home)
         val base = homes?.get(home)?.let(homes::reach)
