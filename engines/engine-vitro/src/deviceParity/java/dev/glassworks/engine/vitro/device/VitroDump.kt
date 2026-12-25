@@ -840,11 +840,11 @@ object VitroDump {
         runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
         // Text a view draws on its canvas (a thermostat's dial, a gauge, a tapped chart's box, in a window of its own): read
         // as it's drawn (CanvasTexts, #4409). One that draws none is described for screen readers: present, with nothing to
-        // measure, as the host harness reads it (ParityViews.describedViews). A chart's own texts are in `charts`, and a [DrawnTextSource]'s are read above.
+        // measure, as the host harness reads it (ParityViews.describedViews). A chart's own texts are in `charts`, and what a [DrawnTextSource] reports is read above.
         val drawing = all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
         val box = ChartTips.owner?.takeIf { isDescendantOf(it, root) }?.let { ChartTips.placed?.first }?.let { all(it).firstOrNull { v -> v is ChartTips.Box } }
         for (v in drawing + listOfNotNull(box)) {
-            val read = if (v is ChartView || v is DrawnTextSource) emptyList() else canvasRuns(v, if (v === box) null else root, slotIndex, density)
+            val read = if (v is ChartView) emptyList() else canvasRuns(v, if (v === box) null else root, slotIndex, density)
             read.forEach(texts::put)
             if (read.isEmpty()) described.put(JSONObject().put("slot", slotIndex).put("text", readable(v.contentDescription)))
         }
@@ -854,7 +854,9 @@ object VitroDump {
     private fun canvasRuns(view: View, slot: View?, slotIndex: Int, density: Float): List<JSONObject> {
         val at = screen(view)
         val clip = if (slot == null) Rect(at[0], at[1], at[0] + view.width, at[1] + view.height) else SlotClip.visibleRect(view, slot) ?: return emptyList()
+        val reported = (view as? DrawnTextSource)?.drawnTexts().orEmpty().map { readable(it.text) }
         return CanvasTexts.read(view).mapNotNull { t ->
+            if (reported.any { readable(t.text) in it }) return@mapNotNull null
             val box = RunBox.glyphs(at[0] + t.left, at[0] + t.right, at[1] + t.baseline, t.paint.fontMetrics, t.paint, t.text, 0, t.text.length)
             // Its sides to the nearest px, as the report rounds the web's: a dial's unit starts where its number ends, so a side
             // rounded out took a column of the next text's ink in.

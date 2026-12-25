@@ -12,6 +12,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.DrawnTextSource
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -89,6 +91,27 @@ class CanvasTextsTest {
     fun aLayoutsLinesAreReadOneByOne() {
         val layout = StaticLayout.Builder.obtain("one\ntwo", 0, 7, paint, 200).build()
         assertEquals(listOf("one", "two"), CanvasTexts.read(view { layout.draw(it) }).map { it.text })
+    }
+
+    /** A picture's state badge reports its name and draws its value and unit besides: each is read once. */
+    @Test
+    fun whatAViewReportsItselfIsntReadTwice() {
+        class Badge : View(app), DrawnTextSource {
+            val name = StaticLayout.Builder.obtain("Black ink", 0, 9, paint, 200).build()
+            override fun onDraw(canvas: Canvas) {
+                canvas.drawText("74", 40f, 40f, paint)
+                canvas.translate(10f, 100f)
+                name.draw(canvas)
+            }
+            override fun drawnTexts() = listOf(EntityRowView.DrawnText(name.text, name, 10, 100, paint, 200, 60))
+        }
+        val slot = FrameLayout(app)
+        slot.addView(Badge().apply { contentDescription = "Black ink: 74%" })
+        slot.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 300, 200)
+        val texts = JSONArray()
+        VitroDump.appendTextsAndDescribed(slot, 0, 2f, texts, JSONArray())
+        assertEquals(listOf("Black ink", "74"), (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") })
     }
 
     /** The dump gives a drawn text like any other, and the description only where nothing is drawn. */
