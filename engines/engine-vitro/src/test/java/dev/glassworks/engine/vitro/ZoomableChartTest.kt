@@ -13,6 +13,10 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartTapWords
+import dev.glassworks.engine.vitro.cards.ChartTaps
+import dev.glassworks.engine.vitro.cards.ChartTip
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ChartZoom
@@ -394,6 +398,59 @@ class ZoomableChartTest {
         assertTrue(line.zoom.isZoomed)
         assertNull(box())
         touch(line.chart, MotionEvent.ACTION_CANCEL, x to y, (x + 60) to y)
+    }
+
+    /** `_handleChartPointerCancel`: whichever finger is taken away, the box goes. Also one the first finger opened before a second landed. */
+    @Test fun aTouchThatsTakenAwayAsASecondFingerLandsTakesTheBox() {
+        val line = hosts(both())[1]
+        val (x, y) = go(line.chart, 90.0, steps = 2)
+        touch(line.chart, secondDown, x to y, (x + 60) to y)
+        idle()
+        assertNotNull("the fingers haven't zoomed yet", box())
+        touch(line.chart, MotionEvent.ACTION_CANCEL, x to y, (x + 60) to y)
+        idle()
+        assertNull("taken away", box())
+        // Two that lift leave it, as one does.
+        val (x2, y2) = go(line.chart, 90.0, steps = 2)
+        touch(line.chart, secondDown, x2 to y2, (x2 + 60) to y2)
+        touch(line.chart, secondUp, x2 to y2, (x2 + 60) to y2)
+        touch(line.chart, MotionEvent.ACTION_UP, x2 to y2)
+        idle()
+        assertNotNull("lifted", box())
+    }
+
+    /** New data keeps the box for the chart that comes. A touch taken away before it has followed takes it, and it stays away. */
+    @Test fun aTouchThatsTakenAwayAsNewDataComesTakesTheBox() {
+        store.putLocal(EntityState("sensor.in", "44", mapOf("friendly_name" to "Inside", "unit_of_measurement" to "°C")))
+        val drawn = hosts(graph("sensor.in")).single().chart.builtScene!!
+        val taps = ChartTaps(ctx)
+        val words = object : ChartTapWords {
+            override fun at(scene: ChartScene, x: Float, y: Float) = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part("20 °C", emptyList()))), ChartScene(), false)
+            override fun last(scene: ChartScene) = at(scene, 0f, 0f)
+        }
+        fun draw(host: ZoomableChart, place: () -> Unit = {}) {
+            taps.begin()
+            place()
+            host.draw(200f) { _, _, _ -> drawn }
+            host.says(taps, "line") { words }
+            taps.done()
+        }
+        val host = show(ZoomableChart(ctx))
+        draw(host)
+        idle()
+        go(host.chart, 90.0, steps = 2)
+        assertNotNull(box())
+        draw(host)
+        touch(host.chart, MotionEvent.ACTION_CANCEL, 270f to 100f)
+        assertNull("at once", box())
+        idle()
+        assertNull("and it doesn't come back", box())
+        // Its chart gone for another one, though: that's no finger taken away, and the box waits for the new one.
+        go(host.chart, 90.0, steps = 2)
+        val next = ZoomableChart(ctx)
+        draw(next) { (host.parent as ViewGroup).let { page -> page.removeView(host); page.addView(next, 0, LinearLayout.LayoutParams(500, ViewGroup.LayoutParams.WRAP_CONTENT)) } }
+        idle()
+        assertNotNull("on the chart that came", box())
     }
 
     @Test fun newDataLeavesTheBoxAndTheFinger() {

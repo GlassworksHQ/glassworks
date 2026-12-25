@@ -29,8 +29,8 @@ internal class ChartDrag(val on: () -> Boolean, val at: (Float, Float) -> Unit, 
         fun sideways(dx: Float, dy: Float): Boolean = dx > dy * 1.7320508f
 
         /** [chart]'s: [show] gets where the finger is, CSS px. Before 2026.11 it does nothing. */
-        fun on(ctx: VitroCardContext, chart: ChartView, show: (Float, Float) -> Unit): ChartDrag =
-            ChartDrag({ HaRelease.has(HaChange.CHART_DRAG_BOX, ctx.haConfig()) }, { x, y -> show(x / ctx.dp, y / ctx.dp) }, { ChartTips.close(chart) })
+        fun on(ctx: VitroCardContext, chart: ChartView, lost: () -> Unit = { ChartTips.close(chart) }, show: (Float, Float) -> Unit): ChartDrag =
+            ChartDrag({ HaRelease.has(HaChange.CHART_DRAG_BOX, ctx.haConfig()) }, { x, y -> show(x / ctx.dp, y / ctx.dp) }, lost)
     }
 }
 

@@ -64,6 +64,17 @@ class StatisticsBarChartTest {
         assertArrayEquals(DoubleArray(3) { start + it.toDouble() * hour }, chart(input(rows, listOf("change"), now, period = "day")).series.single().xs, 0.0)
     }
 
+    /** `minmax` can keep as many as there were and still not all of them: two alike in a frame are the first of them twice. */
+    @Test
+    fun asManyBarsAreNotTheSameBars() {
+        val all = StatisticsBarChart.Bars(DoubleArray(600) { it.toDouble() }, DoubleArray(600) { (it / 2 % 7).toDouble() }, blue, blue)
+        val kept = all.sampled(300f)
+        assertEquals(600, kept.xs.size)
+        assertArrayEquals(DoubleArray(600) { (it / 2 * 2).toDouble() }, kept.xs, 0.0)
+        // All of them are the same ones, without a copy.
+        assertTrue(all.sampled(1_000f) === all && all.within(0, 600) === all)
+    }
+
     @Test
     fun theStateNowIsABarOfItsOwnOnlyRightAfterTheLastBucketBegan() {
         val rows = (0 until 3).map { row(it, "mean" to 20.0, "sum" to 5.0 + it) }

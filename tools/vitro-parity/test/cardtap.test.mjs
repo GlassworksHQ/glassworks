@@ -151,7 +151,7 @@ test("the page's charts are zoomed once they're all drawn, and waited for", (t) 
   const was = [globalThis.document, globalThis.window];
   t.after(() => { [globalThis.document, globalThis.window] = was; });
   const asked = [];
-  const chart = (drawn) => ({ localName: 'ha-chart-base', chart: drawn ? {} : undefined, _zoomRange: [0, 100], zoom(a, b) { asked.push([a, b]); this._zoomRange = [a, b]; } });
+  const chart = (drawn) => ({ localName: 'ha-chart-base', chart: drawn ? {} : undefined, _zoomRange: [0, 100], clientWidth: 640, sampled: [], requestUpdate(what) { this.sampled.push([what, this._contentWidth ?? this.clientWidth]); }, zoom(a, b) { asked.push([a, b]); this._zoomRange = [a, b]; } });
   const page = (charts, name = 'hui-history-graph-card') => { globalThis.document = { querySelectorAll: () => [{ localName: name, shadowRoot: { querySelectorAll: () => charts } }] }; };
   globalThis.window = {};
   page([]);
@@ -164,6 +164,7 @@ test("the page's charts are zoomed once they're all drawn, and waited for", (t) 
   assert.equal(cardZoomSettle(false), 1);
   assert.deepEqual(asked, [[40, 60], [40, 60]]);
   assert.equal(cardZoomSettle(false), 1, 'moving');
+  assert.deepEqual(two.map((c) => c.sampled), [[['data', 640]], [['data', 640]]], 'its lines are sampled for the width it has, once');
   globalThis.window.__gwCardZoomed -= 1500;
   assert.equal(cardZoomSettle(false), 0);
   two[0]._zoomRange = [0, 100];
@@ -178,4 +179,21 @@ test("the page's charts are zoomed once they're all drawn, and waited for", (t) 
   }
   page(two, 'ha-more-info-history');
   assert.equal(cardZoomSettle(false), 1, 'the dialog has its own');
+});
+
+test('a chart that was one narrow column when its data came samples its lines again', (t) => {
+  const was = [globalThis.document, globalThis.window];
+  t.after(() => { [globalThis.document, globalThis.window] = was; });
+  const widths = [];
+  const chart = { localName: 'ha-chart-base', chart: {}, _zoomRange: [40, 60], _contentWidth: 118, clientWidth: 118, requestUpdate() { widths.push(this._contentWidth); }, zoom() { assert.fail('it is zoomed'); } };
+  globalThis.document = { querySelectorAll: () => [{ localName: 'hui-statistics-graph-card', shadowRoot: { querySelectorAll: () => [chart] } }] };
+  globalThis.window = { __gwCardZoomed: performance.now() - 5000 };
+  assert.equal(cardZoomSettle(false), 1);
+  globalThis.window.__gwCardZoomed -= 5000;
+  assert.equal(cardZoomSettle(false), 0);
+  chart._contentWidth = 640;
+  assert.equal(cardZoomSettle(false), 1, 'wider now, and drawn again');
+  assert.deepEqual(widths, [118, 640]);
+  globalThis.window.__gwCardZoomed -= 5000;
+  assert.equal(cardZoomSettle(false), 0);
 });

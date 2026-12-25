@@ -90,12 +90,20 @@ internal class ChartTaps(private val ctx: VitroCardContext) {
     }
 
     /** What a finger that goes sideways along [chart] does: the box goes with it. */
-    fun finger(chart: ChartView): ChartDrag = ChartDrag.on(ctx, chart) { x, y ->
+    fun finger(chart: ChartView): ChartDrag = ChartDrag.on(ctx, chart, { lost(chart) }) { x, y ->
         val dragged = charts.firstOrNull { it.view === chart } ?: return@on
         val scene = chart.builtScene?.takeIf { it.plot != null } ?: return@on
         val now = Open(dragged.of, scene.timeAt(x) to y)
         // The same window goes along. Out of the plot there's none, until the finger is back.
         if (show(dragged, scene, now, true)) open = now else { open = null; ChartTips.close() }
+    }
+
+    /** The finger on [chart] was taken away: its box goes, also one that new data has kept and that hasn't followed yet. */
+    private fun lost(chart: ChartView) {
+        // Gone for another chart, which takes a finger away too: the box waits for that one.
+        val of = charts.firstOrNull { it.view === chart }?.of ?: return
+        if (ChartTips.kept && open?.of == of) ChartTips.close() else ChartTips.close(chart)
+        if (open?.of == of) open = null
     }
 
     private val follow = Runnable {

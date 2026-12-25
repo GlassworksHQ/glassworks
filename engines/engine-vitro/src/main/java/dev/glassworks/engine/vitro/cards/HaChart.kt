@@ -27,6 +27,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import java.math.BigDecimal
@@ -399,6 +400,12 @@ object HaGraphColors {
         HaStateColor.chart(theme, "graph-color-${index + 1}")?.let { return it }
         val i = index % PALETTE.size
         return HaStateColor.chart(theme, "color-${i + 1}") ?: (0xFF000000.toInt() or PALETTE[i])
+    }
+
+    /** `getColorByIndex` as a card draws it (`computeCssColor`): `--color-N` alone, a name in it HA's own palette's. */
+    fun plain(ctx: VitroCardContext, index: Int): Int {
+        val i = index % PALETTE.size
+        return ctx.theme.vars["color-${i + 1}"]?.let { HaStateColor.computed(ctx, it.trim()) } ?: (0xFF000000.toInt() or PALETTE[i])
     }
 
     /** HA's `luminosity` (relative luminance, WCAG). */

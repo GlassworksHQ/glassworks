@@ -140,6 +140,10 @@ available. Only one player can record at a time. Call `setMicrophoneEnabled(fals
 `setActive(false)` when hidden. Hiding stops recording even while the idle connection stays open. Resuming
 requires another tap to talk. Call `close()` when done.
 
+`player.muted = true` silences the camera at once, without a new connection, and holds for the connections after it.
+While no player is heard, no audio output is open. `hasSound`, and `onSound` when it changes, say whether the camera
+sends any, for a mute button that's only there when it does.
+
 Like HA frontend 20261125.1's [microphone toggle](https://github.com/home-assistant/frontend/blob/20261125.1/src/components/ha-web-rtc-player.ts#L133-L199),
 the first talk request starts a new session with a sendrecv audio transceiver. Later taps replace the track
 on its sender. A camera that refuses the initial offer gets a fresh playback session.

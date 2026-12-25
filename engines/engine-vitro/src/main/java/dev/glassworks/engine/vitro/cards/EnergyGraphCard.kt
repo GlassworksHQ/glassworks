@@ -276,7 +276,10 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
         if (kind != Kind.POWER) return drawn.at(zoom).Layout(w, h).also { laidOut = it }.scene(ctx)
         val had = last ?: drawn.at(zoom).Layout(w, h).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
-        if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) return had.scene.also { laidOut = had.layout }
+        if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) {
+            laidOut = had.layout
+            return had.scene
+        }
         if (!drawing) {
             drawing = true
             val turn = lines.last
@@ -284,11 +287,14 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
                 drawing = false
                 guarded("energy") {
-                    if (turn == lines.last) last = Drawn(drawn, layout, made.getOrThrow())
+                    // Another period or legend may be on the chart since, with this step still on its way.
+                    if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
                     if (isAttachedToWindow) host.again()
                 }
             }
         }
+        // What shows, for the box too.
+        laidOut = had.layout
         return had.scene
     }
 
