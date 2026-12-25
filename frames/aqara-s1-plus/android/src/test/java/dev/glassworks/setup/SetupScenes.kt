@@ -39,12 +39,13 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
     private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
     private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
     private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", emptyList()), PanelExtensions.Offer("intercom", "Intercom", "", emptyList())) }, { _, _ -> })
+    private val answer = PanesStep(panes, start = { r, _ -> r.run() })
     private val own = listOf(ShardsStep(shards, { false }, {}), device, dashboards)
     val overlay get() = s
 
     /** Runs right after a scene is drawn for, before anything has moved. */
     var watch: () -> Unit = {}
-    private val s = SetupOverlay(a, f, panes, own, shards = shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
+    private val s = SetupOverlay(a, f, panes, own, answer, shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
     private val flow = SetupFlow.ids(true, listOf("camera", "radio"), own.map { it.id })
     private val bluetooth = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZATION_REQUIRED))
     private val spot = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Ready, null)
@@ -78,6 +79,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         Mockup.idle()
         save("07-add")
         show("08-panes", at(SetupFlow.PANES))
+        check(answer.apply(booleanArrayOf(true, true, false, true, true)) == null) { "the panes applied" }
         show("09-camera", at("camera"))
         show("10-radio", at("radio"))
         show("10b-shards", at(ShardsStep.ID))

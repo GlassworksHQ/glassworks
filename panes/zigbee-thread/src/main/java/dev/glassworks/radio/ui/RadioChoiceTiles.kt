@@ -27,6 +27,21 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
     var chosen: RadioMode = RadioMode.ZIGBEE_TCP
         set(v) { field = v; rebind() }
 
+    /** The roles side by side, or one under the other where they don't fit: a phone with large letters. */
+    private class Roles(context: Context) : LinearLayout(context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            var need = 0
+            for (i in 0 until childCount) getChildAt(i).let { it.measure(any, any); need += it.measuredWidth }
+            val beside = need + GAP * resources.displayMetrics.density * (childCount - 1) <= MeasureSpec.getSize(widthMeasureSpec)
+            orientation = if (beside) HORIZONTAL else VERTICAL
+            for (i in 1 until childCount) (getChildAt(i).layoutParams as LayoutParams).marginStart = if (beside) (GAP * resources.displayMetrics.density).toInt() else 0
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
+        private companion object { const val GAP = 8f }
+    }
+
     private inner class Tech(icon: LineIcon, val name: String, val line: () -> String, val roles: List<Pair<RadioMode, () -> String>>) {
         val chips = roles.takeIf { it.size > 1 }.orEmpty().map { (mode, words) ->
             mode to TextView(context).apply {
@@ -40,7 +55,7 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
             }
         }
         private val row = chips.takeIf { it.isNotEmpty() }?.let { cs ->
-            LinearLayout(context).apply { cs.forEachIndexed { i, (_, v) -> addView(v, LayoutParams(-2, -2).apply { if (i > 0) marginStart = g.px(8f) }) } }
+            Roles(context).apply { cs.forEach { (_, v) -> addView(v, LayoutParams(-2, -2)) } }
         }
         val tile = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
             onTap = { if (roles.none { it.first == chosen }) pick(roles.first().first) }

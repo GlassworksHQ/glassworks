@@ -73,7 +73,7 @@ internal object SetupEyes {
             val lines = t.layout ?: continue
             if (t !is EditText) for (i in 0 until lines.lineCount) assertEquals("$at: '${t.text}' ends in …", 0, lines.getEllipsisCount(i))
             val word = t.text.toString().split(Regex("\\s+")).maxOf { t.paint.measureText(it) }
-            assertTrue("$at: '${t.text}' breaks inside a word", t is EditText || word <= t.width - t.totalPaddingLeft - t.totalPaddingRight + 1 || "://" in t.text)
+            assertTrue("$at: '${t.text}' breaks inside a word", t is EditText || word <= t.width - t.totalPaddingLeft - t.totalPaddingRight + 1 || Regex("[a-z]:[/0-9]").containsMatchIn(t.text)) // an address
         }
         val taps = views(s).filter { it !== s && it.isShown && it.isClickable }.toList()
         for ((i, a) in taps.withIndex()) for (b in taps.drop(i + 1)) {
