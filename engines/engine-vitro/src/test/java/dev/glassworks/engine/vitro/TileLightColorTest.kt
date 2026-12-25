@@ -143,13 +143,14 @@ class TileLightColorTest {
         store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [330, 63.5]}}}}"""))
         row.size()
         hue.tap(200)
-        saturation.tap(10)
+        saturation.performClick()
         row.size()
         saturation.tap(60)
         between()
-        hue.tap(10)
+        hue.performClick()
         row.size()
         hue.tap(240)
+        assertEquals(3, calls.size)
         return calls.map { it.substringAfter('[').substringBefore(']').split(',').map(String::toDouble) }
     }
 
