@@ -273,8 +273,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val sheet = ButtonCardSheet.resolve(classes)
         val gridDecls = ButtonCardCss.part(raw, configState, "grid")
         val areas = gridDecls["grid-template-areas"]?.let { CssGridSpec.areas(it.value) } ?: sheet.areas
-        val cols = gridDecls["grid-template-columns"]?.let { CssGridSpec.tracks(it.value) } ?: sheet.columns
-        val rows = gridDecls["grid-template-rows"]?.let { CssGridSpec.tracks(it.value) } ?: sheet.rows
+        val cols = gridDecls["grid-template-columns"]?.let { css.tracks(it.value) } ?: sheet.columns
+        val rows = gridDecls["grid-template-rows"]?.let { css.tracks(it.value) } ?: sheet.rows
         val gap = gridDecls["gap"] ?: gridDecls["grid-gap"]
         val gapParts = gap?.let { css.box(it.value) }
         grid.spec(
