@@ -142,18 +142,32 @@ sealed class ElementOffset {
 
 /** CSS 2.1 §10.3.7 / §10.3.8 positioning and sizing helpers for [FloorplanLayout]. */
 internal object FloorplanGeom {
-    /** Exact width when explicit or stretched (`left`+`right` without `width`), else null. */
-    fun exactWidth(w: Int, dp: Float, left: ElementOffset?, right: ElementOffset?, widthSize: ElementSize?): Int? {
-        widthSize?.resolvePx(w, dp)?.let { return it }
+    /** Exact width when explicit (plus `content-box` [insetH]) or stretched (`left`+`right` without `width`), else null. */
+    fun exactWidth(
+        w: Int,
+        dp: Float,
+        left: ElementOffset?,
+        right: ElementOffset?,
+        widthSize: ElementSize?,
+        insetH: Int = 0,
+    ): Int? {
+        widthSize?.resolvePx(w, dp)?.let { return it + insetH }
         if (left != null && right != null) {
             return (w - left.resolvePx(w, dp) - right.resolvePx(w, dp)).roundToInt().coerceAtLeast(0)
         }
         return null
     }
 
-    /** Exact height when explicit or stretched (`top`+`bottom` without `height`), else null. */
-    fun exactHeight(h: Int, dp: Float, top: ElementOffset?, bottom: ElementOffset?, heightSize: ElementSize?): Int? {
-        heightSize?.resolvePx(h, dp)?.let { return it }
+    /** Exact height when explicit (plus `content-box` [insetV]) or stretched (`top`+`bottom` without `height`), else null. */
+    fun exactHeight(
+        h: Int,
+        dp: Float,
+        top: ElementOffset?,
+        bottom: ElementOffset?,
+        heightSize: ElementSize?,
+        insetV: Int = 0,
+    ): Int? {
+        heightSize?.resolvePx(h, dp)?.let { return it + insetV }
         if (top != null && bottom != null) {
             return (h - top.resolvePx(h, dp) - bottom.resolvePx(h, dp)).roundToInt().coerceAtLeast(0)
         }

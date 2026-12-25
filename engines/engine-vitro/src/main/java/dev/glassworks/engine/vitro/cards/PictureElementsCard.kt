@@ -205,9 +205,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val stretched = (el.offsets.left != null && el.offsets.right != null && widthSize == null) ||
             (el.offsets.top != null && el.offsets.bottom != null && heightSize == null)
         val explicitSize = widthSize != null || heightSize != null || stretched
+        val labelText = if (el.type == "state-label") ElementTextStyle(ctx, style) else null
+        val boxStyle = labelText?.let { ElementBoxStyle.parse(style, it.color, it.size, ctx.dp) }
         val built: View = when (el.type) {
             "state-icon" -> stateIcon(el, bindOwnActions = !explicitSize)
-            "state-label" -> stateLabel(el, bindOwnActions = true)
+            "state-label" -> stateLabel(el, labelText!!, bindOwnActions = true)
             "state-badge" -> stateBadge(el, bindOwnActions = !explicitSize)
             "icon" -> plainIcon(el, bindOwnActions = !explicitSize)
             // createHuiElement turns `action-button` into `service-button`.
@@ -218,8 +220,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             else -> return
         }
         val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
-        val view: View = if (explicitSize && el.type != "image") {
-            ElementBox(ctx.context, built, spillTouch = ownActions, rtl = ElementTextStyle(ctx, style).rtl).also { box ->
+        val view: View = if ((explicitSize || boxStyle?.needsBox == true) && el.type != "image") {
+            ElementBox(
+                ctx.context, built,
+                spillTouch = ownActions && boxStyle?.clipsOverflow != true,
+                rtl = (labelText ?: ElementTextStyle(ctx, style)).rtl,
+                boxStyle = boxStyle,
+            ).also { box ->
                 if (!ownActions) bindActions(box, el, "more-info")
             }
         } else {
@@ -246,7 +253,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
         elementAlpha(style)?.let { view.alpha = it }
-        style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
+        if (boxStyle?.needsSurface != true) {
+            style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
+        }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
         floorplan.addView(
@@ -261,7 +270,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             val target = if (ownActions) built else view
             floorplan.touch.route(view, RoutedElement(target, (built as? StateLabelView)?.label) { !warns(el) && hasAnyAction(el) })
         }
-        if (conditions.isNotEmpty()) showWhile(view, conditions)
+        if (boxStyle?.displayNone == true) {
+            view.visibility = GONE
+        } else if (conditions.isNotEmpty()) {
+            showWhile(view, conditions)
+        }
     }
 
     /** Shows [view] while [conditions] pass, checked again as their entities or the window's size change, and each second for the clock or the user. */
@@ -383,10 +396,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         return halo
     }
 
-    private fun stateLabel(el: PictureElement, bindOwnActions: Boolean = true): View {
+    private fun stateLabel(el: PictureElement, textStyle: ElementTextStyle, bindOwnActions: Boolean = true): View {
         // hui-state-label-element, nothing behind its text but the element's own background. Its `style`'s text CSS is
         // the text's, as its div inherits it (#3335, #3993).
-        val view = StateLabelView(ctx, ElementTextStyle(ctx, styleOf(el)), iconPx(el, 24f))
+        val view = StateLabelView(ctx, textStyle, iconPx(el, 24f))
         if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
@@ -533,8 +546,11 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 continue
             }
             val off = p?.offsets ?: ElementOffsets.NONE
-            val ew = FloorplanGeom.exactWidth(w, dp, off.left, off.right, p?.widthSize)
-            val eh = FloorplanGeom.exactHeight(h, dp, off.top, off.bottom, p?.heightSize)
+            if (c is PictureImageElement) c.setContainingWidth(w)
+            val insetH = (c as? ContentBoxInsets)?.horizontalInsetPx(w, dp) ?: 0
+            val insetV = (c as? ContentBoxInsets)?.verticalInsetPx(w, dp) ?: 0
+            val ew = FloorplanGeom.exactWidth(w, dp, off.left, off.right, p?.widthSize, insetH)
+            val eh = FloorplanGeom.exactHeight(h, dp, off.top, off.bottom, p?.heightSize, insetV)
             val hs = eh?.let { MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY) } ?: free
             when {
                 ew != null -> c.measure(MeasureSpec.makeMeasureSpec(ew, MeasureSpec.EXACTLY), hs)
@@ -698,6 +714,7 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     private fun collectOverflow(v: View, ox: Float, oy: Float, out: RectF) {
         out.union(ox, oy, ox + v.width, oy + v.height)
         if (v is PictureStateBadge) out.union(ox, oy, ox + v.width, oy + v.visualBottomPx)
+        (v as? ElementBox)?.boxShadowReachPx?.takeIf { it > 0f }?.let { r -> out.union(ox - r, oy - r, ox + v.width + r, oy + v.height + r) }
         (v as? ShadowedText)?.shadow?.let { s -> RectF(ox, oy, ox + v.width, oy + v.height).also { s.grow(it, resources.displayMetrics.density) }.let(out::union) }
         if (v is ViewGroup && !v.clipChildren) {
             for (i in 0 until v.childCount) {

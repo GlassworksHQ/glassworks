@@ -1176,9 +1176,65 @@
       "keys": {"left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "filter": "@elementFilter", "--mdc-icon-size": "@cssPx", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
       "why": "Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform"
     },
+    "elementBorderWidthSide": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]*$"},
+        {"values": [0]}
+      ],
+      "why": "Vitro reads border widths in px, 0, or thin/medium/thick only"
+    },
+    "elementBorderWidth": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)){0,3}[ \\t\\n\\r\\f]*$"},
+        {"values": [0]}
+      ],
+      "why": "Vitro reads 1 to 4 border widths in px, 0, or thin/medium/thick only"
+    },
+    "elementBorderStyleSide": {"values": ["solid", "none", "hidden"], "why": "Vitro draws solid, none, or hidden borders only"},
+    "elementBorderStyle": {"pattern": "^[ \\t\\n\\r\\f]*(solid|none|hidden)([ \\t\\n\\r\\f]+(solid|none|hidden)){0,3}[ \\t\\n\\r\\f]*$", "why": "Vitro draws solid, none, or hidden borders only"},
+    "elementBorderColor": {
+      "anyOf": ["@cssColorLiteral", {"pattern": "^[ \\t\\n\\r\\f]*[cC][uU][rR][rR][eE][nN][tT][cC][oO][lL][oO][rR][ \\t\\n\\r\\f]*$"}],
+      "why": "Vitro reads a CSS color literal or currentcolor for border-color"
+    },
+    "elementBorder": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\n\\r\\f]*(none|hidden|0|((?:(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]+)?solid(?:[ \\t\\n\\r\\f]+(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?|solid[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)(?:[ \\t\\n\\r\\f]+(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?|(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+(?:(?:(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]+)?solid|solid[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick))|(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]+(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+solid))[ \\t\\n\\r\\f]*$"},
+        {"values": [0]}
+      ],
+      "why": "Vitro draws solid, none, or hidden borders in px, 0, or thin/medium/thick only"
+    },
+    "elementBorderRadius": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))){0,3}[ \\t\\n\\r\\f]*$"},
+        {"values": [0]}
+      ],
+      "why": "Vitro reads 1 to 4 border-radius lengths in px, %, or 0 (no elliptical / radii)"
+    },
+    "elementBoxShadow": {
+      "pattern": "^[ \\t\\n\\r\\f]*(none|(?:(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?|(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?(?:[ \\t\\n\\r\\f]+(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(?:(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?|(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?(?:[ \\t\\n\\r\\f]+(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?))*)[ \\t\\n\\r\\f]*$",
+      "why": "Vitro draws outer CSS box-shadow layers in px or 0 only (no inset)"
+    },
+    "elementPaddingSide": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))[ \\t\\n\\r\\f]*$"},
+        {"values": [0]}
+      ],
+      "why": "Vitro reads image padding in non-negative px, %, or 0 only"
+    },
+    "elementPaddingBox": {
+      "anyOf": [
+        {"pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))){0,3}[ \\t\\n\\r\\f]*$"},
+        {"values": [0]}
+      ],
+      "why": "Vitro reads 1 to 4 image padding values in non-negative px, %, or 0 only"
+    },
+    "imageElementStyle": {
+      "keys": {"left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "filter": "@elementFilter", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform", "padding": "@elementPaddingBox", "padding-top": "@elementPaddingSide", "padding-right": "@elementPaddingSide", "padding-bottom": "@elementPaddingSide", "padding-left": "@elementPaddingSide"},
+      "why": "Vitro reads only an image element's left, right, top, bottom, width, height, padding, opacity, layer and 2D transform"
+    },
     "stateLabelStyle": {
-      "keys": {"left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "filter": "@elementFilter", "font-size": "@elementFontSize", "font-family": "@elementFontFamily", "font-weight": "@elementFontWeight", "direction": {"values": ["ltr", "rtl"]}, "background-color": "@cssColorLiteral", "text-shadow": "@elementTextShadow", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform"},
-      "why": "Vitro reads only a state label's left, right, top, bottom, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
+      "keys": {"left": "@elementPosition", "right": "@elementPosition", "top": "@elementPosition", "bottom": "@elementPosition", "opacity": {"range": [0, 1]}, "z-index": "@elementLayer", "pointer-events": {"values": ["auto", "none"]}, "filter": "@elementFilter", "font-size": "@elementFontSize", "font-family": "@elementFontFamily", "font-weight": "@elementFontWeight", "direction": {"values": ["ltr", "rtl"]}, "background-color": "@cssColorLiteral", "text-shadow": "@elementTextShadow", "color": "@cssColorLiteral", "width": "@elementSize", "height": "@elementSize", "transform": "@elementTransform", "border": "@elementBorder", "border-top": "@elementBorder", "border-right": "@elementBorder", "border-bottom": "@elementBorder", "border-left": "@elementBorder", "border-width": "@elementBorderWidth", "border-top-width": "@elementBorderWidthSide", "border-right-width": "@elementBorderWidthSide", "border-bottom-width": "@elementBorderWidthSide", "border-left-width": "@elementBorderWidthSide", "border-style": "@elementBorderStyle", "border-top-style": "@elementBorderStyleSide", "border-right-style": "@elementBorderStyleSide", "border-bottom-style": "@elementBorderStyleSide", "border-left-style": "@elementBorderStyleSide", "border-color": "@elementBorderColor", "border-top-color": "@elementBorderColor", "border-right-color": "@elementBorderColor", "border-bottom-color": "@elementBorderColor", "border-left-color": "@elementBorderColor", "border-radius": "@elementBorderRadius", "box-shadow": "@elementBoxShadow", "text-align": {"values": ["left", "right", "center", "start", "end"]}, "display": {"values": ["block", "inline-block", "inline", "none"]}, "overflow": {"values": ["visible", "hidden", "clip"]}},
+      "why": "Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip)"
     },
     "pictureGlanceEntity": {
       "anyOf": [
@@ -1283,7 +1339,7 @@
                 "state_filter": {"keys": {}, "others": "@cssFilter"},
                 "aspect_ratio": "@aspectRatio",
                 "title": "text",
-                "style": "@elementStyle",
+                "style": "@imageElementStyle",
                 "tap_action": "@haAction",
                 "hold_action": "@haAction",
                 "double_tap_action": "@haAction"
@@ -1304,7 +1360,7 @@
                 "state_filter": {"keys": {}, "others": "@safeCssFilter"},
                 "aspect_ratio": "@aspectRatio",
                 "title": "text",
-                "style": "@elementStyle",
+                "style": "@imageElementStyle",
                 "tap_action": "@haAction",
                 "hold_action": "@haAction",
                 "double_tap_action": "@haAction"

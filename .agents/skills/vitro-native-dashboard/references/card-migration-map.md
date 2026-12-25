@@ -465,7 +465,18 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.elementStyle.why` | Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer and 2D transform |
 | `defs.stateIconStyle.why` | Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, transform and (ignored) color |
 | `defs.iconElementStyle.why` | Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform |
-| `defs.stateLabelStyle.why` | Vitro reads only a state label's left, right, top, bottom, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow |
+| `defs.elementBorderWidthSide.why` | Vitro reads border widths in px, 0, or thin/medium/thick only |
+| `defs.elementBorderWidth.why` | Vitro reads 1 to 4 border widths in px, 0, or thin/medium/thick only |
+| `defs.elementBorderStyleSide.why` | Vitro draws solid, none, or hidden borders only |
+| `defs.elementBorderStyle.why` | Vitro draws solid, none, or hidden borders only |
+| `defs.elementBorderColor.why` | Vitro reads a CSS color literal or currentcolor for border-color |
+| `defs.elementBorder.why` | Vitro draws solid, none, or hidden borders in px, 0, or thin/medium/thick only |
+| `defs.elementBorderRadius.why` | Vitro reads 1 to 4 border-radius lengths in px, %, or 0 (no elliptical / radii) |
+| `defs.elementBoxShadow.why` | Vitro draws outer CSS box-shadow layers in px or 0 only (no inset) |
+| `defs.elementPaddingSide.why` | Vitro reads image padding in non-negative px, %, or 0 only |
+| `defs.elementPaddingBox.why` | Vitro reads 1 to 4 image padding values in non-negative px, %, or 0 only |
+| `defs.imageElementStyle.why` | Vitro reads only an image element's left, right, top, bottom, width, height, padding, opacity, layer and 2D transform |
+| `defs.stateLabelStyle.why` | Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip) |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
