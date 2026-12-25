@@ -157,8 +157,8 @@ interface Page {
     fun setActive(active: Boolean) {}
 
     /**
-     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
-     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
+     * ([covered] true), or is about to go (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
      * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
      * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */

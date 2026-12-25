@@ -8,6 +8,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.MainActivity
+import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
@@ -41,6 +42,9 @@ import org.robolectric.shadows.ShadowSystemProperties
 class SleepUnderBlackTest {
     private val told = ArrayList<String>()
 
+    /** What it's told of being covered, each with whether the black still hides the page. */
+    private val covers = ArrayList<Pair<Boolean, Boolean>>()
+
     @Before fun mirror() {
         ShadowSystemProperties.override("ro.board.platform", "msm8916")
         ShadowSystemProperties.override("ro.bootimage.build.fingerprint", "mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR.S22Q401/2:user/test-keys")
@@ -51,11 +55,22 @@ class SleepUnderBlackTest {
     /** The activity's page, noting what it's told of the dark. */
     private fun listen(h: GeckoPinHarness) {
         val field = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }
-        val real = field.get(h.activity) as Page
-        field.set(h.activity, Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Page::class.java)) { _, m, args ->
-            if (m.name == "setDark") { told += if (args[0] == true) "dark" else "light"; null } else MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
-        })
+        field.set(h.activity, listening(h, field.get(h.activity) as Page))
     }
+
+    private fun listening(h: GeckoPinHarness, real: Page): Page =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Page::class.java)) { _, m, args ->
+            if (m.name == "setCovered") covers += (args[0] == true) to h.black()
+            if (m.name == "setDark") { told += if (args[0] == true) "dark" else "light"; null } else MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
+        } as Page
+
+    private fun GeckoPinHarness.black() = rootView().let { r ->
+        (0 until r.childCount).map(r::getChildAt).any { v -> v.isShown && v.elevation == 40f * v.resources.displayMetrics.density && (v.background as? android.graphics.drawable.ColorDrawable)?.color == android.graphics.Color.BLACK }
+    }
+    private fun GeckoPinHarness.rootView() = MainActivity::class.java.getDeclaredField("root").apply { isAccessible = true }.get(activity) as android.widget.FrameLayout
+
+    private fun GeckoPinHarness.shardPage() = MainActivity::class.java.declaredFields.single { dev.glassworks.PanelExtensions.Page::class.java.isAssignableFrom(it.type) }
+        .apply { isAccessible = true }.get(activity) as dev.glassworks.PanelExtensions.Page
 
     private fun asleep(run: (GeckoPinHarness) -> Unit) = awake(20) { h ->
         listen(h)
@@ -172,6 +187,63 @@ class SleepUnderBlackTest {
     }
 
     private fun GeckoPinHarness.touch(action: Int) = MotionEvent.obtain(0, 0, action, 200f, 200f, 0).let { activity.dispatchTouchEvent(it); it.recycle(); advance(10) }
+
+    /** #3986: it stops drawing under the black, and is up to date before the black clears, whatever wakes the panel. */
+    @Test fun thePageIsCoveredUnderTheBlackAndHearsBeforeItClears() = asleep { h ->
+        val screen = h.app.glassworksRuntime.screen
+        val wakes = listOf<Pair<String, () -> Unit>>(
+            "a finger, still down" to { h.touch(MotionEvent.ACTION_DOWN) },
+            "Home Assistant" to { screen.wake("ha") },
+            "somebody near" to { screen.wake("presence") },
+            "an alert or a doorbell" to { screen.hold("alert") },
+        )
+        for ((what, wake) in wakes) {
+            assertEquals("$what: asleep", listOf(true to true), covers)
+            wake()
+            assertTrue(what, screen.screenOn)
+            assertEquals(what, listOf(true to true, false to true), covers)
+            assertFalse(what, h.black())
+            covers.clear()
+            h.touch(MotionEvent.ACTION_UP)
+            screen.release("alert")
+            h.advance(25_000)
+        }
+    }
+
+    /** An activity started over in the dark opens a page of its own, which draws for nobody either. */
+    @Test fun aPageOpenedInTheDarkHearsOfItToo() = asleep { h ->
+        val field = h.app.glassworksRuntime.javaClass.declaredFields.single { it.type == Engine::class.java }.apply { isAccessible = true }
+        val real = field.get(h.app.glassworksRuntime) as Engine
+        field.set(h.app.glassworksRuntime, Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Engine::class.java)) { _, m, args ->
+            val got = MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
+            if (m.name == "open") listening(h, got as Page) else got
+        })
+        told.clear(); covers.clear()
+        h.controller.recreate(); h.idle()
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+        assertEquals(listOf("dark"), told)
+        assertEquals(listOf(true), covers.map { it.first })
+        h.app.glassworksRuntime.screen.wake("test")
+        assertEquals(listOf("dark", "light"), told)
+        assertEquals(listOf(true, false), covers.map { it.first })
+    }
+
+    @Test fun thePhotosAndTheBlackDontUndoEachOther() = asleep { h ->
+        val screen = h.app.glassworksRuntime.screen
+        h.shardPage().setCovered(true)
+        screen.wake("test")
+        assertEquals("the photos are still there", listOf(true to true), covers)
+        h.shardPage().setCovered(false)
+        assertEquals(listOf(true to true, false to false), covers)
+        covers.clear()
+        h.shardPage().setCovered(true)
+        h.advance(25_000)
+        assertTrue(screen.blackout)
+        h.shardPage().setCovered(false)
+        assertEquals("the black is still there", listOf(true to false), covers)
+        screen.wake("test")
+        assertEquals(listOf(true to false, false to true), covers)
+    }
 
     @Test fun thePageHearsOfTheLightOnceTheWakingFingerIsUp() = asleep { h ->
         h.touch(MotionEvent.ACTION_DOWN)
