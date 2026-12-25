@@ -72,16 +72,6 @@ internal class WholeWordText(context: Context) : TextView(context) {
 
     private fun updateSpill() = if (wide.isEmpty()) spill.unspill() else spill.spill()
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateSpill()
-    }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     override fun onDraw(canvas: Canvas) {
         val lines = layout
         if (wide.isEmpty() && !tightLines || lines == null) return super.onDraw(canvas)

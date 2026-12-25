@@ -358,6 +358,7 @@ A gate job, such as `app` over the `app-tests` shards, `app-apk` and `size`, fai
 | Robolectric's jars | `java.lang.AssertionError at MavenArtifactFetcher.java:130` |
 | apt | `Failed to fetch … 503  Service Unavailable`, `Unable to fetch some archives` |
 | apt, a mirror that hangs | `::error::apt-install: the download timed out after 120 s` |
+| Community cards, a busy server | `lovelace-auto-entities/auto-entities.js: HTTP Error 503: Backend.max_conn reached; not cached` |
 | Docker, a refused pull | `toomanyrequests: …`, then `::error::couldn't pull Immich's images after 12 tries` |
 | A dropped connection | `TypeError: fetch failed` with `other side closed`, `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN` |
 
