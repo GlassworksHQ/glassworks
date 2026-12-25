@@ -63,7 +63,7 @@ export function pressing(card, draw) {
   for (const over of ['pointerup', 'pointercancel', 'contextmenu', 'dragstart', 'blur']) addEventListener(over, () => {
     pressed = false;
     // The click comes after the pointer's own events.
-    if (waiting) setTimeout(() => { if (waiting && !pressed) draw(); }, 0);
+    if (waiting) setTimeout(() => { if (waiting && !pressed) { waiting = false; draw(); } }, 0);
   });
   const held = () => (waiting = pressed);
   held.drop = () => { waiting = false; };

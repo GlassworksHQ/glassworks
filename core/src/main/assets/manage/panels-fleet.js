@@ -117,15 +117,17 @@ export async function picture(p, access, size, fetchFn = fetch, ms = PICTURE_MS)
 /**
  * Every setting [panels] have between them, in the first panel's order, one row each: `{ id, section, key, label, group,
  * kind, on: [{ panel, item }], same }`. A row's `on` lists the panels that have it; `same`: they all have the same value.
- * Left out: sign-ins, and what is each panel's own (its Home Assistant address, its dashboard, its relays).
+ * Left out: sign-ins, and what is each panel's own (its Home Assistant address, its dashboard, its relays), also on a
+ * panel whose older version doesn't say so yet.
  */
 export function matrix(panels) {
   const rows = new Map();
+  const own = new Set();
   for (const panel of panels.filter(usable)) {
     for (const s of panel.settings.sections) {
       for (const item of s.items) {
-        if (item.kind === 'sign-in' || item.copy === false) continue;
         const id = s.id + '\n' + item.key;
+        if (item.kind === 'sign-in' || item.copy === false) { own.add(id); continue; }
         const row = rows.get(id) ?? { id, section: s.id, key: item.key, group: s.title, kind: item.kind, on: [],
           label: item.key === 'on' ? words.onOff : (item.path ?? item.key).split('/').join(' › ') };
         // The same setting under another kind (a much older version): not one to change with the others.
@@ -134,7 +136,7 @@ export function matrix(panels) {
       }
     }
   }
-  return [...rows.values()].map((r) => ({ ...r, same: r.on.every((x) => x.item.value === r.on[0].item.value) }));
+  return [...rows.values()].filter((r) => !own.has(r.id)).map((r) => ({ ...r, same: r.on.every((x) => x.item.value === r.on[0].item.value) }));
 }
 
 /** [rows] that match what's typed: every word somewhere in the setting's place, its value or a panel's name. */

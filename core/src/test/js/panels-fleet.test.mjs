@@ -92,6 +92,12 @@ test('an action shows only where the panel can do it', () => {
 const dur = (value, choices, names) => ({ key: 'idle', path: 'Turn off when idle', kind: 'duration', value: String(value), shown: 'After ' + value + ' s', choices, ...(names ? { names } : {}) });
 const range = (value) => ({ key: 'range', kind: 'slider', value: String(value), shown: value + ' m', min: '0', max: '2', step: '0.5' });
 
+test("what one panel says is its own isn't offered for an older one that doesn't say so", () => {
+  const now = panel('A', [sw('full', 'on'), sw('relay', 'on', { copy: false })]);
+  const older = panel('B', [sw('full', 'on'), sw('relay', 'off')]);
+  for (const both of [[now, older], [older, now]]) assert.deepEqual(matrix(both).map((r) => r.key), ['full']);
+});
+
 test('settings across panels: one row each, with who has what; sign-ins and what is a panel\'s own left out', () => {
   const a = panel('A', [sw('full', 'on'), dur(60, [60, 300]), sw('relay', 'on', { copy: false }), { key: 'login', kind: 'sign-in', set: true }]);
   const b = panel('B', [sw('full', 'on'), dur(300, [300, 600])]);

@@ -360,6 +360,7 @@
   "manage.panels.saving": "Saving…",
   "manage.panels.undo": "Undo",
   "manage.panels.undone": "Put back as it was.",
+  "manage.panels.undoneOn": "{n, plural, one {Put back on {count} panel.} other {Put back on {count} panels.}}",
   "manage.panels.restartOn": "It applies after the app restarts on {names}.",
   "manage.panels.restartNow": "Restart now",
   "manage.panels.cantTake": "{names} can't take this value, so nothing changed there.",

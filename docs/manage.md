@@ -215,9 +215,9 @@ Each panel has these on its own card. The bar above the cards does them for ever
 
 **Open its screen**, under **More**, goes to that panel's [Remote](#remote-control) page. A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
 
-**The Settings tab** has your panels' settings as each panel's own page shows them. At the top, *Applying settings to* says which panels they're for: all of them, until you pick others. A panel that can't be reached keeps its settings.
+**The Settings tab** has your panels' settings as each panel's own page shows them. At the top, *Applying settings to* says which panels they're for: all of them, until you pick others. A panel that can't be reached keeps its settings. If you pick panels one by one, a panel that comes back later isn't added to them.
 
-- **A change saves at once** on every panel you picked, and the row says where it's saved and where it isn't. **Undo** gives each panel back the value it had.
+- **A change saves at once** on every panel you picked, and the row says where it's saved and where it isn't. **Undo** gives each panel back the value it had, until someone changes it again.
 - **A setting that differs** shows as **Mixed**, with what each panel has. Set it once for all of them, or click **Each panel** to set them apart. **Different** at the top lists only these.
 - **Changes that ask first**, such as turning on a radio, still ask, for the panels they're about. A panel that can't take a value is left alone, and one that has to restart its app for it says so.
 

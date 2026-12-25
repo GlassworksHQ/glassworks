@@ -47,7 +47,7 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label]) => h('button', { class: 'pc' + (id === on ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); } }, label)));
+  redraw(tabs, ...has.map(([id, label]) => h('button', { class: 'pc' + (id === on ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
 }
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
@@ -179,6 +179,7 @@ async function signOut() {
 async function ending(t) {
   const mine = ++generation;
   copyCard.hidden = true;
+  copyHeld.drop();
   say(listCard, words.heading, words.signingOut);
   const ok = await end(t);
   if (mine !== generation) return;
@@ -326,9 +327,14 @@ async function askToken() {
   return t;
 }
 
+/** How often each panel was asked anew, by address: a slower answer from before a newer question is dropped. */
+const asks = new Map();
+
 /** Asks [p] for everything anew: its settings, then how it's doing. Draws nothing after a sign-out. */
 async function again(p) {
   const mine = generation;
+  const ask = (asks.get(p.origin) || 0) + 1;
+  asks.set(p.origin, ask);
   const stale = () => mine !== generation;
   let t = null;
   try {
@@ -336,14 +342,17 @@ async function again(p) {
   } catch { /* the next thing a person does says what's wrong */ }
   if (!t || stale()) return;
   const got = await readAll(p, t, stale);
-  if (stale()) return;
+  if (stale() || asks.get(p.origin) !== ask) return;
   const before = panels.find((x) => x.origin === p.origin);
   panels = panels.map((x) => (x.origin === p.origin ? got : x));
   drawList(stored()?.user || '');
   many.draw();
   // The copy card only when it shows this panel's old settings: what someone checked there stays, and so does a result.
-  if (!applying && copying.includes(p.origin) && JSON.stringify(before?.settings) !== JSON.stringify(got.settings) && !copyHeld()) copyAgain();
+  if (otherSettings(before, got) && !copyHeld()) copyAgain();
 }
+
+/** Whether the copy card shows [before]'s settings and [now] has others. */
+const otherSettings = (before, now) => !applying && copying.includes(now.origin) && JSON.stringify(before?.settings) !== JSON.stringify(now.settings);
 
 /** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
 async function readAll(p, t, stale) {
@@ -365,7 +374,18 @@ function drawList(user) {
 
 /** How often the page asks the panels how they are, while someone looks at it. */
 const EVERY_MS = 60_000;
-setInterval(async () => {
+/** Back after this long, the settings are asked for again at once. */
+const AWAY_MS = 20_000;
+let checking = null;
+let checked = Date.now();
+const check = () => (checking ??= checkAll().finally(() => { checking = null; checked = Date.now(); }));
+setInterval(check, EVERY_MS);
+// Back on the settings: what changed at the panels meanwhile shows now, not within the minute.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && root.dataset.tab === 'settings' && Date.now() - checked > AWAY_MS) check();
+});
+
+async function checkAll() {
   if (document.hidden || applying || view.busy() || many.busy() || !panels.length || !stored()) return;
   // The first round is still coming in.
   if (panels.some((p) => p.reach.state === 'asking')) return;
@@ -378,16 +398,20 @@ setInterval(async () => {
   } catch { /* an outage shows when a person asks for something */ }
   if (!t || stale()) return;
   // One that's up only says how it is; one that doesn't, or wasn't up, is asked from the start: it may be gone, or back.
+  // While the settings show, each is asked for them too: someone may have changed one at the panel.
+  const whole = root.dataset.tab === 'settings';
   const now = await Promise.all(asked.map(async (p) => {
-    const h = usable(p) ? await readHealth(p, t, undefined, undefined, undefined, stale) : {};
+    const h = usable(p) && !whole ? await readHealth(p, t, undefined, undefined, undefined, stale) : {};
     return h.health || h.old ? { ...p, ...h } : readAll(p, t, stale);
   }));
   if (stale()) return;
   // What a person did meanwhile read some of them anew: those stay as they are.
+  const before = panels;
   panels = panels.map((p, i) => (p === asked[i] ? now[i] : p));
   drawList(stored()?.user || '');
+  if (before.some((p, i) => otherSettings(p, panels[i])) && !copyHeld()) copyAgain();
   if (!many.busy()) many.draw();
-}, EVERY_MS);
+}
 
 // ------------------------------------------------------------------ copying settings
 
@@ -395,7 +419,9 @@ function options(selected, skip) {
   return panels.filter((p) => usable(p) && p !== skip).map((p) => h('option', { value: p.origin, selected: p === selected }, p.name + (p.area ? ' · ' + p.area : '')));
 }
 
-const copyAgain = () => drawCopy(...copying.map((o) => panels.find((x) => x.origin === o)));
+const copyAgain = () => {
+  if (!applying && copying.length) drawCopy(...copying.map((o) => panels.find((x) => x.origin === o)));
+};
 const copyHeld = pressing(copyCard, copyAgain);
 
 /** The copy card starts folded: most changes are made in the settings over it. */
@@ -492,6 +518,7 @@ async function apply(fromP, toP, rows, asked) {
   if (!usable(current)) return drawCopy(fromP, current || toP);
   toP = current;
   applying = true;
+  copyHeld.drop();
   for (const e of copyCard.querySelectorAll('button, input, select')) e.disabled = true;
   try {
     let access = null;
@@ -529,6 +556,7 @@ function panelProblem(e) {
   // It takes the screen over: a slow panel's late answer from the last discovery can't draw the list back (CodeRabbit on #534).
   generation++;
   copyCard.hidden = true;
+  copyHeld.drop();
   return say(listCard, words.heading, e.message, e.manageEnded
     ? h('button', { class: 'pill primary', type: 'button', onclick: () => location.assign('/') }, words.signIn)
     : e.stale
@@ -539,6 +567,7 @@ function panelProblem(e) {
 async function start() {
   const mine = ++generation;
   copyCard.hidden = true;
+  copyHeld.drop();
   if (!ha) return;
   dropOthers();
   // This panel no longer keeps the sign-in (the app restarted, say): a token the tab has from it goes too, fresh or not.
