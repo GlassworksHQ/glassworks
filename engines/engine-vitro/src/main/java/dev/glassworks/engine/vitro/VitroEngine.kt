@@ -27,6 +27,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.ViewProblem
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.vitro.clarity.ClarityHttp
 import dev.glassworks.engine.vitro.clarity.VitroClarity
 import dev.glassworks.engine.vitro.compat.CompatWarmup
@@ -234,10 +235,10 @@ class VitroEngine(
         }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
         private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
-        private val cameraTalk = CameraTalkPage(host) { main.post(it) }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
-        private val vitroView = VitroView(activity, store, backgroundColor)
+        private val vitroView = VitroView(activity, store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
+        private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
         @Volatile private var client: HaDashboardClient? = null
         private val signIn = VitroSignIn(main)
@@ -302,7 +303,6 @@ class VitroEngine(
             return next
         }
 
-
         /**
          * What the fallback page reports, on its way to [host]. Only while it is in front: a page behind the native
          * dashboard shows no loading or offline screen and says nothing of where it is. A move of Home Assistant's own
@@ -310,6 +310,7 @@ class VitroEngine(
          * permissions and ports always go through; a crashed content process only while the page is in front.
          */
         private val fallbackHost = object : PageHost {
+            override fun onTyped() = host.onTyped()
             override fun onPageStart(url: String) {
                 if (fallbackInFront()) {
                     handBack.loading = true
@@ -324,10 +325,7 @@ class VitroEngine(
                 if (!success) trip.failed()
                 if (fallbackInFront()) host.onPageStop(success)
             }
-            override fun onFirstPaint() {
-                trip.firstPaint()
-                if (fallbackInFront()) host.onFirstPaint()
-            }
+            override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
                 if (!fallbackInFront()) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
@@ -362,6 +360,7 @@ class VitroEngine(
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
+            override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
             override fun redirect(url: String): String? = host.redirect(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()
@@ -444,7 +443,7 @@ class VitroEngine(
         private fun cardModPanel(viewIndex: Int): JSONObject {
             val path = LovelaceParser.parseRoute(lastNativeUrl ?: currentUrl.orEmpty()).first ?: HaDashboardClient.DEFAULT_DASHBOARD_PANEL
             val index = viewIndex.takeIf { it >= 0 } ?: vitroView.currentViewIndex
-            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, activity.resources.configuration.screenWidthDp <= 870)
+            return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, vitroView.viewport.widthDp <= 870)
         }
 
         private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
@@ -699,6 +698,7 @@ class VitroEngine(
             // run against a page that's gone, and its window would leak.
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
             dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
+            dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
             dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
             islandSurfaces.forget()
             signIn.cancel()
@@ -845,6 +845,7 @@ class VitroEngine(
             assist.setActive(active)
         }
         override fun setCovered(covered: Boolean) = vitroView.cover.set(covered)
+        override fun setDark(dark: Boolean) = vitroView.cover.setDark(dark)
         override fun openBlock(block: ViewBlock, done: (View?, ViewProblem?) -> Unit) =
             IdleBlock(vitroView, block, mayOpen = { path -> client?.takeIf { it.accessKnown() }?.mayOpen(path) },
                 inFrontend = { if (it == CardScope.Opens.ASSIST) assist.showing else fallbackInFront() }, done).also { it.open() }
@@ -997,7 +998,7 @@ class VitroEngine(
                 vitroView.run { dashboard?.views?.getOrNull(currentViewIndex)?.let { popUps.follow(it, url) } }
                 return
             }
-            assist.close()
+            assist.close(); dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
             val prevUrl = linkState.urlForHistory(currentUrl?.let(vitroView.popUps::plain), fallbackInFront(), handBack.active, history.lastOrNull(), ::sameDisplayedView); readyOnBuild = null
             handBack.clear()
             recorder.cancelMount()
@@ -1774,6 +1775,7 @@ class VitroEngine(
                 // Another dashboard: the view last built was the old one's, until this one's first is. A new config of the
                 // same one keeps it until the view is built again, so Labs doesn't blink "Nothing on screen yet".
                 if (anotherDashboard) {
+                    dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView) // what was opened on the old one meanwhile
                     nativeDrawn = null
                     nativeIndex = -1
                     vitroView.viewCache.forgetViewState()

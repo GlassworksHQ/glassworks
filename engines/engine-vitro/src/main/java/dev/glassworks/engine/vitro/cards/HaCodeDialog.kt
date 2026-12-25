@@ -29,10 +29,12 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -42,6 +44,9 @@ import java.lang.ref.WeakReference
 import kotlin.math.max
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * HA's `showEnterCodeDialog` (`dialog-enter-code`, frontend 20261125.1), as the alarm and lock controls open it
@@ -98,7 +103,8 @@ internal object HaCodeDialog {
 
     /**
      * Opens the dialog over everything (the More Info sheet included, as HA's sits above other dialogs). [title] heads
-     * it; [submitText] names Submit (HA's `ui.common.submit` when null).
+     * it; [submitText] names Submit (HA's `ui.common.submit` when null). [over]: where it was asked for
+     * ([OpenWindows.spot]), when something was looked up first.
      */
     fun ask(
         ctx: VitroCardContext,
@@ -106,14 +112,18 @@ internal object HaCodeDialog {
         title: String,
         submitText: String? = title,
         onCancel: () -> Unit = {},
+        over: Any? = OpenWindows.spot(ctx.context),
         onCode: (String) -> Unit,
     ) {
+        if (over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) return onCancel()
         var settled = false
         lateinit var dialog: Dialog
         var view: EnterCodeView? = null
+        var unwatch: () -> Unit = {}
         fun settle(code: String?) {
             if (settled) return
             settled = true
+            unwatch()
             // The code lives only until it is answered: the field forgets it, whoever still holds the view.
             view?.forgetCode()
             if (code != null) onCode(code) else onCancel()
@@ -128,7 +138,7 @@ internal object HaCodeDialog {
             // What TalkBack says it's for, as it opens and with its title gone (`makeRoom`), on every Android version.
             dialog.setTitle(title)
             // However it goes (an answer, Back, a page that went away), the typed code goes with it.
-            dialog.setOnDismissListener { content.forgetCode() }
+            dialog.setOnDismissListener { content.forgetCode(); unwatch() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
                 val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
@@ -145,6 +155,8 @@ internal object HaCodeDialog {
             dialog.show()
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })
+            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(null) } }
         }
         if (shown.isFailure) settle(null)
     }
@@ -164,20 +176,20 @@ internal class EnterCodeView(
     private val onCancel: () -> Unit,
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
-    private val config = ctx.context.resources.configuration
+    private val screen = ctx.context.resources
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
-    val wide = config.screenWidthDp > SHEET_MAX_WIDTH && config.screenHeightDp > SHEET_MAX_HEIGHT
+    val wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, 24f * ctx.dp, dialogSurface(theme)) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
-    val autofocus = !(config.screenWidthDp <= 450 || config.screenHeightDp <= 500)
+    val autofocus = !(screen.displayWidthDp <= 450 || screen.displayHeightDp <= 500)
 
     /** The keypad's columns: six on a window at most 450 px tall, else three. */
-    val columns = if (config.screenHeightDp <= 450) 6 else 3
+    val columns = if (screen.displayHeightDp <= 450) 6 else 3
 
     /** The masked field, as typed or keyed. */
-    val codeInput: EditText = EditText(ctx.context)
+    val codeInput: EditText = TypingField(ctx.context)
     private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
     private val label = cssText(14f, labelColor())
     private var raisedLabel: Boolean? = null
@@ -240,7 +252,7 @@ internal class EnterCodeView(
         val header = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val side = ctx.px(if (config.screenWidthDp >= 450 && config.screenHeightDp >= 500) 8f else 4f)
+            val side = ctx.px(if (screen.displayWidthDp >= 450 && screen.displayHeightDp >= 500) 8f else 4f)
             setPadding(side, ctx.px(10f), side, ctx.px(10f))
             minimumHeight = ctx.px(48f) + paddingTop + paddingBottom
         }
@@ -289,7 +301,7 @@ internal class EnterCodeView(
 
         if (wide) {
             // `min(var(--ha-dialog-width-sm, 320px), 95vw)`, centred; at most the window less 80 px tall.
-            val w = min(ctx.px(320f), (ctx.context.resources.displayMetrics.widthPixels * 0.95f).toInt())
+            val w = min(ctx.px(320f), (ctx.context.resources.displayWidthPx * 0.95f).toInt())
             keepsFree = 1f to ctx.px(80f)
             addView(panel, LayoutParams(w, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         } else {

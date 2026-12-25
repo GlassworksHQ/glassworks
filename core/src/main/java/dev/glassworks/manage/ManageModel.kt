@@ -10,9 +10,10 @@ import dev.glassworks.pane.SettingsSection
 
 /**
  * One status tile on the Overview: a label, the value with its dot, and a line under it. [href]: the tile
- * opens a page (one of the QR flows, e.g. `/signin` while the panel isn't signed in).
+ * opens a page (one of the QR flows, e.g. `/signin` while the panel isn't signed in). [inFile]: [value] names something of
+ * the home, a Wi-Fi network: what the diagnostics file says in its place.
  */
-data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null) {
+data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null, val inFile: String? = null) {
     enum class Tone { OK, WORKING, PROBLEM, OFF }
 }
 
@@ -67,6 +68,10 @@ interface PanelActions {
     val canReboot: Boolean
     fun reboot(): String?
     fun checkForUpdates(): String?
+
+    /** An update is there and this panel can install it itself: [installUpdate] does, as Home Assistant's update card. */
+    val canInstallUpdate: Boolean get() = false
+    fun installUpdate(): String? = null
 }
 
 /** What the Manage server asks the app. */
@@ -90,4 +95,13 @@ interface ManageHost {
      * from the Manage page takes the same path as one made on the panel (#242). Called from a request's thread.
      */
     fun onMain(f: () -> Unit) = f()
+
+    /** The panel's screen, to picture and to say which panel it is; null when the app has none to show. */
+    val screen: PanelScreen? get() = null
+
+    /** Whether the panel lets a browser control it. */
+    val remoteControl: RemoteControl get() = RemoteControl.NEVER
+
+    /** What the update service knows; null when it isn't running. */
+    fun update(): PanelUpdate? = null
 }

@@ -9,7 +9,10 @@ import android.app.Application
 import android.app.Dialog
 import android.content.res.Configuration
 import android.view.View.MeasureSpec
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -18,7 +21,7 @@ import dev.glassworks.engine.vitro.panels.closeNativePanel
 import dev.glassworks.engine.vitro.panels.showRecorderPanel
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.ui.OpenMenus
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -94,16 +97,24 @@ class AndroidDarkModeTest {
     @Test fun nothingChangesUnderSomebodyWhoTypes() = withTodo { owner, android ->
         val field = field(owner)
         field.requestFocus()
-        field.setText("Mil")
+        val keyboard = field.onCreateInputConnection(EditorInfo())!!
+        keyboard.commitText("Mil", 1)
         android(true)
         seconds(100)
-        field.setText("Milk")
+        keyboard.commitText("k", 1)
         seconds(100)
         assertFalse("still typing", owner.darkMode)
         assertSame(field, field(owner))
         seconds(30)
         assertTrue("a field left alone holds nothing up", owner.darkMode)
         assertEquals("and its text stays", "Milk", field(owner).text.toString())
+    }
+
+    @Test fun aFieldWithTheFocusAndNobodyTypingHoldsNothingUp() = withTodo { owner, android ->
+        field(owner).requestFocus()
+        field(owner).setText("the app's")
+        android(true)
+        assertTrue(owner.darkMode)
     }
 
     @Test fun textInAnotherViewStaysToo() = withTodo { owner, android ->
@@ -142,17 +153,34 @@ class AndroidDarkModeTest {
             val dialog = Dialog(owner.context).apply { window!!.keepPanelFullscreen(owner.context); show() };
             { dialog.dismiss() }
         }
+        val ctx = testContext(owner.context as Activity, EntityStore())
+        waits(owner, android, "a confirmation") {
+            HaConfirmDialog.ask(ctx, HaConfirmDialog.Words("Sure?", "", "OK", "Cancel"), {})
+            ShadowLooper.idleMainLooper();
+            { HaConfirmDialog.lastShown!!.dismiss() }
+        }
+        waits(owner, android, "a code") {
+            HaCodeDialog.ask(ctx, "text", "Disarm") {};
+            { HaCodeDialog.lastShown!!.dismiss() }
+        }
         waits(owner, android, "a menu") {
-            drawn(owner)
-            val menu = OpenMenus.Menu(ParityViews.all(owner).filterIsInstance<HeadingCardView>().single()) {}
-            OpenMenus.add(menu);
-            { OpenMenus.remove(menu) }
+            var open = true
+            OpenWindows.add(OpenWindows.Window(owner.context, drawn(owner), menu = true, showing = { open }, close = { open = false }));
+            { open = false }
         }
         waits(owner, android, "a finger") { owner.session!!.stateDraws.touched(true); { owner.session!!.stateDraws.touched(false) } }
         waits(owner, android, "History") {
             assertTrue(owner.showRecorderPanel("/history?entity_id=light.porch", 1_700_000_000_000, {}, {}, {}, worker = { }));
             { owner.closeNativePanel() }
         }
+    }
+
+    @Test fun aDialogOfAnotherActivityHoldsNothingUp() = withView { owner, android ->
+        val other = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val dialog = Dialog(other).apply { window!!.keepPanelFullscreen(other); show() }
+        android(true)
+        assertTrue(owner.darkMode)
+        dialog.dismiss()
     }
 
     @Test fun androidThatTurnsBackMeanwhileChangesNothing() = withView { owner, android ->

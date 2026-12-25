@@ -9,7 +9,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.ScrollView
 
 /** A card somebody types in: its view isn't dropped by time while it has text that wasn't sent ([KeptViews]). */
@@ -56,9 +55,6 @@ internal class KeptViews(private val owner: VitroView) {
     /** The time a slice goes by (tests). */
     internal var clock: () -> Long = SystemClock::uptimeMillis
 
-    /** A hash of what the focused field said at the last [look], never the text, which may be a code: while it changes, somebody is typing. */
-    private var typed: Int? = null
-
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
         if (index == current) return
@@ -104,10 +100,13 @@ internal class KeptViews(private val owner: VitroView) {
     /** Every built view is about to go, to be built in another theme: each comes back scrolled as it is, with the text typed in it. */
     fun rememberAll() = owner.viewCache.keys.toList().forEach(::remember)
 
-    private fun remember(index: Int) {
+    /** Built view [index] goes: where it's scrolled and the text that wasn't sent wait for it to be built again. */
+    fun remember(index: Int) {
         val cache = owner.viewCache
         val key = owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey) ?: return
         scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
+        // Of a view still being built, nobody can tell yet how many cards are alike ([drafts]).
+        if (owner.scheduler.building?.index == index) return
         val drafts = drafts(index).filterValues { it.draft.isNotBlank() }.mapValues { it.value.draft }
         if (drafts.isNotEmpty()) cache.droppedDrafts[key] = drafts
     }
@@ -146,10 +145,10 @@ internal class KeptViews(private val owner: VitroView) {
         for ((card, d) in drafts(index)) if (d.draft.isEmpty()) texts[card]?.let { d.draft = it }
     }
 
-    /** The cards of view [index] somebody types in, by their config and their place among those with the same one. */
+    /** The cards of view [index] somebody types in, by their config and their place among how many with the same one. */
     private fun drafts(index: Int): Map<String, Draft> =
         (drafts(owner.viewCache[index]) + drafts(owner.viewCache.overlayFrames[index])).groupBy { it.draftKey }
-            .flatMap { (config, same) -> same.mapIndexed { i, d -> "$i $config" to d } }.toMap()
+            .flatMap { (config, same) -> same.mapIndexed { i, d -> "$i/${same.size} $config" to d } }.toMap()
 
     private fun drafts(v: View?): List<Draft> =
         if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
@@ -190,14 +189,7 @@ internal class KeptViews(private val owner: VitroView) {
             v is ViewGroup && (0 until v.childCount).any { holds(v.getChildAt(it)) }
 
     private fun busy(): Boolean = owner.session?.stateDraws?.fingerOn == true || owner.sheetOpen ||
-        owner.scheduler.building != null || !low && typing()
-
-    /** Whether the focused field changed since the last time. A field can keep the focus for days with nobody there. */
-    private fun typing(): Boolean {
-        val before = typed
-        typed = (owner.findFocus() as? EditText)?.text?.toString()?.hashCode()
-        return typed != null && typed != before
-    }
+        owner.scheduler.building != null || !low && owner.typedWithin(BUSY_MS)
 
     private fun scrollOf(tree: View?): ScrollView? = when (tree) {
         is ScrollView -> tree
@@ -206,6 +198,9 @@ internal class KeptViews(private val owner: VitroView) {
     }
 
     companion object {
+        /** Whether the card a draft is kept for was the only one like it. */
+        fun onlyOne(draft: String): Boolean = draft.startsWith("0/1 ")
+
         const val KEEP_MS = 30 * 60_000L
         private const val BUSY_MS = 5_000L
         private const val SOON_MS = 250L

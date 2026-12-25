@@ -19,5 +19,10 @@
   "pocket.notNow": "Pas maintenant",
   "pocket.version": "Version {version}",
   "pocket.tip": "Les réglages de Home Assistant et ceux de Glassworks sont dans ce menu.",
-  "pocket.haApp.failed": "L’application Home Assistant ne s’est pas ouverte"
+  "pocket.haApp.failed": "L’application Home Assistant ne s’est pas ouverte",
+  "pocket.loading.connecting": "Connexion à {home}",
+  "pocket.loading.unreachable": "Impossible de joindre {home}",
+  "pocket.loading.retryIn": "Nouvelle tentative dans {seconds, plural, one {# seconde} many {# secondes} other {# secondes}}",
+  "pocket.loading.retrying": "Nouvelle tentative…",
+  "pocket.loading.tryNow": "Réessayer"
 }

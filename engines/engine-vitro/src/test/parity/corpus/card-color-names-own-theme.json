@@ -1,0 +1,66 @@
+{
+ "title": "A color option knows only Home Assistant's own names: red is the theme's red-color, crimson is the browser's (#4217)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "crimson-color": "#00c853",
+  "tomato-color": "#00c853",
+  "red-color": "#ff9800"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "switch.fan",
+    "color": "crimson"
+   },
+   {
+    "type": "glance",
+    "entities": [
+     {
+      "entity": "light.desk",
+      "name": "crimson",
+      "color": "crimson"
+     },
+     {
+      "entity": "switch.fan",
+      "name": "red",
+      "color": "red"
+     },
+     {
+      "entity": "switch.pump",
+      "name": "tomato",
+      "color": "tomato"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Desk"
+    }
+   },
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}

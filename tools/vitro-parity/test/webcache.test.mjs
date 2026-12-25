@@ -135,6 +135,9 @@ test('isCacheableWebResult rejects blank, unready, camera batches, and overflowi
   assert.equal(isCacheableWebResult(sampleBatch(), good), true);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, ready: false }), false);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, blank: true }), false);
+  // A zoomed case's page says that its charts are zoomed, or its picture isn't kept.
+  const zoomed = (dump) => isCacheableWebResult(sampleBatch({ card_zoom: true }), { ...good, dump: { ...good.dump, ...dump } });
+  assert.deepEqual([zoomed({ cardZoomPending: 0 }), zoomed({ cardZoomPending: 1 }), zoomed({})], [true, false, false]);
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, loaded: false }), false);
   // Stale 5-minute fakeCameras transport records on non-camera batches still cache cleanly.
   assert.equal(isCacheableWebResult(sampleBatch(), { ...good, fakeCameras: { hls: [{}] } }), true);

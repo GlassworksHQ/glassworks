@@ -573,6 +573,7 @@ class FakeHaServer {
         private val inbox = LinkedBlockingQueue<String>()
         @Volatile var closed = false
             private set
+        override val isClosed get() = closed
 
         /** What the client sent on this connection only ([FakeHaServer.received] has every connection's). */
         val received = CopyOnWriteArrayList<JSONObject>()
@@ -770,6 +771,8 @@ class FakeHaServer {
 
 /** A [PageHost] that records every call. Call it on the main thread, like the real host. */
 class RecordingHost : PageHost {
+    var typed = 0
+    override fun onTyped() { typed++ }
     var assist: (Boolean) -> Boolean = { false }
     override var assistMicMuted = false
         set(value) {
@@ -801,6 +804,9 @@ class RecordingHost : PageHost {
     override fun onFirstPaint() { firstPaints.incrementAndGet() }
     override fun onLocationChange(url: String?) { locations += url }
     override fun redirect(url: String): String? = redirectTo(url)
+    /** Every reason a load was blocked for, as the host was told it. */
+    val blocked = CopyOnWriteArrayList<String>()
+    override fun onBlocked(reason: String) { blocked += reason }
     /** Every [onContentGone] the host was told of. */
     val contentGone = CopyOnWriteArrayList<Boolean>()
     override fun onContentGone(killed: Boolean) { contentGone += killed }

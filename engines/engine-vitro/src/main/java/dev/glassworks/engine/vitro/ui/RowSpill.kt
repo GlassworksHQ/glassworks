@@ -33,8 +33,5 @@ internal class RowSpill(private val row: ViewGroup) {
         set(overflows)
     }
 
-    fun detached() {
-        drawn.unspill()
-        touch.stop()
-    }
+    fun detached() = touch.stop()
 }

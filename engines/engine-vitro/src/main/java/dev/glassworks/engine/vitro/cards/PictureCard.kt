@@ -188,6 +188,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fixedRowsSlot && config.raw.optJSONObject("grid_options")?.opt("rows") is Number
     }
 
+    /** picture-glance's title, null where it's only spaces: HTML draws none of those, so the bar has no line for them. */
+    private val glanceTitle: String? = config.title?.takeUnless { t -> t.isNotEmpty() && t.all { it in " \t\n\r\u000C" } }
+
     /** `ha-card { min-height }`: 75 px on a picture-entity, 48 on a picture-glance, none on a picture. */
     private val minHeightCss: Float = when (config.type) {
         "picture-entity" -> 75f
@@ -282,7 +285,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 VitroAccess.notAControl(this)
                 setBackgroundColor(barFill)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
-                if (!config.title.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
+                if (!glanceTitle.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
                 addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -333,7 +336,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
         // the actions); the other picture cards use `name`.
         val glance = config.type == "picture-glance"
-        fun label(s: EntityState?): String? = if (glance) config.title else config.name(s)
+        fun label(s: EntityState?): String? = if (glance) glanceTitle else config.name(s)
         label(null)?.let { caption.text = it }
         val eid = config.entity ?: cameraImage
         // Bumped by every picture change: only the newest request lands, even when the URL came back to an older one.
@@ -372,7 +375,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 if (glance) {
                     // Named for TalkBack after its title (the bar that shows it isn't part of the card's own press),
                     // or without one after the entity it opens.
-                    contentDescription = config.title ?: s?.displayName ?: eid
+                    contentDescription = glanceTitle ?: s?.displayName ?: eid
                 } else if (config.type == "picture-entity" && showName && showState) {
                     caption.text = label(s) ?: s?.displayName ?: eid
                     stateCaption.text = s?.plainState().orEmpty()

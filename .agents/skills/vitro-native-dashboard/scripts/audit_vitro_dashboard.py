@@ -587,6 +587,12 @@ class _Walk:
                 raise ValueError("native-options.json: a def refers to itself")
         return spec
 
+    def passes(self, value, spec, path: str) -> bool:
+        """Whether `value` passes `spec`, which says why not if it doesn't."""
+        before = len(self.reasons)
+        self.check(value, spec, path, None)
+        return len(self.reasons) == before
+
     def check(self, value, raw_spec, path: str, extra):
         spec = self.resolve(raw_spec)
         if spec == "any":
@@ -663,7 +669,11 @@ class _Walk:
                     sub = extra.get(k)
                 if sub is None:
                     sub = spec.get("others")
-                at = f"{path}.{k}" if path else str(k)
+                # "names": a key the spec doesn't list passes this itself (NativeOptions.kt).
+                named = "names" in spec and k not in spec["keys"]
+                at = f"{path}.*" if named else f"{path}.{k}" if path else str(k)
+                if named and not self.passes(k, spec["names"], at):
+                    continue
                 # A top-level key HA never reads: HA ignores it, and so does Vitro.
                 if sub is None and not path and self.read is not None and k not in self.read:
                     continue
@@ -1831,7 +1841,7 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
     return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
 
 
-def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bool:
+def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
     if not isinstance(css, str):
         return True
     title = own and card_type == "custom:mushroom-title-card"
@@ -1905,7 +1915,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bo
                 if unsupported_mod_value(prop, value):
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
-                  or prop.startswith(("border-image-", "animation-"))):
+                  or prop.startswith(("border-image-", "animation-"))
+                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)):
                 return True
     return mod and unsupported_mod_placement(placement)
 
@@ -1918,14 +1929,15 @@ def card_mod_reason(card: dict, card_type: str):
     style = cm.get("style")
     names = cm.get("class")
     classes = set(names.split(" ") if isinstance(names, str) else map(str, names) if isinstance(names, list) else ())
+    has_features = bool(card.get("features"))
     if isinstance(style, dict):
         # A path whose first step isn't in the card (`mushroom-shape-icon$`) reaches nothing (MushroomParts.pathFindsNothing).
         first = {k: next(filter(None, re.split(r"[$ ]", str(k))), ".") for k in style}
         reached = {k: v for k, v in style.items() if first[k] == "." or not finds_nothing(card_type, first[k], set())}
-        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes)
+        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes, has_features)
                           for k, v in reached.items())
     else:
-        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes)
+        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).

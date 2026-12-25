@@ -49,6 +49,10 @@ MODULES = '{' + ','.join(ANDROID) + '}'
 # What the release APKs take in from outside the modules: the licence assets and the notices check.
 APK_INPUTS = ('THIRD-PARTY-NOTICES.md', 'LICENSE', 'LICENSES', 'shards/catalog.json')
 
+# What the S1's APKs, their size check and their update check take in besides (HOTSPOT_NAME is under tools/radio).
+SIZE_INPUTS = ('frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'tools/release/check-update-compat.sh',
+               'frames/aqara-s1-plus/tools/radio', 'kiln/assets.lock.json')
+
 # What the unit tests read from the repo beyond the modules: Test.readsRepoFiles in
 # build-logic/src/main/kotlin/glassworks.android.gradle.kts, plus debloat.sh (BootRestTest).
 TEST_INPUTS = APK_INPUTS + (
@@ -140,19 +144,17 @@ class Rule:
 
 # Keys are pr.yml's job ids with `_` for `-`, or a step group inside a job (esphome, raop, urlcast, avtransport, perf).
 # `app` is the required gate check that waits for whichever of app-tests-kiosk, app-tests-others, app-tests-vitro,
-# vitro-parity-generated, and app-apk ran.
+# vitro-parity-generated, app-apk and size ran.
 RULES = {
     # Superset of every job under the `app` required check (hotspot-name builds into the S1 release APK, #430).
-    'app': Rule('app: required gate for Android unit tests and release build', when=ANDROID + TEST_INPUTS + (
-        HOTSPOT_NAME, 'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
+    'app': Rule('app: required gate for Android unit tests and release build', when=ANDROID + TEST_INPUTS + SIZE_INPUTS + (
+        'tools/vitro-parity', 'tools/perf/test/stats-cases.json',
         'frames/aqara-s1-plus/tools/root/glassworks_bootwriter.sh', 'frames/aqara-s1-plus/design/render.webp',
-        'kiln/assets.lock.json', '!tools/vitro-parity/test', '!tools/vitro-parity/**/*.md',
+        '!tools/vitro-parity/test', '!tools/vitro-parity/**/*.md',
         'tools/vitro-parity/test/rest-history-urls.json') + CHROMIUM_E2E),
     'app_others': Rule('app-tests-others: core, panes, libs and other frames\' unit tests', when=OTHERS_TESTS),
     'app_kiosk': Rule('app-tests-kiosk: S1 kiosk unit tests', when=KIOSK_TESTS),
     'app_vitro': Rule('app-tests-vitro & vitro-parity-generated: Vitro unit and host parity tests', when=VITRO_TESTS),
-    'app_apk': Rule('app-apk: release build, update check', when=ANDROID_CODE + APK_INPUTS + (
-        'tools/release/check-update-compat.sh', HOTSPOT_NAME)),
     'esphome': Rule('app-apk: aioesphomeapi tests', when=('libs/esphome-api', 'libs/bluetooth-proxy', 'build-logic', '!**/*.md')),
     'raop': Rule('app-apk: AirPlay receiver interop (pyatv)', when=('libs/raop', 'libs/synced-audio', 'build-logic', '!**/*.md')),
     'urlcast': Rule('app-apk: FCast receiver interop (FUTO SDK)', when=('libs/urlcast', 'build-logic', '!**/*.md')),
@@ -218,9 +220,7 @@ RULES = {
                          'kiln/packages/bootpatch/src/frame-agent.ts', 'kiln/apps/kiln/test/frame-updates-contract.test.ts',
                          # the contract test's stamp check reads the newest frame release, so a release cut alone runs it
                          'frames/*/FRAME-CHANGELOG.md')),
-    'size': Rule('size', when=ANDROID_CODE + APK_INPUTS + (
-        'frame-agent', 'frames/*/budgets.json', 'tools/size', 'tools/release/frame-abis.sh', 'frames/aqara-s1-plus/tools/radio',
-        'kiln/assets.lock.json')),
+    'size': Rule('size: release build, update check, budget', when=ANDROID_CODE + APK_INPUTS + SIZE_INPUTS),
     # The generic app builds from no S1 module (frames/aqara-s1-plus/android or /panes), and not from its docs/installer.
     'size_generic': Rule('size-generic', when=(
         'frames/generic-android/android', 'core', 'pane-api', 'panes', 'libs', 'engines', 'build-logic',
@@ -475,6 +475,7 @@ def main(argv):
     g.add_argument('--table', action='store_true')
     ap.add_argument('--head', default='HEAD')
     ap.add_argument('--pull-request', action='store_true', help='a pr.yml change may run only the jobs it touches')
+    ap.add_argument('--draft', action='store_true', help='a draft: nothing but `app`, which says so, and `scripts`, which has no rule')
     ap.add_argument('--summary', help='append a Markdown table of what runs and why')
     a = ap.parse_args(argv)
     if a.table:
@@ -482,6 +483,8 @@ def main(argv):
         return 0
     result = (everything('every job on this event') if a.all else select(a.files) if a.files
               else from_git(a.base, a.head, a.pull_request))
+    if a.draft:
+        result = {key: (key == 'app', 'a draft: mark it ready for review') for key in result}
     for key, (runs, why) in result.items():
         print(f'{key}={"true" if runs else "false"}')
     if a.summary:

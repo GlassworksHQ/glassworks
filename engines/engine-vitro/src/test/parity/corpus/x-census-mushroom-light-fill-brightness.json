@@ -8,7 +8,6 @@
  "expect": {
   "light.light_on_color": "on"
  },
- "route": "island",
  "card": {
   "type": "custom:mushroom-light-card",
   "entity": "light.light_on_color",
