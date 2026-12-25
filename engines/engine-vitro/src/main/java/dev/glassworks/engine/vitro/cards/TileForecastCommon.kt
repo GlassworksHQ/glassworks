@@ -21,7 +21,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.whileShown
 import dev.glassworks.ui.Inter
@@ -204,6 +204,7 @@ internal object TileForecastCommon {
             this.text = text
             maxLines = 1
             gravity = Gravity.CENTER
+            (this as? GeckoCutText)?.centreExactly = true
             lineBox(ctx, this, 9f, 1f)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
@@ -284,49 +285,58 @@ internal class ForecastLabelsRow(private val ctx: VitroCardContext) : ViewGroup(
         setMeasuredDimension(w, h)
     }
 
+    /** Where the row starts in its view and how wide it is, px, as the page has them; the view's own box until [setTrack]. */
+    private var start = 0f
+    private var track = Float.NaN
+
+    /** The row's exact box: it starts [origin] px into the view and is [width] px wide. The bars' columns are shares of the same box. */
+    fun setTrack(origin: Float, width: Float) {
+        if (origin == start && width == track) return
+        start = origin
+        track = width
+        placeLabels()
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val w = r - l
-        val h = b - t
+        // Another width than the box was given for: the view's own until the next one comes.
+        if (abs(track - width) >= 2f) { start = 0f; track = Float.NaN }
+        placeLabels()
+    }
+
+    private fun placeLabels() {
         val n = childCount
         if (n == 0) return
+        val w = if (track.isNaN()) width.toFloat() else track
         when (mode) {
-            Mode.EQUAL -> {
-                val slotW = w.toFloat() / n
-                for (i in 0 until n) {
-                    val child = getChildAt(i)
-                    val left = (i * slotW).roundToInt()
-                    val right = ((i + 1) * slotW).roundToInt()
-                    val top = ((h - child.measuredHeight) / 2f).roundToInt()
-                    child.layout(left, top, right, top + child.measuredHeight)
-                }
-            }
+            Mode.EQUAL -> for (i in 0 until n) place(getChildAt(i), i * w / n, w / n, w)
             Mode.SPACE_BETWEEN -> {
-                var totalChildW = 0
-                for (i in 0 until n) totalChildW += getChildAt(i).measuredWidth
-                val gap = if (n > 1) (w - totalChildW).toFloat() / (n - 1) else 0f
+                // The labels' own widths: each rounded up, they left less between them and drifted by it.
+                val widths = FloatArray(n) { textWidth(getChildAt(it)) }
+                val gap = if (n > 1) (w - widths.sum()) / (n - 1) else 0f
                 var x = 0f
                 for (i in 0 until n) {
-                    val child = getChildAt(i)
-                    val left = x.roundToInt()
-                    val top = ((h - child.measuredHeight) / 2f).roundToInt()
-                    child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
-                    x += child.measuredWidth + gap
+                    place(getChildAt(i), x, widths[i], w)
+                    x += widths[i] + gap
                 }
             }
             Mode.GRID_SLOTS -> {
-                val slotW = w.toFloat() / totalSlots
-                for (i in 0 until n) {
-                    val child = getChildAt(i)
-                    val col = slotIndices[i]
-                    // CSS Grid `1fr` track with `text-align: center; white-space: nowrap`: centers when narrower than
-                    // the track, pins to the track start (`col * slotW`) when wider so text never overflows left.
-                    val left = (col * slotW + max(0f, (slotW - child.measuredWidth) / 2f)).roundToInt()
-                    val top = ((h - child.measuredHeight) / 2f).roundToInt()
-                    child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
-                }
+                val slot = w / totalSlots
+                // CSS Grid `1fr` track with `text-align: center; white-space: nowrap`: centers when narrower than
+                // the track, pins to the track start when wider so text never overflows left.
+                for (i in 0 until n) getChildAt(i).let { place(it, slotIndices[i] * slot, max(slot, textWidth(it)), w) }
             }
         }
-        if (pageRtl(this)) mirrorChildrenNow(this)
+    }
+
+    private fun textWidth(label: View) = CssFlex.width(label as TextView)
+
+    /** Centers [label] on a box [wide] px wide that starts [at] px into the row, [row] px wide, counted from the right in a right-to-left page. */
+    private fun place(label: View, at: Float, wide: Float, row: Float) {
+        val left = start + (if (pageRtl(this)) row - at - wide else at) + (wide - label.measuredWidth) / 2f
+        val x = left.roundToInt()
+        val y = ((height - label.measuredHeight) / 2f).roundToInt()
+        label.layout(x, y, x + label.measuredWidth, y + label.measuredHeight)
+        label.translationX = left - x
     }
 }
 
@@ -388,6 +398,9 @@ internal abstract class ForecastFeatureView(
         labelsRow.visibility = GONE
         addView(labelsRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
+
+    /** The feature's exact box in its row: it starts [origin] px into this view and is [track] px wide. */
+    fun setTrack(origin: Double, track: Double) = labelsRow.setTrack(origin.toFloat(), track.toFloat())
 
     private fun canRetryAfterError(): Boolean =
         error == null || lastErrorAtMs == Long.MIN_VALUE || abs(ctx.now() - lastErrorAtMs) >= TileForecastCommon.ERROR_RETRY_MS

@@ -197,6 +197,11 @@ class CompatCheckerTest {
         val cases = listOf(
             Triple("""{"type": "heading", "heading": "Hall"}""", "--ha-heading-card-title-font-size: 20px", false),
             Triple("""{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}""", "--ha-heading-card-title-font-size: 20px", true),
+            Triple("""{"type": "heading", "heading": "Hall"}""", "--ha-heading-card-subtitle-color: red", true),
+            Triple("""{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}""", "--ha-heading-card-subtitle-color: red; --ha-heading-card-subtitle-line-height: 2", false),
+            Triple("""{"type": "picture-glance", "image": "/local/a.png", "entities": ["light.a"]}""", "--ha-picture-card-text-color: red; --ha-picture-icon-button-on-color: red", false),
+            Triple("""{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}""", "--ha-picture-card-background-color: red", false),
+            Triple("""{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}""", "--ha-picture-icon-button-color: red", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", false),
             Triple("""{"type": "button", "entity": "light.a"}""", "--ha-tile-info-primary-color: red", true),
             Triple("""{"type": "entities", "entities": ["light.a"]}""", "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false),
@@ -528,8 +533,14 @@ class CompatCheckerTest {
         for (type in listOf("entity", "template", "light")) {
             assertNative("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""")
         }
-        // The tile, laid out from its outer edge, doesn't.
-        assertIsland("""{"type": "tile", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""", "`border-left: 4px solid")
+        // So do HA's tile and the cards built like it.
+        for (body in listOf(
+            """"type": "tile", "entity": "light.a"""", """"type": "toggle-group", "entities": ["light.a"]""", """"type": "shortcut", "label": "A"""",
+            """"type": "alert", "entity": "lock.a"""", """"type": "home-summary", "summary": "light"""", """"type": "updates"""", """"type": "repairs"""", """"type": "discovered-devices"""",
+        )) {
+            val drawn = assertNative("""{$body, "card_mod": {"style": ${style(stripe)}}}""")
+            assertTrue("$body: ${drawn.notes}", drawn.notes.none { "border-left" in it })
+        }
         assertIsland("""{"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ${style("ha-card { border-left: 4px solid red !important; }")}}}""", "`border-left: 4px solid")
     }
 
