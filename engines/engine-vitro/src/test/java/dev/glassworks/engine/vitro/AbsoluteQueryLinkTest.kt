@@ -245,7 +245,6 @@ class AbsoluteQueryLinkTest {
         idle()
         assertFallback(page, fp)
         fpHost.onLocationChange(living)
-        after(DashboardHandBack.NO_WORD_MS)
         awaitMain("handed back to living") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
@@ -262,7 +261,6 @@ class AbsoluteQueryLinkTest {
         idle()
         fpHost.onLocationChange("$living?more-info-entity-id=light.lounge_lamp&more-info-view=history")
         fpHost.onLocationChange(living)
-        after(DashboardHandBack.NO_WORD_MS)
         awaitMain("handed back after history tab close") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
@@ -1432,7 +1430,6 @@ class AbsoluteQueryLinkTest {
         idle()
         fpHost.onLocationChange(historyLink)
         fpHost.onLocationChange(emptyDash)
-        after(DashboardHandBack.NO_WORD_MS)
         awaitMain("handed back to empty-dash") { vitroView(page).visibility == View.VISIBLE }
         assertNative(page, fp)
         assertEquals(emptyDash, host.locations.last())

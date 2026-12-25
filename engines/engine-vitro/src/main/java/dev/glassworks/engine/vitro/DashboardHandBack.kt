@@ -163,7 +163,8 @@ internal class DashboardHandBack(
         when {
             dialog == null -> main.post(task)
             !dialog.shown -> main.postAtTime(task, minOf(now + IDLE_CHECK_MS, dialog.deadline))
-            dialog.ended && !dialog.leaving -> main.post(task)
+            // Without the sidebar every way leads back here: there's nothing to wait for.
+            dialog.ended && !dialog.leaving || !sidebarInView() -> main.post(task)
             // The page says in a moment whether it goes on. An engine without the extension (the legacy one, Android 6 and 7)
             // never does: a short wait covers what HA needs as a rule, but nothing makes sure of it there.
             else -> main.postDelayed(task, if (dialog.document != null) WORD_MS else NO_WORD_MS)
@@ -181,14 +182,14 @@ internal class DashboardHandBack(
         loading = false
     }
 
-    companion object {
-        private const val ENTITY = "more-info-entity-id"
-        private const val TAB = "more-info-view"
-        private const val IDLE_CHECK_MS = 60_000L
-        private const val OPEN_LIMIT_MS = 90_000L
+    private companion object {
+        const val ENTITY = "more-info-entity-id"
+        const val TAB = "more-info-view"
+        const val IDLE_CHECK_MS = 60_000L
+        const val OPEN_LIMIT_MS = 90_000L
 
         /** How long a closed dialog's page has to say where it goes. It takes a few turns of its event loop. */
-        private const val WORD_MS = 1_000L
+        const val WORD_MS = 1_000L
         const val NO_WORD_MS = 150L
     }
 }

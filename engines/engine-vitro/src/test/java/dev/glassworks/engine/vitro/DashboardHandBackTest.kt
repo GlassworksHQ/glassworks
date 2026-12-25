@@ -62,14 +62,23 @@ class DashboardHandBackTest {
     }
 
     @Test fun aDialogThatOnlyClosesGivesTheDashboardBackAtOnce() {
-        for (shown in listOf(false, true)) for (wordFirst in listOf(false, true)) {
-            sidebar = shown
+        for (wordFirst in listOf(false, true)) {
+            sidebar = true
             back.clear()
             val doc = open()
             if (wordFirst) { doc.says(null); at(view) } else { at(view); after(5); assertEquals("not before the page said so", 0, back.size); doc.says(null) }
             after(0)
-            assertEquals("sidebar $shown, the word first: $wordFirst", listOf(view to view), back)
+            assertEquals("the word first: $wordFirst", listOf(view to view), back)
             assertFalse(handBack.active)
+        }
+        // Without the sidebar it leads back wherever it goes, so nobody waits for the word: with the extension or not.
+        sidebar = false
+        for (extension in listOf(true, false)) {
+            back.clear()
+            open(extension)
+            at(view)
+            after(0)
+            assertEquals("extension $extension", listOf(view to view), back)
         }
     }
 
@@ -106,12 +115,14 @@ class DashboardHandBackTest {
     }
 
     @Test fun anotherDashboardAndASignInAreNobodysWayOut() {
+        sidebar = true
         val doc = open()
         at(view)
         doc.says("/other/1")
         handBack.location("https://homeassistant.local/other/1")
         after(5_000)
         assertEquals("its own address says what happens there", emptyList<Any>(), back)
+        sidebar = false
         val again = open()
         assertTrue("Home Assistant's session has ended", at("https://homeassistant.local/auth/authorize"))
         again.says("/auth/authorize")
@@ -120,16 +131,13 @@ class DashboardHandBackTest {
     }
 
     @Test fun aWordThatNeverComesHoldsTheDashboardForASecondAtMost() {
-        for (sidebarShown in listOf(false, true)) {
-            sidebar = sidebarShown
-            back.clear()
-            open()
-            at(view)
-            after(900)
-            assertEquals(0, back.size)
-            after(100)
-            assertEquals(listOf(view to view), back)
-        }
+        sidebar = true
+        open()
+        at(view)
+        after(900)
+        assertEquals(0, back.size)
+        after(100)
+        assertEquals(listOf(view to view), back)
         // It said where it goes, and never got there.
         back.clear()
         val doc = open()

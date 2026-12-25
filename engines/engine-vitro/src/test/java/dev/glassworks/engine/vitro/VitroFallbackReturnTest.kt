@@ -105,8 +105,6 @@ class VitroFallbackReturnTest {
     }
     /** To where the veil hides the native view whole. */
     private fun solidVeil() = after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
-    /** HA's address says "closed", and no extension says more: the dashboard is back once a page it may go on to would have come (#4302). */
-    private fun noWord() = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(DashboardHandBack.NO_WORD_MS))
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
 
     private fun engine(fb: RecordingEngine, cfg: EngineSettings = settings, testDashboard: String? = null) = VitroEngine(
@@ -1451,7 +1449,7 @@ class VitroFallbackReturnTest {
         // HA 20261125.1 more-info-mixin.ts removes the parameters while showDialog imports the dialog.
         fpHost.onLocationChange(living)
         fpHost.onLocationChange(living)
-        noWord()
+        idle()
         assertFallback(page, fp)
         fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
         idle()
@@ -1459,7 +1457,7 @@ class VitroFallbackReturnTest {
 
         // The dialog closes (HA drops the parameter): the native view again, with no step back to the dialog.
         fpHost.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
         assertEquals(living, host.locations.last())
         assertFalse("Back doesn't open the dialog again", page.canGoBack)
@@ -1483,7 +1481,7 @@ class VitroFallbackReturnTest {
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(1))
         assertFallback(page, fp)
         location.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
         assertFalse(page.canGoBack)
     }
@@ -1499,11 +1497,11 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         location.onLocationChange(living)
-        noWord()
+        idle()
         assertFallback(page, fp)
         location.onLocationChange("${fp.loads.single()}&more-info-view=info")
         location.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
     }
 
@@ -1532,7 +1530,7 @@ class VitroFallbackReturnTest {
         clock.idleFor(java.time.Duration.ofMinutes(2))
         assertFallback(page, fp)
         ha.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
     }
 
@@ -1595,7 +1593,7 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         ha.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
         assertTrue(page.canGoBack)
         page.goBack()
@@ -1653,11 +1651,11 @@ class VitroFallbackReturnTest {
         assertTrue(original != initial)
         ha.onLocationChange(initial)
         ha.onLocationChange(living)
-        noWord()
+        idle()
         assertFallback(page, fp)
         ha.onLocationChange(original)
         ha.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
     }
 
@@ -1723,7 +1721,7 @@ class VitroFallbackReturnTest {
         assertEquals(1, fp.backs)
         assertFallback(page, fp)
         ha.onLocationChange(living)
-        noWord()
+        idle()
         assertNative(page, fp)
     }
 
