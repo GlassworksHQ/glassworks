@@ -99,17 +99,20 @@ internal class MushroomSizes(private val ctx: VitroCardContext) {
         return CssCorners.parse(raw, rootEm)
     }
 
+    private fun lineVar(prefix: String, suffix: String): String? =
+        rawVar("mush-" + prefix + "-" + suffix, prefix + "-" + suffix)
+
     private fun infoLine(prefix: String, defaultSize: Float, defaultWeight: Int, defaultLine: Float, defaultSpacing: Float): TileInfoStyle.Line {
         val scale = ctx.theme.fontScale
-        val rawSize = rawVar("mush-$prefix-font-size", "$prefix-font-size")
+        val rawSize = lineVar(prefix, "font-size")
         val sizePx = rawSize?.let { parseLength(it, rootEm) }?.takeIf { it >= 0f && it.isFinite() }?.let { it / scale } ?: defaultSize
-        val weight = rawVar("mush-$prefix-font-weight", "$prefix-font-weight")?.let(ThemeResolver::parseFontWeight) ?: defaultWeight
-        val rawLine = rawVar("mush-$prefix-line-height", "$prefix-line-height")
+        val weight = lineVar(prefix, "font-weight")?.let(ThemeResolver::parseFontWeight) ?: defaultWeight
+        val rawLine = lineVar(prefix, "line-height")
         val linePx = rawLine?.toFloatOrNull()?.takeIf { it > 0f && it.isFinite() }?.let { it * sizePx }
             ?: rawLine?.let { parseLength(it, sizePx * scale) }?.takeIf { it > 0f && it.isFinite() }?.let { it / scale }
             ?: defaultLine
-        val color = rawVar("mush-$prefix-color", "$prefix-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
-        val spacingPx = rawVar("mush-$prefix-letter-spacing", "$prefix-letter-spacing")
+        val color = lineVar(prefix, "color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
+        val spacingPx = lineVar(prefix, "letter-spacing")
             ?.let { CssLength.parse(it, allowNegative = true, allowPercent = false)?.toDp(emFontDp = sizePx * scale) }
             ?.takeIf { it.isFinite() } ?: defaultSpacing
         return TileInfoStyle.Line(

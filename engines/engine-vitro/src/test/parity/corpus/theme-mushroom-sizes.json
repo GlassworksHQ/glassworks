@@ -45,16 +45,6 @@
     "type": "custom:mushroom-climate-card",
     "entity": "climate.hall",
     "show_temperature_control": true
-   },
-   {
-    "type": "custom:mushroom-select-card",
-    "entity": "select.mode"
-   },
-   {
-    "type": "custom:mushroom-cover-card",
-    "entity": "cover.blinds",
-    "show_position_control": true,
-    "show_tilt_position_control": true
    }
   ]
  },
@@ -94,27 +84,6 @@
      "current_temperature": 20.0,
      "temperature": 21.5,
      "supported_features": 385
-    }
-   },
-   "select.mode": {
-    "state": "Eco",
-    "last_changed": "-15m",
-    "attributes": {
-     "friendly_name": "Mode",
-     "options": [
-      "Eco",
-      "Boost"
-     ]
-    }
-   },
-   "cover.blinds": {
-    "state": "open",
-    "last_changed": "-40m",
-    "attributes": {
-     "friendly_name": "Blinds",
-     "current_position": 60,
-     "current_tilt_position": 40,
-     "supported_features": 143
     }
    }
   }

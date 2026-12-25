@@ -2,7 +2,7 @@
  "case": "theme-mushroom-sizes",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6395cd5c392b8c5f3857a6a11f6d29357bbaa17a5b0708d2ecb691c14d8e825f",
+ "pngSha256": "169dda3435f0a120e90e7af21b25488d589d00a4d86e801e4c670fabbd610075",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -18,18 +18,18 @@
   "x": 222,
   "y": 16,
   "width": 516,
-  "height": 702
+  "height": 394
  },
  "docSize": {
   "width": 960,
-  "height": 734
+  "height": 480
  },
  "slots": [
   {
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 686,
+   "h": 378,
    "type": "hui-vertical-stack-card"
   }
  ],
@@ -124,71 +124,6 @@
    "weight": 700,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Mode",
-   "x": 78,
-   "y": 405,
-   "w": 45.28,
-   "h": 20,
-   "size": 17,
-   "weight": 700,
-   "color": "rgb(224, 242, 254)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Eco",
-   "x": 78,
-   "y": 429,
-   "w": 24.89,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(147, 197, 253)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Eco",
-   "x": 36,
-   "y": 482,
-   "w": 23.89,
-   "h": 16,
-   "size": 14,
-   "weight": 400,
-   "color": "rgb(225, 225, 225)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Blinds",
-   "x": 78,
-   "y": 559,
-   "w": 50.72,
-   "h": 20,
-   "size": 17,
-   "weight": 700,
-   "color": "rgb(224, 242, 254)",
-   "transform": "none"
-  },
-  {
-   "slot": 0,
-   "clipped": false,
-   "text": "Open ⸱ 60%",
-   "x": 78,
-   "y": 583,
-   "w": 75.23,
-   "h": 16,
-   "size": 14,
-   "weight": 500,
-   "color": "rgb(147, 197, 253)",
-   "transform": "none"
   }
  ],
  "states": {
@@ -210,17 +145,6 @@
    "lc": 1794497880,
    "lu": 1794497880
   },
-  "cover.blinds": {
-   "s": "open",
-   "a": {
-    "friendly_name": "Blinds",
-    "current_position": 60,
-    "current_tilt_position": 40,
-    "supported_features": 143
-   },
-   "lc": 1794497280,
-   "lu": 1794497280
-  },
   "light.desk": {
    "s": "on",
    "a": {
@@ -241,18 +165,6 @@
    },
    "lc": 1794496080,
    "lu": 1794496080
-  },
-  "select.mode": {
-   "s": "Eco",
-   "a": {
-    "friendly_name": "Mode",
-    "options": [
-     "Eco",
-     "Boost"
-    ]
-   },
-   "lc": 1794498780,
-   "lu": 1794498780
   }
  },
  "templates": {},
@@ -262,9 +174,7 @@
   "requested": {
    "domains": [
     "climate",
-    "cover",
-    "light",
-    "select"
+    "light"
    ],
    "platforms": []
   },
@@ -333,16 +243,6 @@
       }
      }
     },
-    "cover": {
-     "_": {
-      "default": "mdi:dock-top",
-      "state": {
-       "closed": "mdi:card",
-       "closing": "mdi:arrow-down-box",
-       "opening": "mdi:arrow-up-box"
-      }
-     }
-    },
     "light": {
      "_": {
       "default": "mdi:lightbulb",
@@ -357,11 +257,6 @@
         }
        }
       }
-     }
-    },
-    "select": {
-     "_": {
-      "default": "mdi:format-list-bulleted"
      }
     }
    },
@@ -430,17 +325,6 @@
     "component.climate.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature",
     "component.climate.entity_component._.state_attributes.target_temp_step.name": "Target temperature step",
     "component.climate.entity_component._.state_attributes.temperature.name": "Target temperature",
-    "component.cover.entity_component._.state.closed": "Closed",
-    "component.cover.entity_component._.state.closing": "Closing",
-    "component.cover.entity_component._.state.open": "Open",
-    "component.cover.entity_component._.state.opening": "Opening",
-    "component.cover.entity_component._.state.stopped": "Stopped",
-    "component.cover.entity_component._.state_attributes.current_position.name": "Position",
-    "component.cover.entity_component._.state_attributes.current_tilt_position.name": "Tilt position",
-    "component.cover.entity_component._.state_attributes.speed.name": "Speed",
-    "component.cover.entity_component._.state_attributes.speed.state.fast": "Fast",
-    "component.cover.entity_component._.state_attributes.speed.state.medium": "Medium",
-    "component.cover.entity_component._.state_attributes.speed.state.slow": "Slow",
     "component.light.entity_component._.state.off": "Off",
     "component.light.entity_component._.state.on": "On",
     "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
@@ -471,8 +355,7 @@
     "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
     "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
-    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
-    "component.select.entity_component._.state_attributes.options.name": "Options"
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY"
    },
    "entity": {}
   }
