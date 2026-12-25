@@ -92,3 +92,10 @@ test('both cases run at their windows, one of them a phone, and say what they sh
   assert.ok(caseViewports(cases[0]).includes('handset') && VIEWPORTS.handset.width <= 450);
   for (const b of planBatches(cases, { heightOf: () => 200, budget: 5400 })) assert.equal(batchManifest(b, cases).more_info_tab, cases.find((c) => c.id === b.cases[0]).more_info_tab);
 });
+
+test('every window of the run is one the report and the issue reporter know', () => {
+  const read = (p) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
+  const report = read('engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt').match(/VIEWPORT_UNITS = listOf\(([^)]+)\)/)[1].match(/\w+/g);
+  const issues = read('tools/vitro-parity/report_issues.py').match(/WIDTH_KEY_RE = re\.compile\(r"\^\(([^)]+)\)/)[1].split('|');
+  for (const id of Object.keys(VIEWPORTS)) assert.ok(report.includes(id) && issues.includes(id), id);
+});
